@@ -93,6 +93,7 @@ mod generated_review;
 mod grants;
 mod headless;
 mod heap_audit;
+mod hosted_visit;
 mod ide;
 mod import_old;
 mod import_review;

@@ -12,6 +12,19 @@
 @group(0) @binding(6) var<storage, read> holes: array<u32>;
 @group(0) @binding(7) var world_textures: binding_array<texture_2d<f32>, 64>;
 @group(0) @binding(8) var texture_sampler: sampler;
+// The instance list: object rows of the occurrences this view draws (Workspace stage 019).
+@group(0) @binding(9) var<storage, read> instance_rows: array<u32>;
+
+// `first_instance` at or above this marks an instance draw (crate::gpu::INSTANCED).
+const INSTANCED: u32 = 268435456u;
+
+// The object row an instance index names: itself, or for an instance draw its entry in the list.
+fn drawn_row(ii: u32) -> u32 {
+    if ii >= INSTANCED {
+        return instance_rows[ii - INSTANCED];
+    }
+    return ii;
+}
 
 struct WorldOut {
     @builtin(position) clip: vec4<f32>,
@@ -24,7 +37,8 @@ struct WorldOut {
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WorldOut {
-    let o = objects[ii];
+    let row = drawn_row(ii);
+    let o = objects[row];
     let v = vertices[vi];
     var out: WorldOut;
     let rel = cell_rel(o.cell, view.cell, object_local(o, vec3<f32>(v.pos[0], v.pos[1], v.pos[2])), view.off);
@@ -37,7 +51,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     out.uv = vec2<f32>(v.uv[0], v.uv[1]);
     let tint = select(unpack_srgb8(o.tint), vec4<f32>(1.0), o.tint == 0xFFFFFFFFu);
     out.colour = unpack_srgb8(v.colour) * tint;
-    out.object = ii;
+    out.object = row;
     return out;
 }
 

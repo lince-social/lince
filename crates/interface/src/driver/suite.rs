@@ -249,6 +249,22 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
+    (
+        "workspace-019-shared-geometry.case",
+        include_str!("../../cases/workspace-019-shared-geometry.case"),
+    ),
+    // Stage 046a: the Laboratory shelf's Cell garden.
+    (
+        "workspace-046a-cell-garden.case",
+        include_str!("../../cases/workspace-046a-cell-garden.case"),
+    ),
+    // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
+    // and a link to the canvas that selects both ways and copies no desktop scene.
+    (
+        "workspace-005c-assembly-pose-and-parent.case",
+        include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

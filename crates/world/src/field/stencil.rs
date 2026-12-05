@@ -7,21 +7,35 @@
 //! crate. Neighbours across a brick's face come from the neighbouring brick, or the field's
 //! background where none is held (a fixed boundary). Cellular automata, diffusion and
 //! finite-volume heat are rules of this one kernel.
+//!
+//! A rule may also read the four diagonal rows of the x–y plane (a Moore neighbourhood in a
+//! plane, [`Rule::DIAGONALS`]), gathered across the bricks at a brick's edges, and may live in the
+//! plane z = 0 of each brick alone ([`Rule::PLANAR`]: a two-dimensional field such as a cellular
+//! automaton's, stage 046a), where the kernel walks only that plane's rows.
 
 use super::{BrickKey, Frame, KeyMap, SAMPLES, SIDE};
 
 /// A row of eight samples along x.
 pub type Row = [f32; SIDE];
 
-/// The centre row and its six neighbours: −x, +x, −y, +y, −z, +z.
+/// The centre row and its six neighbours: −x, +x, −y, +y, −z, +z; and, for a rule that reads
+/// them ([`Rule::DIAGONALS`]), the four diagonal rows of the x–y plane: (−x −y), (+x −y),
+/// (−x +y), (+x +y). A rule that does not read them gets the background there.
 #[derive(Clone, Copy, Debug)]
 pub struct Rows<'a> {
     pub centre: &'a Row,
     pub around: [&'a Row; 6],
+    pub diagonals: [&'a Row; 4],
 }
 
 /// A rule the kernel steps: from the rows around, the centre row's next values.
 pub trait Rule {
+    /// Whether the rule reads the diagonal rows of the x–y plane ([`Rows::diagonals`]); the
+    /// kernel gathers them only then.
+    const DIAGONALS: bool = false;
+    /// Whether the rule lives in the plane z = 0 of each brick (a two-dimensional field): the
+    /// kernel steps only that plane's rows, and the other planes keep what they hold.
+    const PLANAR: bool = false;
     fn row(&self, rows: Rows<'_>, out: &mut Row);
 }
 
@@ -159,9 +173,21 @@ impl TypedField {
             .sum()
     }
 
+    /// Component `c` of brick `key`'s samples now, x fastest ([`super::index`]); `None` where no
+    /// brick is held.
+    pub fn brick(&self, key: BrickKey, c: usize) -> Option<&[f32; SAMPLES]> {
+        self.bricks.get(&key).and_then(|b| b.front.get(c))
+    }
+
+    /// Whether the last [`TypedField::step`] changed any sample: the samples now against the
+    /// samples it read. Meaningful right after a step, before any [`TypedField::set`].
+    pub fn changed(&self) -> bool {
+        self.bricks.values().any(|b| b.front != b.back)
+    }
+
     /// One step of `rule` over every held brick and component: each brick reads the samples now
     /// (its own and its neighbours') and writes its second buffer; then the buffers swap.
-    pub fn step(&mut self, rule: &impl Rule) {
+    pub fn step<R: Rule>(&mut self, rule: &R) {
         let mut writes: Vec<(BrickKey, Box<[[f32; SAMPLES]]>)> = self
             .bricks
             .iter_mut()
@@ -182,12 +208,25 @@ impl TypedField {
                 near([0, 0, -1]),
                 near([0, 0, 1]),
             ];
+            // The bricks across the edges of the x–y plane, for the diagonal rows.
+            let edges = if R::DIAGONALS {
+                [
+                    near([-1, -1, 0]),
+                    near([1, -1, 0]),
+                    near([-1, 1, 0]),
+                    near([1, 1, 0]),
+                ]
+            } else {
+                [None; 4]
+            };
             for (c, out) in back.iter_mut().enumerate() {
                 let plane: &[Row] = brick.front[c].as_chunks::<SIDE>().0;
                 let rows: [Option<&[Row]>; 6] =
                     faces.map(|f| f.map(|b| b.front[c].as_chunks::<SIDE>().0));
+                let corners: [Option<&[Row]>; 4] =
+                    edges.map(|f| f.map(|b| b.front[c].as_chunks::<SIDE>().0));
                 let outs: &mut [Row] = out.as_chunks_mut::<SIDE>().0;
-                step_plane(rule, plane, &rows, &background, outs);
+                step_plane(rule, plane, &rows, &corners, &background, outs);
             }
         }
         for (key, back) in writes {
@@ -200,16 +239,27 @@ impl TypedField {
 }
 
 /// The kernel over one plane of one brick: `plane` its rows now, `faces` the rows of the six
-/// neighbouring bricks' same plane (−x, +x, −y, +y, −z, +z), `outs` the rows it writes.
-fn step_plane(
-    rule: &impl Rule,
+/// neighbouring bricks' same plane (−x, +x, −y, +y, −z, +z), `edges` those of the four bricks
+/// across the x–y edges ((−x −y), (+x −y), (−x +y), (+x +y); read only for a rule's diagonals),
+/// `outs` the rows it writes.
+fn step_plane<R: Rule>(
+    rule: &R,
     plane: &[Row],
     faces: &[Option<&[Row]>; 6],
+    edges: &[Option<&[Row]>; 4],
     background: &Row,
     outs: &mut [Row],
 ) {
     let lane = |f: usize, row: usize, l: usize| faces[f].map_or(background[l], |p| p[row][l]);
-    for k in 0..SIDE {
+    let edge = |e: usize, row: usize, l: usize| edges[e].map_or(background[l], |p| p[row][l]);
+    let depth = if R::PLANAR {
+        // The planes above z = 0 keep what they hold.
+        outs[SIDE..].copy_from_slice(&plane[SIDE..]);
+        1
+    } else {
+        SIDE
+    };
+    for k in 0..depth {
         for j in 0..SIDE {
             let r = j + SIDE * k;
             let centre = &plane[r];
@@ -247,10 +297,38 @@ fn step_plane(
                 (k + 1 < SIDE).then_some(r + SIDE),
                 j,
             );
+            let mut diagonals = [*background; 4];
+            if R::DIAGONALS {
+                // The samples just beyond x = −1 and x = 8 on the rows below (y − 1) and above
+                // (y + 1): in the brick across the x face, or across an x–y edge.
+                let below = j.checked_sub(1).map(|jj| jj + SIDE * k);
+                let above = (j + 1 < SIDE).then_some(r + 1);
+                let edge_below = (SIDE - 1) + SIDE * k;
+                let edge_above = SIDE * k;
+                let [below_left, below_right] = match below {
+                    Some(row) => [lane(0, row, SIDE - 1), lane(1, row, 0)],
+                    None => [edge(0, edge_below, SIDE - 1), edge(1, edge_below, 0)],
+                };
+                let [above_left, above_right] = match above {
+                    Some(row) => [lane(0, row, SIDE - 1), lane(1, row, 0)],
+                    None => [edge(2, edge_above, SIDE - 1), edge(3, edge_above, 0)],
+                };
+                let [dl, dr, ul, ur] = &mut diagonals;
+                dl[0] = below_left;
+                dl[1..].copy_from_slice(&ym[..SIDE - 1]);
+                dr[..SIDE - 1].copy_from_slice(&ym[1..]);
+                dr[SIDE - 1] = below_right;
+                ul[0] = above_left;
+                ul[1..].copy_from_slice(&yp[..SIDE - 1]);
+                ur[..SIDE - 1].copy_from_slice(&yp[1..]);
+                ur[SIDE - 1] = above_right;
+            }
+            let [dl, dr, ul, ur] = &diagonals;
             rule.row(
                 Rows {
                     centre,
                     around: [&xm, &xp, ym, yp, zm, zp],
+                    diagonals: [dl, dr, ul, ur],
                 },
                 &mut outs[r],
             );

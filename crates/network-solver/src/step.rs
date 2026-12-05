@@ -79,6 +79,9 @@ fn newton(
                 a.rhs(p.b, bias);
             }
         }
+        for &link in &s.couplings {
+            link.stamp(s, &x, &mut a)?;
+        }
         let next = a.solve()?;
         let mut fraction = 1_f64;
         let mut converged = true;
@@ -93,6 +96,9 @@ fn newton(
                         fraction.min((delta / thermal_volts).ln_1p() * thermal_volts / delta);
                 }
             }
+        }
+        for &link in &s.couplings {
+            converged &= link.converged(s, &x, &next)?;
         }
         if converged {
             return Ok(next);

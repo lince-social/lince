@@ -38,6 +38,8 @@
 mod behavior_detail;
 pub mod case;
 pub mod clay;
+pub mod thermistor;
+pub(crate) mod science_study;
 pub mod corridor;
 pub mod crystal_cell;
 pub mod crystal_tensor;

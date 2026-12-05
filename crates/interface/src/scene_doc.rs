@@ -50,7 +50,13 @@
 //! unit, read from two cameras. Its "Fiote context" section ([`fiote_context`], stage 017) keeps
 //! the Authorized query's room on another store and gives the context of a selection of it, as
 //! the host or the visitor: bounded, revisioned, continued by handles, answered with deltas, and
-//! carried by a delegated request for Fiote.
+//! carried by a delegated request for Fiote. Its "Flat and spatial views" section ([`views`],
+//! stage 008) keeps a microscopic specimen on the one store, seen in an orthographic and a
+//! perspective view rooted at its nanometre frame; a pick in either selects the same
+//! occurrence, and lengths show in any unit by exact conversion. Its "Second presentation"
+//! section ([`presentations`], stage 009) keeps a parts board on the one store, presented on a
+//! surface anchored in the model and on a HUD pinned to the view, each with its own anchor,
+//! layout and focus, both leasing one draw product of the accepted revision.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -70,7 +76,9 @@ mod fiote_context;
 mod frames;
 mod library;
 mod one_store;
+mod presentations;
 mod second_writer;
+mod views;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -129,6 +137,10 @@ pub(crate) struct Session {
     frames: frames::State,
     /// The Showoff's context of a selection for Fiote: it outlasts New and Open.
     fiote_context: fiote_context::State,
+    /// The Showoff's specimen in its two views: it outlasts New and Open.
+    views: views::State,
+    /// The Showoff's parts board in two presentations: it outlasts New and Open.
+    presentations: presentations::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -166,6 +178,8 @@ struct Showcase {
     delegation: PathBuf,
     frames: PathBuf,
     fiote_context: PathBuf,
+    views: PathBuf,
+    presentations: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -401,6 +415,14 @@ impl Session {
                 let showcase = showcase.ok_or(ui::frames::SHOWOFF_ONLY)?;
                 frames::run(&mut self.frames, action, &showcase.frames)
             }
+            Command::Views(action) => {
+                let showcase = showcase.ok_or(ui::views::SHOWOFF_ONLY)?;
+                views::run(&mut self.views, action, &showcase.views)
+            }
+            Command::Presentations(action) => {
+                let showcase = showcase.ok_or(ui::presentations::SHOWOFF_ONLY)?;
+                presentations::run(&mut self.presentations, action, &showcase.presentations)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -433,6 +455,8 @@ impl Session {
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
+                    views: std::mem::take(&mut self.views),
+                    presentations: std::mem::take(&mut self.presentations),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -453,6 +477,8 @@ impl Session {
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
+                    views: std::mem::take(&mut self.views),
+                    presentations: std::mem::take(&mut self.presentations),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -488,6 +514,8 @@ impl Session {
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
+                    views: std::mem::take(&mut self.views),
+                    presentations: std::mem::take(&mut self.presentations),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -630,6 +658,8 @@ impl Session {
         let delegation = delegation::view(&self.delegation);
         let frames = frames::view(&self.frames);
         let fiote_context = fiote_context::view(&self.fiote_context);
+        let views = views::view(&self.views);
+        let presentations = presentations::view(&self.presentations);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -640,6 +670,8 @@ impl Session {
                 delegation,
                 frames,
                 fiote_context,
+                views,
+                presentations,
                 ..ui::View::default()
             };
         };
@@ -715,6 +747,8 @@ impl Session {
             delegation,
             frames,
             fiote_context,
+            views,
+            presentations,
             showcase: false,
         }
     }
@@ -736,6 +770,8 @@ fn selects(command: &Command) -> bool {
             | Command::Assembly(ui::assembly::Action::Select { .. })
             | Command::Behavior(ui::behavior::Action::Select { .. })
             | Command::Frames(ui::frames::Action::Select { .. })
+            | Command::Views(ui::views::Action::Pick { .. })
+            | Command::Presentations(ui::presentations::Action::Select { .. })
     )
 }
 
@@ -843,6 +879,8 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             delegation: d.data.join(DELEGATION),
             frames: d.data.join(FRAMES),
             fiote_context: d.data.join(FIOTE_CONTEXT),
+            views: d.data.join(VIEWS),
+            presentations: d.data.join(PRESENTATIONS),
         })
 }
 
@@ -862,6 +900,12 @@ const DELEGATION: &str = "showoff-delegation";
 const FRAMES: &str = "showoff-frames";
 /// The Showoff's room for Fiote's context: its store, in the Program's data directory.
 const FIOTE_CONTEXT: &str = "showoff-fiote-context";
+/// The Showoff's specimen's store, in the Program's data directory; its views' selection and
+/// display unit are kept beside it, apart from the model.
+const VIEWS: &str = "showoff-specimen";
+/// The Showoff's parts board's store, in the Program's data directory; what its presentations
+/// chose is kept beside it, apart from the content.
+const PRESENTATIONS: &str = "showoff-board";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1597,6 +1641,8 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1643,6 +1689,8 @@ mod tests {
                 delegation: PathBuf::from("/nonexistent/delegation"),
                 frames: PathBuf::from("/nonexistent/frames"),
                 fiote_context: PathBuf::from("/nonexistent/fiote-context"),
+                views: PathBuf::from("/nonexistent/views"),
+                presentations: PathBuf::from("/nonexistent/presentations"),
             }),
         };
         assert_eq!(
@@ -1662,6 +1710,8 @@ mod tests {
                 delegation: PathBuf::from("/nonexistent/delegation"),
                 frames: PathBuf::from("/nonexistent/frames"),
                 fiote_context: PathBuf::from("/nonexistent/fiote-context"),
+                views: PathBuf::from("/nonexistent/views"),
+                presentations: PathBuf::from("/nonexistent/presentations"),
             }),
         };
         assert_eq!(
@@ -1708,6 +1758,8 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1790,6 +1842,8 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(
@@ -1942,6 +1996,8 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

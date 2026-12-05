@@ -26,6 +26,8 @@
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
+//! | [`views`] | "Flat and spatial views": one microscopic specimen in an orthographic and a perspective view, picked in either |
+//! | [`presentations`] | "Second presentation": one content on a surface and a HUD, each with its own anchor, layout and focus, sharing leased draw products |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
 //! draft itself lasts with the Program until Lince closes and is written only by Save.
@@ -56,6 +58,9 @@
 //! asks for the context of a selection of the Authorized query's room as the host or the
 //! visitor: bounded by a byte cap, continued by handles that expire when the selection changes,
 //! answered with a delta after an edit, and carried by a delegated request for Fiote.
+//! Its "Flat and spatial views" section (stage 008) holds a microscopic specimen seen in an
+//! orthographic and a perspective view, each with its root frame's render unit: a pick in
+//! either selects the same occurrence, and lengths are shown in any unit by exact conversion.
 
 pub mod accepted;
 pub mod assembly;
@@ -67,7 +72,9 @@ pub mod fiote_context;
 pub mod frames;
 pub mod library;
 pub mod one_store;
+pub mod presentations;
 pub mod second_writer;
+pub mod views;
 
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -202,6 +209,10 @@ pub struct View {
     pub frames: frames::View,
     /// The Showoff's context of a selection for Fiote.
     pub fiote_context: fiote_context::View,
+    /// The Showoff's specimen in an orthographic and a perspective view.
+    pub views: views::View,
+    /// The Showoff's parts board on a surface and a HUD.
+    pub presentations: presentations::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -246,6 +257,8 @@ pub enum Command {
     Delegation(delegation::Action),
     Frames(frames::Action),
     FioteContext(fiote_context::Action),
+    Views(views::Action),
+    Presentations(presentations::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -288,6 +301,8 @@ pub struct Shown {
     pub delegation: Signal<bool>,
     pub frames: Signal<bool>,
     pub fiote_context: Signal<bool>,
+    pub views: Signal<bool>,
+    pub presentations: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -310,6 +325,8 @@ pub fn shown(w: &mut World) -> Shown {
         delegation: w.signal(false),
         frames: w.signal(false),
         fiote_context: w.signal(false),
+        views: w.signal(false),
+        presentations: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -425,6 +442,8 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             delegation: w.get(st.delegation),
             frames: w.get(st.frames),
             fiote_context: w.get(st.fiote_context),
+            views: w.get(st.views),
+            presentations: w.get(st.presentations),
         };
         let cx = Cx {
             host: host.clone(),
@@ -452,6 +471,8 @@ pub struct Sections {
     pub delegation: bool,
     pub frames: bool,
     pub fiote_context: bool,
+    pub views: bool,
+    pub presentations: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -489,6 +510,8 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         delegation::controls(w, holder, cx, &v.delegation, open.delegation);
         frames::controls(w, holder, cx, &v.frames, open.frames);
         fiote_context::controls(w, holder, cx, &v.fiote_context, open.fiote_context);
+        views::controls(w, holder, cx, &v.views, open.views);
+        presentations::controls(w, holder, cx, &v.presentations, open.presentations);
     }
     if !v.open {
         return;

@@ -320,6 +320,20 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-007-distant-frames.case",
         include_str!("../../cases/workspace-007-distant-frames.case"),
     ),
+    // Stage 008: one microscopic specimen in an orthographic and a perspective view, each with
+    // its root frame's render unit; the same occurrence picked in both; exact sub-nanometre values
+    // through a unit display, a typed edit, a unit change, undo and a reopen.
+    (
+        "workspace-008-flat-and-spatial.case",
+        include_str!("../../cases/workspace-008-flat-and-spatial.case"),
+    ),
+    // Stage 009: one parts board on a surface anchored in the model and on a HUD pinned to the
+    // view, each with its own anchor, layout and focus; an edit on the surface read on the HUD;
+    // closing one, then both, and the leases; a second view of 10,000 occurrences.
+    (
+        "workspace-009-second-presentation.case",
+        include_str!("../../cases/workspace-009-second-presentation.case"),
+    ),
     // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
     (
         "workspace-135-protein-study.case",

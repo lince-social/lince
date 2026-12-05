@@ -38,6 +38,11 @@
 //! **Appearance variants** (D07.4, stage 036): [`character`] holds the supplied starter
 //! character and the variants a copy of it takes when one of its declared parameters changes,
 //! all as ordinary ops, never an edit of the shared definition.
+//!
+//! **Exact units** (D02.5, 03.T04, stage 008): a typed coordinate is shown in any unit by exact
+//! decimal conversion ([`convert`]), and a frame's unit changes with its children staying where
+//! they are as one edit ([`reexpress`]). The specimen ([`specimen()`]) holds a point fixture one
+//! nanometre across and two probes whose authored coordinates differ by 20 fm.
 
 pub mod behavior;
 pub mod character;
@@ -47,6 +52,7 @@ pub mod field;
 pub mod nest;
 mod pose;
 mod sensor;
+mod specimen;
 pub mod unit;
 
 use std::collections::BTreeMap;
@@ -71,6 +77,10 @@ pub use pose::{
     rotate, to_degrees,
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
+pub use specimen::{
+    DISPLAY_UNITS, POINT, PROBE_A, PROBE_B, SPECIMEN_PARTS, Specimen, convert, display_unit,
+    exact_metres, reexpress, same_value, specimen,
+};
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 
 /// The most definitions one placement's definition may require.

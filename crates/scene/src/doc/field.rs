@@ -1,0 +1,204 @@
+//! What an op reads and what it writes, field by field (D02.6, M1.R2, M1.R3, stage 005d).
+//!
+//! The authority accepts an edit when no field it read was written since the version it read,
+//! in place of comparing one revision of the whole document: two edits that touch different
+//! fields both apply, and two that write the same field give one accepted edit and one
+//! conflict. The store keeps the version of each field (the log position that last wrote it);
+//! this module only says which fields an op touches.
+
+use super::{DocOp, SlotPath};
+use crate::ids::{RevisionId, SlotId};
+
+/// One field of a model document: the unit an edit reads and writes.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Field {
+    /// A definition, whole.
+    Definition(RevisionId),
+    /// Whether a placement exists, and which definition it places.
+    Placed(SlotId),
+    /// A placement's pose.
+    Pose(SlotId),
+    /// A placement's frame parent.
+    Parent(SlotId),
+    /// The Record bound to a placement.
+    Record(SlotId),
+    /// A placement's local override of the occurrence at a path below it.
+    Override(SlotId, SlotPath),
+    /// The document's link to a canvas item.
+    Link,
+    /// The behavior model a placement's occurrence at a path below it selects (stage 006).
+    Behavior(SlotId, SlotPath),
+}
+
+impl Field {
+    /// The placement this field belongs to, if it belongs to one.
+    pub fn slot(&self) -> Option<SlotId> {
+        match self {
+            Field::Placed(s)
+            | Field::Pose(s)
+            | Field::Parent(s)
+            | Field::Record(s)
+            | Field::Override(s, _)
+            | Field::Behavior(s, _) => Some(*s),
+            Field::Definition(_) | Field::Link => None,
+        }
+    }
+}
+
+/// Every field of a placement as `placement` holds it: what placing or removing it writes.
+fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
+    out.extend([
+        Field::Placed(slot),
+        Field::Pose(slot),
+        Field::Parent(slot),
+        Field::Record(slot),
+    ]);
+    out.extend(
+        placement
+            .overrides
+            .iter()
+            .map(|o| Field::Override(slot, o.path.clone())),
+    );
+    out.extend(
+        placement
+            .behaviors
+            .iter()
+            .map(|s| Field::Behavior(slot, s.path.clone())),
+    );
+}
+
+fn tidy(mut fields: Vec<Field>) -> Vec<Field> {
+    fields.sort();
+    fields.dedup();
+    fields
+}
+
+impl DocOp {
+    /// The fields this op writes, ascending.
+    pub fn writes(&self) -> Vec<Field> {
+        let mut out = Vec::new();
+        match self {
+            DocOp::Define { key, .. } | DocOp::Undefine { key, .. } => {
+                out.push(Field::Definition(*key));
+            }
+            DocOp::Place { slot, placement } => whole(*slot, placement, &mut out),
+            DocOp::Remove { slot, was } => whole(*slot, was, &mut out),
+            DocOp::Move { slot, .. } => out.push(Field::Pose(*slot)),
+            DocOp::Reparent { slot, .. } => out.push(Field::Parent(*slot)),
+            DocOp::Override { slot, path, .. } => out.push(Field::Override(*slot, path.clone())),
+            DocOp::Select { slot, path, .. } => out.push(Field::Behavior(*slot, path.clone())),
+            DocOp::Bind { slot, .. } => out.push(Field::Record(*slot)),
+            DocOp::Link { .. } => out.push(Field::Link),
+        }
+        tidy(out)
+    }
+
+    /// The fields this op reads, ascending: what it expects (its `from` or `was`) and what it
+    /// refers to (a definition it places, a frame parent, a linked placement).
+    pub fn reads(&self) -> Vec<Field> {
+        let mut out = Vec::new();
+        match self {
+            DocOp::Define { key, definition } => {
+                out.push(Field::Definition(*key));
+                out.extend(definition.requires.iter().map(|r| Field::Definition(*r)));
+                out.extend(
+                    definition
+                        .slots
+                        .values()
+                        .map(|s| Field::Definition(s.definition)),
+                );
+            }
+            DocOp::Undefine { key, .. } => out.push(Field::Definition(*key)),
+            DocOp::Place { slot, placement } => {
+                out.push(Field::Placed(*slot));
+                out.push(Field::Definition(placement.definition));
+                out.extend(placement.parent.map(Field::Placed));
+                out.extend(
+                    placement
+                        .behaviors
+                        .iter()
+                        .map(|s| Field::Definition(s.behavior.revision)),
+                );
+            }
+            DocOp::Remove { slot, was } => whole(*slot, was, &mut out),
+            DocOp::Move { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Pose(*slot)]);
+            }
+            DocOp::Reparent { slot, to, .. } => {
+                out.extend([Field::Placed(*slot), Field::Parent(*slot)]);
+                out.extend(to.map(Field::Placed));
+            }
+            DocOp::Override { slot, path, .. } => {
+                out.extend([Field::Placed(*slot), Field::Override(*slot, path.clone())]);
+            }
+            DocOp::Select { slot, path, to, .. } => {
+                out.extend([Field::Placed(*slot), Field::Behavior(*slot, path.clone())]);
+                out.extend(to.as_ref().map(|b| Field::Definition(b.revision)));
+            }
+            DocOp::Bind { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Record(*slot)]);
+            }
+            DocOp::Link { to, .. } => {
+                out.push(Field::Link);
+                out.extend(to.map(|l| Field::Placed(l.slot)));
+            }
+        }
+        tidy(out)
+    }
+}
+
+/// The fields `ops` write together, ascending.
+pub fn writes(ops: &[DocOp]) -> Vec<Field> {
+    tidy(ops.iter().flat_map(DocOp::writes).collect())
+}
+
+/// The fields `ops` read together, ascending.
+pub fn reads(ops: &[DocOp]) -> Vec<Field> {
+    tidy(ops.iter().flat_map(DocOp::reads).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::doc::{Pose, bracket_assembly};
+
+    #[test]
+    fn moves_of_two_placements_touch_no_common_field() {
+        let (doc, ids) = bracket_assembly();
+        let mv = |slot: SlotId| DocOp::Move {
+            slot,
+            from: doc.placements[&slot].pose,
+            to: Pose::IDENTITY,
+        };
+        let (a, b) = (mv(ids.first), mv(ids.second));
+        assert_eq!(a.writes(), vec![Field::Pose(ids.first)]);
+        assert_eq!(
+            a.reads(),
+            vec![Field::Placed(ids.first), Field::Pose(ids.first)]
+        );
+        assert!(
+            a.writes()
+                .iter()
+                .all(|f| !b.reads().contains(f) && !b.writes().contains(f)),
+            "neither reads what the other writes"
+        );
+        let bind = DocOp::Bind {
+            slot: ids.first,
+            from: None,
+            to: Some(crate::ids::RecordId::generate()),
+        };
+        assert!(
+            a.writes().iter().all(|f| !bind.reads().contains(f)),
+            "a move and a binding of the same placement touch different fields"
+        );
+        assert_eq!(
+            writes(&[a.clone(), a.inverse()]),
+            vec![Field::Pose(ids.first)]
+        );
+        assert_eq!(
+            reads(&[a, b]).len(),
+            4,
+            "each placement's existence and pose"
+        );
+    }
+}

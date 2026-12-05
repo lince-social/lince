@@ -9248,6 +9248,7 @@ dependencies = [
 name = "lince-specimen"
 version = "0.8.0"
 dependencies = [
+ "nalgebra 0.32.6",
  "serde",
  "serde_json",
 ]

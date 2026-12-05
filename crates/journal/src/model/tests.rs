@@ -1133,3 +1133,55 @@ fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() 
     assert_eq!(held.placements[&ids.a], example.placements[&ids.a]);
     assert!(held.validate().is_ok());
 }
+
+/// The completion check of stage 036 on the store: a garment changed on one of two copies of the
+/// supplied character is saved as one edit and survives a reopen; the two appearances compare
+/// different and the shared definition reads back as supplied. Changing the other copy alike
+/// reuses the same variant (D07.4: identical variants merge).
+#[test]
+fn a_garment_changed_on_one_copy_saves_and_reopens_with_the_shared_definition_unchanged() {
+    use lince_scene::doc::character::{self, Change, Starter};
+    let ids = Starter::ids();
+    let (example, [a, b]) = character::starter_character();
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let wool = Change::Material {
+        item: ids.jacket_slot,
+        material: ids.wool,
+    };
+    let ops = character::customize(store.document(), a, wool).expect("changed");
+    store.accept(&edit("wool", ops)).expect("saved");
+    let variant = store.document().placements[&a].definition;
+    assert_ne!(variant, ids.character);
+
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (mut store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    let doc = store.document();
+    assert!(doc.validate().is_ok());
+    assert_eq!(doc.placements[&a].definition, variant);
+    assert_eq!(doc.placements[&b].definition, ids.character);
+    assert!(character::shared_unchanged(doc), "the shared definition");
+    assert_eq!(
+        character::differences(doc, variant, ids.character),
+        vec!["Jacket material".to_string()]
+    );
+    assert!(character::describe(doc, variant).starts_with("Jacket in Wool"));
+    assert!(character::describe(doc, ids.character).starts_with("Jacket in Cotton"));
+    assert_eq!(character::operations(doc, variant), vec![wool]);
+
+    let merged = character::customize(store.document(), b, wool).expect("changed");
+    store.accept(&edit("wool-again", merged)).expect("saved");
+    assert_eq!(
+        store.document().placements[&b].definition,
+        variant,
+        "identical variants merge"
+    );
+    assert_eq!(character::variants(store.document()), 2);
+    assert!(character::shared_unchanged(store.document()));
+}

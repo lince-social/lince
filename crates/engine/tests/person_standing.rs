@@ -81,10 +81,10 @@ async fn pair(from: &Engine, from_organ: &str, to: &Engine, to_organ: &str) {
     let to_intro = to.introduction().await.unwrap();
     to.adopt_introduction(&from_intro, 1).await.unwrap();
     from.adopt_introduction(&to_intro, 1).await.unwrap();
-    store::organs::set_sync_policy(&from.store.pool, to_organ, true, false)
+    store::organs::set_sync_policy(&from.store.pool, to_organ, true, true)
         .await
         .unwrap();
-    store::organs::set_sync_policy(&to.store.pool, from_organ, true, false)
+    store::organs::set_sync_policy(&to.store.pool, from_organ, true, true)
         .await
         .unwrap();
 }

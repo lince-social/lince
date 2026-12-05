@@ -293,6 +293,9 @@ async fn received_extension_updates_wake_local_rules_once_after_sync() {
         .adopt_introduction(&source.introduction().await.unwrap(), 1)
         .await
         .unwrap();
+    store::organs::set_sync_policy(&receiver.store.pool, &organ, false, true)
+        .await
+        .unwrap();
     let stock = support::plain(&source, "stock", 10.0).await;
     set(&source, &stock, json!({"price":1})).await;
     let (ops, checkpoint) = source.ops_after(0, 100_000).await.unwrap();

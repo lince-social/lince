@@ -311,6 +311,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-063-exact-takeoff.case",
         include_str!("../../cases/workspace-063-exact-takeoff.case"),
     ),
+    // Stage 067: B43's output net routed through a via from its schematic on Board routing.
+    (
+        "workspace-067-board-routing.case",
+        include_str!("../../cases/workspace-067-board-routing.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

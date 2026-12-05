@@ -3,6 +3,7 @@ pub mod catalogue;
 mod geometry;
 pub mod library;
 pub mod prototype;
+pub mod routing;
 pub mod rules;
 
 use serde::{Deserialize, Serialize};

@@ -24,7 +24,8 @@
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Quantities"
 //!   (stage 030a: counts by definition and mesh-measured quantities) and "Exact takeoff" (stage
-//!   063: the same rows measured exactly by the kernel, kept by revision); the status line;
+//!   063: the same rows measured exactly by the kernel, kept by revision) and "Board routing"
+//!   (stage 067: B43's DRIVE routed through a via from its schematic); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -38,6 +39,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod board_routing;
 mod board_rules;
 mod bus_trace;
 mod clocks;
@@ -428,6 +430,7 @@ enum Page {
     Prototype,
     Quantities,
     ExactTakeoff,
+    BoardRouting,
     Results,
     Resources,
     Workers,
@@ -1366,6 +1369,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let takeoff_state = Rc::new(RefCell::new(takeoff::Bench::default()));
         let takeoff_revision = w.signal(0u64);
+        // Then board routing (stage 067): B43's output net routed from its schematic through a
+        // via, cross-selected in every view, with its closed forms.
+        look::button(w, quantities_row, board_routing::TITLE, move |w| {
+            w.set(page, Page::BoardRouting)
+        });
+        let routing_state = Rc::new(RefCell::new(board_routing::Bench::default()));
+        let routing_revision = w.signal(0u64);
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1447,6 +1457,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(quantities_revision);
                     w.untrack(|w| {
                         quantities::show(w, body, &quantities_state, quantities_revision)
+                    });
+                    return;
+                }
+                Page::BoardRouting => {
+                    w.get(routing_revision);
+                    w.untrack(|w| {
+                        board_routing::show(w, body, &routing_state, routing_revision)
                     });
                     return;
                 }

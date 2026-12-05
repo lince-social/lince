@@ -128,6 +128,8 @@ mod region_review;
 mod rendering;
 mod representations;
 mod sands;
+mod compose_local;
+mod place_mesh_file;
 mod saving;
 mod scale_route;
 mod scene_doc;

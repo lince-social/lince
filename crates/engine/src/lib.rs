@@ -10,6 +10,7 @@ mod transfer_discard;
 pub mod access;
 pub mod action_intent;
 pub mod actions;
+pub mod design_reconciliation;
 pub mod ailuros;
 pub mod append;
 pub mod area_transition;

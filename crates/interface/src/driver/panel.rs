@@ -14,7 +14,7 @@
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
 //!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay",
-//!   "Cell garden", "Protein study" and "Rigged arm" (the shelf), "Sand resources"
+//!   "Cell garden", "Protein study", "Rigged arm" and "Movement clip" (the shelf), "Sand resources"
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
@@ -1077,6 +1077,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::garden::TITLE, super::garden::place);
         look::button(w, line, super::study::TITLE, super::study::place);
         look::button(w, line, super::rig::TITLE, super::rig::place);
+        look::button(w, line, super::motion::TITLE, super::motion::place);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,

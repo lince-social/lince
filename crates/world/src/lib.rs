@@ -26,6 +26,7 @@
 //! | [`population`] | stage 019's fixture and route: two views, an edit, closing, 100,000 occurrences |
 //! | [`scale`] | frames that each declare a unit, a render unit per view from its root frame, stage 019a's thin scale route |
 //! | [`skin`] | a surface bound to a rig: weights, corrective morphs, attachments, stale-bind repair, moving bounds, the skinning shader (stage 038) |
+//! | [`motion`] | authored clips on the shared pose coordinates: sampled within a stated error, retargeted through a validated map, blended per occurrence on the kernel's clock (stage 039) |
 //! | [`package`] | Workspace packages: a profile's permitted closure, the header-first pack and the directory form, offline reopening, resumable verified transfer |
 
 //! ## How the Stage drives it (package F's GPU side)
@@ -82,6 +83,7 @@ pub mod instances;
 pub mod math;
 pub mod mesh;
 pub mod model;
+pub mod motion;
 pub mod package;
 pub mod population;
 pub mod products;

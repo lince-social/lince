@@ -11,6 +11,7 @@ use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use lince_workspace::model::StoreGroup;
 use serde::{Deserialize, Serialize};
+mod fragment;
 use std::{rc::Rc, sync::Arc};
 const KIND: &str = "laboratory.object_hatch";
 const KEY: &str = "object_hatch.definition.v1";
@@ -103,6 +104,8 @@ struct Config {
     width_mm: f64,
     height_mm: f64,
     rail_mm: f64,
+    #[serde(default)]
+    fragment: fragment::Fragment,
     open: bool,
 }
 impl Default for Config {
@@ -112,6 +115,7 @@ impl Default for Config {
             width_mm: 600.,
             height_mm: 800.,
             rail_mm: 40.,
+            fragment: Default::default(),
             open: false,
         }
     }
@@ -161,6 +165,7 @@ fn numeric(w: &mut World, p: NodeIdx, name: &str, n: f64) -> NodeIdx {
 }
 fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let c = w.get(cfg);
+    fragment::controls(w, p, cfg);
     let width = numeric(w, p, "Width (mm)", c.width_mm);
     let height = numeric(w, p, "Height (mm)", c.height_mm);
     let rail = numeric(w, p, "Frame rail (mm)", c.rail_mm);

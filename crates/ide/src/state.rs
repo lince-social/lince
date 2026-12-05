@@ -43,6 +43,7 @@ pub(crate) enum Panel {
 
 /// One IDE's kept state.
 pub(crate) struct Kept {
+    pub firmware: RefCell<crate::firmware::State>,
     pub item: ItemId,
     pub face: u16,
     pub docs: Rc<DocStore>,
@@ -144,6 +145,7 @@ impl Kept {
             closing: w.signal(None),
             close_wait: w.signal(None),
             discard: RefCell::default(),
+            firmware: RefCell::default(),
             review: w.signal(None),
             save_as: RefCell::default(),
             target: RefCell::default(),

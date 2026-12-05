@@ -13,12 +13,13 @@
 //!   "Assistant check", "Stress"), "Test real Fiote conversation" and "Cancel conversation test"
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
-//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay"
-//!   and "Cell garden" (the shelf), "Sand resources"
+//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay",
+//!   "Cell garden" and "Protein study" (the shelf), "Sand resources"
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); the status line; the lines, scrolling.
+//!   itself" ([`super::events`]); "Parts catalogue" (stage 113, [`super::parts`]); "Scope bench"
+//!   (stage 117, [`super::scope`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -30,6 +31,8 @@
 //! cases); a "Load Park report" (no responsiveness report is written); a "Return" (the panel is an
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
+
+mod prototype;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -110,7 +113,7 @@ const METER_TICK: Duration = Duration::from_millis(16);
 const METER_SHOWN: Duration = Duration::from_millis(250);
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND
+    kind == KIND || kind == super::domains::KIND
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -394,6 +397,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Prototype,
     Results,
     Resources,
     Workers,
@@ -635,6 +639,10 @@ pub fn declare(
     _pid: Pid,
     _ws: u8,
 ) -> bool {
+    if kind == super::domains::KIND {
+        super::domains::declare(w, item, title);
+        return true;
+    }
     if kind != KIND {
         return false;
     }
@@ -962,6 +970,7 @@ fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String
 
 /// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
+    let bench = Rc::new(std::cell::OnceCell::new());
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
             root,
@@ -1062,8 +1071,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
 
         let line = look::row(w, frame, 6.0);
         look::button(w, line, "Showoff workspace", super::showoff::open);
+        look::button(w, line, "Domains", super::showoff::open_domains);
         look::button(w, line, super::clay::TITLE, super::clay::place);
         look::button(w, line, super::garden::TITLE, super::garden::place);
+        look::button(w, line, super::study::TITLE, super::study::place);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,
@@ -1141,6 +1152,49 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::events::LOOP, move |w| {
             say(w, &l, &super::events::wire_loop())
         });
+        // The scope bench (stage 117): an ideal probe, a meter and a triggered capture on the
+        // native network solver.
+        let l = lab.clone();
+        look::button(w, line, super::scope::BENCH, move |w| {
+            let (status, lines) = super::scope::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+
+        let page = lab.page;
+        look::button(w, line, "Physical prototype", move |w| {
+            w.set(page, Page::Prototype)
+        });
+        let bench = bench.clone();
+        let prototype_changed = w.signal(0u64);
+
+        // The parts catalogue (stage 113): the fixture catalogue searched by a typed parameter,
+        // the part found placed and its locally permitted closure reopened offline, in a thread
+        // of its own; its report comes back as the status and the lines.
+        let line = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, line, super::parts::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::parts::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-parts-catalogue".into())
+                .spawn(move || {
+                    let (text, out) = super::parts::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::parts::NO_THREAD);
+            }
+        });
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1158,6 +1212,20 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Prototype => {
+                    w.get(prototype_changed);
+                    w.untrack(|w| {
+                        match bench.get_or_init(|| {
+                            prototype::Bench::new().map(|b| Rc::new(RefCell::new(b)))
+                        }) {
+                            Ok(b) => prototype::show(w, body, b, prototype_changed),
+                            Err(error) => {
+                                look::paragraph(w, body, look::BODY, look::INK, error);
+                            }
+                        }
+                    });
+                    return;
+                }
                 Page::Results => w.get(lines).to_vec(),
                 Page::Workers => w.get(workers_lines).to_vec(),
                 Page::Resources => {

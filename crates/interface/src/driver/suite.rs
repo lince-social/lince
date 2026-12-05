@@ -201,6 +201,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-showoff.case"),
     ),
     (
+        "workspace-domains.case",
+        include_str!("../../cases/workspace-domains.case"),
+    ),
+    (
         "workspace-physics-toggle.case",
         include_str!("../../cases/workspace-physics-toggle.case"),
     ),
@@ -220,6 +224,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-definition-import.case",
         include_str!("../../cases/workspace-definition-import.case"),
     ),
+    // Stage 018: a coarse scene refined on demand (the Representation tree section).
+    (
+        "workspace-018-coarse-scene-refine.case",
+        include_str!("../../cases/workspace-018-coarse-scene-refine.case"),
+    ),
+    // Stage 058a: the Laboratory's Workers page, two of B53's jobs as bounded workers.
+    (
+        "workspace-058a-bounded-workers.case",
+        include_str!("../../cases/workspace-058a-bounded-workers.case"),
+    ),
     // Stage 005b, in this order: the reopened store is the one the first case interrupted.
     (
         "workspace-005b-one-store.case",
@@ -228,6 +242,30 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-005b-one-store-reopened.case",
         include_str!("../../cases/workspace-005b-one-store-reopened.case"),
+    ),
+    // Stage 044a: the time and event kernel on the Laboratory's events bench.
+    (
+        "workspace-044a-events-bench.case",
+        include_str!("../../cases/workspace-044a-events-bench.case"),
+    ),
+    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    (
+        "workspace-032a-block-of-clay.case",
+        include_str!("../../cases/workspace-032a-block-of-clay.case"),
+    ),
+    (
+        "workspace-115-prototype.case",
+        include_str!("../../cases/workspace-115-prototype.case"),
+    ),
+    // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
+    (
+        "workspace-019-shared-geometry.case",
+        include_str!("../../cases/workspace-019-shared-geometry.case"),
+    ),
+    // Stage 046a: the Laboratory shelf's Cell garden.
+    (
+        "workspace-046a-cell-garden.case",
+        include_str!("../../cases/workspace-046a-cell-garden.case"),
     ),
     // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
     // and a link to the canvas that selects both ways and copies no desktop scene.
@@ -241,35 +279,32 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005d-second-writer.case",
         include_str!("../../cases/workspace-005d-second-writer.case"),
     ),
-    // Stage 018: a coarse scene refined on demand (the Representation tree section).
+    // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
-        "workspace-018-coarse-scene-refine.case",
-        include_str!("../../cases/workspace-018-coarse-scene-refine.case"),
+        "workspace-019a-scale-route.case",
+        include_str!("../../cases/workspace-019a-scale-route.case"),
     ),
-    // Stage 058a: the Laboratory's Workers page, two of B53's jobs as bounded workers.
+    // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
     (
-        "workspace-058a-bounded-workers.case",
-        include_str!("../../cases/workspace-058a-bounded-workers.case"),
+        "workspace-135-protein-study.case",
+        include_str!("../../cases/workspace-135-protein-study.case"),
     ),
-    // Stage 044a: the time and event kernel on the Laboratory's events bench.
+    // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
+    // locally permitted closure reopened offline.
     (
-        "workspace-044a-events-bench.case",
-        include_str!("../../cases/workspace-044a-events-bench.case"),
+        "workspace-113-parts-catalogue.case",
+        include_str!("../../cases/workspace-113-parts-catalogue.case"),
     ),
-    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    // Stage 117: probes, a meter and a triggered capture on the Laboratory's scope bench.
     (
-        "workspace-032a-block-of-clay.case",
-        include_str!("../../cases/workspace-032a-block-of-clay.case"),
+        "workspace-117-scope-bench.case",
+        include_str!("../../cases/workspace-117-scope-bench.case"),
     ),
-    // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
+    // Stage 020: a scene's profile carried offline in a Workspace package, its header-first pack
+    // located by one range read, reopened with the network off, a transfer resumed.
     (
-        "workspace-019-shared-geometry.case",
-        include_str!("../../cases/workspace-019-shared-geometry.case"),
-    ),
-    // Stage 046a: the Laboratory shelf's Cell garden.
-    (
-        "workspace-046a-cell-garden.case",
-        include_str!("../../cases/workspace-046a-cell-garden.case"),
+        "workspace-020-offline-package.case",
+        include_str!("../../cases/workspace-020-offline-package.case"),
     ),
 ];
 

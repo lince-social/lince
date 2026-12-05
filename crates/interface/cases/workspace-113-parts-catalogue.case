@@ -1,0 +1,26 @@
+# Stage 113's showcase (Workspace plan): the Laboratory's "Parts catalogue". The Lince parts
+# fixture of `lince-ecad` (a KiCad database library over a read-only SQLite file, KiCad symbol and
+# footprint files, 3D and SPICE models) is built in a scratch directory and searched by a typed
+# parameter (Resistance 9.5 kΩ to 10.5 kΩ). The resistor found is fetched with its pins, pads,
+# roles, model pins and per-artifact rights, placed in a circuit, and its locally permitted
+# closure reopened offline after the catalogue and its files are gone. The 3D model's unstated
+# redistribution right, the LED's missing cathode model pin, the header's unsupported land and a
+# search in the wrong unit are said in lines of their own. `lince-ecad`'s tests/b113.rs proves
+# the same on the fixture.
+case workspace_113_parts_catalogue
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Parts catalogue"
+click button "Parts catalogue"
+wait for label "Laboratory status" value "Parts catalogue: placed R-10K-0805 and reopened its closure offline"
+wait for label "Search Resistance 9.5 kΩ to 10.5 kΩ: 1 of 6 scanned"
+wait for label "Pin 1 ~ · terminal 1 · pad 1 · Passive · model pin +"
+wait for label "Notice: 3D model Lince_Round.3dshapes/R_0805_Round.wrl: redistribution not stated"
+wait for label "Kept, not shareable: 3D model Lince_Round.3dshapes/R_0805_Round.wrl: redistribution not stated"
+wait for label "Notice: symbol pin 1 (K) has no model pin"
+wait for label "Search Resistance in volts: refused, incompatible unit: Resistance is in Ω, the query is in V"
+wait for label "Reopened offline without the catalogue: 2 terminals, the same part"
+tree

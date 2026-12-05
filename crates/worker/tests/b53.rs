@@ -360,3 +360,46 @@ fn a_lease_too_small_for_the_limits_is_refused_before_anything_starts() {
     assert!(report.enforcement.is_none());
     assert_eq!(small.free().memory, 8 * MIB);
 }
+
+#[test]
+fn a_registered_method_answers_once_and_its_answer_is_adopted_by_hash() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let mut store = ContentDir::new(scratch.path().join("store")).expect("store");
+    let launcher = launcher(&scratch.path().join("workers"));
+    let limits = limits(64 * MIB, Duration::from_secs(20));
+    let method = |parameters: &[u8], name: &str| {
+        let blob = SealedBlob::from_bytes("method-input", b"specimen").expect("sealed");
+        request(
+            "method",
+            Job::Method {
+                name: name.into(),
+                input: 0,
+                parameters: parameters.to_vec(),
+            },
+            vec![Input::Sealed(blob)],
+            limits,
+        )
+    };
+    let budget = Budget::new(limits.memory, limits.cores);
+    let lease = budget.reserve(&limits).expect("a lease");
+    let cancel = Cancel::new().expect("a cancel");
+    let report = launcher.run(method(b"", "reverse"), lease, &cancel, &mut store);
+    let Outcome::Completed(JobResult::Method { name, answer, .. }) = &report.outcome else {
+        panic!("expected an answer, got {:?}", report.lines());
+    };
+    assert_eq!(name, "reverse");
+    assert_eq!(answer.as_slice(), b"nemiceps");
+    assert_eq!(report.adopted.len(), 1);
+    assert!(store.contains(&blake3::hash(b"nemiceps")));
+
+    let refused = run(&launcher, method(b"refuse", "reverse"));
+    assert_eq!(
+        refused.outcome,
+        Outcome::Completed(JobResult::Failed("reverse: asked to refuse".into()))
+    );
+    let unknown = run(&launcher, method(b"", "fold"));
+    assert_eq!(
+        unknown.outcome,
+        Outcome::Completed(JobResult::Failed("this program has no method fold".into()))
+    );
+}

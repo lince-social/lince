@@ -1,0 +1,432 @@
+//! Bounded electrical MNA groups. Times passed by the master are integer ns.
+//! All component parameters use SI. Positive branch current flows from a to b.
+pub mod domains;
+mod linear;
+mod step;
+mod topology;
+
+use linear::Plan;
+use std::collections::{BTreeMap, BTreeSet};
+pub use step::{Advance, Crossing, Threshold};
+
+pub type Node = u64;
+pub type ElementId = u64;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Model {
+    Resistor {
+        ohms: f64,
+    },
+    Voltage {
+        volts: f64,
+    },
+    Current {
+        amps: f64,
+    },
+    Capacitor {
+        farads: f64,
+        initial_volts: f64,
+    },
+    Inductor {
+        henries: f64,
+        initial_amps: f64,
+    },
+    Diode {
+        saturation_amps: f64,
+        thermal_volts: f64,
+    },
+    Switch {
+        closed: bool,
+        on_ohms: f64,
+        off_ohms: f64,
+    },
+}
+
+impl Model {
+    fn valid(self) -> bool {
+        let positive = |v: f64| v.is_finite() && v > 0.;
+        match self {
+            Self::Resistor { ohms } => positive(ohms),
+            Self::Voltage { volts } => volts.is_finite(),
+            Self::Current { amps } => amps.is_finite(),
+            Self::Capacitor {
+                farads,
+                initial_volts,
+            } => positive(farads) && initial_volts.is_finite(),
+            Self::Inductor {
+                henries,
+                initial_amps,
+            } => positive(henries) && initial_amps.is_finite(),
+            Self::Diode {
+                saturation_amps,
+                thermal_volts,
+            } => positive(saturation_amps) && positive(thermal_volts),
+            Self::Switch {
+                on_ohms, off_ohms, ..
+            } => positive(on_ohms) && positive(off_ohms) && off_ohms >= on_ohms,
+        }
+    }
+    fn branch(self) -> bool {
+        matches!(
+            self,
+            Self::Voltage { .. } | Self::Capacitor { .. } | Self::Inductor { .. }
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Element {
+    pub id: ElementId,
+    pub a: Node,
+    pub b: Node,
+    pub model: Model,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    InvalidModel,
+    DuplicateId,
+    MissingReference(Node),
+    MultipleReferences,
+    UnknownPort,
+    ResourceLimit,
+    Singular,
+    NonConverged,
+    TimeResolution,
+    PastTime,
+    Cancelled,
+    Stale,
+    IncompatibleState,
+}
+
+/// Split by electrical connectivity (supply and return are explicit nets).
+/// Each group has one reference. Distinct circuit occurrences use distinct IDs.
+pub fn groups(
+    authority: u64,
+    revision: u64,
+    elements: &[Element],
+    references: &[Node],
+) -> Result<Vec<Group>, Error> {
+    let mut nets = BTreeMap::<Node, Vec<usize>>::new();
+    let mut ids = BTreeSet::new();
+    for (i, e) in elements.iter().enumerate() {
+        if !ids.insert(e.id) {
+            return Err(Error::DuplicateId);
+        }
+        if !e.model.valid() {
+            return Err(Error::InvalidModel);
+        }
+        for node in [e.a, e.b] {
+            nets.entry(node).or_default().push(i);
+        }
+    }
+    let mut refs = references.iter().copied().collect::<BTreeSet<_>>();
+    if refs.len() != references.len() || refs.iter().any(|r| !nets.contains_key(r)) {
+        return Err(Error::UnknownPort);
+    }
+    let mut result = Vec::new();
+    while let Some((&root, _)) = nets.first_key_value() {
+        let mut pending = vec![root];
+        let mut edges = BTreeSet::new();
+        let mut reference = None;
+        while let Some(node) = pending.pop() {
+            if let Some(neighbors) = nets.remove(&node) {
+                if refs.remove(&node) && reference.replace(node).is_some() {
+                    return Err(Error::MultipleReferences);
+                }
+                for i in neighbors {
+                    if edges.insert(i) {
+                        let e = elements[i];
+                        pending.extend([e.a, e.b]);
+                    }
+                }
+            }
+        }
+        let reference = reference.ok_or(Error::MissingReference(root))?;
+        let mut parts: Vec<_> = edges.into_iter().map(|i| elements[i]).collect();
+        parts.sort_by_key(|e| e.id);
+        result.push(Group::new(authority, revision, reference, &parts)?);
+    }
+    Ok(result)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Port {
+    id: ElementId,
+    a: Option<usize>,
+    b: Option<usize>,
+    branch: Option<usize>,
+}
+impl Port {
+    fn voltage(self, x: &[f64]) -> f64 {
+        self.a.map_or(0., |i| x[i]) - self.b.map_or(0., |i| x[i])
+    }
+}
+
+/// Owned checkpoint, including model edits, controller history and probe mapping.
+#[derive(Debug, Clone, PartialEq)]
+pub struct State {
+    authority: u64,
+    reference: Node,
+    nodes: Vec<Node>,
+    ports: Vec<Port>,
+    models: Vec<Model>,
+    revision: u64,
+    time: u64,
+    next_step: u64,
+    x: Vec<f64>,
+    equilibrium: Option<Vec<f64>>,
+    asleep: bool,
+}
+pub struct Group {
+    state: State,
+    plan: Plan,
+}
+
+impl Group {
+    fn new(
+        authority: u64,
+        revision: u64,
+        reference: Node,
+        parts: &[Element],
+    ) -> Result<Self, Error> {
+        let nodes: Vec<_> = parts
+            .iter()
+            .flat_map(|e| [e.a, e.b])
+            .filter(|&n| n != reference)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut n = nodes.len();
+        let mut ports = vec![];
+        for e in parts {
+            let branch = e.model.branch().then(|| {
+                n += 1;
+                n - 1
+            });
+            ports.push(Port {
+                id: e.id,
+                a: nodes.binary_search(&e.a).ok(),
+                b: nodes.binary_search(&e.b).ok(),
+                branch,
+            });
+        }
+        if n > 512 || parts.len() > 4096 {
+            return Err(Error::ResourceLimit);
+        }
+        let mut graph = vec![BTreeSet::new(); n];
+        for p in &ports {
+            for i in [p.a, p.b, p.branch].into_iter().flatten() {
+                graph[i].extend(
+                    [p.a, p.b, p.branch]
+                        .into_iter()
+                        .flatten()
+                        .filter(|&j| i != j),
+                );
+            }
+        }
+        let plan = Plan::new(graph);
+        let mut state = State {
+            authority,
+            reference,
+            nodes,
+            ports,
+            models: parts.iter().map(|e| e.model).collect(),
+            time: 0,
+            revision,
+            next_step: 1000,
+            x: vec![0.; n],
+            equilibrium: None,
+            asleep: false,
+        };
+        let initial = state
+            .models
+            .iter()
+            .map(|&m| match m {
+                Model::Capacitor { initial_volts, .. } => initial_volts,
+                Model::Inductor { initial_amps, .. } => initial_amps,
+                _ => 0.,
+            })
+            .collect::<Vec<_>>();
+        step::initialize(&plan, &mut state, &initial)?;
+        Ok(Self { plan, state })
+    }
+    pub fn get_state(&self) -> State {
+        self.state.clone()
+    }
+    pub fn set_state(&mut self, snapshot: &State) -> Result<(), Error> {
+        let s = &self.state;
+        if (s.authority, s.reference) != (snapshot.authority, snapshot.reference)
+            || s.nodes != snapshot.nodes
+            || s.ports != snapshot.ports
+            || !s
+                .models
+                .iter()
+                .zip(&snapshot.models)
+                .all(|(a, b)| std::mem::discriminant(a) == std::mem::discriminant(b))
+        {
+            return Err(Error::IncompatibleState);
+        }
+        self.state = snapshot.clone();
+        Ok(())
+    }
+    pub fn revision(&self) -> u64 {
+        self.state.revision
+    }
+    pub fn time_ns(&self) -> u64 {
+        self.state.time
+    }
+    pub fn quiescent(&self) -> bool {
+        self.state.asleep
+    }
+    pub fn unknowns(&self) -> usize {
+        self.state.x.len()
+    }
+    /// Retained heap payload (excludes allocator metadata and transient LU work).
+    pub fn retained_bytes(&self) -> usize {
+        let s = &self.state;
+        self.plan.bytes()
+            + s.nodes.capacity() * size_of::<Node>()
+            + s.ports.capacity() * size_of::<Port>()
+            + s.models.capacity() * size_of::<Model>()
+            + (s.x.capacity() + s.equilibrium.as_ref().map_or(0, Vec::capacity)) * size_of::<f64>()
+    }
+    fn port(&self, id: ElementId) -> Result<usize, Error> {
+        self.state
+            .ports
+            .binary_search_by_key(&id, |p| p.id)
+            .map_err(|_| Error::UnknownPort)
+    }
+    pub fn volts(&self, node: Node) -> Result<f64, Error> {
+        Ok(self.state.node(node)?.map_or(0., |i| self.state.x[i]))
+    }
+    pub fn amps(&self, id: ElementId) -> Result<f64, Error> {
+        let i = self.port(id)?;
+        let p = self.state.ports[i];
+        if let Some(j) = p.branch {
+            return Ok(self.state.x[j]);
+        }
+        let v = p.voltage(&self.state.x);
+        Ok(match self.state.models[i] {
+            Model::Resistor { ohms } => v / ohms,
+            Model::Current { amps } => amps,
+            Model::Switch {
+                closed,
+                on_ohms,
+                off_ohms,
+            } => v / if closed { on_ohms } else { off_ohms },
+            Model::Diode {
+                saturation_amps,
+                thermal_volts,
+            } => saturation_amps * (v / thermal_volts).exp_m1(),
+            _ => unreachable!(),
+        })
+    }
+    /// Apply a master event at the current time, preserving capacitor voltage
+    /// and inductor current. Failed projections leave the old revision intact.
+    pub fn edit(&mut self, revision: u64, id: ElementId, model: Model) -> Result<(), Error> {
+        if revision != self.state.revision {
+            return Err(Error::Stale);
+        }
+        let i = self.port(id)?;
+        if !model.valid()
+            || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
+        {
+            return Err(Error::InvalidModel);
+        }
+        let mut s = self.get_state();
+        let base = s.storage(&s.x);
+        s.models[i] = model;
+        s.revision = revision.checked_add(1).ok_or(Error::ResourceLimit)?;
+        step::initialize(&self.plan, &mut s, &base)?;
+        self.state = s;
+        Ok(())
+    }
+}
+
+impl State {
+    fn node(&self, id: Node) -> Result<Option<usize>, Error> {
+        if id == self.reference {
+            return Ok(None);
+        }
+        self.nodes
+            .binary_search(&id)
+            .map(Some)
+            .map_err(|_| Error::UnknownPort)
+    }
+    fn storage(&self, x: &[f64]) -> Vec<f64> {
+        self.ports
+            .iter()
+            .zip(&self.models)
+            .map(|(p, m)| match m {
+                Model::Capacitor { .. } => p.voltage(x),
+                Model::Inductor { .. } => x[p.branch.unwrap()],
+                _ => 0.,
+            })
+            .collect()
+    }
+}
+
+impl State {
+    /// Deterministic FNV-1a replay fingerprint of the complete checkpoint.
+    /// For in-process replay comparisons use State equality as well.
+    pub fn fingerprint(&self) -> u64 {
+        let mut hash = 0xcbf29ce484222325_u64;
+        let mut put = |word: u64| {
+            for byte in word.to_le_bytes() {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            }
+        };
+        for word in [
+            self.authority,
+            self.reference,
+            self.revision,
+            self.time,
+            self.next_step,
+            u64::from(self.asleep),
+            self.nodes.len() as u64,
+            self.ports.len() as u64,
+        ] {
+            put(word);
+        }
+        for &n in &self.nodes {
+            put(n);
+        }
+        for (p, m) in self.ports.iter().zip(&self.models) {
+            put(p.id);
+            for j in [p.a, p.b, p.branch] {
+                put(j.map_or(u64::MAX, |v| v as u64));
+            }
+            let (tag, a, b, c) = match *m {
+                Model::Resistor { ohms } => (0, ohms, 0., 0),
+                Model::Voltage { volts } => (1, volts, 0., 0),
+                Model::Current { amps } => (2, amps, 0., 0),
+                Model::Capacitor {
+                    farads,
+                    initial_volts,
+                } => (3, farads, initial_volts, 0),
+                Model::Inductor {
+                    henries,
+                    initial_amps,
+                } => (4, henries, initial_amps, 0),
+                Model::Diode {
+                    saturation_amps,
+                    thermal_volts,
+                } => (5, saturation_amps, thermal_volts, 0),
+                Model::Switch {
+                    closed,
+                    on_ohms,
+                    off_ohms,
+                } => (6, on_ohms, off_ohms, u64::from(closed)),
+            };
+            put(tag);
+            put(a.to_bits());
+            put(b.to_bits());
+            put(c);
+        }
+        put(u64::from(self.equilibrium.is_some()));
+        for x in self.x.iter().chain(self.equilibrium.iter().flatten()) {
+            put(x.to_bits());
+        }
+        hash
+    }
+}

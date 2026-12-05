@@ -25,6 +25,7 @@
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 //! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
+//! | [`cave`] | The Laboratory's Cave overhang: a cave walked under its overhang and through a protected passage, edited, reopened and simplified (stage 033) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -37,6 +38,7 @@
 
 mod behavior_detail;
 pub mod case;
+pub mod cave;
 pub mod clay;
 pub mod corridor;
 pub mod domains;

@@ -258,6 +258,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032-collision-proxy.case",
         include_str!("../../cases/workspace-032-collision-proxy.case"),
     ),
+    // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
+    (
+        "workspace-033-cave-overhang.case",
+        include_str!("../../cases/workspace-033-cave-overhang.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

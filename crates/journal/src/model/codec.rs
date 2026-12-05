@@ -5,9 +5,9 @@
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
-    Behavior, BehaviorModel, CanvasLink, Coordinate, Decimal, Definition, DefinitionKind,
-    Direction, DocOp, Field, Interface, MAX_SCALE, NO_ROTATION, Override, Parameter, ParameterSpec,
-    Placement, Port, Pose, Provenance, Selection, Slot,
+    Behavior, BehaviorModel, Calibration, CanvasLink, Coordinate, Decimal, Definition,
+    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, NO_ROTATION,
+    Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Slot,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -92,6 +92,30 @@ impl Codec for Decimal {
         Ok(Decimal {
             mantissa: get_i128(r)?,
             scale,
+        })
+    }
+}
+
+/// A frame's unit: its exact metres (stage 007).
+impl Codec for FrameUnit {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.metres.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(FrameUnit { metres: r.get()? })
+    }
+}
+
+/// A canvas calibration: the canvas unit's metres, then the magnification (stage 007).
+impl Codec for Calibration {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.canvas.put(w);
+        self.magnification.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Calibration {
+            canvas: r.get()?,
+            magnification: r.get()?,
         })
     }
 }
@@ -471,18 +495,34 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         record: r.get()?,
         overrides: r.get()?,
         behaviors: Vec::new(),
+        unit: None,
     })
 }
 
-/// A placement with its behavior selections (stage 006; the ops of tags 16 and 17).
+/// A placement with its behavior selections and no unit, as stage 006 wrote it (the ops of tags
+/// 16 and 17, which still carry a placement that declares none).
+fn put_placement_v3(w: &mut Writer<'_>, p: &Placement) {
+    put_placement_v2(w, p);
+    w.put(&p.behaviors);
+}
+
+/// Reads what [`put_placement_v3`] wrote.
+fn placement_v3(r: &mut Reader<'_>) -> Decoded<Placement> {
+    let mut placement = placement_v2(r)?;
+    placement.behaviors = r.get()?;
+    Ok(placement)
+}
+
+/// A placement with its behavior selections and the unit its frame declares (stage 007; the ops
+/// of tags 20 and 21).
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
-        put_placement_v2(w, self);
-        w.put(&self.behaviors);
+        put_placement_v3(w, self);
+        w.put(&self.unit);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        let mut placement = placement_v2(r)?;
-        placement.behaviors = r.get()?;
+        let mut placement = placement_v3(r)?;
+        placement.unit = r.get()?;
         Ok(placement)
     }
 }
@@ -503,9 +543,10 @@ impl Codec for CanvasLink {
 }
 
 /// Tags of model ops. Tags 1 to 5 are stage 005b's layouts, still read; ops are written with
-/// tags 6 to 17. A placement that selects no behavior is placed and removed with tags 10 and
+/// tags 6 to 21. A placement that selects no behavior is placed and removed with tags 10 and
 /// 11, as stage 005c wrote it; one that selects some takes tags 16 and 17, and a selection is
-/// tag 15 (stage 006).
+/// tag 15 (stage 006). A placement whose frame declares a unit takes tags 20 and 21; declaring
+/// a unit is tag 18 and calibrating the canvas tag 19 (stage 007).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -531,25 +572,33 @@ impl Codec for DocOp {
                 was.put(w);
             }
             DocOp::Place { slot, placement } => {
-                if placement.behaviors.is_empty() {
+                if placement.unit.is_some() {
+                    w.u8(20);
+                    slot.put(w);
+                    placement.put(w);
+                } else if placement.behaviors.is_empty() {
                     w.u8(10);
                     slot.put(w);
                     put_placement_v2(w, placement);
                 } else {
                     w.u8(16);
                     slot.put(w);
-                    placement.put(w);
+                    put_placement_v3(w, placement);
                 }
             }
             DocOp::Remove { slot, was } => {
-                if was.behaviors.is_empty() {
+                if was.unit.is_some() {
+                    w.u8(21);
+                    slot.put(w);
+                    was.put(w);
+                } else if was.behaviors.is_empty() {
                     w.u8(11);
                     slot.put(w);
                     put_placement_v2(w, was);
                 } else {
                     w.u8(17);
                     slot.put(w);
-                    was.put(w);
+                    put_placement_v3(w, was);
                 }
             }
             DocOp::Move { slot, from, to } => {
@@ -587,6 +636,17 @@ impl Codec for DocOp {
                 w.put(path);
                 w.put(from);
                 w.put(to);
+            }
+            DocOp::Declare { slot, from, to } => {
+                w.u8(18);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Calibrate { from, to } => {
+                w.u8(19);
+                from.put(w);
+                to.put(w);
             }
         }
     }
@@ -662,9 +722,26 @@ impl Codec for DocOp {
             },
             16 => DocOp::Place {
                 slot: r.get()?,
-                placement: r.get()?,
+                placement: placement_v3(r)?,
             },
             17 => DocOp::Remove {
+                slot: r.get()?,
+                was: placement_v3(r)?,
+            },
+            18 => DocOp::Declare {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            19 => DocOp::Calibrate {
+                from: r.get()?,
+                to: r.get()?,
+            },
+            20 => DocOp::Place {
+                slot: r.get()?,
+                placement: r.get()?,
+            },
+            21 => DocOp::Remove {
                 slot: r.get()?,
                 was: r.get()?,
             },
@@ -708,6 +785,11 @@ impl Codec for Field {
                 slot.put(w);
                 w.put(path);
             }
+            Field::Unit(slot) => {
+                w.u8(9);
+                slot.put(w);
+            }
+            Field::Calibration => w.u8(10),
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -720,6 +802,8 @@ impl Codec for Field {
             6 => Field::Override(r.get()?, r.get()?),
             7 => Field::Link,
             8 => Field::Behavior(r.get()?, r.get()?),
+            9 => Field::Unit(r.get()?),
+            10 => Field::Calibration,
             tag => return Err(bad("field", tag)),
         })
     }
@@ -912,5 +996,60 @@ mod tests {
         );
         let field = Field::Behavior(ids.first, vec![SlotId::generate()]);
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+    }
+
+    /// Stage 007: a placement whose frame declares a unit, a declaration and a calibration read
+    /// back; a placement that declares none keeps its earlier layout and tag.
+    #[test]
+    fn units_and_calibrations_read_back() {
+        let (doc, ids) = lince_scene::doc::distant_closeups();
+        let place = DocOp::Place {
+            slot: ids.a,
+            placement: doc.placements[&ids.a].clone(),
+        };
+        let bytes = encode(&place);
+        assert_eq!(bytes[0], 20, "a placement that declares a unit");
+        assert_eq!(decode::<DocOp>(&bytes), Ok(place));
+        let remove = DocOp::Remove {
+            slot: ids.a,
+            was: doc.placements[&ids.a].clone(),
+        };
+        let bytes = encode(&remove);
+        assert_eq!(bytes[0], 21);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(remove));
+        let mark = DocOp::Place {
+            slot: ids.gauge[0],
+            placement: doc.placements[&ids.gauge[0]].clone(),
+        };
+        let bytes = encode(&mark);
+        assert_eq!(bytes[0], 10, "stage 005c's layout");
+        assert_eq!(decode::<DocOp>(&bytes), Ok(mark));
+
+        let declare = DocOp::Declare {
+            slot: ids.a,
+            from: Some(FrameUnit::power_of_ten(-6)),
+            to: None,
+        };
+        assert_eq!(decode::<DocOp>(&encode(&declare)), Ok(declare));
+        let calibrate = DocOp::Calibrate {
+            from: Calibration::DEFAULT,
+            to: Calibration {
+                magnification: Decimal {
+                    mantissa: 1_000_000,
+                    scale: 0,
+                },
+                ..Calibration::DEFAULT
+            },
+        };
+        let bytes = encode(&calibrate);
+        assert!(
+            bytes.len() < 16,
+            "a calibration is a few bytes: {}",
+            bytes.len()
+        );
+        assert_eq!(decode::<DocOp>(&bytes), Ok(calibrate));
+        for field in [Field::Unit(ids.a), Field::Calibration] {
+            assert_eq!(decode::<Field>(&encode(&field)), Ok(field.clone()));
+        }
     }
 }

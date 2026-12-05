@@ -88,6 +88,7 @@ pub fn convert(scene: &Scene) -> io::Result<Document> {
         id: DocumentId(pid(owner.as_str(), "doc")?),
         root: OccurrenceId(pid(scene.root.as_str(), "root")?),
         canvas,
+        calibration: lince_scene::doc::Calibration::DEFAULT,
         definitions,
         placements,
     };

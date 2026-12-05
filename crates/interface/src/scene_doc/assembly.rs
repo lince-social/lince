@@ -14,7 +14,9 @@
 //! ([`bridge::OCCURRENCE_KEY`]), so each holds the other's id. What the link reads of the canvas
 //! is the few rows the journal hands over ([`bridge::Rows`]); the copies of the desktop scene
 //! made since the link are counted to show they stay at zero. A drag of the linked item moves
-//! the placement, as a binary position that is not presented as exact (M3.R3).
+//! the placement, as a binary position that is not presented as exact (M3.R3). Canvas units and
+//! metres convert through the document's own canvas calibration (stage 007), one centimetre to
+//! the canvas unit unless it was changed.
 
 use std::path::Path;
 
@@ -26,7 +28,7 @@ use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
 use lince_scene::{Pid, Value};
 use lince_workspace::scene::assembly as view;
-use lince_workspace::scene::bridge::{ALREADY_BOUND, NO_CANVAS, UNITS_PER_METRE};
+use lince_workspace::scene::bridge::{ALREADY_BOUND, NO_CANVAS};
 
 use super::bridge;
 
@@ -182,7 +184,7 @@ fn follow(s: &State, canvas: Option<&bridge::Canvas>, moves: &mut Vec<bridge::Mo
         placement: link.placement,
         room: link.room,
     };
-    let at = pose.metres().map(|m| m * UNITS_PER_METRE);
+    let at = pose.metres().map(|m| doc.calibration.canvas_units(m));
     if let Ok(Some(mv)) = bridge::place(canvas, t, at) {
         moves.push(mv);
     }
@@ -311,7 +313,8 @@ pub(super) fn run(
                 .get(&o.placement)
                 .map(|p| p.pose)
                 .ok_or(view::NO_OCCURRENCE)?;
-            let to = from.moved_to(here.map(|u| Coordinate::binary(u / UNITS_PER_METRE)));
+            let calibration = doc.calibration;
+            let to = from.moved_to(here.map(|u| Coordinate::binary(calibration.metres(u))));
             let ops = vec![
                 DocOp::Move {
                     slot: o.placement,
@@ -365,11 +368,12 @@ pub(super) fn dragged(s: &mut State, canvas: &bridge::Canvas) -> Result<bool, St
         .get(&link.slot)
         .map(|p| p.pose)
         .ok_or(view::NO_OCCURRENCE)?;
+    let calibration = doc.calibration;
     let mut metres = from.coordinates();
     let mut moved = false;
     for (axis, coordinate) in metres.iter_mut().enumerate() {
-        if (now[axis] - coordinate.metres * UNITS_PER_METRE).abs() > bridge::IN_PLACE {
-            *coordinate = Coordinate::binary(now[axis] / UNITS_PER_METRE);
+        if (now[axis] - calibration.canvas_units(coordinate.metres)).abs() > bridge::IN_PLACE {
+            *coordinate = Coordinate::binary(calibration.metres(now[axis]));
             moved = true;
         }
     }

@@ -282,6 +282,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-019a-scale-route.case",
         include_str!("../../cases/workspace-019a-scale-route.case"),
     ),
+    // Stage 007: two distant close-ups whose frames each declare a unit, read from two cameras
+    // through a move of their parent; the canvas calibration; sixteen nested frames and the limit.
+    (
+        "workspace-007-distant-frames.case",
+        include_str!("../../cases/workspace-007-distant-frames.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

@@ -28,6 +28,10 @@ pub enum Field {
     Link,
     /// The behavior model a placement's occurrence at a path below it selects (stage 006).
     Behavior(SlotId, SlotPath),
+    /// The unit a placement's frame declares (stage 007).
+    Unit(SlotId),
+    /// The document's canvas calibration (stage 007).
+    Calibration,
 }
 
 impl Field {
@@ -39,8 +43,9 @@ impl Field {
             | Field::Parent(s)
             | Field::Record(s)
             | Field::Override(s, _)
-            | Field::Behavior(s, _) => Some(*s),
-            Field::Definition(_) | Field::Link => None,
+            | Field::Behavior(s, _)
+            | Field::Unit(s) => Some(*s),
+            Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
 }
@@ -52,6 +57,7 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
         Field::Pose(slot),
         Field::Parent(slot),
         Field::Record(slot),
+        Field::Unit(slot),
     ]);
     out.extend(
         placement
@@ -89,6 +95,8 @@ impl DocOp {
             DocOp::Select { slot, path, .. } => out.push(Field::Behavior(*slot, path.clone())),
             DocOp::Bind { slot, .. } => out.push(Field::Record(*slot)),
             DocOp::Link { .. } => out.push(Field::Link),
+            DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
+            DocOp::Calibrate { .. } => out.push(Field::Calibration),
         }
         tidy(out)
     }
@@ -142,6 +150,10 @@ impl DocOp {
                 out.push(Field::Link);
                 out.extend(to.map(|l| Field::Placed(l.slot)));
             }
+            DocOp::Declare { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Unit(*slot)]);
+            }
+            DocOp::Calibrate { .. } => out.push(Field::Calibration),
         }
         tidy(out)
     }

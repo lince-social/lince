@@ -36,7 +36,9 @@
 //! writers' drafts publish moves of that assembly through the one store's field-level
 //! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
-//! choosing one of two inert behavior models through the same edit path.
+//! choosing one of two inert behavior models through the same edit path. Its "Distant frames"
+//! section ([`frames`], stage 007) keeps fixture B13 on the one store: two close-ups 8,000 km
+//! apart under a moving parent, every frame declaring its unit, read from two cameras.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -50,6 +52,7 @@ mod assembly;
 mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
+mod frames;
 mod library;
 mod one_store;
 mod second_writer;
@@ -103,6 +106,8 @@ pub(crate) struct Session {
     second_writer: second_writer::State,
     /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
     behavior: behavior::State,
+    /// The Showoff's distant close-ups: they outlast New and Open.
+    frames: frames::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -136,6 +141,7 @@ struct Showcase {
     assembly: PathBuf,
     second_writer: PathBuf,
     behavior: PathBuf,
+    frames: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -354,6 +360,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
                 behavior::run(&mut self.behavior, action, &showcase.behavior)
             }
+            Command::Frames(action) => {
+                let showcase = showcase.ok_or(ui::frames::SHOWOFF_ONLY)?;
+                frames::run(&mut self.frames, action, &showcase.frames)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -382,6 +392,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    frames: std::mem::take(&mut self.frames),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -398,6 +409,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    frames: std::mem::take(&mut self.frames),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -426,6 +438,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    frames: std::mem::take(&mut self.frames),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -558,12 +571,14 @@ impl Session {
         let assembly = assembly::view(&self.assembly);
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
+        let frames = frames::view(&self.frames);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
                 second_writer,
                 behavior,
+                frames,
                 ..ui::View::default()
             };
         };
@@ -635,6 +650,7 @@ impl Session {
             assembly,
             second_writer,
             behavior,
+            frames,
             showcase: false,
         }
     }
@@ -655,6 +671,7 @@ fn selects(command: &Command) -> bool {
         Command::Select { .. }
             | Command::Assembly(ui::assembly::Action::Select { .. })
             | Command::Behavior(ui::behavior::Action::Select { .. })
+            | Command::Frames(ui::frames::Action::Select { .. })
     )
 }
 
@@ -758,6 +775,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             assembly: d.data.join(ASSEMBLY),
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
+            frames: d.data.join(FRAMES),
         })
 }
 
@@ -769,6 +787,8 @@ const ASSEMBLY: &str = "showoff-assembly";
 const SECOND_WRITER: &str = "showoff-second-writer";
 /// The Showoff's sensor devices' store, in the Program's data directory.
 const BEHAVIOR: &str = "showoff-behavior";
+/// The Showoff's distant close-ups' store, in the Program's data directory.
+const FRAMES: &str = "showoff-frames";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1439,6 +1459,7 @@ mod tests {
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
+            frames: dir.join(FRAMES),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1481,6 +1502,7 @@ mod tests {
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
+                frames: PathBuf::from("/nonexistent/frames"),
             }),
         };
         assert_eq!(
@@ -1496,6 +1518,7 @@ mod tests {
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
+                frames: PathBuf::from("/nonexistent/frames"),
             }),
         };
         assert_eq!(
@@ -1538,6 +1561,7 @@ mod tests {
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
+            frames: dir.join(FRAMES),
         };
         let chosen = Folder {
             path: dir.join("one-store"),

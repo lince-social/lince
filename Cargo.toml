@@ -29,6 +29,7 @@ members = [
     "crates/fiote",
     "crates/cell",
     "crates/simulation",
+    "crates/specimen",
     "crates/facade",
     "crates/media",
     "crates/xtask",

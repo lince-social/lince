@@ -50,7 +50,10 @@
 //! its own anchor, layout and focus, both leasing one draw product of the accepted revision.
 //! Its "Authorized query" section ([`authorized`], stage 016) keeps a room of three
 //! overlapping sources on the one store, in the Program's data directory, and answers the host,
-//! an editor and a visitor from what each one's grant lets it see.
+//! an editor and a visitor from what each one's grant lets it see. Its "Named selection" section
+//! ([`named_selection`], stage 013) keeps two panels on the one store, each with a source of
+//! faces with stable ids: a picked face is named by its id, outlasts a reorder of the source,
+//! stays unresolved after an ambiguous split and is repaired from its last pose.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -67,6 +70,7 @@ pub mod bridge;
 pub(crate) mod canvas;
 mod frames;
 mod library;
+mod named_selection;
 mod one_store;
 mod presentations;
 mod second_writer;
@@ -129,6 +133,8 @@ pub(crate) struct Session {
     presentations: presentations::State,
     /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
+    /// The Showoff's panels and their named selections: they outlast New and Open.
+    named_selection: named_selection::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -166,6 +172,7 @@ struct Showcase {
     views: PathBuf,
     presentations: PathBuf,
     authorized: PathBuf,
+    named_selection: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -376,6 +383,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::authorized::SHOWOFF_ONLY)?;
                 authorized::run(&mut self.authorized, action, &showcase.authorized)
             }
+            Command::NamedSelection(action) => {
+                let showcase = showcase.ok_or(ui::named_selection::SHOWOFF_ONLY)?;
+                named_selection::run(&mut self.named_selection, action, &showcase.named_selection)
+            }
             Command::OneStore(action) => {
                 showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
                 let dir = folder.as_ref().map(|f| f.path.as_path());
@@ -433,6 +444,7 @@ impl Session {
                     views: std::mem::take(&mut self.views),
                     presentations: std::mem::take(&mut self.presentations),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -453,6 +465,7 @@ impl Session {
                     views: std::mem::take(&mut self.views),
                     presentations: std::mem::take(&mut self.presentations),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -488,6 +501,7 @@ impl Session {
                     views: std::mem::take(&mut self.views),
                     presentations: std::mem::take(&mut self.presentations),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -630,6 +644,7 @@ impl Session {
         let views = views::view(&self.views);
         let presentations = presentations::view(&self.presentations);
         let authorized = authorized::view(&self.authorized);
+        let named_selection = named_selection::view(&self.named_selection);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -640,6 +655,7 @@ impl Session {
                 views,
                 presentations,
                 authorized,
+                named_selection,
                 ..ui::View::default()
             };
         };
@@ -715,6 +731,7 @@ impl Session {
             views,
             presentations,
             authorized,
+            named_selection,
             showcase: false,
         }
     }
@@ -738,6 +755,7 @@ fn selects(command: &Command) -> bool {
             | Command::Frames(ui::frames::Action::Select { .. })
             | Command::Views(ui::views::Action::Pick { .. })
             | Command::Presentations(ui::presentations::Action::Select { .. })
+            | Command::NamedSelection(ui::named_selection::Action::Select { .. })
     )
 }
 
@@ -845,6 +863,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             views: d.data.join(VIEWS),
             presentations: d.data.join(PRESENTATIONS),
             authorized: d.data.join(AUTHORIZED),
+            named_selection: d.data.join(NAMED_SELECTION),
         })
 }
 
@@ -866,6 +885,9 @@ const VIEWS: &str = "showoff-specimen";
 const PRESENTATIONS: &str = "showoff-board";
 /// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
+/// The Showoff's two panels and their named selections: their store, in the Program's data
+/// directory.
+const NAMED_SELECTION: &str = "showoff-panels";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1601,6 +1623,7 @@ mod tests {
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
             authorized: dir.join(AUTHORIZED),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1647,6 +1670,7 @@ mod tests {
                 views: PathBuf::from("/nonexistent/views"),
                 presentations: PathBuf::from("/nonexistent/presentations"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                named_selection: PathBuf::from("/nonexistent/named-selection"),
             }),
         };
         assert_eq!(
@@ -1666,6 +1690,7 @@ mod tests {
                 views: PathBuf::from("/nonexistent/views"),
                 presentations: PathBuf::from("/nonexistent/presentations"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                named_selection: PathBuf::from("/nonexistent/named-selection"),
             }),
         };
         assert_eq!(
@@ -1712,6 +1737,7 @@ mod tests {
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
             authorized: dir.join(AUTHORIZED),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1826,6 +1852,7 @@ mod tests {
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
             authorized: dir.join(AUTHORIZED),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

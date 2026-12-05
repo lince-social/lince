@@ -320,6 +320,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-009-second-presentation.case",
         include_str!("../../cases/workspace-009-second-presentation.case"),
     ),
+    // Stage 013: a picked face named by its stable id on a panel's source, the same selection
+    // after a harmless reorder (only that source and its selections recompute), an ambiguous
+    // split kept unresolved with its last pose, a repair chosen from it, and a reopen.
+    (
+        "workspace-013-named-selection.case",
+        include_str!("../../cases/workspace-013-named-selection.case"),
+    ),
     // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
     (
         "workspace-135-protein-study.case",

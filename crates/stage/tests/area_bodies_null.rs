@@ -98,6 +98,9 @@ impl Rig {
                 selector: Some(Arc::new(RecordSet::from_query_order([1, 2, 3]))),
                 active: true,
                 graph: None,
+                binding: None,
+                members: Arc::from(Vec::<ItemId>::new()),
+                immune: Arc::from(Vec::<ItemId>::new()),
             })),
             ..AreaDef::default()
         };

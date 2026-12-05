@@ -16,7 +16,7 @@ code, the tests and the cases wait for CI and the manager's run. The stage is no
 | The store | `crates/journal/src/model/store.rs` | `ModelStore`: `create` (a document as snapshot 0, how an import or a generated document comes in), `open` (newest readable snapshot, then the log after it; a record cut short is dropped whole), `submit` (apply, frame one record, append; no disk wait), `commit` (one sync acknowledges every appended edit: group commit), `accept` (both), receipts as log records with the request-id index rebuilt at open, `snapshot` (only the chunks not stored yet, a receipts chunk, a root file last; old snapshots and covered segments removed), `interrupt` (the laboratory's save cut between append and sync). Reuses the journal's frames, segment headers and `Storage`/`DirStorage` |
 | Import of the first format | `crates/store/src/workspace_scene/import.rs` | `read(dir)` and `convert(scene)`: a folder of stages 002 to 005 (both profiles) becomes a `Document`; ids keep their identity, a definition revision is keyed by a digest of its pin, decimals are kept exactly; the folder is only read |
 | Laboratory controls | `crates/workspace/src/scene/one_store.rs`, `crates/workspace/src/scene.rs` | the "One store" section of the Scene document inspector, Showoff only, built with the same `look` controls as its other sections: "Fill a grid of 10,000", the store line, "Move one placement", "Interrupt the next save", "Reopen the one store", and the "Last write: N bytes, acknowledged in T ms" line |
-| The Program's part | `crates/interface/src/scene_doc/one_store.rs`, `crates/interface/src/scene_doc.rs` | runs those actions on the command's worker; the store lives in the Program's data directory (`showoff-one-store`), beside the example parts library; it outlasts New and Open |
+| The Program's part | `crates/interface/src/scene_doc/one_store.rs`, `crates/interface/src/scene_doc.rs` | runs those actions on the command's worker; Fill and Reopen ask for the store's folder through the file picker (Fill only takes an empty one), so a new process finds it; the store outlasts New and Open |
 | Driver cases | `crates/interface/cases/workspace-005b-one-store.case`, `workspace-005b-one-store-reopened.case`, registered in `BUNDLED` (`crates/interface/src/driver/suite.rs`), tag `workspace` | the showcase: fill, move, the Last write line, interrupt, then a new process reopens |
 
 Dependencies: `blake3 = "=1.8.7"` in `lince-journal` (already in the lock through `resources`);
@@ -81,3 +81,11 @@ Everything compiles only in CI. Places I am least sure of:
 - Snapshots are written when the caller asks (`snapshot`, or `snapshot_due` after 1,024 edits), on
   the same thread as the edits; a snapshot writer thread, as the desktop journal has, is not built.
 - The receipts chunk holds every receipt ever recorded; a bound or retention for it is not decided.
+
+## Follow-up (2026-12-05, branch `stage-005b-reopen`)
+
+On main's CI binary (45efa7693) the reopened case failed: each driver case has its own data
+directory, so a store kept in the Program's data directory was never seen by the second process.
+The store now lives in a folder chosen through the file picker: the first case makes
+`scenes/one-store` in the run's scratch HOME (`folder` head line) and fills it, the second picks the
+same folder to reopen it. Fill refuses a folder that holds anything, so nothing is deleted.

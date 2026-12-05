@@ -1,8 +1,8 @@
 # Stage 005b's laboratory showcase, second half: the one store that
-# `workspace-005b-one-store.case` left with an interrupted save is reopened in a new process. The
-# acknowledged move is recovered and the record cut short is dropped whole: 10,000 placements, one
-# edit recovered, some bytes of an unfinished save dropped. Runs after that case in the same run
-# (`--suite workspace`).
+# `workspace-005b-one-store.case` left with an interrupted save in `scenes/one-store` is reopened
+# in a new process, through the file picker. The acknowledged move is recovered and the record cut
+# short is dropped whole: 10,000 placements, one edit recovered, some bytes of an unfinished save
+# dropped. Runs after that case in the same run (`--suite workspace`).
 case workspace_005b_one_store_reopened
 tags workspace
 output 1920x2000
@@ -21,6 +21,12 @@ wait for button "One store"
 click button "One store"
 wait for button "Reopen the one store"
 click button "Reopen the one store"
+wait for group "File picker"
+click field "Location"
+type "scenes/one-store"
+key Enter
+wait for label "Chosen" value "one-store"
+click button "Save"
 wait for label "Scene document status" value "Reopened the one store: 10,000 placements, 1 edit recovered, *"
 expect label "One store: 10,000 placements *" shown
 expect button "Move one placement" shown

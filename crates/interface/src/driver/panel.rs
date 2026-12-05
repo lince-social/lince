@@ -19,7 +19,7 @@
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
 //!   itself" ([`super::events`]), "Physical prototype", "Resting stone" (stage 032,
-//!   [`super::stone`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
+//!   [`super::stone`]), "Cave overhang" (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
 //!   library part" (stage 114, [`super::part_update`]); "Scope bench" (stage 117,
 //!   [`super::scope`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
@@ -1171,6 +1171,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         // Stage 032: a collision proxy replaced under a resting object.
         look::button(w, line, super::stone::TITLE, super::stone::place);
+        // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
+        look::button(w, line, super::cave::TITLE, super::cave::place);
         let bench = bench.clone();
         let prototype_changed = w.signal(0u64);
 

@@ -45,6 +45,7 @@ pub mod experiment;
 pub mod fault;
 pub mod find;
 pub mod garden;
+pub(crate) mod motor_bench;
 pub(crate) mod filter_bench;
 pub mod heat_history;
 pub mod input;

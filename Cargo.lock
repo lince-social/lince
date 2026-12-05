@@ -8810,6 +8810,7 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-files",
+ "lince-firmware-build",
  "rustc-hash 2.1.3",
  "serde_json",
 ]

@@ -143,7 +143,13 @@ impl Editor {
         install: impl FnOnce(&[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
         let hash: [u8; 32] = Sha256::digest(self.source.as_bytes()).into();
-        if revision != self.revision || image.source_hash != hash || !boundary_idle {
+        let binary_hash: [u8; 32] = Sha256::digest(image.elf()).into();
+        if revision != self.revision
+            || image.source_hash != hash
+            || image.toolchain != TOOLCHAIN
+            || image.elf_hash != binary_hash
+            || !boundary_idle
+        {
             return Err("stale build or active event".into());
         }
         install(image.elf())?;

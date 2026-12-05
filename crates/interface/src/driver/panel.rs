@@ -40,6 +40,7 @@ mod material_file;
 mod materials;
 mod ports;
 mod clocks;
+mod opamp;
 mod prototype;
 
 use std::cell::{Cell, RefCell};
@@ -1214,6 +1215,35 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let clocks_state = Rc::new(RefCell::new(clocks::Bench::default()));
         let clocks_revision = w.signal(0u64);
+        let measuring = w.signal(false);
+        for (title, swapped) in [
+            ("Validate OPA2-DIP8", false),
+            ("Swap OPA2 terminals 2 and 3", true),
+        ] {
+            let l = lab.clone();
+            look::button(w, line, title, move |w| {
+                if w.get(measuring) {
+                    return;
+                }
+                w.set(measuring, true);
+                w.set(l.page, Page::Results);
+                let poster = w.poster();
+                let status = l.status;
+                let lines = l.lines;
+                std::thread::spawn(move || {
+                    let (message, detail) = opamp::run(swapped)
+                        .unwrap_or_else(|e| ("Electrical reference unavailable".into(), e));
+                    poster.post(move |w| {
+                        w.set(measuring, false);
+                        w.set(status, Arc::<str>::from(message));
+                        w.set(
+                            lines,
+                            Arc::<[Arc<str>]>::from(vec![Arc::<str>::from(detail)]),
+                        );
+                    });
+                });
+            });
+        }
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);

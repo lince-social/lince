@@ -430,13 +430,19 @@ impl Kinds {
     pub const OVERRIDE: Kinds = Kinds(1 << 5);
     pub const LINK: Kinds = Kinds(1 << 6);
     pub const BEHAVIOR: Kinds = Kinds(1 << 7);
+    /// The unit a placement's frame declares (stage 007).
+    pub const UNIT: Kinds = Kinds(1 << 8);
+    /// The document's canvas calibration (stage 007).
+    pub const CALIBRATION: Kinds = Kinds(1 << 9);
     /// Every kind.
-    pub const ALL: Kinds = Kinds(0xFF);
+    pub const ALL: Kinds = Kinds(0x3FF);
     /// What a visitor may read: everything but Record bindings, behavior selections and the
-    /// canvas link.
-    pub const PUBLIC: Kinds = Kinds(0xFF & !((1 << 4) | (1 << 6) | (1 << 7)));
-    /// What an editor may write, under the ceiling.
-    pub const EDITABLE: Kinds = Kinds((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7));
+    /// canvas link (frame units and the calibration are geometry, and public).
+    pub const PUBLIC: Kinds = Kinds(0x3FF & !((1 << 4) | (1 << 6) | (1 << 7)));
+    /// What an editor may write, under the ceiling: frame units included, the document's
+    /// calibration not.
+    pub const EDITABLE: Kinds =
+        Kinds((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8));
 
     /// Whether every kind of `other` is in this set.
     pub fn has(self, other: Kinds) -> bool {
@@ -454,6 +460,8 @@ impl Kinds {
             Field::Override(..) => Kinds::OVERRIDE,
             Field::Link => Kinds::LINK,
             Field::Behavior(..) => Kinds::BEHAVIOR,
+            Field::Unit(_) => Kinds::UNIT,
+            Field::Calibration => Kinds::CALIBRATION,
         }
     }
 }
@@ -571,6 +579,8 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Select { .. } => readable(Kinds::BEHAVIOR),
         DocOp::Bind { .. } => readable(Kinds::RECORD),
         DocOp::Link { .. } => readable(Kinds::LINK),
+        DocOp::Declare { .. } => readable(Kinds::UNIT),
+        DocOp::Calibrate { .. } => readable(Kinds::CALIBRATION),
     }
 }
 

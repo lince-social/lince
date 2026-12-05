@@ -212,8 +212,12 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
             DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
-            | DocOp::Bind { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
-            DocOp::Define { .. } | DocOp::Undefine { .. } | DocOp::Link { .. } => return None,
+            | DocOp::Bind { slot, .. }
+            | DocOp::Declare { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
+            DocOp::Define { .. }
+            | DocOp::Undefine { .. }
+            | DocOp::Link { .. }
+            | DocOp::Calibrate { .. } => return None,
         }
     }
     Some(cells)

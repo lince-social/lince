@@ -325,8 +325,10 @@ fn toggle(w: &mut World, k: &Rc<Kept>, p: Panel) {
 }
 
 fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    let buttons: [(&str, Act); 15] = [
+    let buttons: [(&str, Act); 17] = [
         ("Save", |w, k| state::save(w, k)),
+        ("Compile RV32I", crate::firmware::build),
+        ("Load firmware image", crate::firmware::load),
         ("Open…", |w, k| state::ask_open(w, k)),
         ("Save as…", |w, k| state::ask_save_as(w, k)),
         ("Undo", |w, k| state::undo(w, k, false)),

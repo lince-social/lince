@@ -9413,6 +9413,7 @@ dependencies = [
  "lince-journal",
  "lince-scene",
  "memmap2",
+ "nalgebra 0.32.6",
  "naga",
  "tempfile",
 ]

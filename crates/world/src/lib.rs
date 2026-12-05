@@ -94,3 +94,4 @@ pub mod splat;
 pub mod terrain;
 pub mod tileset;
 pub mod world;
+pub mod registration;

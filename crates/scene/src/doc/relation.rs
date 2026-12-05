@@ -331,7 +331,7 @@ struct Rigid {
     t: [f64; 3],
 }
 
-fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+fn sum(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
@@ -349,7 +349,7 @@ fn rigid(p: &Pose) -> Rigid {
 fn compose(a: Rigid, b: Rigid) -> Rigid {
     Rigid {
         r: normalized(multiply(a.r, b.r)),
-        t: add(a.t, rotate(a.r, b.t)),
+        t: sum(a.t, rotate(a.r, b.t)),
     }
 }
 
@@ -439,7 +439,7 @@ impl<'a> Part<'a> {
         let v = |i: usize| x.get(i).copied().unwrap_or(0.0);
         Rigid {
             r: normalized(multiply(exp([v(3), v(4), v(5)]), self.start.r)),
-            t: add(self.start.t, [v(0), v(1), v(2)]),
+            t: sum(self.start.t, [v(0), v(1), v(2)]),
         }
     }
 

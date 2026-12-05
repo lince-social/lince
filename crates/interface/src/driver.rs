@@ -47,6 +47,7 @@ pub mod experiment;
 pub mod fault;
 pub mod find;
 pub mod garden;
+pub(crate) mod object_hatch;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

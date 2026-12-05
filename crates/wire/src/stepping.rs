@@ -117,17 +117,14 @@ impl Clock {
     }
 
     /// The ticks completed by time `t`; 0 for a clock of events.
-    pub const fn ticks_at(self, t: Time) -> u64 {
-        if self.period == 0 { 0 } else { t / self.period }
+    pub fn ticks_at(self, t: Time) -> u64 {
+        t.checked_div(self.period).unwrap_or(0)
     }
 
     /// The first tick time strictly after `t`; `None` for a clock of events.
-    pub const fn next_after(self, t: Time) -> Option<Time> {
-        if self.period == 0 {
-            None
-        } else {
-            Some(self.time_of(self.ticks_at(t).saturating_add(1)))
-        }
+    pub fn next_after(self, t: Time) -> Option<Time> {
+        t.checked_div(self.period)
+            .map(|ticks| self.time_of(ticks.saturating_add(1)))
     }
 }
 

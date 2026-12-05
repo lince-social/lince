@@ -11,6 +11,7 @@
 //! | [`overlay`] | Drafts, previews, trials and scenarios: unpublished edits over a held root |
 //! | [`delegation`] | Delegated edits: an Actor edits under a named delegator's grant, through the native command path (stage 012) |
 //! | [`query`] | Authorized spatial and semantic queries for principals with source grants |
+//! | [`context`] | Fiote's bounded, revisioned context of a selection, with continuations and deltas (stage 017) |
 //!
 //! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,
 //! `store::workspace_scene`) is imported into a new store by `store::workspace_scene::import`
@@ -19,6 +20,7 @@
 pub mod accept;
 pub mod chunks;
 pub mod codec;
+pub mod context;
 pub mod delegation;
 pub mod overlay;
 pub mod query;

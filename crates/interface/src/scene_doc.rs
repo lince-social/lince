@@ -42,7 +42,10 @@
 //! delegation, and the operator continues by hand. Its "Authorized query" section
 //! ([`authorized`], stage 016) keeps a room of three overlapping sources on the one store, in the
 //! Program's data directory, and answers the host, an editor and a visitor from what each one's
-//! grant lets it see.
+//! grant lets it see. Its "Fiote context" section ([`fiote_context`], stage 017) keeps that room
+//! on another store and gives the context of a selection of it, as the host or the visitor:
+//! bounded, revisioned, continued by handles, answered with deltas, and carried by a delegated
+//! request for Fiote.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -58,6 +61,7 @@ mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
 mod delegation;
+mod fiote_context;
 mod library;
 mod one_store;
 mod second_writer;
@@ -115,6 +119,8 @@ pub(crate) struct Session {
     delegation: delegation::State,
     /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
+    /// The Showoff's context of a selection for Fiote: it outlasts New and Open.
+    fiote_context: fiote_context::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -150,6 +156,7 @@ struct Showcase {
     behavior: PathBuf,
     delegation: PathBuf,
     authorized: PathBuf,
+    fiote_context: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -359,6 +366,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::authorized::SHOWOFF_ONLY)?;
                 authorized::run(&mut self.authorized, action, &showcase.authorized)
             }
+            Command::FioteContext(action) => {
+                let showcase = showcase.ok_or(ui::fiote_context::SHOWOFF_ONLY)?;
+                fiote_context::run(&mut self.fiote_context, action, &showcase.fiote_context)
+            }
             Command::OneStore(action) => {
                 showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
                 let dir = folder.as_ref().map(|f| f.path.as_path());
@@ -406,6 +417,7 @@ impl Session {
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
                     authorized: std::mem::take(&mut self.authorized),
+                    fiote_context: std::mem::take(&mut self.fiote_context),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -424,6 +436,7 @@ impl Session {
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
                     authorized: std::mem::take(&mut self.authorized),
+                    fiote_context: std::mem::take(&mut self.fiote_context),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -454,6 +467,7 @@ impl Session {
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
                     authorized: std::mem::take(&mut self.authorized),
+                    fiote_context: std::mem::take(&mut self.fiote_context),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -588,6 +602,7 @@ impl Session {
         let behavior = behavior::view(&self.behavior);
         let delegation = delegation::view(&self.delegation);
         let authorized = authorized::view(&self.authorized);
+        let fiote_context = fiote_context::view(&self.fiote_context);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -596,6 +611,7 @@ impl Session {
                 behavior,
                 delegation,
                 authorized,
+                fiote_context,
                 ..ui::View::default()
             };
         };
@@ -669,6 +685,7 @@ impl Session {
             behavior,
             delegation,
             authorized,
+            fiote_context,
             showcase: false,
         }
     }
@@ -794,6 +811,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             behavior: d.data.join(BEHAVIOR),
             delegation: d.data.join(DELEGATION),
             authorized: d.data.join(AUTHORIZED),
+            fiote_context: d.data.join(FIOTE_CONTEXT),
         })
 }
 
@@ -809,6 +827,8 @@ const BEHAVIOR: &str = "showoff-behavior";
 const DELEGATION: &str = "showoff-delegation";
 /// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
+/// The Showoff's room for Fiote's context: its store, in the Program's data directory.
+const FIOTE_CONTEXT: &str = "showoff-fiote-context";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1481,6 +1501,7 @@ mod tests {
             behavior: dir.join(BEHAVIOR),
             delegation: dir.join(DELEGATION),
             authorized: dir.join(AUTHORIZED),
+            fiote_context: dir.join(FIOTE_CONTEXT),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1525,6 +1546,7 @@ mod tests {
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                fiote_context: PathBuf::from("/nonexistent/fiote-context"),
             }),
         };
         assert_eq!(
@@ -1542,6 +1564,7 @@ mod tests {
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                fiote_context: PathBuf::from("/nonexistent/fiote-context"),
             }),
         };
         assert_eq!(
@@ -1586,6 +1609,7 @@ mod tests {
             behavior: dir.join(BEHAVIOR),
             delegation: dir.join(DELEGATION),
             authorized: dir.join(AUTHORIZED),
+            fiote_context: dir.join(FIOTE_CONTEXT),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1698,6 +1722,7 @@ mod tests {
             behavior: dir.join(BEHAVIOR),
             delegation: dir.join(DELEGATION),
             authorized: dir.join(AUTHORIZED),
+            fiote_context: dir.join(FIOTE_CONTEXT),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

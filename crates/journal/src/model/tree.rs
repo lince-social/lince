@@ -274,7 +274,7 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 13     | mount                  | 2        | 022   | reserved      |
 /// | 15     | hidden paths           | 3        | 076   | reserved      |
 /// | 17     | support                | 4        | 013   | reserved      |
-/// | 20     | relations to the parent | 5       | 034   | written, read |
+/// | 20     | relations to the parent | 6       | 034   | written, read |
 ///
 /// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
 /// brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after

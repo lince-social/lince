@@ -266,6 +266,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-019-shared-geometry.case",
         include_str!("../../cases/workspace-019-shared-geometry.case"),
     ),
+    // Stage 046a: the Laboratory shelf's Cell garden.
+    (
+        "workspace-046a-cell-garden.case",
+        include_str!("../../cases/workspace-046a-cell-garden.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

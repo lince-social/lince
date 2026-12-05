@@ -42,6 +42,7 @@ pub mod laboratory;
 pub mod panel;
 pub mod parts;
 pub mod requirements;
+pub mod thermal_fidelity;
 pub mod resources;
 pub mod run;
 pub mod scope;

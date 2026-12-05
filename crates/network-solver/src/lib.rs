@@ -1,6 +1,8 @@
 //! Bounded electrical MNA groups. Times passed by the master are integer ns.
 //! All component parameters use SI. Positive branch current flows from a to b.
 pub mod domains;
+pub mod transition;
+pub mod thermal_model;
 mod linear;
 mod step;
 mod topology;

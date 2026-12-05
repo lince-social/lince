@@ -109,6 +109,7 @@ pub mod product;
 mod programs;
 mod records;
 mod rendering;
+mod representations;
 mod sands;
 mod saving;
 mod scene_doc;

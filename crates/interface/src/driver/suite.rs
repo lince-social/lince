@@ -220,6 +220,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-definition-import.case",
         include_str!("../../cases/workspace-definition-import.case"),
     ),
+    // Stage 018: a coarse scene refined on demand (the Representation tree section).
+    (
+        "workspace-018-coarse-scene-refine.case",
+        include_str!("../../cases/workspace-018-coarse-scene-refine.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

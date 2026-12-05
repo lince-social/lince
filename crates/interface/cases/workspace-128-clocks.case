@@ -1,0 +1,16 @@
+case workspace_128_clocks
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Physical domains"
+click button "Load A"
+click button "Load B"
+wait for label "Free domain slots 0"
+click button "Advance A once and B twice"
+click button "Pause or resume A"
+click button "Advance A once and B twice"
+click button "Unload A"
+wait for label "World A unloaded"
+wait for label "Free domain slots 1"

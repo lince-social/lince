@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "revision": "NIST-XCOM-table-1-si-20261205",
+  "entries": [{
+    "id": "nist-tab1-Z14", "material": "Silicon",
+    "source": "NIST X-Ray Mass Attenuation Coefficients, Table 1, Z=14 · https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html",
+    "source_revision": "NISTIR 5632 Table 1, elemental media",
+    "license": "Numeric fact transcribed with attribution. NIST terms: https://www.nist.gov/copyrights-disclaimers",
+    "retrieved": "2026-12-05", "method": "Nominal density assumed in attenuation calculations. Physical measurement conditions unspecified.",
+    "conditions_unknown": true, "kelvin": [0,0], "pressure_pa": [0,0],
+    "value": {"Density":{"value":2.330,"unit":"g/cm3"}}
+  }]
+}

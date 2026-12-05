@@ -2441,6 +2441,7 @@ impl<H: Host> Stage<H> {
         any |= self.row_slides_due();
         any |= self.eases_due();
         any |= self.area_bodies_due();
+        any |= self.area_targets_due();
         self.subject_due();
         if any {
             self.status

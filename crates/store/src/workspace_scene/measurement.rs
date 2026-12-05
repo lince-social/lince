@@ -1,8 +1,11 @@
 //! One replaceable local distance measurement for the tiny-scene profile. The sidecar is
-//! derived data. Updating it never changes the authored HEAD or the accepted edit journal.
+//! derived data kept beside the scene's store: updating it never changes the published scene or
+//! the receipts of its accepted edits. A scene of the first format, which is only read, takes
+//! none.
 use super::*;
-use nucleus::canvas::scene::{Handle, operation::Generation};
+use nucleus::canvas::scene::{DocumentId, Handle, operation::Generation};
 use nucleus::karma::DecimalValue;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +42,11 @@ pub fn begin(
     revision: &CanonicalHash,
     handle: &Handle,
 ) -> io::Result<DistanceJob> {
+    if !is_store(dir) {
+        return Err(invalid(
+            "Save the scene to a new directory before measuring it.",
+        ));
+    }
     let _lock = lock(dir)?;
     let source = open(dir)?;
     if &source.scene.document != document || &source.revision != revision {
@@ -75,8 +83,7 @@ pub fn finish(dir: &Path, job: &DistanceJob, scope_current: bool) -> io::Result<
         return Ok(None);
     }
     let _lock = lock(dir)?;
-    let head: Head = read(&dir.join("HEAD"))?;
-    if head.revision() != &job.generation.revision {
+    if current(dir)? != job.generation.revision {
         return Ok(None);
     }
     let Some(mut entry) = state(dir)? else {
@@ -111,8 +118,7 @@ pub fn recover(
     revision: &CanonicalHash,
     handle: &Handle,
 ) -> io::Result<Option<(DistanceJob, f64)>> {
-    let head: Head = read(&dir.join("HEAD"))?;
-    if head.revision() != revision {
+    if &current(dir)? != revision {
         return Ok(None);
     }
     Ok(state(dir)?.and_then(|entry| {

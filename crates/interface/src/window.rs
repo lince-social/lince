@@ -126,6 +126,10 @@ impl BatchSink for SceneSink {
         true
     }
 
+    fn scene_copies(&self) -> Option<u64> {
+        Some(self.tx.scene_copies())
+    }
+
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         Some(self.tx.undo(redo))
     }
@@ -1274,6 +1278,7 @@ pub fn run_on(
                 crate::shared_geometry::install(&mut c.w);
                 crate::scale_route::install(&mut c.w);
                 crate::offline_package::install(&mut c.w, &lesson_dir);
+                crate::area_influence::install(&mut c.w);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
                 crate::sync::install(

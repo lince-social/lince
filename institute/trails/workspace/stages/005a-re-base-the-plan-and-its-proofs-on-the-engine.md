@@ -29,7 +29,7 @@ Last replay: 2026-12-05, revision `db46180f8` plus the uncommitted 005a changes,
 | 001 | Area attraction, collision and settling of the three pebbles | `workspace-showoff.case` | Passes |
 | 001 | Isolation of a second workspace | `workspace-showoff.case` | Passes |
 | 001 | Idle: the program comes to rest | `workspace-showoff.case` | Passes (no frame for 250 ms); wake-ups in RB.T03 |
-| 001 | The queued physics toggle | `workspace-physics-toggle.case` | **Failed**; repair coded, not yet verified (below) |
+| 001 | The queued physics toggle | `workspace-physics-toggle.case` | **Failed**; the case repaired, not yet replayed (below) |
 | 001 | The gravity note ("Raise Y and release", 3D) | — | Not rebuilt in the replay |
 | 002 | Two placements of a part, a local move, undo and redo, save, reopen in a new process | `workspace-scene-saved.case`, `workspace-scene-reopened.case` | Passes |
 | 003 | A Room member linked to a placement, a pointer drag, undo | `workspace-bracket-example.case` | Passes, after two repairs (below) |
@@ -51,13 +51,10 @@ distance measurement" (then "Finish the held measurement" or "Cancel the held me
   an attached Record identity; without it the first drag was refused ("The canvas Record binding
   differs from the linked placement"). The example now takes it from the placement's
   `record-properties.uid` setting. Verified.
-- **Physics toggle** (`crates/stage/src/stage/cards.rs`, not yet verified): after turning a
-  workspace's physics off and on, the Showoff's pebbles stayed ordinary elements, so the Area no
-  longer moved them (the case's control step, before the toggle, passes). The Stage now looks at a
-  workspace's Area bodies again when its physics switch changes. Why the pebbles stop being
-  bodies when physics goes off was not found; with physics off, a pebble moved by hand goes back
-  to its place on release (`drop_result_rows` restores the rows a press lifted), which is left
-  for the owner to judge.
+- **Physics toggle** (`workspace-physics-toggle.case`, not yet replayed): the second push pressed
+  the Item controls panel, which edit mode shows over the right of the canvas once the first push
+  selected the pebble; the physics switch was not the cause, and the Stage change first coded for
+  it is withdrawn. See [the repair](005a-physics-toggle-repair.md).
 
 ### Driver additions (for these cases)
 
@@ -101,7 +98,7 @@ scene).
 
 ## Remaining
 
-- Verify the physics toggle repair (`workspace-physics-toggle.case`).
+- Replay the repaired `workspace-physics-toggle.case`.
 - The owner's baseline in a physical Park session, beside these nested figures.
 - `baseline --profile fast` for the comparison with November, and the scaled runs coded on
   2026-12-05 (cards and text at 100 times, the fly-through for 20 s at 1 and 10 times through

@@ -1,0 +1,26 @@
+//! Model documents on the one store (architecture M1, stage 005b): the documents of the Scene
+//! document inspector, kept with the mechanics of this crate's journal.
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`codec`] | The encoding of documents, edits and log records |
+//! | [`tree`] | The document as content-addressed chunks; its revision |
+//! | [`chunks`] | Where chunks are kept |
+//! | [`store`] | The log, group commit, receipts, snapshots and recovery |
+//!
+//! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,
+//! `store::workspace_scene`) is imported into a new store by `store::workspace_scene::import`
+//! and never written here.
+
+pub mod chunks;
+pub mod codec;
+pub mod store;
+pub mod tree;
+
+pub use chunks::{Chunks, DirChunks};
+pub use codec::Edit;
+pub use store::{Accepted, ModelStore, Opened, Receipt, Refusal, Submitted};
+pub use tree::Revision;
+
+#[cfg(test)]
+mod tests;

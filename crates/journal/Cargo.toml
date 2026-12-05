@@ -3,7 +3,7 @@ name = "lince-journal"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The saved scene of the interface core: operations, journal file, snapshots, recovery."
+description = "The saved scene of the interface core and model documents on the one store: operations, journal files, snapshots, recovery."
 
 [features]
 measure = []
@@ -15,6 +15,8 @@ lince-scene = { path = "../scene" }
 crc = "=3.4.0"
 # One wait-free single-producer queue per thread that pushes operations.
 rtrb = "=0.3.5"
+# Content addresses of model-document chunks and revisions (M1.R7), as `iroh-blobs` uses.
+blake3 = "=1.8.7"
 
 [dev-dependencies]
 lince-scene = { path = "../scene", features = ["testkit"] }

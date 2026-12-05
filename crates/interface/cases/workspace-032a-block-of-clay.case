@@ -1,0 +1,41 @@
+# Stage 032a's showcase (B50, a field of bricks): a Block of clay from the Laboratory's shelf, one
+# metre wide at one-centimetre samples. The "Carve" square is the block's top (300 px for 1 m): a
+# drag carves an 8 cm brush along its path as one edit. After each change the Castle checks B50 in
+# a job: every border edge closed, only the bricks the change reached extracted again, and the
+# field equal to its edit log replayed from nothing. Saving and reopening the log is proved by the
+# unit tests of `lince_world::field` (the placement saves it as "clay.log").
+case workspace_032a_block_of_clay
+tags workspace
+output 1920x1080
+timeout 60
+
+emit "open-laboratory"
+wait for button "Block of clay"
+click button "Block of clay"
+wait for group "Carve"
+wait for label "Block of clay change" value "Shaped: *"
+expect label "Block of clay status" other "Shaping the block…"
+expect group "Brick outline view"
+snapshot "block"
+
+# Carve a groove through the middle of the top.
+drag group "Carve" from 90 150 to 150 150 to 210 150
+wait for label "Block of clay change" value "Carved · edit 2: *"
+expect label "Block of clay check" value "Borders closed · extracted only where the change reached · the field equals its edit log"
+snapshot "carved"
+
+# Carve again elsewhere, near a corner: only the bricks it reached are extracted again.
+drag group "Carve" from 30 270 to 60 270
+wait for label "Block of clay change" value "Carved · edit 3: *"
+expect label "Block of clay check" value "Borders closed · extracted only where the change reached · the field equals its edit log"
+
+# The capsule figure walks across the block through the last carve and comes to rest.
+click button "Walk the figure"
+wait for label "Block of clay figure" value "At rest on the floor*"
+snapshot "walked"
+
+# Undo restores the field from its edit log.
+click button "Undo carve"
+wait for label "Block of clay change" value "Undone · edit 2: *"
+expect label "Block of clay check" value "Borders closed · extracted only where the change reached · the field equals its edit log"
+snapshot "undone"

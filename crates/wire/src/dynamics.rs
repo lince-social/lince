@@ -390,6 +390,12 @@ pub struct AreaSpec {
     pub source_group: Option<GroupId>,
     /// Enabled and not paused by the user.
     pub active: bool,
+    /// Bodies the Area affects as if its selector allowed their Records, with or without one
+    /// (Workspace stage 021: the elements the user added to it), sorted.
+    pub members: Arc<[Row]>,
+    /// Bodies the Area never affects, whatever its selector or its members say (Workspace stage
+    /// 021: the elements the user made immune to it), sorted.
+    pub immune: Arc<[Row]>,
 }
 
 impl AreaSpec {
@@ -412,6 +418,8 @@ impl AreaSpec {
             own_cards_only: false,
             source_group: None,
             active: true,
+            members: Arc::from(Vec::<Row>::new()),
+            immune: Arc::from(Vec::<Row>::new()),
         }
     }
 }

@@ -18,9 +18,11 @@
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); "Parts catalogue" (stage 113, [`super::parts`]); "Scope bench"
-//!   (stage 117, [`super::scope`]); "Physical prototype" (stage 115) and "Typed ports" (stage 014:
-//!   the native connection editor over fixture B42); the status line; the lines, scrolling.
+//!   itself" ([`super::events`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
+//!   library part" (stage 114, [`super::part_update`]); "Scope bench" (stage 117,
+//!   [`super::scope`]); "Physical prototype" (stage 115) and "Typed ports" (stage 014: the
+//!   native connection editor over fixture B42); "Circuit experiment" (stage 119,
+//!   [`super::experiment`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1171,6 +1173,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
+        // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
+        // adopted, the experiment reopened and reproduced.
+        let experiment_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, experiment_row, super::experiment::BENCH, move |w| {
+            let (status, lines) = super::experiment::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1199,6 +1212,29 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             if started.is_err() {
                 say(w, &l, super::parts::NO_THREAD);
+            }
+        });
+        // Beside it, the library part update (stage 114): the LED pinned, forked locally, placed
+        // twice and refreshed three-way against an upstream revision; accepted, then undone.
+        let l = lab.clone();
+        look::button(w, line, super::part_update::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::part_update::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-part-update".into())
+                .spawn(move || {
+                    let (text, out) = super::part_update::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::part_update::NO_THREAD);
             }
         });
         // The typed ports page (stage 014): the native connection editor over fixture B42.

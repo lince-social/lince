@@ -283,6 +283,17 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-135-protein-study.case",
         include_str!("../../cases/workspace-135-protein-study.case"),
     ),
+    // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
+    // locally permitted closure reopened offline.
+    (
+        "workspace-113-parts-catalogue.case",
+        include_str!("../../cases/workspace-113-parts-catalogue.case"),
+    ),
+    // Stage 117: probes, a meter and a triggered capture on the Laboratory's scope bench.
+    (
+        "workspace-117-scope-bench.case",
+        include_str!("../../cases/workspace-117-scope-bench.case"),
+    ),
     // Stage 036: one copy of a supplied character takes a declared garment change as a variant,
     // saved, reopened and compared, with the shared definition unchanged (Supplied character).
     (

@@ -141,7 +141,11 @@ fn a_new_support_wakes_the_sleeper_onto_it_and_a_late_proxy_is_refused() {
     assert_eq!((s.source, s.active), (3, Some(1)));
     rest(&mut w);
     assert!(asleep(&w));
-    assert_eq!(w.pose(1).expect("the card").pos, before, "kept where it was");
+    assert_eq!(
+        w.pose(1).expect("the card").pos,
+        before,
+        "kept where it was"
+    );
 
     // The proxy for revision 2 comes late, after revision 3 was accepted: refused.
     support(&mut w, 2, slab(150.0));
@@ -220,7 +224,10 @@ fn a_proxy_whose_support_moved_less_than_the_contact_tolerance_leaves_the_sleepe
         for _ in 0..120 {
             w.step(&mut out);
         }
-        assert!(asleep(&w) && w.at_rest(), "revision {revision}: a second later");
+        assert!(
+            asleep(&w) && w.at_rest(),
+            "revision {revision}: a second later"
+        );
         assert_eq!(
             w.pose(1).expect("the card").pos,
             before,

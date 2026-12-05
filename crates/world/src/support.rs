@@ -86,7 +86,8 @@ impl<T> Channel<T> {
     /// Offers a product made from source revision `source`: staged for the next commit, or
     /// refused when obsolete. A revision newer than any accepted is accepted with it.
     pub fn offer(&mut self, source: u64, product: T) -> Offer {
-        let held = |slot: &Option<(Generation, T)>| slot.as_ref().is_some_and(|(g, _)| g.source >= source);
+        let held =
+            |slot: &Option<(Generation, T)>| slot.as_ref().is_some_and(|(g, _)| g.source >= source);
         if source < self.newest || held(&self.active) || held(&self.staged) {
             self.refused += 1;
             return Offer::Obsolete {
@@ -220,7 +221,11 @@ mod tests {
         assert_eq!(p.collision.staged(), None);
         assert_eq!(p.collision.retired(), 1);
         assert_eq!(p.collision.commit(), None);
-        assert_eq!(p.render.active().map(|(g, _)| g.source), Some(1), "still drawn");
+        assert_eq!(
+            p.render.active().map(|(g, _)| g.source),
+            Some(1),
+            "still drawn"
+        );
         assert!(matches!(p.collision.offer(2, 200), Offer::Staged(_)));
         assert_eq!(p.collision.commit().map(|g| g.source), Some(2));
         assert_eq!(p.collision.active().map(|(_, v)| *v), Some(200));

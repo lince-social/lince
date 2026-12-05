@@ -279,8 +279,7 @@ impl Bench {
                     f64::from(v.pos[1]) * UNITS,
                     f64::from(v.pos[2]) * UNITS,
                 );
-                if (vx - x).abs() <= half && (vy - y).abs() <= half && top.is_none_or(|t| vz > t)
-                {
+                if (vx - x).abs() <= half && (vy - y).abs() <= half && top.is_none_or(|t| vz > t) {
                     top = Some(vz);
                 }
             }
@@ -707,7 +706,8 @@ pub fn declare(
 /// Items removed: their stones go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(s) = w.ext::<Stones>() {
-        s.0.borrow_mut().retain(|stone| !items.contains(&stone.item));
+        s.0.borrow_mut()
+            .retain(|stone| !items.contains(&stone.item));
     }
 }
 
@@ -874,8 +874,15 @@ mod tests {
     fn carving_under_the_sleeping_stone_wakes_it_onto_the_hollows_floor() {
         let mut b = shaped();
         let (before, _) = b.stone().expect("the stone");
-        assert!((before.pos[2] - 24.0).abs() < CONTACT, "on the top: {before:?}");
-        assert!(b.body().starts_with("Asleep on its support"), "{}", b.body());
+        assert!(
+            (before.pos[2] - 24.0).abs() < CONTACT,
+            "on the top: {before:?}"
+        );
+        assert!(
+            b.body().starts_with("Asleep on its support"),
+            "{}",
+            b.body()
+        );
         let check = b.carve();
         assert!(
             check.starts_with("Woke at the swap · asleep again in contact with the new support"),

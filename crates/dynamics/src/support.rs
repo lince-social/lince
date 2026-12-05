@@ -113,7 +113,11 @@ pub fn column_tops(shape: &StaticShape, points: &[[f64; 2]], below: f64) -> Vec<
             let world: Vec<[f64; 3]> = vertices
                 .iter()
                 .map(|v| -> [f64; 3] {
-                    let v = [f64::from(v[0]) * s, f64::from(v[1]) * s, f64::from(v[2]) * s];
+                    let v = [
+                        f64::from(v[0]) * s,
+                        f64::from(v[1]) * s,
+                        f64::from(v[2]) * s,
+                    ];
                     std::array::from_fn(|i| {
                         pose.pos[i] + m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]
                     })
@@ -124,7 +128,11 @@ pub fn column_tops(shape: &StaticShape, points: &[[f64; 2]], below: f64) -> Vec<
                 .map(|p| {
                     let mut top: Option<f64> = None;
                     for t in triangles.iter() {
-                        let (a, b, c) = (world[t[0] as usize], world[t[1] as usize], world[t[2] as usize]);
+                        let (a, b, c) = (
+                            world[t[0] as usize],
+                            world[t[1] as usize],
+                            world[t[2] as usize],
+                        );
                         if let Some(z) = triangle_height(a, b, c, p[0], p[1])
                             && z <= below
                             && top.is_none_or(|h| z > h)
@@ -249,15 +257,24 @@ mod tests {
     #[test]
     fn a_column_finds_the_top_of_a_box_a_mesh_and_a_grid() {
         let tops = column_tops(&slab(200.0), &FOOT, 208.0);
-        assert!(tops.iter().all(|t| t.is_some_and(|z| (z - 200.0).abs() < 1e-9)));
-        assert_eq!(column_tops(&slab(200.0), &[[900.0, 0.0]], 208.0), vec![None]);
+        assert!(
+            tops.iter()
+                .all(|t| t.is_some_and(|z| (z - 200.0).abs() < 1e-9))
+        );
+        assert_eq!(
+            column_tops(&slab(200.0), &[[900.0, 0.0]], 208.0),
+            vec![None]
+        );
         assert_eq!(
             column_tops(&slab(300.0), &[[0.0, 0.0]], 208.0),
             vec![Some(208.0)],
             "a column starting inside the box"
         );
         let tops = column_tops(&sheet(150.0), &FOOT, 208.0);
-        assert!(tops.iter().all(|t| t.is_some_and(|z| (z - 150.0).abs() < 1e-6)));
+        assert!(
+            tops.iter()
+                .all(|t| t.is_some_and(|z| (z - 150.0).abs() < 1e-6))
+        );
         assert_eq!(
             column_tops(&sheet(250.0), &[[0.0, 0.0]], 208.0),
             vec![None],
@@ -283,7 +300,10 @@ mod tests {
         let moved = support_moved(Some(&old), Some(&far), &FOOT, 200.0, 208.0);
         assert!(moved.is_infinite(), "dropped beyond reach: {moved}");
         let moved = support_moved(Some(&old), Some(&sheet(199.9)), &FOOT, 200.0, 208.0);
-        assert!((moved - 0.1).abs() < 1e-6, "a mesh proxy of the same support: {moved}");
+        assert!(
+            (moved - 0.1).abs() < 1e-6,
+            "a mesh proxy of the same support: {moved}"
+        );
         assert!(support_moved(Some(&old), None, &FOOT, 200.0, 208.0).is_infinite());
         assert!(support_moved(None, Some(&old), &FOOT, 200.0, 208.0).is_infinite());
         assert_eq!(

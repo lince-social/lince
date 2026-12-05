@@ -1,8 +1,8 @@
 //! Spatial editing for local workspaces. Every edit shares the scene worker's
 //! version check, journal undo group and existing World record-change path.
 mod controls;
-mod doorway;
 mod copies;
+mod doorway;
 use super::*;
 use lince_content::{
     jobs::Poster,

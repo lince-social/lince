@@ -36,6 +36,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod board_rules;
 mod bus_trace;
 mod clocks;
 mod device_ports;
@@ -45,7 +46,6 @@ mod mechanism;
 mod motion_replay;
 mod opamp;
 mod ports;
-mod board_rules;
 mod prototype;
 mod shared_area;
 

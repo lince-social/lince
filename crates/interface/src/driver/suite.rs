@@ -259,6 +259,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-046a-cell-garden.case",
         include_str!("../../cases/workspace-046a-cell-garden.case"),
     ),
+    // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
+    (
+        "workspace-135-protein-study.case",
+        include_str!("../../cases/workspace-135-protein-study.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

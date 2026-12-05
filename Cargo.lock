@@ -8871,6 +8871,7 @@ dependencies = [
  "lince-ithkuil",
  "lince-journal",
  "lince-kernel",
+ "lince-laboratory",
  "lince-life",
  "lince-map",
  "lince-media",
@@ -8954,6 +8955,18 @@ version = "0.1.0"
 dependencies = [
  "lince-dynamics",
  "lince-wire",
+]
+
+[[package]]
+name = "lince-laboratory"
+version = "0.8.0"
+dependencies = [
+ "blake3",
+ "lince-specimen",
+ "lince-worker",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

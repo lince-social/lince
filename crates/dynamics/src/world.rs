@@ -3105,6 +3105,11 @@ impl World {
             }
             let t = self.eng.translation(h);
             let acc = self.areas.area_acc(&b.who(), &b.reach, [t[0], t[1]], false);
+            let field = self.areas.physical_acc(&b.who(), &b.inside);
+            if field != [0.0; 2] {
+                self.eng.add_acc(h, field, false);
+                self.forced.push(h);
+            }
             if acc != [0.0, 0.0] {
                 let v = self.eng.vel(h).lin;
                 let acc = limit_layout_acc(
@@ -3241,6 +3246,10 @@ impl World {
             let acc =
                 self.areas
                     .area_acc(&b.who(), std::slice::from_ref(&area), [t[0], t[1]], false);
+            let field = self
+                .areas
+                .physical_acc(&b.who(), std::slice::from_ref(&area));
+            let acc = [acc[0] + field[0], acc[1] + field[1]];
             if acc != [0.0, 0.0] && acc.iter().all(|v| v.is_finite()) {
                 out.push((row, [acc[0] as f32, acc[1] as f32]));
             }

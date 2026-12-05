@@ -558,6 +558,30 @@ impl Areas {
         s.clamp(SCALE_MIN, SCALE_MAX)
     }
 
+    /// Physical fields use the drawn membership even when layout reach is unlimited.
+    pub fn physical_acc(&self, who: &Who, ids: &[AreaId]) -> V2 {
+        let mut total = [0.0; 2];
+        for id in ids {
+            let Some(ai) = self.index(*id) else { continue };
+            let area = &self.list[ai];
+            let Some(field) = area.spec.acceleration else {
+                continue;
+            };
+            if area.is_active()
+                && who.inside.binary_search(id).is_ok()
+                && affects(area, who, Effect::Force)
+                && self.shield_of(ai, who, true).is_none()
+            {
+                total = add(
+                    total,
+                    area.frame
+                        .dir_to_world(field.local_units_per_second_squared()),
+                );
+            }
+        }
+        total
+    }
+
     /// Acceleration of the Areas' forces and sorting on a body at `p`, from the Areas whose
     /// reach contains it (`reach`, sorted), in id order (`05z` §3).
     pub fn area_acc(&self, who: &Who, reach: &[AreaId], p: V2, rules_paused: bool) -> V2 {

@@ -20,6 +20,7 @@
 //! The Program installs the component once ([`Ide::install`]).
 
 mod credits;
+pub mod firmware;
 mod lang;
 mod project;
 pub mod runs;

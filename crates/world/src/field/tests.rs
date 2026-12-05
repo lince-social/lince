@@ -471,3 +471,60 @@ fn an_automaton_grows_a_cross() {
     assert_eq!(t.get([-1, 0, 0], 0), 1.0, "born across a brick face");
     assert_eq!(t.get([1, 1, 0], 0), 0.0);
 }
+
+/// A planar rule over the eight neighbours of the x–y plane: the sum of the diagonals times ten
+/// plus the sum of the side neighbours.
+struct PlaneSum;
+
+impl super::stencil::Rule for PlaneSum {
+    const DIAGONALS: bool = true;
+    const PLANAR: bool = true;
+
+    fn row(&self, rows: super::stencil::Rows<'_>, out: &mut super::stencil::Row) {
+        let [xm, xp, ym, yp, _, _] = rows.around;
+        let [dl, dr, ul, ur] = rows.diagonals;
+        for (l, o) in out.iter_mut().enumerate() {
+            *o = 10.0 * (dl[l] + dr[l] + ul[l] + ur[l]) + xm[l] + xp[l] + ym[l] + yp[l];
+        }
+    }
+}
+
+#[test]
+fn the_kernel_gathers_the_diagonals_of_the_plane_across_brick_edges() {
+    let mut t = TypedField::new(Frame::default(), CM, "1", 1, 0.0);
+    for y in 0..3 {
+        for x in 0..3 {
+            t.activate(BrickKey([x, y, 0]));
+        }
+    }
+    // Small whole numbers, so the sums are exact.
+    let mut rng = Rng::new(46);
+    for y in 0..24 {
+        for x in 0..24 {
+            t.set([x, y, 0], 0, rng.range(0.0, 4.0).floor());
+        }
+    }
+    t.set([3, 3, 2], 0, 7.0);
+    let before = t.clone();
+    t.step(&PlaneSum);
+    assert!(t.changed());
+    for y in 0..24 {
+        for x in 0..24 {
+            let g = |dx: i32, dy: i32| before.get([x + dx, y + dy, 0], 0);
+            let want = 10.0 * (g(-1, -1) + g(1, -1) + g(-1, 1) + g(1, 1))
+                + g(-1, 0)
+                + g(1, 0)
+                + g(0, -1)
+                + g(0, 1);
+            assert_eq!(t.get([x, y, 0], 0), want, "{x} {y}");
+        }
+    }
+    assert_eq!(
+        t.get([3, 3, 2], 0),
+        7.0,
+        "a planar rule leaves the other planes as they were"
+    );
+    let held = t.brick(BrickKey([1, 1, 0]), 0).expect("held");
+    assert_eq!(held[index(0, 0, 0)], t.get([8, 8, 0], 0));
+    assert!(t.brick(BrickKey([5, 5, 0]), 0).is_none());
+}

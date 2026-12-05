@@ -25,10 +25,12 @@
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
+//! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
 
 pub mod case;
 pub mod clay;
 pub mod events;
+pub mod garden;
 pub mod find;
 pub mod input;
 pub mod laboratory;

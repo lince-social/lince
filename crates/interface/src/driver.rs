@@ -28,6 +28,8 @@
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
+//! | [`rig`] | The Laboratory shelf's Rigged arm: weights, a corrective, an attachment and the bind's repair after a topology change (stage 038) |
+//! | [`motion`] | The Laboratory shelf's Movement clip: two occurrences walking from idle at different times, a joint curve, rates by distance, retargets (stage 039) |
 //! | [`study`] | The Laboratory shelf's Protein study: a specimen as its own root, normal modes against its B-factors in a bounded worker (stage 135) |
 //! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
@@ -50,11 +52,13 @@ pub mod input;
 pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;
+pub mod motion;
 pub mod panel;
 pub mod part_update;
 pub mod parts;
 pub mod requirements;
 pub mod resources;
+pub mod rig;
 pub mod run;
 pub mod scope;
 pub mod showoff;

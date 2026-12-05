@@ -140,6 +140,11 @@ impl Engine {
             _ => return Err(EngineError::Consequence("Unsupported relation edit".into())),
         };
         let references = self.record_targets_of(&action).await?;
+        // A relation edit changes only its subject, but every Record it links
+        // is annotated, as a direct Assertion change annotates its object too.
+        let mut annotated = references.clone();
+        annotated.sort();
+        annotated.dedup();
         let mut targets = references.clone();
         if matches!(
             action,
@@ -161,7 +166,7 @@ impl Engine {
         self.require_permission_on(&mut tx, actor, "record:update")
             .await?;
         let mut checkpoint = self
-            .record_checkpoint_on(&mut tx, actor, targets.clone(), Operation::Update)
+            .record_checkpoint_on(&mut tx, actor, targets, Operation::Update)
             .await?;
         if actor.is_some() {
             let graph = crate::access::policy_graph_on(&mut tx, &references)
@@ -327,7 +332,7 @@ impl Engine {
             checkpoint.finish(&mut tx, properties).await?;
         }
         let mut facts = Vec::new();
-        for uid in targets {
+        for uid in annotated {
             if let Some(fact) = crate::append::append_one_in_transaction(
                 &mut tx,
                 nucleus::NewFact {

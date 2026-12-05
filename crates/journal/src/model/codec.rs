@@ -889,6 +889,12 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: r.get()?,
             },
+            28 => DocOp::Hide {
+                slot: r.get()?,
+                path: r.get()?,
+                from: r.bool()?,
+                to: r.bool()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }

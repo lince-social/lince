@@ -286,6 +286,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-144-motion_replay.case",
         include_str!("../../cases/workspace-144-motion_replay.case"),
     ),
+    // Stage 030a: counts by definition and mesh-measured quantities on the Quantities page.
+    (
+        "workspace-030a-quantities.case",
+        include_str!("../../cases/workspace-030a-quantities.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

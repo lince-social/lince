@@ -1082,6 +1082,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::clay::TITLE, super::clay::place);
         look::button(w, line, super::garden::TITLE, super::garden::place);
         look::button(w, line, super::study::TITLE, super::study::place);
+        // The pages on a line of their own: with the places above they ran past the panel's
+        // right edge, where its clip hid "Workers" and a click on it pressed nothing.
+        let line = look::row(w, frame, 6.0);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,
@@ -1182,15 +1185,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
             say(w, &l, &status);
         });
 
+        // The physical prototype, the resting stone and the circuit experiment share the next
+        // line: on the benches' line they ran past the panel's right edge.
+        let experiment_row = look::row(w, frame, 6.0);
         let page = lab.page;
-        look::button(w, line, "Physical prototype", move |w| {
+        look::button(w, experiment_row, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
         // Stage 032: a collision proxy replaced under a resting object.
-        look::button(w, line, super::stone::TITLE, super::stone::place);
+        look::button(w, experiment_row, super::stone::TITLE, super::stone::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
-        let experiment_row = look::row(w, frame, 6.0);
         let l = lab.clone();
         look::button(w, experiment_row, super::experiment::BENCH, move |w| {
             let (status, lines) = super::experiment::bench();

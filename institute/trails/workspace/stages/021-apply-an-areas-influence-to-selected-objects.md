@@ -71,6 +71,12 @@ down, the circle stays) → **Target follows** Camera / Selected object / Nothin
   shield). Other Areas' effects on it are unchanged. Up to 256 objects per list.
 - **Saving is the scene path** (placement settings, no undo step), like every other Area setting;
   the one-store command path for Areas as model data is not this stage's.
+- **How near the target a body rests.** A pulled body falls asleep once it creeps slower than
+  the sleep speed (2 units/s), which under the simple law and the canvas damping (4/s) happens at
+  roughly d ≈ 2 ÷ (slow root of λ² + 4λ + strength/R). The first CI run of the showcase used the
+  old playground's strength 180 in an 800-unit Area (R = 400): the eligible card fell asleep about
+  17 units short and the 10-unit check failed. The showcase now pulls at 500, as
+  `area_members.rs` does (rest within about 6 units). The engine was right; the fixture was weak.
 - The case's pebble motion check (`wait for group "Physics 1" moving`) depends on the playground's
   pebbles resting near its centre first, as `workspace-showoff.case` shows they do.
 - The stage card's handoff line and completion boxes are the owner's to fill in the `.lingua`.

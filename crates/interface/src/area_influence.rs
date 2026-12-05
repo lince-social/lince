@@ -5,8 +5,7 @@
 //! the Area, make them immune to it, give them back to its filter) and "Target follows" (nothing,
 //! the cursor, the camera, the selected object) with the target's handle, coordinates and offset.
 //! This section measures what they do on the physics world itself (`lince_dynamics::World`, the
-//! one the physics thread steps), with the Showoff's pebble size and the old playground's simple
-//! attraction:
+//! one the physics thread steps), with the Showoff's pebble size and the simple attraction law:
 //!
 //! - "Compare an immune object": two otherwise identical objects inside an Area, both with a
 //!   Record its filter allows, one immune to it. The target is set near the top, then moved to the
@@ -48,8 +47,12 @@ const START: [[f64; 2]; 2] = [[-180.0, 100.0], [180.0, 100.0]];
 const PEBBLE: [f64; 2] = [144.0, 96.0];
 /// The target near the Area's top edge, then near its bottom edge (offsets from its centre).
 const TARGETS: [[f64; 2]; 2] = [[0.0, -150.0], [0.0, 150.0]];
-/// The old playground's pull.
-const STRENGTH: f64 = 180.0;
+/// The pull. Near its target the simple law pulls by strength × d ÷ R (R = 400, half the Area's
+/// side) against the canvas's damping of 4 per second, so a body creeps at about
+/// strength ÷ 1600 × d units per second and falls asleep once that is under the sleep speed (2
+/// units per second): at strength 500 that is within about 6.4 units of the target. The old
+/// playground's 180 in this larger Area would let it fall asleep about 18 units short.
+const STRENGTH: f64 = 500.0;
 /// At most this many steps to come to rest (100 s).
 const MAX_STEPS: usize = 12_000;
 /// Steps of the idle check (2 s).

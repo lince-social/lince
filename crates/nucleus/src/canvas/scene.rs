@@ -10,8 +10,12 @@ pub mod definitions;
 pub mod operation;
 pub use definitions::{DefinitionKind, Part, Pin};
 
-pub const MAX_PARTS: usize = 64;
-pub const MAX_SLOTS: usize = 128;
+/// The most definition revisions and placements a scene holds (task 02.T13): the budgets of
+/// the one store's measured document (fixture B45: 10,000 placements of 100 definitions, one
+/// move of one placement saved as one record under 300 bytes), in place of the first store's
+/// fixed caps of 64 and 128, which bounded its whole-page rewrites.
+pub const MAX_PARTS: usize = 1_024;
+pub const MAX_SLOTS: usize = 10_000;
 
 macro_rules! identity {
     ($name:ident, $prefix:literal) => {
@@ -170,7 +174,9 @@ impl Scene {
 
     pub fn add_part(&mut self, name: &str) -> Result<Handle, String> {
         if !valid_name(name) || self.parts.len() >= MAX_PARTS {
-            return Err("Use a part name of 1–128 bytes and at most 64 definitions.".into());
+            return Err(format!(
+                "Use a part name of 1–128 bytes and at most {MAX_PARTS} definitions."
+            ));
         }
         let part = Part::new(name, DefinitionKind::Part);
         let handle = self.insert_slot(&part)?;
@@ -180,7 +186,7 @@ impl Scene {
 
     fn insert_slot(&mut self, part: &Part) -> Result<Handle, String> {
         if self.slots.len() >= MAX_SLOTS {
-            return Err("The scene already has 128 placements.".into());
+            return Err(format!("The scene already has {MAX_SLOTS} placements."));
         }
         let slot = Slot {
             id: SlotId::new(),

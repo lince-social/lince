@@ -3,7 +3,10 @@
 //!
 //! A document is the backend's model scene (`nucleus::canvas::scene`): parts, their placements
 //! in exact metres, the definitions they pin; published to a folder by `store::workspace_scene`
-//! and edited there through accepted edits with receipts. Each saved workspace has one
+//! and edited there through accepted edits with receipts. The folder is a model document's store
+//! on the one store (task 02.T13): a save writes the edits that changed something, an accepted
+//! edit records its receipt in the same log record. A folder of the first format is opened as an
+//! import, and saved only to another folder. Each saved workspace has one
 //! [`Session`]: the draft, its folder, its 16 undo steps, what is selected, the accepted edits
 //! ([`accepted`]) and the Definition library ([`library`]). It lasts until Lince closes and is
 //! written only by Save.
@@ -17,7 +20,10 @@
 //!   thread ([`bridge::StageFacts`]).
 //! - The command then runs on a worker (`World::job`): the session leaves Content with it, so
 //!   every file read and write, and the wait for the journal's copy, happen off the Content
-//!   thread; a command that arrives meanwhile is told the last one is still working.
+//!   thread. A command that arrives meanwhile waits its turn and runs when the last one ends
+//!   (D02.7: commands queue and coalesce, none is refused because another runs); a selection
+//!   queued after a selection replaces it. Only a full queue ([`MAX_QUEUED`]) is told the last
+//!   one is still working.
 //! - What comes back is the session, the status line, the view the inspector shows, and the
 //!   moves of the linked canvas item, which the Stage carries out and saves (`Adder::carry`).
 //!
@@ -29,11 +35,19 @@
 //! chosen through the file picker, so a new process finds it again. The bracket example also
 //! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
 //! definition, placed twice, whose placement links to a Room member so that selecting either
-//! selects the other. Its "Surface mount" section ([`mount`], stage 022) keeps a wall and a Sand
-//! mounted on its face on the one store, in the Program's data directory beside the assembly.
-//! selects the other. Its "Authorized query" section ([`authorized`], stage 016) keeps a room of
-//! three overlapping sources on the one store, in the Program's data directory, and answers the
-//! host, an editor and a visitor from what each one's grant lets it see.
+//! selects the other. Its "Second writer" section ([`second_writer`], stage 005d) has two
+//! writers' drafts publish moves of that assembly through the one store's field-level
+//! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
+//! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
+//! choosing one of two inert behavior models through the same edit path. Its "Surface mount"
+//! section ([`mount`], stage 022) keeps a wall and a Sand mounted on its face on the one store,
+//! in the Program's data directory beside the assembly. Its "Authorized query" section
+//! ([`authorized`], stage 016) keeps a room of three overlapping sources on the one store, in
+//! the Program's data directory, and answers the host, an editor and a visitor from what each
+//! one's grant lets it see. Its "Delegated edit" section ([`delegation`], stage 012) delegates
+//! one placement of the bracket assembly to Fiote (a scripted Actor) on the one store: Fiote
+//! sees and submits the native operations under the delegation, and the operator continues by
+//! hand.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -45,14 +59,17 @@
 mod accepted;
 mod assembly;
 mod authorized;
+mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
+mod delegation;
 mod library;
 mod mount;
 mod one_store;
+mod second_writer;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, mpsc};
@@ -77,6 +94,8 @@ pub const NO_FOLDER: &str = "Choose the scene's folder first.";
 pub const NO_GRANT: &str = "The folder chosen is not available. Choose it again in a moment.";
 /// How long a command waits for the journal's copy of the saved scene.
 const JOURNAL_WAIT: Duration = Duration::from_secs(5);
+/// The most commands that wait while one runs.
+pub const MAX_QUEUED: usize = 16;
 
 /// A folder the user chose: where it is, and its own name to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +117,12 @@ pub(crate) struct Session {
     mount: mount::State,
     /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
+    /// The Showoff's two writers of the bracket assembly: they outlast New and Open.
+    second_writer: second_writer::State,
+    /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
+    behavior: behavior::State,
+    /// The Showoff's delegated edit: it outlasts New and Open.
+    delegation: delegation::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -130,6 +155,9 @@ struct Showcase {
     parts: PathBuf,
     assembly: PathBuf,
     authorized: PathBuf,
+    second_writer: PathBuf,
+    behavior: PathBuf,
+    delegation: PathBuf,
 }
 
 impl Showcase {
@@ -176,6 +204,7 @@ struct Gathered {
     selected: Vec<Option<Pid>>,
     scene: Option<mpsc::Receiver<bridge::Rows>>,
     attached: Vec<(Pid, Arc<str>)>,
+    copies: Option<u64>,
 }
 
 /// Three coordinates as typed, as exact decimals.
@@ -355,6 +384,18 @@ impl Session {
                 let dir = folder.as_ref().map(|f| f.path.as_path());
                 one_store::run(&mut self.one_store, action, dir)
             }
+            Command::SecondWriter(action) => {
+                let showcase = showcase.ok_or(ui::second_writer::SHOWOFF_ONLY)?;
+                second_writer::run(&mut self.second_writer, action, &showcase.second_writer)
+            }
+            Command::Behavior(action) => {
+                let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
+                behavior::run(&mut self.behavior, action, &showcase.behavior)
+            }
+            Command::Delegation(action) => {
+                let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
+                delegation::run(&mut self.delegation, action, &showcase.delegation)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -383,6 +424,9 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
+                    second_writer: std::mem::take(&mut self.second_writer),
+                    behavior: std::mem::take(&mut self.behavior),
+                    delegation: std::mem::take(&mut self.delegation),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -399,6 +443,9 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
+                    second_writer: std::mem::take(&mut self.second_writer),
+                    behavior: std::mem::take(&mut self.behavior),
+                    delegation: std::mem::take(&mut self.delegation),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -408,6 +455,9 @@ impl Session {
             Command::Open => {
                 let folder = folder.ok_or(NO_FOLDER)?;
                 let opened = workspace_scene::open(&folder.path).map_err(|e| e.to_string())?;
+                // A folder of the first format is read and imported, never written: the draft
+                // has no folder yet, and Save asks for one.
+                let imported = opened.imported;
                 let (scene, revision) = (opened.scene, opened.revision);
                 let projection = bridge::projection(canvas, &scene);
                 let selected = scene
@@ -417,21 +467,25 @@ impl Session {
                     .or_else(|| scene.slots.first().map(|s| scene.handle(s)));
                 let mut accepted = accepted::State::opened(opened.last_receipt);
                 let recovered = match &selected {
-                    Some(handle) => {
+                    Some(handle) if !imported => {
                         accepted.recover_measurement(&folder.path, &scene, &revision, handle)
                     }
-                    None => Ok(()),
+                    _ => Ok(()),
                 };
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
+                    second_writer: std::mem::take(&mut self.second_writer),
+                    behavior: std::mem::take(&mut self.behavior),
+                    delegation: std::mem::take(&mut self.delegation),
                     accepted,
-                    directory: Some(folder),
+                    directory: (!imported).then_some(folder),
                     scene: Some(scene),
-                    revision: Some(revision),
+                    revision: (!imported).then_some(revision),
                     selected,
+                    dirty: imported,
                     ..Session::default()
                 };
                 match projection {
@@ -442,7 +496,12 @@ impl Session {
                 if let Err(reason) = recovered {
                     return Ok(ui::opened_without_measurement(&reason));
                 }
-                Ok(ui::OPENED.into())
+                Ok(if imported {
+                    ui::OPENED_FIRST_FORMAT
+                } else {
+                    ui::OPENED
+                }
+                .into())
             }
             Command::Save | Command::SaveCopy => {
                 let copy = matches!(command, Command::SaveCopy);
@@ -559,12 +618,18 @@ impl Session {
         let assembly = assembly::view(&self.assembly);
         let mount = mount::view(&self.mount);
         let authorized = authorized::view(&self.authorized);
+        let second_writer = second_writer::view(&self.second_writer);
+        let behavior = behavior::view(&self.behavior);
+        let delegation = delegation::view(&self.delegation);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
                 mount,
                 authorized,
+                second_writer,
+                behavior,
+                delegation,
                 ..ui::View::default()
             };
         };
@@ -636,9 +701,48 @@ impl Session {
             assembly,
             mount,
             authorized,
+            second_writer,
+            behavior,
+            delegation,
             showcase: false,
         }
     }
+}
+
+/// A command waiting for the one that runs to end, with the folder chosen for it, if any.
+struct Queued {
+    /// The element that asked: a folder is asked for in its name.
+    item: Option<ItemId>,
+    command: Command,
+    folder: Option<Folder>,
+}
+
+/// Whether `command` only selects: a later selection makes a queued one moot.
+fn selects(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Select { .. }
+            | Command::Assembly(ui::assembly::Action::Select { .. })
+            | Command::Behavior(ui::behavior::Action::Select { .. })
+    )
+}
+
+/// Queues `next` behind the command that runs: a selection queued last is replaced by a newer
+/// selection (coalesced). False, and nothing queued, when [`MAX_QUEUED`] commands wait already.
+fn queue(waiting: &mut VecDeque<Queued>, next: Queued) -> bool {
+    if next.folder.is_none()
+        && selects(&next.command)
+        && waiting
+            .back()
+            .is_some_and(|last| last.folder.is_none() && selects(&last.command))
+    {
+        waiting.pop_back();
+    }
+    if waiting.len() >= MAX_QUEUED {
+        return false;
+    }
+    waiting.push_back(next);
+    true
 }
 
 /// A workspace's document on the Content thread.
@@ -655,6 +759,8 @@ struct Slot {
     elements: Vec<(Pid, ItemId)>,
     /// The linked item was moved while a command ran: looked at when it ends.
     dragged: bool,
+    /// Commands that arrived while one ran, in order.
+    queued: VecDeque<Queued>,
 }
 
 impl Default for Slot {
@@ -667,6 +773,7 @@ impl Default for Slot {
             linked: None,
             elements: Vec::new(),
             dragged: false,
+            queued: VecDeque::new(),
         }
     }
 }
@@ -719,6 +826,9 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             parts: d.data.join(PARTS_LIBRARY),
             assembly: d.data.join(ASSEMBLY),
             authorized: d.data.join(AUTHORIZED),
+            second_writer: d.data.join(SECOND_WRITER),
+            behavior: d.data.join(BEHAVIOR),
+            delegation: d.data.join(DELEGATION),
         })
 }
 
@@ -730,6 +840,12 @@ const ASSEMBLY: &str = "showoff-assembly";
 const MOUNT: &str = "showoff-mount";
 /// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
+/// The Showoff's two writers' store and drafts, in the Program's data directory.
+const SECOND_WRITER: &str = "showoff-second-writer";
+/// The Showoff's sensor devices' store, in the Program's data directory.
+const BEHAVIOR: &str = "showoff-behavior";
+/// The Showoff's delegated edit's store and delegations, in the Program's data directory.
+const DELEGATION: &str = "showoff-delegation";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -844,10 +960,27 @@ fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
     let needs = {
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
-        match slot.session.as_ref().filter(|_| !slot.waiting) {
-            Some(session) => session.folder_for(&command),
-            None => Err(ui::WORKING),
+        if slot.waiting || slot.session.is_none() {
+            // Another command runs: this one waits its turn.
+            Err(queue(
+                &mut slot.queued,
+                Queued {
+                    item: Some(item),
+                    command: command.clone(),
+                    folder: None,
+                },
+            ))
+        } else {
+            Ok(slot
+                .session
+                .as_ref()
+                .map_or(Err(ui::WORKING), |session| session.folder_for(&command)))
         }
+    };
+    let needs = match needs {
+        Err(true) => return bump(w, d),
+        Err(false) => Err(ui::WORKING),
+        Ok(needs) => needs,
     };
     match needs {
         Err(why) => say(w, d, ws, why),
@@ -882,7 +1015,16 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
             None => {
                 match ask {
                     Ask::Dragged => slot.dragged = true,
-                    Ask::Ui(_) => slot.status = Arc::from(ui::WORKING),
+                    Ask::Ui(command) => {
+                        let waits = Queued {
+                            item: None,
+                            command,
+                            folder,
+                        };
+                        if !queue(&mut slot.queued, waits) {
+                            slot.status = Arc::from(ui::WORKING);
+                        }
+                    }
                 }
                 drop(slots);
                 return bump(w, d);
@@ -928,6 +1070,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         selected,
         linked,
         scene,
+        copies,
     } = facts;
     let bound = d
         .slots
@@ -958,6 +1101,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         selected: selected.iter().map(|(_, pid)| *pid).collect(),
         scene,
         attached,
+        copies,
     };
     work(w, &d, ws, input, Some(gathered));
 }
@@ -978,6 +1122,7 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
                     .scene
                     .and_then(|rows| rows.recv_timeout(JOURNAL_WAIT).ok()),
                 attached: g.attached,
+                copies: g.copies,
             });
             let outcome = session.run(input, canvas.as_ref());
             let view = session.view();
@@ -994,9 +1139,10 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
     let Some(d) = w.ext::<Docs>() else { return };
     let bound = session.linked();
     let Outcome { said, moves, fx } = outcome;
-    let (dragged, select) = {
+    let (dragged, select, next) = {
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
+        let next = slot.queued.pop_front();
         slot.session = Some(session);
         slot.view = Arc::new(view);
         if let Some(Ok(said) | Err(said)) = said {
@@ -1007,7 +1153,7 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
         let select = fx
             .select
             .and_then(|pid| slot.elements.iter().find(|e| e.0 == pid).map(|e| e.1));
-        (std::mem::take(&mut slot.dragged), select)
+        (std::mem::take(&mut slot.dragged), select, next)
     };
     let watched: Vec<Pid> = d
         .slots
@@ -1038,6 +1184,13 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
         w.select(vec![item]);
     }
     bump(w, &d);
+    // The next command that waited runs now; a drag seen meanwhile follows it.
+    if let Some(next) = next {
+        match (next.item, next.folder) {
+            (Some(item), None) => run(w, &d, item, next.command),
+            (_, folder) => start(w, &d, ws, Ask::Ui(next.command), folder),
+        }
+    }
     if dragged {
         start(w, &d, ws, Ask::Dragged, None);
     }
@@ -1323,6 +1476,64 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_of_the_first_format_is_opened_and_saved_elsewhere() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../institute/fixtures/workspace/stage02/two-screws.workspace");
+        let mut s = Session::default();
+        let open = |s: &mut Session, folder: Folder| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::Open),
+                    folder: Some(folder),
+                    showcase: None,
+                },
+                None,
+            )
+            .said
+        };
+        let said = open(
+            &mut s,
+            Folder {
+                path: fixture,
+                name: "two-screws.workspace".into(),
+            },
+        );
+        assert_eq!(said, Some(Ok(ui::OPENED_FIRST_FORMAT.to_string())));
+        let v = s.view();
+        assert!(v.open && v.dirty && v.directory.is_none());
+        assert!(
+            v.accepted.is_none(),
+            "nothing is accepted into the first format"
+        );
+        assert_eq!(
+            s.folder_for(&Command::Save),
+            Ok(Some(FileMode::ReadWrite)),
+            "Save asks for another folder"
+        );
+        let dir = scratch("first-format");
+        let folder = Folder {
+            path: dir.join("two-screws.workspace"),
+            name: "two-screws.workspace".into(),
+        };
+        let said = s
+            .run(
+                Input {
+                    ask: Ask::Ui(Command::Save),
+                    folder: Some(folder.clone()),
+                    showcase: None,
+                },
+                None,
+            )
+            .said;
+        assert_eq!(said, Some(Ok(ui::SAVED.to_string())));
+        assert_eq!(
+            open(&mut Session::default(), folder),
+            Some(Ok(ui::OPENED.to_string()))
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_held_measurement_is_discarded_once_a_newer_one_ran() {
         let dir = scratch("hold");
         let mut s = saved(&dir);
@@ -1365,6 +1576,9 @@ mod tests {
             parts: dir.join(PARTS_LIBRARY),
             assembly: dir.join(ASSEMBLY),
             authorized: dir.join(AUTHORIZED),
+            second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1406,6 +1620,9 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                second_writer: PathBuf::from("/nonexistent/second-writer"),
+                behavior: PathBuf::from("/nonexistent/behavior"),
+                delegation: PathBuf::from("/nonexistent/delegation"),
             }),
         };
         assert_eq!(
@@ -1420,6 +1637,9 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                second_writer: PathBuf::from("/nonexistent/second-writer"),
+                behavior: PathBuf::from("/nonexistent/behavior"),
+                delegation: PathBuf::from("/nonexistent/delegation"),
             }),
         };
         assert_eq!(
@@ -1461,6 +1681,9 @@ mod tests {
             parts: dir.join(PARTS_LIBRARY),
             assembly: dir.join(ASSEMBLY),
             authorized: dir.join(AUTHORIZED),
+            second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1538,6 +1761,9 @@ mod tests {
             parts: dir.join(PARTS_LIBRARY),
             assembly: dir.join(ASSEMBLY),
             authorized: dir.join(AUTHORIZED),
+            second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(
@@ -1635,5 +1861,37 @@ mod tests {
             Err(ui::authorized::NOT_NARROWED.to_string())
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// D02.7: a command that arrives while another runs waits its turn, in order; a selection
+    /// queued after a selection replaces it; only a full queue refuses.
+    #[test]
+    fn commands_wait_their_turn_and_selections_coalesce() {
+        let waits = |command: Command| Queued {
+            item: Some(7),
+            command,
+            folder: None,
+        };
+        let select = |slot: &str| Command::Select {
+            slot: Arc::from(slot),
+        };
+        let mut waiting = VecDeque::new();
+        assert!(queue(&mut waiting, waits(Command::Undo)));
+        assert!(queue(&mut waiting, waits(select("slot_1"))));
+        assert!(queue(&mut waiting, waits(select("slot_2"))));
+        assert!(queue(&mut waiting, waits(Command::Undo)));
+        let order: Vec<Command> = waiting.iter().map(|q| q.command.clone()).collect();
+        assert_eq!(
+            order,
+            vec![Command::Undo, select("slot_2"), Command::Undo],
+            "the newer selection replaced the older; two undos both wait"
+        );
+        while waiting.len() < MAX_QUEUED {
+            assert!(queue(&mut waiting, waits(Command::Redo)));
+        }
+        assert!(
+            !queue(&mut waiting, waits(Command::Redo)),
+            "a full queue refuses"
+        );
     }
 }

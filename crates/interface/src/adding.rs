@@ -773,6 +773,10 @@ impl BatchSink for SharedSink {
         self.0.lock().map(|mut s| s.query(query)).unwrap_or(false)
     }
 
+    fn scene_copies(&self) -> Option<u64> {
+        self.0.lock().ok().and_then(|s| s.scene_copies())
+    }
+
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         self.0.lock().ok().and_then(|mut s| s.undo(redo))
     }
@@ -1248,10 +1252,12 @@ impl Ext {
                         .sink
                         .as_mut()
                         .and_then(|sink| crate::scene_doc::bridge::ask_rows(sink, wanted, showoff));
+                    let copies = self.sink.as_ref().and_then(|sink| sink.scene_copies());
                     then(crate::scene_doc::bridge::StageFacts {
                         selected,
                         linked,
                         scene,
+                        copies,
                     });
                 }
                 Job::Carry(ops) => {

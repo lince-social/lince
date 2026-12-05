@@ -45,6 +45,24 @@ Walk**, then the buttons in the order above.
   walls (a blocked step stops); streamed support replacement is only removal and restoration.
 - No avatar, third-person view or camera obstruction (stages 035, 080).
 
+## Merging main (stages 005d, 006, 012) over stage 022
+
+This branch carries stage 022, so merging `main` joined 022's mounts with 006's behavior
+selections and 005d's fields:
+
+- `Placement` has both `behaviors` and `mount`; `delegation.rs`'s copy places no mount.
+- Codec (`crates/journal/src/model/codec.rs`): `impl Codec for Placement` keeps 006's bytes
+  (v2 + selections); 022's layout is `put_placement_mounted` (tags 23 and 24, read with
+  `placement_mounted`); a placement with both takes **op tags 37 and 38** (`put_placement_full`),
+  chosen by `put_placed`. New test lines at the end of `devices_models_and_selections_read_back`.
+- Fields (`crates/scene/src/doc/field.rs`): **`Field::Mount(slot)`, Field tag 16**. Placing a
+  mounted placement writes it and reads its attached support's `Placed`; `DocOp::Mount` writes it
+  and reads `Placed(slot)`, `Mount(slot)` and the new support's `Placed`.
+- Leaf columns (`tree.rs`): 11 behaviors and 13 mounts, each only when a leaf needs it; the column
+  count is 10 plus one for each.
+- `journal/src/model/tests.rs`: main's version with 022's store test appended.
+- Docs of `scene_doc.rs` and `workspace/src/scene.rs` name every section. Column 18 is unused.
+
 ## Least sure to compile or pass
 
 - `crates/interface/src/orbit_fly_walk.rs`: `Exhibit` must be `Send` (it holds a

@@ -18,7 +18,7 @@ use std::fmt;
 
 use lince_scene::doc::{
     CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, Mount, NO_ROTATION,
-    Override, Placement, Pose,
+    Override, Placement, Pose, Selection,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -41,6 +41,8 @@ const BRANCH: u8 = 3;
 const HEADER: u8 = 4;
 /// The first byte of a chunk of receipts (`super::store`).
 pub const RECEIPTS: u8 = 5;
+/// The first byte of a chunk of receipts with their details (02.T13).
+pub const RECEIPTS_DETAILED: u8 = 6;
 
 /// The version of the header layout written.
 const HEADER_VERSION: u8 = 1;
@@ -253,9 +255,9 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
 /// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
 /// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them), and
-/// 13 mounts (stage 022's), written only by a leaf one of whose placements is mounted, so a leaf
-/// with none keeps the bytes and the digest it had. Columns 11 and 12 are reserved for stages 006
-/// (behavior selections) and 007 (frame units).
+/// 11 behavior selections (stage 006's) and 13 mounts (stage 022's), each written only by a leaf
+/// one of whose placements selects a behavior or is mounted, so a leaf with neither keeps the
+/// bytes and the digest it had. Column 12 is reserved for stage 007 (frame units).
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
@@ -263,10 +265,11 @@ impl Rows for Placement {
     fn put_leaf(keys: &[Pid], table: &BTreeMap<SlotId, Self>, out: &mut Vec<u8>) {
         let placed = rows(keys, table);
         let mounting = placed.clone().any(|p| p.mount.is_some());
+        let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let mut w = Writer { buf: &mut *out };
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(if mounting { 11 } else { 10 });
+        w.var(10 + u64::from(selecting) + u64::from(mounting));
         put_keys(out, keys);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));
@@ -300,6 +303,11 @@ impl Rows for Placement {
         column(out, 10, 1, |w| {
             placed.clone().for_each(|p| w.put(&p.overrides))
         });
+        if selecting {
+            column(out, 11, 1, |w| {
+                placed.clone().for_each(|p| w.put(&p.behaviors))
+            });
+        }
         if mounting {
             column(out, 13, 1, |w| placed.for_each(|p| w.put(&p.mount)));
         }
@@ -353,12 +361,14 @@ impl Rows for Placement {
             }
         };
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
+        let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let mounts = each_or(&fields, 13, n, None, <Option<Mount> as Codec>::get)?;
         Ok(overrides
             .into_iter()
+            .zip(behaviors)
             .zip(mounts)
             .enumerate()
-            .map(|(i, (overrides, mount))| {
+            .map(|(i, ((overrides, behaviors), mount))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -375,6 +385,7 @@ impl Rows for Placement {
                         parent: parents[i].map(SlotId),
                         record: records[i].map(RecordId),
                         overrides,
+                        behaviors,
                         mount,
                     },
                 )
@@ -709,6 +720,7 @@ impl Tree {
             DocOp::Move { slot, .. }
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
+            | DocOp::Select { slot, .. }
             | DocOp::Bind { slot, .. }
             | DocOp::Mount { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } => {}

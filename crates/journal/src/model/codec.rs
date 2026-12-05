@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 
 use lince_scene::doc::surface::{Chart, FaceId};
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, MAX_SCALE, Mount,
-    NO_ROTATION, Override, Placement, Pose, Side, Slot,
+    Behavior, BehaviorModel, CanvasLink, Coordinate, Decimal, Definition, DefinitionKind,
+    Direction, DocOp, Field, Interface, MAX_SCALE, Mount, NO_ROTATION, Override, Parameter,
+    ParameterSpec, Placement, Port, Pose, Provenance, Selection, Side, Slot,
 };
-use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
+use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
 
@@ -75,7 +76,8 @@ id_codec!(
     OccurrenceId,
     RecordId,
     RevisionId,
-    SlotId
+    SlotId,
+    PortId
 );
 
 impl Codec for Decimal {
@@ -211,6 +213,168 @@ pub fn get_slots(r: &mut Reader<'_>) -> Decoded<BTreeMap<SlotId, Slot>> {
     Ok(slots)
 }
 
+/// A 32-bit count written as a LEB128 varint.
+fn put_u32(w: &mut Writer<'_>, v: u32) {
+    w.var(u64::from(v));
+}
+
+fn get_u32(r: &mut Reader<'_>) -> Decoded<u32> {
+    u32::try_from(r.var()?).map_err(|_| DecodeError::Length)
+}
+
+impl Codec for Direction {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Direction::Input => 1,
+            Direction::Output => 2,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            1 => Ok(Direction::Input),
+            2 => Ok(Direction::Output),
+            tag => Err(bad("port direction", tag)),
+        }
+    }
+}
+
+impl Codec for Port {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.id.put(w);
+        w.text(&self.name);
+        self.direction.put(w);
+        w.text(&self.signal);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Port {
+            id: r.get()?,
+            name: r.text()?,
+            direction: r.get()?,
+            signal: r.text()?,
+        })
+    }
+}
+
+impl Codec for Interface {
+    fn put(&self, w: &mut Writer<'_>) {
+        put_u32(w, self.revision);
+        w.put(&self.ports);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Interface {
+            revision: get_u32(r)?,
+            ports: r.get()?,
+        })
+    }
+}
+
+impl Codec for Provenance {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Provenance::Authored => 1,
+            Provenance::Imported => 2,
+            Provenance::Calibrated => 3,
+            Provenance::Reduced => 4,
+            Provenance::Derived => 5,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            1 => Ok(Provenance::Authored),
+            2 => Ok(Provenance::Imported),
+            3 => Ok(Provenance::Calibrated),
+            4 => Ok(Provenance::Reduced),
+            5 => Ok(Provenance::Derived),
+            tag => Err(bad("provenance", tag)),
+        }
+    }
+}
+
+impl Codec for ParameterSpec {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        w.text(&self.unit);
+        self.min.put(w);
+        self.max.put(w);
+        self.default.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(ParameterSpec {
+            name: r.text()?,
+            unit: r.text()?,
+            min: r.get()?,
+            max: r.get()?,
+            default: r.get()?,
+        })
+    }
+}
+
+impl Codec for BehaviorModel {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.device.put(w);
+        put_u32(w, self.interface);
+        w.text(&self.domain);
+        w.text(&self.evaluator);
+        put_u32(w, self.version);
+        self.provenance.put(w);
+        w.put(&self.parameters);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(BehaviorModel {
+            device: r.get()?,
+            interface: get_u32(r)?,
+            domain: r.text()?,
+            evaluator: r.text()?,
+            version: get_u32(r)?,
+            provenance: r.get()?,
+            parameters: r.get()?,
+        })
+    }
+}
+
+impl Codec for Parameter {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        self.value.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Parameter {
+            name: r.text()?,
+            value: r.get()?,
+        })
+    }
+}
+
+impl Codec for Behavior {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.model.put(w);
+        self.revision.put(w);
+        w.put(&self.parameters);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Behavior {
+            model: r.get()?,
+            revision: r.get()?,
+            parameters: r.get()?,
+        })
+    }
+}
+
+impl Codec for Selection {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.path);
+        self.behavior.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Selection {
+            path: r.get()?,
+            behavior: r.get()?,
+        })
+    }
+}
+
+/// Kinds of definition: tags 0 to 2 are stage 005b's; 3 (a device) and 4 (a behavior model)
+/// are stage 006's.
 impl Codec for DefinitionKind {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -223,6 +387,14 @@ impl Codec for DefinitionKind {
                 w.u8(2);
                 w.text(symbol);
             }
+            DefinitionKind::Device { interface } => {
+                w.u8(3);
+                interface.put(w);
+            }
+            DefinitionKind::Behavior(model) => {
+                w.u8(4);
+                model.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -230,6 +402,10 @@ impl Codec for DefinitionKind {
             0 => Ok(DefinitionKind::Part),
             1 => Ok(DefinitionKind::Material { grade: r.text()? }),
             2 => Ok(DefinitionKind::Unit { symbol: r.text()? }),
+            3 => Ok(DefinitionKind::Device {
+                interface: r.get()?,
+            }),
+            4 => Ok(DefinitionKind::Behavior(r.get()?)),
             tag => Err(bad("definition kind", tag)),
         }
     }
@@ -277,8 +453,8 @@ fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
     })
 }
 
-/// A placement as stage 005c wrote it (the ops of tags 10 and 11): no mount. A placement with no
-/// mount is still written so, and keeps the bytes it had.
+/// A placement as stage 005c wrote it (the ops of tags 10 and 11): no behavior selections and no
+/// mount. A placement with neither is still written so, and keeps the bytes it had.
 fn put_placement_v2(w: &mut Writer<'_>, p: &Placement) {
     p.definition.put(w);
     p.pose.put(w);
@@ -295,21 +471,50 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         parent: r.get()?,
         record: r.get()?,
         overrides: r.get()?,
+        behaviors: Vec::new(),
         mount: None,
     })
 }
 
-/// A placement with its mount (the ops of tags 23 and 24, stage 022).
+/// A placement with its behavior selections (stage 006; the ops of tags 16 and 17). A placement
+/// with a mount is written by [`put_placement_mounted`] or [`put_placement_full`].
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
         put_placement_v2(w, self);
-        w.put(&self.mount);
+        w.put(&self.behaviors);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         let mut placement = placement_v2(r)?;
-        placement.mount = r.get()?;
+        placement.behaviors = r.get()?;
         Ok(placement)
     }
+}
+
+/// A placement with its mount and no behavior selections (stage 022; the ops of tags 23 and 24).
+fn put_placement_mounted(w: &mut Writer<'_>, p: &Placement) {
+    put_placement_v2(w, p);
+    w.put(&p.mount);
+}
+
+/// Reads what [`put_placement_mounted`] wrote.
+fn placement_mounted(r: &mut Reader<'_>) -> Decoded<Placement> {
+    let mut placement = placement_v2(r)?;
+    placement.mount = r.get()?;
+    Ok(placement)
+}
+
+/// A placement with its behavior selections and its mount (the ops of tags 37 and 38, where
+/// stages 006 and 022 join).
+fn put_placement_full(w: &mut Writer<'_>, p: &Placement) {
+    p.put(w);
+    w.put(&p.mount);
+}
+
+/// Reads what [`put_placement_full`] wrote.
+fn placement_full(r: &mut Reader<'_>) -> Decoded<Placement> {
+    let mut placement: Placement = r.get()?;
+    placement.mount = r.get()?;
+    Ok(placement)
 }
 
 fn get_three(r: &mut Reader<'_>) -> Decoded<[f64; 3]> {
@@ -383,12 +588,42 @@ impl Codec for CanvasLink {
     }
 }
 
+/// A placing or removing op: the first of `tags` for a placement with neither behavior
+/// selections nor a mount, the second with selections, the third with a mount, the fourth with
+/// both; each layout as its stage wrote it.
+fn put_placed(w: &mut Writer<'_>, slot: &SlotId, p: &Placement, tags: [u8; 4]) {
+    match (p.behaviors.is_empty(), p.mount.is_none()) {
+        (true, true) => {
+            w.u8(tags[0]);
+            slot.put(w);
+            put_placement_v2(w, p);
+        }
+        (false, true) => {
+            w.u8(tags[1]);
+            slot.put(w);
+            p.put(w);
+        }
+        (true, false) => {
+            w.u8(tags[2]);
+            slot.put(w);
+            put_placement_mounted(w, p);
+        }
+        (false, false) => {
+            w.u8(tags[3]);
+            slot.put(w);
+            put_placement_full(w, p);
+        }
+    }
+}
+
 /// Tags of model ops. Tags 1 to 5 are stage 005b's layouts, still read; ops are written with
-/// tags 6 to 14, and (stage 022) 22 for a mount, 23 and 24 for placing and removing a mounted
-/// placement (a placement without a mount is still written with tags 10 and 11, same bytes).
+/// tags 6 to 17, 22 to 24, 37 and 38. A placement that selects no behavior and has no mount is
+/// placed and removed with tags 10 and 11, as stage 005c wrote it; one that selects some takes
+/// tags 16 and 17, and a selection is tag 15 (stage 006); one with a mount takes tags 23 and 24,
+/// and a mount is tag 22 (stage 022); one with both takes tags 37 and 38.
 ///
-/// Reserved ranges while the stages land: 15–17 for stage 006 (behavior selections), 18–21 for
-/// stage 007 (frame units), 22–24 for stage 022 (mounts). Never reuse one for another layout.
+/// Reserved ranges while the stages land: 18–21 for stage 007 (frame units). Never reuse one for
+/// another layout.
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -413,28 +648,8 @@ impl Codec for DocOp {
                 key.put(w);
                 was.put(w);
             }
-            DocOp::Place { slot, placement } => {
-                if placement.mount.is_none() {
-                    w.u8(10);
-                    slot.put(w);
-                    put_placement_v2(w, placement);
-                } else {
-                    w.u8(23);
-                    slot.put(w);
-                    placement.put(w);
-                }
-            }
-            DocOp::Remove { slot, was } => {
-                if was.mount.is_none() {
-                    w.u8(11);
-                    slot.put(w);
-                    put_placement_v2(w, was);
-                } else {
-                    w.u8(24);
-                    slot.put(w);
-                    was.put(w);
-                }
-            }
+            DocOp::Place { slot, placement } => put_placed(w, slot, placement, [10, 16, 23, 37]),
+            DocOp::Remove { slot, was } => put_placed(w, slot, was, [11, 17, 24, 38]),
             DocOp::Move { slot, from, to } => {
                 w.u8(12);
                 slot.put(w);
@@ -462,6 +677,18 @@ impl Codec for DocOp {
             DocOp::Mount { slot, from, to } => {
                 w.u8(22);
                 slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Select {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                w.u8(15);
+                slot.put(w);
+                w.put(path);
                 w.put(from);
                 w.put(to);
             }
@@ -531,6 +758,16 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            15 => DocOp::Select {
+                slot: r.get()?,
+                path: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            16 => DocOp::Place {
+                slot: r.get()?,
+                placement: r.get()?,
+            },
             22 => DocOp::Mount {
                 slot: r.get()?,
                 from: r.get()?,
@@ -538,13 +775,83 @@ impl Codec for DocOp {
             },
             23 => DocOp::Place {
                 slot: r.get()?,
-                placement: r.get()?,
+                placement: placement_mounted(r)?,
             },
             24 => DocOp::Remove {
+                slot: r.get()?,
+                was: placement_mounted(r)?,
+            },
+            37 => DocOp::Place {
+                slot: r.get()?,
+                placement: placement_full(r)?,
+            },
+            38 => DocOp::Remove {
+                slot: r.get()?,
+                was: placement_full(r)?,
+            },
+            17 => DocOp::Remove {
                 slot: r.get()?,
                 was: r.get()?,
             },
             tag => return Err(bad("model op", tag)),
+        })
+    }
+}
+
+/// Tags of fields (stage 005d): what an edit read, as a draft keeps it. Tag 8 is stage 006's
+/// behavior field, 16 the mount field (stage 022, numbered at its join with 006).
+impl Codec for Field {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            Field::Definition(key) => {
+                w.u8(1);
+                key.put(w);
+            }
+            Field::Placed(slot) => {
+                w.u8(2);
+                slot.put(w);
+            }
+            Field::Pose(slot) => {
+                w.u8(3);
+                slot.put(w);
+            }
+            Field::Parent(slot) => {
+                w.u8(4);
+                slot.put(w);
+            }
+            Field::Record(slot) => {
+                w.u8(5);
+                slot.put(w);
+            }
+            Field::Override(slot, path) => {
+                w.u8(6);
+                slot.put(w);
+                w.put(path);
+            }
+            Field::Link => w.u8(7),
+            Field::Behavior(slot, path) => {
+                w.u8(8);
+                slot.put(w);
+                w.put(path);
+            }
+            Field::Mount(slot) => {
+                w.u8(16);
+                slot.put(w);
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Field::Definition(r.get()?),
+            2 => Field::Placed(r.get()?),
+            3 => Field::Pose(r.get()?),
+            4 => Field::Parent(r.get()?),
+            5 => Field::Record(r.get()?),
+            6 => Field::Override(r.get()?, r.get()?),
+            7 => Field::Link,
+            8 => Field::Behavior(r.get()?, r.get()?),
+            16 => Field::Mount(r.get()?),
+            tag => return Err(bad("field", tag)),
         })
     }
 }
@@ -583,29 +890,50 @@ impl Edit {
     }
 }
 
-/// The kind byte of an edit record in the log.
+/// The kind byte of an edit record in the log, as stage 005b wrote it: no detail.
 const EDIT_RECORD: u8 = 1;
+/// The kind byte of an edit record with the detail its client recorded beside it (02.T13).
+const EDIT_RECORD_DETAILED: u8 = 2;
 
-/// Appends the log record of an accepted edit: its log position, the edit, and the revision
-/// it produced. The record is the edit's receipt.
-pub fn put_record(w: &mut Writer<'_>, seq: u64, edit: &Edit, revision: &Hash) {
-    w.u8(EDIT_RECORD);
+/// What a log record holds after its position: the edit, the revision it produced, and the
+/// detail its client recorded for its receipt.
+pub type Recorded = (Edit, Hash, Option<Text>);
+
+/// Appends the log record of an accepted edit: its log position, the edit, the revision it
+/// produced and the detail its client recorded beside it. The record is the edit's receipt.
+pub fn put_record(
+    w: &mut Writer<'_>,
+    seq: u64,
+    edit: &Edit,
+    revision: &Hash,
+    detail: Option<&Text>,
+) {
+    w.u8(EDIT_RECORD_DETAILED);
     w.var(seq);
     edit.put(w);
     put_hash(w, revision);
+    w.put(&detail.cloned());
 }
 
-/// Reads a log record: its log position, and separately the edit and its revision, so that a
-/// record of an unknown kind still yields its position.
-pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<(Edit, Hash)>)> {
+/// Reads a log record: its log position, and separately the edit, its revision and its
+/// detail, so that a record of an unknown kind still yields its position.
+pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<Recorded>)> {
     let mut r = Reader::new(payload);
     let kind = r.u8()?;
     let seq = r.var()?;
-    if kind != EDIT_RECORD {
+    if kind != EDIT_RECORD && kind != EDIT_RECORD_DETAILED {
         return Ok((seq, Err(bad("model record", kind))));
     }
     let rest = Edit::get(&mut r)
         .and_then(|edit| Ok((edit, get_hash(&mut r)?)))
+        .and_then(|(edit, revision)| {
+            let detail: Option<Text> = if kind == EDIT_RECORD_DETAILED {
+                r.get()?
+            } else {
+                None
+            };
+            Ok((edit, revision, detail))
+        })
         .and_then(|parts| r.finish().map(|()| parts));
     Ok((seq, rest))
 }
@@ -726,7 +1054,108 @@ mod tests {
             }],
         };
         let mut buf = Vec::new();
-        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32]);
-        assert_eq!(get_record(&buf), Ok((7, Ok((edit, [9; 32])))));
+        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32], None);
+        assert_eq!(get_record(&buf), Ok((7, Ok((edit.clone(), [9; 32], None)))));
+        let detail = Text::from("{\"effect\":\"moved\"}");
+        let mut buf = Vec::new();
+        put_record(
+            &mut Writer { buf: &mut buf },
+            8,
+            &edit,
+            &[9; 32],
+            Some(&detail),
+        );
+        assert_eq!(
+            get_record(&buf),
+            Ok((8, Ok((edit.clone(), [9; 32], Some(detail)))))
+        );
+        // A record of stage 005b's kind reads with no detail.
+        let mut old = vec![1u8];
+        let mut w = Writer { buf: &mut old };
+        w.var(9);
+        edit.put(&mut w);
+        put_hash(&mut w, &[9; 32]);
+        assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None)))));
+    }
+
+    /// Stage 006: a device, its behavior models, a placement that selects one and a selection
+    /// read back; a placement that selects none keeps stage 005c's layout and tag.
+    #[test]
+    fn devices_models_and_selections_read_back() {
+        let (doc, ids) = lince_scene::doc::sensor_devices();
+        for key in [ids.device, ids.presence, ids.timed] {
+            let define = DocOp::Define {
+                key,
+                definition: doc.definitions[&key].clone(),
+            };
+            assert_eq!(decode::<DocOp>(&encode(&define)), Ok(define));
+        }
+        let place = DocOp::Place {
+            slot: ids.first,
+            placement: doc.placements[&ids.first].clone(),
+        };
+        let bytes = encode(&place);
+        assert_eq!(bytes[0], 16, "a placement that selects a behavior");
+        assert_eq!(decode::<DocOp>(&bytes), Ok(place));
+        let plain = DocOp::Remove {
+            slot: ids.second,
+            was: Placement {
+                behaviors: Vec::new(),
+                ..doc.placements[&ids.second].clone()
+            },
+        };
+        let bytes = encode(&plain);
+        assert_eq!(bytes[0], 11, "stage 005c's layout");
+        assert_eq!(decode::<DocOp>(&bytes), Ok(plain));
+
+        let selected = doc.placements[&ids.first].behaviors[0].behavior.clone();
+        let select = DocOp::Select {
+            slot: ids.first,
+            path: Vec::new(),
+            from: Some(selected.clone()),
+            to: None,
+        };
+        let bytes = encode(&select);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(select));
+        assert!(
+            bytes.len() < 200,
+            "a selection is one small op: {}",
+            bytes.len()
+        );
+        let field = Field::Behavior(ids.first, vec![SlotId::generate()]);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+
+        // Where stages 006 and 022 join: a placement that selects a behavior and is mounted is
+        // placed with tag 37 and removed with tag 38, and the mount field reads back.
+        let (wall_doc, wall) = lince_scene::doc::mount::wall_and_sand();
+        let pose = wall_doc.frame(wall.sand).expect("placed");
+        let mount = lince_scene::doc::mount_at(
+            &wall_doc,
+            &pose,
+            wall.wall,
+            &lince_scene::doc::mount::wall_surface(1),
+            lince_scene::doc::surface::FRONT,
+        )
+        .expect("on the front");
+        let both = Placement {
+            mount: Some(mount),
+            ..doc.placements[&ids.first].clone()
+        };
+        let place = DocOp::Place {
+            slot: ids.first,
+            placement: both.clone(),
+        };
+        let bytes = encode(&place);
+        assert_eq!(bytes[0], 37);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(place));
+        let remove = DocOp::Remove {
+            slot: ids.first,
+            was: both,
+        };
+        let bytes = encode(&remove);
+        assert_eq!(bytes[0], 38);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(remove));
+        let field = Field::Mount(ids.first);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
     }
 }

@@ -229,6 +229,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005b-one-store-reopened.case",
         include_str!("../../cases/workspace-005b-one-store-reopened.case"),
     ),
+    // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
+    // and a link to the canvas that selects both ways and copies no desktop scene.
+    (
+        "workspace-005c-assembly-pose-and-parent.case",
+        include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
+    ),
     // Stage 018: a coarse scene refined on demand (the Representation tree section).
     (
         "workspace-018-coarse-scene-refine.case",

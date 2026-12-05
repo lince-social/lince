@@ -2,6 +2,7 @@
 //! store and never written; the same content reached along two edit histories has one revision.
 use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{Coordinate, Decimal, DocOp, Document};
+use lince_scene::ids::{RecordId, SlotId};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 use nucleus::{
@@ -100,18 +101,22 @@ fn showoff_scene(temp: &Path) -> Scene {
     scene
 }
 
-fn slot_of(doc: &Document, n: usize) -> Pid {
+fn slot_of(doc: &Document, n: usize) -> SlotId {
     *doc.placements.keys().nth(n).unwrap()
 }
 
-fn move_x(doc: &Document, slot: Pid, mantissa: i128, request: &str) -> Edit {
-    let from = doc.placements[&slot].metres;
-    let mut to = from;
-    to[0] = Coordinate::typed(Decimal { mantissa, scale: 3 });
+fn move_x(doc: &Document, slot: SlotId, mantissa: i128, request: &str) -> Edit {
+    let from = doc.placements[&slot].pose;
+    let mut metres = from.coordinates();
+    metres[0] = Coordinate::typed(Decimal { mantissa, scale: 3 });
     Edit {
         request: Text::from(request),
         actor: None,
-        ops: vec![DocOp::Move { slot, from, to }],
+        ops: vec![DocOp::Move {
+            slot,
+            from,
+            to: from.moved_to(metres),
+        }],
     }
 }
 
@@ -137,7 +142,7 @@ fn same_revision_along_two_histories(temp: &Path, doc: &Document) {
         ops: vec![DocOp::Bind {
             slot: p,
             from: record,
-            to: Some(Pid::generate()),
+            to: Some(RecordId::generate()),
         }],
     })
     .unwrap();
@@ -153,8 +158,8 @@ fn same_revision_along_two_histories(temp: &Path, doc: &Document) {
             },
             DocOp::Move {
                 slot: q,
-                from: b.document().placements[&q].metres,
-                to: a.document().placements[&q].metres,
+                from: b.document().placements[&q].pose,
+                to: a.document().placements[&q].pose,
             },
         ],
     })
@@ -179,15 +184,22 @@ fn two_screws_is_imported_with_its_identities_and_exact_values() {
     assert_eq!(doc.placements.len(), 2);
     assert_eq!(
         doc.id,
-        Pid::from_ulid("01M821ZM5C8H1VFVPZ4SX16TXW").unwrap()
+        lince_scene::ids::DocumentId(Pid::from_ulid("01M821ZM5C8H1VFVPZ4SX16TXW").unwrap())
     );
-    let moved = &doc.placements[&Pid::from_ulid("01M821ZMGE8CZBMW1S2H7JTSM7").unwrap()];
+    let moved = &doc.placements[&SlotId(Pid::from_ulid("01M821ZMGE8CZBMW1S2H7JTSM7").unwrap())];
     assert_eq!(
-        moved.metres.map(|c| c.typed.map(|d| d.to_string())),
+        moved
+            .pose
+            .coordinates()
+            .map(|c| c.typed.map(|d| d.to_string())),
         ["0.125", "-0.002", "0"].map(|d| Some(String::from(d)))
     );
-    assert_eq!(moved.metres[0].metres, 0.125);
-    assert_eq!(moved.record, Pid::from_ulid("01M821ZMTV88Z9ANQCMSQF5JSK"));
+    assert_eq!(moved.pose.metres()[0], 0.125);
+    assert_eq!(moved.pose.rotation, lince_scene::doc::NO_ROTATION);
+    assert_eq!(
+        moved.record,
+        Pid::from_ulid("01M821ZMTV88Z9ANQCMSQF5JSK").map(RecordId)
+    );
     assert_eq!(
         import::read(&folder).unwrap(),
         doc,

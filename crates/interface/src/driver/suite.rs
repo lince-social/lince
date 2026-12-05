@@ -332,6 +332,25 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-006-behavior-choice.case",
         include_str!("../../cases/workspace-006-behavior-choice.case"),
     ),
+    // Stage 010: the bracket assembly hosted for an identified editor and, once allowed, a
+    // restricted visitor; reconnecting to only what changed; delayed requests after revocation.
+    (
+        "workspace-010-invite.case",
+        include_str!("../../cases/workspace-010-invite.case"),
+    ),
+    // Stage 011: the guest editor's cost shown before joining, decided under declared budgets;
+    // the bytes moved agree with it; a move whose receipt is lost is applied once.
+    (
+        "workspace-011-join-cost.case",
+        include_str!("../../cases/workspace-011-join-cost.case"),
+    ),
+    // Stage 015: an editor's pointer and a visitor's avatar, each seen from the other's own
+    // view; a pointer that follows its frame and glides continuously over a lossy link; presence
+    // ended by opting out, disconnecting and a lease, the scene unchanged.
+    (
+        "workspace-015-shared-presence.case",
+        include_str!("../../cases/workspace-015-shared-presence.case"),
+    ),
     // Stage 012: one placement of the bracket assembly delegated to Fiote (a scripted Actor),
     // which edits through the native operations; cancelled, out-of-scope, superseded, absent and
     // revoked requests change nothing, and the operator undoes, edits and reopens by hand.

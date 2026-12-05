@@ -39,7 +39,11 @@
 //! writers' drafts publish moves of that assembly through the one store's field-level
 //! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
-//! choosing one of two inert behavior models through the same edit path. Its "Authorized
+//! choosing one of two inert behavior models through the same edit path. Its "Invite someone"
+//! section ([`invite`], stage 010) hosts the bracket assembly for an identified editor and a
+//! restricted visitor, loopback peers in this process. Its "Share pointers" section
+//! ([`presence`], stage 015) hosts another one for an editor and a visitor who show each other
+//! a pointer or an avatar as datagrams beside that stream, each from its own view. Its "Authorized
 //! query" section ([`authorized`], stage 016) keeps a room of three overlapping sources on the
 //! one store, in the Program's data directory, and answers the host, an editor and a visitor
 //! from what each one's grant lets it see. Its "Delegated edit" section ([`delegation`], stage
@@ -78,9 +82,11 @@ pub(crate) mod canvas;
 mod delegation;
 mod fiote_context;
 mod frames;
+mod invite;
 mod library;
 mod named_selection;
 mod one_store;
+mod presence;
 mod presentations;
 mod second_writer;
 mod views;
@@ -138,6 +144,10 @@ pub(crate) struct Session {
     second_writer: second_writer::State,
     /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
     behavior: behavior::State,
+    /// The Showoff's hosted bracket assembly and its two peers: they outlast New and Open.
+    invite: invite::State,
+    /// The Showoff's shared pointers on a hosted bracket assembly: they outlast New and Open.
+    presence: presence::State,
     /// The Showoff's delegated edit: it outlasts New and Open.
     delegation: delegation::State,
     /// The Showoff's distant close-ups: they outlast New and Open.
@@ -188,6 +198,19 @@ struct Showcase {
     fiote_context: PathBuf,
     views: PathBuf,
     presentations: PathBuf,
+}
+
+impl Showcase {
+    /// The store of the Showoff's hosted bracket assembly, beside the others in the Program's
+    /// data directory.
+    fn invite(&self) -> PathBuf {
+        self.behavior.with_file_name(INVITE)
+    }
+
+    /// The store of the Showoff's shared pointers, beside the others.
+    fn presence(&self) -> PathBuf {
+        self.behavior.with_file_name(PRESENCE)
+    }
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -419,6 +442,14 @@ impl Session {
                 let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
                 behavior::run(&mut self.behavior, action, &showcase.behavior)
             }
+            Command::Invite(action) => {
+                let showcase = showcase.ok_or(ui::invite::SHOWOFF_ONLY)?;
+                invite::run(&mut self.invite, action, &showcase.invite())
+            }
+            Command::Presence(action) => {
+                let showcase = showcase.ok_or(ui::presence::SHOWOFF_ONLY)?;
+                presence::run(&mut self.presence, action, &showcase.presence())
+            }
             Command::Delegation(action) => {
                 let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
                 delegation::run(&mut self.delegation, action, &showcase.delegation)
@@ -465,6 +496,8 @@ impl Session {
                     named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
@@ -488,6 +521,8 @@ impl Session {
                     named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
@@ -526,6 +561,8 @@ impl Session {
                     named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
@@ -671,6 +708,8 @@ impl Session {
         let named_selection = named_selection::view(&self.named_selection);
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
+        let invite = invite::view(&self.invite);
+        let presence = presence::view(&self.presence);
         let delegation = delegation::view(&self.delegation);
         let frames = frames::view(&self.frames);
         let fiote_context = fiote_context::view(&self.fiote_context);
@@ -684,6 +723,8 @@ impl Session {
                 named_selection,
                 second_writer,
                 behavior,
+                invite,
+                presence,
                 delegation,
                 frames,
                 fiote_context,
@@ -762,6 +803,8 @@ impl Session {
             named_selection,
             second_writer,
             behavior,
+            invite,
+            presence,
             delegation,
             frames,
             fiote_context,
@@ -917,6 +960,10 @@ const NAMED_SELECTION: &str = "showoff-panels";
 const SECOND_WRITER: &str = "showoff-second-writer";
 /// The Showoff's sensor devices' store, in the Program's data directory.
 const BEHAVIOR: &str = "showoff-behavior";
+/// The Showoff's hosted bracket assembly's store, in the Program's data directory.
+const INVITE: &str = "showoff-invite";
+/// The Showoff's shared pointers' store, in the Program's data directory.
+const PRESENCE: &str = "showoff-presence";
 /// The Showoff's delegated edit's store and delegations, in the Program's data directory.
 const DELEGATION: &str = "showoff-delegation";
 /// The Showoff's distant close-ups' store, in the Program's data directory.

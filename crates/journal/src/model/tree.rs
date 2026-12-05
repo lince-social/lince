@@ -13,7 +13,7 @@
 //! document's [`Revision`]. An edit rewrites the chunks on the path to what it changed: one leaf
 //! and its branches.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use lince_scene::doc::{
@@ -967,4 +967,119 @@ pub fn load(
         return Err(LoadError::NotCanonical);
     }
     Ok((doc, tree))
+}
+
+/// What a chunk refers to: the two table roots of a header, the children of a branch, nothing
+/// for a leaf.
+enum Links {
+    Header([Hash; 2]),
+    Branch(Vec<Option<Hash>>),
+    Leaf,
+}
+
+fn links(bytes: &[u8]) -> Decoded<Links> {
+    let mut r = Reader::new(bytes);
+    match r.u8()? {
+        HEADER => {
+            let version = r.u8()?;
+            if version != HEADER_VERSION {
+                return Err(DecodeError::Tag {
+                    what: "header",
+                    tag: version,
+                });
+            }
+            r.pid()?;
+            r.pid()?;
+            let _canvas: Option<CanvasLink> = r.get()?;
+            r.var()?;
+            let definitions = get_hash(&mut r)?;
+            r.var()?;
+            let placements = get_hash(&mut r)?;
+            r.finish()?;
+            Ok(Links::Header([definitions, placements]))
+        }
+        BRANCH => {
+            r.var()?;
+            let mut children = Vec::with_capacity(FANOUT);
+            for _ in 0..FANOUT {
+                let len = r.var()?;
+                children.push(if len > 0 {
+                    Some(get_hash(&mut r)?)
+                } else {
+                    None
+                });
+            }
+            r.finish()?;
+            Ok(Links::Branch(children))
+        }
+        PLACEMENTS | DEFINITIONS => Ok(Links::Leaf),
+        tag => Err(DecodeError::Tag {
+            what: "chunk kind",
+            tag,
+        }),
+    }
+}
+
+/// The chunks of revision `to` that a holder of revision `from` lacks (every chunk of `to`
+/// when `from` is `None`), each parent before its children (M1.R5, SH.R1, stage 010).
+///
+/// The walk descends both trees together and only where their digests differ: a subtree whose
+/// digest `from` has at the same place is shared whole and never read. Its cost follows the
+/// difference between the two revisions, not the size of the document. Every chunk read is
+/// checked against its digest.
+pub fn missing(
+    get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
+    from: Option<&Revision>,
+    to: &Revision,
+) -> Result<Vec<Hash>, LoadError> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    walk(get, from.map(|r| r.0), to.0, 0, &mut out, &mut seen)?;
+    Ok(out)
+}
+
+fn walk(
+    get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
+    from: Option<Hash>,
+    to: Hash,
+    depth: usize,
+    out: &mut Vec<Hash>,
+    seen: &mut HashSet<Hash>,
+) -> Result<(), LoadError> {
+    if from == Some(to) || !seen.insert(to) {
+        return Ok(());
+    }
+    if depth > MAX_DEPTH + 1 {
+        return Err(LoadError::NotCanonical);
+    }
+    out.push(to);
+    let new = links(&read_chunk(get, &to)?).map_err(|e| LoadError::Decode(to, e))?;
+    let old = match from {
+        Some(h) => Some(links(&read_chunk(get, &h)?).map_err(|e| LoadError::Decode(h, e))?),
+        None => None,
+    };
+    match new {
+        Links::Leaf => {}
+        Links::Header(roots) => {
+            let old = match old {
+                Some(Links::Header(o)) => [Some(o[0]), Some(o[1])],
+                _ => [None, None],
+            };
+            for (child, was) in roots.into_iter().zip(old) {
+                walk(get, was, child, depth + 1, out, seen)?;
+            }
+        }
+        Links::Branch(children) => {
+            let old = match old {
+                Some(Links::Branch(o)) => o,
+                _ => vec![None; FANOUT],
+            };
+            for (child, was) in children.into_iter().zip(old) {
+                if let Some(child) = child {
+                    walk(get, was, child, depth + 1, out, seen)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }

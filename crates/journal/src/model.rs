@@ -14,6 +14,7 @@
 //! | [`generation`] | Editable scene candidates a Fiote worker generates from a prompt: a validated recipe, laid out, settled, previewed and adopted through the delegation desk (stage 092) |
 //! | [`selections`] | Named selections on supports, resolved through the incremental engine (stage 013) |
 //! | [`observation`] | Model once: a vision model run over a bounded window of one camera gives an observed layer candidate, adopted under its calibration generation, attributed and kept without frames (stage 097) |
+//! | [`share`] | A tiny document hosted for others: invitations, grants, projections, sync by ops and chunk hashes (stage 010); its cost before joining, caps and idempotent joins (stage 011); presence datagrams (stage 015) |
 //! | [`context`] | Fiote's bounded, revisioned context of a selection, with continuations and deltas (stage 017) |
 //!
 //! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,
@@ -30,6 +31,7 @@ pub mod observation;
 pub mod overlay;
 pub mod query;
 pub mod selections;
+pub mod share;
 pub mod store;
 pub mod tree;
 

@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use lince_network_solver::{Crossing, Error, Group, State, Threshold};
+use lince_network_solver::{Crossing, ElementId, Error, Group, Model, State, Threshold};
 use lince_wire::stepping::{
     Advanced, Clock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Ty, Value,
 };
@@ -128,6 +128,14 @@ impl Bench {
             self.group.remove(self.group.revision(), element.id)?;
         }
         self.probes[id] = None;
+        Ok(())
+    }
+
+    /// Changes an element's model at the current time (stage 119's input timeline): an accepted
+    /// edit behind the solver's revision fence, which carries capacitor voltages and inductor
+    /// currents over and leaves the old revision intact when it fails.
+    pub fn edit(&mut self, element: ElementId, model: Model) -> Result<(), Fault> {
+        self.group.edit(self.group.revision(), element, model)?;
         Ok(())
     }
 

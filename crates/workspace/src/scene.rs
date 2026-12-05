@@ -17,6 +17,7 @@
 //! | --- | --- |
 //! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
 //! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
+//! | [`authorized`] | "Authorized query": a room of three overlapping sources queried by three participants |
 //! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`invite`] | "Invite someone": the bracket assembly hosted for an identified editor and a restricted visitor |
@@ -46,9 +47,13 @@
 //! once allowed, a restricted visitor, who sees the public projection and comes back to only
 //! what changed. Its "Share pointers" section (stage 015) lets the editor and the visitor of
 //! the hosted bracket assembly show each other a pointer or an avatar, each from its own view.
+//! Its "Authorized query" section (stage 016) queries a room of three overlapping sources as the
+//! host, an editor or a visitor, each answered from what its grant lets it see, through a
+//! narrowed grant, a late reply, 10,000 hidden objects and a captured selection.
 
 pub mod accepted;
 pub mod assembly;
+pub mod authorized;
 pub mod behavior;
 pub mod bridge;
 pub mod invite;
@@ -186,6 +191,8 @@ pub struct View {
     pub invite: invite::View,
     /// The Showoff's shared pointers on the hosted bracket assembly.
     pub presence: presence::View,
+    /// The Showoff's room of three sources, queried under grants.
+    pub authorized: authorized::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -228,6 +235,7 @@ pub enum Command {
     Behavior(behavior::Action),
     Invite(invite::Action),
     Presence(presence::Action),
+    Authorized(authorized::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -268,6 +276,7 @@ pub struct Shown {
     pub behavior: Signal<bool>,
     pub invite: Signal<bool>,
     pub presence: Signal<bool>,
+    pub authorized: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -288,6 +297,7 @@ pub fn shown(w: &mut World) -> Shown {
         behavior: w.signal(false),
         invite: w.signal(false),
         presence: w.signal(false),
+        authorized: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -401,6 +411,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             behavior: w.get(st.behavior),
             invite: w.get(st.invite),
             presence: w.get(st.presence),
+            authorized: w.get(st.authorized),
         };
         let cx = Cx {
             host: host.clone(),
@@ -426,6 +437,7 @@ pub struct Sections {
     pub behavior: bool,
     pub invite: bool,
     pub presence: bool,
+    pub authorized: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -461,6 +473,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
         invite::controls(w, holder, cx, &v.invite, open.invite);
         presence::controls(w, holder, cx, &v.presence, open.presence);
+        authorized::controls(w, holder, cx, &v.authorized, open.authorized);
     }
     if !v.open {
         return;

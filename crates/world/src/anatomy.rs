@@ -509,6 +509,11 @@ impl Reference {
         self.detail.is_some()
     }
 
+    /// The bytes of the detail's source lines: what showing it reads (stage 042).
+    pub fn detail_bytes(&self) -> usize {
+        self.source.len()
+    }
+
     pub fn annotations(&self) -> &[Annotation] {
         &self.annotations
     }

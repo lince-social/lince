@@ -21,7 +21,8 @@
 //!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Parts catalogue"
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
-//!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
+//!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]); "Character detail" (stage 042,
+//!   [`super::character_detail`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Furnish a room"
 //!   (stage 041, [`super::furnish_room`]); the status line; the lines, scrolling.
@@ -1206,6 +1207,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, anatomy_row, super::anatomy_reference::TITLE, move |w| {
             let (status, lines) = super::anatomy_reference::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The character detail (stage 042): a low-detail walker while its anatomy is inspected,
+        // the detailed view closed and its release measured, pose and annotation recovered.
+        let l = lab.clone();
+        look::button(w, anatomy_row, super::character_detail::TITLE, move |w| {
+            let (status, lines) = super::character_detail::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

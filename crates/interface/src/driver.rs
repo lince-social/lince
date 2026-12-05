@@ -37,11 +37,13 @@
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 //! | [`anatomy_reference`] | The Laboratory's anatomical reference: a named structure of a pack generated in code found in two views of the rigged arm, annotated, hidden, reopened and recovered (stage 040) |
+//! | [`character_detail`] | The Laboratory's character detail: a low-detail walker while its anatomy is inspected, the detailed view closed and its release measured, pose and annotation recovered (stage 042) |
 //! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
 
 pub mod anatomy_reference;
 mod behavior_detail;
 pub mod case;
+pub mod character_detail;
 pub mod clay;
 pub mod corridor;
 pub mod domains;

@@ -423,6 +423,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-040-anatomy-reference.case",
         include_str!("../../cases/workspace-040-anatomy-reference.case"),
     ),
+    // Stage 042: a low-detail walker while another viewer inspects its anatomy, the detailed
+    // view closed and its release measured, the edited pose and annotation recovered.
+    (
+        "workspace-042-character-detail.case",
+        include_str!("../../cases/workspace-042-character-detail.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

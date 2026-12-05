@@ -1,0 +1,90 @@
+//! Compile the active granted IDE document. The emulator owner supplies the
+//! separately admitted, atomic load/reset operation for a specific source.
+use crate::state::{self, Kept};
+use lince_content::world::World;
+use lince_firmware_build::{Editor, Image, MAX_SOURCE, TOOLCHAIN};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
+type Install = Rc<dyn Fn(&Image) -> Result<(), String>>;
+/// A provider registers the callback only after its device grants image-load
+/// permission. It must validate the write epoch and idle event boundary at call time.
+#[derive(Default)]
+pub struct Targets(RefCell<BTreeMap<Arc<str>, Install>>);
+impl Targets {
+    pub fn connect(
+        &self,
+        source: Arc<str>,
+        install: impl Fn(&Image) -> Result<(), String> + 'static,
+    ) {
+        self.0.borrow_mut().insert(source, Rc::new(install));
+    }
+    pub fn disconnect(&self, source: &str) {
+        self.0.borrow_mut().remove(source);
+    }
+}
+struct Built {
+    source: Arc<str>,
+    doc_revision: u64,
+    build_revision: u64,
+    image: Image,
+}
+#[derive(Default)]
+pub(crate) struct State {
+    editor: Editor,
+    built: Option<Built>,
+}
+pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
+    let result = (|| -> Result<String, String> {
+        let (tab, doc) = k
+            .current(w)
+            .ok_or("Open a granted RV32I source file first")?;
+        let doc = doc.borrow();
+        if doc.rope.len_bytes() > MAX_SOURCE {
+            return Err("Firmware source exceeds 64 KiB".into());
+        }
+        let mut fw = k.firmware.borrow_mut();
+        fw.editor.edit(doc.rope.to_string())?;
+        let (build_revision, image) = fw
+            .editor
+            .build()
+            .map_err(|e| format!("Line {} · {}", e.line, e.reason))?;
+        let message = format!(
+            "{} · {} · revision {} · {} ELF bytes · SHA-256 {}",
+            tab.name,
+            TOOLCHAIN,
+            doc.revision,
+            image.elf().len(),
+            image
+                .elf_hash
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        fw.built = Some(Built {
+            source: tab.source,
+            doc_revision: doc.revision,
+            build_revision,
+            image,
+        });
+        Ok(message)
+    })();
+    state::say(w, k, &result.unwrap_or_else(|e| e));
+}
+pub(crate) fn load(w: &mut World, k: &Rc<Kept>) {
+    let result = (|| -> Result<String, String> {
+        let (tab, doc) = k.current(w).ok_or("Open the compiled document first")?;
+        let mut fw = k.firmware.borrow_mut();
+        let built = fw.built.as_ref().ok_or("Compile the source first")?;
+        if tab.source != built.source || doc.borrow().revision != built.doc_revision {
+            return Err("Source changed · compile again".into());
+        }
+        let install = w
+            .ext::<Targets>()
+            .and_then(|t| t.0.borrow().get(&tab.source).cloned())
+            .ok_or("No admitted emulator image target for this document")?;
+        let (rev, image) = (built.build_revision, built.image.clone());
+        let descriptor = image.clone();
+        fw.editor.load(rev, image, true, |_| install(&descriptor))?;
+        Ok(format!("Loaded {} at the device boundary", tab.name))
+    })();
+    state::say(w, k, &result.unwrap_or_else(|e| e));
+}

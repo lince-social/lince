@@ -46,7 +46,7 @@ pub const CUTOFFS: [f64; 4] = [8.0, 10.0, 13.0, 18.0];
 /// The low modes summarised.
 pub const MODE_COUNTS: [usize; 3] = [3, 6, 10];
 /// Replicas offered.
-pub const REPLICA_COUNTS: [usize; 3] = [0, 32, 1024];
+pub const REPLICA_COUNTS: [usize; 4] = [0, 32, 1024, 1];
 /// The most replicas a study runs, whatever its size.
 pub const MAX_REPLICAS: usize = 4096;
 /// Arithmetic a study may spend on replicas: about (3N)³ each.

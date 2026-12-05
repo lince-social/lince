@@ -1,0 +1,33 @@
+[package]
+name = "lince-laboratory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Laboratory studies of a standalone specimen (Workspace stage 135): a structure measurement and elastic-network normal modes against the file's B-factors, run in a bounded worker."
+
+[lib]
+name = "lince_laboratory"
+
+# A worker program with the laboratory's methods registered, for this crate's tests. The
+# interface and the product register the same methods (`lince_laboratory::METHODS`).
+[[bin]]
+name = "lince-laboratory-worker"
+path = "src/bin/lince-laboratory-worker.rs"
+
+[dependencies]
+# PDBx/mmCIF through stage 049's reader.
+lince-specimen = { path = "../specimen" }
+# The bounded worker the studies run in (Workspace M8, stage 058a).
+lince-worker = { path = "../worker" }
+# The source's identity and the retained answer's hash.
+blake3 = "=1.8.7"
+serde.workspace = true
+# Parameters and results; exact floating-point round trips for a reopened result.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,28 @@
+# Stage 117's showcase (Electronics workbench DEB.4, EWB.T01 and EWB.T02): instruments on the
+# native network solver, on the Laboratory's scope bench. Stage 071's 5 V divider of two 1 kΩ arms
+# is read by an ideal probe (2.500 V) and by a 10 kΩ meter whose loading enters the circuit
+# (2.381 V); the 5 V, 1 kΩ, 1 µF RC is captured on its rising edge through 2.5 V by both, 8 samples
+# before and 40 after every 50 µs of simulation time, with cursors A on the trigger and B 1 ms later.
+# The event kernel's master advances the benches frame by frame as a display at 60 Hz and at 144 Hz
+# does; both runs agree with the analytic references. The unit tests of
+# `lince-network-instruments` (tests/scope.rs) prove the loading, the bounds, the wake-ups and
+# the restore.
+case workspace_117_scope_bench
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Scope bench"
+click button "Scope bench"
+wait for label "Laboratory status" value "Scope bench: 2.500 V ideal, 2.381 V through the meter; edge at 0.693 ms, 0.726 ms loaded; the same at 60 Hz and 144 Hz"
+wait for label "Divider · 5 V, two 1 kΩ arms · ideal probe 2.500 V"
+wait for label "Divider · 10 kΩ meter 2.381 V · loading -0.119 V"
+wait for label "Ideal probe · triggered at 0.693 ms (reference 0.693 ms)"
+wait for label "10 kΩ meter · triggered at 0.726 ms (reference 0.726 ms) · *"
+wait for label "Cursor A · 0.693 ms · 2.500 V"
+wait for label "Cursor B · 1.693 ms · 4.080 V"
+wait for label "Δt 1.000 ms · ΔV 1.580 V"
+wait for label "60 and 144 Hz displays: the same at 60 Hz and 144 Hz"
+snapshot "scope-bench"
+tree

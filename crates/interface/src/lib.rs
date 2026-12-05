@@ -104,6 +104,7 @@ mod model_picture;
 mod notice;
 mod offline_package;
 mod opening;
+mod orbit_fly_walk;
 mod overview;
 mod practice;
 mod practice_fixture;

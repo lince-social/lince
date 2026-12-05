@@ -655,6 +655,13 @@ pub struct OfflinePackagePage(pub Rc<ForPage>);
 /// (`crates/interface/src/area_influence.rs`); the Area's own controls are its Areas tab's.
 pub struct AreaInfluencePage(pub Rc<ForPage>);
 
+/// The "Orbit, Fly and Walk" section of the edit panel's Workspaces tab (Workspace stage 023):
+/// one camera in a standalone room switched between the native Orbit, Fly and Walk controllers,
+/// the selected item kept, Walk on the room's declared support with absent support, focus loss
+/// and the previous viewpoint, and a Dynamics world beside it that walking wakes nothing in. The
+/// Program builds it (`crates/interface/src/orbit_fly_walk.rs`).
+pub struct OrbitFlyWalkPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

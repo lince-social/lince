@@ -345,6 +345,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-118-fault-bench.case",
         include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
+    // Stage 023: Orbit, Fly and Walk switched in a standalone room, the item kept selected, Walk
+    // on the room's support with focus loss, absent support and the previous viewpoint.
+    (
+        "workspace-023-orbit-fly-walk.case",
+        include_str!("../../cases/workspace-023-orbit-fly-walk.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

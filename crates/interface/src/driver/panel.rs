@@ -40,6 +40,7 @@ mod bus_trace;
 mod clocks;
 mod device_ports;
 mod material_file;
+mod material_run;
 mod materials;
 mod mechanism;
 mod motion_replay;
@@ -414,6 +415,7 @@ enum Page {
     Materials,
     BusTrace,
     MotionReplay,
+    MaterialRun,
     Ports,
     Clocks,
     DevicePorts,
@@ -1277,6 +1279,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        look::button(w, line, "Running material", move |w| {
+            w.set(page, Page::MaterialRun)
+        });
+        let material_run = Rc::new(RefCell::new(material_run::Run::default()));
+        let material_signal = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1357,6 +1364,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::BusTrace => {
                     w.get(bus_trace_revision);
                     w.untrack(|w| bus_trace::show(w, body, &bus_trace_state, bus_trace_revision));
+                    return;
+                }
+                Page::MaterialRun => {
+                    w.get(material_signal);
+                    w.untrack(|w| material_run::show(w, body, &material_run, material_signal));
                     return;
                 }
                 Page::MotionReplay => {

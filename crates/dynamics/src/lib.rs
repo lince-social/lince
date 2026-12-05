@@ -25,6 +25,7 @@ pub mod areas;
 pub mod engine;
 pub mod geom;
 pub mod graph;
+pub mod material_transition;
 pub mod plane;
 pub mod prelayout;
 pub mod shared_view;

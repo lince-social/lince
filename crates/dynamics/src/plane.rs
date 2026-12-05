@@ -433,13 +433,23 @@ impl Plane {
 
     /// A new box. The pair list stays valid: its check counts growth like motion. A box that grows
     /// pushes what it meets in the next step as a moving body does, waking it (D-40).
+    pub fn set_mass(&mut self, h: Handle, mass: f64) {
+        let i = h.slot as usize;
+        self.mass[i] = mass;
+        if self.kind[i] == Kind::Dynamic {
+            self.inv_mass[i] = 1. / mass;
+        }
+    }
+
     pub fn set_half(&mut self, h: Handle, half: [f64; 2]) {
         let i = h.slot as usize;
         if half[0] > self.half[i][0] || half[1] > self.half[i][1] {
             self.growing[i] = true;
         }
+        let old_area = (4. * self.half[i][0] * self.half[i][1]).max(1e-9);
+        let new_area = (4. * half[0] * half[1]).max(1e-9);
+        self.mass[i] = (self.mass[i] / old_area) * new_area;
         self.half[i] = half;
-        self.mass[i] = (4.0 * half[0] * half[1]).max(1e-9);
         if self.kind[i] == Kind::Dynamic {
             self.inv_mass[i] = 1.0 / self.mass[i];
         }

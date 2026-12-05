@@ -1,80 +1,77 @@
-//! Local directory storage for the bounded composition profile. HEAD is the only mutable reference.
+//! The Scene document's directories, on the one store (task 02.T13, architecture M1, D02.1).
+//!
+//! A scene directory is a model document's store (`lince_journal::model::ModelStore`): its log of
+//! edits, its content-addressed snapshots, and the receipts of the edits accepted into it. The
+//! inspector keeps its draft as a [`Scene`] (text ids at the edges of its controls and of the
+//! canvas API); [`model`] maps the draft onto the store's document and back without loss, so
+//! [`save`] writes only the operations that changed something, and [`open`] gives the same
+//! identities, exact decimals and pins back.
+//!
+//! The first format of stages 002 to 005 (a `HEAD` file and JSON pages) is still read
+//! ([`legacy`]): [`open`] and the Definition library ([`library::Catalog`]) read such a folder,
+//! and [`import`] turns it into a model document. It is never written: [`save`] refuses such a
+//! folder and asks for another.
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`acceptance`] | Accepted edits with their receipts, recorded in the store's log |
+//! | [`import`] | A folder of the first format as a model document |
+//! | [`legacy`] | The reader of the first format |
+//! | [`library`] | A source's published definitions, reviewed and imported |
+//! | [`measurement`] | One replaceable distance measurement beside the published revision |
+
+use lince_journal::model::{ModelStore, Refusal, Revision};
+use lince_scene::model::Text;
 use nucleus::{
-    canvas::scene::{CanvasBinding, DocumentId, Part, RootId, Scene, Slot},
-    karma::{CanonicalHash, canonical_hash, canonical_json_bytes},
+    canvas::scene::Scene,
+    karma::{CanonicalHash, canonical_hash},
 };
 pub mod acceptance;
 pub mod import;
+pub mod legacy;
 pub mod library;
 pub mod measurement;
+pub mod model;
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::de::DeserializeOwned;
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
-    path::{Path, PathBuf},
-    sync::Arc,
+    path::Path,
 };
 
+/// The largest JSON file read: a page of the first format, a measurement.
 const LIMIT: usize = 65_536;
-const ROOT: &str = "lince.workspace.manifest.v1";
-const PARTS: &str = "lince.workspace.parts.v1";
-const SLOTS: &str = "lince.workspace.slots.v1";
+/// The domain of the canvas API's revision of a scene: the digest of its store's revision.
+const REVISION: &str = "lince.workspace.store.revision.v1";
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Manifest {
-    format: String,
-    schema: u32,
-    required_profiles: Vec<String>,
-    document_id: DocumentId,
-    parent: Option<CanonicalHash>,
-    root_occurrence: RootId,
-    unit: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    canvas: Option<CanvasBinding>,
-    definitions: CanonicalHash,
-    placements: CanonicalHash,
-}
+/// Said when a save names a folder of the first format.
+pub const FIRST_FORMAT: &str = "This folder holds a scene of the first format, which is only read. Use Save to a new directory for another location.";
+/// Said when the folder's scene moved on since the draft read it.
+pub const CONFLICT: &str =
+    "Scene revision conflict. Open the published version or save your draft to a new directory.";
 
 #[derive(Debug)]
 pub struct Opened {
     pub last_receipt: Option<nucleus::canvas::scene::operation::Receipt>,
     pub scene: Scene,
     pub revision: CanonicalHash,
+    /// The folder holds the first format: it was read, and is never written.
+    pub imported: bool,
 }
 
 fn invalid(message: impl ToString) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-enum Head {
-    Legacy(CanonicalHash),
-    Journal(IndexedHead),
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct IndexedHead {
-    revision: CanonicalHash,
-    receipts: CanonicalHash,
-    last_request: String,
-}
-
-impl Head {
-    fn revision(&self) -> &CanonicalHash {
-        match self {
-            Self::Legacy(hash) => hash,
-            Self::Journal(head) => &head.revision,
+/// What a refused edit of the store says, as an I/O error.
+fn refused(e: Refusal) -> io::Error {
+    match e {
+        Refusal::Disk(e) => e,
+        Refusal::Stale { .. } | Refusal::Conflict { .. } => {
+            io::Error::new(io::ErrorKind::AlreadyExists, CONFLICT)
         }
-    }
-    fn advance(self, revision: CanonicalHash) -> Self {
-        match self {
-            Self::Legacy(_) => Self::Legacy(revision),
-            Self::Journal(h) => Self::Journal(IndexedHead { revision, ..h }),
-        }
+        other => invalid(other),
     }
 }
 
@@ -97,109 +94,6 @@ fn file_bytes(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn digest<T: Serialize>(purpose: &str, value: &T) -> io::Result<CanonicalHash> {
-    canonical_hash(purpose, value).map_err(invalid)
-}
-
-fn page_path(dir: &Path, hash: &CanonicalHash) -> PathBuf {
-    dir.join("pages").join(format!(
-        "{}.json",
-        hash.as_str().trim_start_matches("sha256:")
-    ))
-}
-
-fn page<T: DeserializeOwned + Serialize>(
-    dir: &Path,
-    purpose: &str,
-    hash: &CanonicalHash,
-) -> io::Result<T> {
-    let value = read(&page_path(dir, hash))?;
-    if digest(purpose, &value)? != *hash {
-        return Err(invalid("Scene page digest mismatch."));
-    }
-    Ok(value)
-}
-
-fn pages_directory(dir: &Path) -> io::Result<()> {
-    if !fs::symlink_metadata(dir.join("pages"))?.is_dir() {
-        return Err(invalid("Expected a scene pages directory."));
-    }
-    Ok(())
-}
-
-fn profiles(bound: bool, indexed: bool) -> Vec<String> {
-    let mut profiles = vec!["composition/1".into()];
-    if bound {
-        profiles.push("canvas-room/1".into());
-    }
-    if indexed {
-        profiles.push(library::PROFILE.into());
-    }
-    profiles
-}
-
-pub fn open(dir: &Path) -> io::Result<Opened> {
-    pages_directory(dir)?;
-    let head: Head = read(&dir.join("HEAD"))?;
-    open_head(dir, &head)
-}
-
-fn open_head(dir: &Path, head: &Head) -> io::Result<Opened> {
-    let scene = load_revision(dir, head.revision())?;
-    let last_receipt = match head {
-        Head::Journal(indexed) => Some(acceptance::last(dir, indexed, &scene.document)?),
-        Head::Legacy(_) => None,
-    };
-    Ok(Opened {
-        last_receipt,
-        scene,
-        revision: head.revision().clone(),
-    })
-}
-
-fn load_revision(dir: &Path, revision: &CanonicalHash) -> io::Result<Scene> {
-    let manifest: Manifest = page(dir, ROOT, revision)?;
-    let indexed = manifest.indexed()?;
-    let parts = if indexed {
-        library::read_all(dir, &manifest)?
-    } else {
-        page::<Vec<Part>>(dir, PARTS, &manifest.definitions)?
-    };
-    let slots: Vec<Slot> = page(dir, SLOTS, &manifest.placements)?;
-    let scene = Scene {
-        document: manifest.document_id,
-        root: manifest.root_occurrence,
-        canvas: manifest.canvas,
-        parts: Arc::new(parts),
-        slots: Arc::new(slots),
-    };
-    if !indexed && library::needs_index(&scene) {
-        return Err(invalid(
-            "Extended definitions require the definition library profile.",
-        ));
-    }
-    scene.validate().map_err(invalid)?;
-    Ok(scene)
-}
-
-impl Manifest {
-    fn indexed(&self) -> io::Result<bool> {
-        let indexed = self.required_profiles.iter().any(|p| p == library::PROFILE);
-        if self.format != "lince.workspace.model"
-            || self.schema != 1
-            || self.required_profiles != profiles(self.canvas.is_some(), indexed)
-            || self.unit != "m"
-            || !self.document_id.valid()
-            || !self.root_occurrence.valid()
-        {
-            return Err(invalid(
-                "Unsupported scene format, required profile or unit.",
-            ));
-        }
-        Ok(indexed)
-    }
-}
-
 fn staged(dir: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
     let mut file = tempfile::Builder::new()
         .prefix(".stage-")
@@ -207,109 +101,6 @@ fn staged(dir: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
     Ok(file)
-}
-
-/// Encoded bytes actually staged, including the pointer published last.
-#[cfg(feature = "measure")]
-#[derive(Debug, Default)]
-pub struct WriteMetrics {
-    pub staged_bytes: usize,
-    pub largest_staged_file_bytes: usize,
-}
-
-#[cfg(feature = "measure")]
-impl WriteMetrics {
-    fn count(&mut self, bytes: &[u8]) {
-        self.staged_bytes += bytes.len();
-        self.largest_staged_file_bytes = self.largest_staged_file_bytes.max(bytes.len());
-    }
-}
-
-struct Writer<'a> {
-    dir: &'a Path,
-    #[cfg(feature = "measure")]
-    metrics: WriteMetrics,
-}
-
-impl<'a> Writer<'a> {
-    fn new(dir: &'a Path) -> Self {
-        Self {
-            dir,
-            #[cfg(feature = "measure")]
-            metrics: WriteMetrics::default(),
-        }
-    }
-
-    fn page<T: Serialize + DeserializeOwned>(
-        &mut self,
-        purpose: &str,
-        value: &T,
-    ) -> io::Result<CanonicalHash> {
-        let dir = self.dir;
-        let bytes = canonical_json_bytes(value).map_err(invalid)?;
-        if bytes.len() > LIMIT {
-            return Err(invalid("Scene page exceeds 64 KiB."));
-        }
-        let hash = digest(purpose, value)?;
-        let path = page_path(dir, &hash);
-        match fs::symlink_metadata(&path) {
-            Ok(_) => {
-                page::<T>(dir, purpose, &hash)?;
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                staged(&dir.join("pages"), &bytes)?.persist_noclobber(&path)?;
-                #[cfg(feature = "measure")]
-                self.metrics.count(&bytes);
-            }
-            Err(e) => return Err(e),
-        }
-        Ok(hash)
-    }
-
-    fn scene(&mut self, scene: &Scene, parent: Option<CanonicalHash>) -> io::Result<CanonicalHash> {
-        let indexed = library::needs_index(scene);
-        let manifest = Manifest {
-            format: "lince.workspace.model".into(),
-            schema: 1,
-            required_profiles: profiles(scene.canvas.is_some(), indexed),
-            canvas: scene.canvas.clone(),
-            document_id: scene.document.clone(),
-            parent,
-            root_occurrence: scene.root.clone(),
-            unit: "m".into(),
-            definitions: if indexed {
-                library::write_all(self, scene)?
-            } else {
-                self.page(PARTS, &*scene.parts)?
-            },
-            placements: self.page(SLOTS, &*scene.slots)?,
-        };
-        self.page(ROOT, &manifest)
-    }
-
-    fn publish(
-        &mut self,
-        head: &Head,
-        before_head: impl FnOnce() -> io::Result<()>,
-    ) -> io::Result<()> {
-        File::open(self.dir.join("pages"))?.sync_all()?;
-        let bytes = canonical_json_bytes(head).map_err(invalid)?;
-        let next = staged(self.dir, &bytes)?;
-        before_head()?;
-        next.persist(self.dir.join("HEAD"))?;
-        #[cfg(feature = "measure")]
-        self.metrics.count(&bytes);
-        File::open(self.dir)?.sync_all()
-    }
-}
-
-#[cfg(test)]
-fn write_page<T: Serialize + DeserializeOwned>(
-    dir: &Path,
-    purpose: &str,
-    value: &T,
-) -> io::Result<CanonicalHash> {
-    Writer::new(dir).page(purpose, value)
 }
 
 fn ensure_directory(dir: &Path) -> io::Result<()> {
@@ -329,57 +120,7 @@ fn ensure_directory(dir: &Path) -> io::Result<()> {
     File::open(parent)?.sync_all()
 }
 
-/// A first publication expects no HEAD. Subsequent writes must name the root they edited.
-pub fn save(
-    dir: &Path,
-    scene: &Scene,
-    expected: Option<&CanonicalHash>,
-) -> io::Result<CanonicalHash> {
-    publish(dir, scene, expected, || Ok(()))
-}
-
-fn publish(
-    dir: &Path,
-    scene: &Scene,
-    expected: Option<&CanonicalHash>,
-    before_head: impl FnOnce() -> io::Result<()>,
-) -> io::Result<CanonicalHash> {
-    scene.validate().map_err(invalid)?;
-    ensure_directory(dir)?;
-    let _lock = lock(dir)?;
-    let head = dir.join("HEAD");
-    let actual: Option<Head> = match read(&head) {
-        Ok(revision) => Some(revision),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    if expected != actual.as_ref().map(Head::revision) {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "Scene revision conflict. Open the published version or save your draft to a new directory.",
-        ));
-    }
-    if actual.is_some() {
-        let previous = open(dir)?;
-        if previous.scene.document != scene.document || previous.scene.root != scene.root {
-            return Err(invalid("Scene identity differs from the published root."));
-        }
-        if previous.scene == *scene {
-            return Ok(previous.revision);
-        }
-    }
-    ensure_directory(&dir.join("pages"))?;
-    pages_directory(dir)?;
-    let mut writer = Writer::new(dir);
-    let revision = writer.scene(scene, expected.cloned())?;
-    let next = actual.map_or_else(
-        || Head::Legacy(revision.clone()),
-        |h| h.advance(revision.clone()),
-    );
-    writer.publish(&next, before_head)?;
-    Ok(revision)
-}
-
+/// A lock beside a scene for what is kept next to its store (the measurement).
 fn lock(dir: &Path) -> io::Result<File> {
     let lock = File::options()
         .read(true)
@@ -390,6 +131,99 @@ fn lock(dir: &Path) -> io::Result<File> {
     lock.try_lock()
         .map_err(|e| io::Error::other(format!("Cannot lock this scene for saving: {e}")))?;
     Ok(lock)
+}
+
+/// Whether `dir` holds a model document's store.
+pub fn is_store(dir: &Path) -> bool {
+    dir.join("chunks").is_dir()
+}
+
+/// Whether `dir` holds a scene of the first format.
+pub fn is_first_format(dir: &Path) -> bool {
+    !is_store(dir) && dir.join("HEAD").is_file() && dir.join("pages").is_dir()
+}
+
+/// The canvas API's revision of a scene whose store is at `revision`: one store revision, one
+/// canonical digest, whatever edit history led there.
+pub fn revision_of(revision: &Revision) -> io::Result<CanonicalHash> {
+    canonical_hash(REVISION, &revision.to_string()).map_err(invalid)
+}
+
+/// The scene a store holds, with its revision and the receipt of its newest accepted edit.
+fn opened(store: &ModelStore) -> io::Result<Opened> {
+    Ok(Opened {
+        last_receipt: acceptance::last(store)?,
+        scene: model::to_scene(store.document())?,
+        revision: revision_of(&store.revision())?,
+        imported: false,
+    })
+}
+
+/// The scene published in `dir`: its store's document, or a folder of the first format, read.
+pub fn open(dir: &Path) -> io::Result<Opened> {
+    if is_store(dir) {
+        let (store, _) = ModelStore::open_dir(dir)?;
+        return opened(&store);
+    }
+    if is_first_format(dir) {
+        return legacy::open(dir);
+    }
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "No scene is published in this directory.",
+    ))
+}
+
+/// The revision of the scene published in `dir`.
+fn current(dir: &Path) -> io::Result<CanonicalHash> {
+    open(dir).map(|o| o.revision)
+}
+
+/// Publishes `scene` in `dir`. A first publication expects nothing there and starts a store
+/// from the scene; a later one names the revision it edited, and writes the operations that
+/// take the store's document to the scene's as one edit (nothing when they are equal).
+pub fn save(
+    dir: &Path,
+    scene: &Scene,
+    expected: Option<&CanonicalHash>,
+) -> io::Result<CanonicalHash> {
+    scene.validate().map_err(invalid)?;
+    if is_first_format(dir) {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, FIRST_FORMAT));
+    }
+    let doc = model::to_document(scene)?;
+    if !is_store(dir) {
+        if expected.is_some() {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, CONFLICT));
+        }
+        ensure_directory(dir)?;
+        let store = ModelStore::create_dir(dir, doc)?;
+        return revision_of(&store.revision());
+    }
+    let (mut store, _) = ModelStore::open_dir(dir)?;
+    let revision = revision_of(&store.revision())?;
+    if expected != Some(&revision) {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, CONFLICT));
+    }
+    let held = store.document();
+    if held.id != doc.id || held.root != doc.root {
+        return Err(invalid("Scene identity differs from the published root."));
+    }
+    let ops = model::diff(held, &doc)?;
+    if ops.is_empty() {
+        return Ok(revision);
+    }
+    store
+        .accept(&lince_journal::model::Edit {
+            request: Text::from(nucleus::new_uid("save")),
+            actor: None,
+            ops,
+        })
+        .map_err(refused)?;
+    if store.snapshot_due() {
+        store.snapshot()?;
+    }
+    revision_of(&store.revision())
 }
 
 #[cfg(test)]

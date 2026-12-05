@@ -38,8 +38,8 @@ and 005b's tests moved to the typed ids and poses.
 - **D02.2 Identity** — the kinds are distinct types over the 16 bytes; text ids only at the edges
   (the inspector's slot-path keys, the canvas binding of the first store). An occurrence is a
   placement and a slot path, interned as rows. *Not done:* a definition's revision computed once
-  and pins stored by index (the first store still pins by text; the one store keys a definition by
-  a digest of its pin on import).
+  and pins stored by index (the draft still pins by text; the one store keys a definition by its
+  place in the draft's list and a digest of its pin).
 - **D02.3 Pose and nesting** — in code on the one store: full rigid pose with a uniform scale and a
   frame parent for placements and slots; definitions with slots; local overrides by slot path.
   The first store has neither and is unchanged.
@@ -47,14 +47,44 @@ and 005b's tests moved to the typed ids and poses.
   (metres per unit) is fixed at one metre for model documents, and poses made here use cell zero.
   **M3.R4** — 16 levels enforced; the error budget per level is not measured.
 
-## Not done (02.T13 remains open)
+## Task 02.T13 — the first store retired (branch `stage-005c-t13`, on `stage-005d`)
 
-- The first store is not retired: the inspector's Save, Open, accepted edits, measurements and
-  library still run on `nucleus::canvas::scene` and `store::workspace_scene`, so the stage 002 to
-  005 replays (`workspace-scene-saved`, `-reopened`, `-bracket-example`, `-definition-import`)
-  run as before. The bracket example keeps its first-store draft beside the assembly for that
-  reason.
-- The fixed caps of 64 parts and 128 placements of the first store stay.
+Added on 2026-12-05 at the manager's request, on top of stage 005d so the two compose. Not
+compiled or run by the agent either.
+
+| Part | Where | What |
+| --- | --- | --- |
+| Scene directories on the one store | `crates/store/src/workspace_scene.rs` | `save` and `open` keep their signatures. A scene directory is now a `ModelStore`: a first save starts a store from the draft; a later save checks the revision it edited and writes the ops that take the store's document to the draft's as one edit (nothing when they are equal); an open gives the draft back. The canvas API's revision (`CanonicalHash`) is a digest of the store's revision, so the same content has the same revision along any history. A folder of the first format is opened (`Opened::imported`) and refused by `save` (`FIRST_FORMAT`) |
+| Draft ↔ document | `crates/store/src/workspace_scene/model.rs` | `to_document`, `to_scene`, `diff`: the inspector's `nucleus::canvas::scene::Scene` (text ids at the edges of its controls and of the canvas API) maps onto a `lince_scene::doc::Document` without loss: `prefix_ULID` ids are the `Pid`s' digits, exact decimals are the coordinates' provenance, a definition revision is keyed by its place in the draft's list (high bits) and a digest of its pin (low bits), so keys sort as the list. `diff` defines what was added, removes and places a placement whose definition changed, moves and binds, links and unlinks; a definition changed in place (made local) is a unit that takes the document down and up again |
+| Accepted edits | `crates/store/src/workspace_scene/acceptance.rs`; `crates/journal/src/model/store.rs`, `codec.rs`, `tree.rs` | An accepted operation is one store edit whose receipt detail (the command, the Fiote provenance, the placement, the effect, and the placement before, for its undo) is recorded in the same log record (`ModelStore::accept_detailed`; record kind 2, receipts chunk kind 6; kinds 1 and 5 of stage 005b still read). A retry returns the recorded receipt and writes nothing; undo puts the placement back as it was, as a new edit. `Receipt::detail` and `ModelStore::receipts` are new |
+| Measurement | `crates/store/src/workspace_scene/measurement.rs` | The sidecar is kept beside the store and checked against the store's revision; nothing is written beside a folder of the first format |
+| Definition library | `crates/store/src/workspace_scene/library.rs` | A source is a scene store (the Showoff's example parts library is now written as one) or a folder of the first format, read; its definitions are the catalogue, private bodies are never disclosed, a moved source asks to be browsed again |
+| First format, read only | `crates/store/src/workspace_scene/legacy.rs`, `import.rs` | The reader of `HEAD`, the pages, the definition index and the receipt index; the writer is deleted |
+| Caps | `crates/nucleus/src/canvas/scene.rs` | `MAX_PARTS` 1,024 and `MAX_SLOTS` 10,000 in place of 64 and 128: the budgets of fixture B45 as measured in 005b (10,000 placements, a move under 300 bytes) |
+| Inspector | `crates/interface/src/scene_doc.rs`, `crates/workspace/src/scene.rs` | Open of a first-format folder says "Opened a scene of the first format. Save it to a new directory to keep it on the one store.", keeps the draft unsaved with no folder, so Save asks for one; every other caption and status is unchanged |
+
+Tests: `crates/store/src/workspace_scene/tests.rs` (rewritten: save/open identities, conflicts,
+history-independent revisions, a definition made local, a first-format folder read and never
+written, receipts across a crash before and after publication with retry, stale base, another
+actor and undo, a move undone to its exact coordinates, measurements, more placements than the
+old caps), `crates/store/tests/workspace_definition_import.rs` (on stores; the page-corruption
+cases of the first format are gone with its writer), `workspace_one_store.rs`, the journal's
+record and receipt round trips, and
+`scene_doc::tests::a_folder_of_the_first_format_is_opened_and_saved_elsewhere`.
+
+Replays: `workspace-scene-saved`, `-reopened`, `-bracket-example`, `-definition-import` and 005d's
+`-second-writer` keep their controls, captions and statuses; they now save to and open stores.
+Not run.
+
+## Not done
+
+- The inspector's draft is still the first model's `Scene` type in memory (the canvas API's types
+  are built on it); only its storage moved. `nucleus::canvas::scene` stays as that API's schema.
+- Placements a store gives back come in slot order; two placed within one millisecond of each
+  other may swap places in the list after a reopen.
+- A Record UID typed in the inspector must spell a 128-bit ULID (`r_` and a first digit up to 7)
+  to be saved; the first store accepted any Crockford digits.
+- The library's catalogue reads the whole source document, not only the chosen closure.
 - Scene placements are not drawn from the one store; the assembly has no picture on the canvas.
 - The link follows translation only: the canvas item does not turn with the placement, and the
   assembly's link binds no Record.
@@ -78,3 +108,8 @@ Everything compiles only in CI. Places I am least sure of:
   1920 × 2000 output.
 - `scene_doc::assembly` tests check that the copies line shows, not that it reads zero, since
   other tests of the process may read a journal meanwhile.
+- 02.T13: `crates/store/src/workspace_scene/model.rs` (closures copied into `map`, the
+  `BTreeMap<&Pin, _>` lookups, `id::<T>` through serde for the draft's private id constructors);
+  `acceptance.rs` (partial moves out of the prior receipt in the undo arm); the store crate now
+  depends on `lince-journal` (already in `Cargo.lock`). Whether `DirStorage` accepts the empty
+  folder the case's head makes is a runtime question.

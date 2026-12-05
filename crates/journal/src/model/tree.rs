@@ -41,6 +41,8 @@ const BRANCH: u8 = 3;
 const HEADER: u8 = 4;
 /// The first byte of a chunk of receipts (`super::store`).
 pub const RECEIPTS: u8 = 5;
+/// The first byte of a chunk of receipts with their details (02.T13).
+pub const RECEIPTS_DETAILED: u8 = 6;
 
 /// The version of the header layout written.
 const HEADER_VERSION: u8 = 1;

@@ -1,0 +1,618 @@
+{
+  "id": 43,
+  "schema": 1,
+  "revision": 1,
+  "design": {
+    "parts": {
+      "1": {
+        "library": "B43",
+        "version": "1",
+        "symbol": "Power",
+        "footprint": "Power_PTH",
+        "license": "MIT",
+        "terminals": {
+          "1": {
+            "label": "VCC",
+            "pin": "1",
+            "pad": "11",
+            "role": "PowerSource",
+            "required": true,
+            "model_pin": null,
+            "offset": [
+              0,
+              2000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              1000000
+            ]
+          },
+          "2": {
+            "label": "GND",
+            "pin": "2",
+            "pad": "12",
+            "role": "ReferenceSource",
+            "required": true,
+            "model_pin": null,
+            "offset": [
+              0,
+              4000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              2000000
+            ]
+          }
+        }
+      },
+      "2": {
+        "library": "B43",
+        "version": "1",
+        "symbol": "Stimulus",
+        "footprint": "Stimulus_PTH",
+        "license": "MIT",
+        "terminals": {
+          "1": {
+            "label": "STIM",
+            "pin": "1",
+            "pad": "11",
+            "role": "Output",
+            "required": true,
+            "model_pin": null,
+            "offset": [
+              0,
+              6000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              1000000
+            ]
+          }
+        }
+      },
+      "3": {
+        "library": "B43",
+        "version": "1",
+        "symbol": "Threshold",
+        "footprint": "Threshold_PTH",
+        "license": "MIT",
+        "terminals": {
+          "1": {
+            "label": "VCC",
+            "pin": "1",
+            "pad": "11",
+            "role": "Supply",
+            "required": true,
+            "model_pin": "T1",
+            "offset": [
+              0,
+              2000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              1000000
+            ]
+          },
+          "2": {
+            "label": "GND",
+            "pin": "2",
+            "pad": "12",
+            "role": "Reference",
+            "required": true,
+            "model_pin": "T2",
+            "offset": [
+              0,
+              4000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              2000000
+            ]
+          },
+          "3": {
+            "label": "STIM",
+            "pin": "3",
+            "pad": "13",
+            "role": "Input",
+            "required": true,
+            "model_pin": "T3",
+            "offset": [
+              0,
+              6000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              3000000
+            ]
+          },
+          "4": {
+            "label": "TIMER",
+            "pin": "4",
+            "pad": "14",
+            "role": "Output",
+            "required": true,
+            "model_pin": "T4",
+            "offset": [
+              0,
+              8000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              4000000
+            ]
+          }
+        }
+      },
+      "4": {
+        "library": "B43",
+        "version": "1",
+        "symbol": "Driver",
+        "footprint": "Driver_PTH",
+        "license": "MIT",
+        "terminals": {
+          "1": {
+            "label": "TIMER",
+            "pin": "1",
+            "pad": "11",
+            "role": "Input",
+            "required": true,
+            "model_pin": "T1",
+            "offset": [
+              0,
+              8000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              1000000
+            ]
+          },
+          "2": {
+            "label": "DRIVE",
+            "pin": "2",
+            "pad": "12",
+            "role": "Output",
+            "required": true,
+            "model_pin": "T2",
+            "offset": [
+              0,
+              10000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              2000000
+            ]
+          }
+        }
+      },
+      "5": {
+        "library": "B43",
+        "version": "1",
+        "symbol": "Indicator",
+        "footprint": "Indicator_PTH",
+        "license": "MIT",
+        "terminals": {
+          "1": {
+            "label": "DRIVE",
+            "pin": "1",
+            "pad": "11",
+            "role": "Passive",
+            "required": true,
+            "model_pin": null,
+            "offset": [
+              0,
+              10000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              1000000
+            ]
+          },
+          "2": {
+            "label": "GND",
+            "pin": "2",
+            "pad": "12",
+            "role": "Passive",
+            "required": true,
+            "model_pin": null,
+            "offset": [
+              0,
+              4000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              2000000
+            ]
+          }
+        }
+      },
+      "6": {
+        "library": "B43",
+        "version": "1",
+        "symbol": "Output",
+        "footprint": "Output_PTH",
+        "license": "MIT",
+        "terminals": {
+          "1": {
+            "label": "DRIVE",
+            "pin": "1",
+            "pad": "11",
+            "role": "Passive",
+            "required": true,
+            "model_pin": null,
+            "offset": [
+              0,
+              10000000
+            ],
+            "diameter": 1000000,
+            "drill": 400000,
+            "side": "Both",
+            "symbol_at": [
+              0,
+              1000000
+            ]
+          }
+        }
+      }
+    },
+    "instances": {
+      "1": {
+        "part": 1,
+        "module": 1,
+        "label": "J1",
+        "schematic_at": [
+          2000000,
+          2000000
+        ],
+        "board_at": [
+          2000000,
+          0
+        ],
+        "quarter_turns": 0
+      },
+      "2": {
+        "part": 2,
+        "module": 1,
+        "label": "S1",
+        "schematic_at": [
+          5000000,
+          2000000
+        ],
+        "board_at": [
+          5000000,
+          0
+        ],
+        "quarter_turns": 0
+      },
+      "3": {
+        "part": 3,
+        "module": 1,
+        "label": "U1",
+        "schematic_at": [
+          10000000,
+          2000000
+        ],
+        "board_at": [
+          10000000,
+          0
+        ],
+        "quarter_turns": 0
+      },
+      "4": {
+        "part": 4,
+        "module": 1,
+        "label": "Q1",
+        "schematic_at": [
+          15000000,
+          2000000
+        ],
+        "board_at": [
+          15000000,
+          0
+        ],
+        "quarter_turns": 0
+      },
+      "5": {
+        "part": 5,
+        "module": 1,
+        "label": "D1",
+        "schematic_at": [
+          20000000,
+          2000000
+        ],
+        "board_at": [
+          20000000,
+          0
+        ],
+        "quarter_turns": 0
+      },
+      "6": {
+        "part": 6,
+        "module": 1,
+        "label": "J2",
+        "schematic_at": [
+          25000000,
+          2000000
+        ],
+        "board_at": [
+          25000000,
+          0
+        ],
+        "quarter_turns": 0
+      }
+    },
+    "modules": {
+      "1": {
+        "parent": null,
+        "ports": {
+          "out": {
+            "instance": 6,
+            "terminal": 1
+          }
+        }
+      }
+    },
+    "nets": {
+      "1": {
+        "name": "VCC",
+        "pins": [
+          {
+            "instance": 1,
+            "terminal": 1
+          },
+          {
+            "instance": 3,
+            "terminal": 1
+          }
+        ]
+      },
+      "2": {
+        "name": "GND",
+        "pins": [
+          {
+            "instance": 1,
+            "terminal": 2
+          },
+          {
+            "instance": 3,
+            "terminal": 2
+          },
+          {
+            "instance": 5,
+            "terminal": 2
+          }
+        ]
+      },
+      "3": {
+        "name": "STIM",
+        "pins": [
+          {
+            "instance": 2,
+            "terminal": 1
+          },
+          {
+            "instance": 3,
+            "terminal": 3
+          }
+        ]
+      },
+      "4": {
+        "name": "TIMER",
+        "pins": [
+          {
+            "instance": 3,
+            "terminal": 4
+          },
+          {
+            "instance": 4,
+            "terminal": 1
+          }
+        ]
+      },
+      "5": {
+        "name": "DRIVE",
+        "pins": [
+          {
+            "instance": 4,
+            "terminal": 2
+          },
+          {
+            "instance": 5,
+            "terminal": 1
+          },
+          {
+            "instance": 6,
+            "terminal": 1
+          }
+        ]
+      }
+    },
+    "wires": {
+      "1": {
+        "net": 1,
+        "path": [
+          [
+            1000000,
+            1000000
+          ],
+          [
+            9000000,
+            9000000
+          ]
+        ]
+      },
+      "2": {
+        "net": 2,
+        "path": [
+          [
+            1000000,
+            9000000
+          ],
+          [
+            9000000,
+            1000000
+          ]
+        ]
+      }
+    },
+    "board": {
+      "min": [
+        0,
+        0
+      ],
+      "max": [
+        30000000,
+        14000000
+      ],
+      "copper": {
+        "1": {
+          "net": 1,
+          "at": [
+            2000000,
+            2000000
+          ],
+          "shape": {
+            "Track": {
+              "end": [
+                10000000,
+                2000000
+              ],
+              "width": 300000,
+              "side": "Top"
+            }
+          }
+        },
+        "2": {
+          "net": 2,
+          "at": [
+            2000000,
+            4000000
+          ],
+          "shape": {
+            "Track": {
+              "end": [
+                20000000,
+                4000000
+              ],
+              "width": 300000,
+              "side": "Top"
+            }
+          }
+        },
+        "3": {
+          "net": 3,
+          "at": [
+            5000000,
+            6000000
+          ],
+          "shape": {
+            "Track": {
+              "end": [
+                10000000,
+                6000000
+              ],
+              "width": 300000,
+              "side": "Top"
+            }
+          }
+        },
+        "4": {
+          "net": 4,
+          "at": [
+            10000000,
+            8000000
+          ],
+          "shape": {
+            "Track": {
+              "end": [
+                15000000,
+                8000000
+              ],
+              "width": 300000,
+              "side": "Top"
+            }
+          }
+        },
+        "5": {
+          "net": 5,
+          "at": [
+            15000000,
+            10000000
+          ],
+          "shape": {
+            "Track": {
+              "end": [
+                17000000,
+                10000000
+              ],
+              "width": 300000,
+              "side": "Top"
+            }
+          }
+        },
+        "6": {
+          "net": 5,
+          "at": [
+            17000000,
+            10000000
+          ],
+          "shape": {
+            "Via": {
+              "diameter": 800000,
+              "drill": 300000
+            }
+          }
+        },
+        "7": {
+          "net": 5,
+          "at": [
+            17000000,
+            10000000
+          ],
+          "shape": {
+            "Track": {
+              "end": [
+                25000000,
+                10000000
+              ],
+              "width": 300000,
+              "side": "Bottom"
+            }
+          }
+        }
+      }
+    }
+  }
+}

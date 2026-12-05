@@ -50,6 +50,7 @@ members = [
     "crates/components",
     "crates/world",
     "crates/boards",
+    "crates/ecad",
     "crates/controls",
     "crates/workspace",
     "crates/records",

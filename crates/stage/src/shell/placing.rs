@@ -181,7 +181,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// The canvas view that shows `workspace`: the first output's that does.
-    fn camera_view_of(&self, workspace: u8) -> Option<u32> {
+    pub(crate) fn camera_view_of(&self, workspace: u8) -> Option<u32> {
         let views = &self.shell.views;
         self.outputs.iter().find_map(|out| {
             out.views.iter().copied().find(|&v| {

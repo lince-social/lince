@@ -66,9 +66,28 @@ impl Pose {
         }
     }
 
-    /// Metres from the parent's origin.
+    /// Metres from the parent's origin; in units of the parent frame when the parent declares
+    /// a unit other than the metre (stage 007), as the pose is written.
     pub fn metres(&self) -> [f64; 3] {
         self.at.units_from([0; 3])
+    }
+
+    /// The same pose read in metres, written in a parent frame of `unit` metres per unit: its
+    /// place scaled (binary, so no typed decimal is kept). A pose in a frame of one metre is
+    /// itself.
+    pub fn in_metres_of(self, unit: f64) -> Pose {
+        if unit == 1.0 {
+            return self;
+        }
+        let m = self.metres();
+        Pose {
+            at: WorldPos {
+                cell: [0; 3],
+                offset: [m[0] * unit, m[1] * unit, m[2] * unit],
+            },
+            typed: [None; 3],
+            ..self
+        }
     }
 
     /// The three coordinates with what was typed for them.

@@ -469,6 +469,11 @@ pub trait BatchSink: Send {
         let _ = query;
         false
     }
+    /// How many copies of the whole saved scene the sink's store has made for this sink's own
+    /// requests; `None` for a sink that keeps no scene.
+    fn scene_copies(&self) -> Option<u64> {
+        None
+    }
     /// Undoes the newest user action this store keeps a receipt of (`redo`: redoes the newest
     /// undone one) once it has what this sink handed over; the answer comes on the receiver.
     /// `None` for a sink that keeps no history.

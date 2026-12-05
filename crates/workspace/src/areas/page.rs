@@ -8,7 +8,9 @@
 //! follows the Area while it changes elsewhere (its target dragged on the canvas); a value that
 //! is not accepted stays in its field, marked, and nothing is changed.
 
-use super::{Areas, Entry, IMMUNITIES, NewArea, Outline, Pull, Reach, Sorting, Spec, Tool};
+use super::{
+    Anchor, Areas, Entry, FOLLOWS, IMMUNITIES, NewArea, Outline, Pull, Reach, Sorting, Spec, Tool,
+};
 use crate::accordion::accordion;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, Role, Semantics};
@@ -63,6 +65,18 @@ pub const HOLE: &str = "Hole to workspace below";
 pub const HOLE_OFF_AREA: &str = "The Area is off: its hole is closed.";
 pub const HOLE_TOO_THIN: &str = "This outline is too thin for a hole.";
 pub const HOLE_NOTHING_BELOW: &str = "No workspace below: the hole shows nothing.";
+/// The "Selected objects" part of "Matching Sands" (Workspace stage 021): the Area's influence
+/// applied to objects chosen on the canvas.
+pub const SELECTED_OBJECTS: &str = "Selected objects";
+pub const OBJECTS_ABOUT: &str = "Select objects on the canvas while this Area stays chosen in the list above. Added objects are affected whatever the filter says; immune objects never are.";
+pub const OBJECTS_STATUS: &str = "Area objects";
+pub const ADD_OBJECTS: &str = "Add selected objects";
+pub const IMMUNE_OBJECTS: &str = "Make selected objects immune";
+pub const REMOVE_OBJECTS: &str = "Remove selected objects";
+/// The force target's binding in "Forces and reach" (Workspace stage 021).
+pub const TARGET_FOLLOWS: &str = "Target follows";
+pub const FOLLOWS_STATUS: &str = "Target follows status";
+pub const FOLLOW_GONE: &str = "The object is gone: the target stays where it last was.";
 
 /// The Area the page shows in Stage workspace `workspace`: the chosen one while it is selected
 /// (a Kanban column's engine chose it, and its whole group is selected), else the first selected
@@ -744,6 +758,7 @@ fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
             write,
         );
     }
+    follows(w, col, areas, e);
 }
 
 /// "Matching Sands": the filter of the Records the force moves.
@@ -782,6 +797,119 @@ fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
     let status = e.status;
     look::status(w, col, "Area filter status", move |w| w.get(status));
+    selected_objects(w, col, areas, e);
+}
+
+/// "Selected objects" (Workspace stage 021): how many objects the Area names, and the selected
+/// objects added to it, made immune to it, or given back to its filter.
+fn selected_objects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let (item, spec) = (e.item, e.spec);
+    subheading(w, col, SELECTED_OBJECTS);
+    look::paragraph(w, col, SMALL, MUTED, OBJECTS_ABOUT);
+    look::status(w, col, OBJECTS_STATUS, move |w| {
+        w.with(spec, |s| Arc::<str>::from(s.objects()))
+    });
+    let a = areas.clone();
+    look::button(w, col, ADD_OBJECTS, move |w| {
+        a.apply_to_selected(w, item, false);
+    });
+    let a = areas.clone();
+    look::button(w, col, IMMUNE_OBJECTS, move |w| {
+        a.apply_to_selected(w, item, true);
+    });
+    let a = areas.clone();
+    look::button(w, col, REMOVE_OBJECTS, move |w| {
+        a.remove_selected(w, item);
+    });
+}
+
+/// The place of what the target follows in [`FOLLOWS`].
+fn follow_index(s: &Spec) -> usize {
+    match s.binding.map(|b| b.anchor) {
+        None => 0,
+        Some(Anchor::Cursor) => 1,
+        Some(Anchor::Camera) => 2,
+        Some(Anchor::Item(_)) => 3,
+    }
+}
+
+fn set_offset(s: &mut Spec, text: &str, axis: usize) -> bool {
+    let range = -*super::SIDE.end()..=*super::SIDE.end();
+    let Some(v) = super::parse(text, &range) else {
+        return false;
+    };
+    let Some(b) = s.binding.as_mut() else {
+        return false;
+    };
+    b.offset[axis] = v;
+    true
+}
+
+/// "Target follows" (Workspace stage 021): nothing, the cursor, the camera or the selected object,
+/// kept in step with the Area both ways (a choice refused leaves the dropdown on what the Area
+/// has); what it follows in words; the offset from the anchor.
+fn follows(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let (item, spec) = (e.item, e.spec);
+    look::label(w, col, SMALL, MUTED, TARGET_FOLLOWS);
+    let start = w.peek(spec).map_or(0, |s| follow_index(&s));
+    let value = w.signal(start);
+    lince_controls::dropdown::select(
+        w,
+        col,
+        TARGET_FOLLOWS,
+        FOLLOWS.iter().map(|o| Arc::<str>::from(*o)).collect(),
+        value,
+    );
+    w.effect(move |w| {
+        let v = w.with(spec, follow_index);
+        w.set(value, v);
+    });
+    let a = areas.clone();
+    w.effect(move |w| {
+        let v = w.get(value);
+        w.untrack(|w| {
+            let now = w.peek(spec).map_or(0, |s| follow_index(&s));
+            if now != v && !a.follow(w, item, v) {
+                w.set(value, now);
+            }
+        });
+    });
+    let lost = areas.lost;
+    look::status(w, col, FOLLOWS_STATUS, move |w| {
+        let (text, anchor) = w.with(spec, |s| (s.follows(), s.binding.map(|b| b.anchor)));
+        let gone = match anchor {
+            Some(Anchor::Item(o)) => w.with(lost, |l| l.contains(&o)),
+            _ => false,
+        };
+        Arc::from(if gone {
+            format!("{text}. {FOLLOW_GONE}")
+        } else {
+            format!("{text}.")
+        })
+    });
+    for (axis, name) in [(0usize, "Follow offset X"), (1, "Follow offset Y")] {
+        let read: fn(&Spec) -> String = if axis == 0 {
+            |s| super::number(s.binding.map_or(0.0, |b| b.offset[0]))
+        } else {
+            |s| super::number(s.binding.map_or(0.0, |b| b.offset[1]))
+        };
+        let write: fn(&mut Spec, &str) -> bool = if axis == 0 {
+            |s, t| set_offset(s, t, 0)
+        } else {
+            |s, t| set_offset(s, t, 1)
+        };
+        value_field(
+            w,
+            col,
+            areas,
+            e,
+            name,
+            "Not saved. Choose what the target follows first; an offset is within 100000 units.",
+            16,
+            read,
+            write,
+        );
+    }
 }
 
 /// "Presentation and sound": the Area's sound (built by the component that owns it), sorting,

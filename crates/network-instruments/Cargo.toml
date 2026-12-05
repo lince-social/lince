@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Instruments on the native network solver (Workspace stage 117): ideal and loading probes, a bounded triggered capture against simulation time and cursors, advanced by the event kernel's master; repeatable circuit experiments with sweeps, assertions and adoption (stage 119)."
+description = "Instruments on the native network solver (Workspace stages 117, 118 and 119): ideal and loading probes, a bounded triggered capture against simulation time and cursors, and the diagnosis of circuit faults with authored ratings, advanced by the event kernel's master; repeatable circuit experiments with sweeps, assertions and adoption."
 
 [dependencies]
 # An experiment's candidates run as domains of the event kernel's one master (stage 119).

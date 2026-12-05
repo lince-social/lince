@@ -253,6 +253,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    // Stage 032: a collision proxy replaced under the Resting stone.
+    (
+        "workspace-032-collision-proxy.case",
+        include_str!("../../cases/workspace-032-collision-proxy.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
@@ -360,6 +365,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-021-area-influence.case",
         include_str!("../../cases/workspace-021-area-influence.case"),
+    ),
+    // Stage 118: wiring, model, solver and rating faults told apart on the Laboratory's fault bench.
+    (
+        "workspace-118-fault-bench.case",
+        include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
 ];
 

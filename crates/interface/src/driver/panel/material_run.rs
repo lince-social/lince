@@ -18,7 +18,11 @@ pub(super) struct Run {
 }
 impl Default for Run {
     fn default() -> Self {
-        let mut d = DynamicsDomain::new("Material transition", 139, WorldSettings::default());
+        let settings = WorldSettings {
+            damping: 0.,
+            ..WorldSettings::default()
+        };
+        let mut d = DynamicsDomain::new("Material transition", 139, settings);
         d.push(WorldCmd::AddBody {
             row: 1,
             spec: BodySpec::card(0., 0., 10., 10.),

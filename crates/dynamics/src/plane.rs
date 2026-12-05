@@ -431,8 +431,7 @@ impl Plane {
         self.wake(h);
     }
 
-    /// A new box. The pair list stays valid: its check counts growth like motion. A box that grows
-    /// pushes what it meets in the next step as a moving body does, waking it (D-40).
+    /// Replace the inertial mass at the step boundary.
     pub fn set_mass(&mut self, h: Handle, mass: f64) {
         let i = h.slot as usize;
         self.mass[i] = mass;
@@ -441,6 +440,8 @@ impl Plane {
         }
     }
 
+    /// A new box. The pair list stays valid: its check counts growth like motion. A box that grows
+    /// pushes what it meets in the next step as a moving body does, waking it (D-40).
     pub fn set_half(&mut self, h: Handle, half: [f64; 2]) {
         let i = h.slot as usize;
         if half[0] > self.half[i][0] || half[1] > self.half[i][1] {

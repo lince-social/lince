@@ -440,6 +440,7 @@ struct Held {
 struct Body {
     material: crate::material_transition::Status,
     authored_pose: Pose,
+    adopted_planar_density: Option<f64>,
     row: Row,
     handle: BodyHandle,
     size: [f64; 2],
@@ -1038,6 +1039,7 @@ impl World {
             return;
         }
         self.eng.replace_planar_mass(b.handle, mass);
+        b.adopted_planar_density = Some(mass / (4. * b.grown[0] * b.grown[1]).max(1e-9));
         match policy {
             Policy::PreserveMomentum => {
                 self.eng.set_linvel(b.handle, v, true);
@@ -1387,6 +1389,9 @@ impl World {
                 b.group,
                 b.flags & FROZEN != 0,
             );
+            if let Some(density) = b.adopted_planar_density {
+                eng.replace_planar_mass(h, density * (4. * b.grown[0] * b.grown[1]).max(1e-9));
+            }
             if motion == Motion::Dynamic {
                 eng.set_linvel(h, vel.lin.map(|v| v as f64), false);
                 if sleeping {
@@ -1627,6 +1632,7 @@ impl World {
         let body = Body {
             material: Default::default(),
             authored_pose: spec.pose,
+            adopted_planar_density: None,
             row,
             handle,
             size: spec.size,

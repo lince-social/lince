@@ -52,14 +52,14 @@ fn nudge(doc: &Document, n: usize) -> Result<Edit, String> {
         .iter()
         .nth(n.wrapping_mul(7_919) % count.max(1))
         .ok_or(view::NO_STORE)?;
-    let from = placement.metres;
-    let mut to = from;
-    to[0] = match from[0].typed.and_then(|d| d.rescale(3)) {
+    let from = placement.pose;
+    let mut metres = from.coordinates();
+    metres[0] = match metres[0].typed.and_then(|d| d.rescale(3)) {
         Some(d) => Coordinate::typed(Decimal {
             mantissa: d.mantissa + 1,
             scale: 3,
         }),
-        None => Coordinate::binary(from[0].metres + 0.001),
+        None => Coordinate::binary(metres[0].metres + 0.001),
     };
     Ok(Edit {
         request: Text::from(nucleus::new_uid("request")),
@@ -67,7 +67,7 @@ fn nudge(doc: &Document, n: usize) -> Result<Edit, String> {
         ops: vec![DocOp::Move {
             slot: *slot,
             from,
-            to,
+            to: from.moved_to(metres),
         }],
     })
 }

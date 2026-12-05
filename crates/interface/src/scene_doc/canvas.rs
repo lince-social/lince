@@ -124,7 +124,14 @@ pub(crate) fn dispatch(w: &mut World, mut task: Task) {
                     .map_err(Clone::clone)
             });
             let view = session.view();
-            (session, Outcome { said, moves }, view, task.reply, result)
+            let fx = super::assembly::Effects::default();
+            (
+                session,
+                Outcome { said, moves, fx },
+                view,
+                task.reply,
+                result,
+            )
         },
         move |w, (session, outcome, view, reply, result)| {
             finish(w, ws, session, outcome, view);

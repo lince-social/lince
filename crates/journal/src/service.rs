@@ -20,7 +20,7 @@ use crate::recover::Recovered;
 use crate::storage::{DirStorage, Storage};
 use lince_scene::Scene;
 use lince_scene::model::Text;
-use lince_scene::op::{ApplyError, Batch, UndoGroup};
+use lince_scene::op::{ApplyError, Batch, Query, UndoGroup};
 use lince_scene::undo::Undone;
 
 /// How to run the journal.
@@ -52,6 +52,8 @@ enum Msg {
     Snapshot,
     /// A copy of the saved scene, answered once the batches drained with it are applied.
     Read(mpsc::Sender<Scene>),
+    /// A look at the saved scene, run once the batches drained with it are applied; no copy.
+    Query(Query),
     Version(mpsc::Sender<(u64, Scene)>),
     Commit {
         version: u64,
@@ -89,6 +91,17 @@ pub enum Event {
 /// A flush that was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlushToken(u64);
+
+/// Copies of the whole saved scene the journals of this process made for others (a read, a
+/// versioned read, a conditional batch's trial).
+static SCENE_COPIES: AtomicU64 = AtomicU64::new(0);
+
+/// How many copies of the whole saved scene the journals of this process have made for others
+/// since it started: what stage 005c's bridge between a model document and the canvas keeps at
+/// zero.
+pub fn scene_copies() -> u64 {
+    SCENE_COPIES.load(Ordering::Relaxed)
+}
 
 /// Why a blocking flush did not succeed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,6 +261,14 @@ impl Sender {
         rx
     }
 
+    /// Runs `query` on the saved scene once the journal has applied everything this sender
+    /// pushed before, on the journal's thread. The query looks at the scene in place and sends
+    /// on the little it takes: no copy is made. For the same callers as [`Sender::read_scene`],
+    /// never for a frame path.
+    pub fn query(&mut self, query: Query) {
+        self.send(Msg::Query(query));
+    }
+
     /// Reads a versioned scene for a conditional batch prepared on a worker.
     pub fn read_version(&mut self) -> mpsc::Receiver<(u64, Scene)> {
         let (reply, answer) = mpsc::channel();
@@ -293,6 +314,10 @@ impl lince_scene::BatchSink for Sender {
     }
     fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
         Some(Sender::read_scene(self))
+    }
+    fn query(&mut self, query: Query) -> bool {
+        Sender::query(self, query);
+        true
     }
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<Undone>>> {
         Some(Sender::undo(self, redo))
@@ -591,6 +616,7 @@ fn run<S: Storage>(
         let (t, wall) = (now(), wall_ms());
         let mut flushes = Vec::new();
         let mut reads = Vec::new();
+        let mut queries: Vec<Query> = Vec::new();
         let mut versions = Vec::new();
         let relabel = |core: &JournalCore<S>| {
             if let Ok(mut labels) = shared.labels.lock() {
@@ -620,6 +646,7 @@ fn run<S: Storage>(
                 Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push(tx),
+                Msg::Query(query) => queries.push(query),
                 Msg::Version(reply) => versions.push(reply),
                 Msg::Commit {
                     version,
@@ -633,6 +660,7 @@ fn run<S: Storage>(
                                 "The scene changed. Inspect it before editing again.".into()
                             );
                         }
+                        SCENE_COPIES.fetch_add(1, Ordering::Relaxed);
                         let mut trial = core.scene().clone();
                         for op in &batch.ops {
                             trial.apply(op).map_err(|error| error.to_string())?;
@@ -659,11 +687,15 @@ fn run<S: Storage>(
                 }
             }
         }
+        SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
         for reply in versions {
             let _ = reply.send((core.next_seq(), core.scene().clone()));
         }
         for tx in reads {
             let _ = tx.send(core.scene().clone());
+        }
+        for query in queries {
+            query(core.scene());
         }
         if !flushes.is_empty() {
             let covering = match core.begin_sync() {

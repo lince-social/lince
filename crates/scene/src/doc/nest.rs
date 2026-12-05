@@ -128,7 +128,8 @@ fn local(
 
 impl Document {
     /// The pose of placement `slot` in the document's root frame, through its frame parents
-    /// (at most [`MAX_DEPTH`] of them).
+    /// and the supports it is mounted on (at most [`MAX_DEPTH`] of them). An attached mount
+    /// places it on its support's face; an unattached one at its last pose, in the root frame.
     pub fn frame(&self, slot: SlotId) -> Result<Pose, DocError> {
         let mut chain = Vec::new();
         let mut at = Some(slot);
@@ -137,8 +138,12 @@ impl Document {
                 return Err(DocError::Invalid("frame parents nest at most 16 levels"));
             }
             let p = self.placements.get(&s).ok_or(DocError::Missing(s.pid()))?;
-            chain.push(p.pose);
-            at = p.parent;
+            chain.push(match &p.mount {
+                Some(m) if m.attached => m.local(),
+                Some(m) => m.last,
+                None => p.pose,
+            });
+            at = super::frame_link(p);
         }
         let mut pose = Pose::IDENTITY;
         for link in chain.iter().rev() {

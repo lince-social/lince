@@ -19,6 +19,7 @@
 //! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`library`] | the Definition library |
+//! | [`mount`] | "Surface mount": a Sand mounted on a wall's face, on the one store |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
@@ -33,12 +34,15 @@
 //! wrote and how long it took to be acknowledged, and interrupts a save before its sync. Its
 //! "Bracket assembly" section (stage 005c) holds the assembly the bracket example opens: its
 //! occurrences by slot path, the selected one's turn, undo, reopening, and a link to a Room
-//! member that selects in both directions.
+//! member that selects in both directions. Its "Surface mount" section (stage 022) holds a Sand
+//! against the plane chart of a wall's face: the wall turns, is triangulated again and removed,
+//! and the mount follows, keeps its place on the face, or waits at its last pose for repair.
 
 pub mod accepted;
 pub mod assembly;
 pub mod bridge;
 pub mod library;
+pub mod mount;
 pub mod one_store;
 
 use crate::model::Model;
@@ -159,6 +163,8 @@ pub struct View {
     pub one_store: one_store::View,
     /// The Showoff's bracket assembly on the one store.
     pub assembly: assembly::View,
+    /// The Showoff's surface mount on the one store.
+    pub mount: mount::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -197,6 +203,7 @@ pub enum Command {
     Library(library::Action),
     OneStore(one_store::Action),
     Assembly(assembly::Action),
+    Mount(mount::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -233,6 +240,7 @@ pub struct Shown {
     pub pins: Signal<bool>,
     pub one_store: Signal<bool>,
     pub assembly: Signal<bool>,
+    pub mount: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -249,6 +257,7 @@ pub fn shown(w: &mut World) -> Shown {
         pins: w.signal(false),
         one_store: w.signal(false),
         assembly: w.signal(false),
+        mount: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -358,6 +367,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             pins: w.get(st.pins),
             one_store: w.get(st.one_store),
             assembly: w.get(st.assembly),
+            mount: w.get(st.mount),
         };
         let cx = Cx {
             host: host.clone(),
@@ -379,6 +389,7 @@ pub struct Sections {
     pub pins: bool,
     pub one_store: bool,
     pub assembly: bool,
+    pub mount: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -411,6 +422,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     if v.showcase {
         one_store::controls(w, holder, cx, &v.one_store, open.one_store);
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
+        mount::controls(w, holder, cx, &v.mount, open.mount);
     }
     if !v.open {
         return;

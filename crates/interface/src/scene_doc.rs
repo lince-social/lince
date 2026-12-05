@@ -29,7 +29,8 @@
 //! chosen through the file picker, so a new process finds it again. The bracket example also
 //! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
 //! definition, placed twice, whose placement links to a Room member so that selecting either
-//! selects the other.
+//! selects the other. Its "Surface mount" section ([`mount`], stage 022) keeps a wall and a Sand
+//! mounted on its face on the one store, in the Program's data directory beside the assembly.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -43,6 +44,7 @@ mod assembly;
 pub mod bridge;
 pub(crate) mod canvas;
 mod library;
+mod mount;
 mod one_store;
 
 use std::cell::RefCell;
@@ -88,6 +90,8 @@ pub(crate) struct Session {
     one_store: one_store::State,
     /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
     assembly: assembly::State,
+    /// The Showoff's surface mount on the one store: it outlasts New and Open.
+    mount: mount::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -119,6 +123,13 @@ struct Input {
 struct Showcase {
     parts: PathBuf,
     assembly: PathBuf,
+}
+
+impl Showcase {
+    /// The surface mount's store: beside the bracket assembly's, in the same directory.
+    fn mount_dir(&self) -> PathBuf {
+        self.assembly.with_file_name(MOUNT)
+    }
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -321,6 +332,10 @@ impl Session {
                     fx,
                 )
             }
+            Command::Mount(action) => {
+                let showcase = showcase.ok_or(ui::mount::SHOWOFF_ONLY)?;
+                mount::run(&mut self.mount, action, &showcase.mount_dir())
+            }
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
@@ -355,6 +370,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -369,6 +385,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -395,6 +412,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -525,10 +543,12 @@ impl Session {
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
+        let mount = mount::view(&self.mount);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
+                mount,
                 ..ui::View::default()
             };
         };
@@ -598,6 +618,7 @@ impl Session {
             library: library::view(self),
             one_store,
             assembly,
+            mount,
             showcase: false,
         }
     }
@@ -687,6 +708,8 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
+/// The Showoff's surface mount's store, beside it.
+const MOUNT: &str = "showoff-mount";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),

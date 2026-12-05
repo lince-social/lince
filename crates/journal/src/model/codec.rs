@@ -4,9 +4,10 @@
 
 use std::collections::BTreeMap;
 
+use lince_scene::doc::surface::{Chart, FaceId};
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, MAX_SCALE, NO_ROTATION,
-    Override, Placement, Pose, Slot,
+    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, MAX_SCALE, Mount,
+    NO_ROTATION, Override, Placement, Pose, Side, Slot,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -276,21 +277,93 @@ fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
     })
 }
 
+/// A placement as stage 005c wrote it (the ops of tags 10 and 11): no mount. A placement with no
+/// mount is still written so, and keeps the bytes it had.
+fn put_placement_v2(w: &mut Writer<'_>, p: &Placement) {
+    p.definition.put(w);
+    p.pose.put(w);
+    w.put(&p.parent);
+    w.put(&p.record);
+    w.put(&p.overrides);
+}
+
+/// Reads what [`put_placement_v2`] wrote.
+fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
+    Ok(Placement {
+        definition: r.get()?,
+        pose: r.get()?,
+        parent: r.get()?,
+        record: r.get()?,
+        overrides: r.get()?,
+        mount: None,
+    })
+}
+
+/// A placement with its mount (the ops of tags 21 and 22, stage 022).
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
-        self.definition.put(w);
-        self.pose.put(w);
-        w.put(&self.parent);
-        w.put(&self.record);
-        w.put(&self.overrides);
+        put_placement_v2(w, self);
+        w.put(&self.mount);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Placement {
-            definition: r.get()?,
-            pose: r.get()?,
-            parent: r.get()?,
-            record: r.get()?,
-            overrides: r.get()?,
+        let mut placement = placement_v2(r)?;
+        placement.mount = r.get()?;
+        Ok(placement)
+    }
+}
+
+fn get_three(r: &mut Reader<'_>) -> Decoded<[f64; 3]> {
+    Ok([r.f64()?, r.f64()?, r.f64()?])
+}
+
+/// A mount (stage 022): its support, its face, its chart (origin, `u`, `v`), two coordinates, its
+/// offset, its side, its turn, the surface revision, its last pose and whether it is attached.
+impl Codec for Mount {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.support.put(w);
+        w.u32(self.face.0);
+        let chart = &self.chart;
+        for v in chart.origin.iter().chain(&chart.u).chain(&chart.v) {
+            w.f64(*v);
+        }
+        w.f64(self.at[0]);
+        w.f64(self.at[1]);
+        w.f64(self.offset);
+        w.u8(match self.side {
+            Side::Front => 0,
+            Side::Back => 1,
+        });
+        w.f64(self.turn);
+        w.var(self.revision);
+        self.last.put(w);
+        w.bool(self.attached);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let support: SlotId = r.get()?;
+        let face = FaceId(r.u32()?);
+        let chart = Chart {
+            origin: get_three(r)?,
+            u: get_three(r)?,
+            v: get_three(r)?,
+        };
+        let at = [r.f64()?, r.f64()?];
+        let offset = r.f64()?;
+        let side = match r.u8()? {
+            0 => Side::Front,
+            1 => Side::Back,
+            tag => return Err(bad("mount side", tag)),
+        };
+        Ok(Mount {
+            support,
+            face,
+            chart,
+            at,
+            offset,
+            side,
+            turn: r.f64()?,
+            revision: r.var()?,
+            last: r.get()?,
+            attached: r.bool()?,
         })
     }
 }
@@ -311,7 +384,8 @@ impl Codec for CanvasLink {
 }
 
 /// Tags of model ops. Tags 1 to 5 are stage 005b's layouts, still read; ops are written with
-/// tags 6 to 14.
+/// tags 6 to 14, and (stage 022) 20 for a mount, 21 and 22 for placing and removing a mounted
+/// placement (a placement without a mount is still written with tags 10 and 11).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -337,14 +411,26 @@ impl Codec for DocOp {
                 was.put(w);
             }
             DocOp::Place { slot, placement } => {
-                w.u8(10);
-                slot.put(w);
-                placement.put(w);
+                if placement.mount.is_none() {
+                    w.u8(10);
+                    slot.put(w);
+                    put_placement_v2(w, placement);
+                } else {
+                    w.u8(21);
+                    slot.put(w);
+                    placement.put(w);
+                }
             }
             DocOp::Remove { slot, was } => {
-                w.u8(11);
-                slot.put(w);
-                was.put(w);
+                if was.mount.is_none() {
+                    w.u8(11);
+                    slot.put(w);
+                    put_placement_v2(w, was);
+                } else {
+                    w.u8(22);
+                    slot.put(w);
+                    was.put(w);
+                }
             }
             DocOp::Move { slot, from, to } => {
                 w.u8(12);
@@ -367,6 +453,12 @@ impl Codec for DocOp {
                 w.u8(14);
                 slot.put(w);
                 w.put(path);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Mount { slot, from, to } => {
+                w.u8(20);
+                slot.put(w);
                 w.put(from);
                 w.put(to);
             }
@@ -414,11 +506,11 @@ impl Codec for DocOp {
             },
             10 => DocOp::Place {
                 slot: r.get()?,
-                placement: r.get()?,
+                placement: placement_v2(r)?,
             },
             11 => DocOp::Remove {
                 slot: r.get()?,
-                was: r.get()?,
+                was: placement_v2(r)?,
             },
             12 => DocOp::Move {
                 slot: r.get()?,
@@ -435,6 +527,19 @@ impl Codec for DocOp {
                 path: r.get()?,
                 from: r.get()?,
                 to: r.get()?,
+            },
+            20 => DocOp::Mount {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            21 => DocOp::Place {
+                slot: r.get()?,
+                placement: r.get()?,
+            },
+            22 => DocOp::Remove {
+                slot: r.get()?,
+                was: r.get()?,
             },
             tag => return Err(bad("model op", tag)),
         })
@@ -569,6 +674,45 @@ mod tests {
             to: Some(turned),
         };
         assert_eq!(decode::<DocOp>(&encode(&over)), Ok(over));
+
+        // Stage 022: a mount, and placing a mounted placement, read back; an unmounted placement
+        // is written as stage 005c wrote it.
+        let (mut fixture, ids) = lince_scene::doc::mount::wall_and_sand();
+        let pose = fixture.frame(ids.sand).expect("placed");
+        let mount = lince_scene::doc::mount_at(
+            &fixture,
+            &pose,
+            ids.wall,
+            &lince_scene::doc::mount::wall_surface(1),
+            lince_scene::doc::surface::FRONT,
+        )
+        .expect("on the front");
+        let mounting = DocOp::Mount {
+            slot: ids.sand,
+            from: None,
+            to: Some(mount),
+        };
+        assert_eq!(decode::<DocOp>(&encode(&mounting)), Ok(mounting.clone()));
+        let free = DocOp::Place {
+            slot: ids.sand,
+            placement: fixture.placements[&ids.sand].clone(),
+        };
+        assert_eq!(encode(&free)[0], 10, "the layout of stage 005c");
+        assert_eq!(decode::<DocOp>(&encode(&free)), Ok(free));
+        mounting.apply(&mut fixture).expect("mounted");
+        let held = DocOp::Remove {
+            slot: ids.sand,
+            was: fixture.placements[&ids.sand].clone(),
+        };
+        assert_eq!(encode(&held)[0], 22);
+        assert_eq!(decode::<DocOp>(&encode(&held)), Ok(held));
+        let back = Mount {
+            side: Side::Back,
+            attached: false,
+            ..mount
+        };
+        assert_eq!(decode::<Mount>(&encode(&back)), Ok(back));
+
         let edit = Edit {
             request: Text::from("request_1"),
             actor: None,

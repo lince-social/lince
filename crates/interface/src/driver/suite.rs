@@ -273,6 +273,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
+    // Stage 022: a Sand mounted on a wall's face, carried by the turned wall, kept on its face
+    // through a re-triangulation and a reopen, and repaired from its retained pose.
+    (
+        "workspace-022-surface-mount.case",
+        include_str!("../../cases/workspace-022-surface-mount.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

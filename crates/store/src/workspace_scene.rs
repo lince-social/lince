@@ -387,10 +387,28 @@ fn lock(dir: &Path) -> io::Result<File> {
         .create(true)
         .truncate(false)
         .open(dir.join(".scene-lock"))?;
-    lock.try_lock()
-        .map_err(|e| io::Error::other(format!("Cannot lock this scene for saving: {e}")))?;
-    Ok(lock)
+    // A child process forked by another thread holds a copy of the lock's descriptor until it
+    // executes its program: such a lock is waited for briefly, a writer holding it is not.
+    let mut waited = std::time::Duration::ZERO;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(std::fs::TryLockError::WouldBlock) if waited < LOCK_WAIT => {
+                std::thread::sleep(LOCK_STEP);
+                waited += LOCK_STEP;
+            }
+            Err(e) => {
+                return Err(io::Error::other(format!(
+                    "Cannot lock this scene for saving: {e}"
+                )));
+            }
+        }
+    }
 }
+
+/// How long a scene's lock held elsewhere is waited for before saving is refused.
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+const LOCK_STEP: std::time::Duration = std::time::Duration::from_millis(5);
 
 #[cfg(test)]
 mod tests;

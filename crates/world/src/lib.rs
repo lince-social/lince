@@ -26,6 +26,8 @@
 //! | [`population`] | stage 019's fixture and route: two views, an edit, closing, 100,000 occurrences |
 //! | [`presentation`] | several presentations of one content: own anchor, layout and focus, shared leased draw products, one instance buffer for every view (stage 009) |
 //! | [`scale`] | frames that each declare a unit, a render unit per view from its root frame, stage 019a's thin scale route |
+//! | [`skin`] | a surface bound to a rig: weights, corrective morphs, attachments, stale-bind repair, moving bounds, the skinning shader (stage 038) |
+//! | [`motion`] | authored clips on the shared pose coordinates: sampled within a stated error, retargeted through a validated map, blended per occurrence on the kernel's clock (stage 039) |
 //! | [`support`] | render and collision products of one source published apart, by generation; obsolete ones refused (stage 032) |
 //! | [`package`] | Workspace packages: a profile's permitted closure, the header-first pack and the directory form, offline reopening, resumable verified transfer |
 
@@ -85,6 +87,7 @@ pub mod laminate;
 pub mod math;
 pub mod mesh;
 pub mod model;
+pub mod motion;
 pub mod package;
 pub mod population;
 pub mod possession;
@@ -96,6 +99,7 @@ pub mod shaders;
 pub mod shadow;
 pub mod simplify;
 pub mod site;
+pub mod skin;
 pub mod splat;
 pub mod support;
 pub mod terrain;

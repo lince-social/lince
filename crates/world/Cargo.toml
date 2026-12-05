@@ -37,6 +37,8 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 # Workspace packages name every blob by its BLAKE3 digest, the identity `iroh-blobs` and the one
 # store use (architecture M1.R7, stage 020).
 blake3 = "=1.8.7"
+# Motion clips keep time on the kernel's clock and play as one of its domains (stage 039, M5).
+lince-wire = { path = "../wire" }
 
 [dev-dependencies]
 # A package's documents are the one store's chunks: tests export and reopen real ones.

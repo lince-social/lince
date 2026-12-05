@@ -396,6 +396,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-036-character-appearance.case",
         include_str!("../../cases/workspace-036-character-appearance.case"),
     ),
+    // Stage 038: the Laboratory shelf's Rigged arm, a weight edited, the elbow posed, the pair
+    // accepted and reloaded, a stale and an ambiguous bind repaired, the clip's bounds checked.
+    (
+        "workspace-038-rig-bind.case",
+        include_str!("../../cases/workspace-038-rig-bind.case"),
+    ),
+    // Stage 039: the Laboratory shelf's Movement clip, the idle-to-walk transition on two
+    // occurrences at different times, a joint curve, the lower rate far away, retargets.
+    (
+        "workspace-039-movement-clip.case",
+        include_str!("../../cases/workspace-039-movement-clip.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

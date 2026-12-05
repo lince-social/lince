@@ -46,6 +46,7 @@ pub mod fault;
 pub mod find;
 pub mod garden;
 pub mod heat_history;
+pub mod kamalie;
 pub mod input;
 pub mod laboratory;
 pub mod laminate;

@@ -1,0 +1,97 @@
+name: Stage checks
+
+# The Workspace plan's code-only agents never build locally: a push to a `stage-*` branch compiles,
+# lints and tests the crates that branch changed against main, so a stage gets its compiler and
+# test feedback before it is merged. Main's release build stays in build.yml.
+on:
+  push:
+    branches:
+      - 'stage-*'
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Space-separated package names to check (empty = the crates changed against main)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RUSTFLAGS: "-D warnings"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+
+jobs:
+  stage:
+    name: Stage crates (compile, clippy, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+          components: clippy
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: stage-checks
+          fallback-scope: linux-checks-desktop
+      - name: Crates the stage changed
+        id: crates
+        env:
+          REQUESTED: ${{ inputs.packages }}
+        run: |
+          if [ -n "${REQUESTED:-}" ]; then
+            packages="$REQUESTED"
+          else
+            base=$(git merge-base origin/main HEAD)
+            packages=""
+            for dir in $(git diff --name-only "$base" HEAD -- crates | cut -d/ -f2 | sort -u); do
+              manifest="crates/$dir/Cargo.toml"
+              [ -f "$manifest" ] || continue
+              name=$(sed -n '/^\[package\]/,/^\[/s/^name = "\([^"]*\)"$/\1/p' "$manifest" | head -n1)
+              [ -n "$name" ] && packages="$packages $name"
+            done
+          fi
+          packages=$(echo $packages)
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "Checking: ${packages:-nothing}"
+      - name: Clippy
+        if: steps.crates.outputs.packages != ''
+        env:
+          PACKAGES: ${{ steps.crates.outputs.packages }}
+        run: |
+          args=""
+          for p in $PACKAGES; do args="$args -p $p"; done
+          cargo clippy --locked $args --all-targets -- -D warnings
+      - name: Tests
+        if: steps.crates.outputs.packages != ''
+        env:
+          PACKAGES: ${{ steps.crates.outputs.packages }}
+          WGPU_BACKEND: vulkan
+        run: |
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          args=""
+          for p in $PACKAGES; do args="$args -p $p"; done
+          cargo test --locked $args --no-fail-fast
+      - name: Save compiled inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}

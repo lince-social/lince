@@ -269,7 +269,9 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::operations::drafts::HANG;
+
+    /// The door set's item that hangs the panels.
+    const HANG: usize = 0;
 
     fn line(b: &Bench, index: usize) -> String {
         let drafts = b.drafts.as_ref().expect("the recipe");

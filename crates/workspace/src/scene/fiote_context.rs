@@ -42,7 +42,8 @@ pub const NO_ROOM: &str = "Load the context room first.";
 pub const NO_SELECTION: &str = "Select something first.";
 pub const NO_NEXT: &str = "The context has no next page.";
 pub const NO_SINCE: &str = "Ask for the whole context first.";
-pub const TOO_WIDE: &str = "Fiote's delegation covers at most 256 placements: select the display corner.";
+pub const TOO_WIDE: &str =
+    "Fiote's delegation covers at most 256 placements: select the display corner.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// Whose grant the context is read under.
@@ -295,9 +296,9 @@ pub fn handed_line(h: &Handed) -> String {
             grouped(usize::try_from(h.total).unwrap_or(usize::MAX)),
             grouped(usize::try_from(h.unavailable).unwrap_or(usize::MAX))
         ),
-        Some((changed, removed)) => format!(
-            "Fiote's request carries a delta: {changed} changed, {removed} removed"
-        ),
+        Some((changed, removed)) => {
+            format!("Fiote's request carries a delta: {changed} changed, {removed} removed")
+        }
     }
 }
 
@@ -420,7 +421,10 @@ mod tests {
             context_line(&d),
             "Context: delta · 1 changed, 0 removed of 10,000 members · revision 0123456789ab"
         );
-        assert_eq!(gave(Reader::Host, &d), "Gave the host a delta: 1 changed, 0 removed.");
+        assert_eq!(
+            gave(Reader::Host, &d),
+            "Gave the host a delta: 1 changed, 0 removed."
+        );
         assert_eq!(
             gave(Reader::Visitor, &s),
             "Gave the visitor the whole context: 16 members."
@@ -445,6 +449,9 @@ mod tests {
             }),
             "Selection: 10,000 hidden annotations · 10,000 occurrences"
         );
-        assert_eq!(moved("Public shelf"), "Moved Public shelf 0.25 m along X by hand.");
+        assert_eq!(
+            moved("Public shelf"),
+            "Moved Public shelf 0.25 m along X by hand."
+        );
     }
 }

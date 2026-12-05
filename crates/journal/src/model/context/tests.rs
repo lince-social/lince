@@ -52,11 +52,18 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
     let mut doc = f.doc.clone();
     let mut server = fixture::server(&f, &doc);
     let selection = display_corner(&f);
-    assert_eq!(selection.len(), 16, "4 cases, 4 modules, 4 annotations, 4 shelves");
+    assert_eq!(
+        selection.len(),
+        16,
+        "4 cases, 4 modules, 4 annotations, 4 shelves"
+    );
 
     let mut host = Session::new(HOST);
     let mut visitor = Session::new(VISITOR);
-    let h = whole(host.serve(&server, &doc, &ask(&selection, SMALL, None)).expect("host"));
+    let h = whole(
+        host.serve(&server, &doc, &ask(&selection, SMALL, None))
+            .expect("host"),
+    );
     let v = whole(
         visitor
             .serve(&server, &doc, &ask(&selection, SMALL, None))
@@ -104,8 +111,13 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
     // Everything the visitor is given is something it may see, named once by alias.
     let told: Vec<Alias> = v.identities.iter().map(|(a, _)| *a).collect();
     for m in v.members.iter().chain(&v.nearby) {
-        assert!(told.contains(&m.alias), "every alias is told on its first page");
-        let key = visitor.occurrence(m.alias).expect("an alias names an occurrence");
+        assert!(
+            told.contains(&m.alias),
+            "every alias is told on its first page"
+        );
+        let key = visitor
+            .occurrence(m.alias)
+            .expect("an alias names an occurrence");
         assert!(
             server.item(VISITOR, key).expect("granted").is_some(),
             "a member or nearby item is one the visitor may see"
@@ -144,7 +156,10 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
     if let Some(later) = &second.next {
         assert_eq!(host.resume(&server, &doc, later), Err(Refused::Expired));
     }
-    let again = whole(host.serve(&server, &doc, &ask(&selection, SMALL, None)).expect("again"));
+    let again = whole(
+        host.serve(&server, &doc, &ask(&selection, SMALL, None))
+            .expect("again"),
+    );
     assert_ne!(again.revision, h.revision);
     let moved = whole(
         visitor
@@ -205,7 +220,10 @@ fn ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta() {
     assert!(d.removed.is_empty());
     assert_eq!(d.nearby, None);
     assert_eq!(d.total, 10_000);
-    assert_eq!(s.occurrence(d.changed[0].alias), Some(&Occurrence::top(slot)));
+    assert_eq!(
+        s.occurrence(d.changed[0].alias),
+        Some(&Occurrence::top(slot))
+    );
     assert_eq!(
         d.identities.len(),
         1,
@@ -264,10 +282,7 @@ fn caps_and_grants_are_checked() {
         revision: [0; 32],
         after: 1,
     };
-    assert_eq!(
-        s.resume(&server, &f.doc, &unknown),
-        Err(Refused::Expired)
-    );
+    assert_eq!(s.resume(&server, &f.doc, &unknown), Err(Refused::Expired));
 }
 
 /// The delegated Actor of stage 012 is asked with the context: read under its delegator's
@@ -277,13 +292,16 @@ fn caps_and_grants_are_checked() {
 fn a_delegated_actor_is_asked_with_the_context_of_its_selection() {
     let f = fixture::b34();
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut store = ModelStore::create_dir(&dir.path().join("store"), f.doc.clone()).expect("store");
+    let mut store =
+        ModelStore::create_dir(&dir.path().join("store"), f.doc.clone()).expect("store");
     let mut server = fixture::server(&f, store.document());
     let selection = display_corner(&f);
     // The scope: the four display cases (and so the modules inside them), not the shelves.
     let cases: Vec<SlotId> = selection
         .iter()
-        .filter(|o| o.path.is_empty() && store.document().placements[&o.placement].definition == f.case)
+        .filter(|o| {
+            o.path.is_empty() && store.document().placements[&o.placement].definition == f.case
+        })
         .map(|o| o.placement)
         .collect();
     assert_eq!(cases.len(), 4);
@@ -342,5 +360,9 @@ fn a_delegated_actor_is_asked_with_the_context_of_its_selection() {
         session.occurrence(delta.changed[0].alias),
         Some(&Occurrence::top(cases[0]))
     );
-    assert_eq!(desk.pending().len(), 1, "the newer ask superseded the first");
+    assert_eq!(
+        desk.pending().len(),
+        1,
+        "the newer ask superseded the first"
+    );
 }

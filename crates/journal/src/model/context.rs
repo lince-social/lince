@@ -253,7 +253,9 @@ impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Refused::Query(e) => fmt::Display::fmt(e, f),
-            Refused::Selection => write!(f, "a selection names at most {MAX_SELECTION} occurrences"),
+            Refused::Selection => {
+                write!(f, "a selection names at most {MAX_SELECTION} occurrences")
+            }
             Refused::Cap => write!(f, "a context's byte cap is {MIN_CAP} to {CAP} bytes"),
             Refused::Expired => f.write_str("the continuation expired: what it captured changed"),
             Refused::Aliases => f.write_str("the session has given all its aliases"),
@@ -387,7 +389,11 @@ impl Session {
     }
 
     /// The identity of `alias` for `identities`, unless it was told or is there already.
-    fn identity(&self, alias: Alias, identities: &[(Alias, Occurrence)]) -> Option<(Alias, Occurrence)> {
+    fn identity(
+        &self,
+        alias: Alias,
+        identities: &[(Alias, Occurrence)],
+    ) -> Option<(Alias, Occurrence)> {
         if self.told(alias) || identities.iter().any(|(a, _)| *a == alias) {
             return None;
         }
@@ -633,7 +639,8 @@ impl Session {
         let mut end = start;
         for e in b.members.iter().skip(start) {
             let identity = self.identity(e.member.alias, &context.identities);
-            let cost = member_len(&e.member).saturating_add(identity.as_ref().map_or(0, identity_len));
+            let cost =
+                member_len(&e.member).saturating_add(identity.as_ref().map_or(0, identity_len));
             if used.saturating_add(cost) > request.cap {
                 break;
             }

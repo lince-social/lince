@@ -17,6 +17,10 @@ const GRANT: Grant = Grant(0x5EED);
 /// Set in the second process: the cache directory and the key it fetches.
 const CHILD: &str = "LINCE_INCREMENTAL_PRODUCT_CHILD";
 
+/// The file in the cache directory where the second process writes what it got (its stdout
+/// interleaves with the test harness's own lines).
+const REPORT: &str = "second-process-report.txt";
+
 pub(crate) fn globe() -> Mesh {
     Mesh::from_glb(GLOBE).expect("the globe fixture reads as a mesh")
 }
@@ -188,7 +192,7 @@ fn a_late_output_never_becomes_current() {
 }
 
 /// The second process of the test below: fetches the product by key, asks for it again by its
-/// inputs, and prints what it got and how many times it ran an operator.
+/// inputs, and writes what it got and how many times it ran an operator to [`REPORT`].
 #[test]
 fn second_process_child() {
     let Ok(spec) = std::env::var(CHILD) else {
@@ -205,13 +209,14 @@ fn second_process_child() {
         .produce(&CoarseProxy, &[&globe().encode()], &PROXY_CELLS, GRANT)
         .expect("produce");
     let denied = matches!(products.fetch(&key, &[Grant(1)]), Err(ServeError::Denied));
-    println!(
-        "CHILD {} {} {:?} {} {denied}",
+    let report = format!(
+        "{} {} {:?} {} {denied}",
         Digest::of_bytes(&fetched),
         products.computed(),
         again.source,
         again.content,
     );
+    std::fs::write(Path::new(dir).join(REPORT), report).expect("write the report");
 }
 
 /// INC.W01, second check: a second process fetches the coarse proxy by its key, and asks for it
@@ -242,16 +247,16 @@ fn a_second_process_fetches_the_proxy_by_key_without_recomputing() {
         .output()
         .expect("run the second process");
     let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         output.status.success(),
-        "the second process failed: {stdout}"
+        "the second process failed:\n{stdout}\n{stderr}"
     );
-    let line = stdout
-        .lines()
-        .find_map(|line| line.strip_prefix("CHILD "))
-        .expect("the second process reports");
+    let report = std::fs::read_to_string(dir.path().join(REPORT)).unwrap_or_else(|error| {
+        panic!("the second process wrote no report ({error}):\n{stdout}\n{stderr}")
+    });
     assert_eq!(
-        line,
+        report,
         format!("{} 0 Cache {} true", made.content, made.content)
     );
 }

@@ -111,7 +111,7 @@ const METER_TICK: Duration = Duration::from_millis(16);
 const METER_SHOWN: Duration = Duration::from_millis(250);
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND
+    kind == KIND || kind == super::domains::KIND
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -636,6 +636,10 @@ pub fn declare(
     _pid: Pid,
     _ws: u8,
 ) -> bool {
+    if kind == super::domains::KIND {
+        super::domains::declare(w, item, title);
+        return true;
+    }
     if kind != KIND {
         return false;
     }
@@ -1063,6 +1067,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
 
         let line = look::row(w, frame, 6.0);
         look::button(w, line, "Showoff workspace", super::showoff::open);
+        look::button(w, line, "Domains", super::showoff::open_domains);
         look::button(w, line, super::clay::TITLE, super::clay::place);
         look::button(w, line, super::garden::TITLE, super::garden::place);
         let (page, l) = (lab.page, lab.clone());

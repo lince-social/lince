@@ -8619,6 +8619,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-ecad"
+version = "0.1.0"
+dependencies = [
+ "rstar 0.12.2",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "lince-editor"
 version = "0.8.0"
 dependencies = [
@@ -8876,6 +8888,7 @@ dependencies = [
  "lince-media",
  "lince-media-components",
  "lince-network-instruments",
+ "lince-network-solver",
  "lince-practice",
  "lince-presentation-models",
  "lince-records",
@@ -9228,6 +9241,14 @@ dependencies = [
  "lince-i18n",
  "lince-map",
  "lince-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lince-specimen"
+version = "0.8.0"
+dependencies = [
  "serde",
  "serde_json",
 ]

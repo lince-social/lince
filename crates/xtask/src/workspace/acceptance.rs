@@ -80,6 +80,14 @@ fn file(root: &Path, path: &Path) -> Result<File> {
     }
     File::open(&p).map_err(|e| e.to_string())
 }
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(2 * bytes.len());
+    for byte in bytes {
+        write!(&mut result, "{byte:02x}").expect("writing to a string");
+    }
+    result
+}
 fn digest(root: &Path, r: &FileRef) -> Result<()> {
     let mut input = file(root, &r.path)?;
     let mut hash = Sha256::new();
@@ -91,7 +99,7 @@ fn digest(root: &Path, r: &FileRef) -> Result<()> {
         }
         hash.update(&buf[..n]);
     }
-    if format!("{:x}", hash.finalize()) != r.sha256 {
+    if hex(&hash.finalize()) != r.sha256 {
         return Err(format!("Stale SHA-256 for {}", r.path.display()));
     }
     Ok(())
@@ -106,7 +114,7 @@ fn load<T: serde::de::DeserializeOwned>(root: &Path, r: &FileRef) -> Result<T> {
     if bytes.len() > 4_194_304 {
         return Err("Evidence JSON size limit".into());
     }
-    if format!("{:x}", Sha256::digest(&bytes)) != r.sha256 {
+    if hex(&Sha256::digest(&bytes)) != r.sha256 {
         return Err(format!("Stale evidence {}", r.path.display()));
     }
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
@@ -241,10 +249,10 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut seal = FileRef {
             path: "Cargo.toml".into(),
-            sha256: format!("{:x}", Sha256::digest(include_bytes!("../../Cargo.toml"))),
+            sha256: hex(&Sha256::digest(include_bytes!("../../Cargo.toml"))),
         };
         digest(root, &seal).unwrap();
-        seal.sha256 = format!("{:x}", Sha256::digest(b"previous contents"));
+        seal.sha256 = hex(&Sha256::digest(b"previous contents"));
         assert!(digest(root, &seal).unwrap_err().contains("Stale"));
     }
 }

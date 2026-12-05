@@ -53,6 +53,7 @@ pub mod panel;
 pub mod part_update;
 pub mod parts;
 pub mod requirements;
+pub mod steady_heat;
 pub mod resources;
 pub mod run;
 pub mod scope;

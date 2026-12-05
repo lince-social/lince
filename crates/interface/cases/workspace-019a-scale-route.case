@@ -1,0 +1,38 @@
+# Stage 019a on the engine: the Showoff's Scale route section (edit panel → Workspaces).
+# One view travels from an orbit of an ellipsoid drawn from a formula down through a supplied
+# house to its 40 mm ball, out to an invented sparse structure 4·10¹⁰ m away and down to one of its
+# smallest cubes, back to the ball and out to the orbit, each frame in the render unit, GPU cell
+# and near plane of the frame the camera is in (the readout follows it). A second view opens at
+# the far structure with its own unit, and the whole route is replayed with the empty outer extent
+# widened a thousand times. No map provider, terrain source or ephemeris.
+case workspace_019a_scale_route
+tags workspace
+output 1920x2000
+timeout 60
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scale route"
+click button "Scale route"
+wait for button "Travel inward to the ball"
+click button "Travel inward to the ball"
+wait for label "Scale route status" value "Travelled inward to the ball*"
+wait for label "Scale route render unit" value "Render unit: ball frame*"
+click button "Go to the far structure"
+wait for label "Scale route status" value "Went to the far structure*"
+wait for label "Scale route render unit" value "Render unit: node 7 frame*"
+click button "Return to the ball"
+wait for label "Scale route status" value "Returned to the ball*"
+click button "Travel outward to the orbit"
+wait for label "Scale route status" value "Travelled outward to the orbit*"
+wait for label "Scale route render unit" value "Render unit: space frame*"
+click button "Open a second view at the far structure"
+wait for label "Scale route status" value "Opened a second view at the far structure*"
+click button "Widen the empty extent a thousand times"
+wait for label "Scale route status" value "Widened the empty extent a thousand times*"
+tree

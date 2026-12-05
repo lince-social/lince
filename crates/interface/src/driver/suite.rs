@@ -273,6 +273,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
+    // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
+    (
+        "workspace-019a-scale-route.case",
+        include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

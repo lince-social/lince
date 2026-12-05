@@ -1,0 +1,11 @@
+Stage 117 RC charge from zero volts, read by a 10 kOhm meter
+* Thevenin source 50/11 V through 10k/11 Ohm: tau = 0.909091 ms.
+* The rising 2.5 V edge: unloaded at 0.693147 ms, loaded at 0.725916 ms.
+Vsupply supply 0 5
+Rseries supply out 1k
+Cload out 0 1u IC=0
+Rmeter out 0 10k
+.tran 1u 5m 0 1u UIC
+.measure tran t_edge WHEN v(out)=2.5 RISE=1
+.measure tran v_one_ms_after FIND v(out) AT=1.725916m
+.end

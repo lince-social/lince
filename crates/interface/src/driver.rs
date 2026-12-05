@@ -27,6 +27,7 @@
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
+//! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
 
 pub mod case;
 pub mod clay;
@@ -39,6 +40,7 @@ pub mod panel;
 pub mod requirements;
 pub mod resources;
 pub mod run;
+pub mod scope;
 pub mod showoff;
 pub mod suite;
 pub mod workers;

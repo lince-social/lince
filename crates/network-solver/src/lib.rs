@@ -2,6 +2,7 @@
 //! All component parameters use SI. Positive branch current flows from a to b.
 mod linear;
 mod step;
+mod topology;
 
 use linear::Plan;
 use std::collections::{BTreeMap, BTreeSet};

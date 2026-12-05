@@ -11,10 +11,14 @@
 //! [`crate::library`]. Part files are read only below their configured library roots. The SQLite
 //! file is opened read-only with `query_only` and an untrusted schema; the catalogue is never
 //! written. Symbols and footprints become [`Part`]s only through [`crate::library::import`].
+//!
+//! A fetched part's closure is pinned and forked locally by [`Fork`] and refreshed against an
+//! upstream revision in a three-way [`Review`] (stage 114).
 mod closure;
 pub mod fixture;
 mod inspect;
 mod quantity;
+mod refresh;
 
 pub use closure::{Package, PackedFile};
 pub use inspect::{
@@ -24,6 +28,9 @@ pub use inspect::{
 pub use quantity::{
     Distribution, Quantity, Unit, format_value, parse_tolerance, parse_value,
     uniform_standard_uncertainty,
+};
+pub use refresh::{
+    Accepted, Change, Choice, Definition, Fork, Key, LocalEdit, Outcome, PinField, Pinned, Review,
 };
 
 use crate::library::Manifest;

@@ -113,7 +113,7 @@ pub async fn prepare(
         let bytes = match cached {
             Some(bytes) => bytes,
             None => {
-                let bytes = normalize(&store.load(tile).await?)?;
+                let bytes = normalize(&store.load(tile).await?)?.to_vec();
                 if total
                     .checked_add(bytes.len() as u64)
                     .is_none_or(|n| n > quota)

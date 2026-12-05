@@ -67,6 +67,50 @@ pub async fn build(dir: &Path) -> Result<PathBuf> {
     Ok(dir.join("parts.kicad_dbl"))
 }
 
+/// Stage 114's upstream update of the LED (`Diodes`/`LED-RED-0603`), revision 2: the row states
+/// revision 2, a 2.1 V forward voltage and a new datasheet; in the symbol library the LED's pins are
+/// renamed (1 `K` → `CATHODE`, 2 `A` → `ANODE`, the same numbers) and its `Sim.Pins` now maps both
+/// pins, swapped (`1=A 2=K`): a pin change that conflicts with a local mapping of pin 1.
+pub const UPSTREAM_SQL: &str = "UPDATE diodes SET revision = '2', forward_voltage = '2.1V', \
+     datasheet = 'Lince fixture sheet LED-0603 rev 2' WHERE part_id = 'LED-RED-0603';";
+
+/// The symbol library's edits of the upstream update; each text occurs once.
+const UPSTREAM_SYMBOL: &[(&str, &str)] = &[
+    (
+        "(property \"Sim.Pins\" \"2=A\"",
+        "(property \"Sim.Pins\" \"1=A 2=K\"",
+    ),
+    ("(name \"K\"", "(name \"CATHODE\""),
+    ("(name \"A\"", "(name \"ANODE\""),
+];
+
+/// Publishes stage 114's upstream update into a fixture [`build`] wrote in `dir`, as the source
+/// would: the symbol library rewritten and the row updated in the SQLite file. Lince's catalogue
+/// only ever reads it.
+pub async fn upstream(dir: &Path) -> Result<()> {
+    let path = dir.join("symbols/Lince_Passive.kicad_sym");
+    let mut text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    for &(from, to) in UPSTREAM_SYMBOL {
+        if text.matches(from).count() != 1 {
+            return Err(format!(
+                "the fixture symbol library does not hold {from} once"
+            ));
+        }
+        text = text.replacen(from, to, 1);
+    }
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    let opts = SqliteConnectOptions::new().filename(dir.join("parts.sqlite"));
+    let mut db = SqliteConnection::connect_with(&opts)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::raw_sql(UPSTREAM_SQL)
+        .execute(&mut db)
+        .await
+        .map_err(|e| e.to_string())?;
+    db.close().await.map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// The fixture's library roots below `dir`.
 pub fn roots(dir: &Path) -> Roots {
     Roots::under(dir)

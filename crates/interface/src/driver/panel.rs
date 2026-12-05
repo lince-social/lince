@@ -18,7 +18,8 @@
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); "Scope bench" (stage 117, [`super::scope`]); the status line;
+//!   itself" ([`super::events`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage
+//!   118, [`super::fault`]); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1152,6 +1153,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::scope::BENCH, move |w| {
             let (status, lines) = super::scope::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The fault bench (stage 118): wiring, model, solver and rating faults told apart, and a
+        // fuse's dwell, damage, pause, reset, power cycle and restart.
+        let l = lab.clone();
+        look::button(w, line, super::fault::BENCH, move |w| {
+            let (status, lines) = super::fault::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

@@ -1,0 +1,30 @@
+# Stage 118's showcase (Electronics workbench EWB.T03, EB.R11, DEB.4): circuit faults diagnosed on
+# the native network solver, on the Laboratory's fault bench. Two ideal supplies on one net give a
+# wiring finding and then the solver's singular matrix, linked to the same terminals; a transistor
+# is an unsupported model. On a fused load (5 V, a 1 Ω fuse rated 10 mA for 1 ms whose damage state
+# "blown" is an imposed failure rule, a 1 kΩ load, a 200 Ω bypass) the return is removed and
+# restored, the bypass overloads the fuse for 600 µs (no fault) and then past its dwell: the fault
+# is at exactly 4.000 ms and the run pauses on the damage. A checkpoint restore, a power cycle, a
+# restart and a reset each show their declared effect. The unit tests of
+# `lince-network-instruments` (tests/fault.rs) prove the classes, the located onsets, the stale
+# readings and the master's wake-ups.
+case workspace_118_fault_bench
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Fault bench"
+click button "Fault bench"
+wait for label "Laboratory status" value "Fault bench: wiring, model, solver and rating faults told apart; the fuse blew at 4.000 ms after 1.000 ms above 10.000 mA; reset, power cycle and restart as declared"
+wait for label "Two supplies on one net · Wiring · shorted source · *"
+wait for label "Two supplies on one net · Solver · solver failure · *"
+wait for label "A transistor · Model · unsupported model · *"
+wait for label "Return removed · Wiring · open loop · *"
+wait for label "Return restored · no findings · fuse 4.995 mA"
+wait for label "Bypass closed 1.000 ms to 1.600 ms · Rating · rating exceeded · *"
+wait for label "Bypass closed at 3.000 ms · Rating · rating exceeded · *"
+wait for label "Bypass closed at 3.000 ms · Damage · damage state · *"
+wait for label "Paused at 4.000 ms on Damage · fuse 5.000 nA"
+snapshot "fault bench"
+tree

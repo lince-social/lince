@@ -28,11 +28,13 @@
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
+//! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 
 pub mod case;
 pub mod clay;
 pub mod domains;
 pub mod events;
+pub mod fault;
 pub mod find;
 pub mod garden;
 pub mod input;

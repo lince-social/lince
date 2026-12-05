@@ -8900,6 +8900,7 @@ dependencies = [
  "lince-scene",
  "lince-simulation",
  "lince-spaces",
+ "lince-specimen",
  "lince-stage",
  "lince-sync",
  "lince-trust",
@@ -8970,6 +8971,7 @@ name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
  "lince-dynamics",
+ "lince-network-solver",
  "lince-wire",
 ]
 

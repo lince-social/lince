@@ -7,12 +7,12 @@ pub enum Load {
     Capacitor { farads: f64 },
     Inductor { henries: f64 },
 }
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Fidelity {
     Detailed,
     Reduced,
 }
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Boundary {
     pub writer: u64,
     pub revision: u64,

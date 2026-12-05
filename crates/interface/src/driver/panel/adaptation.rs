@@ -4,16 +4,14 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
-use lince_network_solver::{
-    policy::Policy,
-    transition::{Boundary, Fidelity},
-};
+use lince_network_solver::{policy::Policy, transition::Fidelity};
 use std::{cell::RefCell, rc::Rc};
 #[derive(Default)]
 pub struct Bench {
     owner: Option<Policy>,
     message: String,
     cached: Option<String>,
+    path: Option<std::path::PathBuf>,
 }
 pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signal<u64>) {
     if b.borrow().owner.is_none() {
@@ -62,108 +60,90 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         "Peak budget five",
         "Step 5 ms",
         "Observe only",
+        "Save offline package",
         "Reopen offline",
     ] {
         let b = b.clone();
         look::button(w, row, a, move |w| {
-            let mut s = b.borrow_mut();
-            let Some(p) = s.owner.as_mut() else { return };
-            let o = p.observe();
-            let mut d = p.demand();
-            let result = (|| -> Result<(), String> {
-                match a {
-                    "High pressure" => {
-                        d.automatic = true;
-                        d.pressure_percent = 90;
-                    }
-                    "Low pressure" => {
-                        d.automatic = true;
-                        d.pressure_percent = 45;
-                    }
-                    "Threshold band" => {
-                        d.automatic = true;
-                        d.pressure_percent = 70;
-                    }
-                    "Require detailed steps" => d.detailed_steps = !d.detailed_steps,
-                    "Pin reduced" => d.pinned = Some(Fidelity::Reduced),
-                    "Clear pin" => d.pinned = None,
-                    "Peak budget one" => d.peak_slots = 1,
-                    "Peak budget five" => d.peak_slots = 5,
-                    "Step 5 ms" => {
-                        p.advance(o.state.time_ns.saturating_add(5_000_000))
-                            .map_err(|e| format!("{e:?}"))?;
-                        return Ok(());
-                    }
-                    "Observe only" => {
-                        s.cached = Some(format!(
-                            "Viewer · {:.5} V at {} ns",
-                            o.state.storage, o.state.time_ns
-                        ));
-                        return Ok(());
-                    }
-                    "Reopen offline" => {
-                        let original = o.state;
-                        let bytes = serde_json::to_vec(&(
-                            1u8,
-                            "series-rc/1",
-                            original.writer,
-                            original.revision,
-                            original.time_ns,
-                            original.storage,
-                            original.deadline_ns,
-                            original.delivered,
-                        ))
-                        .map_err(|e| e.to_string())?;
-                        let (
-                            format,
-                            model,
-                            writer,
-                            revision,
-                            time_ns,
-                            storage,
-                            deadline_ns,
-                            delivered,
-                        ): (
-                            u8,
-                            String,
-                            u64,
-                            u64,
-                            u64,
-                            f64,
-                            Option<u64>,
-                            u64,
-                        ) = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-                        if format != 1 || model != "series-rc/1" {
-                            return Err("Unsupported offline model".into());
-                        }
-                        let restored = Policy::restore(
-                            lince_network_solver::policy::Observation {
-                                state: Boundary {
-                                    writer,
-                                    revision,
-                                    time_ns,
-                                    storage,
-                                    deadline_ns,
-                                    delivered,
-                                },
-                                ..o
-                            },
-                            d,
-                            p.last_switch(),
-                            75,
-                        )
-                        .map_err(|e| format!("{e:?}"))?;
-                        *p = restored;
-                        return Ok(());
-                    }
-                    _ => {}
-                }
-                p.configure(d).map_err(|e| format!("{e:?}"))?;
-                Ok(())
-            })();
-            s.message = result.err().unwrap_or_default();
+            let mut state = b.borrow_mut();
+            let result = state.action(a);
+            match result {
+                Ok(Some(m)) => state.message = m,
+                Ok(None) => state.message.clear(),
+                Err(e) => state.message = e,
+            }
             let n = w.get(changed);
             w.set(changed, n + 1);
         });
+    }
+}
+
+impl Bench {
+    fn action(&mut self, a: &str) -> Result<Option<String>, String> {
+        use std::io::{Read, Write};
+        let p = self.owner.as_mut().ok_or("Missing timer owner")?;
+        let o = p.observe();
+        let mut d = p.demand();
+        match a {
+            "Observe only" => {
+                self.cached = Some(format!(
+                    "Viewer · {:.5} V at {} ns",
+                    o.state.storage, o.state.time_ns
+                ));
+                return Ok(None);
+            }
+            "Save offline package" => {
+                let bytes = serde_json::to_vec(&p.archive()).map_err(|e| e.to_string())?;
+                let mut file = tempfile::Builder::new()
+                    .prefix("lince-b44-timer-")
+                    .suffix(".json")
+                    .tempfile()
+                    .map_err(|e| e.to_string())?;
+                file.write_all(&bytes).map_err(|e| e.to_string())?;
+                let (_, path) = file.keep().map_err(|e| e.to_string())?;
+                let stamp = format!("Saved timer package to {}", path.display());
+                self.path = Some(path);
+                return Ok(Some(stamp));
+            }
+            "Reopen offline" => {
+                let mut bytes = Vec::new();
+                std::fs::File::open(self.path.as_ref().ok_or("Save the package first")?)
+                    .map_err(|e| e.to_string())?
+                    .take(65537)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| e.to_string())?;
+                if bytes.len() > 65536 {
+                    return Err("Package exceeds 64 KiB".into());
+                }
+                let archive = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+                *p = Policy::reopen(archive, 75).map_err(|e| format!("{e:?}"))?;
+                return Ok(Some("Reopened timer package".into()));
+            }
+            "Step 5 ms" => {
+                p.advance(o.state.time_ns.saturating_add(5_000_000))
+                    .map_err(|e| format!("{e:?}"))?;
+                return Ok(None);
+            }
+            "High pressure" => {
+                d.automatic = true;
+                d.pressure_percent = 90
+            }
+            "Low pressure" => {
+                d.automatic = true;
+                d.pressure_percent = 45
+            }
+            "Threshold band" => {
+                d.automatic = true;
+                d.pressure_percent = 70
+            }
+            "Require detailed steps" => d.detailed_steps = !d.detailed_steps,
+            "Pin reduced" => d.pinned = Some(Fidelity::Reduced),
+            "Clear pin" => d.pinned = None,
+            "Peak budget one" => d.peak_slots = 1,
+            "Peak budget five" => d.peak_slots = 5,
+            _ => return Err("Unknown policy control".into()),
+        }
+        p.configure(d).map_err(|e| format!("{e:?}"))?;
+        Ok(None)
     }
 }

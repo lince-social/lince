@@ -7,7 +7,7 @@ use crate::{
 use std::collections::VecDeque;
 const DWELL: u64 = 5_000_000;
 const ERROR_V: f64 = 0.002;
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Demand {
     pub automatic: bool,
     pub pinned: Option<Fidelity>,
@@ -28,7 +28,7 @@ impl Default for Demand {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Reason {
     Manual,
     Pinned,
@@ -41,13 +41,23 @@ pub enum Reason {
     PeakBudget,
     ConflictingPin,
 }
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Observation {
     pub state: Boundary,
     pub effective: Fidelity,
     pub reason: Reason,
     pub paused: bool,
     pub work: u64,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Archive {
+    version: u8,
+    profile: String,
+    state: Observation,
+    demand: Demand,
+    last_switch: u64,
+    events: VecDeque<(u64, Fidelity, Reason)>,
 }
 pub struct Policy {
     run: Occurrence,
@@ -136,6 +146,11 @@ impl Policy {
         self.reason = reason;
         if current != desired {
             if !immediate && boundary.time_ns - self.last_switch < DWELL {
+                if d.peak_slots < slots(current) {
+                    self.reason = Reason::PeakBudget;
+                    self.paused = true;
+                    return Ok(());
+                }
                 self.reason = Reason::Dwell;
                 return Ok(());
             }
@@ -193,6 +208,29 @@ impl Policy {
             history: VecDeque::new(),
         };
         p.configure(d)?;
+        Ok(p)
+    }
+    pub fn archive(&self) -> Archive {
+        Archive {
+            version: 1,
+            profile: "B44/series-RC-1000ohm-1uF-5V/1".into(),
+            state: self.observe(),
+            demand: self.demand,
+            last_switch: self.last_switch,
+            events: self.history.clone(),
+        }
+    }
+    pub fn reopen(a: Archive, writer: u64) -> Result<Self, Error> {
+        if a.version != 1
+            || a.profile != "B44/series-RC-1000ohm-1uF-5V/1"
+            || a.events.len() > 32
+            || a.events.iter().any(|(t, _, _)| *t > a.last_switch)
+            || !a.events.iter().map(|e| e.0).is_sorted()
+        {
+            return Err(Error::IncompatibleState);
+        }
+        let mut p = Self::restore(a.state, a.demand, a.last_switch, writer)?;
+        p.history = a.events;
         Ok(p)
     }
     pub fn last_switch(&self) -> u64 {

@@ -11,7 +11,7 @@
 //! "Reset", "Replay twice", "Measure step cost" and "Keep the pose" (the turn written to the
 //! store as the shoulder's coordinate, by the simulation).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
@@ -93,7 +93,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
 };
 
 static SPEC: Spec = Spec {
-    title: TITLE,
     folder: "workspace-rigid",
     about: "Stage 034's arm on its shoulder, run in a bounded Dynamics world: the base fixed, the arm dynamic, the joint's limits from the stored relation, the arm's mass from its steel's evidence. A world is a function of its fixture and its commands at a fixed step.",
     fields: &[],
@@ -154,7 +153,6 @@ pub fn arm_mass() -> Result<Mass, String> {
 
 /// The store, the world built from it and what was measured.
 pub(crate) struct Rigid {
-    dir: PathBuf,
     store: Option<ModelStore>,
     empty: Document,
     base: SlotId,
@@ -308,7 +306,6 @@ impl Bench for Rigid {
         let arm = named(store.document(), "Arm")?;
         let rig = rig_of(store.document(), base, arm, 1)?;
         Ok(Rigid {
-            dir: dir.to_path_buf(),
             store: Some(store),
             empty: Document::new(),
             base,

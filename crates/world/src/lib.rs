@@ -83,6 +83,7 @@ pub mod instances;
 pub mod laminate;
 pub mod math;
 pub mod mesh;
+pub mod mesh_variants;
 pub mod model;
 pub mod package;
 pub mod population;

@@ -1047,6 +1047,15 @@ mod tests {
         store::organs::ensure_local(&engine.store.pool, "http://disabled.test")
             .await
             .unwrap();
+        // Since 7c5597fec a Cell without a signed roster runs Karma, so this Cell is stopped
+        // explicitly.
+        store::cells::set_config(
+            &engine.store.pool,
+            "lince.karma-runtime",
+            &serde_json::json!({"running": false}),
+        )
+        .await
+        .unwrap();
         assert!(!engine.karma_device_execution().await.unwrap().executing);
         let source = engine.store.state_hash().await.unwrap();
         let mut config = KarmaDeadlineDirectorConfig::for_host("disabled-test".into()).unwrap();

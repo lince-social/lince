@@ -2,9 +2,15 @@
 # workspace's physics turned off and on again from its settings; on again, the playground's Area
 # still pulls a pebble pushed up inside it, and the pebble settles.
 #
-# Failed on 2026-12-05: after off and on, the pushed pebble did not move (the pebbles had stopped
-# being the Area's bodies and nothing made them bodies again). Repair coded the same day, not yet
-# replayed: the Stage looks at a workspace's Area bodies again when its physics switch changes.
+# Failed on 2026-12-05 (the second push left "Physics 2" still), repaired the same day in this
+# case: both pushes were made in edit mode, and the first one selected the pebble, so edit mode
+# showed the Item controls panel (pinned 300 px wide at the right of the screen, as tall as its
+# page) over the right of the canvas, where the playground and its pebbles are. The second push
+# pressed that panel, not the pebble. The physics switch was never the cause: the Stage keeps the
+# pebbles the Area's bodies through it (stage tests/area_bodies_null.rs) and Dynamics pulls them
+# after it (dynamics tests/thread.rs). Both pushes are now made outside edit mode, where a right
+# press moves an item without selecting it and no edit-mode panel covers the canvas; edit mode is
+# on only for the switch.
 case workspace_001_physics_toggle
 tags workspace
 output 1920x1080
@@ -15,15 +21,17 @@ wait for button "Showoff workspace"
 click button "Showoff workspace"
 wait for group "Bracket"
 wait rest
-edit on
-wait for group "Edit panel"
-sleep 1
 # The control: before the switch is touched, a pushed pebble is pulled back and settles.
+expect group "Item controls" absent
 right-drag group "Physics 2" to 44 0
 wait for group "Physics 2" moving
 wait rest
 expect group "Physics 2" left 1639 within 111
 expect group "Physics 2" top 635 within 126
+# The switch, off and on again, from the edit panel's General page.
+edit on
+wait for group "Edit panel"
+sleep 1
 click button "General"
 wait for button "Physics: On"
 click button "Physics: On"
@@ -32,6 +40,11 @@ sleep 1
 click button "Physics: Off"
 wait for button "Physics: On"
 sleep 1
+edit off
+wait gone group "Edit panel"
+wait rest
+# On again: the same push is pulled back and settles.
+expect group "Item controls" absent
 right-drag group "Physics 2" to 44 0
 wait for group "Physics 2" moving
 wait rest

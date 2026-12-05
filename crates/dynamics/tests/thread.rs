@@ -527,8 +527,9 @@ fn last_at(snaps: &[PoseSnapshot], row: Row) -> Option<[f64; 3]> {
         .find_map(|s| s.poses.iter().find(|e| e.0 == row).map(|e| e.1.pos))
 }
 
-/// Holds `row` at `from` and carries it 50 units up in ten steps, as a pointer does, then lets it
-/// go; where it was let go.
+/// Holds `row` at `from` and carries it 50 units up in ten steps, as a pointer does, then holds it
+/// still for 80 ms (the driver's `right-drag`: four frames) and lets it go, so it is not thrown;
+/// where it was let go.
 fn push_up(cmd: &mut lince_wire::Sender<DynCmd>, row: Row, from: [f64; 3]) -> [f64; 2] {
     let mut at = [from[0], from[1]];
     cmd.send(DynCmd::Hold {
@@ -543,7 +544,7 @@ fn push_up(cmd: &mut lince_wire::Sender<DynCmd>, row: Row, from: [f64; 3]) -> [f
             target: Pose::flat(at[0], at[1]),
         });
     }
-    std::thread::sleep(Duration::from_millis(8));
+    std::thread::sleep(Duration::from_millis(80));
     cmd.send(DynCmd::Release { row });
     at
 }
@@ -553,8 +554,8 @@ fn gone(at: [f64; 3], from: [f64; 2]) -> f64 {
     (at[0] - from[0]).hypot(at[1] - from[1])
 }
 
-/// Stage 005a's queued physics toggle: the playground's pebble pushed up and let go goes on moving
-/// (thrown, pulled by the Area, stopped by its neighbours) before the workspace's physics is
+/// Stage 005a's queued physics toggle: the playground's pebble pushed up and let go without a throw
+/// is pulled on by the Area (until its neighbours stop it) before the workspace's physics is
 /// turned off and on again, and after.
 #[test]
 fn physics_turned_off_and_on_again_still_moves_a_pushed_pebble() {

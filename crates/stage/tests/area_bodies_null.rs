@@ -205,11 +205,16 @@ fn the_pebble_stays_the_areas_body_through_physics_off_and_on() {
     r.declare_area();
     let deadline = Instant::now() + PATIENCE;
     while r.bodies() != 1 {
-        assert!(Instant::now() < deadline, "the pebble became the Area's body");
+        assert!(
+            Instant::now() < deadline,
+            "the pebble became the Area's body"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
     let pebble = r.pebble;
-    let row = r.call(move |s| s.item_row(pebble)).expect("the pebble's row");
+    let row = r
+        .call(move |s| s.item_row(pebble))
+        .expect("the pebble's row");
     let added = r.commands();
     assert!(
         added
@@ -220,7 +225,11 @@ fn the_pebble_stays_the_areas_body_through_physics_off_and_on() {
     r.physics(false);
     assert_eq!(r.bodies(), 1, "physics off: the pebble is still the body");
     r.physics(true);
-    assert_eq!(r.bodies(), 1, "physics on again: the pebble is still the body");
+    assert_eq!(
+        r.bodies(),
+        1,
+        "physics on again: the pebble is still the body"
+    );
     let sent = r.commands();
     assert!(
         !sent
@@ -229,9 +238,8 @@ fn the_pebble_stays_the_areas_body_through_physics_off_and_on() {
         "the switch never takes the pebble's body away: {sent:?}"
     );
     assert!(
-        sent.iter().any(
-            |c| matches!(c, DynCmd::World { settings, .. } if settings.physics)
-        ),
+        sent.iter()
+            .any(|c| matches!(c, DynCmd::World { settings, .. } if settings.physics)),
         "Dynamics heard physics come back on: {sent:?}"
     );
     r.stage.stop().expect("clean stop");

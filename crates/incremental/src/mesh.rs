@@ -174,7 +174,11 @@ impl Mesh {
             }
             flat.push(index);
         }
-        let triangles = flat.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+        let (triangles, rest) = flat.as_chunks::<3>();
+        if !rest.is_empty() {
+            return Err(GlbError("the index count is not a multiple of three"));
+        }
+        let triangles = triangles.to_vec();
         Ok(Mesh::new(points, triangles))
     }
 

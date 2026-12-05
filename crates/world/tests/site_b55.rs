@@ -122,3 +122,9 @@ fn terrain_ridge_shades_receivers_without_buildings() {
     assert_eq!(field[8 * 16 + 8], 0.0);
     assert!(field[12 * 16 + 8] > 0.0);
 }
+
+#[test]
+fn oversized_season_is_refused_before_raster_work() {
+    let plane = grid(|_, _| 0.0);
+    assert!(SunHours::compute(plane, 45.0, 0.0, MARCH_20_2024, u16::MAX, u16::MAX).is_err());
+}

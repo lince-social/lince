@@ -22,6 +22,9 @@ impl HeightGrid {
         cell_m: f64,
         ground: Vec<f64>,
     ) -> Result<Self, &'static str> {
+        if ground.len() > 4_194_304 {
+            return Err("plot exceeds the four-megacell worker limit");
+        }
         if width == 0 || height == 0 || width.checked_mul(height) != Some(ground.len()) {
             return Err("height grid dimensions must match the cells");
         }

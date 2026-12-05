@@ -54,8 +54,6 @@ struct Sample {
     direction: [f64; 3],
     /// One bit per receiver with direct sun before adding buildings.
     terrain_lit: Vec<u64>,
-    /// Number of buildings casting a shadow on each shadowed receiver.
-    cover: HashMap<usize, usize>,
 }
 
 /// Cached hour counts at the centres of terrain cells. A building edit visits
@@ -85,10 +83,18 @@ impl SunHours {
         if days == 0 || samples_per_day == 0 {
             return Err("empty sunlight interval");
         }
+        // Bound both worker visits and the persistent daylight mask cache
+        // before allocating. The limits admit a full season at 30-min steps
+        // on a 512² plot, even in polar daylight.
+        let steps = u32::from(days) * u32::from(samples_per_day);
+        let cell_visits = u64::from(steps) * grid.ground.len() as u64;
+        if steps > 32_768 || cell_visits > 1 << 31 {
+            return Err("sun interval exceeds worker budget; reduce time samples or plot size");
+        }
         let step_hours = 24.0 / f64::from(samples_per_day);
         let mut lit_count = vec![0; grid.ground.len()];
         let mut samples = Vec::new();
-        for k in 0..u32::from(days) * u32::from(samples_per_day) {
+        for k in 0..steps {
             let jd = start_jd + (f64::from(k) + 0.5) / f64::from(samples_per_day);
             let direction = sun_direction(jd, latitude, longitude)?;
             if direction[2] <= 0.0 {
@@ -98,7 +104,6 @@ impl SunHours {
             samples.push(Sample {
                 direction,
                 terrain_lit,
-                cover: HashMap::new(),
             });
         }
         let floor = grid.ground.iter().copied().fold(f64::INFINITY, f64::min);
@@ -120,43 +125,37 @@ impl SunHours {
     /// Insert, move, or remove one building. Returns the number of distinct
     /// receivers whose visibility changed in one or more time samples.
     pub fn set_proxy(&mut self, id: u64, new: Option<Proxy>) -> Result<usize, &'static str> {
-        if let Some(p) = new {
-            if !p.roof_m.is_finite()
+        if let Some(p) = new
+            && (!p.roof_m.is_finite()
                 || p.min[0] >= p.end[0]
                 || p.min[1] >= p.end[1]
                 || p.end[0] > self.grid.width
-                || p.end[1] > self.grid.height
-            {
-                return Err("proxy must have a finite roof and a nonempty on-plot footprint");
-            }
+                || p.end[1] > self.grid.height)
+        {
+            return Err("proxy must have a finite roof and a nonempty on-plot footprint");
         }
         let old = self.buildings.get(&id).copied();
         if old == new {
             return Ok(0);
         }
         let mut changed = HashSet::new();
-        for sample in &mut self.samples {
+        for sample in &self.samples {
             let before = shadow(&self.grid, self.floor, sample, old);
             let after = shadow(&self.grid, self.floor, sample, new);
-            for &i in before.difference(&after) {
-                let count = sample
-                    .cover
-                    .get_mut(&i)
-                    .expect("installed proxy has coverage");
-                *count -= 1;
-                if *count == 0 {
-                    sample.cover.remove(&i);
-                    self.lit_count[i] += 1;
-                    changed.insert(i);
+            for &i in before.symmetric_difference(&after) {
+                // Other buildings may still shade this receiver. Test just
+                // this ray, keeping persistent storage independent of shadows.
+                if self.buildings.iter().any(|(&other_id, &p)| {
+                    other_id != id && blocks(&self.grid, sample.direction, p, i)
+                }) {
+                    continue;
                 }
-            }
-            for &i in after.difference(&before) {
-                let count = sample.cover.entry(i).or_default();
-                if *count == 0 {
+                if after.contains(&i) {
                     self.lit_count[i] -= 1;
-                    changed.insert(i);
+                } else {
+                    self.lit_count[i] += 1;
                 }
-                *count += 1;
+                changed.insert(i);
             }
         }
         if let Some(p) = new {
@@ -223,6 +222,29 @@ fn clip(origin: f64, slope: f64, lo: f64, hi: f64, enter: &mut f64, leave: &mut 
     *enter <= *leave
 }
 
+fn blocks(grid: &HeightGrid, direction: [f64; 3], p: Proxy, i: usize) -> bool {
+    let [east, north, up] = direction;
+    let mut near = 0.0;
+    let mut far = p.roof_m - grid.ground[i];
+    far > 0.0
+        && clip(
+            (i % grid.width) as f64 + 0.5,
+            east / up / grid.cell_m,
+            p.min[0] as f64,
+            p.end[0] as f64,
+            &mut near,
+            &mut far,
+        )
+        && clip(
+            (i / grid.width) as f64 + 0.5,
+            north / up / grid.cell_m,
+            p.min[1] as f64,
+            p.end[1] as f64,
+            &mut near,
+            &mut far,
+        )
+}
+
 fn shadow(grid: &HeightGrid, floor: f64, sample: &Sample, proxy: Option<Proxy>) -> HashSet<usize> {
     let mut cells = HashSet::new();
     let Some(p) = proxy else {
@@ -254,18 +276,7 @@ fn shadow(grid: &HeightGrid, floor: f64, sample: &Sample, proxy: Option<Proxy>) 
             if sample.terrain_lit[i / 64] & (1 << (i % 64)) == 0 {
                 continue;
             }
-            let (mut a, mut b) = (near, far.min(p.roof_m - grid.ground[i]));
-            if a <= b
-                && b > 0.0
-                && clip(
-                    x as f64 + 0.5,
-                    sx,
-                    p.min[0] as f64,
-                    p.end[0] as f64,
-                    &mut a,
-                    &mut b,
-                )
-            {
+            if blocks(grid, sample.direction, p, i) {
                 cells.insert(i);
             }
         }

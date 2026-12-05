@@ -55,6 +55,7 @@ pub mod parts;
 pub mod requirements;
 pub mod steady_heat;
 pub mod heat_history;
+pub mod thermal_fidelity;
 pub mod resources;
 pub mod run;
 pub mod scope;

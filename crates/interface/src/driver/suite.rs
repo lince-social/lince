@@ -283,6 +283,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-135-protein-study.case",
         include_str!("../../cases/workspace-135-protein-study.case"),
     ),
+    // Stage 038: the Laboratory shelf's Rigged arm, a weight edited, the elbow posed, the pair
+    // accepted and reloaded, a stale and an ambiguous bind repaired, the clip's bounds checked.
+    (
+        "workspace-038-rig-bind.case",
+        include_str!("../../cases/workspace-038-rig-bind.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

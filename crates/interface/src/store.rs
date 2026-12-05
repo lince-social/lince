@@ -253,6 +253,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::clay::ENTRY,
     crate::driver::garden::ENTRY,
     crate::driver::study::ENTRY,
+    crate::driver::rig::ENTRY,
 ];
 
 /// The composition's store entry: what the Organ library's Add places too.
@@ -293,6 +294,7 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::clay::COMPONENTS,
     crate::driver::garden::COMPONENTS,
     crate::driver::study::COMPONENTS,
+    crate::driver::rig::COMPONENTS,
     crate::sync::COMPONENTS,
     crate::sands::COMPONENTS,
     crate::fiote::COMPONENTS,

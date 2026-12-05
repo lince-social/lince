@@ -25,6 +25,7 @@
 //! | [`products`], [`cache`] | products shared by source and purpose with counted demand and fenced release; S3-FIFO admission |
 //! | [`population`] | stage 019's fixture and route: two views, an edit, closing, 100,000 occurrences |
 //! | [`scale`] | frames that each declare a unit, a render unit per view from its root frame, stage 019a's thin scale route |
+//! | [`skin`] | a surface bound to a rig: weights, corrective morphs, attachments, stale-bind repair, moving bounds, the skinning shader (stage 038) |
 
 //! ## How the Stage drives it (package F's GPU side)
 //!
@@ -88,6 +89,7 @@ pub mod shaders;
 pub mod shadow;
 pub mod simplify;
 pub mod site;
+pub mod skin;
 pub mod splat;
 pub mod terrain;
 pub mod tileset;

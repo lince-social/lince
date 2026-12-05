@@ -302,6 +302,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-011-join-cost.case",
         include_str!("../../cases/workspace-011-join-cost.case"),
     ),
+    // Stage 015: an editor's pointer and a visitor's avatar, each seen from the other's own
+    // view; a pointer that follows its frame and glides continuously over a lossy link; presence
+    // ended by opting out, disconnecting and a lease, the scene unchanged.
+    (
+        "workspace-015-shared-presence.case",
+        include_str!("../../cases/workspace-015-shared-presence.case"),
+    ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
         "workspace-019a-scale-route.case",

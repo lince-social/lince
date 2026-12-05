@@ -32,6 +32,7 @@ use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 
 use super::cost::FRAME;
+use super::presence::{Datagram, MAX_DATAGRAM, Relay};
 use super::{
     Answer, Ask, Description, Grant, Interest, Kinds, Offer, Policy, Principal, Profile, Refused,
     Role, SCHEMA, Terms, Token, Update, cell_of, project, project_op,
@@ -179,6 +180,8 @@ pub struct Host<S: Storage = DirStorage, C: Chunks = DirChunks> {
     /// The session each join request opened, by principal and request id.
     joins: HashMap<(Principal, Text), Pid>,
     joined: VecDeque<(Principal, Text)>,
+    /// Who shares a presence, and the datagrams waiting to be sent (stage 015).
+    relay: Relay,
 }
 
 /// 32 bytes no one can guess: the operating system's hashing keys, the time and a counter,
@@ -267,6 +270,7 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             reserved: 0,
             joins: HashMap::new(),
             joined: VecDeque::new(),
+            relay: Relay::default(),
         }
     }
 
@@ -495,6 +499,56 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .unwrap_or_default()
     }
 
+    /// Hears a presence datagram (stage 015) on the connection of `session`, which the
+    /// transport authenticated as `principal`, at `now` on the presence clock. It is taken only
+    /// from an open session the policy admits now, and its frame and selection must be
+    /// placements of the document; it never reaches the store. Whether it was taken.
+    pub fn datagram(
+        &mut self,
+        principal: &Principal,
+        session: Pid,
+        bytes: &[u8],
+        now: u64,
+    ) -> bool {
+        if bytes.len() >= MAX_DATAGRAM
+            || !self.owns(principal, session)
+            || self.policy.role(principal).is_none()
+        {
+            self.relay.drop_one();
+            return false;
+        }
+        let Ok(datagram) = decode::<Datagram>(bytes) else {
+            self.relay.drop_one();
+            return false;
+        };
+        let to: Vec<Pid> = self
+            .sessions
+            .keys()
+            .copied()
+            .filter(|id| *id != session)
+            .collect();
+        self.relay
+            .hear(session, datagram, self.store.document(), &to, now)
+    }
+
+    /// The presence datagrams to send, each with the session it is for, oldest first. The
+    /// transport may lose any of them.
+    pub fn datagrams(&mut self) -> Vec<(Pid, Vec<u8>)> {
+        self.relay.take()
+    }
+
+    /// Ends the presences not heard from for [`super::presence::EXPIRY`] at `now`: a
+    /// participant whose process ended without a goodbye. How many ended.
+    pub fn expire(&mut self, now: u64) -> usize {
+        let open: Vec<Pid> = self.sessions.keys().copied().collect();
+        self.relay.expire(now, &open)
+    }
+
+    /// Who shares a presence now.
+    pub fn relay(&self) -> &Relay {
+        &self.relay
+    }
+
     fn answer(&mut self, principal: &Principal, ask: Ask, now: u64) -> Result<Answer, Refused> {
         match ask {
             Ask::Join {
@@ -548,6 +602,9 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             return false;
         };
         self.release(&s.principal, s.reserved);
+        // Its presence ends with it (stage 015): the others hear it is gone.
+        let open: Vec<Pid> = self.sessions.keys().copied().collect();
+        self.relay.ended(session, &open);
         true
     }
 

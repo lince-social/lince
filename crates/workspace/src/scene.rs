@@ -22,6 +22,7 @@
 //! | [`invite`] | "Invite someone": the bracket assembly hosted for an identified editor and a restricted visitor |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
+//! | [`presence`] | "Share pointers": an editor's pointer and a visitor's avatar, each seen from the other's own view |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
@@ -43,7 +44,8 @@
 //! has each occurrence choose one of its two inert behavior models, with its parameters. Its
 //! "Invite someone" section (stage 010) hosts the bracket assembly for an identified editor and,
 //! once allowed, a restricted visitor, who sees the public projection and comes back to only
-//! what changed.
+//! what changed. Its "Share pointers" section (stage 015) lets the editor and the visitor of
+//! the hosted bracket assembly show each other a pointer or an avatar, each from its own view.
 
 pub mod accepted;
 pub mod assembly;
@@ -52,6 +54,7 @@ pub mod bridge;
 pub mod invite;
 pub mod library;
 pub mod one_store;
+pub mod presence;
 pub mod second_writer;
 
 use crate::model::Model;
@@ -181,6 +184,8 @@ pub struct View {
     pub behavior: behavior::View,
     /// The Showoff's hosted bracket assembly, its editor and its visitor.
     pub invite: invite::View,
+    /// The Showoff's shared pointers on the hosted bracket assembly.
+    pub presence: presence::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -222,6 +227,7 @@ pub enum Command {
     SecondWriter(second_writer::Action),
     Behavior(behavior::Action),
     Invite(invite::Action),
+    Presence(presence::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -261,6 +267,7 @@ pub struct Shown {
     pub second_writer: Signal<bool>,
     pub behavior: Signal<bool>,
     pub invite: Signal<bool>,
+    pub presence: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -280,6 +287,7 @@ pub fn shown(w: &mut World) -> Shown {
         second_writer: w.signal(false),
         behavior: w.signal(false),
         invite: w.signal(false),
+        presence: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -392,6 +400,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             second_writer: w.get(st.second_writer),
             behavior: w.get(st.behavior),
             invite: w.get(st.invite),
+            presence: w.get(st.presence),
         };
         let cx = Cx {
             host: host.clone(),
@@ -416,6 +425,7 @@ pub struct Sections {
     pub second_writer: bool,
     pub behavior: bool,
     pub invite: bool,
+    pub presence: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -450,6 +460,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
         invite::controls(w, holder, cx, &v.invite, open.invite);
+        presence::controls(w, holder, cx, &v.presence, open.presence);
     }
     if !v.open {
         return;

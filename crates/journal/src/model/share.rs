@@ -55,6 +55,15 @@
 //! | [`host`] | The host: policy, invitations, grants, projections, sessions, caps, the serving side |
 //! | [`peer`] | A peer: its replica of a projection, what it asks and how it checks what comes |
 //! | [`cost`] | What entering costs: cost cards, declared budgets and the admission decision |
+//! | [`presence`] | Shared presence: pointers, selections and avatars on datagrams, through frame identity |
+//!
+//! **Who else is here** (stage 015; D03.6, SH.R2, task 03.T05). Beside the reliable stream, a
+//! session may share an opted-in cursor, selection or lightweight avatar as unreliable
+//! datagrams ([`presence::Datagram`], each under 64 bytes): a frame of the document (a
+//! placement's slot id) and a fixed-point position local to it, a sequence number, and a 1 Hz
+//! heartbeat. The host relays it to the other sessions under a handle of its own and drops it
+//! three heartbeats after it was last heard; every viewer shows it from its own view
+//! ([`presence::apparent`]), interpolated. Presence is never part of the document.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -71,14 +80,18 @@ use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 pub mod cost;
 pub mod host;
 pub mod peer;
+pub mod presence;
 #[cfg(test)]
 mod entry_tests;
+#[cfg(test)]
+mod presence_tests;
 #[cfg(test)]
 mod tests;
 
 pub use cost::{Admission, Basis, Budget, Card, FRAME, Gap, Limit, Value};
 pub use host::{Account, Caps, Host, Participant};
 pub use peer::{Assessment, Next, Peer, PeerError};
+pub use presence::{Datagram, Others, Presence, Publisher, Relay, Sample, Seen, Shape, Viewpoint};
 
 /// The version of the asks and answers this crate speaks: 2 since joins carry [`Terms`] and
 /// a peer may ask for a [`Description`] first (stage 011).

@@ -41,7 +41,9 @@
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
 //! choosing one of two inert behavior models through the same edit path. Its "Invite someone"
 //! section ([`invite`], stage 010) hosts the bracket assembly for an identified editor and a
-//! restricted visitor, loopback peers in this process.
+//! restricted visitor, loopback peers in this process. Its "Share pointers" section
+//! ([`presence`], stage 015) hosts another one for an editor and a visitor who show each other
+//! a pointer or an avatar as datagrams beside that stream, each from its own view.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -58,6 +60,7 @@ pub(crate) mod canvas;
 mod invite;
 mod library;
 mod one_store;
+mod presence;
 mod second_writer;
 
 use std::cell::RefCell;
@@ -111,6 +114,8 @@ pub(crate) struct Session {
     behavior: behavior::State,
     /// The Showoff's hosted bracket assembly and its two peers: they outlast New and Open.
     invite: invite::State,
+    /// The Showoff's shared pointers on a hosted bracket assembly: they outlast New and Open.
+    presence: presence::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -151,6 +156,11 @@ impl Showcase {
     /// data directory.
     fn invite(&self) -> PathBuf {
         self.behavior.with_file_name(INVITE)
+    }
+
+    /// The store of the Showoff's shared pointers, beside the others.
+    fn presence(&self) -> PathBuf {
+        self.behavior.with_file_name(PRESENCE)
     }
 }
 
@@ -375,6 +385,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::invite::SHOWOFF_ONLY)?;
                 invite::run(&mut self.invite, action, &showcase.invite())
             }
+            Command::Presence(action) => {
+                let showcase = showcase.ok_or(ui::presence::SHOWOFF_ONLY)?;
+                presence::run(&mut self.presence, action, &showcase.presence())
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -404,6 +418,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -421,6 +436,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -453,6 +469,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -592,6 +609,7 @@ impl Session {
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
         let invite = invite::view(&self.invite);
+        let presence = presence::view(&self.presence);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -599,6 +617,7 @@ impl Session {
                 second_writer,
                 behavior,
                 invite,
+                presence,
                 ..ui::View::default()
             };
         };
@@ -671,6 +690,7 @@ impl Session {
             second_writer,
             behavior,
             invite,
+            presence,
             showcase: false,
         }
     }
@@ -807,6 +827,8 @@ const SECOND_WRITER: &str = "showoff-second-writer";
 const BEHAVIOR: &str = "showoff-behavior";
 /// The Showoff's hosted bracket assembly's store, in the Program's data directory.
 const INVITE: &str = "showoff-invite";
+/// The Showoff's shared pointers' store, in the Program's data directory.
+const PRESENCE: &str = "showoff-presence";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),

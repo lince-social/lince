@@ -35,6 +35,7 @@ pub struct Entry<'a> {
     serials: Vec<&'a str>,
     xyz: Vec<[Span; 3]>,
     occupancy: Vec<Option<Number>>,
+    b_iso: Vec<Option<Number>>,
     residues: BTreeMap<ResidueId, Range<usize>>,
     chains: BTreeMap<String, Range<usize>>,
     pub sequence: BTreeMap<String, Vec<SequencePosition>>,
@@ -119,6 +120,9 @@ pub fn read_mmcif(input: &str) -> Result<Entry<'_>> {
         if occ.is_some_and(|n| !(0.0..=1.0).contains(&n.value)) {
             return Err("invalid occupancy".into());
         }
+        let b_iso = optional("_atom_site.b_iso_or_equiv")?
+            .map(Number::parse)
+            .transpose()?;
         rows.push((
             site,
             serial,
@@ -126,6 +130,7 @@ pub fn read_mmcif(input: &str) -> Result<Entry<'_>> {
             pos,
             element(required("_atom_site.type_symbol")?)?,
             occ,
+            b_iso,
             missing,
         ));
     }
@@ -135,10 +140,11 @@ pub fn read_mmcif(input: &str) -> Result<Entry<'_>> {
     let mut serials = Vec::new();
     let mut xyz = Vec::new();
     let mut occupancy = Vec::new();
+    let mut b_isos = Vec::new();
     let mut residues = BTreeMap::new();
     let mut chains = BTreeMap::new();
     let mut observed = BTreeSet::new();
-    for (key, serial, spans, pos, z, occ, missing) in rows {
+    for (key, serial, spans, pos, z, occ, b_iso, missing) in rows {
         if keys.last() == Some(&key) {
             return Err("ambiguous semantic site identity; correspondence requires repair".into());
         }
@@ -157,6 +163,7 @@ pub fn read_mmcif(input: &str) -> Result<Entry<'_>> {
         serials.push(serial);
         xyz.push(spans);
         occupancy.push(occ);
+        b_isos.push(b_iso);
     }
     let mut sequence = BTreeMap::new();
     if let (Some(asym), Some(poly)) = (
@@ -233,6 +240,7 @@ pub fn read_mmcif(input: &str) -> Result<Entry<'_>> {
         serials,
         xyz,
         occupancy,
+        b_iso: b_isos,
         residues,
         chains,
         sequence,
@@ -253,6 +261,11 @@ impl Entry<'_> {
     }
     pub fn occupancy(&self, id: &SiteId) -> Option<Number> {
         self.occupancy[self.index(id)?]
+    }
+    /// The site's isotropic displacement parameter (`_atom_site.B_iso_or_equiv`, Å²), when the
+    /// file gives one: the experimental reference of a fluctuation study.
+    pub fn b_factor(&self, id: &SiteId) -> Option<Number> {
+        self.b_iso[self.index(id)?]
     }
     pub fn residue(&self, id: &ResidueId) -> Option<Range<usize>> {
         self.residues.get(id).cloned()

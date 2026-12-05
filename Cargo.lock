@@ -8625,6 +8625,7 @@ dependencies = [
  "rstar 0.12.2",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx",
  "tempfile",
  "tokio",
@@ -8884,10 +8885,12 @@ dependencies = [
  "lince-ithkuil",
  "lince-journal",
  "lince-kernel",
+ "lince-laboratory",
  "lince-life",
  "lince-map",
  "lince-media",
  "lince-media-components",
+ "lince-network-instruments",
  "lince-network-solver",
  "lince-practice",
  "lince-presentation-models",
@@ -8969,6 +8972,18 @@ dependencies = [
  "lince-dynamics",
  "lince-network-solver",
  "lince-wire",
+]
+
+[[package]]
+name = "lince-laboratory"
+version = "0.8.0"
+dependencies = [
+ "blake3",
+ "lince-specimen",
+ "lince-worker",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -9115,6 +9130,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lince-network-instruments"
+version = "0.1.0"
+dependencies = [
+ "lince-kernel",
+ "lince-network-solver",
+ "lince-wire",
 ]
 
 [[package]]

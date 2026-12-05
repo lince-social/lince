@@ -1,0 +1,18 @@
+[package]
+name = "lince-network-instruments"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Instruments on the native network solver (Workspace stage 117): ideal and loading probes, a bounded triggered capture against simulation time and cursors, advanced by the event kernel's master."
+
+[dependencies]
+lince-network-solver = { path = "../network-solver" }
+lince-wire = { path = "../wire" }
+
+[dev-dependencies]
+# The completion checks drive the bench through the one master, at two display rates.
+lince-kernel = { path = "../kernel" }
+
+[lints]
+workspace = true

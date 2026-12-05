@@ -17,8 +17,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use lince_scene::doc::{
-    CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, Mount, NO_ROTATION,
-    Override, Placement, Pose,
+    Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
+    Mount, NO_ROTATION, Override, Placement, Pose, Selection,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -41,9 +41,14 @@ const BRANCH: u8 = 3;
 const HEADER: u8 = 4;
 /// The first byte of a chunk of receipts (`super::store`).
 pub const RECEIPTS: u8 = 5;
+/// The first byte of a chunk of receipts with their details (02.T13).
+pub const RECEIPTS_DETAILED: u8 = 6;
 
-/// The version of the header layout written.
+/// The version of the header layout written for a document shown at the default calibration.
 const HEADER_VERSION: u8 = 1;
+/// The version of the header layout that adds the canvas calibration (stage 007), written only
+/// when it is not the default, so a document that never changed it keeps its revision.
+const HEADER_CALIBRATED: u8 = 2;
 
 /// The revision of a model document: the BLAKE3 digest of its header chunk, which depends on its
 /// content alone.
@@ -252,21 +257,42 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 
 /// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
 /// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
-/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them), and
-/// 13 mounts (stage 022's), written only by a leaf one of whose placements is mounted, so a leaf
-/// with none keeps the bytes and the digest it had. Columns 11 and 12 are reserved for stages 006
-/// (behavior selections) and 007 (frame units).
+/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them).
+///
+/// Optional fields keep one column each, by id, never one column of flags: a column is written
+/// only by a leaf one of whose placements holds that field, so a leaf none of whose placements
+/// holds any keeps the ten columns, the bytes and the digest of stage 005c, and adding a field
+/// never changes the revision of a document that does not use it. The count before the columns
+/// is how many there are, not the highest id: every column carries its id and is read by it, so
+/// any optional column may be absent, and a missing one reads as the field's default. The
+/// columns follow the placement record's flag bits (the registry in `super::codec`):
+///
+/// | column | field                  | flag bit | stage | here          |
+/// |--------|------------------------|----------|-------|---------------|
+/// | 11     | behavior selections    | 0        | 006   | written, read |
+/// | 12     | the unit a frame takes | 1        | 007   | written, read |
+/// | 13     | mount                  | 2        | 022   | written, read |
+/// | 15     | hidden paths           | 3        | 076   | reserved      |
+/// | 17     | support                | 4        | 013   | reserved      |
+///
+/// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
+/// brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
+/// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
 
     fn put_leaf(keys: &[Pid], table: &BTreeMap<SlotId, Self>, out: &mut Vec<u8>) {
-        let placed = rows(keys, table);
-        let mounting = placed.clone().any(|p| p.mount.is_some());
         let mut w = Writer { buf: &mut *out };
+        let placed = rows(keys, table);
+        let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
+        let declaring = placed.clone().any(|p| p.unit.is_some());
+        let mounting = placed.clone().any(|p| p.mount.is_some());
+        // The optional columns this leaf writes, in column order.
+        let optional = [selecting, declaring, mounting];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(if mounting { 11 } else { 10 });
+        w.var(10 + optional.iter().filter(|written| **written).count() as u64);
         put_keys(out, keys);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));
@@ -300,6 +326,14 @@ impl Rows for Placement {
         column(out, 10, 1, |w| {
             placed.clone().for_each(|p| w.put(&p.overrides))
         });
+        if selecting {
+            column(out, 11, 1, |w| {
+                placed.clone().for_each(|p| w.put(&p.behaviors))
+            });
+        }
+        if declaring {
+            column(out, 12, 1, |w| placed.clone().for_each(|p| w.put(&p.unit)));
+        }
         if mounting {
             column(out, 13, 1, |w| placed.for_each(|p| w.put(&p.mount)));
         }
@@ -353,12 +387,16 @@ impl Rows for Placement {
             }
         };
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
+        let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
+        let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
         let mounts = each_or(&fields, 13, n, None, <Option<Mount> as Codec>::get)?;
         Ok(overrides
             .into_iter()
+            .zip(behaviors)
+            .zip(units)
             .zip(mounts)
             .enumerate()
-            .map(|(i, (overrides, mount))| {
+            .map(|(i, (((overrides, behaviors), unit), mount))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -375,6 +413,8 @@ impl Rows for Placement {
                         parent: parents[i].map(SlotId),
                         record: records[i].map(RecordId),
                         overrides,
+                        behaviors,
+                        unit,
                         mount,
                     },
                 )
@@ -709,9 +749,11 @@ impl Tree {
             DocOp::Move { slot, .. }
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
+            | DocOp::Select { slot, .. }
+            | DocOp::Declare { slot, .. }
             | DocOp::Bind { slot, .. }
             | DocOp::Mount { slot, .. } => self.placements.touch(slot.0),
-            DocOp::Link { .. } => {}
+            DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }
     }
 
@@ -753,11 +795,19 @@ impl Tree {
         let placements = self.placements.root.hash(&doc.placements, out, known);
         let mut bytes = Vec::new();
         let mut w = Writer { buf: &mut bytes };
+        let calibrated = doc.calibration != Calibration::DEFAULT;
         w.u8(HEADER);
-        w.u8(HEADER_VERSION);
+        w.u8(if calibrated {
+            HEADER_CALIBRATED
+        } else {
+            HEADER_VERSION
+        });
         w.pid(doc.id.0);
         w.pid(doc.root.0);
         w.put(&doc.canvas);
+        if calibrated {
+            w.put(&doc.calibration);
+        }
         w.var(doc.definitions.len() as u64);
         put_hash(&mut w, &definitions);
         w.var(doc.placements.len() as u64);
@@ -865,7 +915,7 @@ pub fn load(
     let header = (|| -> Decoded<_> {
         let kind = r.u8()?;
         let version = r.u8()?;
-        if kind != HEADER || version != HEADER_VERSION {
+        if kind != HEADER || (version != HEADER_VERSION && version != HEADER_CALIBRATED) {
             return Err(DecodeError::Tag {
                 what: "header",
                 tag: version,
@@ -874,18 +924,25 @@ pub fn load(
         let id = r.pid()?;
         let root = r.pid()?;
         let canvas: Option<CanvasLink> = r.get()?;
+        let calibration: Calibration = if version == HEADER_CALIBRATED {
+            r.get()?
+        } else {
+            Calibration::DEFAULT
+        };
         let definitions = (r.var()? as usize, get_hash(&mut r)?);
         let placements = (r.var()? as usize, get_hash(&mut r)?);
         r.finish()?;
-        Ok((id, root, canvas, definitions, placements))
+        Ok((id, root, canvas, calibration, definitions, placements))
     })()
     .map_err(decode)?;
-    let (id, root, canvas, definitions, placements) = header;
+    let (id, root, canvas, calibration, definitions, placements) = header;
     let mut doc = Document {
         id: DocumentId(id),
         root: OccurrenceId(root),
         canvas,
+        calibration,
         definitions: BTreeMap::new(),
+
         placements: BTreeMap::new(),
     };
     if load_rows(get, &definitions.1, 0, &mut doc.definitions)? != definitions.0

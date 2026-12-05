@@ -369,3 +369,49 @@ fn deleted_workspace_identifiers_are_never_reassigned() {
             .is_err()
     );
 }
+
+/// Stage 005d: a host keeps the history as receipts without canvas states. Restored, a retry of a
+/// recorded request finds its receipt, an edit captured before the restart must inspect again,
+/// and a restored receipt is not undone silently.
+#[test]
+fn a_state_restored_from_kept_receipts_finds_retries_and_refuses_their_undo() {
+    let mut state = state();
+    let request = mutate(
+        &state,
+        Mutation::RenameWorkspace {
+            workspace: 1,
+            name: "Camera".into(),
+        },
+    );
+    let Response::Receipt { receipt } = state.handle(&request).unwrap() else {
+        panic!("expected a receipt");
+    };
+    let kept = state.kept_receipts();
+    assert_eq!(kept.len(), 1);
+    let encoded = serde_json::to_vec(&kept).unwrap();
+    assert!(encoded.len() < 1024, "a kept receipt holds no snapshot");
+    let head = state.head();
+    let mut restored = State::restore(
+        state.snapshot.as_ref().clone(),
+        vec![],
+        head,
+        serde_json::from_slice(&encoded).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(restored.snapshot.revision, head.revision + 1);
+    assert_eq!(
+        restored.handle(&request).unwrap(),
+        Response::Receipt {
+            receipt: receipt.clone()
+        },
+        "a retry returns the recorded receipt"
+    );
+    let undo = mutate(
+        &restored,
+        Mutation::Undo {
+            receipt: receipt.request_id,
+        },
+    );
+    assert!(restored.handle(&undo).is_err());
+    assert_eq!(restored.snapshot.workspaces[0].name, "Camera");
+}

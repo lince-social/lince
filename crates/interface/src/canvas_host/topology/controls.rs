@@ -236,6 +236,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
             .collect();
         choose(w, body, "Choose object", objects, p.object);
         rooms(w, body, p, &d);
+        doorway_controls(w, body, p, &d);
         material(w, body, p, &d);
         lights(w, body, p, &d);
         terrain(w, body, p, &d);
@@ -576,4 +577,67 @@ fn terrain(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
             Ok(Op::DeleteTerrain(id))
         });
     }
+}
+
+fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
+    use lince_controls::slider::{SliderDef, slider};
+    use nucleus::canvas::room::opening::Opening;
+    let Some((wall, boundary)) = w
+        .get(p.object)
+        .and_then(|id| data.walls.get(&id).copied().map(|b| (id, b)))
+    else {
+        return;
+    };
+    let base = data.version;
+    let start = boundary.target;
+    let left = w.signal(start.left);
+    let right = w.signal(start.right);
+    let lintel = w.signal(start.lintel);
+    for (name, max, sig) in [
+        ("Left jamb", boundary.width, left),
+        ("Right jamb", boundary.width, right),
+        ("Lintel height", boundary.height, lintel),
+    ] {
+        slider(w, parent, name, SliderDef::new(0., max, 0.1, 1, ""), sig);
+    }
+    look::status(w, parent, "Opening preview", move |w| {
+        let target = Opening {
+            left: w.get(left),
+            right: w.get(right),
+            lintel: w.get(lintel),
+        };
+        let Some(surface) = target.surface(boundary.width, boundary.height) else {
+            return "The doorway must fit inside the wall.".into();
+        };
+        let points = surface.opening.map(|i| surface.points[i]);
+        format!(
+            "Opening · {:.1} wide × {:.1} high · jambs at {:.1} and {:.1}",
+            points[2][0] - points[1][0],
+            points[2][1],
+            points[1][0],
+            points[2][0]
+        )
+        .into()
+    });
+    let row = look::row(w, parent, 4.);
+    look::button(w, row, "Cancel opening preview", move |w| {
+        w.set(left, start.left);
+        w.set(right, start.right);
+        w.set(lintel, start.lintel);
+    });
+    p.button(w, row, "Commit wall opening", move |w| {
+        let target = Opening {
+            left: w.peek(left).ok_or("Closed preview")?,
+            right: w.peek(right).ok_or("Closed preview")?,
+            lintel: w.peek(lintel).ok_or("Closed preview")?,
+        };
+        target
+            .surface(boundary.width, boundary.height)
+            .ok_or("Opening does not fit the wall.")?;
+        Ok(Op::Doorway {
+            wall,
+            version: base,
+            target,
+        })
+    });
 }

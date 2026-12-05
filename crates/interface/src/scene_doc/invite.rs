@@ -13,6 +13,13 @@
 //! back: the section says what coming back moved beside the size of the whole projection.
 //! "Revoke" holds a request each of them made just before, and "Deliver" serves them after the
 //! revocation: both are refused and the document is unchanged.
+//!
+//! Stage 011: "Preflight a guest editor's entry" invites a third person as an editor and asks
+//! the host what entering costs (`share::Ask::Preflight`), without joining; the guest assesses
+//! the description against the budget the section declares (`Peer::assess`). Joining asks
+//! once more, then compares the cost shown with the bytes the join moved. The host caps what
+//! each principal downloads ([`GUEST_CAP`]). The guest's move whose receipt is lost is sent
+//! again after a reconnect and answered with the first receipt.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -20,7 +27,8 @@ use std::path::Path;
 use lince_journal::codec::{decode, encode};
 use lince_journal::model::ModelStore;
 use lince_journal::model::share::{
-    Answer, Ask, Host, Interest, Next, Peer, PeerError, Policy, Principal, Refused, Role,
+    Admission, Answer, Ask, Assessment, Budget, Caps, Host, Interest, Next, Peer, PeerError,
+    Policy, Principal, Profile, Refused, Role, Token,
 };
 use lince_scene::doc::{self, BracketAssembly, Coordinate, Decimal, DocOp, Document};
 use lince_scene::ids::{RecordId, SlotId};
@@ -33,11 +41,30 @@ const STEP_MM: i128 = 100;
 const SMALL_STEP_MM: i128 = 10;
 /// How long an invitation stands, in milliseconds.
 const LIFETIME: u64 = 3_600_000;
+/// The chunk bytes the host lets each principal download, over all its sessions.
+const GUEST_CAP: u64 = 1 << 20;
+/// The guest's roomy budget: room for everything.
+const ROOMY: Budget = Budget {
+    network: 16 << 20,
+    memory: 256 << 20,
+    continuing: 64 << 20,
+};
 
 /// One participant: who the transport says it is, its peer, and whether it has a session.
 struct Side {
     principal: Principal,
     peer: Peer,
+}
+
+/// The guest editor of stage 011: its invitation, its budget, what it saw before joining.
+struct Guest {
+    side: Side,
+    token: Token,
+    budget: view::Preset,
+    assessment: Option<Assessment>,
+    joined: bool,
+    /// The join's request id.
+    request: String,
 }
 
 /// What a session keeps of the hosted document.
@@ -51,6 +78,7 @@ pub(super) struct State {
     /// Requests made just before the revocation, waiting to be delivered.
     delayed: Vec<(Principal, Vec<u8>)>,
     revoked: bool,
+    guest: Option<Guest>,
 }
 
 fn now() -> u64 {
@@ -111,13 +139,152 @@ fn deliver(host: &mut Host, side: &mut Side) -> Result<(), PeerError> {
 /// Delivers the host's pushes to both participants.
 fn deliver_all(s: &mut State) -> Result<(), String> {
     let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
-    for side in [s.editor.as_mut(), s.visitor.as_mut()]
-        .into_iter()
-        .flatten()
+    for side in [
+        s.editor.as_mut(),
+        s.visitor.as_mut(),
+        s.guest.as_mut().map(|g| &mut g.side),
+    ]
+    .into_iter()
+    .flatten()
     {
         deliver(host, side).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// The budget `preset` declares; `full` is the whole projection's entry, in bytes.
+fn declared(preset: view::Preset, full: u64) -> Budget {
+    match preset {
+        view::Preset::Roomy => ROOMY,
+        view::Preset::Below => Budget {
+            network: full.saturating_sub(1),
+            ..ROOMY
+        },
+        view::Preset::Quiet => Budget {
+            continuing: 0,
+            ..ROOMY
+        },
+        view::Preset::Tiny => Budget {
+            network: 64,
+            ..ROOMY
+        },
+    }
+}
+
+/// What the guest decides, in words.
+fn decision(a: &Assessment) -> String {
+    match a.admission {
+        Admission::Admit { profile } => view::admitted(profile.name()),
+        Admission::Downgrade {
+            profile,
+            live,
+            from,
+        } => view::downgraded(profile.name(), live, from.words()),
+        Admission::Partial { profile, from } => view::partial(profile.name(), from.words()),
+        Admission::Refuse { from } => view::refused(from.words()),
+    }
+}
+
+/// Asks the host what entering costs the guest now, and assesses it under its budget.
+fn assess(host: &mut Host, guest: &mut Guest) -> Result<String, String> {
+    let ask = guest.side.peer.preflight(Some(&guest.token));
+    let answer = host.serve(&guest.side.principal, &ask, now());
+    let description = match guest.side.peer.receive(&answer) {
+        Ok(Next::Described(description)) => description,
+        Ok(_) => return Err("The host answered the preflight out of turn.".into()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let peer = &guest.side.peer;
+    let probe = peer.assess(&description, Some(&guest.token), &guest.request, &ROOMY);
+    let full = probe.cards.first().map_or(0, |c| c.most);
+    let budget = declared(guest.budget, full);
+    let assessment = peer.assess(&description, Some(&guest.token), &guest.request, &budget);
+    let said = decision(&assessment);
+    guest.assessment = Some(assessment);
+    Ok(said)
+}
+
+/// The guest's entry, as the section shows it.
+fn entry(host: &Host, guest: &Guest) -> Option<view::Entry> {
+    let a = guest.assessment.as_ref()?;
+    let first = a.cards.first()?;
+    Some(view::Entry {
+        costs: a
+            .cards
+            .iter()
+            .map(|c| view::Cost {
+                profile: c.profile.name(),
+                chunks: c.chunks,
+                published: c.published.bytes,
+                download: c.download.bytes,
+                reused: c.reused.bytes,
+                memory: c.memory.bytes,
+            })
+            .collect(),
+        per_edit: first.per_edit.bytes,
+        measured: first.pushes,
+        left: first.left,
+        budget: guest.budget,
+        decision: decision(a).into(),
+        joined: guest.joined,
+        account: host
+            .account(&guest.side.principal)
+            .map(|x| (x.charged, x.entries, x.edits)),
+    })
+}
+
+/// The guest moves Bracket assembly 1; the receipt is lost with the connection; the guest
+/// comes back and sends the move again. The log position of the first receipt.
+fn guest_retry(s: &mut State) -> Result<u64, String> {
+    let first = first(s)?;
+    let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
+    let guest = s.guest.as_mut().ok_or(view::NO_GUEST)?;
+    if !guest.joined {
+        return Err(view::GUEST_NOT_JOINED.into());
+    }
+    if guest
+        .assessment
+        .as_ref()
+        .and_then(|a| a.admission.terms())
+        .is_some_and(|(profile, _)| profile == Profile::Public)
+    {
+        return Err(view::GUEST_READ_ONLY.into());
+    }
+    let side = &mut guest.side;
+    let doc = side.peer.document().ok_or(view::GUEST_NOT_JOINED)?;
+    let op = step(doc, first, STEP_MM)?;
+    let ask = side
+        .peer
+        .submit(&nucleus::new_uid("request"), vec![op])
+        .ok_or(view::GUEST_NOT_JOINED)?;
+    let lost = host.serve(&side.principal, &ask, now());
+    let seq = match decode::<Answer>(&lost) {
+        Ok(Answer::Receipt { seq, .. }) => seq,
+        Ok(Answer::Refused(why)) => return Err(why.to_string()),
+        _ => return Err("The guest's move was not answered with a receipt.".into()),
+    };
+    if let Some(session) = side.peer.session() {
+        host.close(session);
+    }
+    side.peer.disconnect();
+    let back = side.peer.join(None);
+    send(host, side, back, &mut Wire::default()).map_err(|e| e.to_string())?;
+    let mut again = None;
+    for retry in side.peer.retry() {
+        match send(host, side, retry, &mut Wire::default()) {
+            Ok(Next::Receipt {
+                seq,
+                replayed: true,
+                ..
+            }) => again = Some(seq),
+            Ok(_) => return Err("The guest's move was applied again.".into()),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    if again != Some(seq) {
+        return Err("The guest's retry did not get the first receipt.".into());
+    }
+    Ok(seq)
 }
 
 /// A move of the placement in `slot` by `step_mm` along X, from where `doc` has it.
@@ -167,6 +334,7 @@ pub(super) fn view(s: &State) -> view::View {
         editor: s.editor.as_ref().map(|side| participant(side, first)),
         visitor: s.visitor.as_ref().map(|side| participant(side, first)),
         revoked: s.revoked,
+        entry: s.guest.as_ref().and_then(|guest| entry(host, guest)),
     }
 }
 
@@ -180,8 +348,12 @@ fn host(dir: &Path) -> Result<State, String> {
         ceiling: Some(BTreeSet::from([first])),
         ..Policy::default()
     };
+    let caps = Caps {
+        per_principal: Some(GUEST_CAP),
+        total: None,
+    };
     Ok(State {
-        host: Some(Host::new(store, policy)),
+        host: Some(Host::new(store, policy).with_caps(caps)),
         brackets: Some([first, second]),
         ..State::default()
     })
@@ -421,6 +593,77 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
                 ))
             }
         }
+        view::Action::Preflight => {
+            let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
+            if s.guest.as_ref().is_some_and(|g| g.joined) {
+                return Err(view::GUEST_ALREADY.into());
+            }
+            let mut guest = match s.guest.take() {
+                Some(guest) => guest,
+                None => {
+                    let person = Pid::generate();
+                    let token = host
+                        .invite(Role::Editor, Some(person), now(), LIFETIME, 1)
+                        .map_err(|why| why.to_string())?;
+                    Guest {
+                        side: Side {
+                            principal: Principal::Identified(person),
+                            peer: Peer::new(Interest::all()),
+                        },
+                        token,
+                        budget: view::Preset::default(),
+                        assessment: None,
+                        joined: false,
+                        request: nucleus::new_uid("join"),
+                    }
+                }
+            };
+            let said = assess(host, &mut guest);
+            s.guest = Some(guest);
+            Ok(view::preflighted(&said?))
+        }
+        view::Action::Budget(preset) => {
+            let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
+            let guest = s.guest.as_mut().ok_or(view::NO_GUEST)?;
+            if guest.joined {
+                return Err(view::GUEST_ALREADY.into());
+            }
+            guest.budget = *preset;
+            let said = assess(host, guest)?;
+            Ok(view::budgeted(*preset, &said))
+        }
+        view::Action::JoinGuest => {
+            let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
+            let guest = s.guest.as_mut().ok_or(view::NO_GUEST)?;
+            if guest.joined {
+                return Err(view::GUEST_ALREADY.into());
+            }
+            // Asked once more just before joining: the cost shown is what this join moves.
+            assess(host, guest)?;
+            let a = guest.assessment.as_ref().ok_or(view::NO_GUEST)?;
+            let (Some(ask), Some(card), Some((profile, live))) =
+                (a.join.clone(), a.chosen().cloned(), a.admission.terms())
+            else {
+                return Err(view::GUEST_REFUSED.into());
+            };
+            let mut wire = Wire::default();
+            send(host, &mut guest.side, ask, &mut wire).map_err(|e| e.to_string())?;
+            guest.joined = true;
+            let transferred = u64::try_from(wire.bytes).unwrap_or(u64::MAX);
+            let shown = card.download.bytes;
+            Ok(view::joined(
+                profile.name(),
+                live,
+                shown,
+                transferred,
+                shown.abs_diff(transferred) <= card.largest,
+            ))
+        }
+        view::Action::GuestRetry => {
+            let seq = guest_retry(s)?;
+            deliver_all(s)?;
+            Ok(view::retried(seq))
+        }
     }
 }
 
@@ -509,6 +752,89 @@ mod tests {
         let v = view(&s);
         assert_eq!(v.host.expect("a host").sessions, 0);
         assert!(v.revoked);
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Stage 011's showcase: the guest editor's entry is preflighted under each budget (ready,
+    /// a lower profile, no live updates, refused); joining moves the bytes shown to within one
+    /// chunk; its move whose receipt is lost is applied once.
+    #[test]
+    fn the_guest_sees_the_cost_before_joining_and_its_retry_is_applied_once() {
+        let dir = scratch("entry");
+        let mut s = State::default();
+        assert_eq!(
+            run(&mut s, &view::Action::Preflight, &dir),
+            Err(view::NOT_HOSTED.to_string())
+        );
+        run(&mut s, &view::Action::Host, &dir).expect("hosted");
+        run(&mut s, &view::Action::InviteEditor, &dir).expect("an editor");
+        run(&mut s, &view::Action::EditorBind, &dir).expect("a Record bound");
+        assert_eq!(
+            run(&mut s, &view::Action::JoinGuest, &dir),
+            Err(view::NO_GUEST.to_string())
+        );
+        assert_eq!(
+            run(&mut s, &view::Action::Preflight, &dir),
+            Ok(view::preflighted(&view::admitted("full")))
+        );
+        let entry = view(&s).entry.expect("an entry");
+        assert_eq!(entry.costs.len(), 2, "the whole projection and the public one");
+        assert!(entry.costs[1].download < entry.costs[0].download);
+        assert_eq!(entry.left, Some(GUEST_CAP));
+        assert!(!entry.joined && entry.account.is_none());
+
+        let budget = view::Action::Budget;
+        assert_eq!(
+            run(&mut s, &budget(view::Preset::Below), &dir),
+            Ok(view::budgeted(
+                view::Preset::Below,
+                &view::downgraded("public", true, "the network budget")
+            ))
+        );
+        assert_eq!(
+            run(&mut s, &budget(view::Preset::Quiet), &dir),
+            Ok(view::budgeted(
+                view::Preset::Quiet,
+                &view::partial("full", "the continuing budget")
+            ))
+        );
+        assert_eq!(
+            run(&mut s, &budget(view::Preset::Tiny), &dir),
+            Ok(view::budgeted(
+                view::Preset::Tiny,
+                &view::refused("the network budget")
+            ))
+        );
+        assert_eq!(
+            run(&mut s, &view::Action::JoinGuest, &dir),
+            Err(view::GUEST_REFUSED.to_string())
+        );
+        run(&mut s, &budget(view::Preset::Roomy), &dir).expect("roomy");
+        let said = run(&mut s, &view::Action::JoinGuest, &dir).expect("joined");
+        assert!(
+            said.starts_with(
+                "The guest joined with the full profile and live updates. Shown and transferred bytes agree within one chunk: "
+            ),
+            "{said}"
+        );
+        let entry = view(&s).entry.expect("an entry");
+        assert!(entry.joined);
+        let (charged, entries, edits) = entry.account.expect("an account");
+        assert!(charged > 0);
+        assert_eq!((entries, edits), (1, 0));
+
+        let before = view(&s).host.expect("a host").entries;
+        assert_eq!(
+            run(&mut s, &view::Action::GuestRetry, &dir),
+            Ok(view::retried(before + 1))
+        );
+        let v = view(&s);
+        assert_eq!(v.host.expect("a host").entries, before + 1, "applied once");
+        assert_eq!(
+            v.entry.expect("an entry").account.map(|(_, _, edits)| edits),
+            Some(1)
+        );
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -33,10 +33,28 @@
 //! cell in its interest, or is not spatial (a definition, the canvas link). An edit outside the
 //! interest is not lost: the next push or sync carries it with the rest of the difference.
 //!
+//! **What entering costs** (stage 011; D05.8, H3, task 02.T07). Before joining, a peer asks
+//! for a bounded entry description ([`Ask::Preflight`], [`Description`]): for each profile it
+//! may enter with (its grant's whole projection, and the smaller public projection when that
+//! differs, [`Profile`]), the projection's revision, its published size, the chunk manifest of
+//! what the revision the peer holds lacks (each chunk's hash and size), the exact bytes of the
+//! welcome a join would get now, the rows its replica decodes and the pushes measured so far;
+//! and how many bytes the host's caps still allow the principal. The description is served
+//! only to a principal the policy admits or one holding a valid invitation, and redeems
+//! nothing. The peer turns it into a cost card per profile with what it holds already
+//! ([`cost::Card`]) and decides against its declared budgets ([`cost::decide`]): admission,
+//! a lower profile, entry without live updates, or refusal. The card's entry download is
+//! computed from the same manifest the welcome then carries, so it agrees with the bytes the
+//! join moves. A join carries [`Terms`]: its request id (a join sent again after its welcome
+//! was lost opens, redeems and reserves nothing twice), the profile, whether the session is
+//! live, and the most chunk bytes the joiner agreed to; the host reserves the entry's chunk
+//! bytes against its caps before answering, and charges each chunk to a principal once.
+//!
 //! | Module | Contents |
 //! | --- | --- |
-//! | [`host`] | The host: policy, invitations, grants, projections, sessions, the serving side |
+//! | [`host`] | The host: policy, invitations, grants, projections, sessions, caps, the serving side |
 //! | [`peer`] | A peer: its replica of a projection, what it asks and how it checks what comes |
+//! | [`cost`] | What entering costs: cost cards, declared budgets and the admission decision |
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -50,16 +68,21 @@ use super::codec::{Hash, get_hash, put_hash};
 use super::tree::Revision;
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 
+pub mod cost;
 pub mod host;
 pub mod peer;
 #[cfg(test)]
+mod entry_tests;
+#[cfg(test)]
 mod tests;
 
-pub use host::{Host, Participant};
-pub use peer::{Next, Peer, PeerError};
+pub use cost::{Admission, Basis, Budget, Card, FRAME, Gap, Limit, Value};
+pub use host::{Account, Caps, Host, Participant};
+pub use peer::{Assessment, Next, Peer, PeerError};
 
-/// The version of the asks and answers this crate speaks.
-pub const SCHEMA: u32 = 1;
+/// The version of the asks and answers this crate speaks: 2 since joins carry [`Terms`] and
+/// a peer may ask for a [`Description`] first (stage 011).
+pub const SCHEMA: u32 = 2;
 /// The most ranges an interest holds.
 pub const MAX_RANGES: usize = 64;
 /// The side of a cell of [`cell_of`], in metres.
@@ -115,6 +138,259 @@ impl Codec for Role {
             4 => Ok(Role::Manager),
             tag => Err(DecodeError::Tag { what: "role", tag }),
         }
+    }
+}
+
+/// How much of its projection a session holds (stage 011): the whole projection its grant
+/// reads, or the public projection, which is smaller and read-only: the lower profile an
+/// identified person may enter with when the whole one does not fit their budget.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Profile {
+    #[default]
+    Full,
+    Public,
+}
+
+impl Profile {
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::Full => "full",
+            Profile::Public => "public",
+        }
+    }
+
+    /// What a session of this profile reads of what its grant reads.
+    pub fn narrow(self, read: Kinds) -> Kinds {
+        match self {
+            Profile::Full => read,
+            Profile::Public => Kinds(read.0 & Kinds::PUBLIC.0),
+        }
+    }
+}
+
+impl Codec for Profile {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Profile::Full => 1,
+            Profile::Public => 2,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            1 => Ok(Profile::Full),
+            2 => Ok(Profile::Public),
+            tag => Err(DecodeError::Tag {
+                what: "profile",
+                tag,
+            }),
+        }
+    }
+}
+
+fn put_limit(w: &mut Writer<'_>, v: Option<u64>) {
+    match v {
+        None => w.u8(0),
+        Some(v) => {
+            w.u8(1);
+            w.var(v);
+        }
+    }
+}
+
+fn get_limit(r: &mut Reader<'_>) -> Decoded<Option<u64>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(r.var()?)),
+        tag => Err(DecodeError::Tag { what: "limit", tag }),
+    }
+}
+
+/// What a join asks for beside admission (stage 011).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Terms {
+    /// The join's request id: the same join sent again (its welcome lost) is answered for the
+    /// same session, or opens one in its place, and redeems, reserves and counts nothing again.
+    pub request: Option<Text>,
+    pub profile: Profile,
+    /// The session hears of edits at once; otherwise it is brought forward when it asks.
+    pub live: bool,
+    /// The most chunk bytes the joiner agreed to download for this entry: an entry that needs
+    /// more now than when it was estimated is refused, and nothing changes.
+    pub limit: Option<u64>,
+}
+
+impl Default for Terms {
+    /// No request id, the whole projection, live, no limit: stage 010's join.
+    fn default() -> Terms {
+        Terms {
+            request: None,
+            profile: Profile::Full,
+            live: true,
+            limit: None,
+        }
+    }
+}
+
+impl Codec for Terms {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.request);
+        self.profile.put(w);
+        w.bool(self.live);
+        put_limit(w, self.limit);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let request = r.get()?;
+        let profile = r.get()?;
+        let live = r.bool()?;
+        Ok(Terms {
+            request,
+            profile,
+            live,
+            limit: get_limit(r)?,
+        })
+    }
+}
+
+/// What entering with one profile costs, as the host describes it before a join (stage 011).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub profile: Profile,
+    /// The projection's revision now.
+    pub to: Revision,
+    /// Every chunk of the projection: how many, and their bytes (the published size).
+    pub chunks: u64,
+    pub chunk_bytes: u64,
+    /// The chunks of `to` the revision the peer holds lacks, each with its size, as the
+    /// welcome would list them; `None` past [`host::MAX_MANIFEST`] chunks.
+    pub missing: Option<Vec<(Hash, u32)>>,
+    /// How many chunks are missing, their bytes and the largest of them, listed or not.
+    pub missing_count: u64,
+    pub missing_bytes: u64,
+    pub largest: u64,
+    /// The bytes of the welcome a join would be answered with now, without its frame.
+    pub welcome: u64,
+    /// The welcome would carry the operations that bring the held revision to `to`.
+    pub ops: bool,
+    /// What the replica decodes: placements and definitions.
+    pub placements: u64,
+    pub definitions: u64,
+    /// Updates pushed so far to sessions of this projection, and their bytes: measured.
+    pub pushes: u64,
+    pub push_bytes: u64,
+}
+
+fn put_offer(w: &mut Writer<'_>, o: &Offer) {
+    o.profile.put(w);
+    put_hash(w, &o.to.0);
+    w.var(o.chunks);
+    w.var(o.chunk_bytes);
+    match &o.missing {
+        None => w.u8(0),
+        Some(list) => {
+            w.u8(1);
+            w.var(list.len() as u64);
+            for (hash, size) in list {
+                put_hash(w, hash);
+                w.var(u64::from(*size));
+            }
+        }
+    }
+    w.var(o.missing_count);
+    w.var(o.missing_bytes);
+    w.var(o.largest);
+    w.var(o.welcome);
+    w.bool(o.ops);
+    w.var(o.placements);
+    w.var(o.definitions);
+    w.var(o.pushes);
+    w.var(o.push_bytes);
+}
+
+fn get_offer(r: &mut Reader<'_>) -> Decoded<Offer> {
+    let profile = r.get()?;
+    let to = Revision(get_hash(r)?);
+    let chunks = r.var()?;
+    let chunk_bytes = r.var()?;
+    let missing = match r.u8()? {
+        0 => None,
+        1 => {
+            let n = r.count(33)?;
+            let mut list = Vec::with_capacity(n);
+            for _ in 0..n {
+                let hash = get_hash(r)?;
+                let size = u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?;
+                list.push((hash, size));
+            }
+            Some(list)
+        }
+        tag => {
+            return Err(DecodeError::Tag {
+                what: "manifest",
+                tag,
+            });
+        }
+    };
+    Ok(Offer {
+        profile,
+        to,
+        chunks,
+        chunk_bytes,
+        missing,
+        missing_count: r.var()?,
+        missing_bytes: r.var()?,
+        largest: r.var()?,
+        welcome: r.var()?,
+        ops: r.bool()?,
+        placements: r.var()?,
+        definitions: r.var()?,
+        pushes: r.var()?,
+        push_bytes: r.var()?,
+    })
+}
+
+/// The bounded entry description a peer asks for before joining (stage 011, R0248): what
+/// each profile it may enter with costs, and what the host's caps still allow it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Description {
+    /// The log position the projections stand at.
+    pub seq: u64,
+    /// The policy epoch a join now would be welcomed at.
+    pub epoch: u64,
+    /// The role a join now would have.
+    pub role: Role,
+    /// The grant's whole projection first, then the public one when it differs.
+    pub offers: Vec<Offer>,
+    /// Chunk bytes the host's caps still allow this principal; `None`: no cap.
+    pub left: Option<u64>,
+}
+
+impl Codec for Description {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.var(self.seq);
+        w.var(self.epoch);
+        self.role.put(w);
+        w.var(self.offers.len() as u64);
+        for offer in &self.offers {
+            put_offer(w, offer);
+        }
+        put_limit(w, self.left);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let seq = r.var()?;
+        let epoch = r.var()?;
+        let role = r.get()?;
+        let n = r.count(40)?;
+        let mut offers = Vec::with_capacity(n);
+        for _ in 0..n {
+            offers.push(get_offer(r)?);
+        }
+        Ok(Description {
+            seq,
+            epoch,
+            role,
+            offers,
+            left: get_limit(r)?,
+        })
     }
 }
 
@@ -453,6 +729,9 @@ pub enum Refused {
     Full,
     /// The store refused the edit, in words.
     Edit(Text),
+    /// The entry needs `needed` chunk bytes and the host's caps or the joiner's own limit
+    /// allow `left` (stage 011). Nothing was redeemed, reserved or charged.
+    Budget { needed: u64, left: u64 },
 }
 
 impl fmt::Display for Refused {
@@ -475,6 +754,10 @@ impl fmt::Display for Refused {
             Refused::Unavailable => f.write_str("the host no longer has that revision"),
             Refused::Full => f.write_str("the host has too many sessions or invitations"),
             Refused::Edit(why) => write!(f, "the edit was refused: {why}"),
+            Refused::Budget { needed, left } => write!(
+                f,
+                "the entry needs {needed} bytes of chunks and {left} are allowed"
+            ),
         }
     }
 }
@@ -507,6 +790,11 @@ impl Codec for Refused {
                 w.u8(17);
                 w.text(why);
             }
+            Refused::Budget { needed, left } => {
+                w.u8(18);
+                w.var(*needed);
+                w.var(*left);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -528,6 +816,13 @@ impl Codec for Refused {
             15 => Refused::Unavailable,
             16 => Refused::Full,
             17 => Refused::Edit(r.text()?),
+            18 => {
+                let needed = r.var()?;
+                Refused::Budget {
+                    needed,
+                    left: r.var()?,
+                }
+            }
             tag => {
                 return Err(DecodeError::Tag {
                     what: "refusal",
@@ -646,6 +941,14 @@ pub enum Ask {
         held: Option<(u64, Revision)>,
         interest: Interest,
         schema: u32,
+        terms: Terms,
+    },
+    /// Asks what joining would cost now, redeeming nothing (stage 011): answered with a
+    /// [`Description`] for a principal the policy admits or `token` would admit.
+    Preflight {
+        token: Option<Hash>,
+        held: Option<(u64, Revision)>,
+        schema: u32,
     },
     /// Brings the session from `held` to the current revision.
     Sync {
@@ -665,6 +968,24 @@ pub enum Ask {
     Leave { session: Pid },
 }
 
+fn put_token(w: &mut Writer<'_>, token: &Option<Hash>) {
+    match token {
+        None => w.u8(0),
+        Some(t) => {
+            w.u8(1);
+            put_hash(w, t);
+        }
+    }
+}
+
+fn get_token(r: &mut Reader<'_>) -> Decoded<Option<Hash>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(get_hash(r)?)),
+        tag => Err(DecodeError::Tag { what: "token", tag }),
+    }
+}
+
 impl Codec for Ask {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -673,17 +994,23 @@ impl Codec for Ask {
                 held,
                 interest,
                 schema,
+                terms,
             } => {
                 w.u8(1);
-                match token {
-                    None => w.u8(0),
-                    Some(t) => {
-                        w.u8(1);
-                        put_hash(w, t);
-                    }
-                }
+                put_token(w, token);
                 put_held(w, held);
                 interest.put(w);
+                w.var(u64::from(*schema));
+                terms.put(w);
+            }
+            Ask::Preflight {
+                token,
+                held,
+                schema,
+            } => {
+                w.u8(6);
+                put_token(w, token);
+                put_held(w, held);
                 w.var(u64::from(*schema));
             }
             Ask::Sync { session, held } => {
@@ -717,11 +1044,7 @@ impl Codec for Ask {
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(match r.u8()? {
             1 => {
-                let token = match r.u8()? {
-                    0 => None,
-                    1 => Some(get_hash(r)?),
-                    tag => return Err(DecodeError::Tag { what: "token", tag }),
-                };
+                let token = get_token(r)?;
                 let held = get_held(r)?;
                 let interest = r.get()?;
                 let schema = u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?;
@@ -730,6 +1053,16 @@ impl Codec for Ask {
                     held,
                     interest,
                     schema,
+                    terms: r.get()?,
+                }
+            }
+            6 => {
+                let token = get_token(r)?;
+                let held = get_held(r)?;
+                Ask::Preflight {
+                    token,
+                    held,
+                    schema: u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?,
                 }
             }
             2 => {
@@ -777,14 +1110,18 @@ pub enum Answer {
     Update(Update),
     /// Chunks asked for, each with its hash.
     Chunks(Vec<(Hash, Vec<u8>)>),
-    /// An edit was accepted at log position `seq`.
+    /// An edit was accepted at log position `seq`; `replayed`: it had been accepted before
+    /// (its first receipt was lost) and nothing was applied now.
     Receipt {
         request: Text,
         seq: u64,
+        replayed: bool,
     },
     /// The session ended.
     Left,
     Refused(Refused),
+    /// What joining would cost now (stage 011).
+    Described(Description),
 }
 
 impl Codec for Answer {
@@ -814,15 +1151,24 @@ impl Codec for Answer {
                     w.bytes(bytes);
                 }
             }
-            Answer::Receipt { request, seq } => {
+            Answer::Receipt {
+                request,
+                seq,
+                replayed,
+            } => {
                 w.u8(4);
                 w.text(request);
                 w.var(*seq);
+                w.bool(*replayed);
             }
             Answer::Left => w.u8(5),
             Answer::Refused(why) => {
                 w.u8(6);
                 why.put(w);
+            }
+            Answer::Described(description) => {
+                w.u8(7);
+                description.put(w);
             }
         }
     }
@@ -851,13 +1197,16 @@ impl Codec for Answer {
             }
             4 => {
                 let request = r.text()?;
+                let seq = r.var()?;
                 Answer::Receipt {
                     request,
-                    seq: r.var()?,
+                    seq,
+                    replayed: r.bool()?,
                 }
             }
             5 => Answer::Left,
             6 => Answer::Refused(r.get()?),
+            7 => Answer::Described(r.get()?),
             tag => {
                 return Err(DecodeError::Tag {
                     what: "answer",

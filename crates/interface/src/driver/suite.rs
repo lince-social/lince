@@ -291,6 +291,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-010-invite.case",
         include_str!("../../cases/workspace-010-invite.case"),
     ),
+    // Stage 011: the guest editor's cost shown before joining, decided under declared budgets;
+    // the bytes moved agree with it; a move whose receipt is lost is applied once.
+    (
+        "workspace-011-join-cost.case",
+        include_str!("../../cases/workspace-011-join-cost.case"),
+    ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
         "workspace-019a-scale-route.case",

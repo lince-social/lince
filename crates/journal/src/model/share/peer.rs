@@ -7,19 +7,52 @@
 //! lacks of those the host listed, checks each against its BLAKE3 hash as it arrives, and reads
 //! the revision back from its chunks, which checks every digest and the tree's shape again.
 //! A chunk it did not ask for, or whose bytes are not its hash, is refused.
+//!
+//! **Before joining** (stage 011) the peer asks what entering costs ([`Peer::preflight`]) and
+//! assesses the description against its declared budget ([`Peer::assess`]): a cost card per
+//! profile, computed with the chunks it holds already, the decision, and the join ask that
+//! carries it out. **Edits it submits** ([`Peer::submit`]) stay as drafts with the log
+//! position they were read at until their receipt comes; after a lost receipt and a reconnect
+//! the caller sends them again with [`Peer::retry`] (never on its own), and the host, which
+//! knows their request ids, answers with the first receipt and applies nothing twice.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 
 use lince_scene::doc::{DocOp, Document};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 
-use super::host::MAX_FETCH;
-use super::{Answer, Ask, Interest, Refused, Role, SCHEMA, Token, Update};
+use super::cost::{
+    Admission, Budget, Card, DEFINITION_BYTES, EDIT_ESTIMATE, FRAME, Gap, PLACEMENT_BYTES,
+    Value, decide, fetching,
+};
+use super::host::{MAX_ANSWER, MAX_FETCH};
+use super::{
+    Answer, Ask, Description, Interest, Offer, Profile, Refused, Role, SCHEMA, Terms, Token,
+    Update,
+};
 use crate::codec::{DecodeError, decode, encode};
 use crate::model::codec::Hash;
 use crate::model::tree::{self, Revision, Tree};
+
+/// What the peer would spend on entering, what it decides, and how it asks (stage 011).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Assessment {
+    /// One card per offer, in the description's order.
+    pub cards: Vec<Card>,
+    pub admission: Admission,
+    /// The join ask carrying the decision out; `None` when refused.
+    pub join: Option<Vec<u8>>,
+}
+
+impl Assessment {
+    /// The card of the profile entered.
+    pub fn chosen(&self) -> Option<&Card> {
+        let (profile, _) = self.admission.terms()?;
+        self.cards.iter().find(|c| c.profile == profile)
+    }
+}
 
 /// What the peer does next after an answer.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,10 +61,17 @@ pub enum Next {
     Idle,
     /// Send this ask (chunks still missing, or a sync after a replica that could not be read).
     Ask(Vec<u8>),
-    /// An edit was accepted at log position `seq`.
-    Receipt { request: Text, seq: u64 },
+    /// An edit was accepted at log position `seq`; `replayed`: accepted before, its first
+    /// receipt lost, and nothing applied again.
+    Receipt {
+        request: Text,
+        seq: u64,
+        replayed: bool,
+    },
     /// The session ended.
     Left,
+    /// What joining would cost now (stage 011): see [`Peer::assess`].
+    Described(Description),
 }
 
 /// Why the peer could not take an answer.
@@ -93,6 +133,8 @@ pub struct Peer {
     /// A sync after a replica that could not be read was asked once already.
     resynced: bool,
     received: Received,
+    /// Edits submitted and not yet receipted: request id, ops, the log position read at.
+    drafts: Vec<(Text, Vec<DocOp>, u64)>,
 }
 
 impl Peer {
@@ -111,6 +153,7 @@ impl Peer {
             wanted: Vec::new(),
             resynced: false,
             received: Received::default(),
+            drafts: Vec::new(),
         }
     }
 
@@ -161,12 +204,206 @@ impl Peer {
 
     /// Asks to open a session, redeeming `token` first when there is one.
     pub fn join(&self, token: Option<&Token>) -> Vec<u8> {
+        self.enter(token, Terms::default())
+    }
+
+    /// Asks to open a session on `terms` (stage 011), redeeming `token` first when there is
+    /// one. Sending the same bytes again after a lost welcome is the same join.
+    pub fn enter(&self, token: Option<&Token>, terms: Terms) -> Vec<u8> {
         encode(&Ask::Join {
             token: token.map(|t| t.0),
             held: self.held,
             interest: self.interest.clone(),
             schema: SCHEMA,
+            terms,
         })
+    }
+
+    /// Asks what joining would cost now, naming the revision held (stage 011).
+    pub fn preflight(&self, token: Option<&Token>) -> Vec<u8> {
+        encode(&Ask::Preflight {
+            token: token.map(|t| t.0),
+            held: self.held,
+            schema: SCHEMA,
+        })
+    }
+
+    /// What entering by `description` costs this peer, holding what it holds, and what it
+    /// decides under `budget`: the join ask carries the decision with the request id
+    /// `request`, and the network budget as the most chunk bytes the host may then need.
+    pub fn assess(
+        &self,
+        description: &Description,
+        token: Option<&Token>,
+        request: &str,
+        budget: &Budget,
+    ) -> Assessment {
+        let terms = |profile: Profile, live: bool| Terms {
+            request: Some(Text::from(request)),
+            profile,
+            live,
+            limit: Some(budget.network),
+        };
+        // The profile and the live switch are one byte each: every join ask is this long.
+        let join = u64::try_from(self.enter(token, terms(Profile::Full, true)).len())
+            .unwrap_or(u64::MAX);
+        let cards: Vec<Card> = description
+            .offers
+            .iter()
+            .map(|offer| self.card(description, offer, join))
+            .collect();
+        let admission = decide(&cards, budget);
+        let join = admission
+            .terms()
+            .map(|(profile, live)| self.enter(token, terms(profile, live)));
+        Assessment {
+            cards,
+            admission,
+            join,
+        }
+    }
+
+    /// The cost card of `offer`, for a join ask `join` bytes long.
+    fn card(&self, description: &Description, offer: &Offer, join: u64) -> Card {
+        let bytes = |v: &Vec<u8>| u64::try_from(v.len()).unwrap_or(u64::MAX);
+        // The join ask and the welcome, each with its frame.
+        let base = join
+            .saturating_add(offer.welcome)
+            .saturating_add(2 * FRAME);
+        let mut gaps = vec![Gap::Rate, Gap::Decoded];
+        let (download, most, reused, payload, largest, in_flight) = match &offer.missing {
+            Some(list) => {
+                let mut seen = HashSet::new();
+                let mut wanted: Vec<(Hash, u64)> = Vec::new();
+                let mut reused = 0u64;
+                for (hash, size) in list {
+                    if !seen.insert(*hash) {
+                        continue;
+                    }
+                    let size = u64::from(*size);
+                    if self.chunks.contains_key(hash) {
+                        reused = reused.saturating_add(size);
+                    } else {
+                        wanted.push((*hash, size));
+                    }
+                }
+                wanted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                let payload: u64 = wanted.iter().map(|w| w.1).sum();
+                let largest = wanted.iter().map(|w| w.1).max().unwrap_or(0);
+                let fetch = fetching(wanted);
+                let most = base.saturating_add(fetch.up).saturating_add(fetch.down);
+                // A replica the welcome's operations bring to the revision fetches nothing.
+                let download = if offer.ops && self.doc.is_some() {
+                    base
+                } else {
+                    most
+                };
+                (
+                    Value::declared(download),
+                    most,
+                    reused,
+                    payload,
+                    largest,
+                    fetch.largest,
+                )
+            }
+            None => {
+                gaps.push(Gap::Manifest);
+                // Each chunk's hash in a fetch and in its answer, its length, and a round of
+                // frames for every [`MAX_FETCH`] chunks or [`MAX_ANSWER`] bytes.
+                let per_chunk = offer.missing_count.saturating_mul(32 + 32 + 4);
+                let rounds = offer.missing_count / (MAX_FETCH as u64)
+                    + offer.missing_bytes / (MAX_ANSWER as u64)
+                    + 1;
+                let most = base
+                    .saturating_add(offer.missing_bytes)
+                    .saturating_add(per_chunk)
+                    .saturating_add(rounds.saturating_mul(2 * FRAME + 32));
+                let in_flight = offer.missing_bytes.min(MAX_ANSWER as u64);
+                (
+                    Value::estimated(most),
+                    most,
+                    0,
+                    offer.missing_bytes,
+                    offer.largest,
+                    in_flight,
+                )
+            }
+        };
+        let retained: u64 = self.chunks.values().map(bytes).sum();
+        let decoded = offer
+            .placements
+            .saturating_mul(PLACEMENT_BYTES)
+            .saturating_add(offer.definitions.saturating_mul(DEFINITION_BYTES));
+        let memory = retained
+            .saturating_add(payload)
+            .saturating_add(decoded)
+            .saturating_add(in_flight);
+        let per_edit = match offer.push_bytes.checked_div(offer.pushes) {
+            Some(each) => Value::measured(each.saturating_add(FRAME)),
+            None => {
+                gaps.push(Gap::Unmeasured);
+                Value::estimated(EDIT_ESTIMATE)
+            }
+        };
+        Card {
+            role: description.role,
+            profile: offer.profile,
+            seq: description.seq,
+            to: offer.to,
+            chunks: offer.chunks,
+            published: Value::declared(offer.chunk_bytes),
+            reused: Value::verified(reused),
+            payload,
+            download,
+            most,
+            memory: Value::estimated(memory),
+            per_edit,
+            pushes: offer.pushes,
+            left: description.left,
+            largest,
+            gaps,
+        }
+    }
+
+    /// The edits submitted and not yet receipted.
+    pub fn drafts(&self) -> usize {
+        self.drafts.len()
+    }
+
+    /// Asks the host to accept `ops`, read at the replica's revision, keeping them as a draft
+    /// until their receipt comes.
+    pub fn submit(&mut self, request: &str, ops: Vec<DocOp>) -> Option<Vec<u8>> {
+        let ask = self.edit(request, ops.clone())?;
+        let request = Text::from(request);
+        if !self.drafts.iter().any(|(r, _, _)| *r == request) {
+            self.drafts.push((request, ops, self.seen()));
+        }
+        Some(ask)
+    }
+
+    /// The drafts' asks again, on the current session, each with its request id and the log
+    /// position it was first read at. The caller decides to send them.
+    pub fn retry(&self) -> Vec<Vec<u8>> {
+        let Some(session) = self.session else {
+            return Vec::new();
+        };
+        self.drafts
+            .iter()
+            .map(|(request, ops, seen)| {
+                encode(&Ask::Edit {
+                    session,
+                    request: request.clone(),
+                    seen: *seen,
+                    ops: ops.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// Drops the draft of `request` (refused, or given up).
+    pub fn forget(&mut self, request: &str) {
+        self.drafts.retain(|(r, _, _)| &**r != request);
     }
 
     /// Asks for what brings the replica to the current revision.
@@ -211,7 +448,19 @@ impl Peer {
             }
             Answer::Update(update) => self.update(update),
             Answer::Chunks(blobs) => self.take_chunks(blobs),
-            Answer::Receipt { request, seq } => Ok(Next::Receipt { request, seq }),
+            Answer::Receipt {
+                request,
+                seq,
+                replayed,
+            } => {
+                self.drafts.retain(|(r, _, _)| *r != request);
+                Ok(Next::Receipt {
+                    request,
+                    seq,
+                    replayed,
+                })
+            }
+            Answer::Described(description) => Ok(Next::Described(description)),
             Answer::Left => {
                 self.session = None;
                 Ok(Next::Left)

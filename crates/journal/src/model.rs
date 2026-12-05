@@ -9,7 +9,7 @@
 //! | [`store`] | The log, group commit, receipts, snapshots and recovery |
 //! | [`accept`] | Field-level acceptance and change sets (stage 005d) |
 //! | [`overlay`] | Drafts, previews, trials and scenarios: unpublished edits over a held root |
-//! | [`share`] | A tiny document hosted for others: invitations, grants, projections, sync by ops and chunk hashes (stage 010) |
+//! | [`share`] | A tiny document hosted for others: invitations, grants, projections, sync by ops and chunk hashes (stage 010); its cost before joining, caps and idempotent joins (stage 011) |
 //!
 //! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,
 //! `store::workspace_scene`) is imported into a new store by `store::workspace_scene::import`

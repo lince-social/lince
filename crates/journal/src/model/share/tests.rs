@@ -19,12 +19,12 @@ use crate::model::store::ModelStore;
 use crate::testkit::{MemDisk, MemStorage};
 
 /// The caller's clock, in milliseconds.
-const NOW: u64 = 1_000;
-const HOUR: u64 = 3_600_000;
+pub(super) const NOW: u64 = 1_000;
+pub(super) const HOUR: u64 = 3_600_000;
 
 /// Chunks in memory.
 #[derive(Clone, Default)]
-struct MemChunks {
+pub(super) struct MemChunks {
     map: Arc<Mutex<HashMap<Hash, Vec<u8>>>>,
 }
 
@@ -50,9 +50,9 @@ impl Chunks for MemChunks {
     }
 }
 
-type MemHost = Host<MemStorage, MemChunks>;
+pub(super) type MemHost = Host<MemStorage, MemChunks>;
 
-fn hosted(doc: Document, policy: Policy) -> MemHost {
+pub(super) fn hosted(doc: Document, policy: Policy) -> MemHost {
     let store = ModelStore::create(
         MemStorage::new(MemDisk::default()),
         MemChunks::default(),
@@ -64,20 +64,20 @@ fn hosted(doc: Document, policy: Policy) -> MemHost {
 
 /// Bytes each way on the loopback stream: every frame with a four-byte length before it.
 #[derive(Clone, Copy, Debug, Default)]
-struct Wire {
-    up: usize,
-    down: usize,
+pub(super) struct Wire {
+    pub(super) up: usize,
+    pub(super) down: usize,
 }
 
 impl Wire {
-    fn total(&self) -> usize {
+    pub(super) fn total(&self) -> usize {
         self.up + self.down
     }
 }
 
 /// Sends `ask` from `peer` as `who`, then every ask the answers lead to, until the peer has
 /// nothing more to ask.
-fn send(
+pub(super) fn send(
     host: &mut MemHost,
     who: &Principal,
     peer: &mut Peer,
@@ -97,7 +97,7 @@ fn send(
 }
 
 /// Delivers what the host pushed to `peer`, and whatever it leads the peer to ask.
-fn deliver(
+pub(super) fn deliver(
     host: &mut MemHost,
     who: &Principal,
     peer: &mut Peer,
@@ -115,7 +115,7 @@ fn deliver(
     Ok(())
 }
 
-fn refused(result: Result<Next, PeerError>) -> Refused {
+pub(super) fn refused(result: Result<Next, PeerError>) -> Refused {
     match result {
         Err(PeerError::Refused(why)) => why,
         other => panic!("expected a refusal, got {other:?}"),
@@ -123,7 +123,7 @@ fn refused(result: Result<Next, PeerError>) -> Refused {
 }
 
 /// A move of the placement in `slot` to `x_mm` millimetres along X, from where `doc` has it.
-fn moved(doc: &Document, slot: SlotId, x_mm: i128) -> DocOp {
+pub(super) fn moved(doc: &Document, slot: SlotId, x_mm: i128) -> DocOp {
     let from = doc.placements[&slot].pose;
     let mut metres = from.coordinates();
     metres[0] = Coordinate::typed(Decimal {
@@ -138,7 +138,7 @@ fn moved(doc: &Document, slot: SlotId, x_mm: i128) -> DocOp {
 }
 
 /// An edit of the host's own operator.
-fn local(ops: Vec<DocOp>, request: &str) -> Edit {
+pub(super) fn local(ops: Vec<DocOp>, request: &str) -> Edit {
     Edit {
         request: Text::from(request),
         actor: None,
@@ -402,6 +402,7 @@ fn failed_or_expired_invitations_never_widen_access() {
         held: None,
         interest: Interest::all(),
         schema: SCHEMA + 1,
+        terms: Terms::default(),
     });
     assert_eq!(
         decode::<Answer>(&host.serve(&Principal::Identified(alice), &ask, NOW)),
@@ -634,8 +635,49 @@ fn interests_merge_and_asks_and_answers_read_back() {
         held: Some((2, Revision([4; 32]))),
         interest,
         schema: SCHEMA,
+        terms: Terms {
+            request: Some(Text::from("join-1")),
+            profile: Profile::Public,
+            live: false,
+            limit: Some(300),
+        },
     };
     assert_eq!(decode::<Ask>(&encode(&ask)), Ok(ask));
+    let ask = Ask::Preflight {
+        token: None,
+        held: Some((2, Revision([4; 32]))),
+        schema: SCHEMA,
+    };
+    assert_eq!(decode::<Ask>(&encode(&ask)), Ok(ask));
+    let answer = Answer::Receipt {
+        request: Text::from("request"),
+        seq: 300,
+        replayed: true,
+    };
+    assert_eq!(decode::<Answer>(&encode(&answer)), Ok(answer));
+    let answer = Answer::Described(Description {
+        seq: 2,
+        epoch: 130,
+        role: Role::Editor,
+        offers: vec![Offer {
+            profile: Profile::Full,
+            to: Revision([5; 32]),
+            chunks: 3,
+            chunk_bytes: 4_000,
+            missing: Some(vec![([6; 32], 1_500), ([7; 32], 200)]),
+            missing_count: 2,
+            missing_bytes: 1_700,
+            largest: 1_500,
+            welcome: 140,
+            ops: false,
+            placements: 2,
+            definitions: 3,
+            pushes: 4,
+            push_bytes: 900,
+        }],
+        left: Some(1 << 20),
+    });
+    assert_eq!(decode::<Answer>(&encode(&answer)), Ok(answer));
     let answer = Answer::Welcome {
         session: Pid::generate(),
         role: Role::Visitor,
@@ -652,6 +694,10 @@ fn interests_merge_and_asks_and_answers_read_back() {
         Refused::NotAllowed(Field::Pose(ids.second)),
         Refused::Edit(Text::from("a field changed")),
         Refused::VisitorsOff,
+        Refused::Budget {
+            needed: 5_000,
+            left: 300,
+        },
     ] {
         let answer = Answer::Refused(why);
         assert_eq!(decode::<Answer>(&encode(&answer)), Ok(answer));

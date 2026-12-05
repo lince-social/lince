@@ -56,6 +56,7 @@ pub mod heat_history;
 pub mod input;
 pub mod kamalie;
 pub mod laboratory;
+pub mod bracket_editor;
 pub mod laminate;
 mod lamp_trace;
 pub mod panel;

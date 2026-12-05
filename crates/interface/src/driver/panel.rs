@@ -42,7 +42,7 @@ mod clocks;
 mod device_ports;
 mod fabrication;
 mod lamp_equivalent;
-mod material_file;
+pub(super) mod material_file;
 mod materials;
 mod mechanism;
 mod motion_replay;

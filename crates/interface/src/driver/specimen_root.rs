@@ -44,7 +44,6 @@ use std::{
     cell::{Cell, RefCell},
     io::Read,
     rc::Rc,
-    sync::Arc,
 };
 const FIXTURE: &str = include_str!("../../../laboratory/data/hairpin.mmcif");
 const LIMIT: u64 = 128 * 1024 * 1024;

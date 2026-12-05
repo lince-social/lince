@@ -36,6 +36,8 @@ cc = "1.2"
 
 [dependencies]
 lince-network-solver = { path = "../network-solver" }
+# The physical prototype (stage 115) and the parts catalogue of Workspace stage 113 (the
+# Laboratory's "Parts catalogue").
 lince-ecad = { path = "../ecad" }
 # The one way foreign code runs (Workspace M8): bounded workers and the guest runner; the
 # Laboratory's "Workers" starts them from this program (`bounded-worker`).

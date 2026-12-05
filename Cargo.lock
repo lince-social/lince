@@ -8625,6 +8625,7 @@ dependencies = [
  "rstar 0.12.2",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx",
  "tempfile",
  "tokio",

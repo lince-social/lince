@@ -477,7 +477,13 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
         cx.button(w, page, JOIN_GUEST, Command::Invite(Action::JoinGuest));
     }
     if let Some((charged, entries, edits)) = entry.account {
-        look::label(w, page, SMALL, MUTED, &account_line(charged, entries, edits));
+        look::label(
+            w,
+            page,
+            SMALL,
+            MUTED,
+            &account_line(charged, entries, edits),
+        );
     }
 }
 
@@ -584,7 +590,10 @@ mod tests {
             refused("the network budget"),
             "Refused: even the smallest profile exceeds the network budget."
         );
-        assert_eq!(admitted("full"), "Ready: the full profile with live updates.");
+        assert_eq!(
+            admitted("full"),
+            "Ready: the full profile with live updates."
+        );
         assert_eq!(
             retried(14),
             "The guest's move was applied once: its retry after reconnecting got the first receipt, entry 14."

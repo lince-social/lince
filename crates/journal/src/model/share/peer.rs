@@ -24,13 +24,12 @@ use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 
 use super::cost::{
-    Admission, Budget, Card, DEFINITION_BYTES, EDIT_ESTIMATE, FRAME, Gap, PLACEMENT_BYTES,
-    Value, decide, fetching,
+    Admission, Budget, Card, DEFINITION_BYTES, EDIT_ESTIMATE, FRAME, Gap, PLACEMENT_BYTES, Value,
+    decide, fetching,
 };
 use super::host::{MAX_ANSWER, MAX_FETCH};
 use super::{
-    Answer, Ask, Description, Interest, Offer, Profile, Refused, Role, SCHEMA, Terms, Token,
-    Update,
+    Answer, Ask, Description, Interest, Offer, Profile, Refused, Role, SCHEMA, Terms, Token, Update,
 };
 use crate::codec::{DecodeError, decode, encode};
 use crate::model::codec::Hash;
@@ -246,8 +245,8 @@ impl Peer {
         };
         // The profile and the live switch are one byte each and the limit is fixed-width:
         // every join ask is this long, whatever the profile, the switch or the budget.
-        let join = u64::try_from(self.enter(token, terms(Profile::Full, true)).len())
-            .unwrap_or(u64::MAX);
+        let join =
+            u64::try_from(self.enter(token, terms(Profile::Full, true)).len()).unwrap_or(u64::MAX);
         let cards: Vec<Card> = description
             .offers
             .iter()
@@ -268,9 +267,7 @@ impl Peer {
     fn card(&self, description: &Description, offer: &Offer, join: u64) -> Card {
         let bytes = |v: &Vec<u8>| u64::try_from(v.len()).unwrap_or(u64::MAX);
         // The join ask and the welcome, each with its frame.
-        let base = join
-            .saturating_add(offer.welcome)
-            .saturating_add(2 * FRAME);
+        let base = join.saturating_add(offer.welcome).saturating_add(2 * FRAME);
         let mut gaps = vec![Gap::Rate, Gap::Decoded];
         let (download, most, reused, payload, largest, in_flight) = match &offer.missing {
             Some(list) => {

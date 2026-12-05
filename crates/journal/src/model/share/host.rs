@@ -870,12 +870,7 @@ impl<S: Storage, C: Chunks> Host<S, C> {
     }
 
     /// The invitation `token` names, if it admits `principal` at `now`. Nothing changes.
-    fn invitation(
-        &self,
-        principal: &Principal,
-        token: &Token,
-        now: u64,
-    ) -> Result<usize, Refused> {
+    fn invitation(&self, principal: &Principal, token: &Token, now: u64) -> Result<usize, Refused> {
         let digest = tree::digest(&token.0);
         let at = self
             .invitations

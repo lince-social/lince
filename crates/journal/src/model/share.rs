@@ -78,11 +78,11 @@ use super::tree::Revision;
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 
 pub mod cost;
+#[cfg(test)]
+mod entry_tests;
 pub mod host;
 pub mod peer;
 pub mod presence;
-#[cfg(test)]
-mod entry_tests;
 #[cfg(test)]
 mod presence_tests;
 #[cfg(test)]

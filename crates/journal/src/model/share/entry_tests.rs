@@ -76,11 +76,23 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     let mut peer = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut peer, Some(&token));
     assert_eq!(d.role, Role::Editor);
-    assert_eq!(d.offers.len(), 2, "the whole projection, then the public one");
+    assert_eq!(
+        d.offers.len(),
+        2,
+        "the whole projection, then the public one"
+    );
     assert_eq!(d.offers[0].to, host.projection(Role::Editor));
     assert_eq!(d.offers[1].to, host.projection(Role::Visitor));
-    assert_eq!(d.epoch, host.policy().epoch + 1, "redeeming moves the epoch");
-    assert_eq!(host.policy().role(&who), None, "a preflight redeems nothing");
+    assert_eq!(
+        d.epoch,
+        host.policy().epoch + 1,
+        "redeeming moves the epoch"
+    );
+    assert_eq!(
+        host.policy().role(&who),
+        None,
+        "a preflight redeems nothing"
+    );
     let a = peer.assess(&d, Some(&token), "join-admit", &ROOMY);
     assert_eq!(
         a.admission,
@@ -126,7 +138,10 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     send(&mut host, &who, &mut peer, ask, &mut wire).expect("joined");
     let shown = project(host.store().document(), Kinds::PUBLIC);
     assert_eq!(peer.document(), Some(&shown));
-    assert_eq!(peer.document().expect("a replica").placements[&ids.first].record, None);
+    assert_eq!(
+        peer.document().expect("a replica").placements[&ids.first].record,
+        None
+    );
     assert_eq!(peer.role(), Some(Role::Editor));
     let op = moved(&shown, ids.first, 300);
     let ask = peer.edit("public-edit", vec![op]).expect("a session");
@@ -146,7 +161,8 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
         ..ROOMY
     };
     assert_eq!(
-        peer.assess(&d, Some(&token), "join-memory", &small).admission,
+        peer.assess(&d, Some(&token), "join-memory", &small)
+            .admission,
         Admission::Downgrade {
             profile: Profile::Public,
             live: false,
@@ -234,13 +250,23 @@ fn b33_the_hosts_cap_downgrades_or_refuses_and_a_join_past_it_changes_nothing() 
     let epoch = host.policy().epoch;
     let whole = peer.enter(Some(&token), named("join-whole"));
     assert_eq!(
-        refused(send(&mut host, &who, &mut peer, whole, &mut Wire::default())),
+        refused(send(
+            &mut host,
+            &who,
+            &mut peer,
+            whole,
+            &mut Wire::default()
+        )),
         Refused::Budget {
             needed: full,
             left: public
         }
     );
-    assert_eq!(host.policy().epoch, epoch, "the invitation was not redeemed");
+    assert_eq!(
+        host.policy().epoch,
+        epoch,
+        "the invitation was not redeemed"
+    );
     assert_eq!(host.account(&who), None, "nothing reserved or charged");
 
     // The same invitation enters the public projection within the cap.
@@ -283,7 +309,11 @@ fn b33_simultaneous_joins_cannot_spend_the_same_capacity() {
     let mut a_peer = Peer::new(Interest::all());
     let mut b_peer = Peer::new(Interest::all());
     let d = describe(&mut host, &a_who, &mut a_peer, Some(&a_pass));
-    assert_eq!(d.offers.len(), 1, "a visitor reads the public projection only");
+    assert_eq!(
+        d.offers.len(),
+        1,
+        "a visitor reads the public projection only"
+    );
     let one = a_peer.assess(&d, Some(&a_pass), "probe", &ROOMY).cards[0].payload;
     let total = one + one / 2;
     host.set_caps(Caps {
@@ -341,7 +371,14 @@ fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
         .expect("invited");
     let mut watching = Peer::new(Interest::all());
     let ask = watching.join(Some(&pass));
-    send(&mut host, &visitor, &mut watching, ask, &mut Wire::default()).expect("joined");
+    send(
+        &mut host,
+        &visitor,
+        &mut watching,
+        ask,
+        &mut Wire::default(),
+    )
+    .expect("joined");
 
     // The welcome is lost, the connection kept: the same join again is the same session.
     // The invitation allows one use and is redeemed once; nothing is reserved or counted again.
@@ -476,13 +513,22 @@ fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() 
     assert_eq!(d.role, Role::Visitor);
     assert_eq!(d.offers.len(), 1);
     assert_eq!(d.offers[0].to, host.projection(Role::Visitor));
-    assert!(host.policy().admitted.is_empty(), "a preflight redeems nothing");
+    assert!(
+        host.policy().admitted.is_empty(),
+        "a preflight redeems nothing"
+    );
     // The invitation changes between the estimate and the entry: visitors are turned off.
     let a = peer.assess(&d, Some(&pass), "visitor-join", &ROOMY);
     host.set_visitors(false);
     let ask = a.join.clone().expect("a join");
     assert_eq!(
-        refused(send(&mut host, &visitor, &mut peer, ask, &mut Wire::default())),
+        refused(send(
+            &mut host,
+            &visitor,
+            &mut peer,
+            ask,
+            &mut Wire::default()
+        )),
         Refused::VisitorsOff
     );
     assert_eq!(host.account(&visitor), None);
@@ -491,10 +537,7 @@ fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() 
     // estimated is refused and the invitation stays unused; estimated again, it enters.
     let mut editing = Peer::new(Interest::all());
     let d = describe(&mut host, &who, &mut editing, Some(&token));
-    let estimated = editing
-        .assess(&d, Some(&token), "probe", &ROOMY)
-        .cards[0]
-        .payload;
+    let estimated = editing.assess(&d, Some(&token), "probe", &ROOMY).cards[0].payload;
     let bind = DocOp::Bind {
         slot: ids.second,
         from: None,
@@ -509,14 +552,24 @@ fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() 
             ..named("join-limited")
         },
     );
-    match refused(send(&mut host, &who, &mut editing, limited, &mut Wire::default())) {
+    match refused(send(
+        &mut host,
+        &who,
+        &mut editing,
+        limited,
+        &mut Wire::default(),
+    )) {
         Refused::Budget { needed, left } => {
             assert!(needed > estimated);
             assert_eq!(left, estimated);
         }
         other => panic!("expected a budget refusal, got {other:?}"),
     }
-    assert_eq!(host.policy().role(&who), None, "the invitation was not redeemed");
+    assert_eq!(
+        host.policy().role(&who),
+        None,
+        "the invitation was not redeemed"
+    );
     let d = describe(&mut host, &who, &mut editing, Some(&token));
     let a = editing.assess(&d, Some(&token), "join-again", &ROOMY);
     assert!(a.cards[0].payload > estimated);
@@ -573,7 +626,10 @@ fn the_cost_shown_before_joining_agrees_with_the_bytes_then_transferred() {
     agree(&card, transferred);
     assert!(card.chunks > 1 && card.largest > 0);
     assert_eq!(card.download.basis, Basis::Declared);
-    assert_eq!(host.account(&visitor).map(|a| a.charged), Some(card.payload));
+    assert_eq!(
+        host.account(&visitor).map(|a| a.charged),
+        Some(card.payload)
+    );
     let first = card.download.bytes;
 
     let person = Pid::generate();
@@ -604,7 +660,10 @@ fn the_cost_shown_before_joining_agrees_with_the_bytes_then_transferred() {
     let (card, transferred) =
         join_and_measure(&mut host, &visitor, &mut visiting, None, "visitor-back");
     agree(&card, transferred);
-    assert!(card.download.bytes * 10 < first, "the difference, not the document");
+    assert!(
+        card.download.bytes * 10 < first,
+        "the difference, not the document"
+    );
     assert_eq!(visiting.revision(), Some(host.projection(Role::Visitor)));
 
     // The editor heard of the ten edits, leaves, and comes back after two more: to operations,

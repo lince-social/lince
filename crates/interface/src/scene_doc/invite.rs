@@ -779,7 +779,11 @@ mod tests {
             Ok(view::preflighted(&view::admitted("full")))
         );
         let entry = view(&s).entry.expect("an entry");
-        assert_eq!(entry.costs.len(), 2, "the whole projection and the public one");
+        assert_eq!(
+            entry.costs.len(),
+            2,
+            "the whole projection and the public one"
+        );
         assert!(entry.costs[1].download < entry.costs[0].download);
         assert_eq!(entry.left, Some(GUEST_CAP));
         assert!(!entry.joined && entry.account.is_none());
@@ -832,7 +836,10 @@ mod tests {
         let v = view(&s);
         assert_eq!(v.host.expect("a host").entries, before + 1, "applied once");
         assert_eq!(
-            v.entry.expect("an entry").account.map(|(_, _, edits)| edits),
+            v.entry
+                .expect("an entry")
+                .account
+                .map(|(_, _, edits)| edits),
             Some(1)
         );
         drop(s);

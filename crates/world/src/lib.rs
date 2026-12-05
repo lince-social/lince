@@ -70,8 +70,8 @@
 
 pub mod bvh;
 pub mod cache;
-pub mod camera;
 pub mod cad_history;
+pub mod camera;
 pub mod collide;
 pub mod coords;
 pub mod cull;
@@ -99,6 +99,6 @@ pub mod terrain;
 pub mod tileset;
 pub mod world;
 
+pub mod region_clip;
 pub mod registration;
 pub mod reimport;
-pub mod region_clip;

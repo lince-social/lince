@@ -67,7 +67,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
 };
 
 static SPEC: Spec = Spec {
-    title: TITLE,
     folder: "workspace-joint",
     about: "A base, an arm on a revolute shoulder and a carriage held on the arm's rail by three mates. Each part's pose is solved from its relations on the shared least-squares core; edits go to the one store.",
     fields: &[(ANGLE, "45")],

@@ -38,7 +38,10 @@
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
 //! choosing one of two inert behavior models through the same edit path. Its "Distant frames"
 //! section ([`frames`], stage 007) keeps fixture B13 on the one store: two close-ups 8,000 km
-//! apart under a moving parent, every frame declaring its unit, read from two cameras.
+//! apart under a moving parent, every frame declaring its unit, read from two cameras. Its "Flat
+//! and spatial views" section ([`views`], stage 008) keeps a microscopic specimen on the one
+//! store, seen in an orthographic and a perspective view rooted at its nanometre frame; a pick in
+//! either selects the same occurrence, and lengths show in any unit by exact conversion.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -56,6 +59,7 @@ mod frames;
 mod library;
 mod one_store;
 mod second_writer;
+mod views;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -108,6 +112,8 @@ pub(crate) struct Session {
     behavior: behavior::State,
     /// The Showoff's distant close-ups: they outlast New and Open.
     frames: frames::State,
+    /// The Showoff's specimen in its two views: it outlasts New and Open.
+    views: views::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -142,6 +148,7 @@ struct Showcase {
     second_writer: PathBuf,
     behavior: PathBuf,
     frames: PathBuf,
+    views: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -364,6 +371,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::frames::SHOWOFF_ONLY)?;
                 frames::run(&mut self.frames, action, &showcase.frames)
             }
+            Command::Views(action) => {
+                let showcase = showcase.ok_or(ui::views::SHOWOFF_ONLY)?;
+                views::run(&mut self.views, action, &showcase.views)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -393,6 +404,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     frames: std::mem::take(&mut self.frames),
+                    views: std::mem::take(&mut self.views),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -410,6 +422,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     frames: std::mem::take(&mut self.frames),
+                    views: std::mem::take(&mut self.views),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -439,6 +452,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     frames: std::mem::take(&mut self.frames),
+                    views: std::mem::take(&mut self.views),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -572,6 +586,7 @@ impl Session {
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
         let frames = frames::view(&self.frames);
+        let views = views::view(&self.views);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -579,6 +594,7 @@ impl Session {
                 second_writer,
                 behavior,
                 frames,
+                views,
                 ..ui::View::default()
             };
         };
@@ -651,6 +667,7 @@ impl Session {
             second_writer,
             behavior,
             frames,
+            views,
             showcase: false,
         }
     }
@@ -672,6 +689,7 @@ fn selects(command: &Command) -> bool {
             | Command::Assembly(ui::assembly::Action::Select { .. })
             | Command::Behavior(ui::behavior::Action::Select { .. })
             | Command::Frames(ui::frames::Action::Select { .. })
+            | Command::Views(ui::views::Action::Pick { .. })
     )
 }
 
@@ -776,6 +794,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
             frames: d.data.join(FRAMES),
+            views: d.data.join(VIEWS),
         })
 }
 
@@ -789,6 +808,9 @@ const SECOND_WRITER: &str = "showoff-second-writer";
 const BEHAVIOR: &str = "showoff-behavior";
 /// The Showoff's distant close-ups' store, in the Program's data directory.
 const FRAMES: &str = "showoff-frames";
+/// The Showoff's specimen's store, in the Program's data directory; its views' selection and
+/// display unit are kept beside it, apart from the model.
+const VIEWS: &str = "showoff-specimen";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),

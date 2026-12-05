@@ -34,6 +34,11 @@
 //! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
 //! the metres one canvas unit stands for and the magnification it is shown at, apart from every
 //! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
+//!
+//! **Exact units** (D02.5, 03.T04, stage 008): a typed coordinate is shown in any unit by exact
+//! decimal conversion ([`convert`]), and a frame's unit changes with its children staying where
+//! they are as one edit ([`reexpress`]). The specimen ([`specimen()`]) holds a point fixture one
+//! nanometre across and two probes whose authored coordinates differ by 20 fm.
 
 pub mod behavior;
 mod closeups;
@@ -42,6 +47,7 @@ pub mod field;
 pub mod nest;
 mod pose;
 mod sensor;
+mod specimen;
 pub mod unit;
 
 use std::collections::BTreeMap;
@@ -66,6 +72,10 @@ pub use pose::{
     rotate, to_degrees,
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
+pub use specimen::{
+    DISPLAY_UNITS, POINT, PROBE_A, PROBE_B, SPECIMEN_PARTS, Specimen, convert, display_unit,
+    exact_metres, reexpress, same_value, specimen,
+};
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 
 /// The most definitions one placement's definition may require.

@@ -23,6 +23,7 @@
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
+//! | [`views`] | "Flat and spatial views": one microscopic specimen in an orthographic and a perspective view, picked in either |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
 //! draft itself lasts with the Program until Lince closes and is written only by Save.
@@ -43,7 +44,10 @@
 //! has each occurrence choose one of its two inert behavior models, with its parameters. Its
 //! "Distant frames" section (stage 007) holds fixture B13: two close-ups 8,000 km apart under a
 //! moving parent, every frame in its own unit, measured from two cameras, with the canvas
-//! calibration and a chain of sixteen nested frames.
+//! calibration and a chain of sixteen nested frames. Its "Flat and spatial views" section (stage
+//! 008) holds a microscopic specimen seen in an orthographic and a perspective view, each with
+//! its root frame's render unit: a pick in either selects the same occurrence, and lengths are
+//! shown in any unit by exact conversion.
 
 pub mod accepted;
 pub mod assembly;
@@ -53,6 +57,7 @@ pub mod frames;
 pub mod library;
 pub mod one_store;
 pub mod second_writer;
+pub mod views;
 
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -178,6 +183,8 @@ pub struct View {
     pub behavior: behavior::View,
     /// The Showoff's distant close-ups and their frames.
     pub frames: frames::View,
+    /// The Showoff's specimen in an orthographic and a perspective view.
+    pub views: views::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -219,6 +226,7 @@ pub enum Command {
     SecondWriter(second_writer::Action),
     Behavior(behavior::Action),
     Frames(frames::Action),
+    Views(views::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -258,6 +266,7 @@ pub struct Shown {
     pub second_writer: Signal<bool>,
     pub behavior: Signal<bool>,
     pub frames: Signal<bool>,
+    pub views: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -277,6 +286,7 @@ pub fn shown(w: &mut World) -> Shown {
         second_writer: w.signal(false),
         behavior: w.signal(false),
         frames: w.signal(false),
+        views: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -389,6 +399,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             second_writer: w.get(st.second_writer),
             behavior: w.get(st.behavior),
             frames: w.get(st.frames),
+            views: w.get(st.views),
         };
         let cx = Cx {
             host: host.clone(),
@@ -413,6 +424,7 @@ pub struct Sections {
     pub second_writer: bool,
     pub behavior: bool,
     pub frames: bool,
+    pub views: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -447,6 +459,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
         frames::controls(w, holder, cx, &v.frames, open.frames);
+        views::controls(w, holder, cx, &v.views, open.views);
     }
     if !v.open {
         return;

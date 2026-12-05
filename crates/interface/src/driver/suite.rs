@@ -296,6 +296,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-007-distant-frames.case",
         include_str!("../../cases/workspace-007-distant-frames.case"),
     ),
+    // Stage 008: one microscopic specimen in an orthographic and a perspective view, each with
+    // its root frame's render unit; the same occurrence picked in both; exact sub-nanometre values
+    // through a unit display, a typed edit, a unit change, undo and a reopen.
+    (
+        "workspace-008-flat-and-spatial.case",
+        include_str!("../../cases/workspace-008-flat-and-spatial.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

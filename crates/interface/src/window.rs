@@ -1302,6 +1302,7 @@ pub fn run_on(
                     Some(adder.clone()),
                     &lesson_dir,
                 );
+                crate::character_appearance::install(&mut c.w, &lesson_dir);
                 crate::carry::install(&mut c.w, content_carry_grants);
                 crate::desktop::install(
                     &mut c.w,

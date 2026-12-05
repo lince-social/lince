@@ -243,6 +243,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005b-one-store-reopened.case",
         include_str!("../../cases/workspace-005b-one-store-reopened.case"),
     ),
+    (
+        "workspace-068-board-rules.case",
+        include_str!("../../cases/workspace-068-board-rules.case"),
+    ),
     // Stage 044a: the time and event kernel on the Laboratory's events bench.
     (
         "workspace-044a-events-bench.case",

@@ -34,8 +34,13 @@
 //! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
 //! the metres one canvas unit stands for and the magnification it is shown at, apart from every
 //! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
+//!
+//! **Appearance variants** (D07.4, stage 036): [`character`] holds the supplied starter
+//! character and the variants a copy of it takes when one of its declared parameters changes,
+//! all as ordinary ops, never an edit of the shared definition.
 
 pub mod behavior;
+pub mod character;
 mod closeups;
 mod example;
 pub mod field;

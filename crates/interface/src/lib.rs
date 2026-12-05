@@ -58,6 +58,7 @@ mod canvas_host;
 mod caps;
 mod carry;
 mod castles;
+mod character_appearance;
 mod cjk;
 mod commands;
 mod component_settings;

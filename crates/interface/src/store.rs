@@ -248,6 +248,7 @@ pub const KINDS: &[Entry] = &[
     crate::canvas_host::topology::ENTRY,
     crate::canvas_host::physical::ENTRY,
     crate::sync::LOCATION,
+    crate::named_feed_event::ENTRY,
     crate::driver::specimen_root::ENTRY,
     crate::control_picker::ENTRY,
     crate::measured_registration::ENTRY,
@@ -307,6 +308,7 @@ pub struct ComponentKinds {
 
 /// The component crates wired into the Program.
 pub const COMPONENTS: &[ComponentKinds] = &[
+    crate::named_feed_event::COMPONENTS,
     crate::driver::specimen_root::COMPONENTS,
     crate::control_picker::COMPONENTS,
     crate::measured_registration::COMPONENTS,

@@ -33,12 +33,14 @@
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
+//! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 
 pub mod case;
 pub mod clay;
 pub mod domains;
 pub mod events;
 pub mod experiment;
+pub mod fault;
 pub mod find;
 pub mod garden;
 pub mod input;

@@ -20,9 +20,10 @@
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
 //!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Parts catalogue"
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
-//!   "Scope bench" (stage 117, [`super::scope`]); "Physical prototype" (stage 115) and "Typed
-//!   ports" (stage 014: the native connection editor over fixture B42); "Circuit experiment"
-//!   (stage 119, [`super::experiment`]); the status line; the lines, scrolling.
+//!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
+//!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
+//!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1163,6 +1164,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::scope::BENCH, move |w| {
             let (status, lines) = super::scope::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The fault bench (stage 118): wiring, model, solver and rating faults told apart, and a
+        // fuse's dwell, damage, pause, reset, power cycle and restart.
+        let l = lab.clone();
+        look::button(w, line, super::fault::BENCH, move |w| {
+            let (status, lines) = super::fault::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

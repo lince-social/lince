@@ -334,6 +334,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-021-area-influence.case",
         include_str!("../../cases/workspace-021-area-influence.case"),
     ),
+    // Stage 118: wiring, model, solver and rating faults told apart on the Laboratory's fault bench.
+    (
+        "workspace-118-fault-bench.case",
+        include_str!("../../cases/workspace-118-fault-bench.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

@@ -40,6 +40,7 @@
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 //! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
 //! | [`scene_candidate`] | The Laboratory's generated scene: a Fiote worker's recipe validated, repaired, laid out around a kept landmark, previewed, adopted and edited by hand (stage 092) |
+//! | [`observed_layer`] | The Laboratory's observed layer: Model once over a camera window, an old calibration generation rejected, the layer adopted and reopened with its attribution and no frames (stage 097) |
 
 mod behavior_detail;
 pub mod case;
@@ -63,6 +64,7 @@ pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;
 pub mod motion;
+pub mod observed_layer;
 pub mod panel;
 pub mod part_update;
 pub mod parts;

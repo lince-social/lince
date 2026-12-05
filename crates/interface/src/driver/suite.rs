@@ -429,6 +429,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-092-scene-candidate.case",
         include_str!("../../cases/workspace-092-scene-candidate.case"),
     ),
+    // Stage 097: Model once over a camera window, an old calibration generation rejected, the
+    // observed layer adopted and reopened with its attribution and no frames.
+    (
+        "workspace-097-model-once.case",
+        include_str!("../../cases/workspace-097-model-once.case"),
+    ),
     // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
     // object made immune, the target moved and bound to the camera, all saved), and the Area
     // influence section's measured comparison and idle check.

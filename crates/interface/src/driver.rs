@@ -38,6 +38,7 @@
 pub mod case;
 pub mod clay;
 pub mod domains;
+mod behavior_detail;
 pub mod events;
 pub mod experiment;
 pub mod fault;

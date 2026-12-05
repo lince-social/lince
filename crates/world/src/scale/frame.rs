@@ -7,6 +7,12 @@
 //! [`MAX_LEVELS`] levels (M3.R4); a request past that budget reports the limit instead of
 //! answering. No consumer converts to one absolute origin (M3.R6): every relation is a
 //! similarity (rotation, scale and translation) from one frame's units into another's.
+//!
+//! **The error budget** (M3.R4, D03.2, stage 007): each level of a relative pose rounds its
+//! offset once and renormalises its quaternion. [`Frames::budget`] states what a point carried
+//! through a path may be off by, in the measuring frame's units: [`LEVEL_ULPS`] units in the last
+//! place, per level, of the magnitudes that level carries (the point there, the level's offset,
+//! and the point's distance from either end's origin).
 
 use crate::math::{DVec3, Quat};
 use lince_scene::WorldPos;
@@ -15,6 +21,11 @@ use std::ops::Mul;
 
 /// Levels a relative pose may climb and descend through its nearest common ancestor (M3.R4).
 pub const MAX_LEVELS: usize = 16;
+
+/// Units in the last place each level of a relative pose may add to a point it carries, of
+/// the magnitudes it carries there: one for its offset, the rest for turning by a renormalised
+/// quaternion and scaling (M3.R4, D03.2).
+pub const LEVEL_ULPS: f64 = 8.0;
 
 /// An exact decimal, `digits × 10^exp10`: a unit as a person typed it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,11 +261,13 @@ impl Rel {
 }
 
 /// A frame's pose to its parent, in the parent's units: a position as in `WorldPos` (cells of
-/// 2²⁰ units and an `f64` offset) and an `f64` rotation.
+/// 2²⁰ units and an `f64` offset), an `f64` rotation, and the uniform scale a model document's
+/// pose may carry (one for every frame of fixture B48).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FramePose {
     pub at: WorldPos,
     pub rot: DQuat,
+    pub scale: f64,
 }
 
 impl FramePose {
@@ -262,11 +275,17 @@ impl FramePose {
         FramePose {
             at: WorldPos::from_units([p.x, p.y, p.z]),
             rot: DQuat::IDENTITY,
+            scale: 1.0,
         }
     }
 
     pub fn rotated(mut self, rot: DQuat) -> FramePose {
         self.rot = rot;
+        self
+    }
+
+    pub fn scaled(mut self, scale: f64) -> FramePose {
+        self.scale = scale;
         self
     }
 }
@@ -372,6 +391,14 @@ pub struct Frame {
     pub elements: Vec<Element>,
     /// Levels below its root.
     pub depth: u32,
+}
+
+/// The stated error of a point carried from one frame into another (M3.R4): the levels of its
+/// path and the bound, in the target frame's units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Budget {
+    pub levels: usize,
+    pub units: f64,
 }
 
 /// Why a relative pose was not evaluated.
@@ -495,9 +522,53 @@ impl Frames {
         let t = f.pose.at.units_from([0; 3]);
         Rel {
             rot: f.pose.rot,
-            scale: f.unit.metres / self.get(p).unit.metres,
+            scale: f.pose.scale * (f.unit.metres / self.get(p).unit.metres),
             trans: DVec3::new(t[0], t[1], t[2]),
         }
+    }
+
+    /// The stated error of `p` (in `from`'s units) carried into `to` through their nearest
+    /// common ancestor, in `to`'s units (M3.R4, D03.2): per level, [`LEVEL_ULPS`] units in the
+    /// last place of what the level carries — the point there and the level's offset, and the
+    /// point's distance from `from`'s and from `to`'s origins. Past [`MAX_LEVELS`] levels it
+    /// reports the limit, as [`Frames::rel`] does.
+    pub fn budget(&self, from: FrameId, to: FrameId, p: DVec3) -> Result<Budget, PathError> {
+        let whole = self.rel(from, to)?;
+        let q = whole.apply(p);
+        let ends = p.length() * whole.scale + q.length();
+        let mut total = 0.0f64;
+        let mut levels = 0usize;
+        let (mut a, mut b) = (from, to);
+        let mut x = p;
+        let mut down = Vec::new();
+        // Up from `from` to the common ancestor, carrying the point.
+        while a != b {
+            if self.get(a).depth >= self.get(b).depth {
+                let parent = self.get(a).parent.ok_or(PathError::Unrelated)?;
+                let up = self.to_parent(a);
+                let carried = up.apply_vector(x).length() + up.trans.length();
+                x = up.apply(x);
+                total += carried * self.rel(parent, to)?.scale + ends;
+                a = parent;
+            } else {
+                down.push(b);
+                b = self.get(b).parent.ok_or(PathError::Unrelated)?;
+            }
+            levels += 1;
+        }
+        // Down from the common ancestor to `to`.
+        for &c in down.iter().rev() {
+            let parent = self.get(c).parent.ok_or(PathError::Unrelated)?;
+            let up = self.to_parent(c);
+            let carried = x.length() + up.trans.length();
+            x = up.inverse().apply(x);
+            total += carried * self.rel(parent, to)?.scale + ends;
+        }
+        total += q.length();
+        Ok(Budget {
+            levels,
+            units: LEVEL_ULPS * f64::EPSILON * total,
+        })
     }
 
     /// `from`'s units into `to`'s, through their nearest common ancestor (M3.R4): each level

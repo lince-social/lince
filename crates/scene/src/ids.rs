@@ -77,6 +77,9 @@ kinds! {
     DerivationId;
     /// A run: a recorded evaluation or simulation.
     RunId;
+    /// A port of a device's typed external interface: the same port across the interface's
+    /// revisions and every occurrence of the device (stage 006).
+    PortId;
 }
 
 #[cfg(test)]

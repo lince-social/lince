@@ -14,6 +14,7 @@ pub const MAX_MEMBERS: usize = 256;
 /// Maximum number of members in an ancestry path.
 pub const MAX_DEPTH: usize = 8;
 
+pub mod opening;
 mod projection;
 pub use projection::{compose, relative};
 pub(super) use projection::{project, relocalize_move};

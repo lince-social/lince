@@ -123,8 +123,18 @@ fn editing_a_weight_posing_the_joint_and_inspecting_the_deformed_region() {
             }
         }
     }
+    // Everything moves except the six shoulder-only rings (x ≤ 0.25 m) and the elbow ring's two
+    // vertices on the bend axis itself, (0.30, 0, ±0.04): a turn about z through the elbow leaves
+    // them where they are.
+    let on_axis = arm
+        .surface
+        .positions
+        .iter()
+        .filter(|p| (p.x - 0.30).abs() < 1e-6 && p.y.abs() < 1e-6)
+        .count();
+    assert_eq!(on_axis, 2);
     let (moved, most, distance) = plain.moved(&arm.surface.positions, 1e-6);
-    assert_eq!(moved, arm.surface.positions.len() - 6 * 8);
+    assert_eq!(moved, arm.surface.positions.len() - 6 * 8 - on_axis);
     assert!(most.is_some() && distance > 0.3);
     // The edit shows in the deformed region: the elbow ring sits elsewhere than before it.
     let old = before

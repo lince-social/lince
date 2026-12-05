@@ -30,8 +30,32 @@ struct SavedReceipt {
     receipt: Receipt,
     before: Arc<Snapshot>,
     after: Arc<Snapshot>,
+    /// Recovered from a host's compact record ([`KeptReceipt`]): a retry finds it, but the
+    /// states it undoes were not kept, so it cannot be undone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    restored: bool,
     #[serde(skip)]
     encoded_bytes: Option<usize>,
+}
+
+/// A retained receipt as a host keeps it durably: the request, its digest and its receipt,
+/// without the canvas states before and after it (stage 005d). The host records the canvas
+/// change itself as operations with their inverses; these let a retry after a restart find the
+/// original receipt.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptReceipt {
+    pub hash: [u8; 32],
+    pub receipt: Receipt,
+}
+
+/// What a host keeps durably of the history besides its receipts: the revision and the next
+/// workspace identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Head {
+    pub revision: u64,
+    pub next_workspace_id: u64,
 }
 
 impl SavedReceipt {
@@ -89,6 +113,74 @@ impl State {
             registry,
             receipts: Vec::new(),
         })
+    }
+
+    /// Restores a state from a host's compact record: the current canvas `snapshot`, the
+    /// recorded `head` and the retained receipts. The revision moves one past the recorded one,
+    /// since the canvas may have changed while nothing recorded it, so an edit captured before
+    /// must inspect again; a retry of a recorded request still finds its receipt. Restored
+    /// receipts cannot be undone through this state.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid snapshot or registry, or exhausted counters.
+    pub fn restore(
+        snapshot: Snapshot,
+        registry: impl Into<Arc<Vec<Descriptor>>>,
+        head: Head,
+        kept: Vec<KeptReceipt>,
+    ) -> Result<Self, String> {
+        let mut state = Self::new(snapshot, registry)?;
+        let revision = head
+            .revision
+            .checked_add(1)
+            .ok_or("Canvas revision overflow.")?;
+        Arc::make_mut(&mut state.snapshot).revision = revision;
+        state.next_workspace_id = state.next_workspace_id.max(head.next_workspace_id);
+        let mut ids = BTreeSet::new();
+        for kept in kept.into_iter().rev() {
+            if state.receipts.len() >= MAX_UNDO_RECEIPTS {
+                break;
+            }
+            let id = kept.receipt.request_id.clone();
+            if request_identifier(&id).is_err()
+                || kept.receipt.revision > head.revision
+                || !ids.insert(id.clone())
+            {
+                continue;
+            }
+            state.receipts.push(SavedReceipt {
+                id,
+                hash: kept.hash,
+                receipt: kept.receipt,
+                before: Arc::clone(&state.snapshot),
+                after: Arc::clone(&state.snapshot),
+                restored: true,
+                encoded_bytes: Some(0),
+            });
+        }
+        state.receipts.reverse();
+        Ok(state)
+    }
+
+    /// The head a host keeps durably: the revision and the next workspace identity.
+    pub fn head(&self) -> Head {
+        Head {
+            revision: self.snapshot.revision,
+            next_workspace_id: self.next_workspace_id,
+        }
+    }
+
+    /// The retained receipts as a host keeps them durably, oldest first: without the canvas
+    /// states before and after them.
+    pub fn kept_receipts(&self) -> Vec<KeptReceipt> {
+        self.receipts
+            .iter()
+            .map(|r| KeptReceipt {
+                hash: r.hash,
+                receipt: r.receipt.clone(),
+            })
+            .collect()
     }
 
     /// Adopts a normalized snapshot at the current revision and updates its retained receipt.
@@ -302,6 +394,7 @@ impl State {
             receipt: receipt.clone(),
             before,
             after: Arc::clone(&self.snapshot),
+            restored: false,
             encoded_bytes: None,
         });
         self.prune_receipts()?;

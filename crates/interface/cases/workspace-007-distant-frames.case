@@ -1,0 +1,99 @@
+# Stage 007's laboratory showcase, in the Showoff's Scene document inspector: "Distant frames"
+# opens fixture B13 on the one store, a sparse parent of 1 km units carrying, 1 AU out, two
+# close-ups 8,000 km apart: Inspection A in micrometres with a 7 µm gauge, Inspection B in
+# nanometres with a 0.25 nm gap. Every frame declares its unit. Two cameras, one in each
+# close-up, read both features in their own frames; moving the carrier frame (one edit, stamped
+# on the frames' clock) changes no reading. The canvas calibration moves where the gauge falls on
+# the canvas, never its size. A frame's unit is declared again and undone. Sixteen nested frames
+# measure a step within the stated budget; the root frame, a seventeenth level, reports the
+# limit. Reopening the store finds every unit and the calibration.
+case workspace_007_distant_frames
+tags workspace
+output 1920x2000
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Distant frames"
+click button "Distant frames"
+wait for button "Open the distant close-ups"
+click button "Open the distant close-ups"
+wait for label "Scene document status" value "Opened the distant close-ups: two inspection frames 8,000 km apart under a sparse parent, each in its own unit."
+
+# Every frame with its unit, its parent and its pose in the parent's unit.
+expect label "Distant close-ups: 8 frames · revision *" shown
+expect button "Selected frame Inspection A" shown
+expect label "Sparse parent in the root: unit 1 km (1000 m), at (0, 0, 0) m" shown
+expect label "Carrier in Sparse parent: unit 1 m, at (149597870.7, 0, 0) km, turned *" shown
+expect label "Inspection A in Carrier: unit 1 µm (0.000001 m), at (4000000000.25, 1000, -250) m" shown
+expect label "Inspection B in Carrier: unit 1 nm (0.000000001 m), at (-4000000000.5, -750, 300) m, turned *" shown
+expect label "Gauge end in Inspection A: unit 1 m, at (1007, 2000, 0) µm" shown
+
+# Two cameras, each rooted in its close-up's frame, read both features in their own frames.
+expect label "Camera 1 in Inspection A: render unit 1 µm *" shown
+expect label "Camera 2 in Inspection B: render unit 1 nm *" shown
+expect label "Camera 1 measures Gauge A: 7 µm in Inspection A, drawn 7 µm *" shown
+expect label "Camera 2 measures Gap B: 0.25 nm in Inspection B, drawn 0.25 nm *" shown
+expect label "Both cameras read the same in the features' own frames: Gauge A 7 µm, Gap B 0.25 nm." shown
+
+# The carrier moves a million kilometres and turns: no reading changes. The move is stamped on
+# the frames' clock before both cameras' readings at the same tick.
+click button "Move the carrier frame"
+wait for label "Scene document status" value "Moved the carrier frame. Both cameras read the same measurements as before."
+expect label "Carrier in Sparse parent: unit 1 m, at (150597870.7, 0, 0) km, turned *" shown
+expect label "Tick 1 · 0.001000000 s · µ0 · source 0: the carrier frame moved" shown
+expect label "Tick 1 · 0.001000000 s · µ1 · source 1: Camera 1 read both features" shown
+expect label "Both cameras read the same in the features' own frames: Gauge A 7 µm, Gap B 0.25 nm." shown
+click button "Undo frames edit"
+wait for label "Scene document status" value "Undid the frames edit."
+expect label "Carrier in Sparse parent: unit 1 m, at (149597870.7, 0, 0) km, turned *" shown
+
+# The canvas calibration: a million times magnified, the gauge spans 700 canvas units and is
+# still 7 µm.
+expect label "1 canvas unit = 0.01 m, shown at magnification 1" shown
+expect label "Gauge A on the canvas: 0.0007 canvas units; in its frame: 7 µm" shown
+click field "Magnification"
+key Ctrl+A
+type "1000000"
+click button "Apply canvas calibration"
+wait for label "Scene document status" value "Calibrated the canvas. The gauge's size and pose are unchanged."
+expect label "1 canvas unit = 0.01 m, shown at magnification 1000000" shown
+expect label "Gauge A on the canvas: 700 canvas units; in its frame: 7 µm" shown
+
+# Inspection B declares a unit ten times smaller: the gap's numbers stay, now a tenth as long.
+click button "Frame Inspection B"
+wait for button "Selected frame Inspection B"
+expect field "Unit of Inspection B (m)" value "0.000000001"
+click field "Unit of Inspection B (m)"
+key Ctrl+A
+type "0.0000000001"
+click button "Declare frame unit"
+wait for label "Scene document status" value "Declared the frame's unit. Its children keep their numbers, now in this unit."
+expect label "Camera 2 measures Gap B: 0.025 nm in Inspection B *" shown
+click button "Undo frames edit"
+wait for label "Scene document status" value "Undid the frames edit."
+expect label "Camera 2 measures Gap B: 0.25 nm in Inspection B *" shown
+
+# Sixteen nested frames: the step through all of them is within the stated budget; the root
+# frame is a seventeenth level and reports the limit.
+click button "Chain sixteen nested frames"
+wait for label "Scene document status" value "Chained sixteen nested frames, each a tenth of its parent's unit."
+expect label "Distant close-ups: 26 frames · revision *" shown
+expect label "Step in Nested frame 16 (1 unit = 0.0000000000001 m): 7 units, 0.0007 nm" shown
+expect label "Step through 16 levels in Nested frame 1 (1 unit = 100 m) within the stated budget: *" shown
+click button "Measure the step in the root frame"
+wait for label "Scene document status" value "Not answered: the step is 17 levels from the root frame, past the limit of 16."
+
+# Reopened: only the store is read, and every unit and the calibration are where they were.
+click button "Reopen the distant close-ups"
+wait for label "Scene document status" value "Reopened the distant close-ups: 20 frames kept their units."
+expect label "Gauge A on the canvas: 700 canvas units; in its frame: 7 µm" shown
+expect label "Both cameras read the same in the features' own frames: Gauge A 7 µm, Gap B 0.25 nm." shown
+expect label "Step through 16 levels in Nested frame 1 (1 unit = 100 m) within the stated budget: *" shown

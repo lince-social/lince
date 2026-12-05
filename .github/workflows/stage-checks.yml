@@ -79,7 +79,7 @@ jobs:
           for p in $PACKAGES; do args="$args -p $p"; done
           cargo clippy --locked $args --all-targets -- -D warnings
       - name: Tests
-        if: steps.crates.outputs.packages != ''
+        if: ${{ !cancelled() && steps.crates.outputs.packages != '' }}
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
           WGPU_BACKEND: vulkan

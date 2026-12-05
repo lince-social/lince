@@ -73,6 +73,7 @@ pub mod records;
 pub mod shaders;
 pub mod shadow;
 pub mod simplify;
+pub mod site;
 pub mod splat;
 pub mod terrain;
 pub mod world;

@@ -48,6 +48,7 @@ pub mod garden;
 pub mod heat_history;
 pub mod input;
 pub mod laboratory;
+pub mod bracket_editor;
 pub mod laminate;
 mod lamp_trace;
 pub mod panel;

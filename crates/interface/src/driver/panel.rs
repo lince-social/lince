@@ -39,7 +39,7 @@
 mod bus_trace;
 mod clocks;
 mod device_ports;
-mod material_file;
+pub(super) mod material_file;
 mod materials;
 mod mechanism;
 mod motion_replay;

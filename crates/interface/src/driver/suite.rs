@@ -317,6 +317,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-016-authorized-query.case",
         include_str!("../../cases/workspace-016-authorized-query.case"),
     ),
+    // Stage 119: an RC's resistor swept, one value adopted, the experiment reopened and reproduced.
+    (
+        "workspace-119-circuit-experiment.case",
+        include_str!("../../cases/workspace-119-circuit-experiment.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

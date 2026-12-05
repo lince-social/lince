@@ -32,6 +32,8 @@ pub enum Field {
     Unit(SlotId),
     /// The document's canvas calibration (stage 007).
     Calibration,
+    /// A placement's support: its source edits and its named selections (stage 013).
+    Support(SlotId),
 }
 
 impl Field {
@@ -44,7 +46,8 @@ impl Field {
             | Field::Record(s)
             | Field::Override(s, _)
             | Field::Behavior(s, _)
-            | Field::Unit(s) => Some(*s),
+            | Field::Unit(s)
+            | Field::Support(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
@@ -71,6 +74,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
             .iter()
             .map(|s| Field::Behavior(slot, s.path.clone())),
     );
+    if placement.support.is_some() {
+        out.push(Field::Support(slot));
+    }
 }
 
 fn tidy(mut fields: Vec<Field>) -> Vec<Field> {
@@ -97,6 +103,7 @@ impl DocOp {
             DocOp::Link { .. } => out.push(Field::Link),
             DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
+            DocOp::Support { slot, .. } => out.push(Field::Support(*slot)),
         }
         tidy(out)
     }
@@ -154,6 +161,9 @@ impl DocOp {
                 out.extend([Field::Placed(*slot), Field::Unit(*slot)]);
             }
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
+            DocOp::Support { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Support(*slot)]);
+            }
         }
         tidy(out)
     }

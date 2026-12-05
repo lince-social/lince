@@ -5,9 +5,10 @@
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
-    Behavior, BehaviorModel, Calibration, CanvasLink, Coordinate, Decimal, Definition,
-    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, NO_ROTATION,
-    Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Slot,
+    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal,
+    Definition, DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE,
+    NO_ROTATION, NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose,
+    Provenance, Selection, Slot, SourceEdit, Support,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -496,6 +497,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         overrides: r.get()?,
         behaviors: Vec::new(),
         unit: None,
+        support: None,
     })
 }
 
@@ -527,6 +529,104 @@ impl Codec for Placement {
     }
 }
 
+/// A placement with its support (stage 013; the ops of tags 35 and 36): stage 007's layout, then
+/// the support.
+fn put_placement_v5(w: &mut Writer<'_>, p: &Placement) {
+    p.put(w);
+    w.put(&p.support);
+}
+
+/// Reads what [`put_placement_v5`] wrote.
+fn placement_v5(r: &mut Reader<'_>) -> Decoded<Placement> {
+    let mut placement: Placement = r.get()?;
+    placement.support = r.get()?;
+    Ok(placement)
+}
+
+/// A source edit of a support (stage 013): tag 0 reorders by a count of places, tag 1 splits a
+/// face by its stable id.
+impl Codec for SourceEdit {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            SourceEdit::Reorder { by } => {
+                w.u8(0);
+                put_u32(w, *by);
+            }
+            SourceEdit::Split { face } => {
+                w.u8(1);
+                put_u32(w, *face);
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            0 => Ok(SourceEdit::Reorder { by: get_u32(r)? }),
+            1 => Ok(SourceEdit::Split { face: get_u32(r)? }),
+            tag => Err(bad("source edit", tag)),
+        }
+    }
+}
+
+/// A selector's cardinality (stage 013): 0 one face, 1 any number.
+impl Codec for Cardinality {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Cardinality::One => 0,
+            Cardinality::Many => 1,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            0 => Ok(Cardinality::One),
+            1 => Ok(Cardinality::Many),
+            tag => Err(bad("cardinality", tag)),
+        }
+    }
+}
+
+/// A named selection (stage 013): its name, its faces by stable id, its cardinality, the
+/// revision it resolved at and its last pose.
+impl Codec for NamedSelection {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        w.var(self.faces.len() as u64);
+        for face in &self.faces {
+            put_u32(w, *face);
+        }
+        self.cardinality.put(w);
+        put_u32(w, self.revision);
+        self.last.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let name = r.text()?;
+        let n = r.count(1)?;
+        let faces = (0..n)
+            .map(|_| get_u32(r))
+            .collect::<Decoded<Vec<u32>>>()?;
+        Ok(NamedSelection {
+            name,
+            faces,
+            cardinality: r.get()?,
+            revision: get_u32(r)?,
+            last: r.get()?,
+        })
+    }
+}
+
+/// A placement's support (stage 013): its source edits, then its named selections.
+impl Codec for Support {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.edits);
+        w.put(&self.named);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Support {
+            edits: r.get()?,
+            named: r.get()?,
+        })
+    }
+}
+
 impl Codec for CanvasLink {
     fn put(&self, w: &mut Writer<'_>) {
         self.slot.put(w);
@@ -546,7 +646,10 @@ impl Codec for CanvasLink {
 /// tags 6 to 21. A placement that selects no behavior is placed and removed with tags 10 and
 /// 11, as stage 005c wrote it; one that selects some takes tags 16 and 17, and a selection is
 /// tag 15 (stage 006). A placement whose frame declares a unit takes tags 20 and 21; declaring
-/// a unit is tag 18 and calibrating the canvas tag 19 (stage 007).
+/// a unit is tag 18 and calibrating the canvas tag 19 (stage 007). A placement with a support
+/// takes tags 35 and 36, and a support edit is tag 34 (stage 013). Reserved ranges while the
+/// stages land: 15–17 (stage 006), 18–21 (stage 007), 22–24 (stage 022), 28–30, 31–33 and 34–36
+/// (stage 013). Never reuse one for another layout.
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -572,7 +675,11 @@ impl Codec for DocOp {
                 was.put(w);
             }
             DocOp::Place { slot, placement } => {
-                if placement.unit.is_some() {
+                if placement.support.is_some() {
+                    w.u8(35);
+                    slot.put(w);
+                    put_placement_v5(w, placement);
+                } else if placement.unit.is_some() {
                     w.u8(20);
                     slot.put(w);
                     placement.put(w);
@@ -587,7 +694,11 @@ impl Codec for DocOp {
                 }
             }
             DocOp::Remove { slot, was } => {
-                if was.unit.is_some() {
+                if was.support.is_some() {
+                    w.u8(36);
+                    slot.put(w);
+                    put_placement_v5(w, was);
+                } else if was.unit.is_some() {
                     w.u8(21);
                     slot.put(w);
                     was.put(w);
@@ -647,6 +758,12 @@ impl Codec for DocOp {
                 w.u8(19);
                 from.put(w);
                 to.put(w);
+            }
+            DocOp::Support { slot, from, to } => {
+                w.u8(34);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
             }
         }
     }
@@ -745,12 +862,26 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: r.get()?,
             },
+            34 => DocOp::Support {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            35 => DocOp::Place {
+                slot: r.get()?,
+                placement: placement_v5(r)?,
+            },
+            36 => DocOp::Remove {
+                slot: r.get()?,
+                was: placement_v5(r)?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
 }
 
-/// Tags of fields (stage 005d): what an edit read, as a draft keeps it.
+/// Tags of fields (stage 005d): what an edit read, as a draft keeps it. A support is tag 15
+/// (stage 013); tags 13 and 14 are reserved for other stages.
 impl Codec for Field {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -790,6 +921,10 @@ impl Codec for Field {
                 slot.put(w);
             }
             Field::Calibration => w.u8(10),
+            Field::Support(slot) => {
+                w.u8(15);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -804,6 +939,7 @@ impl Codec for Field {
             8 => Field::Behavior(r.get()?, r.get()?),
             9 => Field::Unit(r.get()?),
             10 => Field::Calibration,
+            15 => Field::Support(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }

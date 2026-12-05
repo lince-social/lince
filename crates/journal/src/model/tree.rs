@@ -18,7 +18,7 @@ use std::fmt;
 
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
-    NO_ROTATION, Override, Placement, Pose, Selection,
+    NO_ROTATION, Override, Placement, Pose, Selection, Support,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -261,7 +261,8 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// 11 behavior selections (stage 006's), written only by a leaf one of whose placements selects
 /// a behavior, so a leaf that selects none keeps the bytes and the digest it had, and 12 the
 /// units frames declare (stage 007's), written only by a leaf one of whose placements declares
-/// one.
+/// one, and 17 supports with their named selections (stage 013's), written only by a leaf one of
+/// whose placements has a support. Columns 13, 15 and 16 are reserved for other stages.
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
@@ -271,9 +272,10 @@ impl Rows for Placement {
         let placed = rows(keys, table);
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
+        let supporting = placed.clone().any(|p| p.support.is_some());
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(10 + u64::from(selecting) + u64::from(declaring));
+        w.var(10 + u64::from(selecting) + u64::from(declaring) + u64::from(supporting));
         put_keys(out, keys);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));
@@ -313,7 +315,10 @@ impl Rows for Placement {
             });
         }
         if declaring {
-            column(out, 12, 1, |w| placed.for_each(|p| w.put(&p.unit)));
+            column(out, 12, 1, |w| placed.clone().for_each(|p| w.put(&p.unit)));
+        }
+        if supporting {
+            column(out, 17, 1, |w| placed.for_each(|p| w.put(&p.support)));
         }
     }
 
@@ -367,12 +372,14 @@ impl Rows for Placement {
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
         let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
+        let supports = each_or(&fields, 17, n, None, <Option<Support> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
             .zip(units)
+            .zip(supports)
             .enumerate()
-            .map(|(i, ((overrides, behaviors), unit))| {
+            .map(|(i, (((overrides, behaviors), unit), support))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -391,6 +398,7 @@ impl Rows for Placement {
                         overrides,
                         behaviors,
                         unit,
+                        support,
                     },
                 )
             })
@@ -726,6 +734,7 @@ impl Tree {
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
+            | DocOp::Support { slot, .. }
             | DocOp::Bind { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }

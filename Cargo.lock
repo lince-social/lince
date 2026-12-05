@@ -8947,6 +8947,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "crc",
+ "lince-incremental",
  "lince-scene",
  "rtrb",
  "rustix 1.1.6",

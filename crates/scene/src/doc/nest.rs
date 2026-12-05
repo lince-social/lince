@@ -137,8 +137,10 @@ fn local(
 }
 
 impl Document {
-    /// The pose of placement `slot` in the document's root frame, through its frame parents
-    /// (at most [`MAX_DEPTH`] of them).
+    /// The pose of placement `slot` in the document's root frame, in metres, through its frame
+    /// parents (at most [`MAX_DEPTH`] of them); each pose is read in its parent's unit. A
+    /// measurement far from the root goes through the nearest common ancestor instead
+    /// (`lince-world`'s `scale::document`).
     pub fn frame(&self, slot: SlotId) -> Result<Pose, DocError> {
         let mut chain = Vec::new();
         let mut at = Some(slot);
@@ -147,7 +149,8 @@ impl Document {
                 return Err(DocError::Invalid("frame parents nest at most 16 levels"));
             }
             let p = self.placements.get(&s).ok_or(DocError::Missing(s.pid()))?;
-            chain.push(p.pose);
+            let unit = p.parent.map_or(1.0, |parent| self.unit_metres(parent));
+            chain.push(p.pose.in_metres_of(unit));
             at = p.parent;
         }
         let mut pose = Pose::IDENTITY;

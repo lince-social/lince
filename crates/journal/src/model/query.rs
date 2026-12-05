@@ -871,6 +871,62 @@ impl Server {
         })
     }
 
+    /// What `principal` is delivered of the occurrence `key`; `None` when it may not see it
+    /// (stage 017: a context reads its members here, from the projection alone).
+    pub fn item(&self, principal: &str, key: &Occurrence) -> Result<Option<&Item>, Refused> {
+        let p = self.projections.get(principal).ok_or(Refused::NoGrant)?;
+        Ok(p.entries.get(key).map(|e| &e.item))
+    }
+
+    /// The occurrences `principal` may see in `region`, those of `skip` left out, nearest to the
+    /// box `to` first and then in occurrence order: at most `limit` of them, and how many there
+    /// are in all (stage 017: a context's permitted nearby items). Needs poses.
+    pub fn near(
+        &self,
+        principal: &str,
+        region: &Bounds,
+        to: &Bounds,
+        skip: &BTreeSet<Occurrence>,
+        limit: usize,
+    ) -> Result<(Vec<&Item>, u64), Refused> {
+        let p = self.projections.get(principal).ok_or(Refused::NoGrant)?;
+        if !p.grant.fields.has(Fields::POSE) {
+            return Err(Refused::Field(Fields::POSE));
+        }
+        if !region.valid() || !to.valid() {
+            return Err(Refused::Unbounded);
+        }
+        let gap = |q: [f64; 3]| -> f64 {
+            (0..3)
+                .map(|i| {
+                    let d = (to.min[i] - q[i]).max(q[i] - to.max[i]).max(0.0);
+                    d * d
+                })
+                .sum()
+        };
+        let mut work = Work::default();
+        let keys = p.grid.within(region, &mut work);
+        let mut found: Vec<(f64, &Entry)> = keys
+            .iter()
+            .filter(|k| !skip.contains(*k))
+            .filter_map(|k| p.entries.get(k))
+            .map(|e| (gap(e.point), e))
+            .collect();
+        found.sort_unstable_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then_with(|| a.1.item.key.cmp(&b.1.item.key))
+        });
+        let total = u64::try_from(found.len()).unwrap_or(u64::MAX);
+        Ok((
+            found
+                .into_iter()
+                .take(limit)
+                .map(|(_, e)| &e.item)
+                .collect(),
+            total,
+        ))
+    }
+
     /// Whether `reply`, made earlier for `principal`, may still be attached: only while the
     /// grant it was made under holds.
     pub fn attach(&self, principal: &str, reply: &Reply) -> Result<(), Refused> {

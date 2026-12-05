@@ -44,7 +44,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use lince_scene::doc::{self, Coordinate, DocOp, MAX_DEPTH, Placement};
+use lince_scene::doc::{self, Coordinate, DocOp, MAX_DEPTH, Occurrence, Placement};
 use lince_scene::ids::{ObjectId, SlotId};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
@@ -52,6 +52,8 @@ use lince_scene::pid::Pid;
 use super::accept::{Guard, reads_of};
 use super::chunks::Chunks;
 use super::codec::{Edit, get_hash, put_hash};
+use super::context::{Refused as ContextRefused, Request, Served, Session};
+use super::query::Server;
 use super::store::{ModelStore, Receipt, Refusal};
 use super::tree::Revision;
 use crate::codec::{Codec, Decoded, Reader, Writer};
@@ -275,6 +277,9 @@ pub struct Ask {
     pub actor: Pid,
     pub source: Revision,
     pub offer: Offer,
+    /// The context of the selection the Actor is asked about, read under the delegator's grant
+    /// (stage 017; [`Desk::ask_in_context`]); `None` when it is asked without one.
+    pub context: Option<Served>,
 }
 
 /// A model provider: given a captured request, an operation from its offer, or why it gives
@@ -334,6 +339,8 @@ pub enum Refused {
     Provider(Text),
     /// The store refused the edit: a field it read changed, or the disk failed.
     Store(Refusal),
+    /// The selection's context could not be given.
+    Context(ContextRefused),
 }
 
 impl fmt::Display for Refused {
@@ -353,6 +360,7 @@ impl fmt::Display for Refused {
             Refused::NoProvider => f.write_str("no model provider is connected"),
             Refused::Provider(why) => write!(f, "the provider gave no operation: {why}"),
             Refused::Store(refusal) => fmt::Display::fmt(refusal, f),
+            Refused::Context(why) => write!(f, "no context could be given: {why}"),
         }
     }
 }
@@ -591,6 +599,7 @@ impl Desk {
             actor: d.actor,
             source: d.source,
             offer: self.offer(store, Some(d)),
+            context: None,
         };
         let superseded: Vec<Text> = self
             .pending
@@ -603,6 +612,61 @@ impl Desk {
             self.retire(request, Retired::Superseded);
         }
         self.pending.push(ask.clone());
+        Ok(ask)
+    }
+
+    /// Captures a request as [`Desk::ask`] does, carrying Fiote's context of `selection`
+    /// (stage 017): read through `session`, which serves the delegator, under the delegator's
+    /// grant on `server`, at most `cap` bytes. Selected occurrences outside the delegation's scope
+    /// are left out and counted as unavailable, never told apart from denied ones; when the
+    /// session served a context before, the request carries a delta from it if one applies.
+    pub fn ask_in_context<S: Storage, C: Chunks>(
+        &mut self,
+        store: &ModelStore<S, C>,
+        id: &str,
+        server: &Server,
+        session: &mut Session,
+        selection: &[Occurrence],
+        cap: usize,
+    ) -> Result<Ask, Refused> {
+        let d = self.delegation(id).ok_or(Refused::NoDelegation)?;
+        if d.revoked {
+            return Err(Refused::Revoked);
+        }
+        if d.left() == 0 {
+            return Err(Refused::Spent);
+        }
+        if session.principal() != &*d.delegator {
+            return Err(Refused::Invalid(
+                "a delegated Actor reads its context under its delegator's grant",
+            ));
+        }
+        let doc = store.document();
+        let scoped: Vec<Occurrence> = selection
+            .iter()
+            .filter(|o| d.covers(doc, o.placement))
+            .cloned()
+            .collect();
+        let outside =
+            u64::try_from(selection.len().saturating_sub(scoped.len())).unwrap_or(u64::MAX);
+        let since = session.latest();
+        let served = session
+            .serve(
+                server,
+                doc,
+                &Request {
+                    selection: &scoped,
+                    outside,
+                    cap,
+                    since,
+                },
+            )
+            .map_err(Refused::Context)?;
+        let mut ask = self.ask(store, id)?;
+        ask.context = Some(served);
+        if let Some(waiting) = self.pending.iter_mut().find(|a| a.request == ask.request) {
+            waiting.context = ask.context.clone();
+        }
         Ok(ask)
     }
 
@@ -725,6 +789,7 @@ impl Desk {
                     record: None,
                     overrides: from.overrides.clone(),
                     behaviors: from.behaviors.clone(),
+                    unit: from.unit,
                     hidden: from.hidden.clone(),
                 };
                 let edit = Edit {

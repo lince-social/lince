@@ -29,16 +29,24 @@
 //! model is a definition that describes one, and an occurrence of a device selects a model
 //! revision and its parameters ([`behavior`], [`DocOp::Select`]). Every model is inert here.
 //!
+//! **Units** (D03.1, M3.R1, stage 007): a placement may declare the unit of its frame as exact
+//! metres per unit ([`FrameUnit`], [`DocOp::Declare`]): its frame children's poses are in that
+//! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
+//! the metres one canvas unit stands for and the magnification it is shown at, apart from every
+//! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
+//!
 //! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
 //! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
 //! imported base hidden in one copy stays shown in the shared definition and in every other copy.
 
 pub mod behavior;
+mod closeups;
 mod example;
 pub mod field;
 pub mod nest;
 mod pose;
 mod sensor;
+pub mod unit;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -51,6 +59,9 @@ pub use behavior::{
     Behavior, BehaviorModel, Direction, Interface, MAX_PARAMETERS, MAX_PORTS, MAX_SELECTIONS,
     Parameter, ParameterSpec, Port, Provenance, Selection, Status,
 };
+pub use closeups::{
+    CHAIN_LEVELS, DistantCloseups, GAP, GAUGE, NestedChain, STEP, distant_closeups, nested_chain,
+};
 pub use example::{BracketAssembly, SCREW_TURN, bracket_assembly};
 pub use field::Field;
 pub use nest::{Occurrence, Occurrences, Resolved, SlotPath, slot_at};
@@ -59,6 +70,7 @@ pub use pose::{
     rotate, to_degrees,
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
+pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 
 /// The most definitions one placement's definition may require.
 pub const MAX_REQUIRES: usize = 8;
@@ -230,6 +242,9 @@ pub struct Placement {
     pub overrides: Vec<Override>,
     /// The behavior models occurrences below it (or it) select, by path, ascending.
     pub behaviors: Vec<Selection>,
+    /// The unit of its frame, which its frame children's poses are written in; `None`: one
+    /// metre (stage 007).
+    pub unit: Option<FrameUnit>,
     /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
     /// hidden occurrence hides the occurrences below it too.
     pub hidden: Vec<SlotPath>,
@@ -246,8 +261,14 @@ impl Placement {
             record: None,
             overrides: Vec::new(),
             behaviors: Vec::new(),
+            unit: None,
             hidden: Vec::new(),
         }
+    }
+
+    /// The unit of its frame: the one it declares, else one metre.
+    pub fn frame_unit(&self) -> FrameUnit {
+        self.unit.unwrap_or(FrameUnit::METRE)
     }
 }
 
@@ -267,6 +288,8 @@ pub struct Document {
     /// The root instance its placements are relative to.
     pub root: OccurrenceId,
     pub canvas: Option<CanvasLink>,
+    /// How the canvas shows it: the metres of a canvas unit and the magnification (stage 007).
+    pub calibration: Calibration,
     pub definitions: BTreeMap<RevisionId, Definition>,
     pub placements: BTreeMap<SlotId, Placement>,
 }
@@ -278,6 +301,7 @@ impl Document {
             id: DocumentId::generate(),
             root: OccurrenceId::generate(),
             canvas: None,
+            calibration: Calibration::DEFAULT,
             definitions: BTreeMap::new(),
             placements: BTreeMap::new(),
         }
@@ -295,7 +319,25 @@ impl Document {
         if let Some(link) = &self.canvas {
             check_link(self, link)?;
         }
-        Ok(())
+        check_calibration(&self.calibration)
+    }
+
+    /// Metres per unit of the frame placement `slot` gives its frame children (one metre for a
+    /// placement that declares no unit, or that is not in the document).
+    pub fn unit_metres(&self, slot: SlotId) -> f64 {
+        self.placements
+            .get(&slot)
+            .map_or(1.0, |p| p.frame_unit().to_metres())
+    }
+
+    /// The unit the pose of placement `slot` is written in: its frame parent's, or the root's
+    /// metre.
+    pub fn pose_unit(&self, slot: SlotId) -> FrameUnit {
+        self.placements
+            .get(&slot)
+            .and_then(|p| p.parent)
+            .and_then(|parent| self.placements.get(&parent))
+            .map_or(FrameUnit::METRE, Placement::frame_unit)
     }
 
     /// Whether a placement or another definition uses the definition `key`.
@@ -549,6 +591,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         return Err(DocError::Missing(placement.definition.pid()));
     }
     check_pose(&placement.pose)?;
+    if let Some(unit) = &placement.unit {
+        check_unit(unit)?;
+    }
     if let Some(parent) = placement.parent {
         check_parent(doc, slot, parent)?;
     }
@@ -587,6 +632,26 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         ));
     }
     behavior::check_selections(doc, placement)
+}
+
+fn check_unit(unit: &FrameUnit) -> Result<(), DocError> {
+    if unit.valid() {
+        Ok(())
+    } else {
+        Err(DocError::Invalid(
+            "a frame's unit is exact metres per unit, from a femtometre to 10^21 m",
+        ))
+    }
+}
+
+fn check_calibration(calibration: &Calibration) -> Result<(), DocError> {
+    if calibration.valid() {
+        Ok(())
+    } else {
+        Err(DocError::Invalid(
+            "a canvas calibration names a positive canvas unit and magnification within bounds",
+        ))
+    }
 }
 
 fn check_link(doc: &Document, link: &CanvasLink) -> Result<(), DocError> {
@@ -661,6 +726,15 @@ pub enum DocOp {
         from: Option<CanvasLink>,
         to: Option<CanvasLink>,
     },
+    /// Declares (`to`) or clears (`None`: one metre) the unit of placement `slot`'s frame. Its
+    /// frame children's poses are kept as written, now read in the new unit (stage 007).
+    Declare {
+        slot: SlotId,
+        from: Option<FrameUnit>,
+        to: Option<FrameUnit>,
+    },
+    /// Changes the document's canvas calibration (stage 007).
+    Calibrate { from: Calibration, to: Calibration },
 }
 
 impl DocOp {
@@ -673,9 +747,13 @@ impl DocOp {
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
+            | DocOp::Declare { slot, .. }
             | DocOp::Hide { slot, .. }
             | DocOp::Bind { slot, .. } => Some(*slot),
-            DocOp::Define { .. } | DocOp::Undefine { .. } | DocOp::Link { .. } => None,
+            DocOp::Define { .. }
+            | DocOp::Undefine { .. }
+            | DocOp::Link { .. }
+            | DocOp::Calibrate { .. } => None,
         }
     }
 
@@ -757,6 +835,15 @@ impl DocOp {
                 to: *from,
             },
             DocOp::Link { from, to } => DocOp::Link {
+                from: *to,
+                to: *from,
+            },
+            DocOp::Declare { slot, from, to } => DocOp::Declare {
+                slot: *slot,
+                from: *to,
+                to: *from,
+            },
+            DocOp::Calibrate { from, to } => DocOp::Calibrate {
                 from: *to,
                 to: *from,
             },
@@ -1025,6 +1112,35 @@ impl DocOp {
                 }
                 doc.canvas = *to;
                 Ok(DocOp::Link {
+                    from: *to,
+                    to: *from,
+                })
+            }
+            DocOp::Declare { slot, from, to } => {
+                if let Some(unit) = to {
+                    check_unit(unit)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.unit != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.unit = *to;
+                Ok(DocOp::Declare {
+                    slot: *slot,
+                    from: *to,
+                    to: *from,
+                })
+            }
+            DocOp::Calibrate { from, to } => {
+                check_calibration(to)?;
+                if doc.calibration != *from {
+                    return Err(DocError::Changed(doc.id.pid()));
+                }
+                doc.calibration = *to;
+                Ok(DocOp::Calibrate {
                     from: *to,
                     to: *from,
                 })

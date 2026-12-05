@@ -28,6 +28,10 @@ pub enum Field {
     Link,
     /// The behavior model a placement's occurrence at a path below it selects (stage 006).
     Behavior(SlotId, SlotPath),
+    /// The unit a placement's frame declares (stage 007).
+    Unit(SlotId),
+    /// The document's canvas calibration (stage 007).
+    Calibration,
     /// Whether a placement hides its occurrence at a path below it (stage 076).
     Hidden(SlotId, SlotPath),
 }
@@ -42,8 +46,9 @@ impl Field {
             | Field::Record(s)
             | Field::Override(s, _)
             | Field::Behavior(s, _)
+            | Field::Unit(s)
             | Field::Hidden(s, _) => Some(*s),
-            Field::Definition(_) | Field::Link => None,
+            Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
 }
@@ -55,6 +60,7 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
         Field::Pose(slot),
         Field::Parent(slot),
         Field::Record(slot),
+        Field::Unit(slot),
     ]);
     out.extend(
         placement
@@ -96,9 +102,11 @@ impl DocOp {
             DocOp::Reparent { slot, .. } => out.push(Field::Parent(*slot)),
             DocOp::Override { slot, path, .. } => out.push(Field::Override(*slot, path.clone())),
             DocOp::Select { slot, path, .. } => out.push(Field::Behavior(*slot, path.clone())),
-            DocOp::Hide { slot, path, .. } => out.push(Field::Hidden(*slot, path.clone())),
             DocOp::Bind { slot, .. } => out.push(Field::Record(*slot)),
             DocOp::Link { .. } => out.push(Field::Link),
+            DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
+            DocOp::Hide { slot, path, .. } => out.push(Field::Hidden(*slot, path.clone())),
+            DocOp::Calibrate { .. } => out.push(Field::Calibration),
         }
         tidy(out)
     }
@@ -145,9 +153,6 @@ impl DocOp {
                 out.extend([Field::Placed(*slot), Field::Behavior(*slot, path.clone())]);
                 out.extend(to.as_ref().map(|b| Field::Definition(b.revision)));
             }
-            DocOp::Hide { slot, path, .. } => {
-                out.extend([Field::Placed(*slot), Field::Hidden(*slot, path.clone())]);
-            }
             DocOp::Bind { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Record(*slot)]);
             }
@@ -155,6 +160,13 @@ impl DocOp {
                 out.push(Field::Link);
                 out.extend(to.map(|l| Field::Placed(l.slot)));
             }
+            DocOp::Hide { slot, path, .. } => {
+                out.extend([Field::Placed(*slot), Field::Hidden(*slot, path.clone())]);
+            }
+            DocOp::Declare { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Unit(*slot)]);
+            }
+            DocOp::Calibrate { .. } => out.push(Field::Calibration),
         }
         tidy(out)
     }

@@ -1001,6 +1001,139 @@ fn a_source_update_marks_the_selection_stale_and_survives_a_reopen() {
     assert_eq!(store.document().behavior_status(&b), doc::Status::Current);
 }
 
+/// Stage 007: fixture B13's frames, each declaring its unit, built by edits; the canvas
+/// calibrated, the carrier moved, a unit declared and the chain of sixteen nested frames added,
+/// each one edit through the store; reopened after a crash, then undone, snapshotted and
+/// reopened from the chunks: every unit, the calibration and every pose come back.
+#[test]
+fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() {
+    let (example, ids) = doc::distant_closeups();
+    let empty = Document {
+        definitions: Default::default(),
+        placements: Default::default(),
+        ..example.clone()
+    };
+    let (mut store, disk, chunks) = create(empty);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let mut build: Vec<DocOp> = example
+        .definitions
+        .iter()
+        .map(|(key, definition)| DocOp::Define {
+            key: *key,
+            definition: definition.clone(),
+        })
+        .collect();
+    // Frame parents before their children.
+    for slot in [
+        ids.parent,
+        ids.carrier,
+        ids.a,
+        ids.b,
+        ids.gauge[0],
+        ids.gauge[1],
+        ids.gap[0],
+        ids.gap[1],
+    ] {
+        build.push(DocOp::Place {
+            slot,
+            placement: example.placements[&slot].clone(),
+        });
+    }
+    store.accept(&edit("build", build)).expect("built");
+    assert_eq!(store.document(), &example, "built by edits, as generated");
+    let changes = store.subscribe();
+
+    let calibrated = doc::Calibration {
+        magnification: Decimal {
+            mantissa: 1_000_000,
+            scale: 0,
+        },
+        ..doc::Calibration::DEFAULT
+    };
+    store
+        .accept(&edit(
+            "calibrate",
+            vec![DocOp::Calibrate {
+                from: doc::Calibration::DEFAULT,
+                to: calibrated,
+            }],
+        ))
+        .expect("calibrated");
+    let set = changes.try_recv().expect("one change set");
+    assert_eq!(set.writes, vec![Field::Calibration]);
+    let carrier = store.document().placements[&ids.carrier].pose;
+    let moved = carrier.moved_to([
+        Coordinate::typed(Decimal {
+            mantissa: 1_505_978_707,
+            scale: 1,
+        }),
+        Coordinate::typed(Decimal {
+            mantissa: -250_000,
+            scale: 0,
+        }),
+        Coordinate::binary(0.0),
+    ]);
+    store
+        .accept(&edit(
+            "move-carrier",
+            vec![DocOp::Move {
+                slot: ids.carrier,
+                from: carrier,
+                to: moved,
+            }],
+        ))
+        .expect("moved");
+    let declared = vec![DocOp::Declare {
+        slot: ids.b,
+        from: Some(doc::FrameUnit::power_of_ten(-9)),
+        to: Some(doc::FrameUnit::power_of_ten(-10)),
+    }];
+    let undo_declared = doc::inverses(&declared);
+    store.accept(&edit("declare", declared)).expect("declared");
+    let (chain_ops, chain) = doc::nested_chain();
+    store.accept(&edit("chain", chain_ops)).expect("chained");
+    let expected = store.document().clone();
+
+    // A crash: the log brings every edit back.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(store.document(), &expected);
+    assert_eq!(store.document().calibration, calibrated);
+    assert_eq!(
+        store.document().placements[&ids.b].unit,
+        Some(doc::FrameUnit::power_of_ten(-10))
+    );
+    assert_eq!(doc::NestedChain::find(store.document()), Some(chain));
+
+    // Undone as a new edit, snapshotted and reopened from the chunks.
+    store
+        .accept(&edit("undo-declare", undo_declared))
+        .expect("undone");
+    store.snapshot().expect("snapshot");
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.revision(), revision);
+    let held = store.document();
+    assert_eq!(held.calibration, calibrated);
+    assert_eq!(
+        held.placements[&ids.b].unit,
+        Some(doc::FrameUnit::power_of_ten(-9))
+    );
+    assert_eq!(held.placements[&ids.carrier].pose, moved);
+    assert_eq!(held.placements[&ids.a], example.placements[&ids.a]);
+    assert!(held.validate().is_ok());
+}
+
 /// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
 /// back from the log, then from a snapshot (leaf column 15).
 #[test]

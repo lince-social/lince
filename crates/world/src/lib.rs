@@ -83,6 +83,7 @@ pub mod mesh;
 pub mod model;
 pub mod package;
 pub mod population;
+pub mod possession;
 pub mod products;
 pub mod records;
 pub mod scale;

@@ -389,6 +389,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-024-room-content.case",
         include_str!("../../cases/workspace-024-room-content.case"),
     ),
+    // Stage 043: the Showoff's Observe and Follow section, a moving box followed and released
+    // with its source unchanged, a lamp and the box observed, and the subject or access lost.
+    (
+        "workspace-043-observe-follow.case",
+        include_str!("../../cases/workspace-043-observe-follow.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

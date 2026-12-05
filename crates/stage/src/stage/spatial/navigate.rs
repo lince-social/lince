@@ -29,6 +29,10 @@
 //! Units: the camera's world units (100 a metre), z up; the support's field in metres, its axes
 //! the world's, its origin at [`Support::origin`].
 //!
+//! **Observe and Follow** ([`observe`], stage 043) drive the same camera from a selected subject:
+//! from its declared viewpoint or a bounds-based anchor in its frame, or behind it at a distance
+//! its size gives; release returns to the view before, exactly.
+//!
 //! The fixture, a room with a doorway into a second room, is [`room`]. The content mounted in it,
 //! used from inside it as the viewer approaches, is [`reach`] (stage 024).
 
@@ -46,6 +50,9 @@ use lince_world::field::query::{Figure, Route, drop_figure, walk};
 use lince_world::field::{DistanceField, UNITS_PER_METRE};
 use lince_world::math::{DVec3, Vec3};
 
+/// Observe and Follow a selected object from a declared viewpoint or its bounds, and release
+/// back to the view before (Workspace stage 043).
+pub mod observe;
 /// Content used from inside the room: readable panels take the pointer and the keys, distant and
 /// hidden ones get no frame (Workspace stage 024).
 pub mod reach;
@@ -237,6 +244,8 @@ pub struct Navigator {
     status: Option<&'static str>,
     moved: u64,
     stopped: u64,
+    /// Observing or following a subject (stage 043): the navigation input is held meanwhile.
+    looking: Option<observe::Looking>,
 }
 
 impl Navigator {
@@ -253,6 +262,7 @@ impl Navigator {
             status: None,
             moved: 0,
             stopped: 0,
+            looking: None,
         }
     }
 
@@ -364,6 +374,8 @@ impl Navigator {
     }
 
     fn enter(&mut self, mode: Mode, feet: Option<Vec3>) {
+        // A controller chosen ends any observation; the camera stays where it is.
+        self.looking = None;
         self.mode = mode;
         self.feet = feet;
         self.status = (!self.focused).then_some(FOCUS_LOST);
@@ -379,7 +391,7 @@ impl Navigator {
         t_present: Ns,
         px_per_logical: f32,
     ) -> bool {
-        if !self.focused {
+        if !self.focused || self.looking.is_some() {
             return false;
         }
         if input.held == 0 && input.look == [0.0; 2] && input.wheel == 0.0 {

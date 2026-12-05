@@ -668,6 +668,13 @@ pub struct OrbitFlyWalkPage(pub Rc<ForPage>);
 /// hidden or too far to read. The Program builds it (`crates/interface/src/room_content.rs`).
 pub struct RoomContentPage(pub Rc<ForPage>);
 
+/// The "Observe and Follow" section of the edit panel's Workspaces tab (Workspace stage 043): an
+/// ordinary moving box followed from behind, object- or world-relative, and released with its
+/// source and accepted pose unchanged; a lamp observed from its declared viewpoint and the box
+/// from its bounds; loss of the subject and of access. The Program builds it
+/// (`crates/interface/src/observe_follow.rs`).
+pub struct ObserveFollowPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

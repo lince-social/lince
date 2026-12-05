@@ -110,6 +110,7 @@ mod memory;
 mod mirror;
 mod model_picture;
 mod notice;
+mod observe_follow;
 mod offline_package;
 mod opening;
 mod orbit_fly_walk;

@@ -70,6 +70,7 @@
 pub mod bvh;
 pub mod cache;
 pub mod camera;
+pub mod cad_history;
 pub mod collide;
 pub mod coords;
 pub mod cull;

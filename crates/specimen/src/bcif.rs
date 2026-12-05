@@ -1,10 +1,9 @@
 //! BinaryCIF 0.3 weak-view export. The source file remains the authority for
 //! exchange. The atom-site table carries caller-supplied IDs across row reorder.
 //! Format: <https://github.com/molstar/BinaryCIF/blob/master/encoding.md>.
-use crate::{Atoms, element_symbol};
+use crate::{Atoms, MAX_SITES, element_symbol};
 use std::collections::HashMap;
 
-const MAX_ATOMS: usize = 1_000_000;
 const MAX_DICTIONARY_BYTES: usize = 32 * 1024 * 1024;
 
 // MessagePack primitives for the fixed BinaryCIF schema. Its container lengths
@@ -150,7 +149,7 @@ impl Pack {
 /// that use them. Imports and archival exchange continue to use the source file.
 pub fn write_atoms(block: &str, atoms: &Atoms, ids: &[&str]) -> Result<Vec<u8>, &'static str> {
     let rows = ids.len();
-    if block.is_empty() || block.len() > 1024 || rows > MAX_ATOMS {
+    if block.is_empty() || block.len() > 1024 || rows > MAX_SITES {
         return Err("invalid BinaryCIF block name or atom count");
     }
     if [

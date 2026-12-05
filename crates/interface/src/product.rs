@@ -242,6 +242,13 @@ pub fn drive(arguments: Vec<String>) -> ExitCode {
     crate::development(all)
 }
 
+/// A bounded worker (`lince bounded-worker`, Workspace M8): the Laboratory's workers and every
+/// foreign job start the calling program again with this first argument; the product routes it
+/// here first thing in `main`, while it has one thread.
+pub fn bounded_worker() -> ExitCode {
+    lince_worker::child::main()
+}
+
 /// Starts Lince again from `program` with this run's arguments, in this process's place (after
 /// an update, or an owner backup), without the Stage's driver settings: the new process sets
 /// them itself. Returns only when the program could not be started, with why.

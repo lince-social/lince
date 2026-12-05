@@ -1,0 +1,19 @@
+[package]
+name = "lince-incremental"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The incremental engine of the Workspace plan (M4): memoised queries with early cutoff, a content-keyed cache of derived products, operators that return their element maps."
+
+[dependencies]
+# Content identity: the hash `iroh-blobs` and the store already use (M1.R7).
+blake3 = "=1.8.7"
+# The JSON chunk of a glTF binary fixture mesh.
+serde_json.workspace = true
+
+[dev-dependencies]
+# Scratch directories for the product cache and the second process.
+tempfile = "=3.27.0"
+
+[lints]
+workspace = true

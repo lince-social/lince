@@ -46,6 +46,7 @@ members = [
     "crates/interface",
     "crates/journal",
     "crates/scene",
+    "crates/incremental",
     "crates/components",
     "crates/world",
     "crates/boards",

@@ -39,6 +39,7 @@ pub mod find;
 pub mod garden;
 pub mod input;
 pub mod laboratory;
+mod lamp_trace;
 pub mod panel;
 pub mod parts;
 pub mod requirements;

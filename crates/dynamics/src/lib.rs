@@ -20,6 +20,7 @@
 //! Decisions taken where the design leaves a gap or where this crate departs from it:
 //! `DECISIONS.md`.
 
+pub mod aggregate;
 pub mod areas;
 pub mod engine;
 pub mod geom;

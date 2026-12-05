@@ -43,6 +43,7 @@ mod material_file;
 mod materials;
 mod opamp;
 mod ports;
+mod mechanism;
 mod prototype;
 mod shared_area;
 
@@ -415,6 +416,7 @@ enum Page {
     Clocks,
     DevicePorts,
     SharedArea,
+    Mechanism,
     Prototype,
     Results,
     Resources,
@@ -1263,6 +1265,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let shared_area_state = Rc::new(RefCell::new(shared_area::Bench::default()));
         let shared_area_revision = w.signal(0u64);
+        look::button(w, line, "Mechanical aggregate", move |w| {
+            w.set(page, Page::Mechanism)
+        });
+        let mechanism_state = Rc::new(RefCell::new(mechanism::Bench::default()));
+        let mechanism_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1376,6 +1383,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         shared_area::show(w, body, &shared_area_state, shared_area_revision)
                     });
+                    return;
+                }
+                Page::Mechanism => {
+                    w.get(mechanism_revision);
+                    w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
                     return;
                 }
                 Page::Prototype => {

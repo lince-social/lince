@@ -13,10 +13,12 @@
 //!   "Assistant check", "Stress"), "Test real Fiote conversation" and "Cancel conversation test"
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
-//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Sand resources"
+//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay"
+//!   (the shelf), "Sand resources"
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
-//!   at its limit with its reason beside a frame meter); the status line; the lines, scrolling.
+//!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
+//!   itself" ([`super::events`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1065,6 +1067,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let line = look::row(w, frame, 6.0);
         look::button(w, line, "Showoff workspace", super::showoff::open);
         look::button(w, line, "Domains", super::showoff::open_domains);
+        look::button(w, line, super::clay::TITLE, super::clay::place);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,
@@ -1125,6 +1128,22 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.set(from, next);
                 });
             });
+        });
+
+        // The events bench (stage 044a): the time and event kernel's trace strip, and the loop it
+        // refuses.
+        let line = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, line, super::events::BENCH, move |w| {
+            let (status, lines) = super::events::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        let l = lab.clone();
+        look::button(w, line, super::events::LOOP, move |w| {
+            say(w, &l, &super::events::wire_loop())
         });
 
         let status = lab.status;

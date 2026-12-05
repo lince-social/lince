@@ -43,6 +43,7 @@ members = [
     "crates/dynamics",
     "crates/network-solver",
     "crates/dynamics/rooms",
+    "crates/kernel",
     "crates/compositor",
     "crates/interface",
     "crates/journal",

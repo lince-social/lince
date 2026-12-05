@@ -250,6 +250,7 @@ pub const KINDS: &[Entry] = &[
     crate::sync::LOCATION,
     crate::driver::panel::ENTRY,
     crate::driver::domains::ENTRY,
+    crate::driver::clay::ENTRY,
 ];
 
 /// The composition's store entry: what the Organ library's Add places too.
@@ -287,6 +288,7 @@ pub struct ComponentKinds {
 /// The component crates wired into the Program.
 pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::panel::COMPONENTS,
+    crate::driver::clay::COMPONENTS,
     crate::sync::COMPONENTS,
     crate::sands::COMPONENTS,
     crate::fiote::COMPONENTS,

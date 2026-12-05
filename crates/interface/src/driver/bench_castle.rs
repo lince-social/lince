@@ -45,7 +45,6 @@ pub trait Bench: Send + Sized + 'static {
 
 /// What a bench's Castle shows.
 pub struct Spec {
-    pub title: &'static str,
     /// The folder of the stage's stores in the data directory.
     pub folder: &'static str,
     /// The paragraph under the title.

@@ -9417,6 +9417,7 @@ dependencies = [
  "lince-wire",
  "memmap2",
  "naga",
+ "nalgebra 0.32.6",
  "tempfile",
 ]
 

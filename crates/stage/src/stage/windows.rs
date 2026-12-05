@@ -301,6 +301,8 @@ pub(crate) struct WindowContent {
     pub bounds: Rect,
     /// Views whose draw list includes the window (bit per view id below 64).
     pub views: u64,
+    /// Uncovered, front-facing live views asking the client to produce frames.
+    pub frame_views: u64,
     /// Views whose visible set holds the window, covered or not (bit per view id below 64): the
     /// outputs that show it, for `SurfaceEvent::WindowOutputs` (DR-48).
     pub shown_in: u64,
@@ -1769,6 +1771,7 @@ impl<H: Host> Stage<H> {
             bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]),
             views: 0,
             shown_in: 0,
+            frame_views: 0,
             told: (0, 0),
             mapped: true,
             occluder: None,
@@ -2703,7 +2706,7 @@ impl<H: Host> Stage<H> {
             if s.frame_requested
                 && s.window
                     .and_then(|w| windows.get(w as usize))
-                    .is_some_and(|w| w.mapped && w.views & views != 0)
+                    .is_some_and(|w| w.mapped && w.frame_views & views != 0)
             {
                 s.frame_requested = false;
                 events.push(SurfaceEvent::FrameDone {
@@ -2770,15 +2773,16 @@ impl<H: Host> Stage<H> {
             if !s.frame_requested && s.feedback.is_empty() {
                 continue;
             }
-            let visible = s
-                .window
-                .and_then(|w| windows.get(w as usize))
-                .is_some_and(|w| w.mapped && w.views & views != 0);
+            let Some(window) = s.window.and_then(|w| windows.get(w as usize)) else {
+                owing.push(id);
+                continue;
+            };
+            let visible = window.mapped && window.views & views != 0;
             if !visible {
                 owing.push(id);
                 continue;
             }
-            if s.frame_requested && callbacks_at_flip() {
+            if s.frame_requested && callbacks_at_flip() && window.frame_views & views != 0 {
                 s.frame_requested = false;
                 events.push(SurfaceEvent::FrameDone {
                     surface: id,
@@ -2887,7 +2891,7 @@ impl<H: Host> Stage<H> {
                 s.frame_requested
                     && s.window
                         .and_then(|w| windows.get(w as usize))
-                        .is_some_and(|w| w.mapped && w.views & views != 0)
+                        .is_some_and(|w| w.mapped && w.frame_views & views != 0)
             })
         })
     }
@@ -2947,6 +2951,7 @@ impl<H: Host> Stage<H> {
         let bit = 1u64 << view;
         for w in &mut self.surfaces.windows {
             w.views &= !bit;
+            w.frame_views &= !bit;
             w.shown_in &= !bit;
         }
         for v in visible {
@@ -2959,6 +2964,14 @@ impl<H: Host> Stage<H> {
                 win.shown_in |= bit;
                 if !v.occluded {
                     win.views |= bit;
+                    let row = v.row as usize;
+                    let (_, x, y) = crate::shell::placements::frame_of(
+                        &self.shell.placements.resolved[row],
+                        self.shell.placements.half_ext[row],
+                    );
+                    if v.lod == Lod::Live && x[0] * y[1] > x[1] * y[0] {
+                        win.frame_views |= bit;
+                    }
                 }
             }
         }
@@ -2984,7 +2997,14 @@ impl<H: Host> Stage<H> {
                     continue;
                 };
                 on |= 1 << o;
-                scale = scale.max(outputs.get(o).map_or(1.0, |out| out.desc.scale));
+                // Bound the requested buffer by the compositor's supported dimensions.
+                let h = self.shell.placements.half_ext[win.row as usize];
+                let extent = (2.0 * h[0].max(h[1])).max(1.0);
+                let placed = self.shell.placements.resolved[win.row as usize].scale;
+                let projected = views[v].camera.zoom as f32
+                    * placed
+                    * outputs.get(o).map_or(1.0, |out| out.desc.scale);
+                scale = scale.max(projected.min(16384.0 / extent));
             }
             let scale_120 = if on == 0 {
                 win.told.1

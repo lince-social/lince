@@ -120,6 +120,7 @@ mod measured_registration;
 mod import_review;
 mod composed_walk;
 mod curated_revision;
+mod region_review;
 mod saving;
 mod scale_route;
 mod scene_doc;

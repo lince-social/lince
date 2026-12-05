@@ -101,3 +101,4 @@ pub mod world;
 
 pub mod registration;
 pub mod reimport;
+pub mod region_clip;

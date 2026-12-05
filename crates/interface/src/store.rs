@@ -248,6 +248,7 @@ pub const KINDS: &[Entry] = &[
     crate::canvas_host::topology::ENTRY,
     crate::canvas_host::physical::ENTRY,
     crate::sync::LOCATION,
+    crate::driver::specimen_root::ENTRY,
     crate::driver::panel::ENTRY,
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
@@ -290,6 +291,7 @@ pub struct ComponentKinds {
 
 /// The component crates wired into the Program.
 pub const COMPONENTS: &[ComponentKinds] = &[
+    crate::driver::specimen_root::COMPONENTS,
     crate::driver::panel::COMPONENTS,
     crate::driver::clay::COMPONENTS,
     crate::driver::stone::COMPONENTS,

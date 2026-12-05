@@ -253,7 +253,10 @@ fn completion_check_sweep_compare_adopt_reopen_and_reproduce() {
     assert_eq!(confirmed.runs.len(), 1);
     assert!(confirmed.runs[0].passed());
     assert_eq!(confirmed.runs[0].samples, first.runs[1].samples);
-    assert_eq!(after.adopt(&adopted.circuit, &confirmed, 0), Err(Refusal::NoSweep));
+    assert_eq!(
+        after.adopt(&adopted.circuit, &confirmed, 0),
+        Err(Refusal::NoSweep)
+    );
 }
 
 #[test]
@@ -289,10 +292,21 @@ fn incomplete_records_and_unsupported_observations_are_reported() {
     assert_eq!(run.slots, [Some(0), None]);
     assert_eq!(
         words(&run.verdicts),
-        ["pass", "pass", "pass", "unsupported", "unsupported", "incomplete", "incomplete"]
+        [
+            "pass",
+            "pass",
+            "pass",
+            "unsupported",
+            "unsupported",
+            "incomplete",
+            "incomplete"
+        ]
     );
     assert!(!run.passed());
-    assert_eq!(run.value(0, STEP_NS + 1_000_000), run.samples[110].values.first().copied());
+    assert_eq!(
+        run.value(0, STEP_NS + 1_000_000),
+        run.samples[110].values.first().copied()
+    );
 
     // A falling crossing that the record covers and never sees is missing, not incomplete.
     e.assertions.truncate(3);
@@ -334,10 +348,7 @@ fn an_experiment_past_its_limits_or_off_its_revision_is_refused_before_it_runs()
     let base = experiment(&circuit);
     assert!(base.check(&circuit).is_ok());
 
-    assert!(matches!(
-        base.check(&rc(1000.)),
-        Err(Refusal::Stale { .. })
-    ));
+    assert!(matches!(base.check(&rc(1000.)), Err(Refusal::Stale { .. })));
 
     let mut many = base.clone();
     many.sweep = Some(Sweep {
@@ -426,17 +437,17 @@ fn an_experiment_past_its_limits_or_off_its_revision_is_refused_before_it_runs()
         parameter: Parameter::Ohms,
         values: vec![1000., -5.],
     });
-    assert!(matches!(
-        negative.check(&circuit),
-        Err(Refusal::Invalid(_))
-    ));
+    assert!(matches!(negative.check(&circuit), Err(Refusal::Invalid(_))));
 
     let mut empty = base.clone();
     empty.probes.clear();
     assert!(matches!(empty.check(&circuit), Err(Refusal::Invalid(_))));
 
     // A refused experiment ran nothing: there are no results to adopt from.
-    assert!(matches!(fine.run(&circuit), Err(Refusal::BelowResolution { .. })));
+    assert!(matches!(
+        fine.run(&circuit),
+        Err(Refusal::BelowResolution { .. })
+    ));
 }
 
 #[test]
@@ -444,7 +455,8 @@ fn a_saved_experiment_with_every_kind_of_line_reads_back_exactly() {
     let circuit = rc(BASE_OHMS);
     let mut e = experiment(&circuit);
     e.name = "Meter, current and a falling edge".to_string();
-    e.probes.push(Probe::meter("10 kΩ meter", 2, 0, 10_000., 100));
+    e.probes
+        .push(Probe::meter("10 kΩ meter", 2, 0, 10_000., 100));
     e.probes.push(Probe::current("Resistor current", 1));
     e.overrides.push(Override {
         element: 2,

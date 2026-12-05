@@ -288,9 +288,7 @@ fn experiment_lines() -> Result<(String, Vec<String>), String> {
     if let Some(adoption) = &adopted {
         let mut after = reopened.on(&adoption.circuit);
         after.sweep = None;
-        let confirmed = after
-            .run(&adoption.circuit)
-            .map_err(|r| r.to_string())?;
+        let confirmed = after.run(&adoption.circuit).map_err(|r| r.to_string())?;
         if let Some(run) = confirmed.runs.first() {
             let (passed, failed) = run.counts();
             let total = run.verdicts.len();
@@ -401,9 +399,11 @@ mod tests {
         assert!(lines.contains(
             &"Adopted 1 kΩ (was 2.2 kΩ) as revision 2 · the supply stays 5 V".to_string()
         ));
-        assert!(lines.contains(
-            &"Adopting 470 Ω is refused: it did not pass every assertion".to_string()
-        ));
+        assert!(
+            lines.contains(
+                &"Adopting 470 Ω is refused: it did not pass every assertion".to_string()
+            )
+        );
         assert!(begins("Reopened · the same samples and verdicts "));
         assert!(lines.contains(&"Revision 2 · 1 kΩ alone · passes 3 of 3".to_string()));
         assert!(begins("Step limit of 50 · every run stopped by "));

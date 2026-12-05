@@ -888,7 +888,9 @@ impl Experiment {
             ));
         }
         if self.probes.is_empty() {
-            return Err(Refusal::Invalid("an experiment observes at least one probe"));
+            return Err(Refusal::Invalid(
+                "an experiment observes at least one probe",
+            ));
         }
         if self.timeline.len() > MAX_CHANGES || self.assertions.len() > MAX_ASSERTIONS {
             return Err(Refusal::Invalid("too many timeline changes or assertions"));
@@ -1012,11 +1014,8 @@ impl Experiment {
         let wall_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         let snapshots = master.snapshots();
         let mut runs = Vec::with_capacity(snapshots.len());
-        for (((snapshot, candidate), slots), name) in snapshots
-            .iter()
-            .zip(plan.candidates)
-            .zip(slots)
-            .zip(&names)
+        for (((snapshot, candidate), slots), name) in
+            snapshots.iter().zip(plan.candidates).zip(slots).zip(&names)
         {
             let lost = Refusal::Invalid("a trial's state was lost");
             let saved = snapshot.state.downcast_ref::<Saved>().ok_or(lost)?;
@@ -1283,10 +1282,7 @@ impl Experiment {
                     to_ns,
                     min,
                     max,
-                } => writeln!(
-                    s,
-                    "assert within {probe} {from_ns} {to_ns} {min:?} {max:?}"
-                ),
+                } => writeln!(s, "assert within {probe} {from_ns} {to_ns} {min:?} {max:?}"),
                 Assertion::Crosses {
                     probe,
                     edge,

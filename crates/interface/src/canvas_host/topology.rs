@@ -1,6 +1,7 @@
 //! Spatial editing for local workspaces. Every edit shares the scene worker's
 //! version check, journal undo group and existing World record-change path.
 mod controls;
+mod copies;
 mod doorway;
 use super::*;
 use lince_content::{
@@ -105,9 +106,15 @@ struct Data {
     selected: BTreeSet<Pid>,
     terrain: Vec<(Pid, TerrainEffectSpec)>,
     materials: Vec<(Pid, MaterialSpec)>,
+    model_sources: std::collections::BTreeMap<Pid, Text>,
     lights: Vec<(Pid, LightSpec)>,
 }
 pub(super) enum Op {
+    MeshCopies {
+        version: u64,
+        targets: Vec<Pid>,
+        permille: u32,
+    },
     Read,
     Doorway {
         wall: Pid,
@@ -223,6 +230,12 @@ fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, Stri
             .collect(),
         selected: view.selected.clone(),
         terrain,
+        model_sources: scene
+            .placements
+            .values()
+            .filter(|p| local(&p.pid))
+            .filter_map(|p| copies::source(scene, p).map(|id| (p.pid, id)))
+            .collect(),
         materials,
         lights,
     })
@@ -252,7 +265,17 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         {
             return Err("The wall changed. Refresh before applying this opening.".into());
         }
-        let ops = edit(&scene, ws, req.op)?;
+        let ops = match req.op {
+            Op::MeshCopies {
+                version: base,
+                targets,
+                permille,
+            } if base == version => copies::edit(&scene, ws, &targets, permille, &host.assets)?,
+            Op::MeshCopies { .. } => {
+                return Err("The captured model selection changed. Refresh before editing.".into());
+            }
+            op => edit(&scene, ws, op)?,
+        };
         if !ops.is_empty() {
             host.commit(version, ops, Vec::new(), &scene, Box::new(|| true))?;
             let (view, version, scene) = host.read()?;
@@ -302,6 +325,7 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
     match op {
         Op::Read => (),
         Op::Doorway { wall, target, .. } => return doorway::edit(s, item(wall)?, target),
+        Op::MeshCopies { .. } => return Err("Editing a model requires its source package.".into()),
         Op::View(working_plane, selection_depth) => {
             if !working_plane.is_finite() || !(1.0..=100000.).contains(&selection_depth) {
                 return Err(

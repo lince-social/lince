@@ -36,6 +36,8 @@
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
 //! | [`camera_feeds`] | The Laboratory's camera feeds: two providers attached to a room, a 1080p feed on shared surfaces, the frustum following the room, format change, stall, revocation and a save with no frame (stage 094) |
+//! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
+//! | [`scene_candidate`] | The Laboratory's generated scene: a Fiote worker's recipe validated, repaired, laid out around a kept landmark, previewed, adopted and edited by hand (stage 092) |
 
 mod behavior_detail;
 pub mod camera_feeds;
@@ -48,6 +50,7 @@ pub mod events;
 pub mod experiment;
 pub mod fault;
 pub mod find;
+pub mod furnish_room;
 pub mod garden;
 pub mod heat_history;
 pub mod input;
@@ -60,6 +63,7 @@ pub mod parts;
 pub mod requirements;
 pub mod resources;
 pub mod run;
+pub mod scene_candidate;
 pub mod scope;
 pub mod showoff;
 pub mod specimen_root;

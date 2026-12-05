@@ -35,6 +35,7 @@
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 //! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
+//! | [`observed_layer`] | The Laboratory's observed layer: Model once over a camera window, an old calibration generation rejected, the layer adopted and reopened with its attribution and no frames (stage 097) |
 
 mod behavior_detail;
 pub mod case;
@@ -51,6 +52,7 @@ pub mod input;
 pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;
+pub mod observed_layer;
 pub mod panel;
 pub mod part_update;
 pub mod parts;

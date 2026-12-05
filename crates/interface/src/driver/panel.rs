@@ -23,7 +23,8 @@
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Furnish a room"
-//!   (stage 041, [`super::furnish_room`]); the status line; the lines, scrolling.
+//!   (stage 041, [`super::furnish_room`]) and "Model once" (stage 097,
+//!   [`super::observed_layer`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1277,6 +1278,29 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             if started.is_err() {
                 say(w, &l, super::furnish_room::NO_THREAD);
+            }
+        });
+        // The observed layer (stage 097): Model once over the ceiling camera's window, an old
+        // calibration generation rejected, the layer adopted and reopened without frames.
+        let l = lab.clone();
+        look::button(w, furnish_row, super::observed_layer::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::observed_layer::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-observed-layer".into())
+                .spawn(move || {
+                    let (text, out) = super::observed_layer::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::observed_layer::NO_THREAD);
             }
         });
 

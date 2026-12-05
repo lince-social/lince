@@ -37,14 +37,19 @@
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
 
 mod behavior_detail;
 pub mod bench_castle;
 pub mod case;
 pub mod clay;
 pub mod corridor;
+<<<<<<< HEAD
 pub mod crystal_cell;
 pub mod crystal_tensor;
+=======
+pub mod delay;
+>>>>>>> origin/stage-105
 pub mod domains;
 pub mod events;
 pub mod experiment;

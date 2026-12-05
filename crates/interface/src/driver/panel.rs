@@ -22,9 +22,10 @@
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
-//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Quantities"
-//!   (stage 030a: counts by definition and mesh-measured quantities) and "Exact takeoff" (stage
-//!   063: the same rows measured exactly by the kernel, kept by revision); the status line;
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Delay preview"
+//!   (stage 105, [`super::delay`]); "Quantities" (stage 030a: counts by definition and
+//!   mesh-measured quantities) and "Exact takeoff" (stage 063: the same rows measured exactly by
+//!   the kernel, kept by revision); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1224,6 +1225,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, experiment_row, super::experiment::BENCH, move |w| {
             let (status, lines) = super::experiment::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The delay preview (stage 105): a shipment delayed in an isolated operational
+        // scenario, its consequences beside the accepted plan, and the accepted ledger after the
+        // scenario is discarded.
+        let operations_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, operations_row, super::delay::BENCH, move |w| {
+            let (status, lines) = super::delay::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

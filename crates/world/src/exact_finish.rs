@@ -265,6 +265,18 @@ fn corners(edge: Edge) -> f64 {
     }
 }
 
+/// The perimeter of a `length` × `width` rectangle whose four corners carry `edge`: a round of
+/// `r` trades `2r` of straight side for a quarter circle at each corner, a chamfer of `d` trades
+/// `2d` for its diagonal.
+fn perimeter(length: f64, width: f64, edge: Edge) -> f64 {
+    let sides = 2.0 * (length + width);
+    match edge {
+        Edge::Sharp => sides,
+        Edge::Fillet(r) => sides - 8.0 * r + 2.0 * PI * r,
+        Edge::Chamfer(d) => sides - 8.0 * d + 4.0 * SQRT_2 * d,
+    }
+}
+
 impl Solid {
     /// The outer section's area.
     pub fn section(&self) -> f64 {
@@ -275,15 +287,34 @@ impl Solid {
     fn cavity(&self) -> f64 {
         match self.shell {
             None => 0.0,
-            Some(t) => {
-                let inner = match self.edge {
-                    Edge::Sharp => Edge::Sharp,
-                    Edge::Fillet(_) => Edge::Fillet(inner_edge(self.edge, t)),
-                    Edge::Chamfer(_) => Edge::Chamfer(inner_edge(self.edge, t)),
-                };
-                (self.size[0] - 2.0 * t) * (self.size[1] - 2.0 * t) - corners(inner)
-            }
+            Some(t) => (self.size[0] - 2.0 * t) * (self.size[1] - 2.0 * t) - corners(self.inner(t)),
         }
+    }
+
+    /// The inner edge finish a shell leaves, or the outer one when the part is not shelled.
+    fn inner(&self, t: f64) -> Edge {
+        match self.edge {
+            Edge::Sharp => Edge::Sharp,
+            Edge::Fillet(_) => Edge::Fillet(inner_edge(self.edge, t)),
+            Edge::Chamfer(_) => Edge::Chamfer(inner_edge(self.edge, t)),
+        }
+    }
+
+    /// The exact area of every face (stage 063's takeoff): the bottom and the top (or, shelled,
+    /// the rim and the cavity's floor, which add up to the same two sections), the outer walls,
+    /// the cavity's walls, and each hole's wall less the two discs it takes from the floor.
+    pub fn area(&self) -> f64 {
+        let [length, width, height] = self.size;
+        let mut area = 2.0 * self.section() + perimeter(length, width, self.edge) * height;
+        if let Some(t) = self.shell {
+            let inner = perimeter(length - 2.0 * t, width - 2.0 * t, self.inner(t));
+            area += inner * (height - t);
+        }
+        if let Some((n, _, d)) = self.holes {
+            let floor = self.shell.unwrap_or(height);
+            area += f64::from(n) * (PI * d * floor - 2.0 * PI * (d / 2.0) * (d / 2.0));
+        }
+        area
     }
 
     /// The exact volume.
@@ -544,6 +575,45 @@ mod tests {
         assert!((centre[0] - 0.3).abs() < 1e-12 && centre[1] == 0.0 && near(centre[2], H / 2.0));
         let s = stack_up(&[(0.1, 0.0001), (0.2, 0.0002), (0.05, 0.0002)]);
         assert!(near(s.nominal, 0.35) && near(s.worst, 0.0005) && near(s.rss, 0.0003));
+    }
+
+    /// Stage 063: the exact area of every supported finish against its faces added up by hand.
+    #[test]
+    fn finishes_evaluate_to_exact_areas() {
+        let plain = evaluate(&[block()]).expect("a block");
+        assert!(near(plain.area(), 2.0 * (L * W + L * H + W * H)));
+        let r = 0.005;
+        let filleted = evaluate(&[block(), Feature::Fillet { radius: r }]).expect("rounded");
+        let section = L * W - (4.0 - PI) * r * r;
+        let around = 2.0 * (L - 2.0 * r) + 2.0 * (W - 2.0 * r) + 2.0 * PI * r;
+        assert!(near(filleted.area(), 2.0 * section + around * H));
+        let d = 0.004;
+        let chamfered = evaluate(&[block(), Feature::Chamfer { distance: d }]).expect("cut");
+        let around = 2.0 * (L - 2.0 * d) + 2.0 * (W - 2.0 * d) + 4.0 * d * SQRT_2;
+        assert!(near(chamfered.area(), 2.0 * (L * W - 2.0 * d * d) + around * H));
+        // Shelled at 3 mm with sharp edges: the bottom, the rim, the outer and inner walls and
+        // the cavity's floor.
+        let t = 0.003;
+        let shelled = evaluate(&[block(), Feature::Shell { thickness: t }]).expect("shelled");
+        let (li, wi) = (L - 2.0 * t, W - 2.0 * t);
+        let faces = L * W
+            + (L * W - li * wi)
+            + 2.0 * (L + W) * H
+            + 2.0 * (li + wi) * (H - t)
+            + li * wi;
+        assert!(near(shelled.area(), faces));
+        // Three holes of 10 mm through the 30 mm bar: each takes two discs and adds its wall.
+        let holed = evaluate(&[
+            block(),
+            Feature::Pattern {
+                count: 3,
+                pitch: 0.05,
+                diameter: 0.01,
+            },
+        ])
+        .expect("holed");
+        let disc = PI * 0.005 * 0.005;
+        assert!(near(holed.area(), plain.area() + 3.0 * (PI * 0.01 * H - 2.0 * disc)));
     }
 
     /// Completion check 1's failure: an independently specified invalid case is named.

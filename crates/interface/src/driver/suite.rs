@@ -306,6 +306,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-030a-quantities.case",
         include_str!("../../cases/workspace-030a-quantities.case"),
     ),
+    // Stage 063: a revisioned takeoff measured exactly by the kernel on the Exact takeoff page.
+    (
+        "workspace-063-exact-takeoff.case",
+        include_str!("../../cases/workspace-063-exact-takeoff.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

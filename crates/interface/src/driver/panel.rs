@@ -41,10 +41,10 @@ mod clocks;
 mod device_ports;
 mod material_file;
 mod materials;
-mod opamp;
-mod motion_replay;
-mod ports;
 mod mechanism;
+mod motion_replay;
+mod opamp;
+mod ports;
 mod prototype;
 mod shared_area;
 

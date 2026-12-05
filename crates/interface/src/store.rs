@@ -248,6 +248,7 @@ pub const KINDS: &[Entry] = &[
     crate::canvas_host::topology::ENTRY,
     crate::canvas_host::physical::ENTRY,
     crate::sync::LOCATION,
+    crate::named_feed_event::ENTRY,
     crate::driver::specimen_root::ENTRY,
     crate::control_picker::ENTRY,
     crate::measured_registration::ENTRY,
@@ -262,6 +263,10 @@ pub const KINDS: &[Entry] = &[
     crate::periodic_observation::ENTRY,
     crate::driver::laminate::ENTRY,
     crate::driver::corridor::ENTRY,
+    crate::driver::steady_heat::ENTRY,
+    crate::driver::heat_history::ENTRY,
+    crate::driver::thermal_fidelity::ENTRY,
+    crate::visitor_copy::ENTRY,
     crate::driver::panel::ENTRY,
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
@@ -304,6 +309,7 @@ pub struct ComponentKinds {
 
 /// The component crates wired into the Program.
 pub const COMPONENTS: &[ComponentKinds] = &[
+    crate::named_feed_event::COMPONENTS,
     crate::driver::specimen_root::COMPONENTS,
     crate::control_picker::COMPONENTS,
     crate::measured_registration::COMPONENTS,
@@ -318,6 +324,10 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::periodic_observation::COMPONENTS,
     crate::driver::laminate::COMPONENTS,
     crate::driver::corridor::COMPONENTS,
+    crate::driver::steady_heat::COMPONENTS,
+    crate::driver::heat_history::COMPONENTS,
+    crate::driver::thermal_fidelity::COMPONENTS,
+    crate::visitor_copy::COMPONENTS,
     crate::driver::panel::COMPONENTS,
     crate::driver::clay::COMPONENTS,
     crate::driver::stone::COMPONENTS,

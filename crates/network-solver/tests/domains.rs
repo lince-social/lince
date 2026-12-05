@@ -23,7 +23,8 @@ fn b54_closed_forms_at_start_and_multiple_later_times() {
 fn only_registered_models_fill_cells() {
     let mut registry = Registry::delivered();
     assert_eq!(registry.models(Domain::Electrical).count(), 7);
-    for absent in [Domain::Thermal, Domain::Rotation, Domain::Signal] {
+    assert_eq!(registry.models(Domain::Thermal).count(), 1);
+    for absent in [Domain::Rotation, Domain::Signal] {
         assert!(registry.models(absent).next().is_none());
     }
     let model = *registry.models(Domain::Stock).next().unwrap();

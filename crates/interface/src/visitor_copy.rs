@@ -86,6 +86,17 @@ mod tests {
         f.catalogue.documents.get_mut(&f.scene).unwrap().rights = Rights::Public;
         let private = f.catalogue.documents[&f.notes].name.clone();
         let jig = f.catalogue.documents[&f.scene].document.definitions[&f.jig].part;
+        // The bracket and screw surfaces the scene needs are only shared: a public copy is refused.
+        assert_eq!(
+            publish(&f.catalogue, f.scene, 1, vec![Purpose::Draw], &OneStore).unwrap_err(),
+            "A mandatory payload is unavailable to the public visitor"
+        );
+        // The host authorizes the place's mandatory payloads; the private jig's stay private.
+        for p in &mut f.catalogue.payloads {
+            if p.required {
+                p.rights = Rights::Public;
+            }
+        }
         let out = publish(&f.catalogue, f.scene, 1, vec![Purpose::Draw], &OneStore).unwrap();
         let p = Pack::from_bytes(pack::encode(&out.root, &out.blobs).unwrap()).unwrap();
         let r = open(&p, &Gate::offline(), &OneStore).unwrap();

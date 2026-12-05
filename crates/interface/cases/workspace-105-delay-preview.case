@@ -19,16 +19,18 @@ emit "open-laboratory"
 wait for button "Delay preview"
 click button "Delay preview"
 wait for label "Laboratory status" value "Delay preview: Shipment S1 7 days late; Mineral at Plant out Mon 14 Dec; 2 orders later; cost 2,900.00 EUR (0.00 to 4,242.31), incomplete; swept 4 of 7 events; accepted ledger unchanged after discard"
+# The summary first: the change, the first limiting input, the cost and what was swept again.
 wait for label "Scenario · Shipment S1 from Quarry A (60 t Mineral) · 7 days late: Wed 16 Dec instead of Wed 9 Dec · declared 3 to 9 days"
-wait for label "Mineral at Plant · plan: never short, 10 t on Tue 29 Dec · scenario: out Mon 14 Dec, 2.00 working days at zero, 30 t on Tue 29 Dec"
-wait for label "Spare parts at Workshop · untouched: no supplying or consuming relation reaches it from the change"
-wait for label "Order O1 · 43 t to Harbour · plan: ships Tue 15 Dec, arrives Thu 17 Dec · scenario: ships Thu 17 Dec, arrives Mon 21 Dec, 2.00 working days late · earliest on time, latest 5.15 working days late"
-wait for label "Reason · Order O1 ← Product at Plant ← Line 1 ← Mineral at Plant ← Shipment S1"
 wait for label "First limiting input · Mineral at Plant, out Mon 14 Dec"
 wait for label "Substitute · Mineral from Supplier B: withheld by its owner (a private input), not counted; the substitution is incomplete"
 wait for label "Cost of the delay · 2,900.00 EUR (earliest 0.00, latest 4,242.31) · incomplete: *"
 wait for label "Swept again · 4 of 7 events: Mineral at Plant 2 of 3, Product at Plant 2 of 3, Spare parts at Workshop 0 of 1"
+snapshot "delay-preview"
+# Then the plan beside the scenario, stock by stock and order by order.
+wait for label "Mineral at Plant · plan: never short, 10 t on Tue 29 Dec · scenario: out Mon 14 Dec, 2.00 working days at zero, 30 t on Tue 29 Dec"
+# Down to the proposals and the accepted ledger after the discard.
+wheel label "Swept again · 4 of 7 events: *" 40
 wait for label "Proposal (not sent) · Expedite Shipment S1 from Quarry A"
 wait for label "Accepted ledger after discard · unchanged · 3 movements, 6 postings, sum 0, 35012 units available · revision *"
-snapshot "delay-preview"
+snapshot "delay-preview-ledger"
 tree

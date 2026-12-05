@@ -476,6 +476,8 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         }
         changed.push(Node::Event(id));
     }
+    // The summary (limit, cost, swept) is shown right after this head, the detail after it.
+    let detail_from = lines.len();
 
     // Stocks: the plan beside the scenario.
     for (key, stock) in plan.stocks.iter().enumerate() {
@@ -528,6 +530,7 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
 
     // The first limiting input: the first stock on the way from the change that now runs out
     // earlier than in the plan.
+    let summary_from = lines.len();
     let mut limiting: Option<(KeyId, Q)> = None;
     for (key, _) in plan.stocks.iter().enumerate() {
         if !reach.contains_key(&Node::Stock(key)) {
@@ -610,6 +613,10 @@ pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(Strin
         "Swept again · {swept} of {events} events: {}",
         per_stock.join(", ")
     ));
+    let summary: Vec<String> = lines.drain(summary_from..).collect();
+    let detail: Vec<String> = lines.drain(detail_from..).collect();
+    lines.extend(summary);
+    lines.extend(detail);
     for p in proposals.all() {
         lines.push(format!("Proposal (not sent) · {}", p.text));
     }

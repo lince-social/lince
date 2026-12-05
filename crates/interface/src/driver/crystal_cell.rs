@@ -157,19 +157,31 @@ fn edit(text: &str, action: &str, v: &[String]) -> Result<(String, String), Stri
         report,
     ))
 }
-const FORM: lab_form::Form = lab_form::Form {
-    initial: "",
-    fields: &[
-        ("Site label", "O1"),
-        ("Fractional x y z", ".25 .1 .2"),
-        ("Occupancy", ".5"),
-        ("Cell a b c (Å), α β γ (degrees)", "5 5 8 90 90 120"),
-        ("Supercell x y z", "2 1 1"),
-    ],
-    actions: &["Apply site edit", "Apply cell", "Preview supercell"],
-    describe,
-    edit,
-};
+const FORM: (lab_form::Form, lab_form::FileExchange) = (
+    lab_form::Form {
+        initial: "",
+        fields: &[
+            ("Site label", "O1"),
+            ("Fractional x y z", ".25 .1 .2"),
+            ("Occupancy", ".5"),
+            ("Cell a b c (Å), α β γ (degrees)", "5 5 8 90 90 120"),
+            ("Supercell x y z", "2 1 1"),
+        ],
+        actions: &["Apply site edit", "Apply cell", "Preview supercell"],
+        describe,
+        edit,
+    },
+    lab_form::FileExchange {
+        read: |text| {
+            serde_json::to_string(&Saved {
+                cif: text.into(),
+                copies: [1; 3],
+            })
+            .map_err(|e| e.to_string())
+        },
+        write: |source| Ok(Saved::load(source)?.cif),
+    },
+);
 
 #[cfg(test)]
 mod tests {

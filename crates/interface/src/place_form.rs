@@ -89,7 +89,10 @@ pub(crate) fn open(
                             w.set(status, Arc::from(report));
                         }
                         Ok(_) => {
-                            w.set(status, Arc::from("Invalid field count returned by the operation."));
+                            w.set(
+                                status,
+                                Arc::from("Invalid field count returned by the operation."),
+                            );
                         }
                         Err(reason) => {
                             w.set(status, Arc::from(reason));

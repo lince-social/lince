@@ -11,6 +11,7 @@ description = "The IDE on the content core: tabs of files in the code editor, a 
 # here names a path.
 
 [dependencies]
+lince-firmware-build = {path="../firmware-build"}
 lince-content = { path = "../content" }
 lince-components = { path = "../components" }
 lince-controls = { path = "../controls" }

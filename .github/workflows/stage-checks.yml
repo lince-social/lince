@@ -1,0 +1,130 @@
+name: Stage checks
+
+# The Workspace plan's code-only agents never build locally: a push to a `stage-*` branch compiles,
+# lints and tests the crates that branch changed against main, so a stage gets its compiler and
+# test feedback before it is merged. Main's release build stays in build.yml.
+on:
+  push:
+    branches:
+      - 'stage-*'
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Space-separated package names to check (empty = the crates changed against main)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RUSTFLAGS: "-D warnings"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+
+jobs:
+  stage:
+    name: Stage crates (compile, clippy, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+          components: clippy
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: stage-checks
+          fallback-scope: linux-checks-desktop
+      - name: Crates the stage changed
+        id: crates
+        env:
+          REQUESTED: ${{ inputs.packages }}
+        run: |
+          if [ -n "${REQUESTED:-}" ]; then
+            packages="$REQUESTED"
+          else
+            base=$(git merge-base origin/main HEAD)
+            packages=""
+            for dir in $(git diff --name-only "$base" HEAD -- crates | cut -d/ -f2 | sort -u); do
+              manifest="crates/$dir/Cargo.toml"
+              [ -f "$manifest" ] || continue
+              name=$(sed -n '/^\[package\]/,/^\[/s/^name = "\([^"]*\)"$/\1/p' "$manifest" | head -n1)
+              [ -n "$name" ] && packages="$packages $name"
+            done
+          fi
+          packages=$(echo $packages)
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "Checking: ${packages:-nothing}"
+      # Advisory: main's CI never runs clippy and older crates are not clippy-clean, so its lints
+      # are printed but do not fail the run. The empty RUSTFLAGS drops the job's `-D warnings`
+      # (which would deny clippy's lints too) for this step only; Tests compiles with it.
+      - name: Clippy (advisory)
+        if: steps.crates.outputs.packages != ''
+        continue-on-error: true
+        env:
+          PACKAGES: ${{ steps.crates.outputs.packages }}
+          RUSTFLAGS: ""
+        run: |
+          args=""
+          for p in $PACKAGES; do args="$args -p $p"; done
+          cargo clippy --locked $args --all-targets
+      - name: Tests
+        if: ${{ !cancelled() && steps.crates.outputs.packages != '' }}
+        env:
+          PACKAGES: ${{ steps.crates.outputs.packages }}
+          WGPU_BACKEND: vulkan
+        run: |
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          args=""
+          for p in $PACKAGES; do args="$args -p $p"; done
+          # `-p lince-interface --test children` fails on GitHub's runners whatever the stage: the
+          # runner process holds CAP_SYS_NICE, so children.rs's "the program keeps using it"
+          # assertion cannot hold there. That target alone is tolerated; any other failure, or a
+          # failure without cargo's failed-target summary (a compile error), fails the step.
+          allowed='-p lince-interface --test children'
+          log="$RUNNER_TEMP/test.log"
+          set -o pipefail
+          status=0
+          cargo test --locked $args --no-fail-fast 2>&1 | tee "$log" || status=$?
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          failed=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | awk '
+            /^error: [0-9]+ targets? failed:/ { listing = 1; next }
+            listing && /^[[:space:]]+`/ { sub(/^[[:space:]]+`/, ""); sub(/`[[:space:]]*$/, ""); print; next }
+            { listing = 0 }
+          ')
+          if [ -z "$failed" ]; then
+            echo "::error::cargo test failed (status $status) without a failed-target summary"
+            exit "$status"
+          fi
+          echo "Failed targets:"
+          printf '%s\n' "$failed" | sed 's/^/  /'
+          unexpected=$(printf '%s\n' "$failed" | grep -vxF -- "$allowed" || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::test targets failed: $(echo $unexpected)"
+            exit "$status"
+          fi
+          echo "::warning::Tolerated the runner-dependent failure of \`$allowed\` (CAP_SYS_NICE on GitHub runners); every other test target passed."
+      - name: Save compiled inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}

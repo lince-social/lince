@@ -1,0 +1,28 @@
+# Stage 114's showcase (Workspace plan): the Laboratory's "Update a library part". The Lince parts
+# fixture of `lince-ecad` is built in a scratch directory; its red LED is fetched, its closure
+# pinned and forked locally, and the part placed twice (D1 and D2, both cathodes on GND). One local
+# mapping is changed (pin 1 to model pin K), the fixture's upstream revision 2 is published (pins
+# renamed, Sim.Pins swapped) and the three revisions are reviewed field by field. The accept is
+# refused while the conflict is unsettled and while one model pin would be mapped twice; settled
+# for the local mapping it writes one revision both instances see, their nets kept by terminal
+# identity, not by pin name; its undo is a new revision. `lince-ecad`'s tests/b114.rs proves the
+# same on the fixture.
+case workspace_114_update_a_library_part
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Update a library part"
+click button "Update a library part"
+wait for label "Laboratory status" value "Update a library part: kept the local mapping over upstream revision 2, then undid it"
+wait for label "Local fork: pin 1 model pin: pinned none → local K · document revision 3"
+wait for label "Review: pin 1 model pin: pinned none · upstream A · local K · conflict: choose upstream or local"
+wait for label "Review: pin 2 model pin: pinned A · upstream K · local A · taken from upstream"
+wait for label "Renamed: pin 1 renamed K → CATHODE upstream: still terminal 1, matched by its number, not its name"
+wait for label "Accept refused: choose upstream or local for pin 1 model pin"
+wait for label "Problem: model pin K is mapped from pins 1 and 2"
+wait for label "Accepted as document revision 4: D1 and D2 pin 1 (CATHODE) → model pin K, pin 2 (ANODE) → model pin A"
+wait for label "Pinned revision 2 · version 2 + local · both cathodes still on GND"
+wait for label "Undone as document revision 5: pinned revision 1, pin 1 (K) → model pin K, pin 2 (A) → model pin A"
+tree

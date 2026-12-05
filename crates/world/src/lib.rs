@@ -83,6 +83,7 @@ pub mod instances;
 pub mod laminate;
 pub mod math;
 pub mod steady_heat;
+pub mod transient_heat;
 pub mod mesh;
 pub mod model;
 pub mod package;

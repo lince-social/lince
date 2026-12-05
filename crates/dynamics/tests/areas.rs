@@ -635,3 +635,25 @@ fn a_strong_pull_never_throws_a_card_past_the_speed_cap() {
         pos(&w, 1)
     );
 }
+
+#[test]
+fn physical_field_rotates_scales_and_wakes_selected_members_only() {
+    let mut w = world();
+    record_card(&mut w, 1, 0., 0., 7);
+    record_card(&mut w, 2, 1_000., 0., 7);
+    let mut spec = AreaSpec::rect([0., 0.], [300., 300.]);
+    spec.selector = Some(Arc::new(RecordSet::from_query_order([7])));
+    area(&mut w, 9, spec.clone());
+    settle(&mut w, 200, &mut Outbox::default());
+    spec.angle = std::f64::consts::FRAC_PI_2;
+    spec.acceleration = lince_wire::AreaAcceleration::new([2., 0.], 100.);
+    area(&mut w, 9, spec);
+    let mut arrows = Vec::new();
+    w.area_forces(9, &mut arrows);
+    assert_eq!(arrows.len(), 1);
+    assert_eq!(arrows[0].0, 1);
+    assert!((arrows[0].1[1] - 200.).abs() < 0.001);
+    steps(&mut w, 12);
+    assert!(pos(&w, 1)[1] > 0.1);
+    assert_eq!(pos(&w, 2)[1], 0.);
+}

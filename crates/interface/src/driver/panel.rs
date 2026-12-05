@@ -37,8 +37,17 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod bus_trace;
+mod clocks;
+mod device_ports;
+mod material_file;
+mod materials;
+mod mechanism;
+mod motion_replay;
+mod opamp;
 mod ports;
 mod prototype;
+mod shared_area;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -403,7 +412,14 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Materials,
+    BusTrace,
+    MotionReplay,
     Ports,
+    Clocks,
+    DevicePorts,
+    SharedArea,
+    Mechanism,
     Prototype,
     Results,
     Resources,
@@ -1200,6 +1216,68 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        look::button(w, line, "Material evidence", move |w| {
+            w.set(page, Page::Materials)
+        });
+        let materials_state = Rc::new(RefCell::new(materials::Bench::default()));
+        let materials_revision = w.signal(0u64);
+        look::button(w, line, "Physical domains", move |w| {
+            w.set(page, Page::Clocks)
+        });
+        let clocks_state = Rc::new(RefCell::new(clocks::Bench::default()));
+        let clocks_revision = w.signal(0u64);
+        let measuring = w.signal(false);
+        for (title, swapped) in [
+            ("Validate OPA2-DIP8", false),
+            ("Swap OPA2 terminals 2 and 3", true),
+        ] {
+            let l = lab.clone();
+            look::button(w, line, title, move |w| {
+                if w.get(measuring) {
+                    return;
+                }
+                w.set(measuring, true);
+                w.set(l.page, Page::Results);
+                let poster = w.poster();
+                let status = l.status;
+                let lines = l.lines;
+                std::thread::spawn(move || {
+                    let (message, detail) = opamp::run(swapped)
+                        .unwrap_or_else(|e| ("Electrical reference unavailable".into(), e));
+                    poster.post(move |w| {
+                        w.set(measuring, false);
+                        w.set(status, Arc::<str>::from(message));
+                        w.set(
+                            lines,
+                            Arc::<[Arc<str>]>::from(vec![Arc::<str>::from(detail)]),
+                        );
+                    });
+                });
+            });
+        }
+        look::button(w, line, "Bus trace", move |w| w.set(page, Page::BusTrace));
+        let bus_trace_state = Rc::new(RefCell::new(bus_trace::Bench::default()));
+        let bus_trace_revision = w.signal(0u64);
+        look::button(w, line, "Device ports", move |w| {
+            w.set(page, Page::DevicePorts)
+        });
+        let device_ports_state = Rc::new(RefCell::new(device_ports::Bench::default()));
+        let device_ports_revision = w.signal(0u64);
+        look::button(w, line, "Shared Area", move |w| {
+            w.set(page, Page::SharedArea)
+        });
+        let shared_area_state = Rc::new(RefCell::new(shared_area::Bench::default()));
+        let shared_area_revision = w.signal(0u64);
+        look::button(w, line, "Mechanical aggregate", move |w| {
+            w.set(page, Page::Mechanism)
+        });
+        let mechanism_state = Rc::new(RefCell::new(mechanism::Bench::default()));
+        let mechanism_revision = w.signal(0u64);
+        look::button(w, line, "Motion replay", move |w| {
+            w.set(page, Page::MotionReplay)
+        });
+        let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
+        let motion_replay_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1297,6 +1375,23 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Materials => {
+                    w.get(materials_revision);
+                    w.untrack(|w| materials::show(w, body, &materials_state, materials_revision));
+                    return;
+                }
+                Page::BusTrace => {
+                    w.get(bus_trace_revision);
+                    w.untrack(|w| bus_trace::show(w, body, &bus_trace_state, bus_trace_revision));
+                    return;
+                }
+                Page::MotionReplay => {
+                    w.get(motion_replay_revision);
+                    w.untrack(|w| {
+                        motion_replay::show(w, body, &motion_replay_state, motion_replay_revision)
+                    });
+                    return;
+                }
                 Page::Ports => {
                     w.get(ports_changed);
                     w.untrack(|w| {
@@ -1309,6 +1404,30 @@ fn builder(lab: Rc<Lab>) -> Builder {
                             }
                         }
                     });
+                    return;
+                }
+                Page::Clocks => {
+                    w.get(clocks_revision);
+                    w.untrack(|w| clocks::show(w, body, &clocks_state, clocks_revision));
+                    return;
+                }
+                Page::DevicePorts => {
+                    w.get(device_ports_revision);
+                    w.untrack(|w| {
+                        device_ports::show(w, body, &device_ports_state, device_ports_revision)
+                    });
+                    return;
+                }
+                Page::SharedArea => {
+                    w.get(shared_area_revision);
+                    w.untrack(|w| {
+                        shared_area::show(w, body, &shared_area_state, shared_area_revision)
+                    });
+                    return;
+                }
+                Page::Mechanism => {
+                    w.get(mechanism_revision);
+                    w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
                     return;
                 }
                 Page::Prototype => {

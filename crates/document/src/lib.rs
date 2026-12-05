@@ -4,6 +4,7 @@
 //! [`Resource`](lince_resources::Resource) sources and renders bounded RGBA
 //! [`Tile`] slices and excerpts for display.
 
+pub mod building;
 mod epub;
 mod geometry;
 mod pdf;

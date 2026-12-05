@@ -57,6 +57,7 @@ mod bus;
 mod canvas_host;
 mod caps;
 mod carry;
+mod character_appearance;
 mod castles;
 mod cjk;
 mod commands;

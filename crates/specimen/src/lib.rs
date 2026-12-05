@@ -4,6 +4,7 @@ mod cif;
 pub mod crystal;
 pub mod macromolecule;
 pub mod mol;
+pub mod properties;
 
 use std::{
     collections::BTreeMap,

@@ -27,20 +27,30 @@
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
+//! | [`study`] | The Laboratory shelf's Protein study: a specimen as its own root, normal modes against its B-factors in a bounded worker (stage 135) |
+//! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
+//! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
+//! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
+//! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 
 pub mod case;
 pub mod clay;
 pub mod domains;
 pub mod events;
+pub mod experiment;
 pub mod find;
 pub mod garden;
 pub mod input;
 pub mod laboratory;
 pub mod panel;
+pub mod part_update;
+pub mod parts;
 pub mod requirements;
 pub mod resources;
 pub mod run;
+pub mod scope;
 pub mod showoff;
+pub mod study;
 pub mod suite;
 pub mod workers;
 

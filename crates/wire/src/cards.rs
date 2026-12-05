@@ -20,6 +20,7 @@
 use crate::dynamics::{
     AreaId, AreaSpec, Force, GraphLayout, Immunity, Reach, RecordSet, Shape, Sort,
 };
+use crate::event::ItemId;
 use crate::gpu::StyleId;
 use std::sync::Arc;
 
@@ -236,6 +237,35 @@ pub struct DrawnArea {
     pub active: bool,
     /// The graph layout of the items within reach and the links between them; `None`: none.
     pub graph: Option<GraphLayout>,
+    /// What its forces' target follows (Workspace stage 021): `None`, the targets stay where
+    /// [`DrawnArea::forces`] put them. The Stage resolves the anchor and puts every force's target
+    /// there, plus the offset; an anchor it cannot resolve (the pointer off the Area's canvas, an
+    /// item gone) leaves the target where it was last resolved.
+    pub binding: Option<TargetBinding>,
+    /// Elements the user added to the Area (Workspace stage 021): it affects them as if its filter
+    /// allowed their Records, with or without a Record.
+    pub members: Arc<[ItemId]>,
+    /// Elements immune to this Area (Workspace stage 021): it never affects them, whatever its
+    /// filter or its members say. Other Areas' effects on them are unchanged.
+    pub immune: Arc<[ItemId]>,
+}
+
+/// What a drawn Area's force target follows (Workspace stage 021, contract 04 R0327).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TargetAnchor {
+    /// The pointer, where it is over the canvas that shows the Area's workspace.
+    Cursor,
+    /// The centre of the camera of the canvas that shows the Area's workspace.
+    Camera,
+    /// The centre of another element of the Area's workspace.
+    Item(ItemId),
+}
+
+/// A force target bound to an anchor: the anchor's point plus `offset`, in the owner's units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TargetBinding {
+    pub anchor: TargetAnchor,
+    pub offset: [f64; 2],
 }
 
 impl DrawnArea {

@@ -8625,6 +8625,7 @@ dependencies = [
  "rstar 0.12.2",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx",
  "tempfile",
  "tokio",
@@ -8871,6 +8872,7 @@ dependencies = [
  "lince-desktop-settings",
  "lince-document",
  "lince-dynamics",
+ "lince-ecad",
  "lince-editor",
  "lince-files",
  "lince-fiote-castle",
@@ -8883,10 +8885,12 @@ dependencies = [
  "lince-ithkuil",
  "lince-journal",
  "lince-kernel",
+ "lince-laboratory",
  "lince-life",
  "lince-map",
  "lince-media",
  "lince-media-components",
+ "lince-network-instruments",
  "lince-network-solver",
  "lince-practice",
  "lince-presentation-models",
@@ -8966,7 +8970,20 @@ name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
  "lince-dynamics",
+ "lince-network-solver",
  "lince-wire",
+]
+
+[[package]]
+name = "lince-laboratory"
+version = "0.8.0"
+dependencies = [
+ "blake3",
+ "lince-specimen",
+ "lince-worker",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -9057,6 +9074,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-mixed-signal"
+version = "0.1.0"
+dependencies = [
+ "lince-kernel",
+ "lince-network-solver",
+]
+
+[[package]]
 name = "lince-mobile"
 version = "0.8.0"
 dependencies = [
@@ -9105,6 +9130,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lince-network-instruments"
+version = "0.1.0"
+dependencies = [
+ "lince-kernel",
+ "lince-network-solver",
+ "lince-wire",
 ]
 
 [[package]]
@@ -9239,6 +9273,7 @@ dependencies = [
 name = "lince-specimen"
 version = "0.8.0"
 dependencies = [
+ "nalgebra 0.32.6",
  "serde",
  "serde_json",
 ]
@@ -9372,12 +9407,15 @@ dependencies = [
 name = "lince-world"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "bytemuck",
  "flexbuffers",
  "gltf",
+ "lince-journal",
  "lince-scene",
  "memmap2",
  "naga",
+ "tempfile",
 ]
 
 [[package]]

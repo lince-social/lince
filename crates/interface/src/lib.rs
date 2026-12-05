@@ -48,6 +48,7 @@ mod adapter;
 mod adding;
 mod appearance;
 mod area_draw;
+mod area_influence;
 mod areas;
 mod backend;
 mod background;
@@ -101,6 +102,7 @@ mod memory;
 mod mirror;
 mod model_picture;
 mod notice;
+mod offline_package;
 mod opening;
 mod overview;
 mod practice;
@@ -113,6 +115,7 @@ mod rendering;
 mod representations;
 mod sands;
 mod saving;
+mod scale_route;
 mod scene_doc;
 mod shared_geometry;
 mod spaces;
@@ -185,7 +188,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
     // A bounded worker (Workspace M8): the launcher starts this program again as one; it runs
     // before anything else here starts a thread or changes the environment.
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
-        return lince_worker::child::main();
+        return lince_worker::child::main_with(lince_laboratory::METHODS);
     }
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");

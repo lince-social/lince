@@ -1,0 +1,50 @@
+(footprint "PinHeader_1x02"
+	(version 20240108)
+	(generator "lince_fixture")
+	(layer "F.Cu")
+	(descr "Pin header 1x02, 2.54 mm pitch, square pin 1 (Lince stage 113 fixture, MIT)")
+	(tags "lince fixture")
+	(attr through_hole)
+	(fp_text reference "REF**"
+		(at 0 -2)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(fp_line
+		(start -1 -1)
+		(end 1 -1)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(pad "1" thru_hole rect
+		(at 0 0)
+		(size 1.7 1.7)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+	)
+	(pad "2" thru_hole circle
+		(at 0 2.54)
+		(size 1.7 1.7)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+	)
+	(model "${KICAD8_3DMODEL_DIR}/Lince_Connector.3dshapes/PinHeader_1x02.wrl"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

@@ -252,6 +252,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
     crate::driver::garden::ENTRY,
+    crate::driver::study::ENTRY,
 ];
 
 /// The composition's store entry: what the Organ library's Add places too.
@@ -291,6 +292,7 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::panel::COMPONENTS,
     crate::driver::clay::COMPONENTS,
     crate::driver::garden::COMPONENTS,
+    crate::driver::study::COMPONENTS,
     crate::sync::COMPONENTS,
     crate::sands::COMPONENTS,
     crate::fiote::COMPONENTS,
@@ -589,6 +591,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
 /// [`declare`] for an item of Stage workspace `ws` (`None`: the one the canvas shows); one of the
 /// store's kinds joins the Sands the panel lists (P-48).
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
+    crate::areas::placed(w, item, n.placement.pid);
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
         w.store.cell_sources.insert(item, source);
     }

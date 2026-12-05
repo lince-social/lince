@@ -253,6 +253,15 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    (
+        "workspace-115-prototype.case",
+        include_str!("../../cases/workspace-115-prototype.case"),
+    ),
+    // Stage 014: typed ports in the Laboratory's native connection editor (fixture B42).
+    (
+        "workspace-014-typed-ports.case",
+        include_str!("../../cases/workspace-014-typed-ports.case"),
+    ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
         "workspace-019-shared-geometry.case",
@@ -268,6 +277,57 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
+    ),
+    // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
+    (
+        "workspace-019a-scale-route.case",
+        include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
+    // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
+    (
+        "workspace-135-protein-study.case",
+        include_str!("../../cases/workspace-135-protein-study.case"),
+    ),
+    // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
+    // locally permitted closure reopened offline.
+    (
+        "workspace-113-parts-catalogue.case",
+        include_str!("../../cases/workspace-113-parts-catalogue.case"),
+    ),
+    // Stage 117: probes, a meter and a triggered capture on the Laboratory's scope bench.
+    (
+        "workspace-117-scope-bench.case",
+        include_str!("../../cases/workspace-117-scope-bench.case"),
+    ),
+    // Stage 020: a scene's profile carried offline in a Workspace package, its header-first pack
+    // located by one range read, reopened with the network off, a transfer resumed.
+    (
+        "workspace-020-offline-package.case",
+        include_str!("../../cases/workspace-020-offline-package.case"),
+    ),
+    // Stage 114: the Laboratory's library part update, a pinned part forked locally and
+    // refreshed three-way against an upstream revision, accepted and undone.
+    (
+        "workspace-114-update-a-library-part.case",
+        include_str!("../../cases/workspace-114-update-a-library-part.case"),
+    ),
+    // Stage 016: a room of three overlapping sources queried under grants, a grant narrowed
+    // during paging, 10,000 hidden objects leaving the visitor's reply byte-identical.
+    (
+        "workspace-016-authorized-query.case",
+        include_str!("../../cases/workspace-016-authorized-query.case"),
+    ),
+    // Stage 119: an RC's resistor swept, one value adopted, the experiment reopened and reproduced.
+    (
+        "workspace-119-circuit-experiment.case",
+        include_str!("../../cases/workspace-119-circuit-experiment.case"),
+    ),
+    // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
+    // object made immune, the target moved and bound to the camera, all saved), and the Area
+    // influence section's measured comparison and idle check.
+    (
+        "workspace-021-area-influence.case",
+        include_str!("../../cases/workspace-021-area-influence.case"),
     ),
 ];
 

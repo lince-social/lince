@@ -2,7 +2,9 @@
 //! descriptor 3 and its inputs after it. It maps its inputs, confines itself (Landlock, then the
 //! system-call filter), says what it could hold, runs one job and answers once.
 //!
-//! A program routes [`CHILD_COMMAND`] here first thing in `main`, before it starts a thread.
+//! A program routes [`CHILD_COMMAND`] here first thing in `main`, before it starts a thread,
+//! through [`main`], or [`main_with`] to give its workers the [`Method`]s it registers (the
+//! Laboratory's studies, stage 135).
 
 use std::ffi::c_void;
 use std::fs::File;
@@ -19,8 +21,8 @@ use crate::guest::{self, GuestRuntime};
 use crate::landlock::{self, Access};
 use crate::limits::{Hold, MIB};
 use crate::protocol::{
-    Confinement, ConfinementReport, FromWorker, InputSlot, Job, JobResult, Output, Probe,
-    ProbeResult, ToWorker,
+    Confinement, ConfinementReport, FromWorker, InputSlot, Job, JobResult, METHOD_ANSWER, Output,
+    Probe, ProbeResult, ToWorker,
 };
 use crate::seccomp;
 
@@ -30,15 +32,34 @@ pub const CHILD_COMMAND: &str = "bounded-worker";
 /// The channel's descriptor in the worker.
 pub const CHANNEL_FD: RawFd = 3;
 
-/// The worker's whole run; the exit status says only whether it answered.
+/// A method a program registers for its workers ([`Job::Method`]): it reads its input in place,
+/// with its parameters in its own encoding, and answers in its own encoding or says why not. It
+/// runs confined, after the worker has confined itself, and must not need files, sockets or
+/// other processes.
+#[derive(Clone, Copy)]
+pub struct Method {
+    pub name: &'static str,
+    pub run: fn(&[u8], &[u8]) -> Result<Vec<u8>, String>,
+}
+
+/// The most bytes a method's answer may hold: it travels in one frame.
+pub const MAX_ANSWER: usize = frame::MAX_FRAME - 4096;
+
+/// The worker's whole run, with no registered method; the exit status says only whether it
+/// answered.
 pub fn main() -> ExitCode {
+    main_with(&[])
+}
+
+/// The worker's whole run, with the program's registered `methods`.
+pub fn main_with(methods: &[Method]) -> ExitCode {
     let Some(channel) = inherited_socket(CHANNEL_FD) else {
         eprintln!(
             "bounded-worker: started without its channel; only the worker launcher starts it"
         );
         return ExitCode::from(64);
     };
-    match serve(&channel) {
+    match serve(&channel, methods) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("bounded-worker: {e}");
@@ -70,7 +91,7 @@ fn other(why: &str) -> io::Error {
     io::Error::other(why.to_string())
 }
 
-fn serve(channel: &UnixStream) -> io::Result<()> {
+fn serve(channel: &UnixStream, methods: &[Method]) -> io::Result<()> {
     let (first, _): (ToWorker, u64) = frame::read(channel)?;
     let ToWorker::Confine(confinement) = first else {
         return Err(other("the first frame was not the confinement"));
@@ -86,7 +107,7 @@ fn serve(channel: &UnixStream) -> io::Result<()> {
     let ToWorker::Run(job) = second else {
         return Err(other("the second frame was not a job"));
     };
-    let result = run(job, &inputs, &confinement.staging);
+    let result = run(job, &inputs, &confinement.staging, methods);
     frame::write(channel, &FromWorker::Done(result))?;
     Ok(())
 }
@@ -163,7 +184,7 @@ impl Drop for Mapped {
     }
 }
 
-fn run(job: Job, inputs: &[Mapped], staging: &Path) -> JobResult {
+fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobResult {
     match job {
         Job::Digest { input } => match inputs.get(input as usize) {
             Some(input) => digest(input.bytes(), staging),
@@ -183,6 +204,46 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path) -> JobResult {
             None => JobResult::Failed(format!("there is no input {module}")),
         },
         Job::Probe(probe) => JobResult::Probe(self::probe(probe)),
+        Job::Method {
+            name,
+            input,
+            parameters,
+        } => {
+            let Some(method) = methods.iter().find(|m| m.name == name) else {
+                return JobResult::Failed(format!("this program has no method {name}"));
+            };
+            let Some(input) = inputs.get(input as usize) else {
+                return JobResult::Failed(format!("there is no input {input}"));
+            };
+            match (method.run)(input.bytes(), &parameters) {
+                Ok(answer) => answered(name, answer, staging),
+                Err(why) => JobResult::Failed(format!("{name}: {why}")),
+            }
+        }
+    }
+}
+
+/// A method's answer: written to staging as [`METHOD_ANSWER`] (adopted by hash once the worker
+/// has ended) and sent in the frame.
+fn answered(name: String, answer: Vec<u8>, staging: &Path) -> JobResult {
+    if answer.len() > MAX_ANSWER {
+        return JobResult::Failed(format!(
+            "{name} answered with {} bytes, more than the {MAX_ANSWER} a frame carries",
+            answer.len()
+        ));
+    }
+    if let Err(e) = std::fs::write(staging.join(METHOD_ANSWER), &answer) {
+        return JobResult::Failed(format!("staging refused the output: {e}"));
+    }
+    let output = Output {
+        name: METHOD_ANSWER.into(),
+        hash: *blake3::hash(&answer).as_bytes(),
+        len: answer.len() as u64,
+    };
+    JobResult::Method {
+        name,
+        answer,
+        outputs: vec![output],
     }
 }
 

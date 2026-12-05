@@ -1,0 +1,10 @@
+{
+  "parameters": [
+    { "library": "Resistors", "field": "Resistance", "unit": "Ohm", "tolerance": "Tolerance" },
+    { "library": "Resistors", "field": "Power", "unit": "Watt" },
+    { "library": "Diodes", "field": "Forward Voltage", "unit": "Volt", "tolerance": "Forward Voltage Spread" },
+    { "library": "Amplifiers", "field": "Gain Bandwidth", "unit": "Hertz" },
+    { "library": "Amplifiers", "field": "Supply Maximum", "unit": "Volt" }
+  ],
+  "reference_pins": ["GND", "VSS", "0V", "V-"]
+}

@@ -124,20 +124,60 @@ async fn full_log(e: &Engine) -> Vec<nucleus::Fact> {
     facts
 }
 
+/// Uids are minted per run (ULIDs embed wall time and randomness), and rule
+/// facts and cadence evidence carry them in their cause and payload, so each
+/// one is renamed by its first appearance in the Ledger.
+#[derive(Default)]
+struct RunUids(std::collections::HashMap<String, String>);
+
+impl RunUids {
+    fn rename_in(&mut self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut token = String::new();
+        for c in text.chars() {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                token.push(c);
+            } else {
+                out.push_str(&self.rename(&token));
+                token.clear();
+                out.push(c);
+            }
+        }
+        out.push_str(&self.rename(&token));
+        out
+    }
+
+    fn rename(&mut self, token: &str) -> String {
+        let Some((prefix, _)) = token.split_once('_') else {
+            return token.to_string();
+        };
+        if !nucleus::valid_uid(token, prefix) {
+            return token.to_string();
+        }
+        let next = self.0.len();
+        self.0
+            .entry(token.to_string())
+            .or_insert_with(|| format!("{prefix}#{next}"))
+            .clone()
+    }
+}
+
 async fn comparable_log(e: &Engine) -> Vec<LogEntry> {
+    let mut uids = RunUids::default();
     let mut out = Vec::new();
     for f in full_log(e).await {
         let cause = match &f.cause.uid {
             Some(uid) => Some(slug_of(e, uid).await),
             None => None,
         };
+        let record = slug_of(e, &f.record_uid).await;
         out.push(LogEntry {
-            record: slug_of(e, &f.record_uid).await,
+            record: uids.rename_in(&record),
             delta: f.delta.to_f64(),
             at: f.at.to_rfc3339(),
             cause_kind: f.cause.kind.as_str().to_string(),
-            cause,
-            payload: f.payload.clone(),
+            cause: cause.map(|cause| uids.rename_in(&cause)),
+            payload: f.payload.as_deref().map(|payload| uids.rename_in(payload)),
         });
     }
     out

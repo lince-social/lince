@@ -81,12 +81,15 @@ pub(crate) fn open(
                         .map(|&f| look::field_text(w, f))
                         .collect::<Vec<_>>();
                     match (form.apply)(action, &values) {
-                        Ok((next, report)) if next == values => {
+                        Ok((next, report)) if next.len() == fields.len() => {
+                            for (&field, new_value) in fields.iter().zip(&next) {
+                                w.set_field_text(field, new_value);
+                            }
                             *data.borrow_mut() = (next, report.clone());
                             w.set(status, Arc::from(report));
                         }
                         Ok(_) => {
-                            w.set(status, Arc::from("Form values changed during review."));
+                            w.set(status, Arc::from("Invalid field count returned by the operation."));
                         }
                         Err(reason) => {
                             w.set(status, Arc::from(reason));

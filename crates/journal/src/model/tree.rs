@@ -253,8 +253,9 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
 /// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
 /// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them), and
-/// 12 mounts (stage 022's), written only by a leaf one of whose placements is mounted, so a leaf
-/// with none keeps the bytes and the digest it had.
+/// 13 mounts (stage 022's), written only by a leaf one of whose placements is mounted, so a leaf
+/// with none keeps the bytes and the digest it had. Columns 11 and 12 are reserved for stages 006
+/// (behavior selections) and 007 (frame units).
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
@@ -300,7 +301,7 @@ impl Rows for Placement {
             placed.clone().for_each(|p| w.put(&p.overrides))
         });
         if mounting {
-            column(out, 12, 1, |w| placed.for_each(|p| w.put(&p.mount)));
+            column(out, 13, 1, |w| placed.for_each(|p| w.put(&p.mount)));
         }
     }
 
@@ -352,7 +353,7 @@ impl Rows for Placement {
             }
         };
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
-        let mounts = each_or(&fields, 12, n, None, <Option<Mount> as Codec>::get)?;
+        let mounts = each_or(&fields, 13, n, None, <Option<Mount> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(mounts)

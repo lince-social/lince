@@ -299,7 +299,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
     })
 }
 
-/// A placement with its mount (the ops of tags 21 and 22, stage 022).
+/// A placement with its mount (the ops of tags 23 and 24, stage 022).
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
         put_placement_v2(w, self);
@@ -384,8 +384,11 @@ impl Codec for CanvasLink {
 }
 
 /// Tags of model ops. Tags 1 to 5 are stage 005b's layouts, still read; ops are written with
-/// tags 6 to 14, and (stage 022) 20 for a mount, 21 and 22 for placing and removing a mounted
-/// placement (a placement without a mount is still written with tags 10 and 11).
+/// tags 6 to 14, and (stage 022) 22 for a mount, 23 and 24 for placing and removing a mounted
+/// placement (a placement without a mount is still written with tags 10 and 11, same bytes).
+///
+/// Reserved ranges while the stages land: 15–17 for stage 006 (behavior selections), 18–21 for
+/// stage 007 (frame units), 22–24 for stage 022 (mounts). Never reuse one for another layout.
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -416,7 +419,7 @@ impl Codec for DocOp {
                     slot.put(w);
                     put_placement_v2(w, placement);
                 } else {
-                    w.u8(21);
+                    w.u8(23);
                     slot.put(w);
                     placement.put(w);
                 }
@@ -427,7 +430,7 @@ impl Codec for DocOp {
                     slot.put(w);
                     put_placement_v2(w, was);
                 } else {
-                    w.u8(22);
+                    w.u8(24);
                     slot.put(w);
                     was.put(w);
                 }
@@ -457,7 +460,7 @@ impl Codec for DocOp {
                 w.put(to);
             }
             DocOp::Mount { slot, from, to } => {
-                w.u8(20);
+                w.u8(22);
                 slot.put(w);
                 w.put(from);
                 w.put(to);
@@ -528,16 +531,16 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
-            20 => DocOp::Mount {
+            22 => DocOp::Mount {
                 slot: r.get()?,
                 from: r.get()?,
                 to: r.get()?,
             },
-            21 => DocOp::Place {
+            23 => DocOp::Place {
                 slot: r.get()?,
                 placement: r.get()?,
             },
-            22 => DocOp::Remove {
+            24 => DocOp::Remove {
                 slot: r.get()?,
                 was: r.get()?,
             },
@@ -704,7 +707,8 @@ mod tests {
             slot: ids.sand,
             was: fixture.placements[&ids.sand].clone(),
         };
-        assert_eq!(encode(&held)[0], 22);
+        assert_eq!(encode(&held)[0], 24);
+        assert_eq!(encode(&mounting)[0], 22);
         assert_eq!(decode::<DocOp>(&encode(&held)), Ok(held));
         let back = Mount {
             side: Side::Back,

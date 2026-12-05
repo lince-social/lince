@@ -16,7 +16,7 @@ correspondence, and keeps a last pose with a repair path when its support goes (
 | Supporting surfaces | `crates/scene/src/doc/surface.rs` | `Surface` (vertices, triangles each in a `FaceId` face group, a revision, face names); `Surface::chart` gives a flat face's `Chart` (origin, `u`, `v`, normal `u × v`) from the face's plane alone: area-weighted normal, the foot of the support's origin on the plane, the support's Y (X for a face looking up or down) along the plane, so two triangulations of a face give the same chart; a curved face is refused (`Unresolved::NotFlat`; the barycentric anchor for curved faces is not built). `contains` (point on a face's triangles), `barycentric` / `at_barycentric` (the per-revision anchor, used to show it is not durable), `Fate` and `Correspondence` (unchanged, modified, split, merged, removed, ambiguous: R0148), `same_faces` (a re-triangulation), `successors`, `split_face`, `wall` (a box wall, faces cut into cells, triangle order turning with the revision) |
 | Mounts | `crates/scene/src/doc/mount.rs` | `Mount` (support placement, face group, chart at its source revision, `at`, `offset`, `side`, `turn`, `revision`, `last` pose, `attached`); `Mount::local` (the item's pose in the support's frame), `support_pose` (where the support stood when it last resolved), `detached`; `remap` (follows a remesh: the mount's point must lie on exactly one successor face with the same normal, else `Unresolved`); `mount_at` (a mount on a chosen face from a pose: placing and repairing); `nearest_face` (a suggestion only, R0147); `Document::mounted_pose`, `mounted_on`. The fixture: `wall_and_sand`, `wall_surface(revision)` (cut 1, 4, 3, 2 cells a side by revision), `WALL_AT`, `SAND_AT` |
 | Document | `crates/scene/src/doc.rs`, `doc/nest.rs` | `Placement::mount`; `DocOp::Mount { slot, from, to }` with its inverse. `Document::frame` follows an attached mount through its support (support frame ∘ chart ∘ local offset), an unattached one stands at its last pose. A mounted placement has no frame parent; cycles through supports are refused (`check_parent` walks parents and supports); a support with an attached mount cannot be removed (`InUse`): the mount is detached first, in the same edit |
-| Store | `crates/journal/src/model/codec.rs`, `tree.rs` | `Mount` codec; op tag 20 (`Mount`), 21 and 22 (placing and removing a mounted placement; an unmounted one is still written with 005c's tags 10 and 11, same bytes); placement leaf column 12 (mounts), written only by a leaf holding a mounted placement, so other leaves keep their bytes and digests |
+| Store | `crates/journal/src/model/codec.rs`, `tree.rs` | `Mount` codec; op tag 22 (`Mount`), 23 and 24 (placing and removing a mounted placement; an unmounted one is still written with 005c's tags 10 and 11, same bytes); placement leaf column 13 (mounts), written only by a leaf holding a mounted placement, so other leaves keep their bytes and digests |
 | Laboratory | `crates/workspace/src/scene/mount.rs`, `scene.rs`; `crates/interface/src/scene_doc/mount.rs`, `scene_doc.rs` | The "Surface mount" section of the Scene document inspector, Showoff only, collapsed by default, built with the same `look` controls as the 005b/005c sections; its store is `showoff-mount` in the Program's data directory, beside `showoff-assembly`. Controls below |
 | Driver case | `crates/interface/cases/workspace-022-surface-mount.case`, registered in `BUNDLED`, tag `workspace` | The showcase end to end, snapshot `repaired` |
 
@@ -43,7 +43,7 @@ edit.
 
 Other tests: `doc::mount::tests::a_mount_refuses_a_frame_parent_a_cycle_and_a_stale_edit`;
 `surface::tests::*` (axes to quaternion, every face's chart, a curved face refused, a split);
-the model codec round trips (a mount, a mounted placement under tag 22, an unmounted one still
+the model codec round trips (a mount, a mounted placement under tag 24, an unmounted one still
 under tag 10); `scene::mount::tests::the_mount_reads_plainly`.
 
 ## Replay
@@ -85,10 +85,10 @@ again at 0.5, 0.2 on Front, in the root frame 0.06, 1.2, −2.5.
 - An undone re-triangulation restores the mount's chart and source revision but not the
   section's surface revision; the mount still resolves (its chart is kept), and its source
   revision then reads the older one.
-- Merging: stage 006 (not on main) also adds a `Placement` field, ops tags 15–17 and placement
-  column 11; this stage uses tags 20–22 and column 12 so the numbers do not collide, but the two
-  `Placement` codecs (the "with mount" and "with behaviors" layouts) must be joined when both
-  land. Stage 005d (not on main) matches `DocOp` exhaustively in `doc/field.rs`: it needs a
+- Merging: the codec's reserved ranges are op tags 15–17 and column 11 for stage 006, op tags
+  18–21 and column 12 for stage 007, op tags 22–24 and column 13 for this stage (no Field tag and
+  no header version is added here). Stages 006 and 007 also add `Placement` fields and "place /
+  remove with …" layouts: those `Placement` codecs must be joined with this one's when they land. Stage 005d (not on main) matches `DocOp` exhaustively in `doc/field.rs`: it needs a
   `Mount` arm (writes and reads a mount field of the placement) when both land.
 - The stage card's handoff line and completion boxes are the owner's to fill in the `.lingua`.
 

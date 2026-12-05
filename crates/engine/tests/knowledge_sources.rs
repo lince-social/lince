@@ -774,6 +774,16 @@ async fn clearing_temporary_content_discards_pending_reviews_and_preserves_appli
             nucleus::knowledge::CACHE_LIMIT
         )
         .await
+        .is_ok(),
+        "no discarded review still holds the owner's review storage"
+    );
+    assert!(
+        store::knowledge::check_review_capacity_on(
+            &mut tx,
+            "local",
+            nucleus::knowledge::CACHE_LIMIT + 1
+        )
+        .await
         .is_err()
     );
     tx.rollback().await.unwrap();

@@ -273,6 +273,33 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
+    // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
+    (
+        "workspace-019a-scale-route.case",
+        include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
+    // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
+    (
+        "workspace-135-protein-study.case",
+        include_str!("../../cases/workspace-135-protein-study.case"),
+    ),
+    // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
+    // locally permitted closure reopened offline.
+    (
+        "workspace-113-parts-catalogue.case",
+        include_str!("../../cases/workspace-113-parts-catalogue.case"),
+    ),
+    // Stage 117: probes, a meter and a triggered capture on the Laboratory's scope bench.
+    (
+        "workspace-117-scope-bench.case",
+        include_str!("../../cases/workspace-117-scope-bench.case"),
+    ),
+    // Stage 020: a scene's profile carried offline in a Workspace package, its header-first pack
+    // located by one range read, reopened with the network off, a transfer resumed.
+    (
+        "workspace-020-offline-package.case",
+        include_str!("../../cases/workspace-020-offline-package.case"),
+    ),
     // Stage 022: a Sand mounted on a wall's face, carried by the turned wall, kept on its face
     // through a re-triangulation and a reopen, and repaired from its retained pose.
     (

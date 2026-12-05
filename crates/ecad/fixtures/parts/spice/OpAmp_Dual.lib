@@ -1,0 +1,7 @@
+* Dual operational amplifier macro-model, authored for the Lince stage 113 fixture (MIT).
+* Its terminal order differs from the package pin numbers on purpose.
+.subckt OPAMP_DUAL INA+ INA- VCC VEE OUTA
++ INB+ INB- OUTB
+EA OUTA 0 INA+ INA- 100k
+EB OUTB 0 INB+ INB- 100k
+.ends OPAMP_DUAL

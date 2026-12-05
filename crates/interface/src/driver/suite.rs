@@ -370,6 +370,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-023-orbit-fly-walk.case",
         include_str!("../../cases/workspace-023-orbit-fly-walk.case"),
     ),
+    // Stage 024: the Showoff's Content inside the room section, a wall panel pressed from afar
+    // and near, typed into, hidden by a partition and walked away from.
+    (
+        "workspace-024-room-content.case",
+        include_str!("../../cases/workspace-024-room-content.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

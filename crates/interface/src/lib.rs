@@ -114,6 +114,7 @@ mod programs;
 mod records;
 mod rendering;
 mod representations;
+mod room_content;
 mod sands;
 mod saving;
 mod scale_route;

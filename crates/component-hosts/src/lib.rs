@@ -662,6 +662,12 @@ pub struct AreaInfluencePage(pub Rc<ForPage>);
 /// Program builds it (`crates/interface/src/orbit_fly_walk.rs`).
 pub struct OrbitFlyWalkPage(pub Rc<ForPage>);
 
+/// The "Content inside the room" section of the edit panel's Workspaces tab (Workspace stage
+/// 024): panels mounted on the room's walls take the pointer and the keys as the walker
+/// approaches, give them back to navigation when left or out of reach, and get no frame while
+/// hidden or too far to read. The Program builds it (`crates/interface/src/room_content.rs`).
+pub struct RoomContentPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

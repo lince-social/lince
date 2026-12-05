@@ -29,7 +29,8 @@
 //! Units: the camera's world units (100 a metre), z up; the support's field in metres, its axes
 //! the world's, its origin at [`Support::origin`].
 //!
-//! The fixture, a room with a doorway into a second room, is [`room`].
+//! The fixture, a room with a doorway into a second room, is [`room`]. The content mounted in it,
+//! used from inside it as the viewer approaches, is [`reach`] (stage 024).
 
 use super::camera::{
     BACK, DOLLY_DEFAULT, DOLLY_REACH, DOLLY_STEP, DOWN, FLY_UNITS_PER_S, FORWARD, LEFT,
@@ -45,6 +46,9 @@ use lince_world::field::query::{Figure, Route, drop_figure, walk};
 use lince_world::field::{DistanceField, UNITS_PER_METRE};
 use lince_world::math::{DVec3, Vec3};
 
+/// Content used from inside the room: readable panels take the pointer and the keys, distant and
+/// hidden ones get no frame (Workspace stage 024).
+pub mod reach;
 pub mod room;
 
 /// The status while the focus is away.

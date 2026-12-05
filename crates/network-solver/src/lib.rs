@@ -3,7 +3,9 @@
 pub mod domains;
 mod linear;
 mod step;
+pub mod thermal_model;
 mod topology;
+pub mod transition;
 
 use linear::Plan;
 use std::collections::{BTreeMap, BTreeSet};

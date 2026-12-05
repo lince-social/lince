@@ -357,6 +357,33 @@ impl RecordSet {
     }
 }
 
+/// A uniform in-plane acceleration, expressed in the Area's rotated axes.
+/// The calibration converts metres into the domain's coordinate units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AreaAcceleration {
+    metres_per_second_squared: [f64; 2],
+    units_per_metre: f64,
+}
+
+impl AreaAcceleration {
+    pub fn new(metres_per_second_squared: [f64; 2], units_per_metre: f64) -> Option<Self> {
+        let magnitude = metres_per_second_squared[0].hypot(metres_per_second_squared[1]);
+        (units_per_metre.is_finite()
+            && units_per_metre > 0.0
+            && (magnitude * units_per_metre).is_finite()
+            && magnitude * units_per_metre <= f64::from(f32::MAX))
+        .then_some(Self {
+            metres_per_second_squared,
+            units_per_metre,
+        })
+    }
+
+    pub fn local_units_per_second_squared(self) -> [f64; 2] {
+        self.metres_per_second_squared
+            .map(|v| v * self.units_per_metre)
+    }
+}
+
 /// What the physics thread holds of one Area (`05z` §1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AreaSpec {
@@ -374,6 +401,8 @@ pub struct AreaSpec {
     pub reach: Reach,
     /// At most two.
     pub forces: Vec<Force>,
+    /// Optional physical field, scoped to shape membership.
+    pub acceleration: Option<AreaAcceleration>,
     pub sort: Option<Sort>,
     /// Scale factor for items inside (1 = none).
     pub scale: f64,
@@ -410,6 +439,7 @@ impl AreaSpec {
             exclude_right_edge: false,
             reach: Reach::Unlimited,
             forces: Vec::new(),
+            acceleration: None,
             sort: None,
             scale: 1.0,
             immunity: Immunity::None,

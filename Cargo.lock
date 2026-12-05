@@ -8750,6 +8750,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-firmware-build"
+version = "0.1.0"
+dependencies = [
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "lince-hand-input"
 version = "0.8.0"
 dependencies = [
@@ -8803,6 +8810,7 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-files",
+ "lince-firmware-build",
  "rustc-hash 2.1.3",
  "serde_json",
 ]
@@ -8852,6 +8860,7 @@ dependencies = [
  "chrono",
  "engine",
  "futures",
+ "getrandom 0.4.3",
  "glam 0.30.10",
  "gltf",
  "hound",
@@ -8890,6 +8899,7 @@ dependencies = [
  "lince-map",
  "lince-media",
  "lince-media-components",
+ "lince-mixed-signal",
  "lince-network-instruments",
  "lince-network-solver",
  "lince-practice",
@@ -9416,6 +9426,7 @@ dependencies = [
  "lince-scene",
  "memmap2",
  "naga",
+ "nalgebra 0.32.6",
  "tempfile",
 ]
 

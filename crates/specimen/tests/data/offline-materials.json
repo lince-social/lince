@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "revision": "test-1",
+  "entries": [
+    {
+      "id": "first",
+      "material": "fixture solid",
+      "source": "Lince synthetic B39 material",
+      "source_revision": "1",
+      "license": "repository license",
+      "retrieved": "2026-12-05",
+      "method": "synthetic density control",
+      "kelvin": [
+        280,
+        310
+      ],
+      "pressure_pa": [
+        90000,
+        110000
+      ],
+      "value": {
+        "Density": {
+          "value": 2.4,
+          "unit": "g/cm3"
+        }
+      }
+    },
+    {
+      "id": "alternative",
+      "material": "fixture solid",
+      "source": "Lince synthetic B39 material",
+      "source_revision": "1",
+      "license": "repository license",
+      "retrieved": "2026-12-05",
+      "method": "synthetic density control",
+      "kelvin": [
+        280,
+        310
+      ],
+      "pressure_pa": [
+        90000,
+        110000
+      ],
+      "value": {
+        "Density": {
+          "value": 2430,
+          "unit": "kg/m3"
+        }
+      }
+    },
+    {
+      "id": "unit-error",
+      "material": "fixture solid",
+      "source": "Lince synthetic B39 material",
+      "source_revision": "1",
+      "license": "repository license",
+      "retrieved": "2026-12-05",
+      "method": "synthetic density control",
+      "kelvin": [
+        280,
+        310
+      ],
+      "pressure_pa": [
+        90000,
+        110000
+      ],
+      "value": {
+        "Density": {
+          "value": 30,
+          "unit": "K"
+        }
+      }
+    }
+  ]
+}

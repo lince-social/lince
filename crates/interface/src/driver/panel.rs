@@ -46,6 +46,7 @@ mod mechanism;
 mod motion_replay;
 mod opamp;
 mod ports;
+mod offline_circuit;
 mod prototype;
 mod shared_area;
 
@@ -421,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     BoardRules,
+    OfflineCircuit,
     Prototype,
     Results,
     Resources,
@@ -1285,6 +1287,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        look::button(w, line, "Saved audio circuit", move |w| w.set(page, Page::OfflineCircuit));
+        let offline_circuit_state = Rc::new(RefCell::new(offline_circuit::Bench::default()));
+        let offline_circuit_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1420,6 +1425,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::OfflineCircuit => {
+                    w.get(offline_circuit_revision);
+                    w.untrack(|w| offline_circuit::show(w, body, &offline_circuit_state, offline_circuit_revision));
                     return;
                 }
                 Page::Prototype => {

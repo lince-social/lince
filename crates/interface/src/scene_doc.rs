@@ -25,8 +25,8 @@
 //! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
 //! part to the bracket of the model workbench's Room, and the example parts library is written
 //! into the Program's data directory and browsed from there. Its "One store" section keeps a
-//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in the
-//! Program's data directory too.
+//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in a folder
+//! chosen through the file picker, so a new process finds it again.
 //!
 //! **Not here:** an agent's requests on the open document (inspect, receipts, submit: the canvas
 //! host's).
@@ -103,12 +103,10 @@ struct Input {
     showcase: Option<Showcase>,
 }
 
-/// What the Showoff's controls need: where its example parts library and its one store are
-/// kept.
+/// What the Showoff's controls need: where its example parts library is kept.
 #[derive(Clone, Debug)]
 struct Showcase {
     parts: PathBuf,
-    one_store: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -182,6 +180,9 @@ impl Session {
                 Err(ui::library::NO_DESTINATION)
             }
             Command::Library(ui::library::Action::Browse) => Ok(Some(FileMode::Read)),
+            Command::OneStore(ui::one_store::Action::Fill | ui::one_store::Action::Reopen) => {
+                Ok(Some(FileMode::ReadWrite))
+            }
             _ => Ok(None),
         }
     }
@@ -264,8 +265,9 @@ impl Session {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
             Command::OneStore(action) => {
-                let showcase = showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
-                one_store::run(&mut self.one_store, action, &showcase.one_store)
+                showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
+                let dir = folder.as_ref().map(|f| f.path.as_path());
+                one_store::run(&mut self.one_store, action, dir)
             }
             Command::Example => {
                 showcase.ok_or(ui::NO_EXAMPLE)?;
@@ -605,14 +607,11 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         .any(|(pid, name)| *pid == ws && &**name == crate::driver::showoff::NAME)
         .then(|| Showcase {
             parts: d.data.join(PARTS_LIBRARY),
-            one_store: d.data.join(ONE_STORE),
         })
 }
 
 /// The Showoff's example parts library's folder, in the Program's data directory.
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
-/// The Showoff's one store's folder, in the Program's data directory.
-const ONE_STORE: &str = "showoff-one-store";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1229,7 +1228,6 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1269,7 +1267,6 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
             }),
         };
         assert_eq!(
@@ -1282,7 +1279,6 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
             }),
         };
         assert_eq!(
@@ -1322,13 +1318,17 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
         };
+        let chosen = Folder {
+            path: dir.join("one-store"),
+            name: "one-store".into(),
+        };
+        std::fs::create_dir_all(&chosen.path).unwrap();
         let run = |s: &mut Session, action: ui::one_store::Action| {
             s.run(
                 Input {
                     ask: Ask::Ui(Command::OneStore(action)),
-                    folder: None,
+                    folder: Some(chosen.clone()),
                     showcase: Some(showcase.clone()),
                 },
                 None,
@@ -1373,6 +1373,12 @@ mod tests {
             !reopened.contains(" 0 bytes"),
             "the unfinished save was dropped: {reopened}"
         );
+        assert_eq!(
+            run(&mut s, Action::Fill),
+            Err(ui::one_store::NOT_EMPTY.to_string()),
+            "a folder with a store in it is not filled over"
+        );
+        assert!(s.view().one_store.store.is_some(), "the open store stays");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

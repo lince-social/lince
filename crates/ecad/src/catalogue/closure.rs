@@ -103,7 +103,13 @@ impl Package {
         if package.schema != SCHEMA {
             return Err("unsupported part package schema".into());
         }
-        for f in &package.files {
+        package.verify()?;
+        Ok(package)
+    }
+
+    /// Checks every packed file against its hash.
+    pub(super) fn verify(&self) -> Result<()> {
+        for f in &self.files {
             if hex(&Sha256::digest(&f.bytes)) != f.sha256 {
                 return Err(format!(
                     "{} {}: content does not match its hash",
@@ -112,7 +118,7 @@ impl Package {
                 ));
             }
         }
-        Ok(package)
+        Ok(())
     }
 
     pub fn file(&self, kind: ArtifactKind) -> Option<&PackedFile> {

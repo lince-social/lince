@@ -275,6 +275,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-113-parts-catalogue.case",
         include_str!("../../cases/workspace-113-parts-catalogue.case"),
     ),
+    // Stage 114: the Laboratory's library part update, a pinned part forked locally and
+    // refreshed three-way against an upstream revision, accepted and undone.
+    (
+        "workspace-114-update-a-library-part.case",
+        include_str!("../../cases/workspace-114-update-a-library-part.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

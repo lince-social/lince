@@ -28,6 +28,7 @@
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
 //! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
+//! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 
 pub mod case;
 pub mod clay;
@@ -38,6 +39,7 @@ pub mod garden;
 pub mod input;
 pub mod laboratory;
 pub mod panel;
+pub mod part_update;
 pub mod parts;
 pub mod requirements;
 pub mod resources;

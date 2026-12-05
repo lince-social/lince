@@ -429,6 +429,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-094-camera-feeds.case",
         include_str!("../../cases/workspace-094-camera-feeds.case"),
     ),
+    // Stage 109: two independently governed sources in one desktop: furnishing and a repair
+    // through one path, a source disconnected, a grant revoked, a late event merged once, pages
+    // with their version vector.
+    (
+        "workspace-109-two-sources.case",
+        include_str!("../../cases/workspace-109-two-sources.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

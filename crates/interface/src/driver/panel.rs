@@ -23,7 +23,8 @@
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Delay preview"
-//!   (stage 105, [`super::delay`]), "Site issue" (stage 108, `crate::operations::civic`),
+//!   (stage 105, [`super::delay`]), "Site issue" (stage 108, `crate::operations::civic`), "Two
+//!   sources" (stage 109, `crate::operations::federation`),
 //!   "Camera feeds" (stage 094, [`super::camera_feeds`]), "Furnish a room" (stage 041,
 //!   [`super::furnish_room`]) and "Generate a scene" (stage 092, [`super::scene_candidate`]); the
 //!   status line;
@@ -1241,6 +1242,22 @@ fn builder(lab: Rc<Lab>) -> Builder {
             crate::operations::civic::BENCH,
             move |w| {
                 let (status, lines) = crate::operations::civic::bench();
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, &status);
+            },
+        );
+        // Two sources (stage 109): the home Organ and the city's Roads Organ in one desktop,
+        // furnishing and a repair through the same path, a disconnection, a revoked grant, a late
+        // event and pages that show their cut.
+        let l = lab.clone();
+        look::button(
+            w,
+            operations_row,
+            crate::operations::federation::BENCH,
+            move |w| {
+                let (status, lines) = crate::operations::federation::bench();
                 let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
                 w.set(l.page, Page::Results);
                 w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

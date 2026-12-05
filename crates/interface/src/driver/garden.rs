@@ -35,7 +35,7 @@ use lince_content::style::{Dir, LayoutStyle, Sizing, Visual, rgba};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::look;
-use lince_kernel::{DomainId, Master, SECOND, Stepping};
+use lince_kernel::{DomainId, Master, SECOND};
 use lince_scene::{Pid, SceneOp, Text, Value};
 use lince_wire::ValuePhase;
 use lince_workspace::model::StoreGroup;

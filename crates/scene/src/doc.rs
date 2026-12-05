@@ -47,6 +47,7 @@ pub mod field;
 pub mod nest;
 mod pose;
 pub mod relation;
+pub mod rig;
 mod sensor;
 pub mod unit;
 

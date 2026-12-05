@@ -263,6 +263,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-034-constrained-joint.case",
         include_str!("../../cases/workspace-034-constrained-joint.case"),
     ),
+    // Stage 037: a character's arm and a crane posed by their end effectors, refused and undone.
+    (
+        "workspace-037-articulated-pose.case",
+        include_str!("../../cases/workspace-037-articulated-pose.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

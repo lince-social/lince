@@ -1160,6 +1160,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
             say(w, &l, &super::events::wire_loop())
         });
         super::behavior_detail::controls(w, frame);
+        super::lamp_trace::controls(w, frame);
         // The scope bench (stage 117): an ideal probe, a meter and a triggered capture on the
         // native network solver.
         let l = lab.clone();

@@ -963,7 +963,7 @@ fn own_network(pid: u32) -> Hold {
 /// The outputs an answer names, if it names any.
 fn staging_outputs(result: &JobResult) -> Option<&[crate::protocol::Output]> {
     match result {
-        JobResult::Digest { outputs, .. } => Some(outputs),
+        JobResult::Digest { outputs, .. } | JobResult::Method { outputs, .. } => Some(outputs),
         _ => None,
     }
 }

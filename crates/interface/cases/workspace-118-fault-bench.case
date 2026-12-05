@@ -26,5 +26,5 @@ wait for label "Bypass closed 1.000 ms to 1.600 ms · Rating · rating exceeded 
 wait for label "Bypass closed at 3.000 ms · Rating · rating exceeded · *"
 wait for label "Bypass closed at 3.000 ms · Damage · damage state · *"
 wait for label "Paused at 4.000 ms on Damage · fuse 5.000 nA"
-snapshot "fault bench"
+snapshot "fault-bench"
 tree

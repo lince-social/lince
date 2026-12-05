@@ -47,6 +47,11 @@
 //! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
 //! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
 //! imported base hidden in one copy stays shown in the shared definition and in every other copy.
+//!
+//! **Supports and named selections** (D04.3, 04.T01, 04.T04, stage 013): a placement may carry a
+//! source with stable face ids, kept as its edits, and named selections on it by stable face id,
+//! each with its cardinality, the revision it resolved at and its last pose ([`support`],
+//! [`DocOp::Support`]).
 
 pub mod behavior;
 pub mod character;
@@ -57,6 +62,7 @@ pub mod nest;
 mod pose;
 mod sensor;
 mod specimen;
+pub mod support;
 pub mod unit;
 
 use std::collections::BTreeMap;
@@ -84,6 +90,9 @@ pub use sensor::{SensorDevices, sensor_devices, updated_presence};
 pub use specimen::{
     DISPLAY_UNITS, POINT, PROBE_A, PROBE_B, SPECIMEN_PARTS, Specimen, convert, display_unit,
     exact_metres, reexpress, same_value, specimen,
+};
+pub use support::{
+    Cardinality, MAX_NAMED, MAX_NAMED_FACES, MAX_SOURCE_EDITS, NamedSelection, SourceEdit, Support,
 };
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 
@@ -263,6 +272,8 @@ pub struct Placement {
     /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
     /// hidden occurrence hides the occurrences below it too.
     pub hidden: Vec<SlotPath>,
+    /// Its source with stable face ids and the named selections on it (stage 013).
+    pub support: Option<Support>,
 }
 
 impl Placement {
@@ -278,6 +289,7 @@ impl Placement {
             behaviors: Vec::new(),
             unit: None,
             hidden: Vec::new(),
+            support: None,
         }
     }
 
@@ -609,6 +621,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(unit) = &placement.unit {
         check_unit(unit)?;
     }
+    if let Some(support) = &placement.support {
+        support::check_support(support)?;
+    }
     if let Some(parent) = placement.parent {
         check_parent(doc, slot, parent)?;
     }
@@ -748,6 +763,13 @@ pub enum DocOp {
     },
     /// Changes the document's canvas calibration (stage 007).
     Calibrate { from: Calibration, to: Calibration },
+    /// Gives placement `slot` a support (`to`), replaces it, or removes it (`None`): its source
+    /// edits and its named selections, written whole (stage 013).
+    Support {
+        slot: SlotId,
+        from: Option<Support>,
+        to: Option<Support>,
+    },
 }
 
 impl DocOp {
@@ -762,6 +784,7 @@ impl DocOp {
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Hide { slot, .. }
+            | DocOp::Support { slot, .. }
             | DocOp::Bind { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -859,6 +882,11 @@ impl DocOp {
             DocOp::Calibrate { from, to } => DocOp::Calibrate {
                 from: *to,
                 to: *from,
+            },
+            DocOp::Support { slot, from, to } => DocOp::Support {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
             },
         }
     }
@@ -1156,6 +1184,24 @@ impl DocOp {
                 Ok(DocOp::Calibrate {
                     from: *to,
                     to: *from,
+                })
+            }
+            DocOp::Support { slot, from, to } => {
+                if let Some(support) = to {
+                    support::check_support(support)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.support != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.support = to.clone();
+                Ok(DocOp::Support {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
                 })
             }
         }

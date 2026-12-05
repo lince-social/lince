@@ -57,6 +57,10 @@
 //! section ([`presentations`], stage 009) keeps a parts board on the one store, presented on a
 //! surface anchored in the model and on a HUD pinned to the view, each with its own anchor,
 //! layout and focus, both leasing one draw product of the accepted revision.
+//! Its "Named selection" section ([`named_selection`], stage 013) keeps two panels on the one
+//! store, each with a source of faces with stable ids: a picked face is named by its id, outlasts
+//! a reorder of the source, stays unresolved after an ambiguous split and is repaired from its
+//! last pose.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -75,6 +79,7 @@ mod delegation;
 mod fiote_context;
 mod frames;
 mod library;
+mod named_selection;
 mod one_store;
 mod presentations;
 mod second_writer;
@@ -127,6 +132,8 @@ pub(crate) struct Session {
     assembly: assembly::State,
     /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
+    /// The Showoff's panels and their named selections: they outlast New and Open.
+    named_selection: named_selection::State,
     /// The Showoff's two writers of the bracket assembly: they outlast New and Open.
     second_writer: second_writer::State,
     /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
@@ -173,6 +180,7 @@ struct Showcase {
     parts: PathBuf,
     assembly: PathBuf,
     authorized: PathBuf,
+    named_selection: PathBuf,
     second_writer: PathBuf,
     behavior: PathBuf,
     delegation: PathBuf,
@@ -390,6 +398,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::authorized::SHOWOFF_ONLY)?;
                 authorized::run(&mut self.authorized, action, &showcase.authorized)
             }
+            Command::NamedSelection(action) => {
+                let showcase = showcase.ok_or(ui::named_selection::SHOWOFF_ONLY)?;
+                named_selection::run(&mut self.named_selection, action, &showcase.named_selection)
+            }
             Command::FioteContext(action) => {
                 let showcase = showcase.ok_or(ui::fiote_context::SHOWOFF_ONLY)?;
                 fiote_context::run(&mut self.fiote_context, action, &showcase.fiote_context)
@@ -450,6 +462,7 @@ impl Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
@@ -472,6 +485,7 @@ impl Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
@@ -509,6 +523,7 @@ impl Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
@@ -653,6 +668,7 @@ impl Session {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
         let authorized = authorized::view(&self.authorized);
+        let named_selection = named_selection::view(&self.named_selection);
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
         let delegation = delegation::view(&self.delegation);
@@ -665,6 +681,7 @@ impl Session {
                 one_store,
                 assembly,
                 authorized,
+                named_selection,
                 second_writer,
                 behavior,
                 delegation,
@@ -742,6 +759,7 @@ impl Session {
             one_store,
             assembly,
             authorized,
+            named_selection,
             second_writer,
             behavior,
             delegation,
@@ -772,6 +790,7 @@ fn selects(command: &Command) -> bool {
             | Command::Frames(ui::frames::Action::Select { .. })
             | Command::Views(ui::views::Action::Pick { .. })
             | Command::Presentations(ui::presentations::Action::Select { .. })
+            | Command::NamedSelection(ui::named_selection::Action::Select { .. })
     )
 }
 
@@ -874,6 +893,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             parts: d.data.join(PARTS_LIBRARY),
             assembly: d.data.join(ASSEMBLY),
             authorized: d.data.join(AUTHORIZED),
+            named_selection: d.data.join(NAMED_SELECTION),
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
             delegation: d.data.join(DELEGATION),
@@ -890,6 +910,9 @@ const PARTS_LIBRARY: &str = "showoff-parts.workspace";
 const ASSEMBLY: &str = "showoff-assembly";
 /// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
+/// The Showoff's two panels and their named selections: their store, in the Program's data
+/// directory.
+const NAMED_SELECTION: &str = "showoff-panels";
 /// The Showoff's two writers' store and drafts, in the Program's data directory.
 const SECOND_WRITER: &str = "showoff-second-writer";
 /// The Showoff's sensor devices' store, in the Program's data directory.
@@ -1643,6 +1666,7 @@ mod tests {
             fiote_context: dir.join(FIOTE_CONTEXT),
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1684,6 +1708,7 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                named_selection: PathBuf::from("/nonexistent/named-selection"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
@@ -1705,6 +1730,7 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                named_selection: PathBuf::from("/nonexistent/named-selection"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
@@ -1760,6 +1786,7 @@ mod tests {
             fiote_context: dir.join(FIOTE_CONTEXT),
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1844,6 +1871,7 @@ mod tests {
             fiote_context: dir.join(FIOTE_CONTEXT),
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(
@@ -1998,6 +2026,7 @@ mod tests {
             fiote_context: dir.join(FIOTE_CONTEXT),
             views: dir.join(VIEWS),
             presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

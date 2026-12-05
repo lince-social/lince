@@ -17,6 +17,9 @@ crc = "=3.4.0"
 rtrb = "=0.3.5"
 # Content addresses of model-document chunks and revisions (M1.R7), as `iroh-blobs` uses.
 blake3 = "=1.8.7"
+# The incremental engine (M4): memoised resolution of named selections, and the element maps
+# the support sources' operators return (stage 013).
+lince-incremental = { path = "../incremental" }
 
 [dev-dependencies]
 lince-scene = { path = "../scene", features = ["testkit"] }

@@ -1028,6 +1028,7 @@ impl Desk {
                     behaviors: from.behaviors.clone(),
                     unit: from.unit,
                     hidden: from.hidden.clone(),
+                    support: from.support.clone(),
                 };
                 let edit = Edit {
                     request,

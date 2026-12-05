@@ -1297,12 +1297,21 @@ mod tests {
         }
     }
 
-    /// The Sand of stage 022's fixture mounted on the front of its wall.
+    /// The Sand of stage 022's fixture mounted on the front of its wall, in a fixture of its own.
     fn wall_mount() -> Mount {
         let (fixture, ids) = lince_scene::doc::mount::wall_and_sand();
+        mount_on(&fixture, &ids)
+    }
+
+    /// The Sand of `fixture` mounted on the front of `fixture`'s wall. Each fixture makes new ids,
+    /// so a mount applied to a document must name that document's wall.
+    fn mount_on(
+        fixture: &lince_scene::doc::Document,
+        ids: &lince_scene::doc::mount::WallAndSand,
+    ) -> Mount {
         let pose = fixture.frame(ids.sand).expect("placed");
         lince_scene::doc::mount_at(
-            &fixture,
+            fixture,
             &pose,
             ids.wall,
             &lince_scene::doc::mount::wall_surface(1),
@@ -1317,7 +1326,7 @@ mod tests {
     #[test]
     fn mounts_read_back() {
         let (mut fixture, ids) = lince_scene::doc::mount::wall_and_sand();
-        let mount = wall_mount();
+        let mount = mount_on(&fixture, &ids);
         let mounting = DocOp::Mount {
             slot: ids.sand,
             from: None,

@@ -1,0 +1,23 @@
+# Stage 044a's showcase (Workspace plan, fixture B51): the time and event kernel on the
+# Laboratory's bench. "Events bench" runs two Timers set to the same instant (1 s) and one Counter
+# that both feed, twice with the Timers added in opposite orders; the panel's lines are the trace
+# strip, in the order the kernel handled the events (time, then microstep, then source). "Wire the
+# counter to itself" is refused when the connection is made, with the loop named.
+case workspace_044a_events_bench
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Events bench"
+click button "Events bench"
+wait for label "Laboratory status" value "Events bench: Counter 2, the same order on both runs"
+wait for label "1.000000000 s · µ0 · Timer A: timer fired"
+wait for label "1.000000000 s · µ0 · Timer B: timer fired"
+wait for label "1.000000000 s · µ1 · Counter: count ← 1 from Timer A"
+wait for label "1.000000000 s · µ1 · Counter: count ← 1 from Timer B"
+tree
+
+click button "Wire the counter to itself"
+wait for label "Laboratory status" value "Refused: A zero-delay loop: Counter.value → Counter.count → Counter.value"
+tree

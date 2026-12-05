@@ -239,6 +239,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005b-one-store-reopened.case",
         include_str!("../../cases/workspace-005b-one-store-reopened.case"),
     ),
+    // Stage 044a: the time and event kernel on the Laboratory's events bench.
+    (
+        "workspace-044a-events-bench.case",
+        include_str!("../../cases/workspace-044a-events-bench.case"),
+    ),
+    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    (
+        "workspace-032a-block-of-clay.case",
+        include_str!("../../cases/workspace-032a-block-of-clay.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

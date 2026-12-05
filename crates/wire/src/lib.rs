@@ -38,6 +38,7 @@
 //! | [`ContentGrants`] | Stage → Content, once | Content's first arena block and its parts of the append-only tables |
 //! | [`Heartbeat`] | Content, Stage → watchdog | "Running since, in what": overrun records (`05n` §8) |
 //! | [`FontDb`] | Program → Content and Stage, once | The font faces by [`FaceId`]: the same `Arc` on both sides |
+//! | [`stepping`] | Kernel master ↔ every simulation domain | The stepping interface of the time and event kernel (M5): time and event order, ports with units and causality, advance to a time, get and set state |
 //!
 //! # Rules every user of this crate keeps
 //!
@@ -82,6 +83,7 @@ pub mod mapped;
 pub mod media;
 pub mod overlay;
 pub mod screen;
+pub mod stepping;
 pub mod sync;
 pub mod time;
 pub mod txn;

@@ -8872,6 +8872,7 @@ dependencies = [
  "lince-instinct",
  "lince-ithkuil",
  "lince-journal",
+ "lince-kernel",
  "lince-life",
  "lince-map",
  "lince-media",
@@ -8947,6 +8948,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "lince-kernel"
+version = "0.1.0"
+dependencies = [
+ "lince-dynamics",
+ "lince-wire",
 ]
 
 [[package]]

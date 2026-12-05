@@ -48,6 +48,7 @@ mod adapter;
 mod adding;
 mod appearance;
 mod area_draw;
+mod area_influence;
 mod areas;
 mod backend;
 mod background;

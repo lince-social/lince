@@ -411,6 +411,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-108-site-issue.case",
         include_str!("../../cases/workspace-108-site-issue.case"),
     ),
+    // Stage 094: two camera providers attached to a room, a 1080p feed on shared surfaces, the
+    // frustum following the moved room, a format change, a stall, revocations and a frameless save.
+    (
+        "workspace-094-camera-feeds.case",
+        include_str!("../../cases/workspace-094-camera-feeds.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

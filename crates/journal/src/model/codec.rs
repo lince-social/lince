@@ -28,7 +28,7 @@
 //! | 18     | declare a frame unit                                    | 007       |
 //! | 19     | calibrate the canvas                                    | 007       |
 //! | 20, 21 | place, remove with behaviors and a unit (read only)     | 007       |
-//! | 22     | mount (claimed)                                         | 022       |
+//! | 22     | mount                                                   | 022       |
 //! | 23, 24 | retired: stage 022's mounted placement, now 40, 41      | 022       |
 //! | 25–27  | free                                                    |           |
 //! | 28     | hide                                                    | 076       |
@@ -50,7 +50,7 @@
 //! |-----|--------------------------------------------|-------|-------------|
 //! | 0   | behavior selections (`Vec<Selection>`)     | 006   | 11          |
 //! | 1   | the unit its frame declares (`FrameUnit`)  | 007   | 12          |
-//! | 2   | mount (reserved: no codec yet)             | 022   | 13          |
+//! | 2   | mount (`Mount`)                            | 022   | 13          |
 //! | 3   | hidden paths (`Vec<SlotPath>`)             | 076   | 15          |
 //! | 4   | support (`Support`)                        | 013   | 17          |
 //!
@@ -78,16 +78,14 @@
 //! | 11, 12, 14 | free                  |       |
 //! | 13  | hidden paths                 | 076   |
 //! | 15  | a support                    | 013   |
-//! | 16  | a mount (claimed)            | 022   |
+//! | 16  | a mount                      | 022   |
 
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
-    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition,
-    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, NO_ROTATION,
-    NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance,
-    Selection, Slot, SourceEdit, Support,
+    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition, DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, Mount, NamedSelection, NO_ROTATION, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Side, Slot, SourceEdit, Support,
 };
+use lince_scene::doc::surface::{Chart, FaceId};
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
@@ -575,6 +573,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         overrides: r.get()?,
         behaviors: Vec::new(),
         unit: None,
+        mount: None,
         hidden: Vec::new(),
         support: None,
     })
@@ -597,16 +596,17 @@ fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
 }
 
 /// The flag bits of a placement record (see the registry at the top): which optional fields
-/// follow the placement as stage 005c wrote it. Bit 2 (mount, stage 022) is reserved and
-/// still refused.
+/// follow the placement as stage 005c wrote it.
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
+/// The surface the placement is mounted on (stage 022).
+const WITH_MOUNT: u64 = 1 << 2;
 /// The occurrences the placement hides (stage 076).
 const WITH_HIDDEN: u64 = 1 << 3;
 /// The placement's support: its source edits and named selections (stage 013).
 const WITH_SUPPORT: u64 = 1 << 4;
 /// The bits this version reads.
-const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_HIDDEN | WITH_SUPPORT;
+const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_MOUNT | WITH_HIDDEN | WITH_SUPPORT;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -616,6 +616,9 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.unit.is_some() {
         flags |= WITH_UNIT;
+    }
+    if p.mount.is_some() {
+        flags |= WITH_MOUNT;
     }
     if !p.hidden.is_empty() {
         flags |= WITH_HIDDEN;
@@ -639,6 +642,9 @@ impl Codec for Placement {
         if let Some(unit) = &self.unit {
             unit.put(w);
         }
+        if let Some(mount) = &self.mount {
+            mount.put(w);
+        }
         if flags & WITH_HIDDEN != 0 {
             w.put(&self.hidden);
         }
@@ -661,6 +667,9 @@ impl Codec for Placement {
         }
         if flags & WITH_UNIT != 0 {
             placement.unit = Some(r.get()?);
+        }
+        if flags & WITH_MOUNT != 0 {
+            placement.mount = Some(r.get()?);
         }
         if flags & WITH_HIDDEN != 0 {
             placement.hidden = r.get()?;
@@ -772,6 +781,62 @@ fn put_placing(w: &mut Writer<'_>, tags: [u8; 2], slot: &SlotId, p: &Placement) 
     }
 }
 
+fn get_three(r: &mut Reader<'_>) -> Decoded<[f64; 3]> {
+    Ok([r.f64()?, r.f64()?, r.f64()?])
+}
+
+/// A mount (stage 022): its support, its face, its chart (origin, `u`, `v`), two coordinates, its
+/// offset, its side, its turn, the surface revision, its last pose and whether it is attached.
+impl Codec for Mount {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.support.put(w);
+        w.u32(self.face.0);
+        let chart = &self.chart;
+        for v in chart.origin.iter().chain(&chart.u).chain(&chart.v) {
+            w.f64(*v);
+        }
+        w.f64(self.at[0]);
+        w.f64(self.at[1]);
+        w.f64(self.offset);
+        w.u8(match self.side {
+            Side::Front => 0,
+            Side::Back => 1,
+        });
+        w.f64(self.turn);
+        w.var(self.revision);
+        self.last.put(w);
+        w.bool(self.attached);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let support: SlotId = r.get()?;
+        let face = FaceId(r.u32()?);
+        let chart = Chart {
+            origin: get_three(r)?,
+            u: get_three(r)?,
+            v: get_three(r)?,
+        };
+        let at = [r.f64()?, r.f64()?];
+        let offset = r.f64()?;
+        let side = match r.u8()? {
+            0 => Side::Front,
+            1 => Side::Back,
+            tag => return Err(bad("mount side", tag)),
+        };
+        Ok(Mount {
+            support,
+            face,
+            chart,
+            at,
+            offset,
+            side,
+            turn: r.f64()?,
+            revision: r.var()?,
+            last: r.get()?,
+            attached: r.bool()?,
+        })
+    }
+}
+
 impl Codec for CanvasLink {
     fn put(&self, w: &mut Writer<'_>) {
         self.slot.put(w);
@@ -793,7 +858,7 @@ impl Codec for CanvasLink {
 /// Tags 16 and 17 (stage 006's placement with behaviors) and 20 and 21 (stage 007's, with
 /// behaviors and a unit) are still read, as stores may hold them, and no longer written. A
 /// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
-/// 19 (stage 007).
+/// 19 (stage 007); mounting is tag 22 (stage 022).
 /// A support edit is tag 34 (stage 013); a placement with a support is a placement record
 /// with flag bit 4.
 impl Codec for DocOp {
@@ -868,6 +933,12 @@ impl Codec for DocOp {
                 w.u8(19);
                 from.put(w);
                 to.put(w);
+            }
+            DocOp::Mount { slot, from, to } => {
+                w.u8(22);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
             }
             DocOp::Hide {
                 slot,
@@ -984,6 +1055,11 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: placement_v4(r)?,
             },
+            22 => DocOp::Mount {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             40 => DocOp::Place {
                 slot: r.get()?,
                 placement: r.get()?,
@@ -1009,8 +1085,8 @@ impl Codec for DocOp {
 }
 
 /// Tags of fields (stage 005d): what an edit read, as a draft keeps it. Tags 8 (stage 006), 9
-/// and 10 (stage 007) came later; 15 is a support (stage 013); 13 and 16 are claimed (the
-/// registry at the top).
+/// and 10 (stage 007) came later; 13 is hidden paths (stage 076), 15 a support (stage 013)
+/// and 16 a mount (stage 022) (the registry at the top).
 impl Codec for Field {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1050,6 +1126,10 @@ impl Codec for Field {
                 slot.put(w);
             }
             Field::Calibration => w.u8(10),
+            Field::Mount(slot) => {
+                w.u8(16);
+                slot.put(w);
+            }
             Field::Hidden(slot, path) => {
                 w.u8(13);
                 slot.put(w);
@@ -1075,6 +1155,7 @@ impl Codec for Field {
             10 => Field::Calibration,
             13 => Field::Hidden(r.get()?, r.get()?),
             15 => Field::Support(r.get()?),
+            16 => Field::Mount(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -1365,8 +1446,69 @@ mod tests {
         }
     }
 
+    /// The Sand of stage 022's fixture mounted on the front of its wall, in a fixture of its own.
+    fn wall_mount() -> Mount {
+        let (fixture, ids) = lince_scene::doc::mount::wall_and_sand();
+        mount_on(&fixture, &ids)
+    }
+
+    /// The Sand of `fixture` mounted on the front of `fixture`'s wall. Each fixture makes new ids,
+    /// so a mount applied to a document must name that document's wall.
+    fn mount_on(
+        fixture: &lince_scene::doc::Document,
+        ids: &lince_scene::doc::mount::WallAndSand,
+    ) -> Mount {
+        let pose = fixture.frame(ids.sand).expect("placed");
+        lince_scene::doc::mount_at(
+            fixture,
+            &pose,
+            ids.wall,
+            &lince_scene::doc::mount::wall_surface(1),
+            lince_scene::doc::surface::FRONT,
+        )
+        .expect("on the front")
+    }
+
+    /// Stage 022: a mount, the mount op (tag 22) and the mount field (tag 16) read back; placing
+    /// the Sand before it is mounted keeps stage 005c's layout, removing it once mounted is a
+    /// placement record.
+    #[test]
+    fn mounts_read_back() {
+        let (mut fixture, ids) = lince_scene::doc::mount::wall_and_sand();
+        let mount = mount_on(&fixture, &ids);
+        let mounting = DocOp::Mount {
+            slot: ids.sand,
+            from: None,
+            to: Some(mount),
+        };
+        let bytes = encode(&mounting);
+        assert_eq!(bytes[0], 22);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(mounting.clone()));
+        let free = DocOp::Place {
+            slot: ids.sand,
+            placement: fixture.placements[&ids.sand].clone(),
+        };
+        assert_eq!(encode(&free)[0], 10, "the layout of stage 005c");
+        assert_eq!(decode::<DocOp>(&encode(&free)), Ok(free));
+        mounting.apply(&mut fixture).expect("mounted");
+        let held = DocOp::Remove {
+            slot: ids.sand,
+            was: fixture.placements[&ids.sand].clone(),
+        };
+        assert_eq!(encode(&held)[0], 41);
+        assert_eq!(decode::<DocOp>(&encode(&held)), Ok(held));
+        let back = Mount {
+            side: Side::Back,
+            attached: false,
+            ..mount
+        };
+        assert_eq!(decode::<Mount>(&encode(&back)), Ok(back));
+        let field = Field::Mount(ids.sand);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+    }
+
     /// The placement record (tags 40 and 41): every combination of the optional fields this
-    /// version knows reads back; a placement with none keeps stage 005c's tags and bytes; the
+    /// version knows (behaviors, a unit, a mount) reads back; a placement with none keeps stage 005c's tags and bytes; the
     /// layouts of stages 006 and 007 still read and are written again as records; a bit this
     /// version does not know, or one naming an empty field, is refused.
     #[test]
@@ -1398,6 +1540,7 @@ mod tests {
                 ]),
             }],
         });
+        let mounted = Some(wall_mount());
         let slot = ids.first;
 
         // No optional field: tags 10 and 11, byte for byte the layout of stage 005c.
@@ -1429,9 +1572,9 @@ mod tests {
             assert_eq!(decode::<DocOp>(&expected), Ok(op));
         }
 
-        // Every combination of behaviors (bit 0), a unit (bit 1), hidden paths (bit 3, stage
-        // 076) and a support (bit 4, stage 013): tags 40 and 41.
-        for flags in (1..32u64).filter(|f| f & (1 << 2) == 0) {
+        // Every combination of behaviors (bit 0), a unit (bit 1), a mount (bit 2, stage 022),
+        // hidden paths (bit 3, stage 076) and a support (bit 4, stage 013): tags 40 and 41.
+        for flags in 1..32u64 {
             let p = Placement {
                 behaviors: if flags & WITH_BEHAVIORS != 0 {
                     selecting.behaviors.clone()
@@ -1439,6 +1582,11 @@ mod tests {
                     Vec::new()
                 },
                 unit: if flags & WITH_UNIT != 0 { micro } else { None },
+                mount: if flags & WITH_MOUNT != 0 {
+                    mounted
+                } else {
+                    None
+                },
                 hidden: if flags & WITH_HIDDEN != 0 {
                     hidden.clone()
                 } else {
@@ -1479,6 +1627,9 @@ mod tests {
                 if let Some(unit) = &p.unit {
                     unit.put(&mut w);
                 }
+                if let Some(mount) = &p.mount {
+                    mount.put(&mut w);
+                }
                 if flags & WITH_HIDDEN != 0 {
                     w.put(&p.hidden);
                 }
@@ -1492,6 +1643,21 @@ mod tests {
             }
             assert_eq!(decode::<Placement>(&encode(&p)), Ok(p));
         }
+        // A placement that is only mounted is a record too: 40 to place, 41 to remove.
+        let only_mounted = Placement {
+            mount: mounted,
+            ..plain.clone()
+        };
+        let place = DocOp::Place {
+            slot,
+            placement: only_mounted.clone(),
+        };
+        let remove = DocOp::Remove {
+            slot,
+            was: only_mounted,
+        };
+        assert_eq!(encode(&place)[0], 40);
+        assert_eq!(encode(&remove)[0], 41);
 
         // Stage 006's layout (tags 16 and 17) and stage 007's (tags 20 and 21) still read.
         let both = Placement {
@@ -1550,9 +1716,8 @@ mod tests {
             );
         }
 
-        // A bit this version does not know is refused: the reserved bit of the mount (2)
-        // among them, until its stage gives it a codec.
-        for bit in [2u32, 5, 63] {
+        // A bit this version does not know is refused.
+        for bit in [5u32, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);

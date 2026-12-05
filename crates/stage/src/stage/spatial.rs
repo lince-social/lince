@@ -59,6 +59,8 @@ mod install;
 mod memory;
 /// Mesh effects that move, drawn again by the GPU (render's DR-117; gated: `mesh-motion`).
 mod motion;
+/// Orbit, Fly and Walk in a standalone room (Workspace stage 023).
+pub mod navigate;
 pub(crate) mod pick;
 mod volume;
 pub use camera::CameraProbe;

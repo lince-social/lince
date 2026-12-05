@@ -1026,6 +1026,8 @@ impl Desk {
                     record: None,
                     overrides: from.overrides.clone(),
                     behaviors: from.behaviors.clone(),
+                    // A copy stands where it is put, not on the source's support.
+                    mount: None,
                     unit: from.unit,
                     hidden: from.hidden.clone(),
                     support: from.support.clone(),

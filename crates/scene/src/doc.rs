@@ -21,6 +21,11 @@
 //! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
 //! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
 //!
+//! **Mounts** (D04.4, R0149, stage 022): a placement may be mounted on a face of another
+//! ([`Mount`], [`DocOp::Mount`]): its frame is then the support's frame composed with the face's
+//! plane chart and a local offset, so it turns with the support. A support with an attached
+//! mount cannot be removed; the mount is detached first, keeping its last pose for repair
+//! ([`mount`], [`surface`]).
 //! **Fields** (D02.6, stage 005d): an op reads and writes named fields ([`Field`],
 //! [`DocOp::reads`], [`DocOp::writes`]), so the store accepts it when nothing it read changed,
 //! and two edits of different fields both apply.
@@ -58,11 +63,13 @@ pub mod character;
 mod closeups;
 mod example;
 pub mod field;
+pub mod mount;
 pub mod nest;
 mod pose;
 mod sensor;
 mod specimen;
 pub mod support;
+pub mod surface;
 pub mod unit;
 
 use std::collections::BTreeMap;
@@ -81,6 +88,7 @@ pub use closeups::{
 };
 pub use example::{BracketAssembly, SCREW_TURN, bracket_assembly};
 pub use field::Field;
+pub use mount::{Mount, MountError, Side, mount_at, nearest_face, remap};
 pub use nest::{Occurrence, Occurrences, Resolved, SlotPath, slot_at};
 pub use pose::{
     MAX_SCALE_FACTOR, MIN_SCALE, NO_ROTATION, Pose, Rotation, from_degrees, multiply, normalized,
@@ -264,6 +272,10 @@ pub struct Placement {
     pub record: Option<RecordId>,
     /// Local overrides of occurrences below it, by path, ascending.
     pub overrides: Vec<Override>,
+    /// Its mount on a face of another placement (stage 022). While attached, its frame is the
+    /// mount's and `pose` is kept as written but not used; a mounted placement has no frame
+    /// parent.
+    pub mount: Option<Mount>,
     /// The behavior models occurrences below it (or it) select, by path, ascending.
     pub behaviors: Vec<Selection>,
     /// The unit of its frame, which its frame children's poses are written in; `None`: one
@@ -277,8 +289,8 @@ pub struct Placement {
 }
 
 impl Placement {
-    /// A placement of `definition` at `pose` in the root frame, with nothing bound or
-    /// overridden.
+    /// A placement of `definition` at `pose` in the root frame, with nothing bound, overridden
+    /// or mounted.
     pub fn new(definition: RevisionId, pose: Pose) -> Placement {
         Placement {
             definition,
@@ -286,6 +298,7 @@ impl Placement {
             parent: None,
             record: None,
             overrides: Vec::new(),
+            mount: None,
             behaviors: Vec::new(),
             unit: None,
             hidden: Vec::new(),
@@ -296,6 +309,15 @@ impl Placement {
     /// The unit of its frame: the one it declares, else one metre.
     pub fn frame_unit(&self) -> FrameUnit {
         self.unit.unwrap_or(FrameUnit::METRE)
+    }
+}
+
+/// The placement whose frame `placement` is posed in: its support while it is mounted and
+/// attached, none while mounted and not (it stands in the root frame), else its frame parent.
+pub(crate) fn frame_link(placement: &Placement) -> Option<SlotId> {
+    match &placement.mount {
+        Some(m) => m.attached.then_some(m.support),
+        None => placement.parent,
     }
 }
 
@@ -577,8 +599,8 @@ fn check_definition(
     expand(doc, key, &definition.slots, 1, &mut 0)
 }
 
-/// Walks the frame parents of placement `slot` from `parent` up: every one placed, no cycle,
-/// at most [`MAX_DEPTH`] levels.
+/// Walks the frames of placement `slot` from `parent` up (frame parents and the supports of
+/// attached mounts): every one placed, no cycle, at most [`MAX_DEPTH`] levels.
 fn check_parent(doc: &Document, slot: SlotId, parent: SlotId) -> Result<(), DocError> {
     let mut at = Some(parent);
     for _ in 0..MAX_DEPTH {
@@ -588,11 +610,7 @@ fn check_parent(doc: &Document, slot: SlotId, parent: SlotId) -> Result<(), DocE
         if p == slot {
             return Err(DocError::Cycle(slot.pid()));
         }
-        at = doc
-            .placements
-            .get(&p)
-            .ok_or(DocError::Missing(p.pid()))?
-            .parent;
+        at = frame_link(doc.placements.get(&p).ok_or(DocError::Missing(p.pid()))?);
     }
     match at {
         None => Ok(()),
@@ -608,6 +626,28 @@ fn check_pose(pose: &Pose) -> Result<(), DocError> {
             "a pose is finite, its rotation a unit quaternion, its scale within bounds, and a typed decimal the value it gives",
         ))
     }
+}
+
+/// A mount `slot` may hold: valid, on a placement with no frame parent, and when attached on a
+/// placed support that does not stand in `slot`'s frame.
+fn check_mount(
+    doc: &Document,
+    slot: SlotId,
+    parent: Option<SlotId>,
+    mount: &Mount,
+) -> Result<(), DocError> {
+    if !mount.valid() {
+        return Err(DocError::Invalid(
+            "a mount needs a unit plane chart, finite coordinates and offset within reach, a turn within a full turn and a valid last pose",
+        ));
+    }
+    if parent.is_some() {
+        return Err(DocError::Invalid("a mounted placement has no frame parent"));
+    }
+    if mount.attached {
+        check_parent(doc, slot, mount.support)?;
+    }
+    Ok(())
 }
 
 fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Result<(), DocError> {
@@ -626,6 +666,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     }
     if let Some(parent) = placement.parent {
         check_parent(doc, slot, parent)?;
+    }
+    if let Some(mount) = &placement.mount {
+        check_mount(doc, slot, placement.parent, mount)?;
     }
     if placement.overrides.len() > MAX_OVERRIDES
         || placement
@@ -754,6 +797,13 @@ pub enum DocOp {
         from: Option<CanvasLink>,
         to: Option<CanvasLink>,
     },
+    /// Mounts placement `slot` on a face of another (`to`), changes its mount, or unmounts it
+    /// (`None`) (stage 022).
+    Mount {
+        slot: SlotId,
+        from: Option<Mount>,
+        to: Option<Mount>,
+    },
     /// Declares (`to`) or clears (`None`: one metre) the unit of placement `slot`'s frame. Its
     /// frame children's poses are kept as written, now read in the new unit (stage 007).
     Declare {
@@ -785,7 +835,8 @@ impl DocOp {
             | DocOp::Declare { slot, .. }
             | DocOp::Hide { slot, .. }
             | DocOp::Support { slot, .. }
-            | DocOp::Bind { slot, .. } => Some(*slot),
+            | DocOp::Bind { slot, .. }
+            | DocOp::Mount { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
             | DocOp::Link { .. }
@@ -874,6 +925,11 @@ impl DocOp {
                 from: *to,
                 to: *from,
             },
+            DocOp::Mount { slot, from, to } => DocOp::Mount {
+                slot: *slot,
+                from: *to,
+                to: *from,
+            },
             DocOp::Declare { slot, from, to } => DocOp::Declare {
                 slot: *slot,
                 from: *to,
@@ -935,7 +991,10 @@ impl DocOp {
                     Some(held) if held != was => return Err(DocError::Changed(slot.pid())),
                     Some(_)
                         if doc.canvas.is_some_and(|l| l.slot == *slot)
-                            || doc.placements.values().any(|p| p.parent == Some(*slot)) =>
+                            || doc.placements.values().any(|p| {
+                                p.parent == Some(*slot)
+                                    || p.mount.is_some_and(|m| m.attached && m.support == *slot)
+                            }) =>
                     {
                         return Err(DocError::InUse(slot.pid()));
                     }
@@ -970,6 +1029,9 @@ impl DocOp {
                     .ok_or(DocError::Missing(slot.pid()))?;
                 if held.parent != *from {
                     return Err(DocError::Changed(slot.pid()));
+                }
+                if held.mount.is_some() && to.is_some() {
+                    return Err(DocError::Invalid("a mounted placement has no frame parent"));
                 }
                 if let Some(parent) = to {
                     check_parent(doc, *slot, *parent)?;
@@ -1153,6 +1215,26 @@ impl DocOp {
                 }
                 doc.canvas = *to;
                 Ok(DocOp::Link {
+                    from: *to,
+                    to: *from,
+                })
+            }
+            DocOp::Mount { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.mount != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if let Some(mount) = to {
+                    check_mount(doc, *slot, held.parent, mount)?;
+                }
+                if let Some(placement) = doc.placements.get_mut(slot) {
+                    placement.mount = *to;
+                }
+                Ok(DocOp::Mount {
+                    slot: *slot,
                     from: *to,
                     to: *from,
                 })

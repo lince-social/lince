@@ -25,6 +25,7 @@
 //! | [`fiote_context`] | "Fiote context": the bounded, revisioned context of a selection Fiote is given under a grant |
 //! | [`frames`] | "Distant frames": two distant close-ups whose frames each declare a unit, read from two cameras |
 //! | [`library`] | the Definition library |
+//! | [`mount`] | "Surface mount": a Sand mounted on a wall's face, on the one store |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //! | [`presence`] | "Share pointers": an editor's pointer and a visitor's avatar, each seen from the other's own view |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
@@ -71,6 +72,9 @@
 //! Its "Named selection" section (stage 013) names a picked face of a panel by its stable id,
 //! shows the same selection after a reorder of the panel's source, keeps it unresolved after an
 //! ambiguous split and repairs it from its last pose.
+//! Its "Surface mount" section (stage 022) holds a Sand against the plane chart of a wall's
+//! face: the wall turns, is triangulated again and removed, and the mount follows, keeps its
+//! place on the face, or waits at its last pose for repair.
 
 pub mod accepted;
 pub mod assembly;
@@ -82,6 +86,7 @@ pub mod fiote_context;
 pub mod frames;
 pub mod invite;
 pub mod library;
+pub mod mount;
 pub mod named_selection;
 pub mod one_store;
 pub mod presence;
@@ -210,6 +215,8 @@ pub struct View {
     pub one_store: one_store::View,
     /// The Showoff's bracket assembly on the one store.
     pub assembly: assembly::View,
+    /// The Showoff's surface mount on the one store.
+    pub mount: mount::View,
     /// The Showoff's room of three sources, queried under grants.
     pub authorized: authorized::View,
     /// The Showoff's two panels and the named selections on their sources.
@@ -270,6 +277,7 @@ pub enum Command {
     Library(library::Action),
     OneStore(one_store::Action),
     Assembly(assembly::Action),
+    Mount(mount::Action),
     Authorized(authorized::Action),
     NamedSelection(named_selection::Action),
     SecondWriter(second_writer::Action),
@@ -317,6 +325,7 @@ pub struct Shown {
     pub pins: Signal<bool>,
     pub one_store: Signal<bool>,
     pub assembly: Signal<bool>,
+    pub mount: Signal<bool>,
     pub authorized: Signal<bool>,
     pub named_selection: Signal<bool>,
     pub second_writer: Signal<bool>,
@@ -344,6 +353,7 @@ pub fn shown(w: &mut World) -> Shown {
         pins: w.signal(false),
         one_store: w.signal(false),
         assembly: w.signal(false),
+        mount: w.signal(false),
         authorized: w.signal(false),
         named_selection: w.signal(false),
         second_writer: w.signal(false),
@@ -464,6 +474,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             pins: w.get(st.pins),
             one_store: w.get(st.one_store),
             assembly: w.get(st.assembly),
+            mount: w.get(st.mount),
             authorized: w.get(st.authorized),
             named_selection: w.get(st.named_selection),
             second_writer: w.get(st.second_writer),
@@ -496,6 +507,7 @@ pub struct Sections {
     pub pins: bool,
     pub one_store: bool,
     pub assembly: bool,
+    pub mount: bool,
     pub authorized: bool,
     pub named_selection: bool,
     pub second_writer: bool,
@@ -539,6 +551,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     if v.showcase {
         one_store::controls(w, holder, cx, &v.one_store, open.one_store);
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
+        mount::controls(w, holder, cx, &v.mount, open.mount);
         authorized::controls(w, holder, cx, &v.authorized, open.authorized);
         named_selection::controls(w, holder, cx, &v.named_selection, open.named_selection);
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);

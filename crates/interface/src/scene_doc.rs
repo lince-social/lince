@@ -65,6 +65,8 @@
 //! store, each with a source of faces with stable ids: a picked face is named by its id, outlasts
 //! a reorder of the source, stays unresolved after an ambiguous split and is repaired from its
 //! last pose.
+//! Its "Surface mount" section ([`mount`], stage 022) keeps a wall and a Sand mounted on its
+//! face on the one store, in the Program's data directory beside the assembly.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -84,6 +86,7 @@ mod fiote_context;
 mod frames;
 mod invite;
 mod library;
+mod mount;
 mod named_selection;
 mod one_store;
 mod presence;
@@ -136,6 +139,8 @@ pub(crate) struct Session {
     one_store: one_store::State,
     /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
     assembly: assembly::State,
+    /// The Showoff's surface mount on the one store: it outlasts New and Open.
+    mount: mount::State,
     /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
     /// The Showoff's panels and their named selections: they outlast New and Open.
@@ -210,6 +215,13 @@ impl Showcase {
     /// The store of the Showoff's shared pointers, beside the others.
     fn presence(&self) -> PathBuf {
         self.behavior.with_file_name(PRESENCE)
+    }
+}
+
+impl Showcase {
+    /// The surface mount's store: beside the bracket assembly's, in the same directory.
+    fn mount_dir(&self) -> PathBuf {
+        self.assembly.with_file_name(MOUNT)
     }
 }
 
@@ -414,6 +426,10 @@ impl Session {
                     fx,
                 )
             }
+            Command::Mount(action) => {
+                let showcase = showcase.ok_or(ui::mount::SHOWOFF_ONLY)?;
+                mount::run(&mut self.mount, action, &showcase.mount_dir())
+            }
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
@@ -492,6 +508,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
@@ -517,6 +534,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
@@ -557,6 +575,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
@@ -704,6 +723,7 @@ impl Session {
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
+        let mount = mount::view(&self.mount);
         let authorized = authorized::view(&self.authorized);
         let named_selection = named_selection::view(&self.named_selection);
         let second_writer = second_writer::view(&self.second_writer);
@@ -719,6 +739,7 @@ impl Session {
             return ui::View {
                 one_store,
                 assembly,
+                mount,
                 authorized,
                 named_selection,
                 second_writer,
@@ -799,6 +820,7 @@ impl Session {
             library: library::view(self),
             one_store,
             assembly,
+            mount,
             authorized,
             named_selection,
             second_writer,
@@ -951,6 +973,8 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
+/// The Showoff's surface mount's store, beside it.
+const MOUNT: &str = "showoff-mount";
 /// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
 /// The Showoff's two panels and their named selections: their store, in the Program's data

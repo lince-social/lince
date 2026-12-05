@@ -419,6 +419,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-020-offline-package.case",
         include_str!("../../cases/workspace-020-offline-package.case"),
     ),
+    // Stage 022: a Sand mounted on a wall's face, carried by the turned wall, kept on its face
+    // through a re-triangulation and a reopen, and repaired from its retained pose.
+    (
+        "workspace-022-surface-mount.case",
+        include_str!("../../cases/workspace-022-surface-mount.case"),
+    ),
     // Stage 114: the Laboratory's library part update, a pinned part forked locally and
     // refreshed three-way against an upstream revision, accepted and undone.
     (
@@ -489,6 +495,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-076-editable-import.case",
         include_str!("../../cases/workspace-076-editable-import.case"),
+    ),
+    // Stage 023: Orbit, Fly and Walk switched in a standalone room, the item kept selected, Walk
+    // on the room's support with focus loss, absent support and the previous viewpoint.
+    (
+        "workspace-023-orbit-fly-walk.case",
+        include_str!("../../cases/workspace-023-orbit-fly-walk.case"),
     ),
 ];
 

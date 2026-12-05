@@ -114,6 +114,7 @@ mod named_feed_event;
 mod notice;
 mod offline_package;
 mod opening;
+mod orbit_fly_walk;
 mod overview;
 mod periodic_observation;
 mod place_form;

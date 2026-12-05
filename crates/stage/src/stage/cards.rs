@@ -34,6 +34,7 @@
 //! - **`SetSummary`**: a card's stored title and colour (the Member placement's summary, the
 //!   proxy's colour).
 
+mod area_targets;
 pub mod kanban;
 mod plane;
 use super::Stage;
@@ -142,6 +143,8 @@ pub(crate) struct Cards {
     resize_targets: Vec<Row>,
     /// The drawn Area watched for its force arrows (`super::area_watch`).
     pub(crate) watch: super::area_watch::AreaWatch,
+    /// The drawn Areas whose force target follows an anchor ([`area_targets`]).
+    targets: area_targets::AreaTargets,
 }
 
 impl Default for Cards {
@@ -162,6 +165,7 @@ impl Default for Cards {
             hold_targets: HashMap::new(),
             resize_targets: Vec::new(),
             watch: Default::default(),
+            targets: Default::default(),
         }
     }
 }
@@ -519,6 +523,9 @@ impl<H: Host> Stage<H> {
             if let Some(excluded) = self.kanban_edge(owner) {
                 spec.exclude_right_edge = excluded;
             }
+            self.bind_target(owner, drawn, s, &mut spec);
+            spec.members = self.rows_of(&drawn.members);
+            spec.immune = self.rows_of(&drawn.immune);
         }
         Some(spec)
     }
@@ -531,6 +538,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         self.area_body_leave_item(owner);
+        self.track_target(owner, areas);
         let world = self.ensure_world(self.shell.placements.workspace[owner_row as usize]);
         let old = self
             .cards

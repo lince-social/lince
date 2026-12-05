@@ -26,6 +26,8 @@ pub enum Field {
     Override(SlotId, SlotPath),
     /// The document's link to a canvas item.
     Link,
+    /// The behavior model a placement's occurrence at a path below it selects (stage 006).
+    Behavior(SlotId, SlotPath),
 }
 
 impl Field {
@@ -36,7 +38,8 @@ impl Field {
             | Field::Pose(s)
             | Field::Parent(s)
             | Field::Record(s)
-            | Field::Override(s, _) => Some(*s),
+            | Field::Override(s, _)
+            | Field::Behavior(s, _) => Some(*s),
             Field::Definition(_) | Field::Link => None,
         }
     }
@@ -55,6 +58,12 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
             .overrides
             .iter()
             .map(|o| Field::Override(slot, o.path.clone())),
+    );
+    out.extend(
+        placement
+            .behaviors
+            .iter()
+            .map(|s| Field::Behavior(slot, s.path.clone())),
     );
 }
 
@@ -77,6 +86,7 @@ impl DocOp {
             DocOp::Move { slot, .. } => out.push(Field::Pose(*slot)),
             DocOp::Reparent { slot, .. } => out.push(Field::Parent(*slot)),
             DocOp::Override { slot, path, .. } => out.push(Field::Override(*slot, path.clone())),
+            DocOp::Select { slot, path, .. } => out.push(Field::Behavior(*slot, path.clone())),
             DocOp::Bind { slot, .. } => out.push(Field::Record(*slot)),
             DocOp::Link { .. } => out.push(Field::Link),
         }
@@ -103,6 +113,12 @@ impl DocOp {
                 out.push(Field::Placed(*slot));
                 out.push(Field::Definition(placement.definition));
                 out.extend(placement.parent.map(Field::Placed));
+                out.extend(
+                    placement
+                        .behaviors
+                        .iter()
+                        .map(|s| Field::Definition(s.behavior.revision)),
+                );
             }
             DocOp::Remove { slot, was } => whole(*slot, was, &mut out),
             DocOp::Move { slot, .. } => {
@@ -114,6 +130,10 @@ impl DocOp {
             }
             DocOp::Override { slot, path, .. } => {
                 out.extend([Field::Placed(*slot), Field::Override(*slot, path.clone())]);
+            }
+            DocOp::Select { slot, path, to, .. } => {
+                out.extend([Field::Placed(*slot), Field::Behavior(*slot, path.clone())]);
+                out.extend(to.as_ref().map(|b| Field::Definition(b.revision)));
             }
             DocOp::Bind { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Record(*slot)]);

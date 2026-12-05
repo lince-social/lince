@@ -33,7 +33,10 @@
 //! store ([`assembly`], stage 005c): an assembly that is a definition, placed twice, whose
 //! placement links to a Room member so that selecting either selects the other. Its "Second
 //! writer" section ([`second_writer`], stage 005d) has two writers' drafts publish moves of that
-//! assembly through the one store's field-level acceptance, and keeps conflicts.
+//! assembly through the one store's field-level acceptance, and keeps conflicts. Its
+//! "Selectable behavior" section ([`behavior`], stage 006) keeps the sensor device of fixture
+//! B42 on the one store, placed twice, each occurrence choosing one of two inert behavior
+//! models through the same edit path.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -44,6 +47,7 @@
 
 mod accepted;
 mod assembly;
+mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
 mod library;
@@ -97,6 +101,8 @@ pub(crate) struct Session {
     assembly: assembly::State,
     /// The Showoff's two writers of the bracket assembly: they outlast New and Open.
     second_writer: second_writer::State,
+    /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
+    behavior: behavior::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -130,6 +136,7 @@ struct Showcase {
     one_store: PathBuf,
     assembly: PathBuf,
     second_writer: PathBuf,
+    behavior: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -340,6 +347,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::second_writer::SHOWOFF_ONLY)?;
                 second_writer::run(&mut self.second_writer, action, &showcase.second_writer)
             }
+            Command::Behavior(action) => {
+                let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
+                behavior::run(&mut self.behavior, action, &showcase.behavior)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -367,6 +378,7 @@ impl Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
+                    behavior: std::mem::take(&mut self.behavior),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -382,6 +394,7 @@ impl Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
+                    behavior: std::mem::take(&mut self.behavior),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -409,6 +422,7 @@ impl Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
+                    behavior: std::mem::take(&mut self.behavior),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -540,11 +554,13 @@ impl Session {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
         let second_writer = second_writer::view(&self.second_writer);
+        let behavior = behavior::view(&self.behavior);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
                 second_writer,
+                behavior,
                 ..ui::View::default()
             };
         };
@@ -615,6 +631,7 @@ impl Session {
             one_store,
             assembly,
             second_writer,
+            behavior,
             showcase: false,
         }
     }
@@ -632,7 +649,9 @@ struct Queued {
 fn selects(command: &Command) -> bool {
     matches!(
         command,
-        Command::Select { .. } | Command::Assembly(ui::assembly::Action::Select { .. })
+        Command::Select { .. }
+            | Command::Assembly(ui::assembly::Action::Select { .. })
+            | Command::Behavior(ui::behavior::Action::Select { .. })
     )
 }
 
@@ -736,6 +755,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             one_store: d.data.join(ONE_STORE),
             assembly: d.data.join(ASSEMBLY),
             second_writer: d.data.join(SECOND_WRITER),
+            behavior: d.data.join(BEHAVIOR),
         })
 }
 
@@ -747,6 +767,8 @@ const ONE_STORE: &str = "showoff-one-store";
 const ASSEMBLY: &str = "showoff-assembly";
 /// The Showoff's two writers' store and drafts, in the Program's data directory.
 const SECOND_WRITER: &str = "showoff-second-writer";
+/// The Showoff's sensor devices' store, in the Program's data directory.
+const BEHAVIOR: &str = "showoff-behavior";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1417,6 +1439,7 @@ mod tests {
             one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1459,6 +1482,7 @@ mod tests {
                 one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
+                behavior: PathBuf::from("/nonexistent/behavior"),
             }),
         };
         assert_eq!(
@@ -1474,6 +1498,7 @@ mod tests {
                 one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
+                behavior: PathBuf::from("/nonexistent/behavior"),
             }),
         };
         assert_eq!(
@@ -1516,6 +1541,7 @@ mod tests {
             one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
         };
         let run = |s: &mut Session, action: ui::one_store::Action| {
             s.run(

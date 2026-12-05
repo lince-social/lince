@@ -751,3 +751,252 @@ fn a_subscriber_receives_the_change_set_of_one_move_and_updates_one_row() {
         "a refused edit publishes nothing"
     );
 }
+
+/// An edit that selects `to` for occurrence `o`, from what `d` holds.
+fn choose(d: &Document, o: &Occurrence, to: doc::Behavior, request: &str) -> Edit {
+    Edit {
+        request: Text::from(request),
+        actor: None,
+        ops: vec![DocOp::Select {
+            slot: o.placement,
+            path: o.path.clone(),
+            from: d.behavior(o).cloned(),
+            to: Some(to),
+        }],
+    }
+}
+
+/// 02.P04 / 02.W04 on the store (stage 006): two occurrences of one device, built by edits,
+/// select different inert models; one binding is edited, the store reopened after a crash with
+/// the library that publishes the device absent, the edit undone as a new edit and the store
+/// reopened from a snapshot. Object, port and model identities, source and provenance stay; the
+/// other occurrence's selection never changes; the only change set names the one binding, and
+/// nothing else runs.
+#[test]
+fn two_device_occurrences_keep_their_own_models_through_an_edit_undo_and_an_offline_reopen() {
+    let (example, ids) = doc::sensor_devices();
+    let empty = Document {
+        definitions: Default::default(),
+        placements: Default::default(),
+        ..example.clone()
+    };
+    let (mut store, disk, chunks) = create(empty);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    // The models first: the device requires them.
+    let mut build: Vec<DocOp> = [ids.presence, ids.timed, ids.device]
+        .into_iter()
+        .map(|key| DocOp::Define {
+            key,
+            definition: example.definitions[&key].clone(),
+        })
+        .collect();
+    build.extend(
+        [ids.first, ids.second]
+            .into_iter()
+            .map(|slot| DocOp::Place {
+                slot,
+                placement: example.placements[&slot].clone(),
+            }),
+    );
+    store.accept(&edit("build", build)).expect("built");
+    assert_eq!(store.document(), &example, "built by edits, as generated");
+    let changes = store.subscribe();
+
+    let (a, b) = (Occurrence::top(ids.first), Occurrence::top(ids.second));
+    let second = store.document().behavior(&b).cloned();
+    assert!(second.is_some());
+    let mut edited = store.document().behavior(&a).cloned().expect("selected");
+    assert_eq!(edited.parameters[1].name.as_ref(), "range");
+    edited.parameters[1].value = Decimal {
+        mantissa: 4,
+        scale: 0,
+    };
+    let change = vec![DocOp::Select {
+        slot: ids.first,
+        path: Vec::new(),
+        from: store.document().behavior(&a).cloned(),
+        to: Some(edited.clone()),
+    }];
+    let undo = doc::inverses(&change);
+    let accepted = store.accept(&edit("edit-binding", change)).expect("edited");
+    assert!(
+        accepted.bytes < 300,
+        "a binding is one small record: {}",
+        accepted.bytes
+    );
+    let set = changes.try_recv().expect("one change set");
+    assert_eq!(set.writes, vec![Field::Behavior(ids.first, Vec::new())]);
+    assert_eq!(set.slots(), vec![ids.first]);
+    assert!(changes.try_recv().is_err(), "one change set for one edit");
+
+    // Reopened offline: only this store is read.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
+    let held = store.document();
+    assert_eq!(held.behavior(&a), Some(&edited));
+    assert_eq!(
+        held.behavior(&b).cloned(),
+        second,
+        "the other copy kept its own"
+    );
+    let device = &held.definitions[&ids.device];
+    assert_eq!(device.part, ids.sensor);
+    assert_eq!(device.source, Some(ids.library));
+    assert_eq!(
+        device
+            .interface()
+            .map(|i| i.ports.iter().map(|p| p.id).collect::<Vec<_>>()),
+        Some(ids.ports.to_vec())
+    );
+    for (key, object) in [
+        (ids.presence, ids.presence_model),
+        (ids.timed, ids.timed_model),
+    ] {
+        let model = &held.definitions[&key];
+        assert_eq!(model.part, object);
+        assert_eq!(model.source, Some(ids.library));
+        assert_eq!(
+            model.behavior_model().map(|m| (m.version, m.provenance)),
+            Some((1, doc::Provenance::Authored))
+        );
+    }
+    assert_eq!(held.behavior_status(&a), doc::Status::Current);
+
+    // Undone as a new edit, snapshotted and reopened: the document is the generated one again.
+    store.accept(&edit("undo-binding", undo)).expect("undone");
+    store.snapshot().expect("snapshot");
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &example);
+    assert_eq!(store.revision(), revision);
+    assert!(store.document().validate().is_ok());
+}
+
+/// 02.P04's late accepted-base conflict (stage 006): two writers hold one revision. One switches
+/// the first occurrence's model; the other, publishing later, widens the same occurrence's
+/// binding, holds the second occurrence's longer and moves the first placement. The late edit of
+/// the same binding is kept as a conflict naming the edit that changed it; the edits of another
+/// binding and of the pose land.
+#[test]
+fn a_late_selection_on_an_accepted_base_is_kept_and_the_other_occurrence_lands() {
+    let (example, ids) = doc::sensor_devices();
+    let (mut store, _disk, _chunks) = create(example);
+    let (a, b) = (Occurrence::top(ids.first), Occurrence::top(ids.second));
+    let timed = doc::Behavior {
+        model: ids.timed_model,
+        revision: ids.timed,
+        parameters: store.document().definitions[&ids.timed]
+            .behavior_model()
+            .expect("a model")
+            .defaults(),
+    };
+
+    let mut mine = Overlay::hold(&store, Kind::Draft, None);
+    let mut theirs = Overlay::hold(&store, Kind::Draft, Some(Pid::generate()));
+    mine.push(choose(mine.document(), &a, timed, "mine-switches-first"))
+        .expect("queued");
+    let mut wider = theirs.document().behavior(&a).cloned().expect("selected");
+    wider.parameters[0].value = Decimal {
+        mantissa: 120,
+        scale: 0,
+    };
+    theirs
+        .push(choose(theirs.document(), &a, wider, "theirs-widens-first"))
+        .expect("queued");
+    let mut longer = theirs.document().behavior(&b).cloned().expect("selected");
+    assert_eq!(longer.parameters[0].name.as_ref(), "hold");
+    longer.parameters[0].value = Decimal {
+        mantissa: 9,
+        scale: 0,
+    };
+    theirs
+        .push(choose(
+            theirs.document(),
+            &b,
+            longer.clone(),
+            "theirs-holds-second",
+        ))
+        .expect("queued");
+    theirs
+        .push(nudge(
+            theirs.document(),
+            ids.first,
+            250,
+            "theirs-moves-first",
+        ))
+        .expect("queued");
+
+    let published = mine.publish(&mut store).expect("published");
+    assert_eq!((published.accepted.len(), published.kept.len()), (1, 0));
+    let published = theirs.publish(&mut store).expect("published");
+    assert_eq!(
+        published.accepted.len(),
+        2,
+        "the other binding and the move land"
+    );
+    assert_eq!(published.kept.len(), 1);
+    let kept = &published.kept[0];
+    assert_eq!(kept.edit.request.as_ref(), "theirs-widens-first");
+    let Why::Changed(changed) = &kept.why else {
+        panic!("a conflict, not {:?}", kept.why);
+    };
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].field, Field::Behavior(ids.first, Vec::new()));
+    let winner = store
+        .receipt_at(changed[0].by)
+        .expect("the edit that changed it");
+    assert_eq!(winner.request.as_ref(), "mine-switches-first");
+    assert_eq!(
+        store.document().behavior(&a).map(|s| s.model),
+        Some(ids.timed_model)
+    );
+    assert_eq!(store.document().behavior(&b), Some(&longer));
+    assert_eq!(x_of(&store, ids.first), 0.25);
+    assert_eq!(theirs.kept().len(), 1, "the conflict is kept");
+}
+
+/// Updating the source marks the dependent selection stale, and a reopen keeps both the older
+/// selection and the newer revision (stage 006).
+#[test]
+fn a_source_update_marks_the_selection_stale_and_survives_a_reopen() {
+    let (example, ids) = doc::sensor_devices();
+    let (mut store, disk, chunks) = create(example);
+    let (key, newer) = doc::updated_presence(&ids);
+    store
+        .accept(&Edit {
+            request: Text::from("source-update"),
+            actor: None,
+            ops: vec![DocOp::Define {
+                key,
+                definition: newer,
+            }],
+        })
+        .expect("updated");
+    let (a, b) = (Occurrence::top(ids.first), Occurrence::top(ids.second));
+    assert_eq!(
+        store.document().behavior_status(&a),
+        doc::Status::Stale { newer: key }
+    );
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, _) = reopen(survived, &chunks);
+    assert_eq!(
+        store.document().behavior_status(&a),
+        doc::Status::Stale { newer: key }
+    );
+    assert_eq!(
+        store.document().behavior(&a).map(|s| s.revision),
+        Some(ids.presence)
+    );
+    assert_eq!(store.document().behavior_status(&b), doc::Status::Current);
+}

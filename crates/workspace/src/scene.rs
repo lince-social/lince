@@ -17,6 +17,7 @@
 //! | --- | --- |
 //! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
 //! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
+//! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
@@ -36,10 +37,13 @@
 //! occurrences by slot path, the selected one's turn, undo, reopening, and a link to a Room
 //! member that selects in both directions. Under "Accepted edits and measurements", its "Second
 //! writer" section (stage 005d) has two writers move the bracket assembly's placements from one
-//! revision: moves that do not touch both land, and a conflict is kept in its draft.
+//! revision: moves that do not touch both land, and a conflict is kept in its draft. Its
+//! "Selectable behavior" section (stage 006) places the sensor device of fixture B42 twice and
+//! has each occurrence choose one of its two inert behavior models, with its parameters.
 
 pub mod accepted;
 pub mod assembly;
+pub mod behavior;
 pub mod bridge;
 pub mod library;
 pub mod one_store;
@@ -165,6 +169,8 @@ pub struct View {
     pub assembly: assembly::View,
     /// The Showoff's two writers of one model document.
     pub second_writer: second_writer::View,
+    /// The Showoff's sensor devices and their behavior models.
+    pub behavior: behavior::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -204,6 +210,7 @@ pub enum Command {
     OneStore(one_store::Action),
     Assembly(assembly::Action),
     SecondWriter(second_writer::Action),
+    Behavior(behavior::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -241,6 +248,7 @@ pub struct Shown {
     pub one_store: Signal<bool>,
     pub assembly: Signal<bool>,
     pub second_writer: Signal<bool>,
+    pub behavior: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -258,6 +266,7 @@ pub fn shown(w: &mut World) -> Shown {
         one_store: w.signal(false),
         assembly: w.signal(false),
         second_writer: w.signal(false),
+        behavior: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -368,6 +377,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             one_store: w.get(st.one_store),
             assembly: w.get(st.assembly),
             second_writer: w.get(st.second_writer),
+            behavior: w.get(st.behavior),
         };
         let cx = Cx {
             host: host.clone(),
@@ -390,6 +400,7 @@ pub struct Sections {
     pub one_store: bool,
     pub assembly: bool,
     pub second_writer: bool,
+    pub behavior: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -422,6 +433,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     if v.showcase {
         one_store::controls(w, holder, cx, &v.one_store, open.one_store);
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
+        behavior::controls(w, holder, cx, &v.behavior, open.behavior);
     }
     if !v.open {
         return;

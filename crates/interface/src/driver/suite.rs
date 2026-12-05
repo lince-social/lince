@@ -241,6 +241,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005d-second-writer.case",
         include_str!("../../cases/workspace-005d-second-writer.case"),
     ),
+    // Stage 006: a device placed twice, each occurrence choosing its own inert behavior model;
+    // a switch undone, one binding edited, an offline reopen and a stale selection.
+    (
+        "workspace-006-behavior-choice.case",
+        include_str!("../../cases/workspace-006-behavior-choice.case"),
+    ),
     // Stage 018: a coarse scene refined on demand (the Representation tree section).
     (
         "workspace-018-coarse-scene-refine.case",

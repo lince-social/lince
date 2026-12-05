@@ -18,7 +18,7 @@ use std::fmt;
 
 use lince_scene::doc::{
     CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, NO_ROTATION, Override,
-    Placement, Pose,
+    Placement, Pose, Selection,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -252,18 +252,21 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 
 /// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
 /// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
-/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them).
+/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them), and
+/// 11 behavior selections (stage 006's), written only by a leaf one of whose placements selects
+/// a behavior, so a leaf that selects none keeps the bytes and the digest it had.
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
 
     fn put_leaf(keys: &[Pid], table: &BTreeMap<SlotId, Self>, out: &mut Vec<u8>) {
         let mut w = Writer { buf: &mut *out };
+        let placed = rows(keys, table);
+        let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(10);
+        w.var(if selecting { 11 } else { 10 });
         put_keys(out, keys);
-        let placed = rows(keys, table);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));
         column(out, 3, 1, |w| {
@@ -293,7 +296,12 @@ impl Rows for Placement {
         });
         let (parents, index) = dictionary(placed.clone().map(|p| p.parent.map(|s| s.0)));
         column(out, 9, 1, |w| put_dictionary(w, &parents, &index));
-        column(out, 10, 1, |w| placed.for_each(|p| w.put(&p.overrides)));
+        column(out, 10, 1, |w| {
+            placed.clone().for_each(|p| w.put(&p.overrides))
+        });
+        if selecting {
+            column(out, 11, 1, |w| placed.for_each(|p| w.put(&p.behaviors)));
+        }
     }
 
     fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(SlotId, Self)>> {
@@ -344,10 +352,12 @@ impl Rows for Placement {
             }
         };
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
+        let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         Ok(overrides
             .into_iter()
+            .zip(behaviors)
             .enumerate()
-            .map(|(i, overrides)| {
+            .map(|(i, (overrides, behaviors))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -364,6 +374,7 @@ impl Rows for Placement {
                         parent: parents[i].map(SlotId),
                         record: records[i].map(RecordId),
                         overrides,
+                        behaviors,
                     },
                 )
             })
@@ -697,6 +708,7 @@ impl Tree {
             DocOp::Move { slot, .. }
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
+            | DocOp::Select { slot, .. }
             | DocOp::Bind { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } => {}
         }

@@ -41,7 +41,14 @@ pub const METHODS: &[lince_worker::Method] = &[
         name: material_import::METHOD,
         run: material_import::run,
     },
-    lince_worker::Method { name: bracket::METHOD, run: bracket::method },
+    lince_worker::Method {
+        name: bracket::METHOD,
+        run: bracket::method,
+    },
+    lince_worker::Method {
+        name: bracket::exchange::METHOD,
+        run: bracket::exchange::method,
+    },
     lince_worker::Method {
         name: opamp::METHOD,
         run: opamp::method,

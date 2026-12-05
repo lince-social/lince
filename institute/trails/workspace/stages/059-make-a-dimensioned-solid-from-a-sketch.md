@@ -8,6 +8,8 @@ Place **Dimensioned solid**. Constrain the rectangle, set extrusion and bore, op
 
 For the default 80 × 40 × 8 mm bracket with a 10 mm bore, compare against (3200 − 25π) × 8 mm³. Add a conflicting width, then return to 80 mm.
 
-Scope is the bounded bracket family. Product-wide general constraint solving, OCCT/truck/SolidCraft comparison and STEP healing are outstanding. Those named kernels are absent from Cargo.lock; no unpinned kernel was introduced. No measured performance figures are claimed.
+Scope is the bounded bracket family. The editor also opens a triangular FACETED_BREP in millimetres in a confined worker. Choose **Inspect and heal STEP** with a blank path to load the bundled 10 mm tetrahedron. The reference has one duplicate point displaced by 0.000001 mm, one expected weld and an enclosed volume of 1000/6 mm³. The reader checks oriented edge pairing and connectedness and rejects ambiguous welds. Its scope excludes curved B-reps and self-intersection certification.
+
+Product-wide general constraint solving and the OCCT/truck/SolidCraft comparison remain outstanding. Those named kernels are absent from Cargo.lock; no unpinned kernel was introduced. No measured performance figures are claimed.
 
 Local builds and tests were skipped as requested. The stage branch is ready for remote review.

@@ -1,6 +1,7 @@
 //! Bounded B10 bracket. Dimensions are in mm. The exact profile is a rounded
 //! rectangle minus a circular through-bore. A top pocket can leave a shell
 //! and a linear scale along Z produces a two-section homothetic loft.
+pub mod exchange;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 pub const METHOD: &str = "cad.bracket/1";

@@ -257,6 +257,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
     ),
+    // Stage 014: typed ports in the Laboratory's native connection editor (fixture B42).
+    (
+        "workspace-014-typed-ports.case",
+        include_str!("../../cases/workspace-014-typed-ports.case"),
+    ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
         "workspace-019-shared-geometry.case",
@@ -293,6 +298,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-117-scope-bench.case",
         include_str!("../../cases/workspace-117-scope-bench.case"),
+    ),
+    // Stage 020: a scene's profile carried offline in a Workspace package, its header-first pack
+    // located by one range read, reopened with the network off, a transfer resumed.
+    (
+        "workspace-020-offline-package.case",
+        include_str!("../../cases/workspace-020-offline-package.case"),
+    ),
+    // Stage 114: the Laboratory's library part update, a pinned part forked locally and
+    // refreshed three-way against an upstream revision, accepted and undone.
+    (
+        "workspace-114-update-a-library-part.case",
+        include_str!("../../cases/workspace-114-update-a-library-part.case"),
     ),
 ];
 

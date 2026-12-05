@@ -113,6 +113,8 @@ mod records;
 mod rendering;
 mod representations;
 mod sands;
+mod place_form;
+mod curated_revision;
 mod saving;
 mod scale_route;
 mod scene_doc;

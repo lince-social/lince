@@ -7,7 +7,7 @@
 //! wall's front and the second its back. Undoing the opening hides the panel again.
 
 use lince_scene::doc::wall::{Length, Wall, room_wall};
-use lince_scene::doc::{DocOp, Pose};
+use lince_scene::doc::DocOp;
 use lince_stage::stage::spatial::navigate::Room;
 use lince_stage::stage::spatial::navigate::reach::{Contents, NORTH_PANEL, Reach, eye, panels};
 use lince_stage::stage::spatial::navigate::room::{BEFORE_WALL, BEHIND_WALL, with_wall};

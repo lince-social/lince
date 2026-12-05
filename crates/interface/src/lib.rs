@@ -125,6 +125,7 @@ mod representations;
 mod sands;
 mod city_revisit;
 mod terrain_drape;
+mod generated_review;
 mod saving;
 mod scale_route;
 mod scene_doc;

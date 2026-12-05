@@ -4,6 +4,7 @@ mod geometry;
 pub mod library;
 pub mod prototype;
 pub mod rules;
+pub mod wiring;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

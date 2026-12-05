@@ -1134,6 +1134,186 @@ fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() 
     assert!(held.validate().is_ok());
 }
 
+/// The column ids of the placement leaf of `doc`, which must fit in one leaf.
+fn placement_columns(doc: &Document) -> Vec<u8> {
+    let (_, written) = tree::Tree::of(doc).chunks(doc, &|_: &Hash| false);
+    let leaf = written
+        .iter()
+        .find(|(_, bytes)| bytes.first() == Some(&1))
+        .expect("one placement leaf");
+    let mut r = crate::codec::Reader::new(&leaf.1[1..]);
+    assert_eq!(r.var(), Ok(doc.placements.len() as u64));
+    let n = r.var().expect("a column count");
+    let mut columns = Vec::new();
+    for _ in 0..n {
+        columns.push(r.u8().expect("a column id"));
+        assert_eq!(r.u8(), Ok(1), "version 1");
+        let _column = r.bytes().expect("a column");
+    }
+    assert_eq!(r.finish(), Ok(()));
+    columns
+}
+
+/// The placement record keeps old revisions: a document none of whose placements holds an
+/// optional field keeps stage 005c's placement leaf, ten columns with ids 1 to 10, so its bytes
+/// and its revision are the ones it had; a leaf adds only the columns of the fields its
+/// placements hold, and losing them gives the plain revision back.
+#[test]
+fn a_plain_document_keeps_the_placement_leaf_of_stage_005c() {
+    let (plain, ids) = doc::bracket_assembly();
+    assert!(
+        plain
+            .placements
+            .values()
+            .all(|p| p.behaviors.is_empty() && p.unit.is_none()),
+        "a plain document"
+    );
+    let base: Vec<u8> = (1..=10).collect();
+    assert_eq!(placement_columns(&plain), base);
+    let revision = tree::Tree::of(&plain).revision(&plain);
+
+    let mut measured = plain.clone();
+    if let Some(p) = measured.placements.get_mut(&ids.first) {
+        p.unit = Some(doc::FrameUnit::power_of_ten(-3));
+    }
+    let with_unit: Vec<u8> = (1..=10).chain([12]).collect();
+    assert_eq!(placement_columns(&measured), with_unit);
+    assert_ne!(tree::Tree::of(&measured).revision(&measured), revision);
+
+    let mut store = create(measured).0;
+    let was = store.document().placements[&ids.first].unit;
+    store
+        .accept(&Edit {
+            request: Text::from("clear-unit"),
+            actor: None,
+            ops: vec![DocOp::Declare {
+                slot: ids.first,
+                from: was,
+                to: None,
+            }],
+        })
+        .expect("cleared");
+    assert_eq!(store.document(), &plain);
+    assert_eq!(
+        store.revision(),
+        revision,
+        "the plain revision, byte for byte"
+    );
+}
+
+/// The placement record through the store: placements with no optional field, with behavior
+/// selections, with a unit and with both are placed (tags 10 and 40), read back from the log
+/// after a crash, removed and placed again (tags 41 and 40), and read back from a snapshot's
+/// chunks.
+#[test]
+fn placement_records_survive_a_crash_and_a_snapshot() {
+    let (example, ids) = doc::sensor_devices();
+    let empty = Document {
+        definitions: Default::default(),
+        placements: Default::default(),
+        ..example.clone()
+    };
+    let (mut store, disk, chunks) = create(empty);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let selecting = example.placements[&ids.first].clone();
+    assert!(!selecting.behaviors.is_empty(), "the fixture selects");
+    let micro = Some(doc::FrameUnit::power_of_ten(-6));
+    let combinations = [
+        Placement {
+            behaviors: Vec::new(),
+            unit: None,
+            ..selecting.clone()
+        },
+        Placement {
+            unit: None,
+            ..selecting.clone()
+        },
+        Placement {
+            behaviors: Vec::new(),
+            unit: micro,
+            ..selecting.clone()
+        },
+        Placement {
+            unit: micro,
+            ..selecting.clone()
+        },
+    ];
+    let slots: Vec<SlotId> = combinations.iter().map(|_| SlotId::generate()).collect();
+    // The models first: the device requires them.
+    let mut build: Vec<DocOp> = [ids.presence, ids.timed, ids.device]
+        .into_iter()
+        .map(|key| DocOp::Define {
+            key,
+            definition: example.definitions[&key].clone(),
+        })
+        .collect();
+    build.extend(
+        slots
+            .iter()
+            .zip(&combinations)
+            .map(|(slot, placement)| DocOp::Place {
+                slot: *slot,
+                placement: placement.clone(),
+            }),
+    );
+    let tags: Vec<u8> = build[3..]
+        .iter()
+        .map(|op| crate::codec::encode(op)[0])
+        .collect();
+    assert_eq!(tags, vec![10, 40, 40, 40]);
+    store.accept(&edit("build", build)).expect("built");
+    let expected = store.document().clone();
+    for (slot, placement) in slots.iter().zip(&combinations) {
+        assert_eq!(&expected.placements[slot], placement);
+    }
+
+    // A crash: the log's records read back.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(store.document(), &expected);
+
+    // Removed and placed again, then snapshotted and reopened from the chunks.
+    let both = slots[3];
+    let was = store.document().placements[&both].clone();
+    let remove = DocOp::Remove {
+        slot: both,
+        was: was.clone(),
+    };
+    assert_eq!(crate::codec::encode(&remove)[0], 41);
+    store
+        .accept(&edit("remove", vec![remove]))
+        .expect("removed");
+    store
+        .accept(&edit(
+            "again",
+            vec![DocOp::Place {
+                slot: both,
+                placement: was,
+            }],
+        ))
+        .expect("placed again");
+    assert_eq!(store.document(), &expected);
+    store.snapshot().expect("snapshot");
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.revision(), revision);
+    assert_eq!(store.document(), &expected);
+    assert_eq!(
+        placement_columns(store.document()),
+        (1..=12).collect::<Vec<u8>>()
+    );
+}
+
 /// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
 /// back from the log, then from a snapshot (leaf column 15).
 #[test]

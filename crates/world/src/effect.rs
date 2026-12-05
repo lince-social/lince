@@ -31,6 +31,7 @@ pub mod mesh;
 /// called by the Stage only behind its gate of unvalidated GPU paths; [`check`] and [`program`]
 /// below still refuse such a `shade`.
 pub mod inputs;
+pub mod trail;
 
 /// The subset's limits (`04c` C8).
 pub const MAX_SOURCE_BYTES: usize = 64 << 10;

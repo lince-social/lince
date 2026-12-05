@@ -18,6 +18,7 @@ required-features = ["measure"]
 measure = []
 
 [dependencies]
+nalgebra = { version = "=0.32.6", default-features = false, features = ["std"] }
 # The saved scene's typed 3D records (J-24), which `records` converts (pure data).
 lince-scene = { path = "../scene" }
 # GPU layouts shared with WGSL (same version as the Stage).

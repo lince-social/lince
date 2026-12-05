@@ -57,6 +57,10 @@
 //! source with stable face ids, kept as its edits, and named selections on it by stable face id,
 //! each with its cardinality, the revision it resolved at and its last pose ([`support`],
 //! [`DocOp::Support`]).
+//!
+//! **Mounted panels** (07.T03, D07.9, stage 025): a mounted Sand or Record view used as a panel:
+//! clicks mapped to its pixels, keyboard focus, editing, resize, unmount and remount with one
+//! content identity ([`panel`]).
 
 pub mod behavior;
 pub mod character;
@@ -65,6 +69,7 @@ mod example;
 pub mod field;
 pub mod mount;
 pub mod nest;
+pub mod panel;
 mod pose;
 mod sensor;
 mod specimen;

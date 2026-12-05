@@ -26,7 +26,8 @@
 //!   014: the native connection editor over fixture B42); "Circuit experiment" (stage 119,
 //!   [`super::experiment`]); "Furnish a room" (stage 041, [`super::furnish_room`]), "Generate
 //!   a scene" (stage 092, [`super::scene_candidate`]) and "Model once" (stage 097,
-//!   [`super::observed_layer`]); the status line; the lines, scrolling.
+//!   [`super::observed_layer`]); "Mounted panel" (stage 025, [`super::mounted_panel`]); the
+//!   status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1454,6 +1455,30 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             if started.is_err() {
                 say(w, &l, super::observed_layer::NO_THREAD);
+            }
+        });
+        // The mounted panel (stage 025): a Sand mounted on a wall used as a panel, its focus
+        // given back to the canvas, reopened with one content identity, in a thread of its own.
+        let panel_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, panel_row, super::mounted_panel::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::mounted_panel::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-mounted-panel".into())
+                .spawn(move || {
+                    let (text, out) = super::mounted_panel::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::mounted_panel::NO_THREAD);
             }
         });
 

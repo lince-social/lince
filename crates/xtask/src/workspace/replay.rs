@@ -484,9 +484,10 @@ mod tests {
             ["--items", "10000", "--edges", "20000"]
         );
         assert_eq!(
-            (WORKLOADS[2].args)(100).unwrap(),
-            ["--seconds", "20", "--h2-scale", "100"]
+            (WORKLOADS[2].args)(10).unwrap(),
+            ["--seconds", "20", "--h2-scale", "10"]
         );
+        assert!((WORKLOADS[2].args)(100).is_none());
     }
 
     #[test]

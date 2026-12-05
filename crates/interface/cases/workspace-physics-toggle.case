@@ -37,4 +37,3 @@ wait for group "Physics 2" moving
 wait rest
 expect group "Physics 2" left 1639 within 111
 expect group "Physics 2" top 635 within 126
-

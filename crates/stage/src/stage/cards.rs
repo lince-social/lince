@@ -42,8 +42,8 @@ use crate::shell::DynState;
 use crate::shell::arrange::{AnchoredCard, AnchoredRule, Card, anchored, arrange, graph_seeds};
 use crate::shell::placements::{Authority, Pose, Row};
 use lince_wire::{
-    AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, CardPoint, DynCmd, Force,
-    ForceKind, ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings,
+    AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, DynCmd, Force, ForceKind,
+    ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -92,11 +92,8 @@ pub(crate) struct Owner {
     /// string's colour, by row key; the side of its point a card the user dropped rests on (a unit
     /// direction in the node's space); and the rows of the strings' ends at the points — rows of
     /// the Stage's own, with no size and no content.
-    points: HashMap<u64, CardPoint>,
+    points: HashMap<u64, ([f32; 2], u32)>,
     sides: HashMap<u64, [f32; 2]>,
-    /// The previous anchor and destination, in the owner's space. Clock motion carries the
-    /// destination around the dial so the whole group doesn't have to find new slots.
-    anchored_targets: HashMap<u64, ([f32; 2], [f32; 2])>,
     strings: Vec<Row>,
 }
 
@@ -244,29 +241,8 @@ fn new_owner() -> Owner {
         areas: Vec::new(),
         points: HashMap::new(),
         sides: HashMap::new(),
-        anchored_targets: HashMap::new(),
         strings: Vec::new(),
     }
-}
-
-/// Carry the centre through the anchor's change of angle, keeping the card itself upright.
-fn carry_anchored_target(
-    pivot: [f32; 2],
-    from: [f32; 2],
-    at: [f32; 2],
-    centre: [f32; 2],
-) -> [f32; 2] {
-    if from == at {
-        return centre;
-    }
-    let a = [from[0] - pivot[0], from[1] - pivot[1]];
-    let b = [at[0] - pivot[0], at[1] - pivot[1]];
-    let dot = a[0] * b[0] + a[1] * b[1];
-    let cross = a[0] * b[1] - a[1] * b[0];
-    let (sin, cos) = cross.atan2(dot).sin_cos();
-    let x = centre[0] - pivot[0];
-    let y = centre[1] - pivot[1];
-    [pivot[0] + cos * x - sin * y, pivot[1] + sin * x + cos * y]
 }
 
 /// The body of a card: dynamic, or pinned where the user placed it (a member, R27).
@@ -1351,7 +1327,6 @@ impl<H: Host> Stage<H> {
         let strings = if matches!(o.arrangement, Arrangement::Anchored(_)) {
             Vec::new()
         } else {
-            o.anchored_targets.clear();
             std::mem::take(&mut o.strings)
         };
         let cards: Vec<ItemId> = if strings.is_empty() {
@@ -1524,21 +1499,13 @@ impl<H: Host> Stage<H> {
 
     /// `ShellRequest::CardAnchors` (DS-93): the points of `owner`'s anchored cards, replaced
     /// whole. A side is kept while its card keeps a point.
-    pub fn set_card_anchors(&mut self, owner: ItemId, points: &[CardPoint]) {
+    pub fn set_card_anchors(&mut self, owner: ItemId, points: &[lince_wire::CardPoint]) {
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
-        let same_places = points.len() == o.points.len()
-            && points.iter().all(|p| {
-                o.points.get(&p.key).is_some_and(|old| old.at == p.at && old.node == p.node)
-            });
-        o.points = points.iter().map(|p| (p.key, *p)).collect();
+        o.points = points.iter().map(|p| (p.key, (p.at, p.colour))).collect();
         let Owner { points, sides, .. } = o;
         sides.retain(|key, _| points.contains_key(key));
-        if same_places {
-            self.anchors_follow(owner);
-        } else {
-            self.place_cards(owner);
-        }
+        self.place_cards(owner);
     }
 
     /// Whether `row` is a card of an owner whose cards rest beside its points.
@@ -1579,11 +1546,15 @@ impl<H: Host> Stage<H> {
         let Some(key) = o.cards.iter().find(|c| c.item == item).map(|c| c.key) else {
             return;
         };
-        if let Some(point) = o.points.get(&key) {
-            let xf = self.nodes.composed(point.node.unwrap_or(layout.node));
+        if let Some(&(at, _)) = o.points.get(&key) {
+            let xf = if layout.node == 0 {
+                None
+            } else {
+                self.nodes.composed(layout.node)
+            };
             let at = xf
                 .as_ref()
-                .map_or(point.at, |x| crate::scene::nodes::apply(x, point.at));
+                .map_or(at, |x| crate::scene::nodes::apply(x, at));
             let p = self.shell.placements.resolved[row as usize].pos;
             let d = [
                 ((p[0] - tl[0]) / s) as f32 - at[0],
@@ -1609,30 +1580,11 @@ impl<H: Host> Stage<H> {
             .cards
             .owners
             .get(&item)
-            .is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_)))
+            .is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(l) if l.node != 0))
         {
             let was = std::mem::replace(&mut self.shell.slides.riding, true);
             self.place_cards(item);
             self.shell.slides.riding = was;
-        }
-    }
-
-    /// Follow a spin only if its node carries some of this owner's anchors.
-    pub(crate) fn anchors_spin(&mut self, item: ItemId, slot: u32) {
-        let rides_spin = |mut node| {
-            while node != 0 {
-                if node == slot {
-                    return true;
-                }
-                node = self.nodes.parent_of(node).unwrap_or(0);
-            }
-            false
-        };
-        if let Some(o) = self.cards.owners.get(&item)
-            && let Arrangement::Anchored(layout) = o.arrangement
-            && o.points.values().any(|p| rides_spin(p.node.unwrap_or(layout.node)))
-        {
-            self.anchors_follow(item);
         }
     }
 
@@ -1670,58 +1622,48 @@ impl<H: Host> Stage<H> {
             self.nodes.composed(layout.node)
         };
         let to_owner = |p: [f32; 2]| xf.as_ref().map_or(p, |x| apply(x, p));
-        let pivot = to_owner(layout.centre);
+        let turned = |v: [f32; 2]| {
+            xf.as_ref().map_or(v, |x| {
+                [x[0] * v[0] + x[2] * v[1], x[1] * v[0] + x[3] * v[1]]
+            })
+        };
         let k = xf
             .as_ref()
             .map_or(1.0, |x| (x[0] * x[0] + x[1] * x[1]).sqrt());
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
-        let riding = self.shell.slides.riding;
-        let mut with = Vec::new();
+        let mut cards: Vec<(u64, ItemId, [f32; 2])> = o
+            .cards
+            .iter()
+            .map(|c| (c.key, c.item, c.card.size))
+            .collect();
+        cards.sort_unstable_by_key(|c| c.0);
+        let mut with: Vec<(ItemId, [f32; 2], [f32; 2], u32)> = Vec::new();
         let mut without: Vec<ItemId> = Vec::new();
-        for card in &o.cards {
-            let key = card.key;
-            let Some(point) = o.points.get(&key) else {
-                without.push(card.item);
-                continue;
-            };
-            let px = point.node.map_or(xf, |slot| self.nodes.composed(slot));
-            let at = px.as_ref().map_or(point.at, |x| apply(x, point.at));
-            let side = o.sides.get(&key).map(|&v| {
-                px.map_or(v, |x| {
-                    [x[0] * v[0] + x[2] * v[1], x[1] * v[0] + x[3] * v[1]]
-                })
-            });
-            let carried = if riding {
-                o.anchored_targets.get(&key).and_then(|&(from, centre)| {
-                    // The untransformed group also uses this path when it is moved as a whole.
-                    (from == at || point.node.is_some())
-                        .then(|| carry_anchored_target(pivot, from, at, centre))
-                })
-            } else {
-                None
-            };
-            let moving = o.anchored_targets.get(&key).is_none_or(|&(from, _)| from != at);
-            let data = AnchoredCard { at, size: card.card.size, side, carried };
-            with.push((riding && moving, key, card.item, point.colour, data));
+        let mut list: Vec<AnchoredCard> = Vec::new();
+        for (key, item, size) in cards {
+            match o.points.get(&key) {
+                Some(&(at, colour)) => {
+                    let at = to_owner(at);
+                    list.push(AnchoredCard {
+                        at,
+                        size,
+                        side: o.sides.get(&key).map(|&d| turned(d)),
+                    });
+                    with.push((item, size, at, colour));
+                }
+                None => without.push(item),
+            }
         }
-        // Stationary cards keep their slots as moving neighbours pass them.
-        with.sort_unstable_by_key(|&(moving, key, ..)| (moving, key));
-        let list: Vec<_> = with.iter().map(|&(_, _, _, _, data)| data).collect();
         let rule = AnchoredRule {
-            centre: pivot,
+            centre: to_owner(layout.centre),
             radius: layout.radius * k,
             clearance: layout.clearance,
             reach: layout.reach,
             gap: layout.gap,
         };
         let centres = anchored(&rule, &list);
-        if let Some(o) = self.cards.owners.get_mut(&owner) {
-            o.anchored_targets = with.iter().zip(&centres)
-                .map(|(&(_, key, _, _, data), &centre)| (key, (data.at, centre)))
-                .collect();
-        }
         let world = |p: [f32; 2]| [tl[0] + f64::from(p[0]) * s, tl[1] + f64::from(p[1]) * s];
         for item in without {
             if let Some(row) = self.item_row(item) {
@@ -1729,9 +1671,7 @@ impl<H: Host> Stage<H> {
             }
         }
         let mut edges: Vec<crate::shell::EdgeRec> = Vec::new();
-        for (n, (&(_, _, item, colour, AnchoredCard { size, at, .. }), centre)) in
-            with.iter().zip(&centres).enumerate()
-        {
+        for (n, (&(item, size, at, colour), centre)) in with.iter().zip(&centres).enumerate() {
             let Some(row) = self.item_row(item) else {
                 continue;
             };
@@ -1747,11 +1687,11 @@ impl<H: Host> Stage<H> {
                 self.stop_row_slide(row);
             } else {
                 let c = world(*centre);
-                if !layout.slide || appears {
+                if layout.slide && !appears && !self.shell.slides.riding {
+                    self.slide_row_to(row, c);
+                } else if appears {
                     self.stop_row_slide(row);
                     self.move_item(item, c[0], c[1]);
-                } else if !riding {
-                    self.slide_row_to(row, c);
                 } else {
                     self.ride_row_to(row, c);
                 }

@@ -1,0 +1,8 @@
+Stage 071 unloaded resistive divider, ideal voltage probe
+* Equal arms. At 5 V expect 2.5 V and -2.5 mA into Vsupply.
+Vsupply supply 0 5
+Rupper supply out 1k
+Rlower out 0 1k
+.dc Vsupply 0 5 1
+.print dc v(out) i(Vsupply)
+.end

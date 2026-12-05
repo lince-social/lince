@@ -16,8 +16,10 @@
 //! | Module | Contents |
 //! | --- | --- |
 //! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
+//! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`library`] | the Definition library |
+//! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
 //! draft itself lasts with the Program until Lince closes and is written only by Save.
@@ -26,11 +28,18 @@
 //! model workbench holds the bracket ([`View::showcase`]), the inspector also offers "Try the bracket
 //! example", and its sections the example parts library, publishing a copy with an interrupted
 //! reply and holding a measurement — with what only they lead to: "Retry the same request",
-//! "Finish the held measurement" and "Cancel the held measurement".
+//! "Finish the held measurement" and "Cancel the held measurement". Its "One store" section
+//! (stage 005b) fills a document of 10,000 placements on the one store, shows what the last save
+//! wrote and how long it took to be acknowledged, and interrupts a save before its sync. Its
+//! "Bracket assembly" section (stage 005c) holds the assembly the bracket example opens: its
+//! occurrences by slot path, the selected one's turn, undo, reopening, and a link to a Room
+//! member that selects in both directions.
 
 pub mod accepted;
+pub mod assembly;
 pub mod bridge;
 pub mod library;
+pub mod one_store;
 
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -47,7 +56,8 @@ pub const HEADING: &str = "Scene document";
 pub const CLOSE: &str = "Close scene inspector";
 pub const NEW: &str = "New scene";
 /// The Showoff's example: the bracket of its model workbench, placed twice, its second placement
-/// linked to the bracket on the canvas.
+/// linked to the bracket on the canvas; beside it, the bracket assembly on the one store
+/// ([`assembly`]).
 pub const EXAMPLE: &str = "Try the bracket example";
 pub const EXAMPLE_READY: &str = "Drag the Bracket and undo. Save the scene, then open Accepted edits and measurements to try recovering a lost reply.";
 pub const NO_EXAMPLE: &str = "Open the model workbench in the showoff workspace.";
@@ -145,6 +155,10 @@ pub struct View {
     /// Accepted edits, once the document was saved or opened (it has a published revision).
     pub accepted: Option<accepted::View>,
     pub library: library::View,
+    /// The Showoff's model document on the one store.
+    pub one_store: one_store::View,
+    /// The Showoff's bracket assembly on the one store.
+    pub assembly: assembly::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -181,6 +195,8 @@ pub enum Command {
     Redo,
     Accepted(accepted::Action),
     Library(library::Action),
+    OneStore(one_store::Action),
+    Assembly(assembly::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -215,6 +231,8 @@ pub struct Shown {
     pub accepted: Signal<bool>,
     pub library: Signal<bool>,
     pub pins: Signal<bool>,
+    pub one_store: Signal<bool>,
+    pub assembly: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -229,6 +247,8 @@ pub fn shown(w: &mut World) -> Shown {
         accepted: w.signal(false),
         library: w.signal(false),
         pins: w.signal(false),
+        one_store: w.signal(false),
+        assembly: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -336,6 +356,8 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             accepted: w.get(st.accepted),
             library: w.get(st.library),
             pins: w.get(st.pins),
+            one_store: w.get(st.one_store),
+            assembly: w.get(st.assembly),
         };
         let cx = Cx {
             host: host.clone(),
@@ -355,6 +377,8 @@ pub struct Sections {
     pub library: bool,
     /// The library shows source documents and full revisions.
     pub pins: bool,
+    pub one_store: bool,
+    pub assembly: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -384,6 +408,10 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
             said
         }
     });
+    if v.showcase {
+        one_store::controls(w, holder, cx, &v.one_store, open.one_store);
+        assembly::controls(w, holder, cx, &v.assembly, open.assembly);
+    }
     if !v.open {
         return;
     }

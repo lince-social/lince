@@ -35,6 +35,7 @@ harness = false
 cc = "1.2"
 
 [dependencies]
+lince-network-solver = { path = "../network-solver" }
 # The one way foreign code runs (Workspace M8): bounded workers and the guest runner; the
 # Laboratory's "Workers" starts them from this program (`bounded-worker`).
 lince-worker = { path = "../worker" }
@@ -61,6 +62,10 @@ lince-content = { path = "../content" }
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
+# The time and event kernel: the Laboratory's events bench (stage 044a).
+lince-kernel = { path = "../kernel" }
+# Cellular automata on the field's stencil and the kernel's clock: the Cell garden (stage 046a).
+lince-automata = { path = "../automata" }
 # A spatial workspace's World from its saved records (P-47): the records' conversion and changes.
 lince-world = { path = "../world" }
 # The built-in components: the Record card, the Protein Area, the Todo, the Kanban.

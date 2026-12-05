@@ -1,0 +1,16 @@
+[package]
+name = "lince-kernel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The one time and event kernel (Workspace M5): event order, timers, the one typed form and its checker, activities, the causal trace and the master that advances every simulation domain."
+
+[dependencies]
+lince-wire = { path = "../wire" }
+
+[dev-dependencies]
+# B51's proof of one master advancing a Dynamics world beside an activity.
+lince-dynamics = { path = "../dynamics" }
+
+[lints]
+workspace = true

@@ -17,6 +17,7 @@
 //! | [`recover`] | Snapshot plus journal tail |
 //! | [`core`] | The journal as a state machine in caller-supplied time |
 //! | [`service`] | The journal thread and its wait-free senders |
+//! | [`model`] | Model documents on the one store: their log, receipts and content-addressed snapshots |
 //!
 //! Record and text edits are not saved here: they go to the backend's edit journal (`05f` §9).
 //! Choices where the design leaves a gap are recorded in `crates/interface/DECISIONS.md`.
@@ -27,6 +28,7 @@ pub mod codec;
 pub mod codec3d;
 pub mod core;
 pub mod frame;
+pub mod model;
 pub mod recover;
 pub mod service;
 pub mod snapshot;

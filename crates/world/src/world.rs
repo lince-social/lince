@@ -130,6 +130,77 @@ impl<T: Pod> Table<T> {
     pub fn dirty(&self) -> &DirtyRanges {
         &self.dirty
     }
+
+    /// Writes rows from `start` on, growing the table with zeroed rows if needed: one dirty range.
+    pub fn set_range(&mut self, start: u32, values: &[T]) {
+        if values.is_empty() {
+            return;
+        }
+        let i = start as usize;
+        let end = i + values.len();
+        if end > self.rows.len() {
+            self.rows.resize(end, T::zeroed());
+        }
+        self.rows[i..end].copy_from_slice(values);
+        self.dirty.add_range(start..end as u32);
+    }
+
+    /// Copies the rows of `src` to start at `dst` (the ranges may overlap), growing the table if
+    /// needed: one dirty range at the destination.
+    pub fn copy_rows(&mut self, src: Range<u32>, dst: u32) {
+        let s = (src.start as usize).min(self.rows.len());
+        let e = (src.end as usize).min(self.rows.len()).max(s);
+        if s == e {
+            return;
+        }
+        let d = dst as usize;
+        let n = e - s;
+        if d + n > self.rows.len() {
+            self.rows.resize(d + n, T::zeroed());
+        }
+        self.rows.copy_within(s..e, d);
+        self.dirty.add_range(dst..(d + n) as u32);
+    }
+
+    /// Like [`Table::take_dirty`], but at most `max_bytes` of rows (and at least one row): the
+    /// rest stays dirty for a later flush. A large population's rows reach the GPU over several
+    /// frames instead of filling the staging ring at once (Workspace stage 019).
+    pub fn take_dirty_budget(&mut self, max_bytes: usize) -> Vec<(Range<u32>, &[u8])> {
+        let row = size_of::<T>().max(1);
+        let mut left = (max_bytes / row).clamp(1, u32::MAX as usize) as u32;
+        let ranges = std::mem::take(&mut self.dirty.ranges);
+        let mut taken: Vec<Range<u32>> = Vec::with_capacity(ranges.len());
+        for r in ranges {
+            if left == 0 {
+                self.dirty.ranges.push(r);
+                continue;
+            }
+            let n = (r.end - r.start).min(left);
+            taken.push(r.start..r.start + n);
+            left -= n;
+            if r.start + n < r.end {
+                self.dirty.ranges.push(r.start + n..r.end);
+            }
+        }
+        taken
+            .into_iter()
+            .map(|r| {
+                let end = (r.end as usize).min(self.rows.len());
+                let start = (r.start as usize).min(end);
+                (
+                    r.start..end as u32,
+                    bytemuck::cast_slice(&self.rows[start..end]),
+                )
+            })
+            .collect()
+    }
+}
+
+impl DirtyRanges {
+    /// Rows the ranges cover.
+    pub fn rows(&self) -> u64 {
+        self.ranges.iter().map(|r| (r.end - r.start) as u64).sum()
+    }
 }
 
 /// A procedural pattern of a material.
@@ -549,6 +620,9 @@ pub struct World {
     pub exposure: Exposure,
     /// Material slot of the ground.
     pub ground_material: u16,
+    /// Populations drawn from instance tables (Workspace stage 019): their rows sit in `objects`
+    /// above every object slot, and they have no record, column or slot here.
+    pub(crate) instance_tables: crate::instances::Instances,
 }
 
 impl Default for World {
@@ -573,6 +647,7 @@ impl World {
             ambient: [0.18, 0.18, 0.2],
             exposure: Exposure::default(),
             ground_material: 0,
+            instance_tables: Default::default(),
         };
         w.ground_material = w.add_material(Material::ground());
         w
@@ -655,10 +730,12 @@ impl World {
                 self.write_row(slot);
             }
         }
+        self.rewrite_instance_lights();
     }
 
     pub fn add(&mut self, obj: Object, bounds: &crate::mesh::Meshes) -> ObjectId {
         let slot = self.free.pop().unwrap_or(self.records.len() as u32);
+        self.keep_instances_above(slot);
         let i = slot as usize;
         if i >= self.records.len() {
             self.records.resize(i + 1, None);
@@ -735,8 +812,10 @@ impl World {
         }
     }
 
-    /// Frames up to `serial` have completed on the GPU: their freed slots become reusable.
+    /// Frames up to `serial` have completed on the GPU: their freed slots (and the rows of removed
+    /// instance tables) become reusable.
     pub fn frames_completed(&mut self, serial: u64) {
+        self.instance_tables.frames_completed(serial);
         let free = &mut self.free;
         self.retiring.retain(|&(s, slot)| {
             if s <= serial {

@@ -201,6 +201,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-showoff.case"),
     ),
     (
+        "workspace-domains.case",
+        include_str!("../../cases/workspace-domains.case"),
+    ),
+    (
         "workspace-physics-toggle.case",
         include_str!("../../cases/workspace-physics-toggle.case"),
     ),
@@ -229,6 +233,41 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-058a-bounded-workers.case",
         include_str!("../../cases/workspace-058a-bounded-workers.case"),
+    ),
+    // Stage 005b, in this order: the reopened store is the one the first case interrupted.
+    (
+        "workspace-005b-one-store.case",
+        include_str!("../../cases/workspace-005b-one-store.case"),
+    ),
+    (
+        "workspace-005b-one-store-reopened.case",
+        include_str!("../../cases/workspace-005b-one-store-reopened.case"),
+    ),
+    // Stage 044a: the time and event kernel on the Laboratory's events bench.
+    (
+        "workspace-044a-events-bench.case",
+        include_str!("../../cases/workspace-044a-events-bench.case"),
+    ),
+    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    (
+        "workspace-032a-block-of-clay.case",
+        include_str!("../../cases/workspace-032a-block-of-clay.case"),
+    ),
+    // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
+    (
+        "workspace-019-shared-geometry.case",
+        include_str!("../../cases/workspace-019-shared-geometry.case"),
+    ),
+    // Stage 046a: the Laboratory shelf's Cell garden.
+    (
+        "workspace-046a-cell-garden.case",
+        include_str!("../../cases/workspace-046a-cell-garden.case"),
+    ),
+    // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
+    // and a link to the canvas that selects both ways and copies no desktop scene.
+    (
+        "workspace-005c-assembly-pose-and-parent.case",
+        include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
 ];
 

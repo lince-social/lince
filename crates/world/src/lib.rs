@@ -21,6 +21,9 @@
 //! | [`terrain`] | effects, tiles by demand, stitched levels, ground holes |
 //! | [`splat`] | clouds: import, the octree file, the cut and its sort, residency, the flat image |
 //! | [`tileset`] | representation trees: source layers, tiles, payloads, refinement, the admitted pool |
+//! | [`instances`] | instance tables: populations without a row each, their hierarchy, one draw per mesh and level |
+//! | [`products`], [`cache`] | products shared by source and purpose with counted demand and fenced release; S3-FIFO admission |
+//! | [`population`] | stage 019's fixture and route: two views, an edit, closing, 100,000 occurrences |
 
 //! ## How the Stage drives it (package F's GPU side)
 //!
@@ -33,7 +36,10 @@
 //! 2. **World list**: [`cull::cull_view`] → `Culled::triangles` per tier for the governor →
 //!    [`cull::Culled::commands`] for the chosen tier, copied to staging and drawn by
 //!    `vkCmdDrawIndexedIndirect` in runs of 96 with the [`shaders::OPAQUE`] pipeline (index buffer:
-//!    the index arena), then [`shaders::GROUND`] with `vkCmdDraw(6, 1, 0, 0)`.
+//!    the index arena), then [`shaders::GROUND`] with `vkCmdDraw(6, 1, 0, 0)`. Populations:
+//!    [`instances::cull_view`] adds its triangles per tier; [`instances::InstanceCulled::commands`]
+//!    gives the instance list, copied to binding 9 before the pass, and one draw per mesh and
+//!    level, appended to the world list.
 //! 3. **Shadows**: [`shadow::plan`] → for each stale map, [`cull::cull`] with the plan's
 //!    `ListView` and `Purpose::Shadow`, drawn with [`shaders::SHADOW`] into its layer;
 //!    [`shadow::apply`] fills the view parameters.
@@ -60,20 +66,26 @@
 //! the edge; the texture sampler repeats with trilinear filtering. Formats: [`shaders::formats`].
 
 pub mod bvh;
+pub mod cache;
 pub mod camera;
 pub mod collide;
 pub mod coords;
 pub mod cull;
 pub mod effect;
+pub mod field;
 pub mod fixture;
 pub mod gpu;
+pub mod instances;
 pub mod math;
 pub mod mesh;
 pub mod model;
+pub mod population;
+pub mod products;
 pub mod records;
 pub mod shaders;
 pub mod shadow;
 pub mod simplify;
+pub mod site;
 pub mod splat;
 pub mod terrain;
 pub mod tileset;

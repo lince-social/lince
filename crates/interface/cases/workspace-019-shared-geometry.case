@@ -1,0 +1,30 @@
+# Stage 019 on the engine: the Showoff's Shared geometry section (edit panel → Workspaces).
+# 1,000 occurrences of one definition in a World instance table are shown in two views (one
+# indirect draw per mesh and level each, the definition's product made once for both), one source
+# is edited (the new revision made once, the old one released after both views and their last
+# frame, one row uploaded for the moved occurrence), the views are closed (peak and released
+# resources), and 100,000 occurrences are shown (no object record and no Stage row for them).
+case workspace_019_shared_geometry
+tags workspace
+output 1920x2000
+timeout 90
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Shared geometry"
+click button "Shared geometry"
+wait for button "Show the population in two views"
+click button "Show the population in two views"
+wait for label "Shared geometry status" value "Showed the population in two views*"
+click button "Edit one source"
+wait for label "Shared geometry status" value "Edited one source*"
+click button "Close the views"
+wait for label "Shared geometry status" value "Closed the views*"
+click button "Show 100,000 occurrences"
+wait for label "Shared geometry status" value "Showed 100,000 occurrences*"
+tree

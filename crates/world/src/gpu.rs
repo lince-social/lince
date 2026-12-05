@@ -13,6 +13,7 @@
 //! | [`MaterialGpu`] | the material table, a storage buffer | the same |
 //! | [`Vertex`], `u32` indices | the shared vertex and index arena | uploads under the budget of C7 |
 //! | [`DrawIndexed`] | the frame's staging slice, read by `vkCmdDrawIndexedIndirect` | per world list |
+//! | `u32` object rows | the instance list (binding 9, [`INSTANCE_LIST_CAPACITY`]) | per view, when its layer is drawn |
 //! | [`WorldViewGpu`] | the frame's staging slice, a uniform | per spatial frame |
 //! | [`ShadowViewGpu`] | a uniform per shadow pass | per shadow pass |
 //! | [`SplatGpu`] | the splat arena, a storage buffer | uploads of resident chunks |
@@ -244,6 +245,15 @@ pub struct DrawIndexed {
     pub vertex_offset: i32,
     pub first_instance: u32,
 }
+
+/// `first_instance` at or above this marks an instance draw (Workspace stage 019, D05.3): the
+/// vertex stage reads its object row from the instance list (binding 9) at
+/// `instance_index - INSTANCED`, so one draw covers every visible occurrence of a mesh at one
+/// level. Below it, `first_instance` is the object slot as before.
+pub const INSTANCED: u32 = 1 << 28;
+/// Entries of the instance list (binding 9): object rows of the occurrences one view draws. A
+/// fixed capacity (D05.5), 512 KiB; a view's occurrences past it are not drawn that frame.
+pub const INSTANCE_LIST_CAPACITY: u32 = 131_072;
 
 /// One splat. 16 bytes (`02e` §11.1). Quantised against the bounds of its block of 256 splats
 /// (DECISIONS.md W-41):

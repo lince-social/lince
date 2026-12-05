@@ -443,6 +443,10 @@ impl Batch {
     }
 }
 
+/// A look at the saved scene, run on the thread that keeps it ([`BatchSink::query`]): it takes
+/// only what it needs and sends that on.
+pub type Query = Box<dyn FnOnce(&Scene) + Send>;
+
 /// Where saved-scene changes go. The journal's sender implements it; the Stage holds one and
 /// never names the journal (I1).
 pub trait BatchSink: Send {
@@ -456,6 +460,14 @@ pub trait BatchSink: Send {
     /// `Scene::can_move`); `None` for a sink that keeps no scene.
     fn read_scene(&mut self) -> Option<std::sync::mpsc::Receiver<Scene>> {
         None
+    }
+    /// Runs `query` on the saved scene as the sink's store holds it once it has what this sink
+    /// handed over, on the store's thread: the query takes the few rows it needs, and no copy of
+    /// the scene is made (stage 005c). False, `query` dropped unrun, for a sink that keeps no
+    /// scene.
+    fn query(&mut self, query: Query) -> bool {
+        let _ = query;
+        false
     }
     /// Undoes the newest user action this store keeps a receipt of (`redo`: redoes the newest
     /// undone one) once it has what this sink handed over; the answer comes on the receiver.

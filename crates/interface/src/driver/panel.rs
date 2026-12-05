@@ -36,6 +36,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod adaptation;
 mod bus_trace;
 mod clocks;
 mod device_ports;
@@ -419,6 +420,7 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    Adaptation,
     Prototype,
     Results,
     Resources,
@@ -1277,6 +1279,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        look::button(w, line, "Simulation cost", move |w| {
+            w.set(page, Page::Adaptation)
+        });
+        let adaptation_state = Rc::new(RefCell::new(adaptation::Bench::default()));
+        let adaptation_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1402,6 +1409,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::Adaptation => {
+                    w.get(adaptation_revision);
+                    w.untrack(|w| {
+                        adaptation::show(w, body, &adaptation_state, adaptation_revision)
+                    });
                     return;
                 }
                 Page::Prototype => {

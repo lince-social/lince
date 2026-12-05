@@ -90,3 +90,6 @@ The plan above records assignments. Each delivery entry below records the pushed
 
 | Stage | Pushed revision | Checks and review limits |
 |---|---|---|
+| 026 | [089823337](https://github.com/lince-social/lince/commit/0898233373147b559e0ccf63558de3c40cb60855) | Surface callback admission and projected buffer scale. Remote participant grants, mip generation and performance measurements remain open. [Stage checks](https://github.com/lince-social/lince/actions/workflows/stage-checks.yml?query=branch%3Astage-026) |
+| 077 | [10c619773](https://github.com/lince-social/lince/commit/10c6197736dbfc554a41fe7ef8c66f2a60197f3a) | Weighted registration, residuals, covariance and withheld controls. Native point picking and persistence remain open. [Stage checks](https://github.com/lince-social/lince/actions/workflows/stage-checks.yml?query=branch%3Astage-077) |
+| 068 | [d970fca46](https://github.com/lince-social/lince/commit/d970fca46b37ad5bf4f48760e0dafc4d98163c19) | Laboratory board-rule editing, inspection and source locations on B43. Frame timings await replay. [Stage checks](https://github.com/lince-social/lince/actions/workflows/stage-checks.yml?query=branch%3Astage-068) |

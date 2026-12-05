@@ -1,0 +1,12 @@
+case workspace_132_device_ports
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Device ports"
+wait for button "Toggle signal jumper"
+click button "Change sensor voltage"
+click button "Switch observation detail"
+click button "Toggle signal jumper"
+click button "Reopen device offline"

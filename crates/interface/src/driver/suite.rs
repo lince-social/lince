@@ -405,6 +405,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-022-surface-mount.case",
         include_str!("../../cases/workspace-022-surface-mount.case"),
     ),
+    // Stage 025: the Sand mounted on the wall used as a panel: typed into, its focus given back to
+    // the canvas, resized, carried by the turned wall, reopened with one content identity.
+    (
+        "workspace-025-mounted-panel.case",
+        include_str!("../../cases/workspace-025-mounted-panel.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

@@ -46,7 +46,10 @@ fn a_sand_is_placed_against_the_local_frame_of_a_face() {
     assert!(near(mount.turn, 0.0));
     assert_eq!(mount.revision, 1);
     assert!(mount.attached);
-    assert!(close(doc.frame(ids.sand).expect("framed").metres(), SAND_AT));
+    assert!(close(
+        doc.frame(ids.sand).expect("framed").metres(),
+        SAND_AT
+    ));
     assert_eq!(doc.mounted_on(ids.wall), vec![ids.sand]);
     assert!(doc.validate().is_ok());
 
@@ -102,7 +105,10 @@ fn turning_the_support_carries_the_mount() {
         pose.metres()
     );
     // A quarter turn about Y: the Sand now faces along +X, as the wall's front does.
-    assert!(close(rotate(pose.rotation, [0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]));
+    assert!(close(
+        rotate(pose.rotation, [0.0, 0.0, 1.0]),
+        [1.0, 0.0, 0.0]
+    ));
     assert!(close(
         doc.mounted_pose(&mount).expect("resolved").metres(),
         pose.metres()
@@ -300,5 +306,8 @@ fn a_mount_refuses_a_frame_parent_a_cycle_and_a_stale_edit() {
     };
     let inverse = unmount.apply(&mut doc).expect("unmounted");
     assert_eq!(inverse, unmount.inverse());
-    assert!(close(doc.frame(ids.sand).expect("framed").metres(), SAND_AT));
+    assert!(close(
+        doc.frame(ids.sand).expect("framed").metres(),
+        SAND_AT
+    ));
 }

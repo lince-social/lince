@@ -40,6 +40,10 @@
 //! plane chart and a local offset, so it turns with the support. A support with an attached
 //! mount cannot be removed; the mount is detached first, keeping its last pose for repair
 //! ([`mount`], [`surface`]).
+//!
+//! **Mounted panels** (07.T03, D07.9, stage 025): a mounted Sand or Record view used as a panel:
+//! clicks mapped to its pixels, keyboard focus, editing, resize, unmount and remount with one
+//! content identity ([`panel`]).
 
 pub mod behavior;
 mod closeups;
@@ -47,6 +51,7 @@ mod example;
 pub mod field;
 pub mod mount;
 pub mod nest;
+pub mod panel;
 mod pose;
 mod sensor;
 pub mod surface;

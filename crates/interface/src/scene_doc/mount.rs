@@ -117,7 +117,11 @@ fn target_wall(doc: &Document) -> Option<SlotId> {
 fn number(v: f64) -> String {
     let text = format!("{v:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
 }
 
 /// [`number`] as the view's text.
@@ -418,8 +422,7 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             if supports.is_empty() {
                 return Err(view::NO_WALL.into());
             }
-            let (support, face) =
-                nearest_face(doc, &held.last, &supports).ok_or(view::NO_FACE)?;
+            let (support, face) = nearest_face(doc, &held.last, &supports).ok_or(view::NO_FACE)?;
             let repaired =
                 mount_at(doc, &held.last, support, &surface, face).map_err(mount_error)?;
             let repaired = refreshed(doc, repaired)?;

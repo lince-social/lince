@@ -34,6 +34,7 @@
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`mounted_panel`] | The Laboratory's mounted panel: a Sand mounted on a wall typed into, its focus given back to the canvas, resized, carried by the turned wall, reopened, unmounted and mounted again with one content identity (stage 025) |
 
 mod behavior_detail;
 pub mod case;
@@ -50,6 +51,7 @@ pub mod input;
 pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;
+pub mod mounted_panel;
 pub mod panel;
 pub mod part_update;
 pub mod parts;

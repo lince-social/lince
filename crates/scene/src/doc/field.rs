@@ -166,7 +166,11 @@ impl DocOp {
             }
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
             DocOp::Mount { slot, to, .. } => {
-                out.extend([Field::Placed(*slot), Field::Mount(*slot), Field::Parent(*slot)]);
+                out.extend([
+                    Field::Placed(*slot),
+                    Field::Mount(*slot),
+                    Field::Parent(*slot),
+                ]);
                 out.extend(to.filter(|m| m.attached).map(|m| Field::Placed(m.support)));
             }
         }

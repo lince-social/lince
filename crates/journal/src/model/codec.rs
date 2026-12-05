@@ -1098,6 +1098,56 @@ mod tests {
     use super::*;
     use crate::codec::{decode, encode};
 
+    /// Stage 022's mount on the codec registry: op 22, field 16, and bit 2 of the placement
+    /// record (ops 40 and 41), never stage 022's own tags 23 and 24.
+    #[test]
+    fn a_mount_reads_back_as_op_22_and_bit_two_of_the_placement_record() {
+        use lince_scene::doc::mount::{wall_and_sand, wall_surface};
+        use lince_scene::doc::surface::FRONT;
+
+        let (doc, ids) = wall_and_sand();
+        let pose = doc.frame(ids.sand).expect("placed");
+        let mount = lince_scene::doc::mount_at(&doc, &pose, ids.wall, &wall_surface(1), FRONT)
+            .expect("on the front");
+        let mounted = Placement {
+            mount: Some(mount),
+            ..doc.placements[&ids.sand].clone()
+        };
+        assert_eq!(placement_fields(&mounted), WITH_MOUNT);
+        let ops = [
+            (
+                22u8,
+                DocOp::Mount {
+                    slot: ids.sand,
+                    from: None,
+                    to: Some(mount),
+                },
+            ),
+            (
+                40,
+                DocOp::Place {
+                    slot: ids.sand,
+                    placement: mounted.clone(),
+                },
+            ),
+            (
+                41,
+                DocOp::Remove {
+                    slot: ids.sand,
+                    was: mounted.clone(),
+                },
+            ),
+        ];
+        for (tag, op) in ops {
+            let bytes = encode(&op);
+            assert_eq!(bytes[0], tag);
+            assert_eq!(decode::<DocOp>(&bytes), Ok(op));
+        }
+        let field = Field::Mount(ids.sand);
+        assert_eq!(encode(&field)[0], 16);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+    }
+
     #[test]
     fn wide_integers_and_ops_read_back() {
         for v in [0i128, 1, -1, 63, -64, i128::MAX, i128::MIN, 1 << 90] {

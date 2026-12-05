@@ -15,6 +15,7 @@
 //! | [`master`] | M5.R6, M5.R8 | The one master: communication points, wires, Run, Pause, Step, Reset, snapshots |
 //! | [`sensor`] | D07.6 | When a sensor sees: analytic, the Dynamics tick, the coverage rule |
 //! | [`units`] | M5.R4 | Unit symbols as dimensions and factors |
+//! | [`ports`] | D04.5, M6.R1 | Typed ports (direction, kind, across and through quantities, units, accepted mappings), the connection check and the shared query path (stage 014) |
 
 pub mod activity;
 pub mod agenda;
@@ -22,6 +23,7 @@ pub mod author;
 pub mod devices;
 pub mod form;
 pub mod master;
+pub mod ports;
 pub mod refusal;
 pub mod sensor;
 pub mod trace;

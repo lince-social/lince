@@ -57,6 +57,7 @@ pub mod parts;
 pub mod requirements;
 pub mod crystal_cell;
 pub mod shop_drawing;
+pub mod crystal_tensor;
 pub mod resources;
 pub mod run;
 pub mod scope;

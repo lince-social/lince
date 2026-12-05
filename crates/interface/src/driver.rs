@@ -27,6 +27,7 @@
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
+//! | [`study`] | The Laboratory shelf's Protein study: a specimen as its own root, normal modes against its B-factors in a bounded worker (stage 135) |
 
 pub mod case;
 pub mod clay;
@@ -41,6 +42,7 @@ pub mod requirements;
 pub mod resources;
 pub mod run;
 pub mod showoff;
+pub mod study;
 pub mod suite;
 pub mod workers;
 

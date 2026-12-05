@@ -40,6 +40,9 @@ lince-ecad = { path = "../ecad" }
 # The one way foreign code runs (Workspace M8): bounded workers and the guest runner; the
 # Laboratory's "Workers" starts them from this program (`bounded-worker`).
 lince-worker = { path = "../worker" }
+# The Laboratory's studies of a standalone specimen (stage 135): the "Protein study" Castle, its
+# methods registered for this program's bounded workers.
+lince-laboratory = { path = "../laboratory" }
 # The saved scene and its journal.
 lince-scene = { path = "../scene" }
 lince-journal = { path = "../journal" }

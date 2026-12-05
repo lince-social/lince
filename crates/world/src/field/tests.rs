@@ -70,7 +70,7 @@ fn memory_follows_the_surface_not_the_volume() {
     // Surfaces grow four times from the half-metre block to the metre block; volumes eight.
     let ratio = b.band_bricks as f64 / s.band_bricks as f64;
     assert!(
-        ratio > 3.0 && ratio < 5.0,
+        (3.0..5.0).contains(&ratio),
         "band bricks {ratio}× for 4× the surface"
     );
     assert!(b.solid_bricks > 0, "the interior is held as keys alone");
@@ -236,7 +236,7 @@ fn a_protected_opening_stays_open_and_its_walls_hold_a_capsule() {
         0.03,
     )
     .expect("the wall is touched");
-    assert!(c.depth > 0.005 && c.depth < 0.015, "depth {}", c.depth);
+    assert!((0.005..0.015).contains(&c.depth), "depth {}", c.depth);
     assert!(
         c.normal.y > 0.9,
         "pushed back into the passage: {:?}",

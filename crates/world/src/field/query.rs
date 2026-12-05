@@ -451,7 +451,7 @@ pub fn walk(field: &DistanceField, products: &Products, figure: &Figure, route: 
         let ok = field
             .walkable(x, y, figure)
             .iter()
-            .any(|s| s.floor <= z + figure.step && s.floor >= z - fall);
+            .any(|s| (z - fall..=z + figure.step).contains(&s.floor));
         if !ok {
             return Walk {
                 path,

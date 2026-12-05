@@ -72,8 +72,8 @@ impl Rule for Automaton {
 /// A typed brick: its planes now and the planes a step writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TypedBrick {
-    front: Vec<Box<[f32; SAMPLES]>>,
-    back: Vec<Box<[f32; SAMPLES]>>,
+    front: Box<[[f32; SAMPLES]]>,
+    back: Box<[[f32; SAMPLES]]>,
 }
 
 /// A sparse field of scalars or vectors with a unit.
@@ -127,8 +127,8 @@ impl TypedField {
     pub fn activate(&mut self, key: BrickKey) {
         let (n, bg) = (self.components, self.background);
         self.bricks.entry(key).or_insert_with(|| TypedBrick {
-            front: (0..n).map(|_| Box::new([bg; SAMPLES])).collect(),
-            back: (0..n).map(|_| Box::new([bg; SAMPLES])).collect(),
+            front: vec![[bg; SAMPLES]; n].into_boxed_slice(),
+            back: vec![[bg; SAMPLES]; n].into_boxed_slice(),
         });
     }
 
@@ -162,7 +162,7 @@ impl TypedField {
     /// One step of `rule` over every held brick and component: each brick reads the samples now
     /// (its own and its neighbours') and writes its second buffer; then the buffers swap.
     pub fn step(&mut self, rule: &impl Rule) {
-        let mut writes: Vec<(BrickKey, Vec<Box<[f32; SAMPLES]>>)> = self
+        let mut writes: Vec<(BrickKey, Box<[[f32; SAMPLES]]>)> = self
             .bricks
             .iter_mut()
             .map(|(k, b)| (*k, std::mem::take(&mut b.back)))

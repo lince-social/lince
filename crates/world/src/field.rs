@@ -205,7 +205,7 @@ struct Reach {
 
 impl Reach {
     fn holds(&self, k: BrickKey) -> bool {
-        (0..3).all(|a| self.lo[a] <= k.0[a] && k.0[a] <= self.hi[a])
+        (0..3).all(|a| (self.lo[a]..=self.hi[a]).contains(&k.0[a]))
     }
 
     fn keys(&self) -> Vec<BrickKey> {

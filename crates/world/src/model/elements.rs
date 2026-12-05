@@ -1158,7 +1158,7 @@ pub fn decode(answer: &[u8]) -> Result<Source, String> {
 /// The file name of the bundled fixture.
 pub const FIXTURE_NAME: &str = "kiosk.gltf";
 
-/// Two 1 × 1 PNG images (67 bytes each), as base64.
+/// Two 1 × 1 PNG images (70 bytes each: 96 base64 characters, two of them padding), as base64.
 const TILES_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const SIGN_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -1277,7 +1277,8 @@ mod tests {
         let (texture, image) = source.texture_of(tiles).expect("textured");
         assert_eq!(texture.name.as_deref(), Some("Tiles"));
         assert_eq!(image.mime.as_deref(), Some("image/png"));
-        assert_eq!(image.bytes, 67);
+        // 96 base64 characters with two of padding: 96 / 4 × 3 − 2 = 70 bytes.
+        assert_eq!(image.bytes, 70);
         assert!(image.uri.is_none());
         let sign = source.primitive(3, 0).expect("sign");
         let (other, other_image) = source.texture_of(sign).expect("textured");

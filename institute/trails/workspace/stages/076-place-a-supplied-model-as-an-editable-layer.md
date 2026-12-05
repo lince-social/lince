@@ -24,7 +24,7 @@ rule; CI compiles and tests `stage-*` pushes), so nothing below has been measure
 - Sign sits under Kiosk, turned a quarter about glTF's up axis, and is textured with image 2.
 - Lamp sits under Roof and is scaled unevenly, so its geometry is baked.
 
-Counter and Lamp share one mesh. Every primitive is the same unit quad. The two images are 67-byte 1 × 1 PNGs in data URIs.
+Counter and Lamp share one mesh. Every primitive is the same unit quad. The two images are 70-byte 1 × 1 PNGs in data URIs.
 
 ## Tests (not run)
 

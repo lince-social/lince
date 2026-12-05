@@ -8900,6 +8900,7 @@ dependencies = [
  "lince-scene",
  "lince-simulation",
  "lince-spaces",
+ "lince-specimen",
  "lince-stage",
  "lince-sync",
  "lince-trust",

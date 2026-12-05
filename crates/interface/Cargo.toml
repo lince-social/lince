@@ -69,6 +69,7 @@ lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
 # The time and event kernel: the Laboratory's events bench (stage 044a).
+lince-specimen = { path = "../specimen" }
 lince-kernel = { path = "../kernel" }
 # Cellular automata on the field's stencil and the kernel's clock: the Cell garden (stage 046a).
 lince-automata = { path = "../automata" }

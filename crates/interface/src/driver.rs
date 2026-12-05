@@ -49,6 +49,7 @@ pub mod find;
 pub mod garden;
 pub(crate) mod object_hatch;
 pub(crate) mod compare_behaviors;
+pub(crate) mod firmware_mcu;
 pub(crate) mod filter_bench;
 pub mod heat_history;
 pub mod input;

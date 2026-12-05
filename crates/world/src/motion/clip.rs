@@ -368,7 +368,9 @@ impl Sampled {
             }
         }
         // Storing a sample as f32 moves it by at most half an ulp of its size.
-        let largest = values.iter().fold(0.0f64, |m, &v| m.max(f64::from(v).abs()));
+        let largest = values
+            .iter()
+            .fold(0.0f64, |m, &v| m.max(f64::from(v).abs()));
         let storage = largest * f64::from(f32::EPSILON) + 1e-9;
         for slot in &mut per_channel {
             *slot += storage;

@@ -126,11 +126,7 @@ pub fn is_ancestor(rig: &Rig, a: usize, b: usize) -> bool {
 pub fn retarget(clip: &Clip, source: &Rig, target: &Rig, map: &Map) -> Result<Clip, RetargetError> {
     clip.validate(source).map_err(RetargetError::Source)?;
     target.validate().map_err(RetargetError::Target)?;
-    let mut driven: Vec<usize> = clip
-        .channels
-        .iter()
-        .map(|c| usize::from(c.joint))
-        .collect();
+    let mut driven: Vec<usize> = clip.channels.iter().map(|c| usize::from(c.joint)).collect();
     driven.sort_unstable();
     driven.dedup();
 
@@ -197,8 +193,11 @@ pub fn retarget(clip: &Clip, source: &Rig, target: &Rig, map: &Map) -> Result<Cl
             ch.joint = u16::try_from(t).unwrap_or(ch.joint);
         }
     }
-    out.lineage
-        .push(format!("{} on rig {}", clip.name, source.revision().short()));
+    out.lineage.push(format!(
+        "{} on rig {}",
+        clip.name,
+        source.revision().short()
+    ));
     out.validate(target).map_err(RetargetError::Source)?;
     Ok(out)
 }

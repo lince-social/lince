@@ -386,9 +386,11 @@ impl Playing {
             sampled_bytes as f64 / 1024.0,
             seconds(now)
         );
-        let view = self.clips.get(self.clip).zip(self.sampled.get(self.clip)).and_then(
-            |(c, s)| inspect(c, s, &self.rig, self.channel, POINTS),
-        );
+        let view = self
+            .clips
+            .get(self.clip)
+            .zip(self.sampled.get(self.clip))
+            .and_then(|(c, s)| inspect(c, s, &self.rig, self.channel, POINTS));
         let (curve, channel) = match &view {
             Some(v) => {
                 let (mut lo, mut hi) = v
@@ -404,7 +406,8 @@ impl Playing {
                 let duration = v.duration.max(1) as f64;
                 let at = |t: Time, y: f64, size: f32| {
                     [
-                        ((t as f64 / duration) as f32 * (CURVE_W - size)).clamp(0.0, CURVE_W - size),
+                        ((t as f64 / duration) as f32 * (CURVE_W - size))
+                            .clamp(0.0, CURVE_W - size),
                         (((hi - y) / (hi - lo)) as f32 * (CURVE_H - size))
                             .clamp(0.0, CURVE_H - size),
                     ]
@@ -466,7 +469,10 @@ pub fn declare(
     let playing = Playing::fixture();
     let (first, error) = match &playing {
         Ok(p) => ("Playing the arm…".to_string(), p.error.clone()),
-        Err(e) => (format!("The fixture clips did not load: {e}"), String::new()),
+        Err(e) => (
+            format!("The fixture clips did not load: {e}"),
+            String::new(),
+        ),
     };
     let lab = w.within(root, |w| {
         let text = |w: &mut World, s: &str| w.signal(Arc::<str>::from(s));
@@ -563,13 +569,7 @@ fn action(
 }
 
 /// A canvas of fixed size named `name`.
-fn canvas(
-    w: &mut World,
-    parent: NodeIdx,
-    name: &str,
-    width: f32,
-    height: f32,
-) -> NodeIdx {
+fn canvas(w: &mut World, parent: NodeIdx, name: &str, width: f32, height: f32) -> NodeIdx {
     let c = w.node(
         parent,
         NodeKind::Box,
@@ -597,13 +597,7 @@ fn canvas(
 }
 
 /// Dots of `size` px at `points` inside `canvas`.
-fn dots(
-    w: &mut World,
-    canvas: NodeIdx,
-    points: &[[f32; 2]],
-    size: f32,
-    fill: u32,
-) {
+fn dots(w: &mut World, canvas: NodeIdx, points: &[[f32; 2]], size: f32, fill: u32) {
     for &at in points {
         w.node(
             canvas,
@@ -793,11 +787,16 @@ mod tests {
             "{}",
             l.status
         );
-        assert!(l.occurrences[0].starts_with("A: Idle · 60 Hz at 3 m"), "{}", l.occurrences[0]);
+        assert!(
+            l.occurrences[0].starts_with("A: Idle · 60 Hz at 3 m"),
+            "{}",
+            l.occurrences[0]
+        );
         assert!(l.views.arms[0].len() == 152 && l.views.arms[1].len() == 152);
         assert!(
-            l.curve
-                .starts_with("Walk · Elbow Z: 5 smooth keys from 15.0° to 40.0° · sampled at 60 Hz"),
+            l.curve.starts_with(
+                "Walk · Elbow Z: 5 smooth keys from 15.0° to 40.0° · sampled at 60 Hz"
+            ),
             "{}",
             l.curve
         );
@@ -805,7 +804,8 @@ mod tests {
         assert_eq!(l.views.keys.len(), 5);
         assert_eq!(l.views.authored.len(), POINTS);
         assert!(
-            p.error.starts_with("Sampled clips inside their stated error: Idle "),
+            p.error
+                .starts_with("Sampled clips inside their stated error: Idle "),
             "{}",
             p.error
         );
@@ -815,8 +815,16 @@ mod tests {
         assert_eq!(p.walk(0), "A walks already.");
         p.play(SECOND);
         let l = p.lines();
-        assert!(l.occurrences[0].starts_with("A: Walk · 60 Hz at 3 m"), "{}", l.occurrences[0]);
-        assert!(l.occurrences[1].starts_with("B: Idle · 60 Hz at 3 m"), "{}", l.occurrences[1]);
+        assert!(
+            l.occurrences[0].starts_with("A: Walk · 60 Hz at 3 m"),
+            "{}",
+            l.occurrences[0]
+        );
+        assert!(
+            l.occurrences[1].starts_with("B: Idle · 60 Hz at 3 m"),
+            "{}",
+            l.occurrences[1]
+        );
         p.walk(1);
         p.play(SECOND / 4);
         let l = p.lines();
@@ -850,7 +858,9 @@ mod tests {
         let longer = fixture::longer_forearm(&p.rig);
         let said = p.retarget_to(&longer, "a longer forearm");
         assert!(
-            said.starts_with("Retargeted Walk to a longer forearm: 3 channels on Shoulder, Elbow, Wrist"),
+            said.starts_with(
+                "Retargeted Walk to a longer forearm: 3 channels on Shoulder, Elbow, Wrist"
+            ),
             "{said}"
         );
         let turned = clips::turned_wrist(&p.rig);

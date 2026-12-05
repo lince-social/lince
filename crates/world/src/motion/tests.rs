@@ -54,7 +54,9 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
     assert!(b.transition.is_none() && b.clip == IDLE && b.blend == 0.0);
     // The blended elbow lies between Idle's and Walk's at that time.
     let t = a.last.expect("A updated");
-    let from = m.clips()[IDLE].pose(joints, t).bend(usize::from(ELBOW), Vec3::Z);
+    let from = m.clips()[IDLE]
+        .pose(joints, t)
+        .bend(usize::from(ELBOW), Vec3::Z);
     let to = m.clips()[WALK]
         .pose(joints, t - 500 * MS)
         .bend(usize::from(ELBOW), Vec3::Z);
@@ -96,9 +98,7 @@ fn the_idle_to_walk_transition_plays_on_two_occurrences_at_different_times() {
         let t = o.last.expect("updated");
         let expected = m.clips()[WALK].pose(joints, t - o.since);
         for j in [SHOULDER, ELBOW] {
-            assert!(
-                (bend(o, j, Vec3::Z) - expected.bend(usize::from(j), Vec3::Z)).abs() < 1e-4
-            );
+            assert!((bend(o, j, Vec3::Z) - expected.bend(usize::from(j), Vec3::Z)).abs() < 1e-4);
         }
         assert!(
             (bend(o, WRIST, Vec3::X) - expected.bend(usize::from(WRIST), Vec3::X)).abs() < 1e-4
@@ -245,7 +245,10 @@ fn the_sampled_clip_stays_inside_its_stated_error_and_a_distant_occurrence_updat
     // tolerance, and its own (larger) stated bound still holds.
     let walk = clips::walk();
     assert_eq!(Sampled::bake(&walk, TOLERANCE).map(|s| s.rate), Ok(60));
-    assert_eq!(Sampled::bake(&clips::idle(), TOLERANCE).map(|s| s.rate), Ok(30));
+    assert_eq!(
+        Sampled::bake(&clips::idle(), TOLERANCE).map(|s| s.rate),
+        Ok(30)
+    );
     let coarse = Sampled::at_rate(&walk, 30);
     assert!(coarse.error > TOLERANCE);
     assert!(coarse.measure(&walk, MS) <= coarse.error);
@@ -312,10 +315,7 @@ fn invalid_clips_are_refused_with_their_reason() {
     c.channels[1].curve.keys.swap(1, 2);
     assert_eq!(
         c.validate(&rig),
-        Err(ClipError::Order {
-            channel: 1,
-            key: 2
-        })
+        Err(ClipError::Order { channel: 1, key: 2 })
     );
     let mut c = clips::walk();
     c.channels[0].curve.keys[2].value = -60.0;
@@ -333,10 +333,7 @@ fn invalid_clips_are_refused_with_their_reason() {
     c.channels[2].curve.keys[1].value = f64::NAN;
     assert_eq!(
         c.validate(&rig),
-        Err(ClipError::Value {
-            channel: 2,
-            key: 1
-        })
+        Err(ClipError::Value { channel: 2, key: 1 })
     );
     let mut c = clips::walk();
     c.channels[2].axis = Axis::Z;

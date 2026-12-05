@@ -147,7 +147,9 @@ pub enum PlayError {
     TooMany,
     Name,
     /// A clip drives a joint the character lacks.
-    Joints { clip: usize },
+    Joints {
+        clip: usize,
+    },
     Distance,
 }
 
@@ -156,8 +158,13 @@ impl fmt::Display for PlayError {
         match self {
             PlayError::NoClip(c) => write!(f, "there is no clip {c}"),
             PlayError::NoOccurrence(k) => write!(f, "there is no occurrence {k}"),
-            PlayError::TooMany => write!(f, "one domain plays at most {MAX_OCCURRENCES} occurrences"),
-            PlayError::Name => write!(f, "an occurrence needs a name of letters, digits, '-' or '_'"),
+            PlayError::TooMany => {
+                write!(f, "one domain plays at most {MAX_OCCURRENCES} occurrences")
+            }
+            PlayError::Name => write!(
+                f,
+                "an occurrence needs a name of letters, digits, '-' or '_'"
+            ),
             PlayError::Joints { clip } => {
                 write!(f, "clip {clip} drives a joint the character lacks")
             }
@@ -170,7 +177,11 @@ impl std::error::Error for PlayError {}
 
 /// The joint-by-joint normalised blend of two poses: `w` 0 is `a`, 1 is `b`.
 pub fn blend(a: &Pose, b: &Pose, w: f32) -> Pose {
-    let w = if w.is_finite() { w.clamp(0.0, 1.0) } else { 0.0 };
+    let w = if w.is_finite() {
+        w.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let v = 1.0 - w;
     let n = a.rotations.len().max(b.rotations.len());
     let rotations = (0..n)
@@ -282,12 +293,14 @@ impl Motion {
             pose,
         });
         let metres = Ty::real(Dim::LENGTH);
-        self.ports.push(Port::input(&format!("{name}.clip"), Ty::Int));
+        self.ports
+            .push(Port::input(&format!("{name}.clip"), Ty::Int));
         self.ports
             .push(Port::input(&format!("{name}.distance"), metres));
         self.ports
             .push(Port::output(&format!("{name}.blend"), Ty::real(Dim::NONE)));
-        self.ports.push(Port::output(&format!("{name}.rate"), Ty::Int));
+        self.ports
+            .push(Port::output(&format!("{name}.rate"), Ty::Int));
         Ok(self.occurrences.len() - 1)
     }
 
@@ -377,7 +390,10 @@ impl Motion {
         }
         if let Some(from) = clips.get(o.clip) {
             let base = from.pose(joints, t.saturating_sub(o.since));
-            o.pose = match o.transition.and_then(|tr| clips.get(tr.to).map(|c| (tr, c))) {
+            o.pose = match o
+                .transition
+                .and_then(|tr| clips.get(tr.to).map(|c| (tr, c)))
+            {
                 Some((tr, to)) => {
                     let into = t.saturating_sub(tr.start);
                     let u = if tr.length == 0 {
@@ -394,11 +410,7 @@ impl Motion {
         }
         o.last = Some(t);
         o.updates = o.updates.saturating_add(1);
-        o.next = o
-            .rate
-            .clock()
-            .next_after(t)
-            .unwrap_or(t.saturating_add(1));
+        o.next = o.rate.clock().next_after(t).unwrap_or(t.saturating_add(1));
     }
 
     fn state(&self) -> State {
@@ -433,8 +445,7 @@ impl Stepping for Motion {
             if let (Some(c), Some(b)) = (self.port(k, Which::Clip), self.port(k, Which::Blend)) {
                 out.push((c, b));
             }
-            if let (Some(d), Some(r)) = (self.port(k, Which::Distance), self.port(k, Which::Rate))
-            {
+            if let (Some(d), Some(r)) = (self.port(k, Which::Distance), self.port(k, Which::Rate)) {
                 out.push((d, r));
             }
         }
@@ -530,8 +541,7 @@ impl Stepping for Motion {
             return Err(StepError::ForeignSnapshot);
         };
         if s.occurrences.len() != self.occurrences.len()
-            || s
-                .occurrences
+            || s.occurrences
                 .iter()
                 .zip(&self.occurrences)
                 .any(|(a, b)| a.name != b.name)

@@ -118,6 +118,7 @@ mod place_form;
 mod control_picker;
 mod measured_registration;
 mod import_review;
+mod composed_walk;
 mod saving;
 mod scale_route;
 mod scene_doc;

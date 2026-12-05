@@ -1,0 +1,76 @@
+# Stage 006's laboratory showcase, in the Showoff's Scene document inspector: "Selectable
+# behavior" opens the sensor device of fixture B42 on the one store, placed twice, with its two
+# inert behavior models. The first occurrence switches from "Presence in volume" to "Timed
+# trigger" while the second keeps its own, and the switch is undone. One binding's range is
+# edited; the other occurrence keeps its value. Reopening the store offline finds every
+# selection where it was. Updating the source brings a newer revision of the selected model: the
+# selection is kept and marked stale until the newer revision is chosen. Nothing runs a model.
+case workspace_006_behavior_choice
+tags workspace
+output 1920x2000
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Selectable behavior"
+click button "Selectable behavior"
+wait for button "Open the sensor devices"
+click button "Open the sensor devices"
+wait for label "Scene document status" value "Opened the sensor devices: one device placed twice, each occurrence with its own behavior model."
+
+# Two occurrences of one device, each with its own model.
+expect label "Sensor devices: 2 occurrences · revision *" shown
+expect button "Selected occurrence Presence sensor 1" shown
+expect label "Presence sensor 1 selects Presence in volume" shown
+expect label "Presence sensor 2 selects Timed trigger" shown
+expect label "Selected model Presence in volume" shown
+expect label "Model status: current" shown
+expect label "Inert: nothing runs a behavior model until the functional-device stage." shown
+expect field "range (m), 0.1 to 10" value "2.5"
+
+# The first occurrence switches its model, then the switch is undone.
+click button "Use Timed trigger"
+wait for label "Scene document status" value "Selected the behavior model for this occurrence only."
+expect label "Presence sensor 1 selects Timed trigger" shown
+expect label "Presence sensor 2 selects Timed trigger" shown
+expect field "hold (s), 0 to 60" value "5"
+click button "Undo behavior edit"
+wait for label "Scene document status" value "Undid the behavior edit."
+expect label "Presence sensor 1 selects Presence in volume" shown
+
+# One binding edited: the first occurrence's range; the second keeps its own.
+click field "range (m), 0.1 to 10"
+key Ctrl+A
+type "4"
+click button "Apply behavior parameters"
+wait for label "Scene document status" value "Applied the behavior parameters to this occurrence only."
+expect field "range (m), 0.1 to 10" value "4"
+click button "Occurrence Presence sensor 2"
+wait for button "Selected occurrence Presence sensor 2"
+expect field "range (m), 0.1 to 10" value "2.5"
+
+# Reopened offline: only the store is read, and every selection is where it was.
+click button "Reopen the sensor devices offline"
+wait for label "Scene document status" value "Reopened the sensor devices offline: 2 occurrences kept their behavior models."
+expect button "Selected occurrence Presence sensor 1" shown
+expect label "Presence sensor 1 selects Presence in volume" shown
+expect label "Presence sensor 2 selects Timed trigger" shown
+expect field "range (m), 0.1 to 10" value "4"
+
+# The source publishes a newer revision: the selection is kept and marked stale until the newer
+# revision is chosen.
+click button "Update the source of the selected model"
+wait for label "Scene document status" value "The source published a newer revision. The selection is kept and marked stale."
+expect label "Model status: stale: version 2 of Presence in volume came from the source" shown
+expect field "range (m), 0.1 to 10" value "4"
+click button "Use Presence in volume"
+wait for label "Scene document status" value "Selected the behavior model for this occurrence only."
+expect label "Model status: current" shown
+expect label "Selected model Presence in volume" shown

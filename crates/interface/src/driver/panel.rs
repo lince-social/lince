@@ -18,9 +18,12 @@
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
-//!   library part" (stage 114, [`super::part_update`]); "Scope bench" (stage 117,
-//!   [`super::scope`]); the status line; the lines, scrolling.
+//!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Parts catalogue"
+//!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
+//!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
+//!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
+//!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -33,6 +36,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod ports;
 mod prototype;
 
 use std::cell::{Cell, RefCell};
@@ -398,6 +402,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Ports,
     Prototype,
     Results,
     Resources,
@@ -972,6 +977,7 @@ fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String
 /// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
     let bench = Rc::new(std::cell::OnceCell::new());
+    let editor = Rc::new(std::cell::OnceCell::new());
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
             root,
@@ -1153,6 +1159,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::events::LOOP, move |w| {
             say(w, &l, &super::events::wire_loop())
         });
+        super::behavior_detail::controls(w, frame);
+        super::lamp_trace::controls(w, frame);
         // The scope bench (stage 117): an ideal probe, a meter and a triggered capture on the
         // native network solver.
         let l = lab.clone();
@@ -1163,13 +1171,38 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The fault bench (stage 118): wiring, model, solver and rating faults told apart, and a
+        // fuse's dwell, damage, pause, reset, power cycle and restart.
+        let l = lab.clone();
+        look::button(w, line, super::fault::BENCH, move |w| {
+            let (status, lines) = super::fault::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
 
         let page = lab.page;
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
+        // Stage 032: a collision proxy replaced under a resting object.
+        look::button(w, line, super::stone::TITLE, super::stone::place);
+        // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
+        // adopted, the experiment reopened and reproduced.
+        let experiment_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, experiment_row, super::experiment::BENCH, move |w| {
+            let (status, lines) = super::experiment::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
         let bench = bench.clone();
+        let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
+        let ports_changed = w.signal(0u64);
 
         // The parts catalogue (stage 113): the fixture catalogue searched by a typed parameter,
         // the part found placed and its locally permitted closure reopened offline, in a thread
@@ -1219,6 +1252,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::part_update::NO_THREAD);
             }
         });
+        // The typed ports page (stage 014): the native connection editor over fixture B42.
+        look::button(w, line, ports::TITLE, move |w| w.set(page, Page::Ports));
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1236,6 +1271,20 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Ports => {
+                    w.get(ports_changed);
+                    w.untrack(|w| {
+                        match editor
+                            .get_or_init(|| ports::Editor::new().map(|e| Rc::new(RefCell::new(e))))
+                        {
+                            Ok(e) => ports::show(w, body, e, ports_changed),
+                            Err(error) => {
+                                look::paragraph(w, body, look::BODY, look::INK, error);
+                            }
+                        }
+                    });
+                    return;
+                }
                 Page::Prototype => {
                     w.get(prototype_changed);
                     w.untrack(|w| {

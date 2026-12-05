@@ -1,10 +1,13 @@
 //! The local Cell's canvas endpoint. Scene reads, conversion and receipt history
 //! live on a worker. The Stage only supplies view facts and replays accepted edits.
+//! A canvas edit is recorded as scene operations with their inverses and a small receipt,
+//! never as whole canvas states ([`history`], stage 005d).
 mod apply;
 mod authoring;
 pub(crate) mod balloon;
 pub(crate) mod compose;
 mod factories;
+mod history;
 mod item;
 pub(crate) mod kanban;
 pub(crate) mod native_parts;
@@ -23,6 +26,7 @@ use std::{
 };
 use tokio::{runtime::Handle, task::JoinHandle};
 
+/// The whole-state history of before stage 005d: read once for recovery, then cleared.
 const STATE: &str = "canvas.action-history";
 const SAVED_ID: &str = "canvas.placement-id";
 const COMPONENT: &str = "canvas.component";
@@ -325,19 +329,14 @@ impl Host {
         let (view, version, scene) = self.read()?;
         let mut index = snapshot::Index::new(&scene)?;
         let current = snapshot::capture(&scene, &index, &view)?;
-        let mut previous = self.state.clone().or_else(|| {
-            let mut recovered: api::State =
-                serde_json::from_str(setting(&scene, Pid::NIL, STATE)?).ok()?;
-            recovered.mark_saved_through(recovered.snapshot.revision);
-            Some(recovered)
-        });
-        if let Some(state) = &mut previous {
-            state.refresh_registry(self.registry.clone())?;
-            state.synchronize(current)?;
-        } else {
-            previous = Some(api::State::new(current, self.registry.clone())?);
-        }
-        let mut next = previous.ok_or("Canvas history is unavailable.")?;
+        let mut next = match self.state.clone() {
+            Some(mut state) => {
+                state.refresh_registry(self.registry.clone())?;
+                state.synchronize(current)?;
+                state
+            }
+            None => history::recover(&scene, current, self.registry.clone())?,
+        };
         let before = next.snapshot.clone();
         let mut response = next.handle(&request)?;
         if let (
@@ -418,12 +417,7 @@ impl Host {
                 &normalized_index,
                 &normalized_view,
             )?)?;
-            let body = serde_json::to_string(&next).map_err(|e| e.to_string())?;
-            changes.ops.push(SceneOp::Setting {
-                pid: Pid::NIL,
-                key: STATE.into(),
-                value: Some(Value::Text(body.into())),
-            });
+            changes.ops.extend(history::record(&scene, &next));
             let durable = self.commit(version, changes.ops, changes.refresh, &scene, live)?;
             if let Some(ws) = changes.show {
                 self.adder.show(ws, None);

@@ -1,5 +1,5 @@
 //! Per-occurrence behavior policy and its Laboratory inspector on the native event kernel.
-use lince_content::{reactive::RtExt, style::LayoutStyle, rows::NodeIdx, world::World};
+use lince_content::{reactive::RtExt, rows::NodeIdx, style::LayoutStyle, world::World};
 use lince_controls::look;
 use lince_kernel::{Activity, NodeId, Quantity, Refusal, devices};
 use std::{cell::RefCell, rc::Rc, sync::Arc};

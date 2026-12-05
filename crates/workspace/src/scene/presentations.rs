@@ -32,7 +32,8 @@ pub const REOPEN: &str = "Reopen the parts board";
 pub const APPLY_X: &str = "Apply typed x";
 pub const POPULATION: &str = "Open a second view of 10,000 occurrences";
 
-pub const OPENED: &str = "One content in two presentations, each with its own anchor, layout and focus.";
+pub const OPENED: &str =
+    "One content in two presentations, each with its own anchor, layout and focus.";
 pub const READY: &str =
     "Opened the parts board on the one store, presented on a surface anchored to Part 1.";
 pub const PINNED: &str = "Pinned the HUD: a second presentation of the same content.";
@@ -204,14 +205,25 @@ pub enum Action {
     /// Opens the store again, reading nothing but it and what the presentations chose.
     Reopen,
     /// Opens presentation `which` where it belongs.
-    Present { which: Which },
-    Close { which: Which },
+    Present {
+        which: Which,
+    },
+    Close {
+        which: Which,
+    },
     /// Presentation `which` selects the part `key`: its own focus.
-    Select { which: Which, key: Arc<str> },
+    Select {
+        which: Which,
+        key: Arc<str>,
+    },
     /// Typed input goes to `which`.
-    Input { which: Which },
+    Input {
+        which: Which,
+    },
     /// The x of the part selected by the presentation that has input, as typed, metres.
-    Type { x: String },
+    Type {
+        x: String,
+    },
     /// A population of 10,000 occurrences in one view, then two.
     Population,
 }
@@ -333,7 +345,12 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
             look::label(w, page, SMALL, INK, line);
         }
     }
-    cx.button(w, page, POPULATION, Command::Presentations(Action::Population));
+    cx.button(
+        w,
+        page,
+        POPULATION,
+        Command::Presentations(Action::Population),
+    );
     for line in &v.population {
         look::label(w, page, SMALL, INK, line);
     }
@@ -348,7 +365,10 @@ mod tests {
         assert_eq!(select_caption(Which::Hud, "Part 3"), "HUD: select Part 3");
         assert_eq!(input_caption(Which::Surface), "Give input to the surface");
         assert_eq!(close_caption(Which::Hud), "Close the HUD");
-        assert_eq!(selected(Which::Surface, "Part 2"), "The surface selected Part 2.");
+        assert_eq!(
+            selected(Which::Surface, "Part 2"),
+            "The surface selected Part 2."
+        );
         assert_eq!(input_to(Which::Hud), "Input goes to the HUD.");
         assert_eq!(
             typed(Which::Surface, "Part 2", "0.75"),

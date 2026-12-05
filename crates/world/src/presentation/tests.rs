@@ -249,7 +249,10 @@ fn a_second_view_of_ten_thousand_occurrences_allocates_no_instance_memory() {
         made,
         "the second view allocated no instance memory"
     );
-    assert_eq!(scene.memory.row_bytes_uploaded, uploaded, "rows uploaded once");
+    assert_eq!(
+        scene.memory.row_bytes_uploaded, uploaded,
+        "rows uploaded once"
+    );
     assert_eq!(
         scene.memory.view_bytes_written,
         3 * size_of::<WorldViewGpu>() as u64

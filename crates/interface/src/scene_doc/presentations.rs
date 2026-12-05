@@ -458,7 +458,10 @@ fn lines_of(doc: &Document, p: &Presentations, q: &Presentation) -> Vec<Arc<str>
         None => format!("{} focus: nothing selected", q.name),
     });
     if let Some((revision, shown)) = p.shown(q.id) {
-        lines.push(format!("{} reads revision {revision} of the content", q.name));
+        lines.push(format!(
+            "{} reads revision {revision} of the content",
+            q.name
+        ));
         lines.extend(shown.iter().map(|line| format!("{} · {line}", q.name)));
     }
     lines.into_iter().map(Arc::from).collect()

@@ -34,6 +34,8 @@ pub enum Field {
     Calibration,
     /// A placement's mount on a face of another (stage 022).
     Mount(SlotId),
+    /// A placement's analytic wall (stage 028).
+    Wall(SlotId),
 }
 
 impl Field {
@@ -47,7 +49,8 @@ impl Field {
             | Field::Override(s, _)
             | Field::Behavior(s, _)
             | Field::Unit(s)
-            | Field::Mount(s) => Some(*s),
+            | Field::Mount(s)
+            | Field::Wall(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
@@ -76,6 +79,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     );
     if placement.mount.is_some() {
         out.push(Field::Mount(slot));
+    }
+    if placement.wall.is_some() {
+        out.push(Field::Wall(slot));
     }
 }
 
@@ -111,6 +117,7 @@ impl DocOp {
             DocOp::Link { .. } => out.push(Field::Link),
             DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
+            DocOp::Shape { slot, .. } => out.push(Field::Wall(*slot)),
         }
         tidy(out)
     }
@@ -173,6 +180,9 @@ impl DocOp {
                 out.extend([Field::Placed(*slot), Field::Unit(*slot)]);
             }
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
+            DocOp::Shape { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Wall(*slot)]);
+            }
         }
         tidy(out)
     }

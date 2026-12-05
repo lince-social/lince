@@ -128,6 +128,7 @@ mod region_review;
 mod rendering;
 mod representations;
 mod room_content;
+mod room_wall;
 mod sands;
 mod saving;
 mod scale_route;

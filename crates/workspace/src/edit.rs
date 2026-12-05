@@ -541,6 +541,9 @@ fn build_page(
             if let Some(content) = w.ext::<lince_component_hosts::RoomContentPage>() {
                 (content.0)(w, page);
             }
+            if let Some(wall) = w.ext::<lince_component_hosts::RoomWallPage>() {
+                (wall.0)(w, page);
+            }
         }
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),

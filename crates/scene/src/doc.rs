@@ -39,6 +39,12 @@
 //! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
 //! the metres one canvas unit stands for and the magnification it is shown at, apart from every
 //! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
+//!
+//! **Walls** (D07.1, stage 028): a placement may hold an analytic wall ([`Wall`],
+//! [`DocOp::Shape`]): a plane frame (the placement's), a profile with rectangular openings and a
+//! thickness, in exact micrometres. The display surface is derived from it ([`wall`]); the
+//! source is what the store keeps. Free meshes keep a radial-edge structure and name every
+//! element from the operation that made it ([`radial`], D07.2).
 
 pub mod behavior;
 mod closeups;
@@ -47,9 +53,11 @@ pub mod field;
 pub mod mount;
 pub mod nest;
 mod pose;
+pub mod radial;
 mod sensor;
 pub mod surface;
 pub mod unit;
+pub mod wall;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -75,6 +83,7 @@ pub use pose::{
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
+pub use wall::Wall;
 
 /// The most definitions one placement's definition may require.
 pub const MAX_REQUIRES: usize = 8;
@@ -253,6 +262,8 @@ pub struct Placement {
     /// The unit of its frame, which its frame children's poses are written in; `None`: one
     /// metre (stage 007).
     pub unit: Option<FrameUnit>,
+    /// The analytic wall it is, in its own frame (stage 028).
+    pub wall: Option<Wall>,
 }
 
 impl Placement {
@@ -268,6 +279,7 @@ impl Placement {
             mount: None,
             behaviors: Vec::new(),
             unit: None,
+            wall: None,
         }
     }
 
@@ -632,6 +644,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(mount) = &placement.mount {
         check_mount(doc, slot, placement.parent, mount)?;
     }
+    if let Some(wall) = &placement.wall {
+        check_wall(wall)?;
+    }
     if placement.overrides.len() > MAX_OVERRIDES
         || placement
             .overrides
@@ -651,6 +666,14 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         check_pose(&o.pose)?;
     }
     behavior::check_selections(doc, placement)
+}
+
+fn check_wall(wall: &Wall) -> Result<(), DocError> {
+    wall.check().map_err(|_| {
+        DocError::Invalid(
+            "a wall's dimensions are positive and at most a kilometre, and its openings stay inside it, 1 cm from its edges and from each other",
+        )
+    })
 }
 
 fn check_unit(unit: &FrameUnit) -> Result<(), DocError> {
@@ -753,6 +776,13 @@ pub enum DocOp {
     },
     /// Changes the document's canvas calibration (stage 007).
     Calibrate { from: Calibration, to: Calibration },
+    /// Gives placement `slot` an analytic wall (`to`), changes it (an opening, a length, a look),
+    /// or takes it away (`None`) (stage 028).
+    Shape {
+        slot: SlotId,
+        from: Option<Wall>,
+        to: Option<Wall>,
+    },
 }
 
 impl DocOp {
@@ -767,7 +797,8 @@ impl DocOp {
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Bind { slot, .. }
-            | DocOp::Mount { slot, .. } => Some(*slot),
+            | DocOp::Mount { slot, .. }
+            | DocOp::Shape { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
             | DocOp::Link { .. }
@@ -858,6 +889,11 @@ impl DocOp {
             DocOp::Calibrate { from, to } => DocOp::Calibrate {
                 from: *to,
                 to: *from,
+            },
+            DocOp::Shape { slot, from, to } => DocOp::Shape {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
             },
         }
     }
@@ -1139,6 +1175,24 @@ impl DocOp {
                 Ok(DocOp::Calibrate {
                     from: *to,
                     to: *from,
+                })
+            }
+            DocOp::Shape { slot, from, to } => {
+                if let Some(wall) = to {
+                    check_wall(wall)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.wall != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.wall = to.clone();
+                Ok(DocOp::Shape {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
                 })
             }
         }

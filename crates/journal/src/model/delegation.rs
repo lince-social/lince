@@ -792,6 +792,7 @@ impl Desk {
                     // A copy stands where it is put, not on the source's support.
                     mount: None,
                     unit: from.unit,
+                    wall: from.wall.clone(),
                 };
                 let edit = Edit {
                     request,

@@ -18,7 +18,7 @@ use std::fmt;
 
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
-    Mount, NO_ROTATION, Override, Placement, Pose, Selection,
+    Mount, NO_ROTATION, Override, Placement, Pose, Selection, Wall,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -274,8 +274,9 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 13     | mount                  | 2        | 022   | written, read |
 /// | 15     | hidden paths           | 3        | 076   | reserved      |
 /// | 17     | support                | 4        | 013   | reserved      |
+/// | 18     | an analytic wall       | 5        | 028   | written, read |
 ///
-/// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
+/// Columns 14 and 16 are free; a new field takes the next free column from 19. A stage that
 /// brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
 /// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
@@ -288,8 +289,9 @@ impl Rows for Placement {
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
         let mounting = placed.clone().any(|p| p.mount.is_some());
+        let shaping = placed.clone().any(|p| p.wall.is_some());
         // The optional columns this leaf writes, in column order.
-        let optional = [selecting, declaring, mounting];
+        let optional = [selecting, declaring, mounting, shaping];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
         w.var(10 + optional.iter().filter(|written| **written).count() as u64);
@@ -337,7 +339,12 @@ impl Rows for Placement {
             });
         }
         if mounting {
-            column(out, 13, 1, |w| placed.for_each(|p| w.put(&p.mount)));
+            column(out, 13, 1, |w| {
+                placed.clone().for_each(|p| w.put(&p.mount))
+            });
+        }
+        if shaping {
+            column(out, 18, 1, |w| placed.for_each(|p| w.put(&p.wall)));
         }
     }
 
@@ -392,13 +399,15 @@ impl Rows for Placement {
         let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
         let mounts = each_or(&fields, 13, n, None, <Option<Mount> as Codec>::get)?;
+        let walls = each_or(&fields, 18, n, None, <Option<Wall> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
             .zip(units)
             .zip(mounts)
+            .zip(walls)
             .enumerate()
-            .map(|(i, (((overrides, behaviors), unit), mount))| {
+            .map(|(i, ((((overrides, behaviors), unit), mount), wall))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -418,6 +427,7 @@ impl Rows for Placement {
                         behaviors,
                         unit,
                         mount,
+                        wall,
                     },
                 )
             })
@@ -754,7 +764,8 @@ impl Tree {
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Bind { slot, .. }
-            | DocOp::Mount { slot, .. } => self.placements.touch(slot.0),
+            | DocOp::Mount { slot, .. }
+            | DocOp::Shape { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }
     }

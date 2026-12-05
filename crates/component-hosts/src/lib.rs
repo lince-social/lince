@@ -668,6 +668,12 @@ pub struct OrbitFlyWalkPage(pub Rc<ForPage>);
 /// hidden or too far to read. The Program builds it (`crates/interface/src/room_content.rs`).
 pub struct RoomContentPage(pub Rc<ForPage>);
 
+/// The "Room wall" section of the edit panel's Workspaces tab (Workspace stage 028): the room's
+/// dividing wall as an analytic wall on the one store, a measured opening saved, inspected from
+/// both rooms, reopened and undone, and a length change that keeps the untouched faces' ids. The
+/// Program builds it (`crates/interface/src/room_wall.rs`).
+pub struct RoomWallPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

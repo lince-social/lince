@@ -9,7 +9,7 @@
 //! numbers were written only on unmerged branches and are never assigned; "claimed" ones belong
 //! to an unmerged branch that will bring them.
 //!
-//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 42:
+//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 43:
 //!
 //! | tag    | op                                                      | stage     |
 //! |--------|---------------------------------------------------------|-----------|
@@ -39,12 +39,13 @@
 //! | 37, 38 | retired: stage 023's behaviors-and-mount placement      | 023       |
 //! | 39     | free                                                    |           |
 //! | 40, 41 | place, remove a placement record (below)                | codec     |
+//! | 42     | shape a wall                                            | 028       |
 //!
 //! **Placement record** (ops 40 and 41): the placement as ops 10 and 11 carry it, then a LEB128
 //! flags varint naming the optional fields that follow, then each field whose bit is set, in
 //! ascending bit order. A bit set for a field this version does not know is refused, and so is a
 //! bit naming an empty field. A placement with no optional field is written with ops 10 and 11,
-//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 5:
+//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 6:
 //!
 //! | bit | field                                      | stage | leaf column |
 //! |-----|--------------------------------------------|-------|-------------|
@@ -53,15 +54,16 @@
 //! | 2   | mount (`Mount`)                            | 022   | 13          |
 //! | 3   | hidden paths (reserved: no codec yet)      | 076   | 15          |
 //! | 4   | support (reserved: no codec yet)           | 013   | 17          |
+//! | 5   | an analytic wall (`Wall`)                  | 028   | 18          |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
 //! (005c); then one column per optional field, as in the table above, written only by a leaf one
 //! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
-//! the next free column from 18. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
+//! the next free column from 19. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
 //! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
 //!
-//! **Field tags** ([`Field`]); a new field takes the next free tag from 17:
+//! **Field tags** ([`Field`]); a new field takes the next free tag from 18:
 //!
 //! | tag | field                        | stage |
 //! |-----|------------------------------|-------|
@@ -79,6 +81,7 @@
 //! | 13  | hidden paths (claimed)       | 076   |
 //! | 15  | a support (claimed)          | 013   |
 //! | 16  | a mount                      | 022   |
+//! | 17  | a wall                       | 028   |
 
 use std::collections::BTreeMap;
 
@@ -88,6 +91,7 @@ use lince_scene::doc::{
     Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Side, Slot,
 };
 use lince_scene::doc::surface::{Chart, FaceId};
+use lince_scene::doc::wall::{Appearance, FeatureId, Length, Opening, Shading, Wall};
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
@@ -576,6 +580,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         behaviors: Vec::new(),
         unit: None,
         mount: None,
+        wall: None,
     })
 }
 
@@ -601,8 +606,9 @@ fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
 const WITH_MOUNT: u64 = 1 << 2;
+const WITH_WALL: u64 = 1 << 5;
 /// The bits this version reads.
-const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_MOUNT;
+const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_MOUNT | WITH_WALL;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -615,6 +621,9 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.mount.is_some() {
         flags |= WITH_MOUNT;
+    }
+    if p.wall.is_some() {
+        flags |= WITH_WALL;
     }
     flags
 }
@@ -634,6 +643,9 @@ impl Codec for Placement {
         }
         if let Some(mount) = &self.mount {
             mount.put(w);
+        }
+        if let Some(wall) = &self.wall {
+            wall.put(w);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -655,8 +667,88 @@ impl Codec for Placement {
         if flags & WITH_MOUNT != 0 {
             placement.mount = Some(r.get()?);
         }
+        if flags & WITH_WALL != 0 {
+            placement.wall = Some(r.get()?);
+        }
         Ok(placement)
     }
+}
+
+/// A length (stage 028): its micrometres, zigzag.
+impl Codec for Length {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.ivar(self.0);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Length(r.ivar()?))
+    }
+}
+
+/// An analytic wall (stage 028): its length, height and thickness, its openings (a count, then
+/// each one's id, left edge, sill, width and height), its shading (0 flat, 1 sharp, 2 smooth)
+/// and colour, and the id its next opening takes.
+impl Codec for Wall {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.length.put(w);
+        self.height.put(w);
+        self.thickness.put(w);
+        w.var(self.openings.len() as u64);
+        for o in &self.openings {
+            w.var(u64::from(o.id.0));
+            o.x.put(w);
+            o.sill.put(w);
+            o.width.put(w);
+            o.height.put(w);
+        }
+        w.u8(match self.appearance.shading {
+            Shading::Flat => 0,
+            Shading::Sharp => 1,
+            Shading::Smooth => 2,
+        });
+        for c in self.appearance.colour {
+            w.u8(c);
+        }
+        w.var(u64::from(self.next.0));
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let length = r.get()?;
+        let height = r.get()?;
+        let thickness = r.get()?;
+        // Each opening takes at least five bytes.
+        let n = r.count(5)?;
+        let mut openings = Vec::with_capacity(n);
+        for _ in 0..n {
+            openings.push(Opening {
+                id: feature(r)?,
+                x: r.get()?,
+                sill: r.get()?,
+                width: r.get()?,
+                height: r.get()?,
+            });
+        }
+        let shading = match r.u8()? {
+            0 => Shading::Flat,
+            1 => Shading::Sharp,
+            2 => Shading::Smooth,
+            tag => return Err(bad("wall shading", tag)),
+        };
+        let colour = [r.u8()?, r.u8()?, r.u8()?, r.u8()?];
+        Ok(Wall {
+            length,
+            height,
+            thickness,
+            openings,
+            appearance: Appearance { shading, colour },
+            next: feature(r)?,
+        })
+    }
+}
+
+/// A wall feature's id, which fits 32 bits.
+fn feature(r: &mut Reader<'_>) -> Decoded<FeatureId> {
+    u32::try_from(r.var()?)
+        .map(FeatureId)
+        .map_err(|_| DecodeError::Varint)
 }
 
 /// A placing or removing op: the first of `tags` with stage 005c's layout for a placement that
@@ -751,7 +843,7 @@ impl Codec for CanvasLink {
 /// Tags 16 and 17 (stage 006's placement with behaviors) and 20 and 21 (stage 007's, with
 /// behaviors and a unit) are still read, as stores may hold them, and no longer written. A
 /// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
-/// 19 (stage 007); mounting is tag 22 (stage 022).
+/// 19 (stage 007); mounting is tag 22 (stage 022); shaping a wall is tag 42 (stage 028).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -827,6 +919,12 @@ impl Codec for DocOp {
             }
             DocOp::Mount { slot, from, to } => {
                 w.u8(22);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Shape { slot, from, to } => {
+                w.u8(42);
                 slot.put(w);
                 w.put(from);
                 w.put(to);
@@ -941,6 +1039,11 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: r.get()?,
             },
+            42 => DocOp::Shape {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -992,6 +1095,10 @@ impl Codec for Field {
                 w.u8(16);
                 slot.put(w);
             }
+            Field::Wall(slot) => {
+                w.u8(17);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1007,6 +1114,7 @@ impl Codec for Field {
             9 => Field::Unit(r.get()?),
             10 => Field::Calibration,
             16 => Field::Mount(r.get()?),
+            17 => Field::Wall(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -1524,7 +1632,7 @@ mod tests {
 
         // A bit this version does not know is refused: the reserved bits of the hidden paths (3)
         // and the support (4) among them, until their stages give them codecs.
-        for bit in [3u32, 4, 5, 63] {
+        for bit in [3u32, 4, 6, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);
@@ -1545,5 +1653,68 @@ mod tests {
         w.var(WITH_BEHAVIORS);
         w.put(&Vec::<Selection>::new());
         assert!(decode::<Placement>(&bytes).is_err());
+    }
+
+    /// Stage 028: a wall with an opening and a look, the placement record carrying it (bit 5),
+    /// the shaping op (tag 42) and the wall field (tag 17) read back.
+    #[test]
+    fn walls_read_back() {
+        let (doc, ids) = lince_scene::doc::sensor_devices();
+        let plain = Placement {
+            behaviors: Vec::new(),
+            unit: None,
+            ..doc.placements[&ids.first].clone()
+        };
+        let mm = Length::mm;
+        let (wall, _) = Wall::new(mm(3_400), mm(2_600), mm(300))
+            .expect("wall")
+            .with_opening(mm(1_000), mm(900), mm(1_200), mm(1_200))
+            .expect("opening");
+        let wall = wall.with_appearance(Appearance {
+            shading: Shading::Smooth,
+            colour: [10, 20, 30, 255],
+        });
+        assert_eq!(decode::<Wall>(&encode(&wall)), Ok(wall.clone()));
+        let walled = Placement {
+            wall: Some(wall.clone()),
+            ..plain.clone()
+        };
+        assert_eq!(placement_fields(&walled), WITH_WALL);
+        let place = DocOp::Place {
+            slot: ids.first,
+            placement: walled.clone(),
+        };
+        let bytes = encode(&place);
+        assert_eq!(bytes[0], 40, "a placement record");
+        assert_eq!(decode::<DocOp>(&bytes), Ok(place));
+        assert_eq!(decode::<Placement>(&encode(&walled)), Ok(walled));
+        let longer = wall.with_length(mm(4_000)).expect("longer");
+        let shape = DocOp::Shape {
+            slot: ids.first,
+            from: Some(wall),
+            to: Some(longer),
+        };
+        let bytes = encode(&shape);
+        assert_eq!(bytes[0], 42);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(shape.clone()));
+        assert_eq!(
+            decode::<DocOp>(&encode(&shape.inverse())),
+            Ok(shape.inverse())
+        );
+        let field = Field::Wall(ids.first);
+        let bytes = encode(&field);
+        assert_eq!(bytes[0], 17);
+        assert_eq!(decode::<Field>(&bytes), Ok(field));
+        // A shading this version does not know is refused.
+        let mut bytes = encode(&Wall::new(mm(1_000), mm(1_000), mm(100)).expect("wall"));
+        let at = bytes.len() - 6;
+        bytes[at] = 9;
+        assert_eq!(
+            decode::<Wall>(&bytes),
+            Err(DecodeError::Tag {
+                what: "wall shading",
+                tag: 9,
+            })
+        );
     }
 }

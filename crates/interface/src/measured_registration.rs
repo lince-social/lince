@@ -13,9 +13,9 @@ const FORM: Form = Form {
         ("Metres per source unit or estimate", "estimate"),
     ],
     actions: &["Register model"],
-    apply,
+    apply: evaluate,
 };
-fn pairs(input: &str) -> Result<Vec<Control>, String> {
+pub(super) fn pairs(input: &str) -> Result<Vec<Control>, String> {
     input
         .split(';')
         .filter(|s| !s.trim().is_empty())
@@ -36,7 +36,7 @@ fn pairs(input: &str) -> Result<Vec<Control>, String> {
         })
         .collect()
 }
-fn apply(_: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
+pub(super) fn evaluate(_: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     if v[0].trim().is_empty() || v[1].trim().is_empty() {
         return Err("Name both coordinate frames".into());
     }

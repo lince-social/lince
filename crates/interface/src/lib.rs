@@ -113,6 +113,7 @@ mod rendering;
 mod representations;
 mod sands;
 mod place_form;
+mod control_picker;
 mod measured_registration;
 mod saving;
 mod scale_route;

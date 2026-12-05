@@ -34,7 +34,7 @@ const LIGHT: [f32; 3] = [-0.3, -0.4, 0.87];
 const AMBIENT: f32 = 0.35;
 
 /// The model's box seen from above, x and y in the model's units: lowest and highest corners.
-fn bounds(model: &ModelAsset) -> Option<([f32; 2], [f32; 2])> {
+pub(crate) fn bounds(model: &ModelAsset) -> Option<([f32; 2], [f32; 2])> {
     let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
     for m in &model.meshes {
         let level = m.data.levels.first()?;

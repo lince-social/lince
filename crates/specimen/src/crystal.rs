@@ -337,7 +337,13 @@ impl Crystal<'_> {
     }
     /// Explicit validation only. Counts occupancy-weighted species in one full cell.
     pub fn cell_content(&self) -> Result<BTreeMap<u8, f64>> {
+        self.cell_population().map(|(counts, _)| counts)
+    }
+
+    // Both density and its occupancy derivative use this same validated orbit.
+    pub(crate) fn cell_population(&self) -> Result<(BTreeMap<u8, f64>, Vec<usize>)> {
         let mut counts = BTreeMap::new();
+        let mut multiplicities = vec![0; self.sites.len()];
         let mut bins: BTreeMap<[i32; 3], Vec<([f64; 3], f64)>> = BTreeMap::new();
         for im in self.supercell([1; 3], MAX_SITES)? {
             let s = &self.sites[im.source_site];
@@ -366,9 +372,10 @@ impl Crystal<'_> {
                 return Err("overlapping asymmetric sites exceed total occupancy".into());
             }
             bins.entry(bin).or_default().push((p, s.occupancy.value));
+            multiplicities[im.source_site] += 1;
             *counts.entry(s.species).or_default() += s.occupancy.value;
         }
-        Ok(counts)
+        Ok((counts, multiplicities))
     }
     /// A caller supplies isotope-appropriate molar masses in g/mol.
     pub fn density_g_cm3(&self, mass: impl Fn(u8) -> Option<f64>) -> Result<f64> {

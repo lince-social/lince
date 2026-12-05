@@ -27,9 +27,7 @@ use lince_content::world::World;
 use lince_controls::look::{self, MUTED, SMALL};
 use lince_journal::model::tree::{Revision, Tree, load};
 use lince_scene::doc::Document;
-use lince_world::package::scenario::{
-    EXPORTED, INSPECTED, LOCATED, OPENED, REMOVED, Showcase, TRANSFERRED,
-};
+use lince_world::package::scenario::Showcase;
 use lince_world::package::{DocumentForm, Hash};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -97,8 +95,12 @@ impl Step {
         }
     }
 
-    /// The first words of its report.
+    /// The first words of its report: the scenario's own, which the driver case waits for.
+    #[cfg(test)]
     fn done(self) -> &'static str {
+        use lince_world::package::scenario::{
+            EXPORTED, INSPECTED, LOCATED, OPENED, REMOVED, TRANSFERRED,
+        };
         match self {
             Step::Export => EXPORTED,
             Step::Inspect => INSPECTED,

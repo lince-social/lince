@@ -330,7 +330,20 @@ impl ScaleRoute {
         ]
     }
 
-    /// Route B outward: up from the ball to 10⁹ m, then across and down to the far cube.
+    /// The direction from `from`'s origin toward `to`'s, in `from`'s axes (up when unrelated).
+    /// A rise toward the next target keeps the crossing from passing back by the place it left:
+    /// the distance to the previous target only grows.
+    pub fn toward(&self, from: FrameId, to: FrameId) -> DVec3 {
+        let d = self
+            .frames
+            .rel(to, from)
+            .map_or(DVec3::ZERO, |t| t.apply(DVec3::ZERO))
+            .normalize_or_zero();
+        if d == DVec3::ZERO { DVec3::Z } else { d }
+    }
+
+    /// Route B outward: up from the ball toward the structure to 10⁹ m, then across and down to
+    /// the far cube.
     pub fn far_legs(&self) -> Vec<Leg> {
         let fx = &self.fixture;
         let ball_unit = self.frames.get(fx.ball).unit.metres;
@@ -340,7 +353,7 @@ impl ScaleRoute {
                     frame: fx.ball,
                     at: DVec3::ZERO,
                 },
-                dir_end: DVec3::new(0.2, -0.3, 1.0),
+                dir_end: self.toward(fx.ball, fx.leaf),
                 dist_end: 1.0e9 / ball_unit,
                 frames: 120,
             },
@@ -356,7 +369,8 @@ impl ScaleRoute {
         ]
     }
 
-    /// Route B inward: up from the far cube to 10⁹ m, then across and down to the ball.
+    /// Route B inward: up from the far cube toward the ball to 10⁹ m, then across and down to the
+    /// ball.
     pub fn return_legs(&self) -> Vec<Leg> {
         let fx = &self.fixture;
         let leaf_unit = self.frames.get(fx.leaf).unit.metres;
@@ -366,7 +380,7 @@ impl ScaleRoute {
                     frame: fx.leaf,
                     at: DVec3::ZERO,
                 },
-                dir_end: DVec3::new(-0.4, 0.6, 0.7),
+                dir_end: self.toward(fx.leaf, fx.ball),
                 dist_end: 1.0e9 / leaf_unit,
                 frames: 120,
             },

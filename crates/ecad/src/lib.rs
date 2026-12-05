@@ -1,6 +1,7 @@
 //! Revisioned electronic source data. Coordinates use integer nanometres in local frames.
 mod geometry;
 pub mod library;
+pub mod prototype;
 pub mod rules;
 
 use serde::{Deserialize, Serialize};

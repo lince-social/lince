@@ -31,6 +31,8 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod prototype;
+
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
 use std::io::BufRead;
@@ -394,6 +396,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Prototype,
     Results,
     Resources,
     Workers,
@@ -966,6 +969,7 @@ fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String
 
 /// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
+    let bench = Rc::new(std::cell::OnceCell::new());
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
             root,
@@ -1147,6 +1151,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
             say(w, &l, &super::events::wire_loop())
         });
 
+        let page = lab.page;
+        look::button(w, line, "Physical prototype", move |w| {
+            w.set(page, Page::Prototype)
+        });
+        let bench = bench.clone();
+        let prototype_changed = w.signal(0u64);
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
         let body = w.node(
@@ -1163,6 +1173,20 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Prototype => {
+                    w.get(prototype_changed);
+                    w.untrack(|w| {
+                        match bench.get_or_init(|| {
+                            prototype::Bench::new().map(|b| Rc::new(RefCell::new(b)))
+                        }) {
+                            Ok(b) => prototype::show(w, body, b, prototype_changed),
+                            Err(error) => {
+                                look::paragraph(w, body, look::BODY, look::INK, error);
+                            }
+                        }
+                    });
+                    return;
+                }
                 Page::Results => w.get(lines).to_vec(),
                 Page::Workers => w.get(workers_lines).to_vec(),
                 Page::Resources => {

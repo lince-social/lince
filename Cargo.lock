@@ -8871,6 +8871,7 @@ dependencies = [
  "lince-desktop-settings",
  "lince-document",
  "lince-dynamics",
+ "lince-ecad",
  "lince-editor",
  "lince-files",
  "lince-fiote-castle",
@@ -9057,6 +9058,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-mixed-signal"
+version = "0.1.0"
+dependencies = [
+ "lince-kernel",
+ "lince-network-solver",
+]
+
+[[package]]
 name = "lince-mobile"
 version = "0.8.0"
 dependencies = [
@@ -9239,6 +9248,7 @@ dependencies = [
 name = "lince-specimen"
 version = "0.8.0"
 dependencies = [
+ "nalgebra 0.32.6",
  "serde",
  "serde_json",
 ]

@@ -35,8 +35,10 @@
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 
+mod behavior_detail;
 pub mod case;
 pub mod clay;
+pub mod corridor;
 pub mod domains;
 pub mod events;
 pub mod experiment;
@@ -45,6 +47,8 @@ pub mod find;
 pub mod garden;
 pub mod input;
 pub mod laboratory;
+pub mod laminate;
+mod lamp_trace;
 pub mod panel;
 pub mod part_update;
 pub mod parts;
@@ -53,6 +57,7 @@ pub mod resources;
 pub mod run;
 pub mod scope;
 pub mod showoff;
+pub mod specimen_root;
 pub mod stone;
 pub mod study;
 pub mod suite;

@@ -20,7 +20,7 @@ type Board = Rc<RefCell<Document>>;
 
 pub fn fixture() -> Result<Board> {
     Document::reopen(include_bytes!(
-        "../../../../../ecad/tests/fixtures/b43.json"
+        "../../../../ecad/tests/fixtures/b43.json"
     ))
     .map(|doc| Rc::new(RefCell::new(doc)))
 }

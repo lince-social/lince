@@ -48,6 +48,9 @@
 //! "Second presentation" section ([`presentations`], stage 009) keeps a parts board on the one
 //! store, presented on a surface anchored in the model and on a HUD pinned to the view, each with
 //! its own anchor, layout and focus, both leasing one draw product of the accepted revision.
+//! Its "Authorized query" section ([`authorized`], stage 016) keeps a room of three
+//! overlapping sources on the one store, in the Program's data directory, and answers the host,
+//! an editor and a visitor from what each one's grant lets it see.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -58,6 +61,7 @@
 
 mod accepted;
 mod assembly;
+mod authorized;
 mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
@@ -123,6 +127,8 @@ pub(crate) struct Session {
     views: views::State,
     /// The Showoff's parts board in two presentations: it outlasts New and Open.
     presentations: presentations::State,
+    /// The Showoff's room queried under grants: it outlasts New and Open.
+    authorized: authorized::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -159,6 +165,7 @@ struct Showcase {
     frames: PathBuf,
     views: PathBuf,
     presentations: PathBuf,
+    authorized: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -365,6 +372,10 @@ impl Session {
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
+            Command::Authorized(action) => {
+                let showcase = showcase.ok_or(ui::authorized::SHOWOFF_ONLY)?;
+                authorized::run(&mut self.authorized, action, &showcase.authorized)
+            }
             Command::OneStore(action) => {
                 showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
                 let dir = folder.as_ref().map(|f| f.path.as_path());
@@ -421,6 +432,7 @@ impl Session {
                     frames: std::mem::take(&mut self.frames),
                     views: std::mem::take(&mut self.views),
                     presentations: std::mem::take(&mut self.presentations),
+                    authorized: std::mem::take(&mut self.authorized),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -440,6 +452,7 @@ impl Session {
                     frames: std::mem::take(&mut self.frames),
                     views: std::mem::take(&mut self.views),
                     presentations: std::mem::take(&mut self.presentations),
+                    authorized: std::mem::take(&mut self.authorized),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -474,6 +487,7 @@ impl Session {
                     frames: std::mem::take(&mut self.frames),
                     views: std::mem::take(&mut self.views),
                     presentations: std::mem::take(&mut self.presentations),
+                    authorized: std::mem::take(&mut self.authorized),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -615,6 +629,7 @@ impl Session {
         let frames = frames::view(&self.frames);
         let views = views::view(&self.views);
         let presentations = presentations::view(&self.presentations);
+        let authorized = authorized::view(&self.authorized);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -624,6 +639,7 @@ impl Session {
                 frames,
                 views,
                 presentations,
+                authorized,
                 ..ui::View::default()
             };
         };
@@ -698,6 +714,7 @@ impl Session {
             frames,
             views,
             presentations,
+            authorized,
             showcase: false,
         }
     }
@@ -827,6 +844,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             frames: d.data.join(FRAMES),
             views: d.data.join(VIEWS),
             presentations: d.data.join(PRESENTATIONS),
+            authorized: d.data.join(AUTHORIZED),
         })
 }
 
@@ -846,6 +864,8 @@ const VIEWS: &str = "showoff-specimen";
 /// The Showoff's parts board's store, in the Program's data directory; what its presentations
 /// chose is kept beside it, apart from the content.
 const PRESENTATIONS: &str = "showoff-board";
+/// The Showoff's room queried under grants: its store, in the Program's data directory.
+const AUTHORIZED: &str = "showoff-authorized";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1579,6 +1599,8 @@ mod tests {
             behavior: dir.join(BEHAVIOR),
             frames: dir.join(FRAMES),
             views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            authorized: dir.join(AUTHORIZED),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1623,6 +1645,8 @@ mod tests {
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 frames: PathBuf::from("/nonexistent/frames"),
                 views: PathBuf::from("/nonexistent/views"),
+                presentations: PathBuf::from("/nonexistent/presentations"),
+                authorized: PathBuf::from("/nonexistent/authorized"),
             }),
         };
         assert_eq!(
@@ -1640,6 +1664,8 @@ mod tests {
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 frames: PathBuf::from("/nonexistent/frames"),
                 views: PathBuf::from("/nonexistent/views"),
+                presentations: PathBuf::from("/nonexistent/presentations"),
+                authorized: PathBuf::from("/nonexistent/authorized"),
             }),
         };
         assert_eq!(
@@ -1684,6 +1710,8 @@ mod tests {
             behavior: dir.join(BEHAVIOR),
             frames: dir.join(FRAMES),
             views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            authorized: dir.join(AUTHORIZED),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1778,5 +1806,122 @@ mod tests {
             !queue(&mut waiting, waits(Command::Redo)),
             "a full queue refuses"
         );
+    }
+
+    #[test]
+    fn the_authorized_query_answers_each_participant_in_the_showoff() {
+        use ui::authorized::{Action, Who};
+        let dir = scratch("authorized");
+        let mut s = Session::default();
+        assert_eq!(
+            ui_run(&mut s, Command::Authorized(Action::Load)),
+            Err(ui::authorized::SHOWOFF_ONLY.to_string())
+        );
+        let showcase = Showcase {
+            parts: dir.join(PARTS_LIBRARY),
+            assembly: dir.join(ASSEMBLY),
+            second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
+            frames: dir.join(FRAMES),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            authorized: dir.join(AUTHORIZED),
+        };
+        let run = |s: &mut Session, action: Action| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::Authorized(action)),
+                    folder: None,
+                    showcase: Some(showcase.clone()),
+                },
+                None,
+            )
+            .said
+            .expect("a command says something")
+        };
+        assert_eq!(
+            run(&mut s, Action::Query),
+            Err(ui::authorized::NO_ROOM.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Load),
+            Ok(ui::authorized::LOADED.to_string())
+        );
+        let reply = |s: &Session| s.view().authorized.reply.expect("a reply");
+
+        // The visitor: the public closure, with poses and names.
+        assert_eq!(
+            run(&mut s, Action::Query),
+            Ok("Answered the visitor: 8 of 52 occurrences.".to_string())
+        );
+        let first = reply(&s);
+        assert_eq!((first.first, first.last, first.total), (1, 8, 52));
+        assert_eq!(&*first.fields, "pose, name");
+        assert!(first.more && !first.regranted);
+        assert!(run(&mut s, Action::Next).is_ok());
+        assert_eq!(reply(&s).first, 9);
+
+        // The editor pages, loses the interior between two pages, and its first page can no
+        // longer attach.
+        assert_eq!(
+            run(&mut s, Action::AskAs(Who::Editor)),
+            Ok("Asking as editor.".to_string())
+        );
+        assert!(s.view().authorized.reply.is_none());
+        assert_eq!(
+            run(&mut s, Action::Query),
+            Ok("Answered the editor: 8 of 88 occurrences.".to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Late),
+            Ok(ui::authorized::ATTACHED.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Narrow),
+            Ok(ui::authorized::NARROWED_EDITOR.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Next),
+            Ok("Answered the editor: 8 of 52 occurrences.".to_string())
+        );
+        assert!(reply(&s).regranted);
+        assert_eq!(s.view().authorized.grant.map(|g| g.epoch), Some(2));
+        assert_eq!(
+            run(&mut s, Action::Late),
+            Ok(ui::authorized::LATE_REFUSED.to_string())
+        );
+
+        // 10,000 hidden objects: the visitor's page is the same bytes as before.
+        run(&mut s, Action::AskAs(Who::Visitor)).unwrap();
+        run(&mut s, Action::Query).unwrap();
+        let before = reply(&s);
+        assert_eq!(
+            run(&mut s, Action::Hide),
+            Ok(ui::authorized::hidden(10_000, 10_104))
+        );
+        assert_eq!(s.view().authorized.room.map(|r| r.placements), Some(10_100));
+        run(&mut s, Action::Query).unwrap();
+        assert_eq!(s.view().authorized.same_bytes, Some(true));
+        assert_eq!(reply(&s), before);
+
+        // A captured page stays current until a member changes.
+        assert_eq!(
+            run(&mut s, Action::Capture),
+            Ok(ui::authorized::captured(8))
+        );
+        let checked = run(&mut s, Action::Check).unwrap();
+        assert_eq!(
+            checked,
+            "Captured selection: 8 members · 8 current, 0 changed, 0 unavailable"
+        );
+        assert_eq!(
+            run(&mut s, Action::AskAs(Who::Host)),
+            Ok("Asking as host.".to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Narrow),
+            Err(ui::authorized::NOT_NARROWED.to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

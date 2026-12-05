@@ -18,6 +18,7 @@
 //! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
 //! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
 //! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
+//! | [`authorized`] | "Authorized query": a room of three overlapping sources queried by three participants |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`frames`] | "Distant frames": two distant close-ups whose frames each declare a unit, read from two cameras |
 //! | [`library`] | the Definition library |
@@ -48,10 +49,14 @@
 //! calibration and a chain of sixteen nested frames. Its "Flat and spatial views" section (stage
 //! 008) holds a microscopic specimen seen in an orthographic and a perspective view, each with
 //! its root frame's render unit: a pick in either selects the same occurrence, and lengths are
-//! shown in any unit by exact conversion.
+//! shown in any unit by exact conversion. Its "Authorized query" section (stage 016) queries a
+//! room of three overlapping sources as the host, an editor or a visitor, each answered from what
+//! its grant lets it see, through a narrowed grant, a late reply, 10,000 hidden objects and a
+//! captured selection.
 
 pub mod accepted;
 pub mod assembly;
+pub mod authorized;
 pub mod behavior;
 pub mod bridge;
 pub mod frames;
@@ -192,6 +197,8 @@ pub struct View {
     pub views: views::View,
     /// The Showoff's parts board on a surface and a HUD.
     pub presentations: presentations::View,
+    /// The Showoff's room of three sources, queried under grants.
+    pub authorized: authorized::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -235,6 +242,7 @@ pub enum Command {
     Frames(frames::Action),
     Views(views::Action),
     Presentations(presentations::Action),
+    Authorized(authorized::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -276,6 +284,7 @@ pub struct Shown {
     pub frames: Signal<bool>,
     pub views: Signal<bool>,
     pub presentations: Signal<bool>,
+    pub authorized: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -297,6 +306,7 @@ pub fn shown(w: &mut World) -> Shown {
         frames: w.signal(false),
         views: w.signal(false),
         presentations: w.signal(false),
+        authorized: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -411,6 +421,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             frames: w.get(st.frames),
             views: w.get(st.views),
             presentations: w.get(st.presentations),
+            authorized: w.get(st.authorized),
         };
         let cx = Cx {
             host: host.clone(),
@@ -437,6 +448,7 @@ pub struct Sections {
     pub frames: bool,
     pub views: bool,
     pub presentations: bool,
+    pub authorized: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -473,6 +485,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         frames::controls(w, holder, cx, &v.frames, open.frames);
         views::controls(w, holder, cx, &v.views, open.views);
         presentations::controls(w, holder, cx, &v.presentations, open.presentations);
+        authorized::controls(w, holder, cx, &v.authorized, open.authorized);
     }
     if !v.open {
         return;

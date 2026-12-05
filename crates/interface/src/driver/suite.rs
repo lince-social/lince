@@ -343,6 +343,24 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-114-update-a-library-part.case",
         include_str!("../../cases/workspace-114-update-a-library-part.case"),
     ),
+    // Stage 016: a room of three overlapping sources queried under grants, a grant narrowed
+    // during paging, 10,000 hidden objects leaving the visitor's reply byte-identical.
+    (
+        "workspace-016-authorized-query.case",
+        include_str!("../../cases/workspace-016-authorized-query.case"),
+    ),
+    // Stage 119: an RC's resistor swept, one value adopted, the experiment reopened and reproduced.
+    (
+        "workspace-119-circuit-experiment.case",
+        include_str!("../../cases/workspace-119-circuit-experiment.case"),
+    ),
+    // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
+    // object made immune, the target moved and bound to the camera, all saved), and the Area
+    // influence section's measured comparison and idle check.
+    (
+        "workspace-021-area-influence.case",
+        include_str!("../../cases/workspace-021-area-influence.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

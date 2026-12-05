@@ -217,18 +217,17 @@ impl Exchange {
             return Err("BCF byte limit".into());
         }
         let mut reader = Reader::from_str(viewpoint);
-        let mut path = Vec::new();
+        let mut path: Vec<String> = Vec::new();
         let mut found = BTreeSet::new();
         loop {
             match reader.read_event().map_err(|e| e.to_string())? {
-                Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"Component" => {
-                    if path.ends_with(&[b"Components".to_vec(), b"Selection".to_vec()]) {
+                Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "Component" => {
+                    if path.ends_with(&["Components".to_owned(), "Selection".to_owned()]) {
                         let attr = e
                             .try_get_attribute("IfcGuid")
                             .map_err(|e| e.to_string())?
                             .ok_or("Missing IfcGuid")?;
-                        let guid =
-                            std::str::from_utf8(&attr.value).map_err(|_| "Invalid IfcGuid")?;
+                        let guid: &str = &attr.value;
                         if !self.elements.contains_key(guid) {
                             return Err(format!("Unresolved IFC GlobalId {guid}"));
                         }
@@ -239,9 +238,9 @@ impl Exchange {
                     if path.len() >= 64 {
                         return Err("BCF nesting limit".into());
                     }
-                    path.push(e.local_name().as_ref().to_vec());
+                    path.push(e.local_name().as_ref().to_owned());
                 }
-                Event::End(e) if e.local_name().as_ref() != b"Component" => {
+                Event::End(e) if e.local_name().as_ref() != "Component" => {
                     path.pop();
                 }
                 Event::DocType(_) => return Err("Unsupported BCF doctype".into()),
@@ -253,19 +252,6 @@ impl Exchange {
             .into_iter()
             .filter_map(|id| self.elements.get(&id))
             .collect())
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn quantities_and_bcf_targets_reopen_with_source_ids() {
-        let text = "ISO-10303-21;HEADER;ENDSEC;DATA;#1=IFCWALL('3GID',$,'Wall; A',$,$,$,$,$,$);#2=IFCQUANTITYLENGTH('Length',$,$,2.5,$);#3=IFCELEMENTQUANTITY('Q',$,$,$,$,(#2));#4=IFCRELDEFINESBYPROPERTIES('R',$,$,$,(#1),#3);#5=IFCFURNITURE($);ENDSEC;END-ISO-10303-21;";
-        let a = Exchange::read(text).unwrap();
-        let b = Exchange::read(a.write_ifc()).unwrap();
-        assert_eq!(b.quantities[&b.relationships[&1][0]].value, 2.5);
-        assert_eq!(b.unsupported, [(5, "IFCFURNITURE".into())]);
-        assert_eq!(b.selected("<VisualizationInfo><Components><Selection><Component IfcGuid='3GID'/></Selection></Components></VisualizationInfo>").unwrap()[0].step,1);
     }
 }
 
@@ -289,7 +275,7 @@ pub fn issues(ifc: &Exchange, archive: &[u8]) -> Result<Vec<Issue>, String> {
     let mut total = 0usize;
     for i in 0..zip.len() {
         let entry = zip.by_index(i).map_err(|e| e.to_string())?;
-        let path = entry.name().to_owned();
+        let path = entry.name().map_err(|e| e.to_string())?.into_owned();
         if !path.ends_with("/markup.bcf") && !path.ends_with(".bcfv") {
             continue;
         }
@@ -327,23 +313,17 @@ pub fn issues(ifc: &Exchange, archive: &[u8]) -> Result<Vec<Issue>, String> {
         let mut ids = BTreeSet::new();
         loop {
             match reader.read_event().map_err(|e| e.to_string())? {
-                Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"Topic" => {
+                Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "Topic" => {
                     let a = e
                         .try_get_attribute("Guid")
                         .map_err(|e| e.to_string())?
                         .ok_or("BCF topic without Guid")?;
-                    topic = Some(
-                        std::str::from_utf8(&a.value)
-                            .map_err(|_| "Invalid topic")?
-                            .to_owned(),
-                    );
+                    topic = Some(a.value.into_owned());
                 }
-                Event::Start(e) if e.local_name().as_ref() == b"Viewpoint" => in_view = true,
-                Event::End(e) if e.local_name().as_ref() == b"Viewpoint" => in_view = false,
+                Event::Start(e) if e.local_name().as_ref() == "Viewpoint" => in_view = true,
+                Event::End(e) if e.local_name().as_ref() == "Viewpoint" => in_view = false,
                 Event::Text(t) if in_view => {
-                    let name = std::str::from_utf8(t.as_ref())
-                        .map_err(|_| "Invalid viewpoint name")?
-                        .trim();
+                    let name = t.as_ref().trim();
                     if name.is_empty() || name.contains(['/', '\\']) {
                         return Err("Invalid BCF viewpoint name".into());
                     }
@@ -369,4 +349,17 @@ pub fn issues(ifc: &Exchange, archive: &[u8]) -> Result<Vec<Issue>, String> {
         });
     }
     Ok(issues)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn quantities_and_bcf_targets_reopen_with_source_ids() {
+        let text = "ISO-10303-21;HEADER;ENDSEC;DATA;#1=IFCWALL('3GID',$,'Wall; A',$,$,$,$,$,$);#2=IFCQUANTITYLENGTH('Length',$,$,2.5,$);#3=IFCELEMENTQUANTITY('Q',$,$,$,$,(#2));#4=IFCRELDEFINESBYPROPERTIES('R',$,$,$,(#1),#3);#5=IFCFURNITURE($);ENDSEC;END-ISO-10303-21;";
+        let a = Exchange::read(text).unwrap();
+        let b = Exchange::read(a.write_ifc()).unwrap();
+        assert_eq!(b.quantities[&b.relationships[&1][0]].value, 2.5);
+        assert_eq!(b.unsupported, [(5, String::from("IFCFURNITURE"))]);
+        assert_eq!(b.selected("<VisualizationInfo><Components><Selection><Component IfcGuid='3GID'/></Selection></Components></VisualizationInfo>").unwrap()[0].step,1);
+    }
 }

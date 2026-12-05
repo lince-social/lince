@@ -61,6 +61,8 @@ lince-content = { path = "../content" }
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
 lince-dynamics = { path = "../dynamics" }
+# The time and event kernel: the Laboratory's events bench (stage 044a).
+lince-kernel = { path = "../kernel" }
 # A spatial workspace's World from its saved records (P-47): the records' conversion and changes.
 lince-world = { path = "../world" }
 # The built-in components: the Record card, the Protein Area, the Todo, the Kanban.

@@ -22,7 +22,8 @@
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
-//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the observation
+//!   tour's controls (stage 111, [`super::tour`]); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1215,6 +1216,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The observation tour (stage 111): opt in, interrupt a transition, return to the start.
+        let l = lab.clone();
+        let show: super::tour::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::tour::controls(w, frame, show);
         look::button(w, line, "Material evidence", move |w| {
             w.set(page, Page::Materials)
         });

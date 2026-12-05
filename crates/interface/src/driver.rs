@@ -34,6 +34,7 @@
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`tour`] | The observation tour: opt in, interrupt a scale transition, resume only on request, return and release demand (stage 111) |
 
 mod behavior_detail;
 pub mod case;
@@ -65,6 +66,7 @@ pub mod study;
 mod study_observer;
 pub mod suite;
 pub mod thermal_fidelity;
+pub mod tour;
 pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).

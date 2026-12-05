@@ -399,6 +399,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-118-fault-bench.case",
         include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
+    // Stage 111: an opt-in tour interrupted during a scale transition, resumed on request and
+    // returned to its start with its demand released.
+    (
+        "workspace-111-tour-and-takeover.case",
+        include_str!("../../cases/workspace-111-tour-and-takeover.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

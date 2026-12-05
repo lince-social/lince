@@ -101,9 +101,11 @@ pub mod simplify;
 pub mod site;
 pub mod skin;
 pub mod splat;
+pub mod steady_heat;
 pub mod support;
 pub mod terrain;
 pub mod tileset;
+pub mod transient_heat;
 pub mod world;
 
 pub mod city_index;

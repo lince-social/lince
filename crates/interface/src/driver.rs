@@ -49,6 +49,7 @@ pub mod experiment;
 pub mod fault;
 pub mod find;
 pub mod garden;
+pub mod heat_history;
 pub mod input;
 pub mod laboratory;
 pub mod laminate;
@@ -64,9 +65,12 @@ pub mod run;
 pub mod scope;
 pub mod showoff;
 pub mod specimen_root;
+pub mod steady_heat;
 pub mod stone;
 pub mod study;
+mod study_observer;
 pub mod suite;
+pub mod thermal_fidelity;
 pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).

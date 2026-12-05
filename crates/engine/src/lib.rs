@@ -30,6 +30,7 @@ pub mod communication;
 pub mod component_presentation;
 pub mod custom_component;
 pub mod demeter;
+pub mod design_reconciliation;
 pub mod directory;
 pub mod optimization;
 pub use nucleus::performance;

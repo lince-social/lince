@@ -552,10 +552,7 @@ mod tests {
         );
         let v = view(&s);
         assert_eq!(
-            v.sources
-                .iter()
-                .map(view::source_line)
-                .collect::<Vec<_>>(),
+            v.sources.iter().map(view::source_line).collect::<Vec<_>>(),
             [
                 "Panel A source: revision 0 · 12 faces",
                 "Panel B source: revision 0 · 12 faces"
@@ -665,7 +662,11 @@ mod tests {
             run(&mut s, &view::Action::Undo, &dir),
             Ok(view::UNDONE.to_string())
         );
-        assert!(row(&view(&s), "Handle face").state.starts_with("needs repair"));
+        assert!(
+            row(&view(&s), "Handle face")
+                .state
+                .starts_with("needs repair")
+        );
         assert_eq!(
             run(&mut s, &view::Action::Redo, &dir),
             Ok(view::REDONE.to_string())

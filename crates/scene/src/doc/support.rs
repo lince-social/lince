@@ -110,10 +110,11 @@ impl Support {
 /// resolution's to say: a face the source lacks resolves as absent, visibly.
 pub(super) fn check_support(support: &Support) -> Result<(), DocError> {
     if support.edits.len() > MAX_SOURCE_EDITS {
-        return Err(DocError::Invalid("a support's source keeps at most 32 edits"));
+        return Err(DocError::Invalid(
+            "a support's source keeps at most 32 edits",
+        ));
     }
-    if support.named.len() > MAX_NAMED || support.named.windows(2).any(|w| w[0].name >= w[1].name)
-    {
+    if support.named.len() > MAX_NAMED || support.named.windows(2).any(|w| w[0].name >= w[1].name) {
         return Err(DocError::Invalid(
             "a support holds at most 16 named selections, in name order",
         ));
@@ -173,21 +174,23 @@ mod tests {
             .with(named("Upper band", vec![6, 7], Cardinality::Many))
             .with(named("Handle face", vec![7], Cardinality::One));
         assert_eq!(
-            support
-                .named
-                .iter()
-                .map(|n| &*n.name)
-                .collect::<Vec<_>>(),
+            support.named.iter().map(|n| &*n.name).collect::<Vec<_>>(),
             ["Handle face", "Upper band"]
         );
         assert!(check_support(&support).is_ok());
         let replaced = support.with(named("Handle face", vec![12], Cardinality::One));
         assert_eq!(replaced.named.len(), 2);
-        assert_eq!(replaced.named("Handle face").map(|n| n.faces.clone()), Some(vec![12]));
+        assert_eq!(
+            replaced.named("Handle face").map(|n| n.faces.clone()),
+            Some(vec![12])
+        );
         assert_eq!(support.without("Upper band").named.len(), 1);
 
         let two = support.with(named("Handle face", vec![7, 8], Cardinality::One));
-        assert!(check_support(&two).is_err(), "one face for a one-face selection");
+        assert!(
+            check_support(&two).is_err(),
+            "one face for a one-face selection"
+        );
         let unsorted = support.with(named("Upper band", vec![8, 7], Cardinality::Many));
         assert!(check_support(&unsorted).is_err());
         let ahead = Support {
@@ -197,7 +200,10 @@ mod tests {
             }],
             ..Support::default()
         };
-        assert!(check_support(&ahead).is_err(), "no revision the source has not had");
+        assert!(
+            check_support(&ahead).is_err(),
+            "no revision the source has not had"
+        );
         assert_eq!(
             check_support(&ahead.edited(SourceEdit::Reorder { by: 1 })),
             Ok(())

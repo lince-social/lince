@@ -278,10 +278,7 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     look::button(w, page, NAME_PICKED, move |w| {
         let triangle = look::field_text(w, triangle);
         let name = look::field_text(w, name);
-        pick.send(
-            w,
-            Command::NamedSelection(Action::Name { triangle, name }),
-        );
+        pick.send(w, Command::NamedSelection(Action::Name { triangle, name }));
     });
     cx.button(w, page, REORDER, Command::NamedSelection(Action::Reorder));
     for row in &v.rows {
@@ -326,7 +323,10 @@ mod tests {
             state: "face 7 · triangle 9".into(),
         };
         assert_eq!(row_caption(&row), "Named selection Handle face");
-        assert_eq!(row_line(&row), "Handle face on Panel A: face 7 · triangle 9");
+        assert_eq!(
+            row_line(&row),
+            "Handle face on Panel A: face 7 · triangle 9"
+        );
         assert_eq!(
             candidate_caption(&Candidate {
                 face: 12,

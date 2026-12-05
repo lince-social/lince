@@ -352,9 +352,8 @@ pub fn resolve(source: &Source, selection: &NamedSelection) -> Resolution {
         None => State::Resolved(now),
         Some((face, why, mut candidates)) => {
             let last = selection.last.metres();
-            let distance = |id: u32| {
-                centroid(&source.mesh, [id]).map_or(f64::INFINITY, |c| squared(c, last))
-            };
+            let distance =
+                |id: u32| centroid(&source.mesh, [id]).map_or(f64::INFINITY, |c| squared(c, last));
             candidates.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)).then(a.cmp(b)));
             State::Unresolved {
                 face,
@@ -785,14 +784,7 @@ pub fn panels() -> (Document, Panels) {
         b,
         place(typed(15, 1), named(BACK_FACE, vec![4], Cardinality::One)),
     );
-    (
-        doc,
-        Panels {
-            definition,
-            a,
-            b,
-        },
-    )
+    (doc, Panels { definition, a, b })
 }
 
 #[cfg(test)]

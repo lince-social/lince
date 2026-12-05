@@ -83,10 +83,10 @@
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
-    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal,
-    Definition, DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE,
-    NO_ROTATION, NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose,
-    Provenance, Selection, Slot, SourceEdit, Support,
+    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition,
+    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, NO_ROTATION,
+    NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance,
+    Selection, Slot, SourceEdit, Support,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -732,9 +732,7 @@ impl Codec for NamedSelection {
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         let name = r.text()?;
         let n = r.count(1)?;
-        let faces = (0..n)
-            .map(|_| get_u32(r))
-            .collect::<Decoded<Vec<u32>>>()?;
+        let faces = (0..n).map(|_| get_u32(r)).collect::<Decoded<Vec<u32>>>()?;
         Ok(NamedSelection {
             name,
             faces,
@@ -1387,10 +1385,7 @@ mod tests {
             vec![SlotId::generate(), SlotId::generate()],
         ];
         let supported = Some(Support {
-            edits: vec![
-                SourceEdit::Reorder { by: 5 },
-                SourceEdit::Split { face: 7 },
-            ],
+            edits: vec![SourceEdit::Reorder { by: 5 }, SourceEdit::Split { face: 7 }],
             named: vec![NamedSelection {
                 name: Text::from("Handle face"),
                 faces: vec![12],

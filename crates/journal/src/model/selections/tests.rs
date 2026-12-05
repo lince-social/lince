@@ -55,14 +55,8 @@ fn a_harmless_reorder_shows_the_same_selection_and_recomputes_only_its_support()
     let mut selections = Selections::new();
     selections.feed_all(store.document());
 
-    let name = name_faces(
-        store.document(),
-        ids.a,
-        HANDLE,
-        &[PICKED],
-        Cardinality::One,
-    )
-    .expect("a picked face");
+    let name = name_faces(store.document(), ids.a, HANDLE, &[PICKED], Cardinality::One)
+        .expect("a picked face");
     accept(&mut store, "name", name);
     follow(&mut selections, store.document(), &changes);
     let held = store.document().placements[&ids.a]
@@ -71,7 +65,11 @@ fn a_harmless_reorder_shows_the_same_selection_and_recomputes_only_its_support()
         .and_then(|s| s.named(HANDLE))
         .cloned()
         .expect("saved through the one store");
-    assert_eq!(held.faces, vec![7], "a stable face id, not a triangle index");
+    assert_eq!(
+        held.faces,
+        vec![7],
+        "a stable face id, not a triangle index"
+    );
     assert_eq!(held.revision, 0);
     let all = selections.resolve_all();
     assert_eq!(all.len(), 3);
@@ -146,14 +144,8 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
     let changes = store.subscribe();
     let mut selections = Selections::new();
     selections.feed_all(store.document());
-    let name = name_faces(
-        store.document(),
-        ids.a,
-        HANDLE,
-        &[PICKED],
-        Cardinality::One,
-    )
-    .expect("a picked face");
+    let name = name_faces(store.document(), ids.a, HANDLE, &[PICKED], Cardinality::One)
+        .expect("a picked face");
     accept(&mut store, "name", name);
     let reorder = revise(store.document(), ids.a, REORDER).expect("a reorder");
     accept(&mut store, "reorder", reorder);
@@ -234,7 +226,11 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
     assert_eq!((held.faces.clone(), held.revision), (vec![12], 2));
     let piece = selections.source(ids.a).expect("a source");
     let centre = centroid(&piece.mesh, [12]).expect("a piece");
-    assert_eq!(held.last.metres(), centre, "the last pose moved with the repair");
+    assert_eq!(
+        held.last.metres(),
+        centre,
+        "the last pose moved with the repair"
+    );
     accept(&mut store, "undo", undo);
     follow(&mut selections, store.document(), &changes);
     assert_eq!(resolved(&mut selections, ids.a, HANDLE), handle);
@@ -262,10 +258,8 @@ fn edits_that_cannot_replay_are_refused_before_they_reach_the_store() {
     );
     let mut doc = doc;
     let lone = SlotId::generate();
-    doc.placements.insert(
-        lone,
-        Placement::new(ids.definition, Pose::IDENTITY),
-    );
+    doc.placements
+        .insert(lone, Placement::new(ids.definition, Pose::IDENTITY));
     assert_eq!(
         revise(&doc, lone, REORDER),
         Err(NO_SUPPORT),
@@ -349,5 +343,9 @@ fn a_support_round_trips_through_the_codec() {
         slot: SlotId::generate(),
         placement: Placement::new(ids.definition, Pose::IDENTITY),
     };
-    assert_eq!(encode(&plain)[0], 10, "a placement without a support keeps its layout");
+    assert_eq!(
+        encode(&plain)[0],
+        10,
+        "a placement without a support keeps its layout"
+    );
 }

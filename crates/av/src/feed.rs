@@ -32,8 +32,9 @@ pub mod ingress;
 pub mod model;
 #[cfg(test)]
 mod tests;
+pub mod vision;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use decode::{DecodeError, DecodePath, Decoder, Lease, Pool};
 use ingress::{Encoded, Provider};
@@ -773,7 +774,22 @@ struct Attached {
     status: Status,
     last_receive: Option<u64>,
     stats: Stats,
+    /// Frame references issued and not yet used, released or expired (stage 095).
+    refs: BTreeMap<u64, Issued>,
+    /// References retired by a revocation, so their use is told apart from an unknown token.
+    revoked: BTreeSet<u64>,
 }
+
+/// A frame reference's hold on its surface.
+struct Issued {
+    viewer: Viewer,
+    lease: Lease,
+    expires_ns: u64,
+    generation: u32,
+}
+
+/// The most revoked references remembered a source.
+const REVOKED_KEPT: usize = 64;
 
 impl Attached {
     fn pixel_viewers(&self) -> usize {
@@ -783,10 +799,28 @@ impl Attached {
             .count()
     }
 
+    /// Drops the references of `viewer` (of everyone: `None`), remembering them as revoked.
+    fn retire(&mut self, viewer: Option<Viewer>) {
+        let tokens: Vec<u64> = self
+            .refs
+            .iter()
+            .filter(|(_, i)| viewer.is_none_or(|v| v == i.viewer))
+            .map(|(t, _)| *t)
+            .collect();
+        for t in tokens {
+            self.refs.remove(&t);
+            self.revoked.insert(t);
+        }
+        while self.revoked.len() > REVOKED_KEPT {
+            self.revoked.pop_first();
+        }
+    }
+
     fn release(&mut self) {
         self.provider.close();
         self.preview = None;
         self.held.clear();
+        self.retire(None);
         self.last_receive = None;
         self.status = Status::Idle;
         self.stats.released = self.stats.released.saturating_add(1);
@@ -805,6 +839,50 @@ pub struct Feeds {
     sources: BTreeMap<SourceId, Attached>,
     pool: Pool,
     decoders: Vec<Box<dyn Decoder>>,
+    next_ref: u64,
+}
+
+/// A permitted, expiring reference to one decoded frame (CV.R03, VSN.T01, DCV.8): what Fiote and
+/// native controls are given. It carries the frame's metadata, never its pixels; the pixels stay
+/// on their surface, held for the reference until it is used once ([`Feeds::resolve`]), released,
+/// expired, or its viewer loses pixel access.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameRef {
+    pub token: u64,
+    pub viewer: Viewer,
+    pub meta: FrameMeta,
+    pub expires_ns: u64,
+}
+
+/// Why a frame reference was not issued or not honoured.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefRefused {
+    NoSource,
+    /// The viewer may not have this source's pixels.
+    Denied,
+    /// Nothing has been decoded yet.
+    NoFrame,
+    /// Its viewer's access was revoked: the frame was released.
+    Revoked,
+    Expired,
+    /// The source changed its format, pose or calibration since: the mapping is no longer valid.
+    Stale,
+    /// Used already, released, or never issued.
+    Unknown,
+}
+
+impl std::fmt::Display for RefRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            RefRefused::NoSource => "no such camera",
+            RefRefused::Denied => "not permitted to see this camera's pixels",
+            RefRefused::NoFrame => "no frame has come yet",
+            RefRefused::Revoked => "access was revoked before the frame was used; it was released",
+            RefRefused::Expired => "the frame reference expired; it was released",
+            RefRefused::Stale => "the camera changed since; the frame no longer maps to it",
+            RefRefused::Unknown => "the frame reference was used, released or never issued",
+        })
+    }
 }
 
 impl std::fmt::Debug for Feeds {
@@ -823,7 +901,110 @@ impl Feeds {
             sources: BTreeMap::new(),
             pool,
             decoders,
+            next_ref: 1,
         }
+    }
+
+    /// Issues `viewer` a reference to the source's newest frame, valid for `ttl_ns`.
+    pub fn frame_ref(
+        &mut self,
+        source: SourceId,
+        viewer: Viewer,
+        now_ns: u64,
+        ttl_ns: u64,
+    ) -> Result<FrameRef, RefRefused> {
+        let token = self.next_ref;
+        let a = self.sources.get_mut(&source).ok_or(RefRefused::NoSource)?;
+        if a.grants.get(&viewer) != Some(&Access::Pixels) {
+            return Err(RefRefused::Denied);
+        }
+        let preview = a.preview.as_ref().ok_or(RefRefused::NoFrame)?;
+        let expires_ns = now_ns.saturating_add(ttl_ns);
+        a.refs.insert(
+            token,
+            Issued {
+                viewer,
+                lease: preview.lease.clone(),
+                expires_ns,
+                generation: a.generation,
+            },
+        );
+        let meta = preview.meta.clone();
+        self.next_ref = token.checked_add(1).ok_or(RefRefused::Unknown)?;
+        Ok(FrameRef {
+            token,
+            viewer,
+            meta,
+            expires_ns,
+        })
+    }
+
+    fn check(a: &Attached, r: &FrameRef, now_ns: u64) -> Result<(), RefRefused> {
+        if a.revoked.contains(&r.token) {
+            return Err(RefRefused::Revoked);
+        }
+        let issued = a.refs.get(&r.token).ok_or(RefRefused::Unknown)?;
+        if issued.viewer != r.viewer || a.grants.get(&r.viewer) != Some(&Access::Pixels) {
+            return Err(RefRefused::Denied);
+        }
+        if now_ns > issued.expires_ns {
+            return Err(RefRefused::Expired);
+        }
+        if issued.generation != a.generation {
+            return Err(RefRefused::Stale);
+        }
+        Ok(())
+    }
+
+    /// The referenced frame's surface without using the reference (a bounded thumbnail for a
+    /// provider allowed to see pixels).
+    pub fn peek(&self, r: &FrameRef, now_ns: u64) -> Result<&Lease, RefRefused> {
+        let a = self
+            .sources
+            .get(&r.meta.source)
+            .ok_or(RefRefused::NoSource)?;
+        Self::check(a, r, now_ns)?;
+        a.refs
+            .get(&r.token)
+            .map(|i| &i.lease)
+            .ok_or(RefRefused::Unknown)
+    }
+
+    /// Uses the reference once: its surface, if it is still permitted, unexpired and current.
+    /// Whatever the answer, the reference is spent; a refused one has released its frame.
+    pub fn resolve(&mut self, r: &FrameRef, now_ns: u64) -> Result<Lease, RefRefused> {
+        let a = self
+            .sources
+            .get_mut(&r.meta.source)
+            .ok_or(RefRefused::NoSource)?;
+        let checked = Self::check(a, r, now_ns);
+        a.revoked.remove(&r.token);
+        let issued = a.refs.remove(&r.token);
+        checked?;
+        issued.map(|i| i.lease).ok_or(RefRefused::Unknown)
+    }
+
+    /// Gives a reference back unused.
+    pub fn release_ref(&mut self, r: &FrameRef) {
+        if let Some(a) = self.sources.get_mut(&r.meta.source) {
+            a.refs.remove(&r.token);
+        }
+    }
+
+    /// Drops every expired reference; returns how many went.
+    pub fn expire(&mut self, now_ns: u64) -> usize {
+        let mut gone = 0usize;
+        for a in self.sources.values_mut() {
+            let before = a.refs.len();
+            a.refs.retain(|_, i| now_ns <= i.expires_ns);
+            gone = gone.saturating_add(before - a.refs.len());
+        }
+        gone
+    }
+
+    /// References of the source still holding a frame.
+    pub fn refs_held(&self, source: SourceId) -> usize {
+        self.sources.get(&source).map_or(0, |a| a.refs.len())
     }
 
     pub fn pool(&self) -> &Pool {
@@ -876,6 +1057,8 @@ impl Feeds {
                 status: Status::Idle,
                 last_receive: None,
                 stats: Stats::default(),
+                refs: BTreeMap::new(),
+                revoked: BTreeSet::new(),
             },
         );
         Ok(())
@@ -934,6 +1117,7 @@ impl Feeds {
         a.grants.insert(viewer, access);
         if access == Access::Metadata {
             a.held.remove(&viewer);
+            a.retire(Some(viewer));
         }
         if a.pixel_viewers() > 0 && !a.provider.is_open() {
             a.provider.open().map_err(FeedError::Provider)?;
@@ -951,6 +1135,7 @@ impl Feeds {
         let a = self.get_mut(source)?;
         a.grants.remove(&viewer);
         a.held.remove(&viewer);
+        a.retire(Some(viewer));
         if a.pixel_viewers() == 0 && a.provider.is_open() {
             a.release();
         }
@@ -1086,6 +1271,7 @@ impl Feeds {
                     a.provider.close();
                     a.preview = None;
                     a.held.clear();
+                    a.retire(None);
                     a.status = Status::Failed(why);
                     continue;
                 }

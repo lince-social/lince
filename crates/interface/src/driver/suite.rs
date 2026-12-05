@@ -377,6 +377,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-094-camera-feeds.case",
         include_str!("../../cases/workspace-094-camera-feeds.case"),
     ),
+    // Stage 095: Fiote and the native control inspect a live frame through one expiring
+    // reference, compared with the fixture; a request revoked before inference is refused.
+    (
+        "workspace-095-frame-inspection.case",
+        include_str!("../../cases/workspace-095-frame-inspection.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

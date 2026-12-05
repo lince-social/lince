@@ -35,6 +35,7 @@
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 //! | [`camera_feeds`] | The Laboratory's camera feeds: two providers attached to a room, a 1080p feed on shared surfaces, the frustum following the room, format change, stall, revocation and a save with no frame (stage 094) |
+//! | [`frame_inspection`] | The Laboratory's frame inspection: Fiote and the native control inspect the doorway camera through one expiring frame reference, compared with the fixture; a revoked request refused and its frame released (stage 095) |
 
 mod behavior_detail;
 pub mod camera_feeds;
@@ -46,6 +47,7 @@ pub mod events;
 pub mod experiment;
 pub mod fault;
 pub mod find;
+pub mod frame_inspection;
 pub mod garden;
 pub mod input;
 pub mod laboratory;

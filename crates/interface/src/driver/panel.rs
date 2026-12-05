@@ -23,7 +23,8 @@
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Camera feeds"
-//!   (stage 094, [`super::camera_feeds`]); the status line;
+//!   (stage 094, [`super::camera_feeds`]) and "Inspect a frame" (stage 095,
+//!   [`super::frame_inspection`]); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1278,6 +1279,29 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             if started.is_err() {
                 say(w, &l, super::camera_feeds::NO_THREAD);
+            }
+        });
+        // Beside it, the frame inspection (stage 095): Fiote and the native control inspect the
+        // doorway camera through one expiring frame reference; a revoked request is refused.
+        let l = lab.clone();
+        look::button(w, camera_row, super::frame_inspection::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::frame_inspection::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-frame-inspection".into())
+                .spawn(move || {
+                    let (text, out) = super::frame_inspection::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::frame_inspection::NO_THREAD);
             }
         });
 

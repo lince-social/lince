@@ -42,13 +42,14 @@ pub struct Stats {
     pub incomparable: u64,
     pub skipped: u64,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Track {
     rect: Box2,
     x: f32,
     velocity: f32,
     entered: Option<u64>,
 }
+#[derive(Debug)]
 pub struct Watch {
     pub stats: Stats,
     predicate: Predicate,
@@ -271,6 +272,7 @@ pub fn coverage(
         .collect()
 }
 /// Real camera tap. Dropping it releases the shared acquisition's recognizer demand.
+#[derive(Debug)]
 pub struct CameraWatch {
     tap: Option<crate::camera::Frames>,
     pub watch: Watch,

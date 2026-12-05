@@ -1675,6 +1675,44 @@ mod tests {
         let field = Field::Relations(ids.carriage);
         assert_eq!(encode(&field)[0], 20);
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+        // A shape (bit 7, op 51, field 21) reads back with every feature.
+        let shape = Shape {
+            features: vec![
+                Feature::Block {
+                    size: [0.4, 0.05, 0.03],
+                },
+                Feature::Sweep { length: 0.1 },
+                Feature::Fillet { radius: 0.005 },
+                Feature::Chamfer { distance: 0.002 },
+                Feature::Shell { thickness: 0.003 },
+                Feature::Pattern {
+                    count: 3,
+                    pitch: 0.05,
+                    diameter: 0.01,
+                },
+            ],
+            anchors: vec![Anchor {
+                relation: Text::from("Shoulder"),
+                face: 1,
+            }],
+        };
+        let shaped = Placement {
+            shape: Some(shape.clone()),
+            ..carriage.clone()
+        };
+        assert_eq!(placement_fields(&shaped), WITH_RELATIONS | WITH_SHAPE);
+        assert_eq!(decode::<Placement>(&encode(&shaped)), Ok(shaped));
+        let reshape = DocOp::Shape {
+            slot: ids.carriage,
+            from: None,
+            to: Some(shape),
+        };
+        let bytes = encode(&reshape);
+        assert_eq!(bytes[0], 51);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(reshape));
+        let field = Field::Shape(ids.carriage);
+        assert_eq!(encode(&field)[0], 21);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
         // A record with bit 6 and no relation is refused.
         let mut bytes = Vec::new();
         let mut w = Writer { buf: &mut bytes };

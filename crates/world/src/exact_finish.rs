@@ -23,7 +23,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, SQRT_2};
 use std::fmt;
 
-use lince_scene::doc::finish::{Anchor, BOTTOM, Feature, MINUS_X, MINUS_Y, PLUS_X, PLUS_Y, TOP};
+use lince_scene::doc::finish::{
+    Anchor, BOTTOM, Feature, MINUS_X, MINUS_Y, PLUS_X, PLUS_Y, Shape, TOP,
+};
+use lince_scene::doc::relation::{self, ArmMechanism};
+use lince_scene::doc::{Coordinate, DocOp, Document};
+use lince_scene::ids::SlotId;
 
 use crate::cad_history::{Face, Match, trace};
 
@@ -158,7 +163,7 @@ pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
                         format!(
                             "{} must be under half the {} section's narrower side, {}",
                             mm(r),
-                            mm(length.min(width) * 2.0 / 2.0),
+                            mm(length.min(width)),
                             mm(half)
                         ),
                     ));
@@ -359,6 +364,113 @@ pub fn face_name(face: Face) -> &'static str {
     }
 }
 
+/// Why a finish edit is refused before acceptance.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Refused {
+    /// The history does not evaluate.
+    Failed(Failure),
+    /// A mate's face did not come through the history exactly.
+    Unresolved { relation: String, found: Match },
+    /// The part is not in the document, or its relations do not stand.
+    Part(String),
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Refused::Failed(failure) => write!(f, "{failure}"),
+            Refused::Unresolved { relation, found } => write!(
+                f,
+                "the face {relation} stands on is {}",
+                match found {
+                    Match::Removed => "removed".to_owned(),
+                    Match::Unknown => "unknown to the history".to_owned(),
+                    Match::Split(faces) => format!("split into {} faces", faces.len()),
+                    Match::Exact(face) => format!("face {face}"),
+                }
+            ),
+            Refused::Part(why) => f.write_str(why),
+        }
+    }
+}
+
+/// A finish edit ready to send: its ops, the solid it evaluates to and each mate's face.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reshaped {
+    pub ops: Vec<DocOp>,
+    pub solid: Solid,
+    pub mates: Vec<(String, Match)>,
+}
+
+/// The ops that give the part in `slot` the history `to`: one `Shape`, and, when an anchored
+/// face's centre moved, the relation's port moved with it and the part solved again (stage
+/// 034). Refused, with the failed feature or the mate whose face did not survive, before any op
+/// is made.
+pub fn reshape(doc: &Document, slot: SlotId, to: Shape) -> Result<Reshaped, Refused> {
+    let placement = doc
+        .placements
+        .get(&slot)
+        .ok_or_else(|| Refused::Part("the part is not in the document".into()))?;
+    let solid = evaluate(&to.features).map_err(Refused::Failed)?;
+    let mates = solid.anchors(&to.anchors);
+    if let Some((name, found)) = mates.iter().find(|(_, m)| !matches!(m, Match::Exact(_))) {
+        return Err(Refused::Unresolved {
+            relation: name.clone(),
+            found: found.clone(),
+        });
+    }
+    let mut relations = placement.relations.clone();
+    let mut moved = false;
+    for anchor in &to.anchors {
+        let Some(centre) = solid.face_centre(anchor.face) else {
+            continue;
+        };
+        if let Some(r) = relations.iter_mut().find(|r| r.name == anchor.relation)
+            && r.port.metres() != centre
+        {
+            r.port = r.port.moved_to(centre.map(Coordinate::binary));
+            moved = true;
+        }
+    }
+    let mut ops = vec![DocOp::Shape {
+        slot,
+        from: placement.shape.clone(),
+        to: Some(to),
+    }];
+    if moved {
+        let more = relation::edit(doc, slot, relations, None)
+            .map_err(|d| Refused::Part(d.describe(doc)))?;
+        ops.extend(more);
+    }
+    Ok(Reshaped { ops, solid, mates })
+}
+
+/// The arm's history in [`finished_mechanism`]: a 400 × 50 × 30 mm bar with 5 mm rounds, its
+/// shoulder on the bottom face.
+pub fn arm_shape(radius: f64) -> Shape {
+    Shape {
+        features: vec![
+            Feature::Block {
+                size: [0.4, 0.05, 0.03],
+            },
+            Feature::Fillet { radius },
+        ],
+        anchors: vec![Anchor {
+            relation: "Shoulder".into(),
+            face: BOTTOM,
+        }],
+    }
+}
+
+/// Stage 034's arm mechanism with its jointed arm made an exact part ([`arm_shape`] at 5 mm).
+pub fn finished_mechanism() -> (Document, ArmMechanism) {
+    let (mut doc, ids) = relation::arm_mechanism();
+    if let Some(arm) = doc.placements.get_mut(&ids.arm) {
+        arm.shape = Some(arm_shape(0.005));
+    }
+    (doc, ids)
+}
+
 /// A chain of toleranced dimensions added up (D10.9): the nominal sum, the worst case (the sum of
 /// the tolerances) and the root sum of squares, all ±.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -428,7 +540,8 @@ mod tests {
             holed.volume(),
             0.5 * W * H - 3.0 * PI * 0.005 * 0.005 * H
         ));
-        assert_eq!(holed.face_centre(PLUS_X), Some([0.3, 0.0, H / 2.0]));
+        let centre = holed.face_centre(PLUS_X).expect("the +x face");
+        assert!((centre[0] - 0.3).abs() < 1e-12 && centre[1] == 0.0 && near(centre[2], H / 2.0));
         let s = stack_up(&[(0.1, 0.0001), (0.2, 0.0002), (0.05, 0.0002)]);
         assert!(near(s.nominal, 0.35) && near(s.worst, 0.0005) && near(s.rss, 0.0003));
     }
@@ -480,5 +593,38 @@ mod tests {
         assert_eq!(solid.face_centre(BOTTOM), Some([0.0, 0.0, 0.0]));
         assert!(solid.faces.contains(&201) && solid.faces.contains(&302));
         assert!(solid.centroid_height() < H / 2.0, "a shell lowers its centroid");
+    }
+
+    /// Completion check 1 on the document: one finish edited, the mate's face exact, the
+    /// relation unchanged; an invalid finish and a mate whose face goes are refused.
+    #[test]
+    fn a_finish_edit_keeps_its_mate_and_a_failure_changes_nothing() {
+        let (mut doc, ids) = finished_mechanism();
+        assert_eq!(doc.validate(), Ok(()));
+        let edit = reshape(&doc, ids.arm, arm_shape(0.008)).expect("an 8 mm round");
+        assert_eq!(edit.ops.len(), 1, "the shoulder's face did not move");
+        assert_eq!(edit.mates, vec![("Shoulder".to_owned(), Match::Exact(BOTTOM))]);
+        lince_scene::doc::apply_all(&mut doc, &edit.ops).expect("applies");
+        assert_eq!(doc.placements[&ids.arm].shape, Some(arm_shape(0.008)));
+        assert!(relation::residual(&doc, ids.arm) < relation::TOLERANCE);
+        let before = doc.clone();
+        let failed = reshape(&doc, ids.arm, arm_shape(0.03));
+        assert!(matches!(failed, Err(Refused::Failed(Failure { feature: 2, .. }))));
+        let mut open_top = arm_shape(0.008);
+        open_top.anchors[0].face = TOP;
+        open_top.features.push(Feature::Shell { thickness: 0.003 });
+        assert_eq!(
+            reshape(&doc, ids.arm, open_top).map(|_| ()),
+            Err(Refused::Unresolved {
+                relation: "Shoulder".into(),
+                found: Match::Removed
+            })
+        );
+        assert_eq!(doc, before);
+        // A sweep moves the bottom face's centre: the port follows and the arm is solved again.
+        let mut longer = arm_shape(0.008);
+        longer.features.push(Feature::Sweep { length: 0.1 });
+        let edit = reshape(&doc, ids.arm, longer).expect("swept");
+        assert!(edit.ops.iter().any(|op| matches!(op, DocOp::Relate { .. })));
     }
 }

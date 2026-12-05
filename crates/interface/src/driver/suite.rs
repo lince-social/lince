@@ -263,6 +263,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-034-constrained-joint.case",
         include_str!("../../cases/workspace-034-constrained-joint.case"),
     ),
+    // Stage 062: a jointed part's finish edited and reopened, a failed finish named, and the
+    // 200-part interference check by intervals.
+    (
+        "workspace-062-exact-finish.case",
+        include_str!("../../cases/workspace-062-exact-finish.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

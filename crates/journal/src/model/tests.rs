@@ -1412,3 +1412,71 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
     assert_eq!(store.document(), &posed);
     assert_eq!(store.revision(), revision);
 }
+
+/// Stage 062, completion check 1 on the one store: the jointed arm's finish edited as one edit,
+/// reopened from the log and from a snapshot with its history, its anchor and its joint as they
+/// were accepted; an invalid history is refused by the store and changes nothing.
+#[test]
+fn an_edited_finish_reopens_with_its_history_and_its_mate() {
+    use lince_scene::doc::finish::{Anchor, BOTTOM, Feature, Shape};
+    let shape = |radius: f64| Shape {
+        features: vec![
+            Feature::Block {
+                size: [0.4, 0.05, 0.03],
+            },
+            Feature::Fillet { radius },
+        ],
+        anchors: vec![Anchor {
+            relation: Text::from("Shoulder"),
+            face: BOTTOM,
+        }],
+    };
+    let (mut example, ids) = doc::arm_mechanism();
+    if let Some(arm) = example.placements.get_mut(&ids.arm) {
+        arm.shape = Some(shape(0.005));
+    }
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let finish = vec![DocOp::Shape {
+        slot: ids.arm,
+        from: Some(shape(0.005)),
+        to: Some(shape(0.008)),
+    }];
+    store.accept(&edit("fillet-8", finish)).expect("accepted");
+    let edited = store.document().clone();
+    let revision = store.revision();
+    let seq = store.next_seq();
+    let mut invalid = shape(0.008);
+    invalid.features.push(Feature::Block { size: [1.0; 3] });
+    let refused = store.accept(&edit(
+        "two-blocks",
+        vec![DocOp::Shape {
+            slot: ids.arm,
+            from: Some(shape(0.008)),
+            to: Some(invalid),
+        }],
+    ));
+    assert!(refused.is_err());
+    assert_eq!(store.next_seq(), seq);
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (mut store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &edited);
+    assert_eq!(store.revision(), revision);
+    assert_eq!(
+        store.document().placements[&ids.arm].shape,
+        Some(shape(0.008))
+    );
+    assert_eq!(store.document().placements[&ids.arm].relations.len(), 1);
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, _) = reopen(survived, &chunks);
+    assert_eq!(store.document(), &edited);
+    assert_eq!(store.revision(), revision);
+}

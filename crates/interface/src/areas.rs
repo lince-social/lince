@@ -18,16 +18,18 @@
 //! The filter is a Protein query held for the Area's life (keys only): its matches are the
 //! Records the force moves (R44).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_content::bus::SubDemand;
-use lince_content::reactive::RtExt;
+use lince_content::reactive::{RtExt, Signal};
 use lince_content::vocab::{GraphLayout, Immunity, ItemId, RecordSet};
 use lince_content::world::World;
 use lince_scene::{Area, Content, Pid, SceneOp, Text, Value};
 use lince_wire::dynamics::{Axis, Force, ForceKind, ForceLaw, Sort};
-use lince_wire::{AreaDef, DrawnArea};
+use lince_wire::{AreaDef, DrawnArea, TargetAnchor, TargetBinding};
 use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, Sorting, Spec};
 
 use crate::adding::NewItem;
@@ -66,6 +68,241 @@ pub const HOLE: &str = "area.hole";
 /// Its graph layout while on: a list of five numbers — centre pull, repulsion, link spacing,
 /// clearance and cooling (absent: off).
 pub const GRAPH: &str = "area.graph";
+/// The elements added to it (Workspace stage 021): a list of their placements' ids.
+pub const MEMBERS: &str = "area.members";
+/// The elements immune to it: a list of their placements' ids.
+pub const IMMUNE: &str = "area.immune";
+/// What its force target follows: "cursor", "camera" or "item" (absent: nothing); the offset from
+/// the anchor, a list of two numbers; and for "item" the followed element's placement id.
+pub const FOLLOWS: &str = "area.target.follows";
+pub const FOLLOW_OFFSET: &str = "area.target.offset";
+pub const FOLLOW_ITEM: &str = "area.target.item";
+
+/// What a saved Area names of other elements, by their placements' ids (Workspace stage 021):
+/// its members, the elements immune to it, and what its target follows. Restored elements come in
+/// any order, so what names an element not declared yet waits here until it is ([`Placed`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Refs {
+    pub members: Vec<Pid>,
+    pub immune: Vec<Pid>,
+    pub binding: Option<(SavedAnchor, [f32; 2])>,
+}
+
+/// A saved anchor of a target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavedAnchor {
+    Cursor,
+    Camera,
+    Item(Pid),
+}
+
+impl Refs {
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty() && self.immune.is_empty() && self.binding.is_none()
+    }
+}
+
+fn pids(settings: &[(Text, Value)], key: &str) -> Vec<Pid> {
+    match setting(settings, key) {
+        Some(Value::List(l)) => l
+            .iter()
+            .filter_map(|v| match v {
+                Value::Pid(p) => Some(*p),
+                _ => None,
+            })
+            .take(ui::MAX_OBJECTS)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The offset of a saved binding: two numbers within reach of the anchor, else none.
+fn offset_of(settings: &[(Text, Value)]) -> [f32; 2] {
+    if let Some(Value::List(l)) = setting(settings, FOLLOW_OFFSET)
+        && let [x, y] = &l[..]
+        && let (Some(x), Some(y)) = (number(x), number(y))
+        && [x, y]
+            .iter()
+            .all(|v| v.is_finite() && v.abs() <= *ui::SIDE.end())
+    {
+        return [x, y];
+    }
+    [0.0, 0.0]
+}
+
+/// What saved settings name of other elements.
+pub fn saved_refs(settings: &[(Text, Value)]) -> Refs {
+    let anchor = match text(settings, FOLLOWS) {
+        Some("cursor") => Some(SavedAnchor::Cursor),
+        Some("camera") => Some(SavedAnchor::Camera),
+        Some("item") => match setting(settings, FOLLOW_ITEM) {
+            Some(Value::Pid(p)) => Some(SavedAnchor::Item(*p)),
+            _ => None,
+        },
+        _ => None,
+    };
+    Refs {
+        members: pids(settings, MEMBERS),
+        immune: pids(settings, IMMUNE),
+        binding: anchor.map(|a| (a, offset_of(settings))),
+    }
+}
+
+/// The settings that save what an Area names of other elements: `spec`'s, its elements named by
+/// their placements' ids through `pid_of`, and what still waits in `pending`.
+pub fn refs_settings(
+    spec: &Spec,
+    pending: &Refs,
+    pid_of: &dyn Fn(ItemId) -> Option<Pid>,
+) -> Vec<(Text, Value)> {
+    let mut out = Vec::new();
+    for (key, items, waiting) in [
+        (MEMBERS, &spec.members, &pending.members),
+        (IMMUNE, &spec.immune, &pending.immune),
+    ] {
+        let mut list: Vec<Value> = items
+            .iter()
+            .filter_map(|i| pid_of(*i))
+            .map(Value::Pid)
+            .collect();
+        list.extend(waiting.iter().map(|p| Value::Pid(*p)));
+        if !list.is_empty() {
+            out.push((Text::from(key), Value::List(list.into())));
+        }
+    }
+    let binding = match spec.binding {
+        Some(b) => {
+            let anchor = match b.anchor {
+                ui::Anchor::Cursor => Some(SavedAnchor::Cursor),
+                ui::Anchor::Camera => Some(SavedAnchor::Camera),
+                ui::Anchor::Item(i) => pid_of(i).map(SavedAnchor::Item),
+            };
+            anchor.map(|a| (a, b.offset))
+        }
+        None => pending.binding,
+    };
+    if let Some((anchor, offset)) = binding {
+        let word = match anchor {
+            SavedAnchor::Cursor => "cursor",
+            SavedAnchor::Camera => "camera",
+            SavedAnchor::Item(_) => "item",
+        };
+        out.push((Text::from(FOLLOWS), Value::Text(Text::from(word))));
+        out.push((
+            Text::from(FOLLOW_OFFSET),
+            Value::List(Arc::from(vec![
+                Value::Float(f64::from(offset[0])),
+                Value::Float(f64::from(offset[1])),
+            ])),
+        ));
+        if let SavedAnchor::Item(p) = anchor {
+            out.push((Text::from(FOLLOW_ITEM), Value::Pid(p)));
+        }
+    }
+    out
+}
+
+/// Every declared element's placement id, both ways (a World extension, [`placed`]): what an
+/// Area's members, immune elements and followed element are saved as. `generation` changes when
+/// an element is declared.
+pub struct Placed {
+    by_pid: RefCell<HashMap<Pid, ItemId>>,
+    by_item: RefCell<HashMap<ItemId, Pid>>,
+    generation: Signal<u32>,
+}
+
+impl Placed {
+    pub fn item_of(&self, pid: Pid) -> Option<ItemId> {
+        self.by_pid.borrow().get(&pid).copied()
+    }
+
+    pub fn pid_of(&self, item: ItemId) -> Option<Pid> {
+        self.by_item.borrow().get(&item).copied()
+    }
+}
+
+fn registry(w: &mut World) -> Rc<Placed> {
+    if let Some(p) = w.ext::<Placed>() {
+        return p;
+    }
+    let root = w.rt.root();
+    let generation = w.within(root, |w| w.signal(0u32));
+    let p = Rc::new(Placed {
+        by_pid: RefCell::new(HashMap::new()),
+        by_item: RefCell::new(HashMap::new()),
+        generation,
+    });
+    w.set_ext(p.clone());
+    p
+}
+
+/// Element `item` shows placement `pid` (every declared element, so an Area can name it).
+pub fn placed(w: &mut World, item: ItemId, pid: Pid) {
+    let r = registry(w);
+    r.by_pid.borrow_mut().insert(pid, item);
+    r.by_item.borrow_mut().insert(item, pid);
+    let g = w.peek(r.generation).unwrap_or(0);
+    w.set(r.generation, g.wrapping_add(1));
+}
+
+/// The placements of `list` that name declared elements leave it; their elements are returned.
+fn take_declared(reg: &Placed, list: &mut Vec<Pid>) -> Vec<ItemId> {
+    let mut found = Vec::new();
+    list.retain(|pid| match reg.item_of(*pid) {
+        Some(i) => {
+            found.push(i);
+            false
+        }
+        None => true,
+    });
+    found
+}
+
+/// `old` with the elements of `new` it lacks, at most [`ui::MAX_OBJECTS`].
+fn joined(old: &[ItemId], new: &[ItemId]) -> Arc<[ItemId]> {
+    let mut all = old.to_vec();
+    for i in new {
+        if !all.contains(i) {
+            all.push(*i);
+        }
+    }
+    all.truncate(ui::MAX_OBJECTS);
+    Arc::from(all)
+}
+
+/// What of `pending` names declared elements goes into Area `item`'s spec; the rest keeps
+/// waiting. A saved binding is taken only while the Area has none.
+fn resolve(w: &mut World, areas: &Areas, item: ItemId, reg: &Placed, pending: &RefCell<Refs>) {
+    let (members, immune, binding) = {
+        let mut p = pending.borrow_mut();
+        let members = take_declared(reg, &mut p.members);
+        let immune = take_declared(reg, &mut p.immune);
+        let binding = match p.binding {
+            Some((SavedAnchor::Cursor, offset)) => Some((ui::Anchor::Cursor, offset)),
+            Some((SavedAnchor::Camera, offset)) => Some((ui::Anchor::Camera, offset)),
+            Some((SavedAnchor::Item(pid), offset)) => {
+                reg.item_of(pid).map(|i| (ui::Anchor::Item(i), offset))
+            }
+            None => None,
+        };
+        if binding.is_some() {
+            p.binding = None;
+        }
+        (members, immune, binding)
+    };
+    if members.is_empty() && immune.is_empty() && binding.is_none() {
+        return;
+    }
+    areas.edit(w, item, |s| {
+        s.members = joined(&s.members, &members);
+        s.immune = joined(&s.immune, &immune);
+        if s.binding.is_none()
+            && let Some((anchor, offset)) = binding
+        {
+            s.binding = Some(ui::Binding { anchor, offset });
+        }
+    });
+}
 
 fn setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Value> {
     settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v)
@@ -489,6 +726,16 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
             selector,
             active: spec.enabled,
             graph: spec.graph,
+            binding: spec.binding.map(|b| TargetBinding {
+                anchor: match b.anchor {
+                    ui::Anchor::Cursor => TargetAnchor::Cursor,
+                    ui::Anchor::Camera => TargetAnchor::Camera,
+                    ui::Anchor::Item(i) => TargetAnchor::Item(i),
+                },
+                offset: [f64::from(b.offset[0]), f64::from(b.offset[1])],
+            }),
+            members: spec.members.clone(),
+            immune: spec.immune.clone(),
         })),
     }
 }
@@ -585,10 +832,21 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     areas
 }
 
-/// Items removed: their Areas leave the components' list.
+/// Items removed: their Areas leave the components' list, and no Area names them any more.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(a) = w.ext::<Areas>() {
         a.forget(w, items);
+    }
+    if let Some(r) = w.ext::<Placed>() {
+        let mut by_item = r.by_item.borrow_mut();
+        let mut by_pid = r.by_pid.borrow_mut();
+        for i in items {
+            if let Some(pid) = by_item.remove(i)
+                && by_pid.get(&pid) == Some(i)
+            {
+                by_pid.remove(&pid);
+            }
+        }
     }
 }
 
@@ -618,6 +876,8 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
             .and_then(|p| p.adder.clone()),
     );
     let first_record = n.area.clone();
+    let reg = registry(w);
+    let pending = Rc::new(RefCell::new(saved_refs(&n.settings)));
     let (remote_filter, remote_changes) = crate::canvas_host::kanban::remote_boundary(n);
     let spatial_kanban = crate::canvas_host::kanban::spatial_region(p, &n.settings);
     let exclude_right_edge = n.area.as_ref().is_some_and(|a| a.right_edge_outside);
@@ -630,6 +890,14 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         && !remote_changes;
     let local_plane = spatial_kanban && local_kanban;
     w.within(scope, |w| {
+        let (a, r, p) = (areas.clone(), reg.clone(), pending.clone());
+        w.effect(move |w| {
+            if p.borrow().is_empty() {
+                return;
+            }
+            w.get(r.generation);
+            w.untrack(|w| resolve(w, &a, item, &r, &p));
+        });
         if remote_filter || remote_changes {
             w.set_area_rules(item, 0, None);
         }
@@ -794,10 +1062,11 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         pid,
         &n.settings,
         Rc::new(move |w: &mut World, _| {
-            let mut out = w
-                .peek(spec_signal)
-                .map(|s| settings_of(&s))
-                .unwrap_or_default();
+            let Some(spec) = w.peek(spec_signal) else {
+                return crate::media::areas::settings(w, item);
+            };
+            let mut out = settings_of(&spec);
+            out.extend(refs_settings(&spec, &pending.borrow(), &|i| reg.pid_of(i)));
             out.extend(crate::media::areas::settings(w, item));
             out
         }),
@@ -966,5 +1235,62 @@ mod tests {
         spec.enabled = false;
         let d = def(&spec, [400.0, 200.0], None).drawn.expect("drawn");
         assert_eq!((d.depth, d.active, d.selector), (200.0, false, None));
+    }
+
+    /// Workspace stage 021: an Area's members, the elements immune to it and the element its
+    /// target follows are saved by their placements' ids, with what still waits for its element,
+    /// and read back; the physics thread gets them by element.
+    #[test]
+    fn what_an_area_names_of_other_elements_is_saved_by_placement() {
+        let (a, b, c, waiting) = (
+            Pid::generate(),
+            Pid::generate(),
+            Pid::generate(),
+            Pid::generate(),
+        );
+        let mut spec = Spec::new(Outline::Square);
+        spec.members = Arc::from(vec![1, 2]);
+        spec.immune = Arc::from(vec![3]);
+        spec.binding = Some(ui::Binding {
+            anchor: ui::Anchor::Item(2),
+            offset: [0.0, -40.0],
+        });
+        let pid_of = |i: ItemId| match i {
+            1 => Some(a),
+            2 => Some(b),
+            3 => Some(c),
+            _ => None,
+        };
+        let pending = Refs {
+            members: vec![waiting],
+            ..Refs::default()
+        };
+        let read = saved_refs(&refs_settings(&spec, &pending, &pid_of));
+        assert_eq!(read.members, vec![a, b, waiting]);
+        assert_eq!(read.immune, vec![c]);
+        assert_eq!(read.binding, Some((SavedAnchor::Item(b), [0.0, -40.0])));
+        assert!(
+            saved_refs(&settings_of(&spec)).is_empty(),
+            "the old settings name no element"
+        );
+        let mut camera = Spec::new(Outline::Square);
+        camera.binding = Some(ui::Binding {
+            anchor: ui::Anchor::Camera,
+            offset: [5.0, 0.0],
+        });
+        assert_eq!(
+            saved_refs(&refs_settings(&camera, &Refs::default(), &pid_of)).binding,
+            Some((SavedAnchor::Camera, [5.0, 0.0]))
+        );
+        let d = def(&spec, [100.0, 100.0], None).drawn.expect("drawn");
+        assert_eq!(&d.members[..], &[1, 2][..]);
+        assert_eq!(&d.immune[..], &[3][..]);
+        assert_eq!(
+            d.binding,
+            Some(TargetBinding {
+                anchor: TargetAnchor::Item(2),
+                offset: [0.0, -40.0],
+            })
+        );
     }
 }

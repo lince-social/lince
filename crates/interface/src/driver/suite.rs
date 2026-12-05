@@ -267,6 +267,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
     ),
+    // Stage 014: typed ports in the Laboratory's native connection editor (fixture B42).
+    (
+        "workspace-014-typed-ports.case",
+        include_str!("../../cases/workspace-014-typed-ports.case"),
+    ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
         "workspace-019-shared-geometry.case",
@@ -315,6 +320,24 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-114-update-a-library-part.case",
         include_str!("../../cases/workspace-114-update-a-library-part.case"),
+    ),
+    // Stage 016: a room of three overlapping sources queried under grants, a grant narrowed
+    // during paging, 10,000 hidden objects leaving the visitor's reply byte-identical.
+    (
+        "workspace-016-authorized-query.case",
+        include_str!("../../cases/workspace-016-authorized-query.case"),
+    ),
+    // Stage 119: an RC's resistor swept, one value adopted, the experiment reopened and reproduced.
+    (
+        "workspace-119-circuit-experiment.case",
+        include_str!("../../cases/workspace-119-circuit-experiment.case"),
+    ),
+    // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
+    // object made immune, the target moved and bound to the camera, all saved), and the Area
+    // influence section's measured comparison and idle check.
+    (
+        "workspace-021-area-influence.case",
+        include_str!("../../cases/workspace-021-area-influence.case"),
     ),
 ];
 

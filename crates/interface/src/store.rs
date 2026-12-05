@@ -595,6 +595,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
 /// [`declare`] for an item of Stage workspace `ws` (`None`: the one the canvas shows); one of the
 /// store's kinds joins the Sands the panel lists (P-48).
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
+    crate::areas::placed(w, item, n.placement.pid);
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
         w.store.cell_sources.insert(item, source);
     }

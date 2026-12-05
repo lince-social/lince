@@ -18,8 +18,8 @@
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); "Scope bench" (stage 117, [`super::scope`]); the status line;
-//!   the lines, scrolling.
+//!   itself" ([`super::events`]); "Scope bench" (stage 117, [`super::scope`]); "Circuit
+//!   experiment" (stage 119, [`super::experiment`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1165,6 +1165,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let page = lab.page;
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
+        });
+        // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
+        // adopted, the experiment reopened and reproduced.
+        let experiment_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, experiment_row, super::experiment::BENCH, move |w| {
+            let (status, lines) = super::experiment::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
         });
         let bench = bench.clone();
         let prototype_changed = w.signal(0u64);

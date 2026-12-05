@@ -291,6 +291,7 @@ impl Codec for Placement {
             parent: r.get()?,
             record: r.get()?,
             overrides: r.get()?,
+            hidden: Vec::new(),
         })
     }
 }
@@ -311,7 +312,9 @@ impl Codec for CanvasLink {
 }
 
 /// Tags of model ops. Tags 1 to 5 are stage 005b's layouts, still read; ops are written with
-/// tags 6 to 14.
+/// tags 6 to 14, and stage 076's 28 (a hide) and 29 and 30 (a placement placed or removed with
+/// hidden occurrences: the placement of tag 10 or 11, then its hidden paths). A placement that
+/// hides nothing is still written with tag 10 or 11, byte for byte as before.
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -337,14 +340,32 @@ impl Codec for DocOp {
                 was.put(w);
             }
             DocOp::Place { slot, placement } => {
-                w.u8(10);
+                w.u8(if placement.hidden.is_empty() { 10 } else { 29 });
                 slot.put(w);
                 placement.put(w);
+                if !placement.hidden.is_empty() {
+                    w.put(&placement.hidden);
+                }
             }
             DocOp::Remove { slot, was } => {
-                w.u8(11);
+                w.u8(if was.hidden.is_empty() { 11 } else { 30 });
                 slot.put(w);
                 was.put(w);
+                if !was.hidden.is_empty() {
+                    w.put(&was.hidden);
+                }
+            }
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                w.u8(28);
+                slot.put(w);
+                w.put(path);
+                w.bool(*from);
+                w.bool(*to);
             }
             DocOp::Move { slot, from, to } => {
                 w.u8(12);
@@ -436,6 +457,24 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            28 => DocOp::Hide {
+                slot: r.get()?,
+                path: r.get()?,
+                from: r.bool()?,
+                to: r.bool()?,
+            },
+            29 => {
+                let slot = r.get()?;
+                let mut placement: Placement = r.get()?;
+                placement.hidden = r.get()?;
+                DocOp::Place { slot, placement }
+            }
+            30 => {
+                let slot = r.get()?;
+                let mut was: Placement = r.get()?;
+                was.hidden = r.get()?;
+                DocOp::Remove { slot, was }
+            }
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -569,6 +608,35 @@ mod tests {
             to: Some(turned),
         };
         assert_eq!(decode::<DocOp>(&encode(&over)), Ok(over));
+        // Stage 076: a hide, and a placement with a hidden occurrence (tag 29); one that hides
+        // nothing keeps tag 10.
+        let hide = DocOp::Hide {
+            slot: ids.first,
+            path: vec![ids.bolt],
+            from: false,
+            to: true,
+        };
+        assert_eq!(encode(&hide)[0], 28);
+        assert_eq!(decode::<DocOp>(&encode(&hide)), Ok(hide));
+        let unhidden = DocOp::Place {
+            slot: ids.first,
+            placement: doc.placements[&ids.first].clone(),
+        };
+        assert_eq!(encode(&unhidden)[0], 10);
+        let mut hiding = doc.placements[&ids.first].clone();
+        hiding.hidden = vec![vec![ids.bolt]];
+        let placed = DocOp::Place {
+            slot: ids.first,
+            placement: hiding.clone(),
+        };
+        assert_eq!(encode(&placed)[0], 29);
+        assert_eq!(decode::<DocOp>(&encode(&placed)), Ok(placed));
+        let removed = DocOp::Remove {
+            slot: ids.first,
+            was: hiding,
+        };
+        assert_eq!(encode(&removed)[0], 30);
+        assert_eq!(decode::<DocOp>(&encode(&removed)), Ok(removed));
         let edit = Edit {
             request: Text::from("request_1"),
             actor: None,

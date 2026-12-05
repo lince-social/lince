@@ -20,6 +20,10 @@
 //!
 //! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
 //! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
+//!
+//! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
+//! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
+//! imported base hidden in one copy stays shown in the shared definition and in every other copy.
 
 mod example;
 pub mod nest;
@@ -201,6 +205,9 @@ pub struct Placement {
     pub record: Option<RecordId>,
     /// Local overrides of occurrences below it, by path, ascending.
     pub overrides: Vec<Override>,
+    /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
+    /// hidden occurrence hides the occurrences below it too.
+    pub hidden: Vec<SlotPath>,
 }
 
 impl Placement {
@@ -213,6 +220,7 @@ impl Placement {
             parent: None,
             record: None,
             overrides: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }
@@ -533,6 +541,22 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         }
         check_pose(&o.pose)?;
     }
+    if placement.hidden.len() > MAX_OVERRIDES
+        || placement.hidden.windows(2).any(|w| w[0] >= w[1])
+    {
+        return Err(DocError::Invalid(
+            "a placement hides at most 64 occurrences, in path order",
+        ));
+    }
+    if placement
+        .hidden
+        .iter()
+        .any(|path| slot_at(doc, placement.definition, path).is_none())
+    {
+        return Err(DocError::Invalid(
+            "a hidden occurrence is one below its placement",
+        ));
+    }
     Ok(())
 }
 
@@ -581,6 +605,14 @@ pub enum DocOp {
         from: Option<Pose>,
         to: Option<Pose>,
     },
+    /// Hides (`to` true) or shows again (`to` false) the occurrence at `path` below placement
+    /// `slot`, in that placement only (stage 076); `from` is whether it was hidden.
+    Hide {
+        slot: SlotId,
+        path: SlotPath,
+        from: bool,
+        to: bool,
+    },
     /// Binds a Record to a placement (`to`), or unbinds it (`None`).
     Bind {
         slot: SlotId,
@@ -603,6 +635,7 @@ impl DocOp {
             | DocOp::Move { slot, .. }
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
+            | DocOp::Hide { slot, .. }
             | DocOp::Bind { slot, .. } => Some(*slot),
             DocOp::Define { .. } | DocOp::Undefine { .. } | DocOp::Link { .. } => None,
         }
@@ -653,6 +686,17 @@ impl DocOp {
                 from,
                 to,
             } => DocOp::Override {
+                slot: *slot,
+                path: path.clone(),
+                from: *to,
+                to: *from,
+            },
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => DocOp::Hide {
                 slot: *slot,
                 path: path.clone(),
                 from: *to,
@@ -808,6 +852,48 @@ impl DocOp {
                     (Err(_), None) => {}
                 }
                 Ok(DocOp::Override {
+                    slot: *slot,
+                    path: path.clone(),
+                    from: *to,
+                    to: *from,
+                })
+            }
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if slot_at(doc, held.definition, path).is_none() {
+                    return Err(DocError::Invalid(
+                        "a hidden occurrence is one below its placement",
+                    ));
+                }
+                let at = held.hidden.binary_search(path);
+                if at.is_ok() != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if !*from && *to && held.hidden.len() >= MAX_OVERRIDES {
+                    return Err(DocError::Invalid(
+                        "a placement hides at most 64 occurrences",
+                    ));
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                match (at, *to) {
+                    (Err(i), true) => placement.hidden.insert(i, path.clone()),
+                    (Ok(i), false) => {
+                        placement.hidden.remove(i);
+                    }
+                    _ => {}
+                }
+                Ok(DocOp::Hide {
                     slot: *slot,
                     path: path.clone(),
                     from: *to,
@@ -1057,6 +1143,45 @@ mod tests {
         inverse.apply(&mut doc).expect("undone");
         assert_eq!(doc.resolve(&a).expect("the first screw"), first);
         assert!(doc.placements[&ids.first].overrides.is_empty());
+    }
+
+    /// Stage 076 on the document: an occurrence hidden in one placement of an assembly stays
+    /// shown in the other; a stale hide is refused; the inverse shows it again.
+    #[test]
+    fn an_occurrence_hidden_in_one_placement_stays_shown_in_the_other() {
+        let (mut doc, ids) = bracket_assembly();
+        let bolt = vec![ids.bolt];
+        let hide = DocOp::Hide {
+            slot: ids.first,
+            path: bolt.clone(),
+            from: false,
+            to: true,
+        };
+        let inverse = hide.apply(&mut doc).expect("hidden");
+        assert_eq!(inverse, hide.inverse());
+        assert!(doc.hidden(&Occurrence {
+            placement: ids.first,
+            path: bolt.clone(),
+        }));
+        assert!(!doc.hidden(&Occurrence {
+            placement: ids.second,
+            path: bolt.clone(),
+        }));
+        assert!(!doc.hidden(&Occurrence::top(ids.first)));
+        assert!(doc.validate().is_ok());
+        assert_eq!(hide.apply(&mut doc), Err(DocError::Changed(ids.first.pid())));
+        assert!(matches!(
+            DocOp::Hide {
+                slot: ids.first,
+                path: vec![SlotId::generate()],
+                from: false,
+                to: true,
+            }
+            .apply(&mut doc),
+            Err(DocError::Invalid(_))
+        ));
+        inverse.apply(&mut doc).expect("shown again");
+        assert!(doc.placements[&ids.first].hidden.is_empty());
     }
 
     #[test]

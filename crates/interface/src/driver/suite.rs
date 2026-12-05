@@ -306,6 +306,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-114-update-a-library-part.case",
         include_str!("../../cases/workspace-114-update-a-library-part.case"),
     ),
+    // Stage 076: the Laboratory's editable import, a supplied model imported in a bounded worker
+    // as a pinned source, placed twice, one copy edited, reopened and inspected apart.
+    (
+        "workspace-076-editable-import.case",
+        include_str!("../../cases/workspace-076-editable-import.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

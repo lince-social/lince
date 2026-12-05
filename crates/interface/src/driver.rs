@@ -31,10 +31,12 @@
 //! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
+//! | [`editable_import`] | The Laboratory's editable import: a supplied model imported in a bounded worker, placed twice, one copy edited, reopened and inspected apart (stage 076) |
 
 pub mod case;
 pub mod clay;
 pub mod domains;
+pub mod editable_import;
 pub mod events;
 pub mod find;
 pub mod garden;

@@ -77,6 +77,8 @@ pub mod effect;
 pub mod field;
 pub mod fixture;
 pub mod gpu;
+/// Imported models as editable layers of a model document (stage 076).
+pub mod imported;
 pub mod instances;
 pub mod math;
 pub mod mesh;

@@ -521,3 +521,58 @@ fn a_snapshot_of_an_assembly_reads_back_with_its_slots_poses_and_overrides() {
     assert_eq!(reopened.document(), &example);
     assert_eq!(reopened.revision(), revision);
 }
+
+/// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
+/// back from the log, then from a snapshot (leaf column 15).
+#[test]
+fn hidden_occurrences_read_back_from_the_log_and_from_a_snapshot() {
+    let (example, ids) = doc::bracket_assembly();
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    store
+        .accept(&edit(
+            "hide",
+            vec![DocOp::Hide {
+                slot: ids.first,
+                path: vec![ids.bolt],
+                from: false,
+                to: true,
+            }],
+        ))
+        .expect("hidden");
+    let copy = SlotId::generate();
+    let placement = store.document().placements[&ids.first].clone();
+    store
+        .accept(&edit("copy", vec![DocOp::Place { slot: copy, placement }]))
+        .expect("placed");
+    let expected = store.document().clone();
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(opened.replayed, 2);
+    assert_eq!(store.document(), &expected);
+    assert_eq!(store.revision(), revision);
+    assert!(store.document().hidden(&Occurrence {
+        placement: copy,
+        path: vec![ids.bolt],
+    }));
+    assert!(!store.document().hidden(&Occurrence {
+        placement: ids.second,
+        path: vec![ids.bolt],
+    }));
+
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(store.document(), &expected);
+    assert_eq!(store.revision(), revision);
+}

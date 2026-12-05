@@ -1188,6 +1188,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         // Stage 032: a collision proxy replaced under a resting object.
         look::button(w, line, super::stone::TITLE, super::stone::place);
+        // The assemblies on the one store, a row of their own: stage 034's constrained joint.
+        let assembly_row = look::row(w, frame, 6.0);
+        look::button(w, assembly_row, super::joint::TITLE, super::joint::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let experiment_row = look::row(w, frame, 6.0);

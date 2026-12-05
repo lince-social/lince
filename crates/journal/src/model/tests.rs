@@ -1313,3 +1313,102 @@ fn placement_records_survive_a_crash_and_a_snapshot() {
         (1..=12).collect::<Vec<u8>>()
     );
 }
+
+/// Stage 034, completion check 1 on the one store: the arm mechanism's shoulder posed to its
+/// upper limit as one edit (the relations and the pose they solve to), reopened from its log and
+/// from a snapshot with the joint at the limit, its writer and the arm's pose unchanged; an
+/// unsupported loop and one relation too many are refused before acceptance and the store is
+/// unchanged.
+#[test]
+fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing() {
+    use lince_scene::doc::relation::{self, Motion, SHOULDER_LIMITS, Writer as JointWriter};
+    let (example, ids) = doc::arm_mechanism();
+    let (mut store, disk, chunks) = create(example);
+    let ops = relation::pose(
+        store.document(),
+        ids.arm,
+        "Shoulder",
+        SHOULDER_LIMITS.upper,
+        JointWriter::Author,
+    )
+    .expect("posed at the limit");
+    assert_eq!(
+        doc::field::writes(&ops),
+        vec![Field::Pose(ids.arm), Field::Relations(ids.arm)]
+    );
+    store
+        .accept(&Edit {
+            request: Text::from("pose-shoulder"),
+            actor: None,
+            ops,
+        })
+        .expect("accepted");
+    let posed = store.document().clone();
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (mut store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &posed);
+    assert_eq!(store.revision(), revision);
+    let joints = relation::joints(store.document());
+    assert_eq!(joints.len(), 1);
+    assert_eq!(joints[0].1.value, SHOULDER_LIMITS.upper);
+    assert_eq!(joints[0].1.writer, JointWriter::Author);
+    assert!(relation::residual(store.document(), ids.arm) < relation::TOLERANCE);
+    let carriage = store.document().frame(ids.carriage).expect("framed");
+    assert!(close(
+        carriage.metres(),
+        [0.0, relation::CARRIAGE_STOP, relation::SHOULDER_HEIGHT]
+    ));
+
+    // Refused before acceptance: nothing reaches the store.
+    let seq = store.next_seq();
+    let tie = relation::relation(
+        "Tie",
+        ids.base,
+        Motion::Coincident,
+        Pose::IDENTITY,
+        Pose::IDENTITY,
+    );
+    assert!(matches!(
+        relation::add(store.document(), ids.carriage, tie),
+        Err(relation::Diagnostic::Loop { .. })
+    ));
+    let pin = relation::relation(
+        "Pin",
+        ids.arm,
+        Motion::Coincident,
+        Pose::IDENTITY,
+        relation::rail_frame(),
+    );
+    assert!(matches!(
+        relation::add(store.document(), ids.carriage, pin.clone()),
+        Err(relation::Diagnostic::OverConstrained { .. })
+    ));
+    // The same relation sent by hand is refused by the store.
+    let mut held = store.document().placements[&ids.carriage].relations.clone();
+    let from = held.clone();
+    held.push(pin);
+    let refused = store.accept(&Edit {
+        request: Text::from("pin-by-hand"),
+        actor: None,
+        ops: vec![DocOp::Relate {
+            slot: ids.carriage,
+            from,
+            to: held,
+        }],
+    });
+    assert!(refused.is_err());
+    assert_eq!(store.next_seq(), seq);
+    assert_eq!(store.document(), &posed);
+
+    // A snapshot reads back with the relations' column.
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(store.document(), &posed);
+    assert_eq!(store.revision(), revision);
+}

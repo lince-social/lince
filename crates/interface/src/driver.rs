@@ -25,6 +25,8 @@
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 //! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
+//! | [`bench_castle`] | A Laboratory Castle over a bench on the one store: fields, buttons and status lines, its store in the data directory |
+//! | [`joint`] | The Laboratory's Constrained joint: two parts around a joint posed to its limit, reopened, and refused relations named (stage 034) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -36,6 +38,7 @@
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 
 mod behavior_detail;
+pub mod bench_castle;
 pub mod case;
 pub mod clay;
 pub mod corridor;
@@ -46,6 +49,7 @@ pub mod fault;
 pub mod find;
 pub mod garden;
 pub mod input;
+pub mod joint;
 pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;

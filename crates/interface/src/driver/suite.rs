@@ -258,6 +258,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032-collision-proxy.case",
         include_str!("../../cases/workspace-032-collision-proxy.case"),
     ),
+    // Stage 034: two parts assembled around a constrained joint on the one store.
+    (
+        "workspace-034-constrained-joint.case",
+        include_str!("../../cases/workspace-034-constrained-joint.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

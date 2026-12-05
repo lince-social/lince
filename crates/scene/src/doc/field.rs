@@ -32,6 +32,8 @@ pub enum Field {
     Unit(SlotId),
     /// The document's canvas calibration (stage 007).
     Calibration,
+    /// A placement's relations to its frame parent: its joints and mates (stage 034).
+    Relations(SlotId),
 }
 
 impl Field {
@@ -44,7 +46,8 @@ impl Field {
             | Field::Record(s)
             | Field::Override(s, _)
             | Field::Behavior(s, _)
-            | Field::Unit(s) => Some(*s),
+            | Field::Unit(s)
+            | Field::Relations(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
@@ -71,6 +74,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
             .iter()
             .map(|s| Field::Behavior(slot, s.path.clone())),
     );
+    if !placement.relations.is_empty() {
+        out.push(Field::Relations(slot));
+    }
 }
 
 fn tidy(mut fields: Vec<Field>) -> Vec<Field> {
@@ -97,6 +103,7 @@ impl DocOp {
             DocOp::Link { .. } => out.push(Field::Link),
             DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
+            DocOp::Relate { slot, .. } => out.push(Field::Relations(*slot)),
         }
         tidy(out)
     }
@@ -154,6 +161,16 @@ impl DocOp {
                 out.extend([Field::Placed(*slot), Field::Unit(*slot)]);
             }
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
+            DocOp::Relate { slot, to, .. } => {
+                // The relations, the frame parent they name and the pose they are checked at.
+                out.extend([
+                    Field::Placed(*slot),
+                    Field::Relations(*slot),
+                    Field::Parent(*slot),
+                    Field::Pose(*slot),
+                ]);
+                out.extend(to.iter().map(|r| Field::Placed(r.with)));
+            }
         }
         tidy(out)
     }

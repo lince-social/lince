@@ -41,6 +41,7 @@ mod example;
 pub mod field;
 pub mod nest;
 mod pose;
+pub mod relation;
 mod sensor;
 pub mod unit;
 
@@ -64,6 +65,9 @@ pub use nest::{Occurrence, Occurrences, Resolved, SlotPath, slot_at};
 pub use pose::{
     MAX_SCALE_FACTOR, MIN_SCALE, NO_ROTATION, Pose, Rotation, from_degrees, multiply, normalized,
     rotate, to_degrees,
+};
+pub use relation::{
+    ArmMechanism, Diagnostic, Limits, MAX_RELATIONS, Motion, Relation, Writer, arm_mechanism,
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
@@ -241,6 +245,9 @@ pub struct Placement {
     /// The unit of its frame, which its frame children's poses are written in; `None`: one
     /// metre (stage 007).
     pub unit: Option<FrameUnit>,
+    /// Its relations to its frame parent: joints and mates, in the order they were added
+    /// (stage 034).
+    pub relations: Vec<Relation>,
 }
 
 impl Placement {
@@ -255,6 +262,7 @@ impl Placement {
             overrides: Vec::new(),
             behaviors: Vec::new(),
             unit: None,
+            relations: Vec::new(),
         }
     }
 
@@ -607,7 +615,8 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         }
         check_pose(&o.pose)?;
     }
-    behavior::check_selections(doc, placement)
+    behavior::check_selections(doc, placement)?;
+    relation::check(doc, slot, placement, &placement.relations)
 }
 
 fn check_unit(unit: &FrameUnit) -> Result<(), DocError> {
@@ -703,6 +712,14 @@ pub enum DocOp {
     },
     /// Changes the document's canvas calibration (stage 007).
     Calibrate { from: Calibration, to: Calibration },
+    /// Replaces placement `slot`'s relations to its frame parent, `from` as it holds them, with
+    /// `to` (stage 034). Its pose is another op's: the native path sends the pose the relations
+    /// solve to beside it.
+    Relate {
+        slot: SlotId,
+        from: Vec<Relation>,
+        to: Vec<Relation>,
+    },
 }
 
 impl DocOp {
@@ -716,6 +733,7 @@ impl DocOp {
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
+            | DocOp::Relate { slot, .. }
             | DocOp::Bind { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -803,6 +821,11 @@ impl DocOp {
                 from: *to,
                 to: *from,
             },
+            DocOp::Relate { slot, from, to } => DocOp::Relate {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
         }
     }
 
@@ -885,6 +908,11 @@ impl DocOp {
                     .ok_or(DocError::Missing(slot.pid()))?;
                 if held.parent != *from {
                     return Err(DocError::Changed(slot.pid()));
+                }
+                if !held.relations.is_empty() && from != to {
+                    return Err(DocError::Invalid(
+                        "a part held by relations keeps its frame parent",
+                    ));
                 }
                 if let Some(parent) = to {
                     check_parent(doc, *slot, *parent)?;
@@ -1057,6 +1085,24 @@ impl DocOp {
                 Ok(DocOp::Calibrate {
                     from: *to,
                     to: *from,
+                })
+            }
+            DocOp::Relate { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.relations != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                relation::check(doc, *slot, held, to)?;
+                if let Some(placement) = doc.placements.get_mut(slot) {
+                    placement.relations = to.clone();
+                }
+                Ok(DocOp::Relate {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
                 })
             }
         }

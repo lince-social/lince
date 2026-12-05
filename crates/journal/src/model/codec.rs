@@ -39,6 +39,7 @@
 //! | 37, 38 | retired: stage 023's behaviors-and-mount placement      | 023       |
 //! | 39     | free                                                    |           |
 //! | 40, 41 | place, remove a placement record (below)                | codec     |
+//! | 50     | relate: a placement's joints and mates                  | 034       |
 //!
 //! **Placement record** (ops 40 and 41): the placement as ops 10 and 11 carry it, then a LEB128
 //! flags varint naming the optional fields that follow, then each field whose bit is set, in
@@ -53,6 +54,7 @@
 //! | 2   | mount (reserved: no codec yet)             | 022   | 13          |
 //! | 3   | hidden paths (reserved: no codec yet)      | 076   | 15          |
 //! | 4   | support (reserved: no codec yet)           | 013   | 17          |
+//! | 5   | relations to the frame parent (`Vec<Relation>`) | 034 | 20        |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
@@ -79,13 +81,16 @@
 //! | 13  | hidden paths (claimed)       | 076   |
 //! | 15  | a support (claimed)          | 013   |
 //! | 16  | a mount (claimed)            | 022   |
+//! | 20  | a placement's relations      | 034   |
 
 use std::collections::BTreeMap;
 
+use lince_scene::doc::relation::Writer as RelationWriter;
 use lince_scene::doc::{
     Behavior, BehaviorModel, Calibration, CanvasLink, Coordinate, Decimal, Definition,
     DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, NO_ROTATION,
-    Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Slot,
+    Limits, Motion, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance,
+    Relation, Selection, Slot,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -574,6 +579,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         overrides: r.get()?,
         behaviors: Vec::new(),
         unit: None,
+        relations: Vec::new(),
     })
 }
 
@@ -593,13 +599,104 @@ fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
     Ok(placement)
 }
 
+/// A relation's motion (stage 034): tags 1 to 8 in the order of [`Motion::ALL`].
+impl Codec for Motion {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Motion::Fixed => 1,
+            Motion::Revolute => 2,
+            Motion::Prismatic => 3,
+            Motion::Coincident => 4,
+            Motion::Concentric => 5,
+            Motion::Parallel => 6,
+            Motion::Distance => 7,
+            Motion::Angle => 8,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Motion::Fixed,
+            2 => Motion::Revolute,
+            3 => Motion::Prismatic,
+            4 => Motion::Coincident,
+            5 => Motion::Concentric,
+            6 => Motion::Parallel,
+            7 => Motion::Distance,
+            8 => Motion::Angle,
+            tag => return Err(bad("relation motion", tag)),
+        })
+    }
+}
+
+/// Who wrote a joint's coordinate (stage 034): the author 1, the rig 2, the simulation 3.
+impl Codec for RelationWriter {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            RelationWriter::Author => 1,
+            RelationWriter::Rig => 2,
+            RelationWriter::Dynamics => 3,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => RelationWriter::Author,
+            2 => RelationWriter::Rig,
+            3 => RelationWriter::Dynamics,
+            tag => return Err(bad("joint writer", tag)),
+        })
+    }
+}
+
+/// A joint's limits: the lower, then the upper (stage 034).
+impl Codec for Limits {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.f64(self.lower);
+        w.f64(self.upper);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Limits {
+            lower: r.f64()?,
+            upper: r.f64()?,
+        })
+    }
+}
+
+/// A relation to the frame parent (stage 034): its name, the part it names, the part's port,
+/// the parent's port, the motion, the value, the limits and the writer.
+impl Codec for Relation {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        self.with.put(w);
+        self.port.put(w);
+        self.base.put(w);
+        self.motion.put(w);
+        w.f64(self.value);
+        w.put(&self.limits);
+        self.writer.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Relation {
+            name: r.text()?,
+            with: r.get()?,
+            port: r.get()?,
+            base: r.get()?,
+            motion: r.get()?,
+            value: r.f64()?,
+            limits: r.get()?,
+            writer: r.get()?,
+        })
+    }
+}
+
 /// The flag bits of a placement record (see the registry at the top): which optional fields
 /// follow the placement as stage 005c wrote it. Bits 2 (mount, stage 022), 3 (hidden paths,
 /// stage 076) and 4 (support, stage 013) are reserved and still refused.
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
+/// Bit 5: the placement's relations to its frame parent (stage 034).
+const WITH_RELATIONS: u64 = 1 << 5;
 /// The bits this version reads.
-const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT;
+const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_RELATIONS;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -609,6 +706,9 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.unit.is_some() {
         flags |= WITH_UNIT;
+    }
+    if !p.relations.is_empty() {
+        flags |= WITH_RELATIONS;
     }
     flags
 }
@@ -626,6 +726,9 @@ impl Codec for Placement {
         if let Some(unit) = &self.unit {
             unit.put(w);
         }
+        if flags & WITH_RELATIONS != 0 {
+            w.put(&self.relations);
+        }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         let mut placement = placement_v2(r)?;
@@ -642,6 +745,12 @@ impl Codec for Placement {
         }
         if flags & WITH_UNIT != 0 {
             placement.unit = Some(r.get()?);
+        }
+        if flags & WITH_RELATIONS != 0 {
+            placement.relations = r.get()?;
+            if placement.relations.is_empty() {
+                return Err(bad("empty placement field", 5));
+            }
         }
         Ok(placement)
     }
@@ -757,6 +866,12 @@ impl Codec for DocOp {
                 from.put(w);
                 to.put(w);
             }
+            DocOp::Relate { slot, from, to } => {
+                w.u8(50);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -862,6 +977,11 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: r.get()?,
             },
+            50 => DocOp::Relate {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -908,6 +1028,10 @@ impl Codec for Field {
                 slot.put(w);
             }
             Field::Calibration => w.u8(10),
+            Field::Relations(slot) => {
+                w.u8(20);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -922,6 +1046,7 @@ impl Codec for Field {
             8 => Field::Behavior(r.get()?, r.get()?),
             9 => Field::Unit(r.get()?),
             10 => Field::Calibration,
+            20 => Field::Relations(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -1363,7 +1488,7 @@ mod tests {
 
         // A bit this version does not know is refused: the reserved bits of the mount (2), the
         // hidden paths (3) and the support (4) among them, until their stages give them codecs.
-        for bit in [2u32, 3, 4, 5, 63] {
+        for bit in [2u32, 3, 4, 6, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);
@@ -1383,6 +1508,59 @@ mod tests {
         put_placement_v2(&mut w, &plain);
         w.var(WITH_BEHAVIORS);
         w.put(&Vec::<Selection>::new());
+        assert!(decode::<Placement>(&bytes).is_err());
+    }
+
+    /// Stage 034: a placement holding relations is a placement record with bit 5; relating is
+    /// tag 50 and the relations field tag 20; every motion and writer reads back.
+    #[test]
+    fn relations_read_back() {
+        let (doc, ids) = lince_scene::doc::arm_mechanism();
+        let carriage = doc.placements[&ids.carriage].clone();
+        assert_eq!(placement_fields(&carriage), WITH_RELATIONS);
+        let place = DocOp::Place {
+            slot: ids.carriage,
+            placement: carriage.clone(),
+        };
+        let bytes = encode(&place);
+        assert_eq!(bytes[0], 40);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(place));
+        let mut all = Vec::new();
+        for (i, motion) in Motion::ALL.into_iter().enumerate() {
+            let writer = [
+                RelationWriter::Author,
+                RelationWriter::Rig,
+                RelationWriter::Dynamics,
+            ][i % 3];
+            all.push(Relation {
+                name: Text::from(format!("R{i}")),
+                motion,
+                writer,
+                value: if motion.has_value() { 0.25 } else { 0.0 },
+                limits: motion.is_joint().then_some(Limits {
+                    lower: -1.0,
+                    upper: 1.0,
+                }),
+                ..carriage.relations[0].clone()
+            });
+        }
+        let relate = DocOp::Relate {
+            slot: ids.carriage,
+            from: carriage.relations.clone(),
+            to: all,
+        };
+        let bytes = encode(&relate);
+        assert_eq!(bytes[0], 50);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(relate));
+        let field = Field::Relations(ids.carriage);
+        assert_eq!(encode(&field)[0], 20);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+        // A record with bit 5 and no relation is refused.
+        let mut bytes = Vec::new();
+        let mut w = Writer { buf: &mut bytes };
+        put_placement_v2(&mut w, &carriage);
+        w.var(WITH_RELATIONS);
+        w.put(&Vec::<Relation>::new());
         assert!(decode::<Placement>(&bytes).is_err());
     }
 }

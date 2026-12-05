@@ -4,6 +4,7 @@ pub mod fabrication;
 pub mod functional;
 mod geometry;
 pub mod library;
+pub mod powered;
 pub mod prototype;
 pub mod rules;
 

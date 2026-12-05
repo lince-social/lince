@@ -48,6 +48,7 @@ mod motion_replay;
 mod movement_module;
 mod opamp;
 mod ports;
+mod powered_lamp;
 mod prototype;
 mod shared_area;
 
@@ -425,6 +426,7 @@ enum Page {
     BoardRules,
     Fabrication,
     MovementModule,
+    PoweredLamp,
     Prototype,
     Results,
     Resources,
@@ -1299,6 +1301,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let movement_module_state = Rc::new(RefCell::new(movement_module::Bench::default()));
         let movement_module_revision = w.signal(0u64);
+        look::button(w, line, "Powered lamp", move |w| {
+            w.set(page, Page::PoweredLamp)
+        });
+        let powered_lamp_state = Rc::new(RefCell::new(powered_lamp::Bench::default()));
+        let powered_lamp_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1452,6 +1459,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                             &movement_module_state,
                             movement_module_revision,
                         )
+                    });
+                    return;
+                }
+                Page::PoweredLamp => {
+                    w.get(powered_lamp_revision);
+                    w.untrack(|w| {
+                        powered_lamp::show(w, body, &powered_lamp_state, powered_lamp_revision)
                     });
                     return;
                 }

@@ -8623,6 +8623,7 @@ name = "lince-ecad"
 version = "0.1.0"
 dependencies = [
  "lince-kernel",
+ "lince-network-solver",
  "rstar 0.12.2",
  "serde",
  "serde_json",

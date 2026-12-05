@@ -38,6 +38,7 @@
 
 mod material_file;
 mod materials;
+mod bus_trace;
 mod ports;
 mod clocks;
 mod opamp;
@@ -407,6 +408,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Materials,
+    BusTrace,
     Ports,
     Clocks,
     Prototype,
@@ -1244,6 +1246,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             });
         }
+        look::button(w, line, "Bus trace", move |w| w.set(page, Page::BusTrace));
+        let bus_trace_state = Rc::new(RefCell::new(bus_trace::Bench::default()));
+        let bus_trace_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1319,6 +1324,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Materials => {
                     w.get(materials_revision);
                     w.untrack(|w| materials::show(w, body, &materials_state, materials_revision));
+                    return;
+                }
+                Page::BusTrace => {
+                    w.get(bus_trace_revision);
+                    w.untrack(|w| bus_trace::show(w, body, &bus_trace_state, bus_trace_revision));
                     return;
                 }
                 Page::Ports => {

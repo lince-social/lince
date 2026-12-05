@@ -35,6 +35,7 @@ harness = false
 cc = "1.2"
 
 [dependencies]
+lince-mixed-signal = {path="../mixed-signal"}
 lince-network-solver = { path = "../network-solver" }
 # Circuit data: the physical prototype (stage 115), the parts catalogue (stage 113) and the
 # library part update (stage 114).

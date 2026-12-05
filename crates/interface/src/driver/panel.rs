@@ -13,7 +13,7 @@
 //!   "Assistant check", "Stress"), "Test real Fiote conversation" and "Cancel conversation test"
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
-//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Sand resources"
+//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay" (the shelf), "Sand resources"
 //!   with "Sort resources" and "Next Sands"; the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -920,6 +920,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
 
         let line = look::row(w, frame, 6.0);
         look::button(w, line, "Showoff workspace", super::showoff::open);
+        look::button(w, line, super::clay::TITLE, super::clay::place);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,

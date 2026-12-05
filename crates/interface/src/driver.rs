@@ -23,8 +23,10 @@
 //! | [`panel`] | The Laboratory's panel, the store's "Laboratory": selections, Stop, Stress, Export, progress and results |
 //! | [`resources`] | What each element holds, sorted and paged, with its start-up issues |
 //! | [`showoff`] | The Showoff workspace inside the running program |
+//! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 
 pub mod case;
+pub mod clay;
 pub mod find;
 pub mod input;
 pub mod laboratory;

@@ -1,4 +1,5 @@
 //! Place a reusable hatch with editable dimensions, a source link and typed actions.
+mod pulse;
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -103,6 +104,8 @@ struct Config {
     width_mm: f64,
     height_mm: f64,
     rail_mm: f64,
+    #[serde(default)]
+    pulse: pulse::Pulse,
     open: bool,
 }
 impl Default for Config {
@@ -112,6 +115,7 @@ impl Default for Config {
             width_mm: 600.,
             height_mm: 800.,
             rail_mm: 40.,
+            pulse: Default::default(),
             open: false,
         }
     }
@@ -216,6 +220,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             .into()
         },
     );
+    pulse::controls(w, p, cfg);
     let preview = look::column(w, p, 0.);
     look::keyed(
         w,

@@ -25,13 +25,21 @@
 //! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
 //! part to the bracket of the model workbench's Room, and the example parts library is written
 //! into the Program's data directory and browsed from there. Its "One store" section keeps a
-//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in the
-//! Program's data directory too.
+//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in a folder
+//! chosen through the file picker, so a new process finds it again. The bracket example also
+//! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
+//! definition, placed twice, whose placement links to a Room member so that selecting either
+//! selects the other.
+//!
+//! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
+//! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
+//! ([`bridge::ask_rows`]).
 //!
 //! **Not here:** an agent's requests on the open document (inspect, receipts, submit: the canvas
 //! host's).
 
 mod accepted;
+mod assembly;
 pub mod bridge;
 pub(crate) mod canvas;
 mod library;
@@ -78,6 +86,8 @@ pub(crate) struct Session {
     library: library::State,
     /// The Showoff's model document on the one store: it outlasts New and Open.
     one_store: one_store::State,
+    /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
+    assembly: assembly::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -103,12 +113,12 @@ struct Input {
     showcase: Option<Showcase>,
 }
 
-/// What the Showoff's controls need: where its example parts library and its one store are
-/// kept.
+/// What the Showoff's controls need: where its example parts library and its bracket assembly
+/// are kept.
 #[derive(Clone, Debug)]
 struct Showcase {
     parts: PathBuf,
-    one_store: PathBuf,
+    assembly: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -132,11 +142,13 @@ fn showoff_bracket(canvas: &bridge::Canvas) -> Option<Pid> {
         .map(|p| p.pid)
 }
 
-/// What a command leaves beside the session: the status line (`None`: unchanged) and the moves
-/// of the linked canvas item.
+/// What a command leaves beside the session: the status line (`None`: unchanged), the moves
+/// of the linked canvas item, and what the canvas is asked besides (a selection, a canvas
+/// placement given an occurrence's identity).
 struct Outcome {
     said: Option<Result<String, String>>,
     moves: Vec<bridge::Move>,
+    fx: assembly::Effects,
 }
 
 /// What Content gathered of the canvas for a command; the journal's copy is waited for on the
@@ -144,7 +156,7 @@ struct Outcome {
 struct Gathered {
     active: Option<Pid>,
     selected: Vec<Option<Pid>>,
-    scene: Option<mpsc::Receiver<lince_scene::Scene>>,
+    scene: Option<mpsc::Receiver<bridge::Rows>>,
     attached: Vec<(Pid, Arc<str>)>,
 }
 
@@ -182,6 +194,9 @@ impl Session {
                 Err(ui::library::NO_DESTINATION)
             }
             Command::Library(ui::library::Action::Browse) => Ok(Some(FileMode::Read)),
+            Command::OneStore(ui::one_store::Action::Fill | ui::one_store::Action::Reopen) => {
+                Ok(Some(FileMode::ReadWrite))
+            }
             _ => Ok(None),
         }
     }
@@ -190,12 +205,31 @@ impl Session {
     fn reads_canvas(&self, ask: &Ask) -> bool {
         matches!(
             ask,
-            Ask::Dragged | Ask::Ui(Command::Link | Command::Open | Command::Example)
+            Ask::Dragged
+                | Ask::Ui(
+                    Command::Link
+                        | Command::Open
+                        | Command::Example
+                        | Command::Assembly(ui::assembly::Action::Link)
+                )
         ) || self.scene.as_ref().is_some_and(|s| s.canvas.is_some())
+            || assembly::linked(&self.assembly).is_some()
     }
 
-    /// Selects the placement the canvas binding names; whether the selection changed.
+    /// The canvas placement a document of the session is linked to: the assembly's, else the
+    /// draft's.
+    fn linked(&self) -> Option<Pid> {
+        assembly::linked(&self.assembly).or_else(|| self.scene.as_ref().and_then(bridge::linked))
+    }
+
+    /// Selects the placements the canvas links name; whether a selection changed.
     fn select_linked(&mut self) -> bool {
+        let assembly = assembly::select_linked(&mut self.assembly);
+        self.select_draft_linked() || assembly
+    }
+
+    /// Selects the draft's placement the canvas binding names; whether the selection changed.
+    fn select_draft_linked(&mut self) -> bool {
         let Some(handle) = self
             .scene
             .as_ref()
@@ -215,17 +249,32 @@ impl Session {
     /// Carries `input` out (on a worker: files are read and written here).
     fn run(&mut self, input: Input, canvas: Option<&bridge::Canvas>) -> Outcome {
         let mut moves = Vec::new();
+        let mut fx = assembly::Effects::default();
         let said = match input.ask {
-            Ask::Dragged => self.dragged(canvas).transpose(),
+            Ask::Dragged => {
+                let draft = self.dragged(canvas);
+                let model = match canvas {
+                    Some(canvas) => assembly::dragged(&mut self.assembly, canvas),
+                    None => Ok(false),
+                };
+                match (draft, model) {
+                    (Ok(Some(said)), _) => Some(Ok(said)),
+                    (Err(e), _) => Some(Err(e)),
+                    (Ok(None), Ok(true)) => Some(Ok(ui::bridge::MOVED.into())),
+                    (Ok(None), Err(e)) => Some(Err(e)),
+                    (Ok(None), Ok(false)) => None,
+                }
+            }
             Ask::Ui(command) => Some(self.command(
                 &command,
                 input.folder,
                 input.showcase.as_ref(),
                 canvas,
                 &mut moves,
+                &mut fx,
             )),
         };
-        Outcome { said, moves }
+        Outcome { said, moves, fx }
     }
 
     /// The linked item was moved on the canvas: its placement takes its new place, as one scene
@@ -257,18 +306,31 @@ impl Session {
         showcase: Option<&Showcase>,
         canvas: Option<&bridge::Canvas>,
         moves: &mut Vec<bridge::Move>,
+        fx: &mut assembly::Effects,
     ) -> Result<String, String> {
         match command {
             Command::Accepted(action) => accepted::run(self, action, canvas, moves),
+            Command::Assembly(action) => {
+                let showcase = showcase.ok_or(ui::assembly::SHOWOFF_ONLY)?;
+                assembly::run(
+                    &mut self.assembly,
+                    action,
+                    &showcase.assembly,
+                    canvas,
+                    moves,
+                    fx,
+                )
+            }
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
             Command::OneStore(action) => {
-                let showcase = showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
-                one_store::run(&mut self.one_store, action, &showcase.one_store)
+                showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
+                let dir = folder.as_ref().map(|f| f.path.as_path());
+                one_store::run(&mut self.one_store, action, dir)
             }
             Command::Example => {
-                showcase.ok_or(ui::NO_EXAMPLE)?;
+                let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
                 let bracket = showoff_bracket(canvas).ok_or(ui::NO_EXAMPLE)?;
                 let mut scene = Scene::default();
@@ -292,16 +354,21 @@ impl Session {
                 bridge::bind(&chosen, &mut scene, &second)?;
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
+                    assembly: std::mem::take(&mut self.assembly),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
                     ..Session::default()
                 };
+                // Beside the draft, the bracket assembly on the one store; why it could not be
+                // opened is shown in its own section, and the draft stands either way.
+                let _ = assembly::open_example(&mut self.assembly, &assembly_dir);
                 Ok(ui::EXAMPLE_READY.into())
             }
             Command::New => {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
+                    assembly: std::mem::take(&mut self.assembly),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -327,6 +394,7 @@ impl Session {
                 };
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
+                    assembly: std::mem::take(&mut self.assembly),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -376,6 +444,9 @@ impl Session {
                     .ok_or(ui::NO_PLACEMENT)?;
                 if self.selected.as_ref() != Some(&handle) {
                     self.accepted.invalidate();
+                }
+                if scene.canvas.as_ref().is_some_and(|b| b.handle == handle) {
+                    fx.select = bridge::linked(scene);
                 }
                 self.selected = Some(handle);
                 Ok(ui::EDITING.into())
@@ -453,9 +524,11 @@ impl Session {
     /// The document as the inspector shows it.
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
+        let assembly = assembly::view(&self.assembly);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
+                assembly,
                 ..ui::View::default()
             };
         };
@@ -524,6 +597,7 @@ impl Session {
             accepted: accepted::view(self),
             library: library::view(self),
             one_store,
+            assembly,
             showcase: false,
         }
     }
@@ -605,14 +679,14 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         .any(|(pid, name)| *pid == ws && &**name == crate::driver::showoff::NAME)
         .then(|| Showcase {
             parts: d.data.join(PARTS_LIBRARY),
-            one_store: d.data.join(ONE_STORE),
+            assembly: d.data.join(ASSEMBLY),
         })
 }
 
 /// The Showoff's example parts library's folder, in the Program's data directory.
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
-/// The Showoff's one store's folder, in the Program's data directory.
-const ONE_STORE: &str = "showoff-one-store";
+/// The Showoff's bracket assembly's store, in the Program's data directory.
+const ASSEMBLY: &str = "showoff-assembly";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -713,11 +787,7 @@ pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &s
                     say(w, &d, workspace, reason);
                 }
             }
-            ShellEvent::Selection { items, .. } => {
-                if let [item] = items[..] {
-                    selected(w, &d, item);
-                }
-            }
+            ShellEvent::Selection { items, .. } => selected(w, &d, items),
             _ => {}
         }));
     });
@@ -765,10 +835,7 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
         match slot.session.as_ref().filter(|_| !slot.waiting) {
-            Some(session) => (
-                session.reads_canvas(&ask),
-                session.scene.as_ref().and_then(bridge::linked),
-            ),
+            Some(session) => (session.reads_canvas(&ask), session.linked()),
             None => {
                 match ask {
                     Ask::Dragged => slot.dragged = true,
@@ -784,6 +851,7 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
         folder,
         showcase: showcase(w, d, ws),
     };
+    let showoff = input.showcase.is_some().then_some(ws);
     let adder = match &d.adder {
         Some(adder) if reads_canvas => adder,
         _ => return work(w, d, ws, input, None),
@@ -795,6 +863,7 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
     let (theirs, poster) = (Arc::clone(&held), w.poster());
     let sent = adder.scene_facts(
         bound,
+        showoff,
         Box::new(move |facts: bridge::StageFacts| {
             if let Some(input) = theirs.lock().ok().and_then(|mut held| held.take()) {
                 poster.post(move |w: &mut World| with_facts(w, ws, input, facts));
@@ -822,8 +891,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         .borrow()
         .get(&ws)
         .and_then(|s| s.session.as_ref())
-        .and_then(|s| s.scene.as_ref())
-        .and_then(bridge::linked);
+        .and_then(|s| s.linked());
     let mut elements: Vec<(Pid, ItemId)> = selected
         .iter()
         .filter_map(|(item, pid)| pid.map(|pid| (pid, *item)))
@@ -865,7 +933,7 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
                 selected: g.selected,
                 scene: g
                     .scene
-                    .and_then(|copy| copy.recv_timeout(JOURNAL_WAIT).ok()),
+                    .and_then(|rows| rows.recv_timeout(JOURNAL_WAIT).ok()),
                 attached: g.attached,
             });
             let outcome = session.run(input, canvas.as_ref());
@@ -881,18 +949,22 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
 /// A command ended: the session is back, the inspector follows, the linked item moves.
 fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view: ui::View) {
     let Some(d) = w.ext::<Docs>() else { return };
-    let bound = session.scene.as_ref().and_then(bridge::linked);
-    let dragged = {
+    let bound = session.linked();
+    let Outcome { said, moves, fx } = outcome;
+    let (dragged, select) = {
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
         slot.session = Some(session);
         slot.view = Arc::new(view);
-        if let Some(Ok(said) | Err(said)) = outcome.said {
+        if let Some(Ok(said) | Err(said)) = said {
             slot.status = Arc::from(said);
         }
         slot.linked =
             bound.map(|pid| (pid, slot.elements.iter().find(|e| e.0 == pid).map(|e| e.1)));
-        std::mem::take(&mut slot.dragged)
+        let select = fx
+            .select
+            .and_then(|pid| slot.elements.iter().find(|e| e.0 == pid).map(|e| e.1));
+        (std::mem::take(&mut slot.dragged), select)
     };
     let watched: Vec<Pid> = d
         .slots
@@ -902,13 +974,25 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
         .collect();
     bridge::watch(w.poster(), &watched);
     if let Some(adder) = &d.adder {
-        for mv in outcome.moves {
+        for mv in moves {
             bridge::expect(mv.placement, mv.pos);
             adder.carry(vec![SceneOp::SetPlacement {
                 pid: mv.placement,
                 value: PlacementValue::Pos(mv.pos),
             }]);
         }
+        // The canvas placement holds the identity of the occurrence it shows.
+        if let Some((pid, value)) = fx.mark {
+            adder.save(vec![SceneOp::Setting {
+                pid,
+                key: lince_scene::Text::from(bridge::OCCURRENCE_KEY),
+                value: Some(value),
+            }]);
+        }
+    }
+    // Selecting a linked placement in the inspector selects its canvas item.
+    if let Some(item) = select {
+        w.select(vec![item]);
     }
     bump(w, &d);
     if dragged {
@@ -930,9 +1014,10 @@ pub(crate) fn moved(w: &mut World, placement: Pid) {
     }
 }
 
-/// The canvas selection is `item` alone: when it is the linked item of the shown workspace's
-/// document, its placement is selected.
-fn selected(w: &mut World, d: &Docs, item: ItemId) {
+/// The canvas selection changed to `items`: when it is the linked item of the shown
+/// workspace's document alone, its placement is selected; the assembly's section says whether
+/// its linked item is selected on the canvas.
+fn selected(w: &mut World, d: &Docs, items: &[ItemId]) {
     let Some(ws) = crate::workspace::active(w) else {
         return;
     };
@@ -941,13 +1026,19 @@ fn selected(w: &mut World, d: &Docs, item: ItemId) {
         let Some(slot) = slots.get_mut(&ws) else {
             return;
         };
-        if slot.waiting || !slot.linked.is_some_and(|l| l.1 == Some(item)) {
+        let linked = slot.linked.and_then(|l| l.1);
+        let alone = matches!(items, [item] if Some(*item) == linked);
+        if slot.waiting {
             return;
         }
         let Some(session) = slot.session.as_mut() else {
             return;
         };
-        if !session.select_linked() {
+        let mut changed = std::mem::replace(&mut session.assembly.canvas_selected, alone) != alone;
+        if alone {
+            changed |= session.select_linked();
+        }
+        if !changed {
             return;
         }
         slot.view = Arc::new(session.view());
@@ -1229,7 +1320,7 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
+            assembly: dir.join(ASSEMBLY),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1269,7 +1360,7 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
+                assembly: PathBuf::from("/nonexistent/assembly"),
             }),
         };
         assert_eq!(
@@ -1282,7 +1373,7 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
+                assembly: PathBuf::from("/nonexistent/assembly"),
             }),
         };
         assert_eq!(
@@ -1322,13 +1413,18 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
+            assembly: dir.join(ASSEMBLY),
         };
+        let chosen = Folder {
+            path: dir.join("one-store"),
+            name: "one-store".into(),
+        };
+        std::fs::create_dir_all(&chosen.path).unwrap();
         let run = |s: &mut Session, action: ui::one_store::Action| {
             s.run(
                 Input {
                     ask: Ask::Ui(Command::OneStore(action)),
-                    folder: None,
+                    folder: Some(chosen.clone()),
                     showcase: Some(showcase.clone()),
                 },
                 None,
@@ -1373,6 +1469,12 @@ mod tests {
             !reopened.contains(" 0 bytes"),
             "the unfinished save was dropped: {reopened}"
         );
+        assert_eq!(
+            run(&mut s, Action::Fill),
+            Err(ui::one_store::NOT_EMPTY.to_string()),
+            "a folder with a store in it is not filled over"
+        );
+        assert!(s.view().one_store.store.is_some(), "the open store stays");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -31,6 +31,7 @@
 
 pub mod case;
 pub mod clay;
+pub mod domains;
 pub mod events;
 pub mod find;
 pub mod garden;

@@ -320,6 +320,7 @@ pub fn items(uids: &[Arc<str>; 3], mesh: &str) -> Vec<NewItem> {
         Some([360.0, 360.0]),
     ));
     out.push(mesh_square(mesh));
+    out.extend(component(super::domains::KIND, [205.0, -180.0], None));
     out.extend(map());
     out.push(note(WORKBENCH, false, [-740.0, 440.0], [375.0, 248.0]));
     out.push(bracket());
@@ -383,20 +384,97 @@ fn bounds(items: &[NewItem]) -> [f64; 4] {
 /// "Showoff workspace": the workspace named "showoff" shown; made and filled first when there is
 /// none.
 pub fn open(w: &mut World) {
+    open_to(w, false);
+}
+
+pub(super) fn open_domains(w: &mut World) {
+    open_to(w, true);
+}
+
+fn open_to(w: &mut World, domains: bool) {
     if let Some((pid, _)) = crate::workspace::named(w)
         .into_iter()
         .find(|(_, name)| &**name == NAME)
     {
         crate::workspace::show(w, pid);
+        if domains {
+            focus_domains(w, pid);
+        }
         return;
     }
     let made = crate::workspace::create(
         w,
         NAME,
-        Box::new(|w: &mut World, stage: Option<u8>| placed(w, stage)),
+        Box::new(move |w: &mut World, stage: Option<u8>| placed(w, stage, domains)),
     );
     if made.is_none() {
         w.notices.push(Arc::from(NO_ROOM));
+    }
+}
+
+/// Open the placed Domains Castle. An earlier saved Showoff can add it on demand.
+fn focus_domains(w: &mut World, workspace: Pid) {
+    let Some(placing) = w.ext::<crate::store::Placing>() else {
+        return;
+    };
+    let Some(adder) = placing.adder.clone() else {
+        return;
+    };
+    let sands = placing.sands.borrow();
+    let mut here = sands
+        .iter()
+        .filter(|s| crate::workspace::pid_of_stage(w, s.ws) == Some(workspace));
+    if let Some(sand) = here.clone().find(|s| s.entry.kind == super::domains::KIND) {
+        adder.show(workspace, Some(sand.item));
+        return;
+    }
+    // Anchor the upgrade to a real Showoff item. The Stage verifies its
+    // workspace before adding, including if the visitor switched away.
+    let Some((owner, stage)) = here.next().map(|s| (s.item, s.ws)) else {
+        w.notices.push(Arc::from(
+            "Open the Showoff workspace before opening Domains.",
+        ));
+        return;
+    };
+    drop(sands);
+    let Some(new) = component(super::domains::KIND, [0., 0.], None) else {
+        return;
+    };
+    #[derive(Default)]
+    struct AddingDomains(std::cell::Cell<bool>);
+    let pending = w.ext::<AddingDomains>().unwrap_or_else(|| {
+        let pending = std::rc::Rc::new(AddingDomains::default());
+        w.set_ext(pending.clone());
+        pending
+    });
+    if pending.0.replace(true) {
+        return;
+    }
+    let focus = adder.clone();
+    let kept = new.clone();
+    let sent = adder.add_from(
+        Request {
+            items: vec![new],
+            groups: Vec::new(),
+            world: Default::default(),
+            view: placing.view,
+            poster: w.poster(),
+            done: Box::new(move |w, ids| {
+                if let Some(pending) = w.ext::<AddingDomains>() {
+                    pending.0.set(false);
+                }
+                if let Some(item) = ids.first().copied().flatten() {
+                    crate::store::declare_in(w, item, &kept, Some(stage));
+                    focus.show(workspace, Some(item));
+                }
+            }),
+        },
+        owner,
+        workspace,
+        true,
+    );
+    if !sent {
+        pending.0.set(false);
     }
 }
 
@@ -471,7 +549,7 @@ fn mesh_record(w: &mut World) -> Arc<str> {
 /// The new workspace placed by the Stage (or not: `None`): shown, filled, and framed. The
 /// additions are carried out by the Stage thread after the show, into the workspace the canvas
 /// shows then, at the canvas's origin whatever the view's camera is.
-fn placed(w: &mut World, stage: Option<u8>) {
+fn placed(w: &mut World, stage: Option<u8>, domains: bool) {
     let shown = stage.and_then(|_| {
         crate::workspace::named(w)
             .into_iter()
@@ -507,7 +585,7 @@ fn placed(w: &mut World, stage: Option<u8>) {
             done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
                 for (n, id) in kept.iter().zip(ids) {
                     if let Some(item) = *id {
-                        crate::store::declare(w, item, n);
+                        crate::store::declare_in(w, item, n, stage);
                     }
                 }
                 if ids.iter().all(Option::is_some) {
@@ -524,6 +602,9 @@ fn placed(w: &mut World, stage: Option<u8>) {
                     );
                 }
                 crate::sands::place_model_bytes(w, MODEL, SCULPTURE, [-230.0, 400.0]);
+                if domains {
+                    focus_domains(w, pid);
+                }
             }),
         },
     );
@@ -545,7 +626,7 @@ mod tests {
     #[test]
     fn the_showoff_places_the_old_items_where_the_old_did() {
         let all = items(&uids(), "r_mesh");
-        assert_eq!(all.len(), 11);
+        assert_eq!(all.len(), 12);
         assert!(matches!(all[0].placement.content, Content::Area) && all[0].area.is_some());
         assert!(crate::areas::is_drawn(&all[0].settings));
         let at = |title: &str| {

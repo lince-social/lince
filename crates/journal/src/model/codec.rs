@@ -2,10 +2,14 @@
 //! explicit format ([`crate::codec`]): tags are never reused or renumbered, and a change of
 //! layout takes a new tag.
 
+use std::collections::BTreeMap;
+
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, MAX_SCALE, Placement,
+    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, MAX_SCALE, NO_ROTATION,
+    Override, Placement, Pose, Slot,
 };
-use lince_scene::model::Text;
+use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
+use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
 
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
@@ -50,6 +54,29 @@ fn bad(what: &'static str, tag: u8) -> DecodeError {
     DecodeError::Tag { what, tag }
 }
 
+/// The kinds of id are their 16 bytes, as a `Pid` is.
+macro_rules! id_codec {
+    ($($kind:ident),*) => {$(
+        impl Codec for $kind {
+            fn put(&self, w: &mut Writer<'_>) {
+                w.pid(self.0);
+            }
+            fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+                Ok($kind(r.pid()?))
+            }
+        }
+    )*};
+}
+
+id_codec!(
+    DocumentId,
+    ObjectId,
+    OccurrenceId,
+    RecordId,
+    RevisionId,
+    SlotId
+);
+
 impl Codec for Decimal {
     fn put(&self, w: &mut Writer<'_>) {
         w.u8(self.scale);
@@ -80,14 +107,107 @@ impl Codec for Coordinate {
     }
 }
 
-fn put_metres(w: &mut Writer<'_>, metres: &[Coordinate; 3]) {
-    for c in metres {
-        c.put(w);
+fn get_metres(r: &mut Reader<'_>) -> Decoded<[Coordinate; 3]> {
+    Ok([r.get()?, r.get()?, r.get()?])
+}
+
+/// What a pose holds beside its place: a rotation, a scale other than one.
+const TURNED: u8 = 1;
+const SCALED: u8 = 2;
+
+/// A pose: a flags byte, its cell and offset, its typed decimals, then its rotation and its
+/// scale only when they are not the identity's, so a move that only translates stays as small
+/// as the first layout's.
+impl Codec for Pose {
+    fn put(&self, w: &mut Writer<'_>) {
+        let turned = self.rotation != NO_ROTATION;
+        let scaled = self.scale != 1.0;
+        let flags = (if turned { TURNED } else { 0 }) | (if scaled { SCALED } else { 0 });
+        w.u8(flags);
+        self.at.put(w);
+        for typed in &self.typed {
+            w.put(typed);
+        }
+        if turned {
+            for v in self.rotation {
+                w.f64(v);
+            }
+        }
+        if scaled {
+            w.f64(self.scale);
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let flags = r.u8()?;
+        if flags & !(TURNED | SCALED) != 0 {
+            return Err(bad("pose flags", flags));
+        }
+        let at = WorldPos::get(r)?;
+        let typed = [r.get()?, r.get()?, r.get()?];
+        let rotation = if flags & TURNED != 0 {
+            [r.f64()?, r.f64()?, r.f64()?, r.f64()?]
+        } else {
+            NO_ROTATION
+        };
+        let scale = if flags & SCALED != 0 { r.f64()? } else { 1.0 };
+        Ok(Pose {
+            at,
+            typed,
+            rotation,
+            scale,
+        })
     }
 }
 
-fn get_metres(r: &mut Reader<'_>) -> Decoded<[Coordinate; 3]> {
-    Ok([r.get()?, r.get()?, r.get()?])
+impl Codec for Slot {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.definition.put(w);
+        self.pose.put(w);
+        w.put(&self.parent);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Slot {
+            definition: r.get()?,
+            pose: r.get()?,
+            parent: r.get()?,
+        })
+    }
+}
+
+impl Codec for Override {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.path);
+        self.pose.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Override {
+            path: r.get()?,
+            pose: r.get()?,
+        })
+    }
+}
+
+/// A definition's slots, in key order.
+pub fn put_slots(w: &mut Writer<'_>, slots: &BTreeMap<SlotId, Slot>) {
+    w.var(slots.len() as u64);
+    for (id, slot) in slots {
+        id.put(w);
+        slot.put(w);
+    }
+}
+
+/// Reads what [`put_slots`] wrote.
+pub fn get_slots(r: &mut Reader<'_>) -> Decoded<BTreeMap<SlotId, Slot>> {
+    let n = r.count(16)?;
+    let mut slots = BTreeMap::new();
+    for _ in 0..n {
+        let id: SlotId = r.get()?;
+        let slot: Slot = r.get()?;
+        if slots.insert(id, slot).is_some() {
+            return Err(bad("repeated slot", 0));
+        }
+    }
+    Ok(slots)
 }
 
 impl Codec for DefinitionKind {
@@ -114,89 +234,90 @@ impl Codec for DefinitionKind {
     }
 }
 
+/// A definition as stage 005b wrote it: no slots (the ops of tags 1 and 2).
+fn definition_v1(r: &mut Reader<'_>) -> Decoded<Definition> {
+    Ok(Definition {
+        part: r.get()?,
+        name: r.text()?,
+        kind: r.get()?,
+        source: r.get()?,
+        requires: r.get()?,
+        local_only: r.bool()?,
+        slots: BTreeMap::new(),
+    })
+}
+
 impl Codec for Definition {
     fn put(&self, w: &mut Writer<'_>) {
-        w.pid(self.part);
+        self.part.put(w);
         w.text(&self.name);
         w.put(&self.kind);
         w.put(&self.source);
         w.put(&self.requires);
         w.bool(self.local_only);
+        put_slots(w, &self.slots);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Definition {
-            part: r.pid()?,
-            name: r.text()?,
-            kind: r.get()?,
-            source: r.get()?,
-            requires: r.get()?,
-            local_only: r.bool()?,
-        })
+        let mut definition = definition_v1(r)?;
+        definition.slots = get_slots(r)?;
+        Ok(definition)
     }
+}
+
+/// A placement as stage 005b wrote it: a definition, three coordinates and a Record (the ops
+/// of tags 3 and 4).
+fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
+    let definition: RevisionId = r.get()?;
+    let metres = get_metres(r)?;
+    let record: Option<RecordId> = r.get()?;
+    Ok(Placement {
+        record,
+        ..Placement::new(definition, Pose::at(metres))
+    })
 }
 
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
-        w.pid(self.definition);
-        put_metres(w, &self.metres);
+        self.definition.put(w);
+        self.pose.put(w);
+        w.put(&self.parent);
         w.put(&self.record);
+        w.put(&self.overrides);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(Placement {
-            definition: r.pid()?,
-            metres: get_metres(r)?,
+            definition: r.get()?,
+            pose: r.get()?,
+            parent: r.get()?,
             record: r.get()?,
+            overrides: r.get()?,
         })
     }
 }
 
 impl Codec for CanvasLink {
     fn put(&self, w: &mut Writer<'_>) {
-        w.pid(self.slot);
+        self.slot.put(w);
         w.pid(self.room);
         w.pid(self.placement);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(CanvasLink {
-            slot: r.pid()?,
+            slot: r.get()?,
             room: r.pid()?,
             placement: r.pid()?,
         })
     }
 }
 
+/// Tags of model ops. Tags 1 to 5 are stage 005b's layouts, still read; ops are written with
+/// tags 6 to 14.
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
-            DocOp::Define { key, definition } => {
-                w.u8(1);
-                w.pid(*key);
-                definition.put(w);
-            }
-            DocOp::Undefine { key, was } => {
-                w.u8(2);
-                w.pid(*key);
-                was.put(w);
-            }
-            DocOp::Place { slot, placement } => {
-                w.u8(3);
-                w.pid(*slot);
-                placement.put(w);
-            }
-            DocOp::Remove { slot, was } => {
-                w.u8(4);
-                w.pid(*slot);
-                was.put(w);
-            }
-            DocOp::Move { slot, from, to } => {
-                w.u8(5);
-                w.pid(*slot);
-                put_metres(w, from);
-                put_metres(w, to);
-            }
             DocOp::Bind { slot, from, to } => {
                 w.u8(6);
-                w.pid(*slot);
+                slot.put(w);
                 w.put(from);
                 w.put(to);
             }
@@ -205,37 +326,113 @@ impl Codec for DocOp {
                 w.put(from);
                 w.put(to);
             }
+            DocOp::Define { key, definition } => {
+                w.u8(8);
+                key.put(w);
+                definition.put(w);
+            }
+            DocOp::Undefine { key, was } => {
+                w.u8(9);
+                key.put(w);
+                was.put(w);
+            }
+            DocOp::Place { slot, placement } => {
+                w.u8(10);
+                slot.put(w);
+                placement.put(w);
+            }
+            DocOp::Remove { slot, was } => {
+                w.u8(11);
+                slot.put(w);
+                was.put(w);
+            }
+            DocOp::Move { slot, from, to } => {
+                w.u8(12);
+                slot.put(w);
+                from.put(w);
+                to.put(w);
+            }
+            DocOp::Reparent { slot, from, to } => {
+                w.u8(13);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Override {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                w.u8(14);
+                slot.put(w);
+                w.put(path);
+                w.put(from);
+                w.put(to);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(match r.u8()? {
             1 => DocOp::Define {
-                key: r.pid()?,
-                definition: r.get()?,
+                key: r.get()?,
+                definition: definition_v1(r)?,
             },
             2 => DocOp::Undefine {
-                key: r.pid()?,
-                was: r.get()?,
+                key: r.get()?,
+                was: definition_v1(r)?,
             },
             3 => DocOp::Place {
-                slot: r.pid()?,
-                placement: r.get()?,
+                slot: r.get()?,
+                placement: placement_v1(r)?,
             },
             4 => DocOp::Remove {
-                slot: r.pid()?,
-                was: r.get()?,
+                slot: r.get()?,
+                was: placement_v1(r)?,
             },
             5 => DocOp::Move {
-                slot: r.pid()?,
-                from: get_metres(r)?,
-                to: get_metres(r)?,
+                slot: r.get()?,
+                from: Pose::at(get_metres(r)?),
+                to: Pose::at(get_metres(r)?),
             },
             6 => DocOp::Bind {
-                slot: r.pid()?,
+                slot: r.get()?,
                 from: r.get()?,
                 to: r.get()?,
             },
             7 => DocOp::Link {
+                from: r.get()?,
+                to: r.get()?,
+            },
+            8 => DocOp::Define {
+                key: r.get()?,
+                definition: r.get()?,
+            },
+            9 => DocOp::Undefine {
+                key: r.get()?,
+                was: r.get()?,
+            },
+            10 => DocOp::Place {
+                slot: r.get()?,
+                placement: r.get()?,
+            },
+            11 => DocOp::Remove {
+                slot: r.get()?,
+                was: r.get()?,
+            },
+            12 => DocOp::Move {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            13 => DocOp::Reparent {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            14 => DocOp::Override {
+                slot: r.get()?,
+                path: r.get()?,
                 from: r.get()?,
                 to: r.get()?,
             },
@@ -327,12 +524,51 @@ mod tests {
                 Coordinate::binary(0.0),
             ]
         };
+        let slot = SlotId::generate();
         let op = DocOp::Move {
-            slot: Pid::generate(),
-            from: at(125),
-            to: at(-2),
+            slot,
+            from: Pose::at(at(125)),
+            to: Pose::at(at(-2)).turned_to(lince_scene::doc::from_degrees([0.0, 30.0, 0.0])),
         };
         assert_eq!(decode::<DocOp>(&encode(&op)), Ok(op));
+        let translated = DocOp::Move {
+            slot,
+            from: Pose::at(at(125)),
+            to: Pose::at(at(-2)),
+        };
+        assert!(
+            encode(&translated).len() < 100,
+            "a move that only translates stays small"
+        );
+
+        // An op of stage 005b's layout still reads, as the same move.
+        let mut legacy = vec![5u8];
+        let mut w = Writer { buf: &mut legacy };
+        w.pid(slot.0);
+        for c in at(125).iter().chain(at(-2).iter()) {
+            c.put(&mut w);
+        }
+        assert_eq!(decode::<DocOp>(&legacy), Ok(translated));
+
+        let (doc, ids) = lince_scene::doc::bracket_assembly();
+        let place = DocOp::Place {
+            slot: ids.first,
+            placement: doc.placements[&ids.first].clone(),
+        };
+        assert_eq!(decode::<DocOp>(&encode(&place)), Ok(place));
+        let define = DocOp::Define {
+            key: ids.assembly,
+            definition: doc.definitions[&ids.assembly].clone(),
+        };
+        assert_eq!(decode::<DocOp>(&encode(&define)), Ok(define));
+        let turned = doc.placements[&ids.first].pose;
+        let over = DocOp::Override {
+            slot: ids.first,
+            path: vec![ids.bolt],
+            from: None,
+            to: Some(turned),
+        };
+        assert_eq!(decode::<DocOp>(&encode(&over)), Ok(over));
         let edit = Edit {
             request: Text::from("request_1"),
             actor: None,

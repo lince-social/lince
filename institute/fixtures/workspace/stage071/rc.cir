@@ -1,0 +1,9 @@
+Stage 071 RC charge from zero volts, ideal voltage probe
+* R*C = 1 ms. At 1 ms expect 5*(1-exp(-1)) volts.
+Vsupply supply 0 5
+Rseries supply out 1k
+Cload out 0 1u IC=0
+.tran 1u 5m 0 1u UIC
+.measure tran v_tau FIND v(out) AT=1m
+.measure tran v_five_tau FIND v(out) AT=5m
+.end

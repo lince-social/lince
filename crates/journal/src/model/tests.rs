@@ -1,12 +1,16 @@
 //! The model store against a disk that crashes: the completion checks of stage 005b that a unit
-//! test can make (fixture B45).
+//! test can make (fixture B45), and stage 005c's assembly placed twice, overridden, undone and
+//! reopened.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use lince_scene::doc::{self, Coordinate, Decimal, DocOp, Document, Placement, apply_all};
+use lince_scene::doc::{
+    self, Coordinate, Decimal, DocOp, Document, Occurrence, Placement, Pose, apply_all,
+    from_degrees, to_degrees,
+};
+use lince_scene::ids::{RecordId, SlotId};
 use lince_scene::model::Text;
-use lince_scene::pid::Pid;
 
 use super::codec::Hash;
 use super::*;
@@ -66,22 +70,26 @@ fn bytes_on(disk: &Arc<Mutex<MemDisk>>) -> usize {
     disk.lock().map(|d| d.total_bytes()).unwrap_or(0)
 }
 
-fn nth_slot(doc: &Document, n: usize) -> Pid {
+fn nth_slot(doc: &Document, n: usize) -> SlotId {
     *doc.placements.keys().nth(n).expect("a placement")
 }
 
 /// An edit that moves the placement in `slot` to `x_mm` millimetres along X.
-fn nudge(doc: &Document, slot: Pid, x_mm: i128, request: &str) -> Edit {
-    let from = doc.placements[&slot].metres;
-    let mut to = from;
-    to[0] = Coordinate::typed(Decimal {
+fn nudge(doc: &Document, slot: SlotId, x_mm: i128, request: &str) -> Edit {
+    let from = doc.placements[&slot].pose;
+    let mut metres = from.coordinates();
+    metres[0] = Coordinate::typed(Decimal {
         mantissa: x_mm,
         scale: 3,
     });
     Edit {
         request: Text::from(request),
         actor: None,
-        ops: vec![DocOp::Move { slot, from, to }],
+        ops: vec![DocOp::Move {
+            slot,
+            from,
+            to: from.moved_to(metres),
+        }],
     }
 }
 
@@ -277,18 +285,20 @@ fn the_same_content_gives_the_same_revision_along_two_histories() {
 
     // History B: other moves first, a placement made and removed, then the same end.
     b.accept(&nudge(b.document(), q, 9, "b1")).expect("b1");
-    let extra = Pid::generate();
+    let extra = SlotId::generate();
     let placement = Placement {
-        definition: *start.definitions.keys().next().expect("a definition"),
-        metres: [Coordinate::binary(1.5); 3],
-        record: Some(Pid::generate()),
+        record: Some(RecordId::generate()),
+        ..Placement::new(
+            *start.definitions.keys().next().expect("a definition"),
+            Pose::at([Coordinate::binary(1.5); 3]),
+        )
     };
     b.accept(&Edit {
         request: Text::from("b2"),
         actor: None,
         ops: vec![DocOp::Place {
             slot: extra,
-            placement,
+            placement: placement.clone(),
         }],
     })
     .expect("b2");
@@ -319,7 +329,7 @@ fn the_tree_does_not_depend_on_the_order_keys_came_in() {
         .iter()
         .map(|(slot, placement)| DocOp::Place {
             slot: *slot,
-            placement: *placement,
+            placement: placement.clone(),
         })
         .collect();
     for i in (1..ops.len()).rev() {
@@ -368,4 +378,146 @@ fn a_snapshot_writes_only_the_chunks_that_changed_and_reads_back() {
         reopened.receipt("moved").is_some(),
         "receipts live in the snapshot"
     );
+}
+
+fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
+}
+
+/// Completion check 1 of stage 005c, on the store: a bracket assembly built from two parts, one
+/// of them turned, is placed twice; the inner screw of one occurrence is turned as a local
+/// override, undone (its inverse accepted as a new edit), and the store reopened after a crash:
+/// both occurrences resolve by their slot paths, and an unacknowledged override is whole or
+/// absent.
+#[test]
+fn an_assembly_placed_twice_is_overridden_undone_and_reopened() {
+    let (example, ids) = doc::bracket_assembly();
+    let empty = Document {
+        definitions: Default::default(),
+        placements: Default::default(),
+        ..example.clone()
+    };
+    let (mut store, disk, chunks) = create(empty);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let mut build: Vec<DocOp> = [ids.bracket, ids.screw, ids.assembly]
+        .into_iter()
+        .map(|key| DocOp::Define {
+            key,
+            definition: example.definitions[&key].clone(),
+        })
+        .collect();
+    build.extend(
+        [ids.first, ids.second]
+            .into_iter()
+            .map(|slot| DocOp::Place {
+                slot,
+                placement: example.placements[&slot].clone(),
+            }),
+    );
+    store.accept(&edit("build", build)).expect("built");
+    assert_eq!(store.document(), &example, "built by edits, as generated");
+
+    let screw = |placement| Occurrence {
+        placement,
+        path: vec![ids.bolt],
+    };
+    let (a, b) = (screw(ids.first), screw(ids.second));
+    let first = store.document().resolve(&a).expect("first screw");
+    let second = store.document().resolve(&b).expect("second screw");
+    assert!(close(to_degrees(first.pose.rotation), doc::SCREW_TURN));
+    assert!(close(second.pose.metres(), [0.5, 0.0, 0.04]));
+
+    let turn = vec![DocOp::Override {
+        slot: ids.first,
+        path: a.path.clone(),
+        from: None,
+        to: Some(first.own.turned_to(from_degrees([90.0, 0.0, 45.0]))),
+    }];
+    let undo = doc::inverses(&turn);
+    let turned = store.accept(&edit("turn", turn)).expect("turned");
+    assert!(
+        turned.bytes < 300,
+        "an override is one small record: {}",
+        turned.bytes
+    );
+    let overridden = store.document().resolve(&a).expect("first screw");
+    assert!(overridden.overridden);
+    assert!(close(
+        to_degrees(overridden.pose.rotation),
+        [90.0, 0.0, 45.0]
+    ));
+    assert_eq!(store.document().resolve(&b).expect("second screw"), second);
+
+    // Reopened with the override: it is kept, on the first occurrence only.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(
+        store.document().resolve(&a).expect("first screw"),
+        overridden
+    );
+    assert_eq!(store.document().resolve(&b).expect("second screw"), second);
+
+    // Undone as a new edit, then reopened: both screws are the definition's again.
+    store.accept(&edit("undo-turn", undo)).expect("undone");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document().resolve(&a).expect("first screw"), first);
+    assert_eq!(store.document().resolve(&b).expect("second screw"), second);
+    assert!(store.document().placements[&ids.first].overrides.is_empty());
+    assert_eq!(
+        store
+            .document()
+            .occurrences(ids.second)
+            .expect("expanded")
+            .len(),
+        3
+    );
+    assert!(store.document().validate().is_ok());
+}
+
+#[test]
+fn a_snapshot_of_an_assembly_reads_back_with_its_slots_poses_and_overrides() {
+    let (mut example, ids) = doc::bracket_assembly();
+    let path = vec![ids.bolt];
+    let pose = example
+        .resolve(&Occurrence {
+            placement: ids.second,
+            path: path.clone(),
+        })
+        .expect("resolved")
+        .own
+        .turned_to(from_degrees([0.0, 0.0, 30.0]));
+    DocOp::Override {
+        slot: ids.second,
+        path,
+        from: None,
+        to: Some(pose),
+    }
+    .apply(&mut example)
+    .expect("overridden");
+    DocOp::Reparent {
+        slot: ids.second,
+        from: None,
+        to: Some(ids.first),
+    }
+    .apply(&mut example)
+    .expect("parented");
+    let (mut store, disk, chunks) = create(example.clone());
+    store.snapshot().expect("snapshot");
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (reopened, opened) = reopen(survived, &chunks);
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(reopened.document(), &example);
+    assert_eq!(reopened.revision(), revision);
 }

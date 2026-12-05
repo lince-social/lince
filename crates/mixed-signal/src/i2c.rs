@@ -3,6 +3,7 @@ use super::{Circuit, Logic};
 use Logic::{High, Low};
 use std::collections::VecDeque;
 use std::io::{self, Write};
+const HEADER: &str = "$timescale 1ns $end\n$scope module i2c $end\n$var wire 1 c SCL $end\n$var wire 1 d SDA $end\n$upscope $end\n$enddefinitions $end";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sample {
     pub ns: u64,
@@ -16,6 +17,7 @@ pub struct Capture {
     after: usize,
     trigger: Option<u64>,
     pub truncated: bool,
+    read_only: bool,
 }
 impl Capture {
     pub fn new(before: usize, after: usize) -> Result<Self, &'static str> {
@@ -28,6 +30,7 @@ impl Capture {
             after,
             trigger: None,
             truncated: false,
+            read_only: false,
         })
     }
     pub fn observe(&mut self, ns: u64, scl: &Circuit, sda: &Circuit) -> Result<(), &'static str> {
@@ -42,6 +45,9 @@ impl Capture {
         })
     }
     pub fn push(&mut self, s: Sample) -> Result<(), &'static str> {
+        if self.read_only {
+            return Err("reopened capture is read-only");
+        }
         if self.truncated {
             return Ok(());
         }
@@ -77,11 +83,58 @@ impl Capture {
     pub fn samples(&self) -> impl Iterator<Item = Sample> + '_ {
         self.samples.iter().copied()
     }
+    /// Read the two-channel, 1 ns VCD profile produced by this recorder. Every
+    /// timestamp carries both settled lines. Missing coverage is never filled in.
+    pub fn read_vcd(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.len() > 2 * 1024 * 1024 {
+            return Err("VCD byte limit");
+        }
+        let text = std::str::from_utf8(bytes).map_err(|_| "invalid VCD text")?;
+        let body = text
+            .strip_prefix(HEADER)
+            .and_then(|s| s.strip_prefix('\n'))
+            .ok_or("unsupported VCD signals or timebase")?;
+        let (truncated, body) = body
+            .strip_prefix("$comment capture truncated $end\n")
+            .map_or((false, body), |s| (true, s));
+        let mut lines = body.lines();
+        let mut samples = VecDeque::<Sample>::new();
+        let value =
+            |line: Option<&str>, signal: char| match line.and_then(|l| l.strip_suffix(signal)) {
+                Some("1") => Ok(High),
+                Some("0") => Ok(Low),
+                Some("x") => Ok(Logic::X),
+                Some("z") => Ok(Logic::Z),
+                _ => Err("invalid or missing channel"),
+            };
+        while let Some(time) = lines.next() {
+            if samples.len() == 65536 {
+                return Err("VCD edge limit");
+            }
+            let ns = time
+                .strip_prefix('#')
+                .and_then(|s| s.parse::<u64>().ok())
+                .ok_or("invalid edge time")?;
+            if samples.back().is_some_and(|s| ns < s.ns) {
+                return Err("VCD time went backwards");
+            }
+            samples.push_back(Sample {
+                ns,
+                scl: value(lines.next(), 'c')?,
+                sda: value(lines.next(), 'd')?,
+            });
+        }
+        Ok(Self {
+            samples,
+            before: 0,
+            after: 0,
+            trigger: None,
+            truncated,
+            read_only: true,
+        })
+    }
     pub fn write_vcd(&self, mut w: impl Write) -> io::Result<()> {
-        writeln!(
-            w,
-            "$timescale 1ns $end\n$scope module i2c $end\n$var wire 1 c SCL $end\n$var wire 1 d SDA $end\n$upscope $end\n$enddefinitions $end"
-        )?;
+        writeln!(w, "{HEADER}")?;
         if self.truncated {
             writeln!(w, "$comment capture truncated $end")?;
         }
@@ -168,4 +221,31 @@ pub fn decode(samples: impl IntoIterator<Item = Sample>) -> Vec<(u64, Event)> {
         events.push((last, Event::Incomplete));
     }
     events
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+    #[test]
+    fn archive_preserves_subclock_edges_and_refuses_truncation_inside_a_sample() {
+        let mut c = Capture::new(2, 2).unwrap();
+        for (ns, scl, sda) in [
+            (0, High, High),
+            (2, High, Low),
+            (2, Low, Low),
+            (3, High, Low),
+        ] {
+            c.push(Sample { ns, scl, sda }).unwrap();
+        }
+        assert!(c.truncated);
+        let mut out = Vec::new();
+        c.write_vcd(&mut out).unwrap();
+        let archived = Capture::read_vcd(&out).unwrap();
+        assert!(archived.truncated);
+        assert_eq!(
+            archived.samples().collect::<Vec<_>>(),
+            c.samples().collect::<Vec<_>>()
+        );
+        assert!(Capture::read_vcd(&out[..out.len() - 3]).is_err());
+    }
 }

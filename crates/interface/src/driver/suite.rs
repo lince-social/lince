@@ -405,6 +405,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-105-delay-preview.case",
         include_str!("../../cases/workspace-105-delay-preview.case"),
     ),
+    // Stage 108: a corridor issue from source evidence to a reviewed proposal, the reviewer's
+    // view beside a visitor's, the accepted quantities unchanged.
+    (
+        "workspace-108-site-issue.case",
+        include_str!("../../cases/workspace-108-site-issue.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

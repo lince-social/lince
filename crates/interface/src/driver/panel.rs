@@ -23,7 +23,8 @@
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Delay preview"
-//!   (stage 105, [`super::delay`]); the status line;
+//!   (stage 105, [`super::delay`]) and "Site issue" (stage 108, `crate::operations::civic`); the
+//!   status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1228,6 +1229,22 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The site issue (stage 108): observations on the surveyed corridor grouped into issues,
+        // proposals reviewed by their authority, the reviewer's view beside a visitor's, and the
+        // corridor's accepted quantities inspected.
+        let l = lab.clone();
+        look::button(
+            w,
+            operations_row,
+            crate::operations::civic::BENCH,
+            move |w| {
+                let (status, lines) = crate::operations::civic::bench();
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, &status);
+            },
+        );
         look::button(w, line, "Material evidence", move |w| {
             w.set(page, Page::Materials)
         });

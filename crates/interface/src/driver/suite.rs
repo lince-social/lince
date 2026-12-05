@@ -253,6 +253,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    (
+        "workspace-115-prototype.case",
+        include_str!("../../cases/workspace-115-prototype.case"),
+    ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
         "workspace-019-shared-geometry.case",
@@ -268,6 +272,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
+    ),
+    // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
+    (
+        "workspace-019a-scale-route.case",
+        include_str!("../../cases/workspace-019a-scale-route.case"),
     ),
     // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
     // locally permitted closure reopened offline.

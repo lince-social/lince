@@ -1,0 +1,6 @@
+* Original stage 120 resistor chain. Three equal arms, unloaded tap.
+.SUBCKT tap positive output return
+Ra positive inner 1k
+Rb inner output 1k
+Rc output return 1k
+.ENDS tap

@@ -1,0 +1,7 @@
+Stage 120 reference: expect 2 V and -2 mA at Vs=6 V
+.include divider.lib
+Vs in 0 6
+Xdivider in out 0 tap
+.dc Vs 0 6 1
+.print dc v(out) i(Vs)
+.end

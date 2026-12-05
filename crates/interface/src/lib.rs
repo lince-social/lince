@@ -128,6 +128,9 @@ mod region_review;
 mod rendering;
 mod representations;
 mod sands;
+mod depth_changes;
+mod place_mesh_file;
+mod reconstruction_task;
 mod saving;
 mod scale_route;
 mod scene_doc;
@@ -204,7 +207,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
     // A bounded worker (Workspace M8): the launcher starts this program again as one; it runs
     // before anything else here starts a thread or changes the environment.
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
-        return lince_worker::child::main_with(lince_laboratory::METHODS);
+        return crate::product::bounded_worker();
     }
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");

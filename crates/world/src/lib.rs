@@ -80,6 +80,7 @@ pub mod field;
 pub mod fixture;
 pub mod gpu;
 pub mod instances;
+pub mod sheet_metal;
 pub mod laminate;
 pub mod math;
 pub mod mesh;

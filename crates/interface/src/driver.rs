@@ -59,6 +59,7 @@ pub mod run;
 pub mod scope;
 pub mod showoff;
 pub mod specimen_root;
+pub mod sheet_pattern;
 pub mod steady_heat;
 pub mod stone;
 pub mod study;

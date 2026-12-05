@@ -51,19 +51,19 @@ pub(crate) fn sibling(recipe: &Path, name: &str, limit: u64) -> Result<Vec<u8>, 
     read(&p, limit)
 }
 fn run(op: &Operation, path: &Path, cancel: &Cancel) -> Result<Vec<u8>, String> {
-    let bytes = (op.pack)(path, cancel)?;
-    if cancel.is_cancelled() {
-        return Err("Cancelled before admission".into());
-    }
-    if bytes.len() > 32 << 20 {
-        return Err("Sealed input exceeds 32 MiB".into());
-    }
     let limits = Limits::RECONSTRUCTION;
     static SHARED: OnceLock<Budget> = OnceLock::new();
     let lease = SHARED
         .get_or_init(|| Budget::new(limits.memory, limits.cores))
         .reserve(&limits)
         .map_err(|e| e.to_string())?;
+    let bytes = (op.pack)(path, cancel)?;
+    if cancel.is_cancelled() {
+        return Err("Cancelled during collection".into());
+    }
+    if bytes.len() > 32 << 20 {
+        return Err("Sealed input exceeds 32 MiB".into());
+    }
     let staging = tempfile::tempdir().map_err(|e| e.to_string())?;
     let launcher = Launcher::this_program(staging.path()).map_err(|e| e.to_string())?;
     let request = Request {

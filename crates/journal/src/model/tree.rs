@@ -257,12 +257,27 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 
 /// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
 /// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
-/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them), and
-/// 11 behavior selections (stage 006's), written only by a leaf one of whose placements selects
-/// a behavior, so a leaf that selects none keeps the bytes and the digest it had, and 12 the
-/// units frames declare (stage 007's), written only by a leaf one of whose placements declares
-/// one, and 17 supports with their named selections (stage 013's), written only by a leaf one of
-/// whose placements has a support. Columns 13, 15 and 16 are reserved for other stages.
+/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them).
+///
+/// Optional fields keep one column each, by id, never one column of flags: a column is written
+/// only by a leaf one of whose placements holds that field, so a leaf none of whose placements
+/// holds any keeps the ten columns, the bytes and the digest of stage 005c, and adding a field
+/// never changes the revision of a document that does not use it. The count before the columns
+/// is how many there are, not the highest id: every column carries its id and is read by it, so
+/// any optional column may be absent, and a missing one reads as the field's default. The
+/// columns follow the placement record's flag bits (the registry in `super::codec`):
+///
+/// | column | field                  | flag bit | stage | here          |
+/// |--------|------------------------|----------|-------|---------------|
+/// | 11     | behavior selections    | 0        | 006   | written, read |
+/// | 12     | the unit a frame takes | 1        | 007   | written, read |
+/// | 13     | mount                  | 2        | 022   | reserved      |
+/// | 15     | hidden paths           | 3        | 076   | reserved      |
+/// | 17     | support                | 4        | 013   | written, read |
+///
+/// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
+/// brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
+/// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
@@ -273,14 +288,11 @@ impl Rows for Placement {
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
         let supporting = placed.clone().any(|p| p.support.is_some());
-        // The count is of the columns this leaf writes, not the highest id: each column carries
-        // its own id, so an optional one (11, 12, 17, and those other stages reserve) is simply
-        // absent from a leaf that has nothing for it. A stage adding a column adds its flag here.
+        // The optional columns this leaf writes, in column order.
         let optional = [selecting, declaring, supporting];
-        let written = optional.iter().filter(|present| **present).count();
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(10 + written as u64);
+        w.var(10 + optional.iter().filter(|written| **written).count() as u64);
         put_keys(out, keys);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));

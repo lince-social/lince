@@ -338,14 +338,14 @@ fn a_support_round_trips_through_the_codec() {
         placement: placement.clone(),
     };
     let bytes = encode(&place);
-    assert_eq!(bytes[0], 35);
+    assert_eq!(bytes[0], 40, "a placement record with flag bit 4");
     assert_eq!(decode::<DocOp>(&bytes), Ok(place));
     let remove = DocOp::Remove {
         slot: ids.a,
         was: placement,
     };
     let bytes = encode(&remove);
-    assert_eq!(bytes[0], 36);
+    assert_eq!(bytes[0], 41);
     assert_eq!(decode::<DocOp>(&bytes), Ok(remove));
     let field = Field::Support(ids.a);
     let bytes = encode(&field);

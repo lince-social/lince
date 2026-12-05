@@ -115,5 +115,11 @@ fn a_window_is_told_the_outputs_that_show_it_and_their_largest_scale() {
         "a pan that keeps it on the same outputs tells nothing: {:?}",
         told(&stage)
     );
+    stage.send(StageCtl::Camera {
+        view: 1,
+        centre: [0.0, 0.0],
+        zoom: 2.0,
+    });
+    wait_told(&stage, "twice the projected pixel density", (w, 0b10, 360));
     stage.stop().expect("clean stop");
 }

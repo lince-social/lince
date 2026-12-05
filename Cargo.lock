@@ -8900,6 +8900,7 @@ dependencies = [
  "lince-scene",
  "lince-simulation",
  "lince-spaces",
+ "lince-specimen",
  "lince-stage",
  "lince-sync",
  "lince-trust",
@@ -9416,6 +9417,7 @@ dependencies = [
  "lince-scene",
  "memmap2",
  "naga",
+ "nalgebra 0.32.6",
  "tempfile",
 ]
 

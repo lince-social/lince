@@ -699,6 +699,20 @@ impl<H: Host> Stage<H> {
             } else {
                 view.promote_core(&self.shell.placements, &mut self.demand_scratch);
             }
+            // A zoom can leave the draw list and LOD unchanged. Park still needs the
+            // new projected buffer scale, including on a plane that skips list building.
+            if !self.surfaces.windows.is_empty()
+                && self.surfaces.window_zoom.get(vi as usize) != Some(&view.camera.zoom)
+            {
+                let zoom = view.camera.zoom;
+                if self.surfaces.window_zoom.len() <= vi as usize {
+                    self.surfaces.window_zoom.resize(vi as usize + 1, 0.0);
+                }
+                self.surfaces.window_zoom[vi as usize] = zoom;
+                let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
+                self.note_window_visibility(vi, &visible);
+                self.shell.views[vi as usize].visible = visible;
+            }
             if !self.demand_scratch.is_empty() {
                 for d in &self.demand_scratch {
                     let ContentRef::Native(item) = self.shell.placements.content[d.row as usize]

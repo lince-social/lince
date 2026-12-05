@@ -244,7 +244,8 @@ impl Peer {
             live,
             limit: Some(budget.network),
         };
-        // The profile and the live switch are one byte each: every join ask is this long.
+        // The profile and the live switch are one byte each and the limit is fixed-width:
+        // every join ask is this long, whatever the profile, the switch or the budget.
         let join = u64::try_from(self.enter(token, terms(Profile::Full, true)).len())
             .unwrap_or(u64::MAX);
         let cards: Vec<Card> = description

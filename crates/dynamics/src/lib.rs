@@ -13,6 +13,9 @@
 //! - [`triggers`]: Record triggers as a pure decision.
 //! - [`stepping`]: a world on the time and event kernel's stepping interface (M5), beside the
 //!   thread.
+//! - [`support`]: support beneath resting bodies: collision proxies replaced at a step boundary
+//!   by source revision, sleepers kept asleep when their support moved less than the contact
+//!   tolerance (stage 032).
 //!
 //! Decisions taken where the design leaves a gap or where this crate departs from it:
 //! `DECISIONS.md`.
@@ -25,6 +28,7 @@ pub mod plane;
 pub mod prelayout;
 pub mod statics;
 pub mod stepping;
+pub mod support;
 pub mod thread;
 pub mod triggers;
 pub mod world;
@@ -39,6 +43,7 @@ pub use lince_wire::{
 };
 pub use statics::{StaticId, StaticShape};
 pub use stepping::DynamicsDomain;
+pub use support::{SUPPORT_TOLERANCE, SupportReport, SupportState};
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 #[cfg(feature = "measure")]
 pub use world::StepStats;

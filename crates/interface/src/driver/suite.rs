@@ -253,6 +253,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    // Stage 032: a collision proxy replaced under the Resting stone.
+    (
+        "workspace-032-collision-proxy.case",
+        include_str!("../../cases/workspace-032-collision-proxy.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
@@ -309,10 +314,30 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-015-shared-presence.case",
         include_str!("../../cases/workspace-015-shared-presence.case"),
     ),
+    // Stage 012: one placement of the bracket assembly delegated to Fiote (a scripted Actor),
+    // which edits through the native operations; cancelled, out-of-scope, superseded, absent and
+    // revoked requests change nothing, and the operator undoes, edits and reopens by hand.
+    (
+        "workspace-012-delegated-edit.case",
+        include_str!("../../cases/workspace-012-delegated-edit.case"),
+    ),
+    // Stage 017: the context of a selection Fiote is given, read as the host and the visitor:
+    // omitted coverage, an expired continuation, deltas, a delegated request carrying it, and
+    // 10,000 selected items under the byte cap.
+    (
+        "workspace-017-fiote-context.case",
+        include_str!("../../cases/workspace-017-fiote-context.case"),
+    ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
         "workspace-019a-scale-route.case",
         include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
+    // Stage 007: two distant close-ups whose frames each declare a unit, read from two cameras
+    // through a move of their parent; the canvas calibration; sixteen nested frames and the limit.
+    (
+        "workspace-007-distant-frames.case",
+        include_str!("../../cases/workspace-007-distant-frames.case"),
     ),
     // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
     (
@@ -359,6 +384,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-021-area-influence.case",
         include_str!("../../cases/workspace-021-area-influence.case"),
+    ),
+    // Stage 118: wiring, model, solver and rating faults told apart on the Laboratory's fault bench.
+    (
+        "workspace-118-fault-bench.case",
+        include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
 ];
 

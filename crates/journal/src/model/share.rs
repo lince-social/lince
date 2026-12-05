@@ -244,12 +244,34 @@ impl Default for Terms {
     }
 }
 
+/// A join's limit at a fixed width: the join ask is as long whatever budget it carries, so the
+/// cost card a peer computes for it does not depend on the budget it is judged against.
+fn put_fixed_limit(w: &mut Writer<'_>, v: Option<u64>) {
+    match v {
+        None => w.u8(0),
+        Some(v) => {
+            w.u8(1);
+            for b in v.to_le_bytes() {
+                w.u8(b);
+            }
+        }
+    }
+}
+
+fn get_fixed_limit(r: &mut Reader<'_>) -> Decoded<Option<u64>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(u64::from_le_bytes(r.array()?))),
+        tag => Err(DecodeError::Tag { what: "limit", tag }),
+    }
+}
+
 impl Codec for Terms {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.request);
         self.profile.put(w);
         w.bool(self.live);
-        put_limit(w, self.limit);
+        put_fixed_limit(w, self.limit);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         let request = r.get()?;
@@ -259,7 +281,7 @@ impl Codec for Terms {
             request,
             profile,
             live,
-            limit: get_limit(r)?,
+            limit: get_fixed_limit(r)?,
         })
     }
 }
@@ -421,13 +443,19 @@ impl Kinds {
     pub const OVERRIDE: Kinds = Kinds(1 << 5);
     pub const LINK: Kinds = Kinds(1 << 6);
     pub const BEHAVIOR: Kinds = Kinds(1 << 7);
+    /// The unit a placement's frame declares (stage 007).
+    pub const UNIT: Kinds = Kinds(1 << 8);
+    /// The document's canvas calibration (stage 007).
+    pub const CALIBRATION: Kinds = Kinds(1 << 9);
     /// Every kind.
-    pub const ALL: Kinds = Kinds(0xFF);
+    pub const ALL: Kinds = Kinds(0x3FF);
     /// What a visitor may read: everything but Record bindings, behavior selections and the
-    /// canvas link.
-    pub const PUBLIC: Kinds = Kinds(0xFF & !((1 << 4) | (1 << 6) | (1 << 7)));
-    /// What an editor may write, under the ceiling.
-    pub const EDITABLE: Kinds = Kinds((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7));
+    /// canvas link (frame units and the calibration are geometry, and public).
+    pub const PUBLIC: Kinds = Kinds(0x3FF & !((1 << 4) | (1 << 6) | (1 << 7)));
+    /// What an editor may write, under the ceiling: frame units included, the document's
+    /// calibration not.
+    pub const EDITABLE: Kinds =
+        Kinds((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8));
 
     /// Whether every kind of `other` is in this set.
     pub fn has(self, other: Kinds) -> bool {
@@ -445,6 +473,8 @@ impl Kinds {
             Field::Override(..) => Kinds::OVERRIDE,
             Field::Link => Kinds::LINK,
             Field::Behavior(..) => Kinds::BEHAVIOR,
+            Field::Unit(_) => Kinds::UNIT,
+            Field::Calibration => Kinds::CALIBRATION,
         }
     }
 }
@@ -562,6 +592,8 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Select { .. } => readable(Kinds::BEHAVIOR),
         DocOp::Bind { .. } => readable(Kinds::RECORD),
         DocOp::Link { .. } => readable(Kinds::LINK),
+        DocOp::Declare { .. } => readable(Kinds::UNIT),
+        DocOp::Calibrate { .. } => readable(Kinds::CALIBRATION),
     }
 }
 

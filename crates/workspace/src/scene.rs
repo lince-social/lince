@@ -21,6 +21,9 @@
 //! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`invite`] | "Invite someone": the bracket assembly hosted for an identified editor and a restricted visitor |
+//! | [`delegation`] | "Delegated edit": Fiote edits under a delegation through the native operations, and the operator continues |
+//! | [`fiote_context`] | "Fiote context": the bounded, revisioned context of a selection Fiote is given under a grant |
+//! | [`frames`] | "Distant frames": two distant close-ups whose frames each declare a unit, read from two cameras |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //! | [`presence`] | "Share pointers": an editor's pointer and a visitor's avatar, each seen from the other's own view |
@@ -49,7 +52,16 @@
 //! the hosted bracket assembly show each other a pointer or an avatar, each from its own view.
 //! Its "Authorized query" section (stage 016) queries a room of three overlapping sources as the
 //! host, an editor or a visitor, each answered from what its grant lets it see, through a
-//! narrowed grant, a late reply, 10,000 hidden objects and a captured selection.
+//! narrowed grant, a late reply, 10,000 hidden objects and a captured selection. Its "Delegated
+//! edit" section (stage 012) delegates one placement of the bracket assembly to Fiote (a
+//! scripted Actor), which edits through the same operations and receipts as the native
+//! controls, while the operator undoes, edits, saves and reopens by hand. Its
+//! "Distant frames" section (stage 007) holds fixture B13: two close-ups 8,000 km apart under a
+//! moving parent, every frame in its own unit, measured from two cameras, with the canvas
+//! calibration and a chain of sixteen nested frames. Its "Fiote context" section (stage 017)
+//! asks for the context of a selection of the Authorized query's room as the host or the
+//! visitor: bounded by a byte cap, continued by handles that expire when the selection changes,
+//! answered with a delta after an edit, and carried by a delegated request for Fiote.
 
 pub mod accepted;
 pub mod assembly;
@@ -57,6 +69,9 @@ pub mod authorized;
 pub mod behavior;
 pub mod bridge;
 pub mod invite;
+pub mod delegation;
+pub mod fiote_context;
+pub mod frames;
 pub mod library;
 pub mod one_store;
 pub mod presence;
@@ -183,6 +198,8 @@ pub struct View {
     pub one_store: one_store::View,
     /// The Showoff's bracket assembly on the one store.
     pub assembly: assembly::View,
+    /// The Showoff's room of three sources, queried under grants.
+    pub authorized: authorized::View,
     /// The Showoff's two writers of one model document.
     pub second_writer: second_writer::View,
     /// The Showoff's sensor devices and their behavior models.
@@ -191,8 +208,12 @@ pub struct View {
     pub invite: invite::View,
     /// The Showoff's shared pointers on the hosted bracket assembly.
     pub presence: presence::View,
-    /// The Showoff's room of three sources, queried under grants.
-    pub authorized: authorized::View,
+    /// The Showoff's delegated edit: Fiote under a delegation, and the native continuation.
+    pub delegation: delegation::View,
+    /// The Showoff's distant close-ups and their frames.
+    pub frames: frames::View,
+    /// The Showoff's context of a selection for Fiote.
+    pub fiote_context: fiote_context::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -231,11 +252,14 @@ pub enum Command {
     Library(library::Action),
     OneStore(one_store::Action),
     Assembly(assembly::Action),
+    Authorized(authorized::Action),
     SecondWriter(second_writer::Action),
     Behavior(behavior::Action),
     Invite(invite::Action),
     Presence(presence::Action),
-    Authorized(authorized::Action),
+    Delegation(delegation::Action),
+    Frames(frames::Action),
+    FioteContext(fiote_context::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -272,11 +296,14 @@ pub struct Shown {
     pub pins: Signal<bool>,
     pub one_store: Signal<bool>,
     pub assembly: Signal<bool>,
+    pub authorized: Signal<bool>,
     pub second_writer: Signal<bool>,
     pub behavior: Signal<bool>,
     pub invite: Signal<bool>,
     pub presence: Signal<bool>,
-    pub authorized: Signal<bool>,
+    pub delegation: Signal<bool>,
+    pub frames: Signal<bool>,
+    pub fiote_context: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -293,11 +320,14 @@ pub fn shown(w: &mut World) -> Shown {
         pins: w.signal(false),
         one_store: w.signal(false),
         assembly: w.signal(false),
+        authorized: w.signal(false),
         second_writer: w.signal(false),
         behavior: w.signal(false),
         invite: w.signal(false),
         presence: w.signal(false),
-        authorized: w.signal(false),
+        delegation: w.signal(false),
+        frames: w.signal(false),
+        fiote_context: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -407,11 +437,14 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             pins: w.get(st.pins),
             one_store: w.get(st.one_store),
             assembly: w.get(st.assembly),
+            authorized: w.get(st.authorized),
             second_writer: w.get(st.second_writer),
             behavior: w.get(st.behavior),
             invite: w.get(st.invite),
             presence: w.get(st.presence),
-            authorized: w.get(st.authorized),
+            delegation: w.get(st.delegation),
+            frames: w.get(st.frames),
+            fiote_context: w.get(st.fiote_context),
         };
         let cx = Cx {
             host: host.clone(),
@@ -433,11 +466,14 @@ pub struct Sections {
     pub pins: bool,
     pub one_store: bool,
     pub assembly: bool,
+    pub authorized: bool,
     pub second_writer: bool,
     pub behavior: bool,
     pub invite: bool,
     pub presence: bool,
-    pub authorized: bool,
+    pub delegation: bool,
+    pub frames: bool,
+    pub fiote_context: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -470,10 +506,13 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     if v.showcase {
         one_store::controls(w, holder, cx, &v.one_store, open.one_store);
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
+        authorized::controls(w, holder, cx, &v.authorized, open.authorized);
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
         invite::controls(w, holder, cx, &v.invite, open.invite);
         presence::controls(w, holder, cx, &v.presence, open.presence);
-        authorized::controls(w, holder, cx, &v.authorized, open.authorized);
+        delegation::controls(w, holder, cx, &v.delegation, open.delegation);
+        frames::controls(w, holder, cx, &v.frames, open.frames);
+        fiote_context::controls(w, holder, cx, &v.fiote_context, open.fiote_context);
     }
     if !v.open {
         return;

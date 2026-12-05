@@ -44,6 +44,7 @@ mod material_file;
 mod materials;
 mod mechanism;
 mod motion_replay;
+mod movement_module;
 mod opamp;
 mod ports;
 mod prototype;
@@ -421,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     Fabrication,
+    MovementModule,
     Prototype,
     Results,
     Resources,
@@ -1284,6 +1286,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let fabrication_state = Rc::new(RefCell::new(fabrication::Bench::default()));
         let fabrication_revision = w.signal(0u64);
+        look::button(w, line, "Movement module", move |w| {
+            w.set(page, Page::MovementModule)
+        });
+        let movement_module_state = Rc::new(RefCell::new(movement_module::Bench::default()));
+        let movement_module_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1415,6 +1422,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(fabrication_revision);
                     w.untrack(|w| {
                         fabrication::show(w, body, &fabrication_state, fabrication_revision)
+                    });
+                    return;
+                }
+                Page::MovementModule => {
+                    w.get(movement_module_revision);
+                    w.untrack(|w| {
+                        movement_module::show(
+                            w,
+                            body,
+                            &movement_module_state,
+                            movement_module_revision,
+                        )
                     });
                     return;
                 }

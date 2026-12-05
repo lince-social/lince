@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+lince-kernel = {path="../kernel"}
 rstar = "=0.12.2"
 serde.workspace = true
 serde_json.workspace = true

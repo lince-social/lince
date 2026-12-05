@@ -17,7 +17,7 @@ quantities come from stage 063's takeoff (`counts::Table`, kept by revision, com
 | Drafts | `Drafts`, `Draft` | One draft an item: `derived` (exact amount or the reason it is missing), `manual: Option<Override>` (amount and the derived value it was set against), `note` (manual only), `source` (the takeoff revision read), `revision` (the draft revision its derived value last changed at), `accepted`. `amount()` = accepted, else manual, else derived. Needs are shown negative (`signed`). |
 | Refresh | `Drafts::begin(table) -> Refresh`, `apply(refresh) -> Result<Applied, Refused>`, `cancel` | `begin` evaluates only the items whose definition's takeoff line differs from the takeoff last applied (D13.11 / M4: affected-only); `apply` writes derived values only. A refresh applies only when it is the latest begun, not cancelled, of the current recipe revision (`Refused::Superseded`, `Cancelled`, `Recipe`); a `Refresh` is consumed by `apply`, so none applies twice and no draft is made twice. `Applied` lists evaluated, added, changed, and held (accepted drafts whose derived value moved: the reconciliation delta for 107). |
 | Exactness | `exact` | A count is exact; a length, area or volume enters at the nearest micro-unit (mm² for an area) and is computed with in rationals. |
-| Laboratory | `crates/interface/src/driver/panel/draft_work.rs`, `panel.rs` | "Draft work" on the Quantities row (beside "Exact takeoff"): summary first (recipe and revision, source revision, draft revision, the last refresh's counts), the status, buttons "Add a panel", "Undo add", "Override paint to 2 L", "Accept the brackets", "Deliver the late result", then one line a draft. "Add a panel" begins a refresh on the takeoff as it was (kept in flight as the late result), adds the panel and refreshes. "Undo add" cancels a refresh still in flight. |
+| Laboratory | `crates/interface/src/driver/panel/draft_work.rs`, `panel.rs` | "Draft work" on the Quantities row (beside "Exact takeoff"): summary first (recipe and revision, source revision, draft revision, the last refresh's counts), the status, buttons "Add a panel", "Undo add", "Override paint to 2 L", "Deliver the late result", "Accept brackets", then one line a draft. "Add a panel" begins a refresh on the takeoff as it was (kept in flight as the late result), adds the panel and refreshes. "Undo add" cancels a refresh still in flight. |
 | Driver case | `crates/interface/cases/workspace-106-draft-work.case`, in `BUNDLED`, tag `workspace` | Pictures `workspace-106-drafts`, `-refreshed`, `-late`. |
 
 No codec entries: drafts are in memory (see limits).
@@ -30,7 +30,7 @@ No codec entries: drafts are in memory (see limits).
 | A manually overridden field survives refresh | same test (paint 2 L with its note stands, marked as set against the older derived value; an override set while a refresh is in flight survives that refresh) |
 | A late result cannot overwrite it | same test (the refresh begun before the panel, applied after the newer one: `Superseded { 2, 3 }`, drafts and draft revision unchanged); `cancelled_refreshes_and_accepted_drafts_hold` (a cancelled refresh is refused; an accepted draft keeps its amount, the refresh lists it as held) |
 | Missing inputs stay visible | `a_missing_measure_is_named` (an area the takeoff does not know makes no amount and cannot be accepted) |
-| Showcase | `driver::panel::draft_work::tests::a_panel_added_refreshes_two_drafts_and_the_late_result_is_refused`; case `workspace_106_draft_work` |
+| Showcase | `driver::panel::draft_work::tests::a_panel_added_refreshes_its_drafts_and_the_late_result_is_refused`; case `workspace_106_draft_work` |
 
 ## Replay
 
@@ -42,8 +42,8 @@ lince-interface drive crates/interface/cases/workspace-106-draft-work.case
 Laboratory → **Draft work**: "Task Hang door panels · 3 h · derived · count of Door panel × 0.75
 · …", "Need Paint · -1.608 L · derived · area of Door panel × 0.1 · …". **Override paint to 2
 L**, **Add a panel**: "Task Hang door panels · 3.75 h · derived", "Need Paint · -2 L · manual
-(derived -2.01 L) · set against -1.608 L · note: whole litres". **Deliver the late result**: "Late
-result refused: refresh 2 is superseded by refresh 3; …". Observed: not run.
+(derived -2.01 L, source moved) · …". **Deliver the late result**: "Refused: refresh 2 is
+superseded by refresh 3; nothing changed." Observed: not run.
 
 ## Remaining limits
 
@@ -60,5 +60,5 @@ result refused: refresh 2 is superseded by refresh 3; …". Observed: not run.
 
 - `drafts.rs`: the untyped closure `item` in `door_set_recipe` (parameters inferred from the
   first call); `derive`'s `?` inside a `match` arm.
-- `draft_work.rs`: the tuple `let … else` over `(self.late.take(), self.drafts.as_mut())` in
-  `deliver_late`.
+- `draft_work.rs`: the `if let (Some(late), Some(drafts)) = (self.late.take(), self.drafts.as_mut())`
+  in `undo_add`; `#[allow(dead_code, reason)]` on `Basis` (the fixture uses counts and areas only).

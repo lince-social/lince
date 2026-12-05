@@ -20,7 +20,12 @@
 //!
 //! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
 //! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
+//!
+//! **Appearance variants** (D07.4, stage 036): [`character`] holds the supplied starter
+//! character and the variants a copy of it takes when one of its declared parameters changes,
+//! all as ordinary ops, never an edit of the shared definition.
 
+pub mod character;
 mod example;
 pub mod nest;
 mod pose;

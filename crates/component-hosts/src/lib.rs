@@ -642,6 +642,13 @@ pub struct SharedGeometryPage(pub Rc<ForPage>);
 /// (`crates/interface/src/scale_route.rs`).
 pub struct ScaleRoutePage(pub Rc<ForPage>);
 
+/// The "Supplied character" section of the edit panel's Workspaces tab (Workspace stage 036): two
+/// copies of a supplied character on the one store, one copy's declared material, size or
+/// attachment changed as a variant of the shared definition, saved, reopened and compared with
+/// the shared definition unchanged. The Program builds it
+/// (`crates/interface/src/character_appearance.rs`).
+pub struct CharacterAppearancePage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

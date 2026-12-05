@@ -283,6 +283,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-135-protein-study.case",
         include_str!("../../cases/workspace-135-protein-study.case"),
     ),
+    // Stage 036: one copy of a supplied character takes a declared garment change as a variant,
+    // saved, reopened and compared, with the shared definition unchanged (Supplied character).
+    (
+        "workspace-036-character-appearance.case",
+        include_str!("../../cases/workspace-036-character-appearance.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

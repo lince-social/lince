@@ -529,6 +529,9 @@ fn build_page(
             if let Some(scale) = w.ext::<lince_component_hosts::ScaleRoutePage>() {
                 (scale.0)(w, page);
             }
+            if let Some(character) = w.ext::<lince_component_hosts::CharacterAppearancePage>() {
+                (character.0)(w, page);
+            }
         }
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),

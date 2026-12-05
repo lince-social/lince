@@ -282,6 +282,8 @@ pub const KINDS: &[Entry] = &[
     crate::driver::compare_behaviors::ENTRY,
     crate::driver::firmware_mcu::ENTRY,
     crate::driver::filter_bench::ENTRY,
+    crate::driver::sensor_lamp::ENTRY,
+    crate::driver::sensor_lamp::HOUSING,
     crate::driver::study::ENTRY,
 ];
 
@@ -352,6 +354,7 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::compare_behaviors::COMPONENTS,
     crate::driver::firmware_mcu::COMPONENTS,
     crate::driver::filter_bench::COMPONENTS,
+    crate::driver::sensor_lamp::COMPONENTS,
     crate::driver::study::COMPONENTS,
     crate::sync::COMPONENTS,
     crate::sands::COMPONENTS,

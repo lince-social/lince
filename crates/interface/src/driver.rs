@@ -51,6 +51,7 @@ pub(crate) mod object_hatch;
 pub(crate) mod compare_behaviors;
 pub(crate) mod firmware_mcu;
 pub(crate) mod filter_bench;
+pub(crate) mod sensor_lamp;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

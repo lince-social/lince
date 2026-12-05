@@ -36,13 +36,13 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod bus_trace;
+mod clocks;
+mod device_ports;
 mod material_file;
 mod materials;
-mod bus_trace;
-mod ports;
-mod clocks;
 mod opamp;
-mod device_ports;
+mod ports;
 mod prototype;
 
 use std::cell::{Cell, RefCell};

@@ -2,21 +2,22 @@
   "format": "lince-workspace-fixture-profile",
   "schema": 1,
   "id": "starter-linux-720p",
-  "status": "selected-engineering-targets-not-runtime-results",
-  "implementation_owner": "01-stage.md",
+  "status": "architecture-budgets-reissued-2026-12-05-with-first-engine-baseline",
+  "implementation_owner": "stage 005a (Engine re-base and renewed baseline)",
   "reference": {
     "os": "Linux",
     "physical_cpu_cores": 4,
     "system_ram_bytes": 17179869184,
     "graphics": "integrated/shared-memory",
     "viewport_pixels": [
-      1280,
-      720
+      1920,
+      1080
     ],
     "storage": "SSD",
     "actual_device_evidence": "build-and-machine.json",
-    "graphics_device_and_driver": "recorded by the native baseline",
-    "comparison_rule": "Record actual hardware and build; keep development observations separate from optimized delivery gates."
+    "graphics_device_and_driver": "Intel Iris Xe Graphics (TGL GT2), Vulkan 1.4.348, Mesa 26.1.2 (recorded by the 2026-12-05 baseline)",
+    "comparison_rule": "Record actual hardware and build; keep development observations separate from optimized delivery gates.",
+    "refresh_hz": 60
   },
   "limits": {
     "packed_fixture_bytes": 67108864,
@@ -29,10 +30,6 @@
     "host_two_remote_sessions_incremental_peak_bytes": 67108864,
     "heavy_jobs": 2,
     "expensive_decodes_per_source": 1,
-    "frame_p95_ms": 33.3,
-    "frame_p99_ms": 50,
-    "visible_input_p95_ms": 100,
-    "small_commit_ms": 200,
     "cold_local_useful_view_ms": 3000,
     "warm_local_useful_view_ms": 1000,
     "last_demand_release_ms": 2000,
@@ -42,8 +39,8 @@
     "noncooperative_worker_termination_ms": 2000,
     "presence_updates_per_second": 10,
     "presence_expiry_ms": 20000,
-    "fixture_ball_local_dimension_error_metres": 0.000001,
-    "invented_feature_local_dimension_error_metres": 1e-7,
+    "fixture_ball_local_dimension_error_metres": 1e-06,
+    "invented_feature_local_dimension_error_metres": 1e-07,
     "offline_new_remote_requests": 0,
     "idle_undemanded_decode_upload_terrain_physics_jobs": 0,
     "starter_scientific_worker_starts": 0
@@ -186,5 +183,125 @@
     "structural_microscopic_round_trip": "Relative to declared input precision; choose actual bounded SDF/CIF/PDBx fixture and tolerance at stage 12.",
     "source_registration": "Within declared source/transform uncertainty with withheld checks; no universal geographic centimetre claim.",
     "status": "Selected initial core targets; achieved runtime results remain pending at phase owners."
+  },
+  "budgets": {
+    "source": "institute/trails/workspace/Workspace-Architecture.lingua, section Budgets; replaces frame_p95_ms 33.3, frame_p99_ms 50, visible_input_p95_ms 100 and small_commit_ms 200 of the first issue",
+    "frames": "A stage showcase holds at least 99 % of frames on time at 60 Hz and adds at most 1 ms of Stage CPU a frame at the median",
+    "frames_on_time_min_fraction": 0.99,
+    "stage_cpu_added_per_frame_median_ms_max": 1.0,
+    "input_press_to_flip_p95_ms_max": 33.0,
+    "commit_acknowledged_p95_ms_max": 5.0,
+    "commit_durable_within_ms": 50.0,
+    "rest": "No frontend wake-ups. No stage adds a continuous source at rest",
+    "rest_frontend_wakeups_max": 0,
+    "memory": "Resident at most four times the decoded source of the fixture. Pools of fixed capacity",
+    "resident_to_decoded_source_ratio_max": 4.0,
+    "workers": "A cap per cluster sized to its fixture",
+    "scale": "Each showcase also runs at 10 and 100 times its fixture counts",
+    "geometry_triangles_per_60hz_frame": 400000
+  },
+  "baseline_2026_12_05": {
+    "evidence": "target/workspace-005a/baseline-release/baseline.json and the per-run JSON beside it (build outputs, not kept in git); the stage 005a handoff note lists the figures",
+    "command": "cargo xtask workspace baseline <new-directory>  (release profile, headless host)",
+    "revision": "db46180f8 with the stage 005a changes; the Stage code measured is the committed one",
+    "conditions": "Reference laptop (i7-1165G7, 16 GiB), headless host at 1920x1080 and 60 Hz inside the running session, scratch HOME and XDG folders. Not the physical Park session; not the fast profile.",
+    "runs": {
+      "cards_1000_links_2000": {
+        "frames_on_time_pct": 96.8,
+        "stage_cpu_ms_per_frame": 0.63,
+        "gpu_ms_p50": 2.07,
+        "gpu_ms_p95": 6.38,
+        "resident_mib_peak": 100.8,
+        "gpu_mib": 45.7
+      },
+      "cards_10000_links_20000": {
+        "frames_on_time_pct": 58.1,
+        "stage_cpu_ms_per_frame": 4.04,
+        "gpu_ms_p50": 3.03,
+        "gpu_ms_p95": 8.06,
+        "resident_mib_peak": 78.1,
+        "gpu_mib": 49.3
+      },
+      "text_dense_pan": {
+        "frames_on_time_pct": 78.4,
+        "stage_cpu_ms_per_frame": 0.46,
+        "gpu_ms_p50": 8.2,
+        "gpu_ms_p95": 14.13,
+        "resident_mib_peak": 64.1,
+        "gpu_mib": 53.6
+      },
+      "text_dense_pan_x10": {
+        "frames_on_time_pct": 73.4,
+        "stage_cpu_ms_per_frame": 0.47,
+        "gpu_ms_p50": 8.72,
+        "gpu_ms_p95": 15.3,
+        "resident_mib_peak": 74.2,
+        "gpu_mib": 61.6
+      },
+      "fly_through_h2": {
+        "frames_on_time_pct": 98.3,
+        "frames": 60,
+        "measured_s": 1.0,
+        "stage_compose_cpu_ms_mean": 0.37,
+        "gpu_ms_p50": 3.65,
+        "gpu_ms_p95": 7.68,
+        "resident_mib_peak": 551.1,
+        "gpu_mib": 151.3,
+        "note": "one second only: too short to judge; rerun for 20 s"
+      },
+      "one_program_window": {
+        "frames_on_time_pct": 99.3,
+        "stage_cpu_ms_per_program_frame": 0.29,
+        "gpu_ms_p50": 0.11,
+        "resident_mib_peak": 95.2,
+        "gpu_mib": 67.0
+      },
+      "ten_program_windows": {
+        "frames_on_time_pct": 97.9,
+        "stage_cpu_ms_per_program_frame": 0.06,
+        "gpu_ms_p50": 2.64,
+        "resident_mib_peak": 368.5,
+        "gpu_mib": 259.4
+      },
+      "press_to_flip": {
+        "p95_ms": 20.9,
+        "p95_periods": 1.253
+      },
+      "stage_at_rest": {
+        "wakeups": 0,
+        "frames": 0
+      },
+      "whole_program_at_rest": {
+        "wakeups_per_s": 3.6,
+        "by_thread_per_s": {
+          "backend": 2.8,
+          "trim": 0.7,
+          "content": 0.1
+        },
+        "conditions": "debug build, null host, fresh fixture Cell, 10 s after rest; settles the figure of about 3 a second, not 309"
+      }
+    },
+    "failing_targets": [
+      {
+        "target": "frames: at least 99 % on time",
+        "measured": "cards 96.8 %, text-dense pan 78.4 %, ten program windows 97.9 %",
+        "owner": "crates/stage (Stage thread, render passes); first look: the pan is GPU-late (8.2 ms median, 14.1 ms p95)"
+      },
+      {
+        "target": "scale: holds at ten times the counts",
+        "measured": "cards x10 58.1 % on time with 4.04 ms of Stage CPU a frame (0.63 ms at x1): the first pass that grows with the whole scene is in the Stage thread",
+        "owner": "crates/stage (Stage thread)"
+      },
+      {
+        "target": "scale: hundred times the counts",
+        "measured": "not run",
+        "owner": "stage 005a (baseline command)"
+      },
+      {
+        "target": "fly-through at ten times",
+        "measured": "not built: the H2 scene counts are fixed in lince_world::fixture::H2Options",
+        "owner": "crates/world (fixture) and stage 005a"
+      }
+    ]
   }
 }

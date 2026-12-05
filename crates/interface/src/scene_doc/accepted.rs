@@ -5,6 +5,11 @@
 //! locally opened model (`engine::canvas::scene_edits`), as the local operator, and returns a
 //! durable receipt; a receipt is found again by its request; a distance is measured against the
 //! published revision and kept beside it. All of it runs on the command's worker.
+//!
+//! The Showoff's controls: a copy published whose reply is lost (the folder holds the edit and
+//! its receipt, the session does not know it until "Retry the same request" sends the same
+//! request again and gets the original receipt back), and a measurement held while the
+//! placement or a newer measurement moves on, then finished (discarded as late) or cancelled.
 
 use std::path::Path;
 
@@ -25,6 +30,10 @@ pub(super) struct State {
     receipt: Option<Receipt>,
     generation: Option<String>,
     measured: Option<(DistanceJob, f64)>,
+    /// A published request whose reply was lost.
+    pending: Option<Edit>,
+    /// A measurement begun and held.
+    held: Option<DistanceJob>,
 }
 
 impl State {
@@ -81,7 +90,13 @@ pub(super) fn view(s: &Session) -> Option<view::View> {
     let revision = s.revision.as_ref()?;
     let scene = s.scene.as_ref()?;
     let clean = !s.dirty;
-    let available = Availability::for_scene(scene, revision, clean, s.accepted.receipt.as_ref());
+    let pending = s.accepted.pending.is_some();
+    let available = Availability::for_scene(
+        scene,
+        revision,
+        clean && !pending,
+        s.accepted.receipt.as_ref(),
+    );
     Some(view::View {
         receipt: s.accepted.receipt.as_ref().map(receipt_view),
         measurement: s
@@ -97,7 +112,47 @@ pub(super) fn view(s: &Session) -> Option<view::View> {
         selected: s.selected.is_some(),
         can_copy: available.place_copy,
         can_undo: available.undo_request.is_some(),
+        pending,
+        held: s.accepted.held.is_some(),
     })
+}
+
+/// Begins a measurement of the selected placement against the published revision; it becomes
+/// the current generation.
+fn begin(s: &mut Session) -> Result<DistanceJob, String> {
+    if s.dirty {
+        return Err(view::SAVE_TO_MEASURE.into());
+    }
+    let handle = s.selected.clone().ok_or(ui::SELECT_FIRST)?;
+    let scene = s.scene.as_ref().ok_or(ui::NO_SCENE)?;
+    let revision = s.revision.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
+    let directory = s.directory.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
+    let job = measurement::begin(&directory.path, &scene.document, revision, &handle)
+        .map_err(|e| e.to_string())?;
+    s.accepted.generation = Some(job.generation.id.clone());
+    Ok(job)
+}
+
+/// Finishes `job`: kept when its generation is still the current one for the clean published
+/// revision and the selected placement, discarded as late otherwise.
+fn finish(s: &mut Session, job: DistanceJob) -> Result<String, String> {
+    let scene = s.scene.as_ref().ok_or(view::OPEN_SAVED)?;
+    let revision = s.revision.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
+    let directory = s.directory.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
+    let eligible = !s.dirty
+        && job.generation.current(
+            s.accepted.generation.as_deref(),
+            &scene.document,
+            revision,
+            s.selected.as_ref(),
+        );
+    let Some(distance) =
+        measurement::finish(&directory.path, &job, eligible).map_err(|e| e.to_string())?
+    else {
+        return Ok(view::DISCARDED.into());
+    };
+    s.accepted.measured = Some((job, distance));
+    Ok(view::measured(distance))
 }
 
 pub(super) fn run(
@@ -120,29 +175,47 @@ pub(super) fn run(
             Ok(view::RECOVERED.into())
         }
         view::Action::Measure => {
-            if s.dirty {
-                return Err(view::SAVE_TO_MEASURE.into());
+            let job = begin(s)?;
+            finish(s, job)
+        }
+        view::Action::Hold => {
+            let job = begin(s)?;
+            s.accepted.held = Some(job);
+            Ok(view::HELD.into())
+        }
+        view::Action::Deliver => {
+            let job = s.accepted.held.take().ok_or(view::NO_HELD)?;
+            finish(s, job)
+        }
+        view::Action::Cancel => {
+            if let Some(job) = &s.accepted.held {
+                let directory = s.directory.as_ref().ok_or(view::OPEN_SAVED)?;
+                measurement::cancel(&directory.path, &job.generation).map_err(|e| e.to_string())?;
+                if s.accepted.generation.as_ref() == Some(&job.generation.id) {
+                    s.accepted.generation = None;
+                }
             }
-            let handle = s.selected.clone().ok_or(ui::SELECT_FIRST)?;
-            let scene = s.scene.as_ref().ok_or(ui::NO_SCENE)?;
-            let revision = s.revision.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
-            let directory = s.directory.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
-            let job = measurement::begin(&directory.path, &scene.document, revision, &handle)
-                .map_err(|e| e.to_string())?;
-            s.accepted.generation = Some(job.generation.id.clone());
-            let eligible = job.generation.current(
-                s.accepted.generation.as_deref(),
-                &scene.document,
-                revision,
-                Some(&handle),
-            );
-            let Some(distance) =
-                measurement::finish(&directory.path, &job, eligible).map_err(|e| e.to_string())?
-            else {
-                return Ok(view::DISCARDED.into());
+            s.accepted.held = None;
+            Ok(view::CANCELLED.into())
+        }
+        view::Action::Retry => {
+            let edit = s.accepted.pending.clone().ok_or(view::NO_PENDING)?;
+            submit(s, &edit, canvas, moves, None, || false)?;
+            s.accepted.pending = None;
+            Ok(view::RECOVERED_ORIGINAL.into())
+        }
+        view::Action::Interrupt => {
+            let source = s.selected.clone().ok_or(ui::SELECT_FIRST)?;
+            let edit = Edit {
+                request_id: nucleus::new_uid("request"),
+                document: s.scene.as_ref().ok_or(ui::NO_SCENE)?.document.clone(),
+                expected: s.revision.clone().ok_or(view::SAVE_SCENE_FIRST)?,
+                operation: Operation::PlaceCopy { source },
             };
-            s.accepted.measured = Some((job, distance));
-            Ok(view::measured(distance))
+            publish_without_reply(s, &edit, canvas)?;
+            let said = view::interrupted(edit.request_id.as_str());
+            s.accepted.pending = Some(edit);
+            Ok(said)
         }
         view::Action::Move { .. } | view::Action::Copy | view::Action::Undo => {
             let selected = s.selected.clone().ok_or(ui::SELECT_FIRST)?;
@@ -182,6 +255,34 @@ fn bound_changed(before: &Scene, after: &Scene) -> bool {
             .canvas
             .as_ref()
             .is_some_and(|b| before.slot(&b.handle) != after.slot(&b.handle))
+}
+
+/// Publishes `edit` to the folder's scene and loses the reply: the folder holds the edit and its
+/// receipt, the session goes on as it was (the Showoff's interrupted reply).
+fn publish_without_reply(
+    s: &Session,
+    edit: &Edit,
+    canvas: Option<&bridge::Canvas>,
+) -> Result<(), String> {
+    let scene = s.scene.as_ref().ok_or(view::OPEN_SAVED)?;
+    let directory = s.directory.as_ref().ok_or(view::OPEN_SAVED)?;
+    let local = LocalScene {
+        directory: &directory.path,
+        document: &scene.document,
+        dirty: s.dirty,
+    };
+    local.submit(
+        edit,
+        None,
+        || false,
+        |next: &Scene| {
+            if bound_changed(scene, next) {
+                bridge::projection(canvas, next)?;
+            }
+            Ok(())
+        },
+    )?;
+    Ok(())
 }
 
 /// Publishes `edit` to the folder's scene and takes the published scene as the session's.

@@ -55,6 +55,8 @@ pub const NAME: &str = "showoff";
 const NOTE: &str = "showoff\nA real, saved workspace. Edit this note, move it, tile it alongside Firefox, or add any Sand from the editor.";
 const WORKBENCH: &str = "Model workbench\nEdit → Workspaces → Scene document\nTry the bracket example. Drag, undo and save. Open Accepted edits and measurements, or browse the example in Definition library.";
 const BRACKET: &str = "Bracket\nDrag in Edit mode.";
+/// The bracket's title, its note's first line: what the Scene document's bracket example finds.
+pub(crate) const BRACKET_TITLE: &str = "Bracket";
 const GRAVITY: &str = "Gravity\nRaise Y and release.";
 const MESH: &str = "WGSL · generated, animated 3D geometry";
 const PLAYGROUND: &str = "showoff · physics playground";
@@ -69,7 +71,7 @@ const MESH_PROGRAM: &str = "showoff";
 const MESH_SHADER: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let bands = 0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time * f32(inputs.motion_allowed)); let color = mix(vec3<f32>(0.08, 0.55, 0.9), vec3<f32>(0.7, 0.25, 0.95), bands); let light = 0.35 + 0.65 * max(dot(normalize(point.normal), normalize(vec3<f32>(0.5, 0.8, 1.0))), 0.0); return vec4<f32>(color * light, 1.0); }";
 /// The workbench's Room (the old made the workbench note a Room of this name, the bracket its
 /// member), and the gravity note's height above the canvas and its slab's depth.
-const ROOM: &str = "Model workbench";
+pub(crate) const ROOM: &str = "Model workbench";
 const GRAVITY_ELEVATION: f64 = 80.0;
 const GRAVITY_DEPTH: f32 = 10.0;
 /// The old pebbles' property (`{"kind": "showoff-physics"}`), the word the playground looks for,

@@ -58,11 +58,7 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     let (w, h) = (out.width as f64, out.height as f64);
     let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
     std::mem::forget(content);
-    let scene_opts = if opts.small_scene {
-        lince_world::fixture::H2Options::small()
-    } else {
-        lince_world::fixture::H2Options::default()
-    };
+    let scene_opts = super::scenarios::h2_options(opts);
     let t_build = Instant::now();
     let n_effects: usize = std::env::var("LINCE_PROOF_EFFECTS")
         .ok()

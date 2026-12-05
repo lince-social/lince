@@ -6,8 +6,8 @@
 //!
 //! The source scene's folder is asked for through the interface's file picker ("Browse source
 //! definitions"): no path is typed. Everything listed is the Program's ([`View`]), by position
-//! in its lists; the buttons send an [`Action`]. The Showoff's example library is not here (the
-//! Showoff workbench is the test driver's).
+//! in its lists; the buttons send an [`Action`]. In the Showoff (`showcase`) "Browse the example
+//! parts library" browses the parts library the Program writes for it, as the old inspector did.
 
 use super::{Command, Cx, Sections};
 use lince_content::reactive::RtExt;
@@ -20,6 +20,8 @@ use std::sync::Arc;
 pub const OPEN: &str = "Definition library";
 pub const CLOSE: &str = "Close definition library";
 pub const BROWSE: &str = "Browse source definitions";
+pub const EXAMPLE: &str = "Browse the example parts library";
+pub const NO_EXAMPLE: &str = "Open the Showoff workbench.";
 pub const SHOW_PINS: &str = "Show source and revision details";
 pub const HIDE_PINS: &str = "Hide source and revision details";
 pub const IMPORT: &str = "Import reviewed definitions";
@@ -186,6 +188,8 @@ pub enum Action {
     Place,
     Require,
     SetLocalOnly(bool),
+    /// List what the Showoff's example parts library publishes.
+    Example,
 }
 
 /// The captions of `entries`, each "{verb} {name} · {short revision}"; two that would read the
@@ -261,8 +265,9 @@ pub fn inspected_lines(d: &Inspected) -> Vec<String> {
     lines
 }
 
-/// Builds the section under `page`: one button while closed.
-pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: Sections) {
+/// Builds the section under `page`: one button while closed. `showcase`: the Showoff's example
+/// library too.
+pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: Sections, showcase: bool) {
     let st = cx.st;
     let said = cx.clone();
     look::button(w, page, if open.library { CLOSE } else { OPEN }, move |w| {
@@ -274,6 +279,9 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: Sections)
         return;
     }
     cx.button(w, page, BROWSE, Command::Library(Action::Browse));
+    if showcase {
+        cx.button(w, page, EXAMPLE, Command::Library(Action::Example));
+    }
     if let Some(source) = &v.source {
         for (i, caption) in captions("Review", &source.available).iter().enumerate() {
             cx.button(w, page, caption, Command::Library(Action::Review(i)));

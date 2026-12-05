@@ -122,6 +122,15 @@ fn group(w: &World, item: u32) -> Option<Found> {
     })
 }
 
+/// Whether `name` is the one a target names: equal, or for a name ending in `*` (`"Placement *"`),
+/// beginning with what precedes it — for names that carry an id the case cannot know.
+pub fn names(target: &str, name: &str) -> bool {
+    match target.strip_suffix('*') {
+        Some(prefix) => name.starts_with(prefix),
+        None => name == target,
+    }
+}
+
 /// Every control the target names, in tree order (by item, then by row); `#N` applied.
 pub fn look(w: &World, t: &Target) -> Vec<Found> {
     let mut out: Vec<Found> = Vec::new();
@@ -129,7 +138,7 @@ pub fn look(w: &World, t: &Target) -> Vec<Found> {
         out.extend(
             w.items
                 .values()
-                .filter(|it| *it.title == *t.name)
+                .filter(|it| names(&t.name, &it.title))
                 .filter_map(|it| group(w, it.id)),
         );
     }
@@ -138,7 +147,7 @@ pub fn look(w: &World, t: &Target) -> Vec<Found> {
             continue;
         }
         let Some(found) = control(w, n) else { continue };
-        if t.role.is_some_and(|r| r != found.role) || *found.name != *t.name {
+        if t.role.is_some_and(|r| r != found.role) || !names(&t.name, &found.name) {
             continue;
         }
         if found.role == Role::Group
@@ -228,4 +237,17 @@ pub fn tree(w: &World) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::names;
+
+    #[test]
+    fn a_name_ending_in_a_star_names_by_its_beginning() {
+        assert!(names("Placement *", "Placement slot_01M9"));
+        assert!(names("Save scene", "Save scene"));
+        assert!(!names("Save scene", "Save scene as"));
+        assert!(!names("Placement *", "Selected slot_01M9"));
+    }
 }

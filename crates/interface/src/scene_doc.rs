@@ -21,8 +21,13 @@
 //! - What comes back is the session, the status line, the view the inspector shows, and the
 //!   moves of the linked canvas item, which the Stage carries out and saves (`Adder::carry`).
 //!
-//! **Not here:** the Showoff's examples (the Showoff workbench is the test driver's), and an
-//! agent's requests on the open document (inspect, receipts, submit: the canvas host's).
+//! **The Showoff** (the workspace named [`crate::driver::showoff::NAME`]): its controls show
+//! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
+//! part to the bracket of the model workbench's Room, and the example parts library is written
+//! into the Program's data directory and browsed from there.
+//!
+//! **Not here:** an agent's requests on the open document (inspect, receipts, submit: the canvas
+//! host's).
 
 mod accepted;
 pub mod bridge;
@@ -89,6 +94,35 @@ enum Ask {
 struct Input {
     ask: Ask,
     folder: Option<Folder>,
+    /// The workspace is the Showoff.
+    showcase: Option<Showcase>,
+}
+
+/// What the Showoff's controls need: where its example parts library is kept.
+#[derive(Clone, Debug)]
+struct Showcase {
+    parts: PathBuf,
+}
+
+/// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
+/// workbench, in the workspace the canvas shows.
+fn showoff_bracket(canvas: &bridge::Canvas) -> Option<Pid> {
+    let scene = canvas.scene.as_ref()?;
+    let ws = canvas.active?;
+    let room = scene
+        .rooms
+        .values()
+        .find(|r| r.workspace == ws && &*r.name == crate::driver::showoff::ROOM)?
+        .pid;
+    scene
+        .placements
+        .values()
+        .find(|p| {
+            p.workspace == ws
+                && p.room.is_some_and(|m| m.room == room)
+                && &*p.summary.title == crate::driver::showoff::BRACKET_TITLE
+        })
+        .map(|p| p.pid)
 }
 
 /// What a command leaves beside the session: the status line (`None`: unchanged) and the moves
@@ -147,8 +181,10 @@ impl Session {
 
     /// Whether a command reads the canvas.
     fn reads_canvas(&self, ask: &Ask) -> bool {
-        matches!(ask, Ask::Dragged | Ask::Ui(Command::Link | Command::Open))
-            || self.scene.as_ref().is_some_and(|s| s.canvas.is_some())
+        matches!(
+            ask,
+            Ask::Dragged | Ask::Ui(Command::Link | Command::Open | Command::Example)
+        ) || self.scene.as_ref().is_some_and(|s| s.canvas.is_some())
     }
 
     /// Selects the placement the canvas binding names; whether the selection changed.
@@ -174,7 +210,13 @@ impl Session {
         let mut moves = Vec::new();
         let said = match input.ask {
             Ask::Dragged => self.dragged(canvas).transpose(),
-            Ask::Ui(command) => Some(self.command(&command, input.folder, canvas, &mut moves)),
+            Ask::Ui(command) => Some(self.command(
+                &command,
+                input.folder,
+                input.showcase.as_ref(),
+                canvas,
+                &mut moves,
+            )),
         };
         Outcome { said, moves }
     }
@@ -205,12 +247,46 @@ impl Session {
         &mut self,
         command: &Command,
         folder: Option<Folder>,
+        showcase: Option<&Showcase>,
         canvas: Option<&bridge::Canvas>,
         moves: &mut Vec<bridge::Move>,
     ) -> Result<String, String> {
         match command {
             Command::Accepted(action) => accepted::run(self, action, canvas, moves),
-            Command::Library(action) => library::run(self, action, folder),
+            Command::Library(action) => {
+                library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
+            }
+            Command::Example => {
+                showcase.ok_or(ui::NO_EXAMPLE)?;
+                let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
+                let bracket = showoff_bracket(canvas).ok_or(ui::NO_EXAMPLE)?;
+                let mut scene = Scene::default();
+                let first = scene.add_part("Bracket")?;
+                let second = scene.place_again(&first)?;
+                // The bracket is linked as if selected alone, with the Record attached to it (the
+                // setting its placement keeps), as a link made by hand would take it.
+                let mut chosen = bridge::Canvas {
+                    selected: vec![Some(bracket)],
+                    ..canvas.clone()
+                };
+                if let Some(lince_scene::Value::Text(uid)) = canvas.scene.as_ref().and_then(|s| {
+                    s.settings.get(&(
+                        bracket,
+                        lince_scene::Text::from(crate::item_properties::KEY),
+                    ))
+                }) {
+                    chosen.attached.retain(|(pid, _)| *pid != bracket);
+                    chosen.attached.push((bracket, Arc::from(&**uid)));
+                }
+                bridge::bind(&chosen, &mut scene, &second)?;
+                *self = Session {
+                    selected: Some(second),
+                    scene: Some(scene),
+                    dirty: true,
+                    ..Session::default()
+                };
+                Ok(ui::EXAMPLE_READY.into())
+            }
             Command::New => {
                 *self = Session {
                     scene: Some(Scene::default()),
@@ -429,6 +505,7 @@ impl Session {
             selected,
             accepted: accepted::view(self),
             library: library::view(self),
+            showcase: false,
         }
     }
 }
@@ -476,6 +553,8 @@ struct Asking {
 /// The documents of the saved workspaces, as a World extension.
 pub struct Docs {
     grants: GrantsSlot,
+    /// The Program's data directory: the Showoff's example parts library is kept there.
+    data: PathBuf,
     adder: Option<Adder>,
     slots: RefCell<HashMap<Pid, Slot>>,
     /// Counts the changes of any document's view or status: what the inspector follows.
@@ -500,13 +579,28 @@ fn say(w: &mut World, d: &Docs, workspace: Pid, text: &str) {
     bump(w, d);
 }
 
+/// The Showoff's facts when `ws` is the Showoff workspace.
+fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
+    crate::workspace::named(w)
+        .iter()
+        .any(|(pid, name)| *pid == ws && &**name == crate::driver::showoff::NAME)
+        .then(|| Showcase {
+            parts: d.data.join(PARTS_LIBRARY),
+        })
+}
+
+/// The Showoff's example parts library's folder, in the Program's data directory.
+const PARTS_LIBRARY: &str = "showoff-parts.workspace";
+
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
-/// `adder` is the way to the Stage thread (without it no command reads or moves the canvas).
-pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>) {
+/// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
+/// `data` the Program's data directory.
+pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &std::path::Path) {
     let root = w.rt.root();
     let tick = w.within(root, |w| w.signal(0u64));
     let docs = Rc::new(Docs {
         grants,
+        data: data.to_path_buf(),
         adder,
         slots: RefCell::default(),
         tick,
@@ -517,9 +611,22 @@ pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>) {
     w.set_ext(Rc::new(ui::Host {
         view: Rc::new(move |w: &mut World| -> Arc<ui::View> {
             w.with(shown.tick, |_| ());
-            crate::workspace::active(w)
-                .and_then(|ws| shown.slots.borrow().get(&ws).map(|s| s.view.clone()))
-                .unwrap_or_default()
+            let Some(ws) = crate::workspace::active(w) else {
+                return Arc::default();
+            };
+            let view = shown
+                .slots
+                .borrow()
+                .get(&ws)
+                .map(|s| s.view.clone())
+                .unwrap_or_default();
+            if showcase(w, &shown, ws).is_some() && !view.showcase {
+                return Arc::new(ui::View {
+                    showcase: true,
+                    ..(*view).clone()
+                });
+            }
+            view
         }),
         status: Rc::new(move |w: &mut World| -> Arc<str> {
             w.with(said.tick, |_| ());
@@ -650,7 +757,11 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
             }
         }
     };
-    let input = Input { ask, folder };
+    let input = Input {
+        ask,
+        folder,
+        showcase: showcase(w, d, ws),
+    };
     let adder = match &d.adder {
         Some(adder) if reads_canvas => adder,
         _ => return work(w, d, ws, input, None),
@@ -831,6 +942,7 @@ mod tests {
             Input {
                 ask: Ask::Ui(command),
                 folder: None,
+                showcase: None,
             },
             None,
         )
@@ -970,6 +1082,190 @@ mod tests {
             ui_run(&mut s, Command::SaveCopy),
             Err(NO_FOLDER.to_string())
         );
+    }
+
+    /// A new scene with a Bracket placed once, saved into a new folder under `dir`.
+    fn saved(dir: &std::path::Path) -> Session {
+        let mut s = Session::default();
+        ui_run(&mut s, Command::New).unwrap();
+        ui_run(
+            &mut s,
+            Command::Add {
+                name: "Bracket".into(),
+            },
+        )
+        .unwrap();
+        let folder = Folder {
+            path: dir.join("bracket.workspace"),
+            name: "bracket.workspace".into(),
+        };
+        let said = s
+            .run(
+                Input {
+                    ask: Ask::Ui(Command::Save),
+                    folder: Some(folder),
+                    showcase: None,
+                },
+                None,
+            )
+            .said;
+        assert_eq!(said, Some(Ok(ui::SAVED.to_string())));
+        s
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "lince-scene-doc-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn accepted(s: &mut Session, action: ui::accepted::Action) -> Result<String, String> {
+        ui_run(s, Command::Accepted(action))
+    }
+
+    #[test]
+    fn an_interrupted_reply_is_recovered_by_retrying_the_same_request() {
+        let dir = scratch("retry");
+        let mut s = saved(&dir);
+        let said = accepted(&mut s, ui::accepted::Action::Interrupt).unwrap();
+        assert!(
+            said.starts_with("Reply interrupted after publication."),
+            "{said}"
+        );
+        let v = s.view().accepted.expect("a published document");
+        assert!(
+            v.pending && !v.can_copy,
+            "nothing else is published meanwhile"
+        );
+        assert_eq!(
+            s.view().parts[0].placements.len(),
+            1,
+            "the session did not hear the reply"
+        );
+        assert_eq!(
+            accepted(&mut s, ui::accepted::Action::Retry),
+            Ok(ui::accepted::RECOVERED_ORIGINAL.to_string())
+        );
+        let v = s.view();
+        assert_eq!(
+            v.parts[0].placements.len(),
+            2,
+            "the copy was published once"
+        );
+        assert!(!v.accepted.unwrap().pending);
+        assert_eq!(
+            accepted(&mut s, ui::accepted::Action::Retry),
+            Err(ui::accepted::NO_PENDING.to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_held_measurement_is_discarded_once_a_newer_one_ran() {
+        let dir = scratch("hold");
+        let mut s = saved(&dir);
+        assert_eq!(
+            accepted(&mut s, ui::accepted::Action::Hold),
+            Ok(ui::accepted::HELD.to_string())
+        );
+        assert!(s.view().accepted.unwrap().held);
+        let measured = accepted(&mut s, ui::accepted::Action::Measure).unwrap();
+        assert_eq!(measured, ui::accepted::measured(0.0));
+        assert_eq!(
+            accepted(&mut s, ui::accepted::Action::Deliver),
+            Ok(ui::accepted::DISCARDED.to_string())
+        );
+        assert!(!s.view().accepted.unwrap().held);
+        accepted(&mut s, ui::accepted::Action::Hold).unwrap();
+        assert_eq!(
+            accepted(&mut s, ui::accepted::Action::Cancel),
+            Ok(ui::accepted::CANCELLED.to_string())
+        );
+        assert_eq!(
+            accepted(&mut s, ui::accepted::Action::Deliver),
+            Err(ui::accepted::NO_HELD.to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_example_parts_library_is_written_once_and_browsed_in_the_showoff() {
+        let dir = scratch("parts");
+        let mut s = Session::default();
+        ui_run(&mut s, Command::New).unwrap();
+        let example = Command::Library(ui::library::Action::Example);
+        assert_eq!(
+            ui_run(&mut s, example.clone()),
+            Err(ui::library::NO_EXAMPLE.to_string()),
+            "only in the Showoff"
+        );
+        let showcase = Showcase {
+            parts: dir.join(PARTS_LIBRARY),
+        };
+        let browse = |s: &mut Session| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(example.clone()),
+                    folder: None,
+                    showcase: Some(showcase.clone()),
+                },
+                None,
+            )
+            .said
+            .expect("a command says something")
+        };
+        let first = browse(&mut s).unwrap();
+        assert!(first.starts_with("Choose a definition"), "{first}");
+        let listed = s
+            .view()
+            .library
+            .source
+            .expect("the library browsed")
+            .available
+            .len();
+        assert!(listed > 0);
+        assert_eq!(browse(&mut s), Ok(first), "written once, browsed again");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_bracket_example_needs_the_showoff_and_its_canvas() {
+        let mut s = Session::default();
+        assert_eq!(
+            ui_run(&mut s, Command::Example),
+            Err(ui::NO_EXAMPLE.to_string())
+        );
+        let input = Input {
+            ask: Ask::Ui(Command::Example),
+            folder: None,
+            showcase: Some(Showcase {
+                parts: PathBuf::from("/nonexistent/parts"),
+            }),
+        };
+        assert_eq!(
+            s.run(input, None).said,
+            Some(Err(ui::bridge::NO_CANVAS.to_string()))
+        );
+        let empty = bridge::Canvas::default();
+        let input = Input {
+            ask: Ask::Ui(Command::Example),
+            folder: None,
+            showcase: Some(Showcase {
+                parts: PathBuf::from("/nonexistent/parts"),
+            }),
+        };
+        assert_eq!(
+            s.run(input, Some(&empty)).said,
+            Some(Err(ui::NO_EXAMPLE.to_string())),
+            "no bracket in the workbench's Room"
+        );
+        assert!(!s.view().open, "nothing changed");
     }
 
     #[test]

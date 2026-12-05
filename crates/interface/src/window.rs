@@ -1286,6 +1286,7 @@ pub fn run_on(
                     &mut c.w,
                     content_carry_grants.clone(),
                     Some(adder.clone()),
+                    &lesson_dir,
                 );
                 crate::carry::install(&mut c.w, content_carry_grants);
                 crate::desktop::install(

@@ -1,0 +1,77 @@
+# Stages 003 and 004 on the engine (stage 005a, RB.T01), through the Showoff's model workbench as
+# the old Showoff offered them: "Try the bracket example" places a Bracket part twice and links the
+# second placement to the bracket on the canvas (a member of the workbench's Room); a pointer drag
+# of the bracket becomes a scene edit, and undo moves it back. Saved, the scene takes accepted
+# edits with durable receipts: a published move, a copy whose reply is lost and recovered by
+# retrying the same request, and a held measurement finished late and discarded.
+case workspace_003_004_bracket_example
+tags workspace
+output 1920x2000
+timeout 20
+folder "scenes/bracket.workspace"
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Try the bracket example"
+click button "Try the bracket example"
+wait for label "Scene document status" value "Drag the Bracket and undo. Save the scene, then open Accepted edits and measurements to try recovering a lost reply."
+expect label "Bracket" shown
+expect button "Selected *" showing 1
+expect button "Placement *" showing 1
+expect label "Canvas placement placement_*" shown
+
+# Stage 003: the linked bracket dragged on the canvas is a scene edit; undo puts it back.
+expect group "Bracket" left 1077.7 within 2
+drag group "Bracket" to 173 35
+wait for label "Scene document status" value "Moved the linked canvas placement."
+expect group "Bracket" left 1177.0 within 3
+click button "Undo scene edit"
+wait for label "Scene document status" value "Restored the scene edit."
+wait for group "Bracket" left 1077.7 within 2
+
+# Saved, then stage 004: accepted edits with receipts.
+click button "Save scene"
+wait for group "File picker"
+click field "Location"
+type "scenes/bracket.workspace"
+key Enter
+wait for label "Chosen" value "bracket.workspace"
+click button "Save"
+wait for label "Scene document status" value "Saved the scene."
+click button "Accepted edits and measurements"
+wait for button "Publish placement coordinates"
+click field "X (m)"
+key Ctrl+A
+type "0.5"
+click button "Publish placement coordinates"
+wait for label "Scene document status" value "Published the scene edit and stored its receipt."
+expect label "Local operator · Moved*" shown
+
+# A copy published whose reply is lost: nothing else is published until the same request is
+# retried, which returns the original receipt; the copy exists once.
+click button "Publish a copy and interrupt its reply"
+wait for button "Retry the same request"
+expect label "Scene document status" value "Reply interrupted after publication. Retry the same request to recover request_*"
+expect button "Publish placement coordinates" absent
+expect button "Placement *" showing 1
+click button "Retry the same request"
+wait for label "Scene document status" value "Recovered the original receipt."
+expect button "Retry the same request" absent
+expect button "Placement *" showing 2
+expect label "Local operator · Created*" shown
+
+# A held measurement, overtaken by a newer one, is discarded when it is finished.
+click button "Hold a distance measurement"
+wait for button "Finish the held measurement"
+click button "Measure distance from origin"
+wait for label "Scene document status" value "Measured distance from the scene origin: *"
+click button "Finish the held measurement"
+wait for label "Scene document status" value "Discarded the late measurement. Its captured generation is obsolete."
+expect button "Finish the held measurement" absent

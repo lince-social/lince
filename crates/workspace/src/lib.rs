@@ -763,12 +763,28 @@ impl Workspace {
             picker::PickerState::new(w, ask.clone(), folders, model, key)
         });
         st.item.set(item);
+        // Over the requester: in its workspace when it is one of these components' elements (each
+        // workspace has its own edit panel), else in the one the first output shows. A picker
+        // declared in a workspace no output shows would cover nothing and sit at that canvas's
+        // origin, off the screen.
+        let workspace = self
+            .shared
+            .declared
+            .borrow()
+            .iter()
+            .find(|(_, i, _)| *i == ask.requester)
+            .map(|&(_, _, ws)| ws)
+            .or_else(|| {
+                w.peek(self.shared.model.shown)
+                    .and_then(|shown| shown.get(&0).copied())
+            })
+            .unwrap_or(0);
         w.declare(
             item,
             picker::TITLE,
             picker::picker(st.clone()),
             DeclareAt {
-                workspace: 0,
+                workspace,
                 pose: Pose::flat(0.0, 0.0),
                 size: picker::NATURAL,
                 layer: layer::TUTORIAL,

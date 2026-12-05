@@ -240,7 +240,7 @@ impl Run<'_> {
     /// `drag`: the left button pressed at `from` (the control's centre by default), the pointer
     /// moved through `path` about every 8 device px, a frame's time apart, then released at the
     /// last point. Points are logical px from the control's top-left corner.
-    fn drag(&mut self, t: &Target, from: Option<[f32; 2]>, path: &[[f32; 2]]) -> Told {
+    fn drag(&mut self, t: &Target, from: Option<[f32; 2]>, path: &[[f32; 2]], right: bool) -> Told {
         let (seen, centre) = self.point_at(t)?;
         if seen.found.disabled {
             return Err(format!("{t} is disabled"));
@@ -254,7 +254,11 @@ impl Run<'_> {
             ]
         };
         let start = from.map_or(centre, at);
-        let button = lince_wire::button::LEFT;
+        let button = if right {
+            lince_wire::button::RIGHT
+        } else {
+            lince_wire::button::LEFT
+        };
         let frame = Duration::from_millis(16);
         self.pointer(start, PointerCtl::Motion);
         thread::sleep(frame);
@@ -483,6 +487,42 @@ impl Run<'_> {
                     None => Ok(None),
                 });
             }
+            State::Showing(n) => {
+                return self.until(|r| {
+                    let found = r.see(t)?.iter().filter(|s| s.at.is_some()).count();
+                    if found == *n {
+                        Ok(None)
+                    } else {
+                        Err(format!("{found} of {t} on the output, not {n}"))
+                    }
+                });
+            }
+            State::Still(seconds) => {
+                let before = self.one(t)?.at.unwrap_or_default();
+                thread::sleep(Duration::from_secs_f64(*seconds));
+                let after = self.one(t)?.at.unwrap_or_default();
+                return if before.iter().zip(after).all(|(a, b)| (a - b).abs() <= 0.5) {
+                    Ok(Some(json!({ "box": after })))
+                } else {
+                    Err(format!(
+                        "{t} moved from {} to {} in {seconds} s",
+                        boxed(before),
+                        boxed(after)
+                    ))
+                };
+            }
+            State::Moving => {
+                return self.until(|r| {
+                    let before = r.one(t)?.at.unwrap_or_default();
+                    thread::sleep(Duration::from_millis(100));
+                    let after = r.one(t)?.at.unwrap_or_default();
+                    if before.iter().zip(after).any(|(a, b)| (a - b).abs() > 0.5) {
+                        Ok(Some(json!({ "from": before, "to": after })))
+                    } else {
+                        Err(format!("{t} stays at {}", boxed(after)))
+                    }
+                });
+            }
             State::Count(n) => {
                 return self.until(|r| {
                     let found = r.see(t)?.len();
@@ -513,7 +553,10 @@ impl Run<'_> {
             match state {
                 State::Shown => is(true, String::new()),
                 State::Value(v) => is(
-                    s.found.value.as_deref() == Some(v.as_str()),
+                    s.found
+                        .value
+                        .as_deref()
+                        .is_some_and(|shown| find::names(v, shown)),
                     format!(
                         "{t} shows “{}”, not “{v}”",
                         s.found.value.as_deref().unwrap_or("")
@@ -583,7 +626,12 @@ impl Run<'_> {
                         format!("{t} at {} is not inside {}", boxed(at), boxed(u)),
                     )
                 }
-                State::Absent | State::Count(_) | State::Painted => is(true, String::new()),
+                State::Absent
+                | State::Count(_)
+                | State::Showing(_)
+                | State::Still(_)
+                | State::Moving
+                | State::Painted => is(true, String::new()),
             }
         })
     }
@@ -827,7 +875,7 @@ impl Run<'_> {
             Step::Hover(t) => self
                 .point_at(t)
                 .map(|(_, p)| Some(json!({ "at": [p[0], p[1]] }))),
-            Step::Drag(t, from, path) => self.drag(t, *from, path),
+            Step::Drag(t, from, path, right) => self.drag(t, *from, path, *right),
             Step::Wheel(t, point, steps) => {
                 let (seen, centre) = self.point_at(t)?;
                 let b = seen.at.unwrap_or([0.0; 4]);
@@ -839,8 +887,10 @@ impl Run<'_> {
                     ]
                 });
                 self.pointer(p, PointerCtl::Motion);
-                let (n, notch) = (steps.abs().ceil() as usize, steps.signum());
-                for _ in 0..n {
+                let mut remaining = *steps;
+                while remaining != 0.0 {
+                    let notch = remaining.clamp(-1.0, 1.0);
+                    remaining -= notch;
                     self.pointer(
                         p,
                         PointerCtl::Wheel {

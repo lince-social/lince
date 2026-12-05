@@ -4,10 +4,10 @@
 //! published revision.
 //!
 //! The section exists once the document has a published revision. What it shows is the
-//! Program's ([`View`]); the buttons send an [`Action`]. The Showoff's controls (publishing with
-//! an interrupted reply, holding a measurement, and so "Retry the same request", "Finish the
-//! held measurement" and "Cancel the held measurement", which only they lead to) are not here:
-//! the Showoff workbench is the test driver's.
+//! Program's ([`View`]); the buttons send an [`Action`]. In the Showoff (`showcase`) it also
+//! offers publishing a copy whose reply is lost and holding a measurement, and so "Retry the same
+//! request", "Finish the held measurement" and "Cancel the held measurement", which only they
+//! lead to (the old inspector's controls, word for word).
 
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
@@ -27,6 +27,11 @@ pub const COPY: &str = "Publish another copy";
 pub const UNDO: &str = "Undo the accepted edit";
 pub const MEASURE: &str = "Measure distance from origin";
 pub const SAVE_FIRST: &str = "Save the draft to publish another operation.";
+pub const INTERRUPT: &str = "Publish a copy and interrupt its reply";
+pub const RETRY: &str = "Retry the same request";
+pub const HOLD: &str = "Hold a distance measurement";
+pub const DELIVER: &str = "Finish the held measurement";
+pub const CANCEL: &str = "Cancel the held measurement";
 
 pub const OPENED: &str = "Published edits return a durable receipt.";
 pub const RECOVERED: &str = "Recovered the stored receipt.";
@@ -36,6 +41,17 @@ pub const RECOVER_FIRST: &str = "Recover the accepted edit first.";
 pub const OPEN_SAVED: &str = "Open a saved scene.";
 pub const SAVE_SCENE_FIRST: &str = "Save the scene first.";
 pub const DISCARDED: &str = "Discarded the late measurement. Its captured generation is obsolete.";
+pub const RECOVERED_ORIGINAL: &str = "Recovered the original receipt.";
+pub const NO_PENDING: &str = "No interrupted request.";
+pub const HELD: &str =
+    "Measurement held. Run a newer measurement or edit the placement, then finish this one.";
+pub const NO_HELD: &str = "No held measurement.";
+pub const CANCELLED: &str = "Cancelled the held measurement.";
+
+/// "Reply interrupted after publication. Retry the same request to recover {request}."
+pub fn interrupted(request: &str) -> String {
+    format!("Reply interrupted after publication. Retry the same request to recover {request}.")
+}
 
 /// "Measured distance from the scene origin: {d} m."
 pub fn measured(metres: f64) -> String {
@@ -83,6 +99,11 @@ pub struct View {
     pub can_copy: bool,
     /// The receipt shown is the newest accepted edit of the published revision: it can be undone.
     pub can_undo: bool,
+    /// A published request lost its reply: it can be retried, and nothing else is published
+    /// until it is.
+    pub pending: bool,
+    /// A measurement is held, waiting to be finished or cancelled.
+    pub held: bool,
 }
 
 /// What the user asked of the section.
@@ -100,6 +121,16 @@ pub enum Action {
     Copy,
     Undo,
     Measure,
+    /// Publish another copy, and lose the reply (the Showoff).
+    Interrupt,
+    /// Send the request whose reply was lost again.
+    Retry,
+    /// Begin a measurement and hold it (the Showoff).
+    Hold,
+    /// Finish the held measurement.
+    Deliver,
+    /// Cancel the held measurement.
+    Cancel,
 }
 
 /// A receipt as the section reads it (EM63).
@@ -122,8 +153,9 @@ pub fn distance(m: &Measurement) -> String {
     )
 }
 
-/// Builds the section under `page`: one button while closed.
-pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
+/// Builds the section under `page`: one button while closed. `showcase`: the Showoff's controls
+/// too.
+pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool, showcase: bool) {
     let st = cx.st;
     let said = cx.clone();
     look::button(w, page, if open { CLOSE } else { OPEN }, move |w| {
@@ -155,7 +187,10 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
         find.send(w, Command::Accepted(Action::Find { request }));
     });
     cx.button(w, page, RECOVER, Command::Accepted(Action::Recover));
-    if v.clean && v.selected {
+    if v.pending {
+        cx.button(w, page, RETRY, Command::Accepted(Action::Retry));
+    }
+    if v.clean && v.selected && !v.pending {
         let publish = cx.clone();
         look::button(w, page, PUBLISH, move |w| {
             let metres = publish.coordinates(w);
@@ -168,6 +203,18 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
             cx.button(w, page, UNDO, Command::Accepted(Action::Undo));
         }
         cx.button(w, page, MEASURE, Command::Accepted(Action::Measure));
+        if showcase {
+            if v.can_copy {
+                cx.button(w, page, INTERRUPT, Command::Accepted(Action::Interrupt));
+            }
+            if !v.held {
+                cx.button(w, page, HOLD, Command::Accepted(Action::Hold));
+            }
+        }
+    }
+    if v.held {
+        cx.button(w, page, DELIVER, Command::Accepted(Action::Deliver));
+        cx.button(w, page, CANCEL, Command::Accepted(Action::Cancel));
     }
     if !v.clean {
         look::paragraph(w, page, BODY, MUTED, SAVE_FIRST);

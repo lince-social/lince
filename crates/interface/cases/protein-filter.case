@@ -65,6 +65,7 @@ wait for label "status" in "Protein Castle" value "Live"
 wait for label "Title" in "Protein Castle" value "Visible filter fixture"
 expect label "Row 1" in "Protein Castle" shown
 expect label "Row 2" in "Protein Castle" absent
-expect label "Title" in "Protein Castle" count 1
+# (`showing`: the Castle also keeps a "Title" label of its own below its fold, which is no row.)
+expect label "Title" in "Protein Castle" showing 1
 # 18. The returned title is on the frame.
 expect label "Title" in "Protein Castle" painted

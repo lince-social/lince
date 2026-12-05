@@ -1,0 +1,40 @@
+# Stage 001's queued physics toggle on the engine (stage 005a, RB.T01): in the Showoff, the
+# workspace's physics turned off and on again from its settings; on again, the playground's Area
+# still pulls a pebble pushed up inside it, and the pebble settles.
+#
+# Failed on 2026-12-05: after off and on, the pushed pebble did not move (the pebbles had stopped
+# being the Area's bodies and nothing made them bodies again). Repair coded the same day, not yet
+# replayed: the Stage looks at a workspace's Area bodies again when its physics switch changes.
+case workspace_001_physics_toggle
+tags workspace
+output 1920x1080
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+wait rest
+edit on
+wait for group "Edit panel"
+sleep 1
+# The control: before the switch is touched, a pushed pebble is pulled back and settles.
+right-drag group "Physics 2" to 44 0
+wait for group "Physics 2" moving
+wait rest
+expect group "Physics 2" left 1639 within 111
+expect group "Physics 2" top 635 within 126
+click button "General"
+wait for button "Physics: On"
+click button "Physics: On"
+wait for button "Physics: Off"
+sleep 1
+click button "Physics: Off"
+wait for button "Physics: On"
+sleep 1
+right-drag group "Physics 2" to 44 0
+wait for group "Physics 2" moving
+wait rest
+expect group "Physics 2" left 1639 within 111
+expect group "Physics 2" top 635 within 126
+

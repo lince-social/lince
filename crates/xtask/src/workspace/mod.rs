@@ -7,6 +7,8 @@ use crate::Result;
 mod character;
 mod fixtures;
 mod geometry;
+mod paths;
+mod replay;
 mod validate;
 
 #[cfg(test)]
@@ -32,10 +34,28 @@ pub(super) fn dispatch(root: &Path, caller: &Path, args: &[OsString]) -> Result<
             );
             Ok(())
         }
+        Some("showcase") if args.len() >= 2 => {
+            replay::showcase(root, &caller.join(&args[1]), &args[2..])
+        }
+        Some("baseline") if args.len() >= 2 => {
+            replay::baseline(root, &caller.join(&args[1]), &args[2..])
+        }
+        Some("paths") if args.len() <= 2 => {
+            let plan = args
+                .get(1)
+                .map_or_else(|| root.join(paths::PLAN), |dir| caller.join(dir));
+            paths::run(root, &plan)
+        }
         None | Some("help" | "--help" | "-h") if args.len() <= 1 => {
             println!("cargo xtask workspace prepare <new-fixture-directory>");
             println!("cargo xtask workspace check <fixture-directory>");
+            println!("cargo xtask workspace showcase <new-output-directory> [drive options]");
+            println!(
+                "cargo xtask workspace baseline <new-output-directory> [--profile release|fast] [--host headless|nested] [--seconds N] [--scales 1,10,100]"
+            );
+            println!("cargo xtask workspace paths [plan-directory]");
             println!("Prepares and checks the workspace fixture dataset.");
+            println!("Paths: every code path the plan's Records name exists in the tree.");
             Ok(())
         }
         _ => Err("Use cargo xtask workspace help".into()),

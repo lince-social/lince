@@ -1,0 +1,42 @@
+# Stage 005's flow on the engine (stage 005a, RB.T01), through the Showoff's example parts library
+# as the old Showoff offered it: the library (two revisions of a Bracket on two steels, a coated
+# bracket, a spacer, the millimetre) is written once into the program's own data directory and
+# browsed there, with no network and no picker. One Bracket revision is reviewed and imported with
+# what it requires; the other revision, which conflicts with it, is reviewed and imported beside it,
+# and the placement made before keeps its pin.
+case workspace_005_definition_import
+tags workspace
+output 1920x2000
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "New scene"
+click button "New scene"
+wait for button "Definition library"
+click button "Definition library"
+wait for button "Browse the example parts library"
+click button "Browse the example parts library"
+wait for label "Scene document status" value "Choose a definition to review its requirements. 7 available."
+
+# The first revision, reviewed with what it requires, then imported.
+click button "Review Bracket · 040bbc352c8a"
+wait for label "Scene document status" value "Review the definitions before importing."
+click button "Import reviewed definitions"
+wait for label "Scene document status" value "Imported *"
+tree
+
+# The other revision: its review keeps the conflict side by side; imported beside the first.
+click button "Review Bracket · 8303a75c2bca"
+wait for label "Scene document status" value "Review the definitions before importing."
+tree
+click button "Import reviewed definitions"
+wait for label "Scene document status" value "Imported *"
+tree

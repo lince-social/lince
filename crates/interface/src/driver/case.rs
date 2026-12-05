@@ -21,11 +21,14 @@
 //! (how long a wait or an expectation polls; 5 by default), `record KIND "Title" ["Body"]` (a
 //! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
 //! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
-//! frequency made there after the Records) and `continue` (a failed step
+//! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
+//! scratch HOME before the program starts, where a case saves what the next one opens) and
+//! `continue` (a failed step
 //! skips to after the next `snapshot` instead of ending the case: capture cases).
 //!
-//! **A control** is `ROLE "Name"`, then optionally `#N` (the N-th of several, in tree order) and
-//! `in "Item title"`. Roles: `button`, `field`, `combo`, `label`, `group` (an item by its title
+//! **A control** is `ROLE "Name"` (a name ending in `*` names every control whose name begins
+//! with what precedes it: `button "Placement *"`), then optionally `#N` (the N-th of several, in
+//! tree order) and `in "Item title"`. Roles: `button`, `field`, `combo`, `label`, `group` (an item by its title
 //! too), `check`, `list`, `row`, `image`, `slider`, `dialog`, `tabs`, `tab`, `window`, `any`.
 //!
 //! **Steps:** see [`Step`].
@@ -113,7 +116,8 @@ pub enum State {
     Shown,
     /// Not on the output: no such control, or hidden, or off the output.
     Absent,
-    /// A field's text, a value control's value, else the first text it shows.
+    /// A field's text, a value control's value, else the first text it shows (a value ending in
+    /// `*`: one that begins with what precedes it).
     Value(String),
     /// `other "…"`: it shows some text, and not this one — a status line that moved on from a
     /// line the case knows to an answer it cannot know (`other ""`: it shows anything at all).
@@ -137,6 +141,12 @@ pub enum State {
     Painted,
     /// How many controls match.
     Count(usize),
+    /// How many controls match on the output (built, not hidden, meeting it).
+    Showing(usize),
+    /// Its box does not change over this many seconds (nothing moves it).
+    Still(f64),
+    /// Its box changes (something moves it).
+    Moving,
 }
 
 /// What an `emit` step carries.
@@ -158,8 +168,9 @@ pub enum Step {
     Hover(Target),
     /// `drag T [from X Y] to X Y [to X Y …]`: the left button pressed on the control (at its
     /// centre, or `from` X Y), the pointer moved through every `to` point in small steps, then
-    /// released. Points are logical px from the control's top-left corner.
-    Drag(Target, Option<[f32; 2]>, Vec<[f32; 2]>),
+    /// released. Points are logical px from the control's top-left corner. `right-drag`: with the
+    /// right button (which moves an item wherever it is pressed, in both modes).
+    Drag(Target, Option<[f32; 2]>, Vec<[f32; 2]>, bool),
     /// `wheel T [at X Y] STEPS`: the pointer over the control (its centre, or X Y logical px from
     /// its top-left corner), then the wheel turned STEPS notches (positive: down the page).
     Wheel(Target, Option<[f32; 2]>, f32),
@@ -271,6 +282,8 @@ pub struct Case {
     /// Karma rules and frequencies, made after the Records.
     pub karma: Vec<KarmaFixture>,
     pub steps: Vec<Line>,
+    /// `folder "…"` lines: folders made in the run's scratch HOME, relative to it.
+    pub folders: Vec<String>,
     /// `continue` in the head: a failed step skips the steps up to and including the next
     /// `snapshot` (that picture is not taken), and the case goes on from there; the case still
     /// fails. For capture cases, where every picture that can be taken should be.
@@ -412,6 +425,9 @@ impl Reader {
             "inside" => State::Inside,
             "painted" => State::Painted,
             "count" => State::Count(self.number("a count")?),
+            "showing" => State::Showing(self.number("a count")?),
+            "still" => State::Still(self.number("seconds")?),
+            "moving" => State::Moving,
             "box" => {
                 let b = [
                     self.number("x")?,
@@ -489,6 +505,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         records: Vec::new(),
         karma: Vec::new(),
         steps: Vec::new(),
+        folders: Vec::new(),
         go_on: false,
     };
     for (i, raw) in source.lines().enumerate() {
@@ -553,6 +570,22 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.go_on = true;
                 None
             }
+            "folder" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the folder, relative to HOME").map_err(at)?;
+                let path = Path::new(&folder);
+                if folder.is_empty()
+                    || !path
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_)))
+                {
+                    return Err(at(
+                        "a folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                case.folders.push(folder);
+                None
+            }
             "record" => {
                 head(&case).map_err(at)?;
                 let kind = r.bare("the Record's kind").map_err(at)?;
@@ -607,7 +640,8 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "click" => Some(Step::Click(r.target().map_err(at)?, false)),
             "right-click" => Some(Step::Click(r.target().map_err(at)?, true)),
             "hover" => Some(Step::Hover(r.target().map_err(at)?)),
-            "drag" => {
+            "drag" | "right-drag" => {
+                let right = verb == "right-drag";
                 let target = r.target().map_err(at)?;
                 let from = if r.word("from") {
                     Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?])
@@ -621,7 +655,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 if path.is_empty() {
                     return Err(at("drag: give at least one point, to X Y".into()));
                 }
-                Some(Step::Drag(target, from, path))
+                Some(Step::Drag(target, from, path, right))
             }
             "wheel" => {
                 let target = r.target().map_err(at)?;
@@ -910,8 +944,14 @@ mod tests {
             Step::Drag(
                 group("Drawing surface"),
                 Some([68.0, 80.0]),
-                vec![[128.0, 130.0], [568.0, 100.0]]
+                vec![[128.0, 130.0], [568.0, 100.0]],
+                false
             )
+        );
+        let right = parse("d.case", "right-drag group \"Physics 2\" to 10 -20\n").expect("a drag");
+        assert_eq!(
+            right.steps[0].step,
+            Step::Drag(group("Physics 2"), None, vec![[10.0, -20.0]], true)
         );
         assert!(
             parse("d.case", "drag group \"Drawing surface\"\n").is_err(),

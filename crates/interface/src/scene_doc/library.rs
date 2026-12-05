@@ -6,12 +6,46 @@
 //! reviewed set is imported into it; the draft's own definitions are inspected, placed, required
 //! by the selected placement and kept local or allowed out. All of it runs on the command's
 //! worker. A definition is named by its place in the list the components were given.
+//!
+//! In the Showoff the example parts library is browsed without the picker: the Program writes it
+//! once into its own data directory ([`parts_library`]) from `fixtures/showoff-parts.json` (the
+//! old Showoff's: two revisions of a Bracket on two steels, a coated bracket, the millimetre).
 
 use lince_workspace::scene::library as view;
 use nucleus::canvas::scene::{DefinitionKind, Pin, Scene};
 use store::workspace_scene::library::{Catalog, Review, Status};
 
+use std::path::Path;
+
 use super::{Folder, NO_FOLDER, Session};
+
+/// Writes the Showoff's example parts library at `path`, unless a scene is there already.
+pub(super) fn parts_library(path: &Path) -> std::io::Result<()> {
+    use nucleus::canvas::scene::{DocumentId, Part, RootId, Slot};
+    #[derive(serde::Deserialize)]
+    struct Sample {
+        document: DocumentId,
+        root: RootId,
+        parts: Vec<Part>,
+        slots: Vec<Slot>,
+    }
+    if path.try_exists()? {
+        return Ok(());
+    }
+    let sample: Sample =
+        serde_json::from_slice(include_bytes!("../../fixtures/showoff-parts.json"))?;
+    let scene = Scene {
+        document: sample.document,
+        root: sample.root,
+        canvas: None,
+        parts: sample.parts.into(),
+        slots: sample.slots.into(),
+    };
+    match store::workspace_scene::save(path, &scene, None) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        result => result.map(|_| ()),
+    }
+}
 
 /// What a session keeps of the library: the source browsed, the review made of one of its
 /// definitions and whether it was imported, and the document's definition being inspected.
@@ -135,13 +169,25 @@ fn forget_source(state: &mut State) {
     state.applied = false;
 }
 
+/// `parts`: where the Showoff's example parts library is kept, in the Showoff.
 pub(super) fn run(
     s: &mut Session,
     action: &view::Action,
     folder: Option<Folder>,
+    parts: Option<&Path>,
 ) -> Result<String, String> {
     let scene = s.scene.as_mut().ok_or(view::NO_DESTINATION)?;
     match action {
+        view::Action::Example => {
+            forget_source(&mut s.library);
+            let path = parts.ok_or(view::NO_EXAMPLE)?;
+            parts_library(path).map_err(|e| view::source_unavailable(&e.to_string()))?;
+            let source =
+                Catalog::open(path).map_err(|e| view::source_unavailable(&e.to_string()))?;
+            let count = source.available().count();
+            s.library.source = Some(source);
+            Ok(view::choose(count))
+        }
         view::Action::Browse => {
             forget_source(&mut s.library);
             let folder = folder.ok_or(NO_FOLDER)?;

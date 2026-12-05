@@ -21,6 +21,12 @@
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
 //! draft itself lasts with the Program until Lince closes and is written only by Save.
+//!
+//! **The Showoff's controls** (the old inspector's, word for word): in the Showoff workspace, whose
+//! model workbench holds the bracket ([`View::showcase`]), the inspector also offers "Try the bracket
+//! example", and its sections the example parts library, publishing a copy with an interrupted
+//! reply and holding a measurement — with what only they lead to: "Retry the same request",
+//! "Finish the held measurement" and "Cancel the held measurement".
 
 pub mod accepted;
 pub mod bridge;
@@ -40,6 +46,11 @@ use std::sync::Arc;
 pub const HEADING: &str = "Scene document";
 pub const CLOSE: &str = "Close scene inspector";
 pub const NEW: &str = "New scene";
+/// The Showoff's example: the bracket of its model workbench, placed twice, its second placement
+/// linked to the bracket on the canvas.
+pub const EXAMPLE: &str = "Try the bracket example";
+pub const EXAMPLE_READY: &str = "Drag the Bracket and undo. Save the scene, then open Accepted edits and measurements to try recovering a lost reply.";
+pub const NO_EXAMPLE: &str = "Open the model workbench in the showoff workspace.";
 pub const OPEN: &str = "Open directory";
 pub const DISCARD_AND_OPEN: &str = "Discard scene edits and open directory";
 pub const SAVE: &str = "Save scene";
@@ -134,12 +145,16 @@ pub struct View {
     /// Accepted edits, once the document was saved or opened (it has a published revision).
     pub accepted: Option<accepted::View>,
     pub library: library::View,
+    /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
+    pub showcase: bool,
 }
 
 /// What the user asked of the open workspace's document, with what was typed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     New,
+    /// The Showoff's bracket example, as a new draft.
+    Example,
     /// Ask for a folder and open the document published there, dropping the draft.
     Open,
     /// Write the draft to its folder; a draft with none asks for one.
@@ -349,6 +364,9 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     look::label(w, holder, SMALL, MUTED, &directory_line(v));
     if !v.dirty {
         cx.button(w, holder, NEW, Command::New);
+        if v.showcase {
+            cx.button(w, holder, EXAMPLE, Command::Example);
+        }
     }
     cx.button(
         w,
@@ -372,9 +390,9 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     cx.button(w, holder, SAVE, Command::Save);
     cx.button(w, holder, SAVE_COPY, Command::SaveCopy);
     if let Some(a) = &v.accepted {
-        accepted::controls(w, holder, cx, a, open.accepted);
+        accepted::controls(w, holder, cx, a, open.accepted, v.showcase);
     }
-    library::controls(w, holder, cx, &v.library, open);
+    library::controls(w, holder, cx, &v.library, open, v.showcase);
     if v.can_undo {
         cx.button(w, holder, UNDO, Command::Undo);
     }

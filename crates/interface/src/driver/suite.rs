@@ -5,7 +5,8 @@
 //! temporary directory (`lince-drive-<pid>-<time>`), whatever `--data` or `LINCE_INTERFACE_DATA` say: a
 //! case never opens the user's Lince data, nor the development directory. The command itself
 //! opens no Cell; it starts this program again for each case (`--one DIR`, refused unless DIR is
-//! inside such a directory), which fills its Cell with what the case's `record` lines ask for,
+//! inside such a directory) with HOME and the XDG folders in that directory's `home/` (shared by
+//! the run's cases), which fills its Cell with what the case's `record` lines ask for,
 //! runs the window on the null host (no GPU) or the headless host (`--host headless`: pictures
 //! read back) and writes `result.json` there. The directories are removed when every case passed
 //! (kept with `--keep`, and when a case failed: its crops and pictures are in `report/`).
@@ -193,6 +194,32 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "fiote-request.case",
         include_str!("../../cases/fiote-request.case"),
     ),
+    // The Workspace plan's cumulative replay of stages 001 to 005 (`--suite workspace`, stage
+    // 005a), in this order: the reopened scene is the one the saved case wrote.
+    (
+        "workspace-showoff.case",
+        include_str!("../../cases/workspace-showoff.case"),
+    ),
+    (
+        "workspace-physics-toggle.case",
+        include_str!("../../cases/workspace-physics-toggle.case"),
+    ),
+    (
+        "workspace-scene-saved.case",
+        include_str!("../../cases/workspace-scene-saved.case"),
+    ),
+    (
+        "workspace-scene-reopened.case",
+        include_str!("../../cases/workspace-scene-reopened.case"),
+    ),
+    (
+        "workspace-bracket-example.case",
+        include_str!("../../cases/workspace-bracket-example.case"),
+    ),
+    (
+        "workspace-definition-import.case",
+        include_str!("../../cases/workspace-definition-import.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.
@@ -254,6 +281,17 @@ pub fn select(
 /// The Records a case asks for, made in its Cell before the program starts; with the fixture
 /// scene the window opens on.
 fn prepare(config: &Config, case: &Case) -> Result<(), String> {
+    if !case.folders.is_empty() {
+        // Only in the run's scratch HOME (set by `spawn`), never the user's.
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = home
+            .filter(|h| made_here(&h.join("x")))
+            .ok_or("a case's folders are made only in the driver's scratch HOME")?;
+        for folder in &case.folders {
+            let dir = home.join(folder);
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+    }
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
@@ -402,6 +440,24 @@ fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
     }
 }
 
+/// The scratch profile every case of a run shares: HOME and the XDG folders inside the command's
+/// own directory, so a case's file picker, settings and caches never reach the user's, and a
+/// folder one case saves is there for the next case to open (a reopen in a new process).
+fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
+    let home = root.join("home");
+    let vars = vec![
+        ("XDG_CONFIG_HOME", home.join(".config")),
+        ("XDG_DATA_HOME", home.join(".local/share")),
+        ("XDG_STATE_HOME", home.join(".local/state")),
+        ("XDG_CACHE_HOME", home.join(".cache")),
+        ("XDG_DOCUMENTS_DIR", home.join("Documents")),
+    ];
+    for (_, dir) in &vars {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::iter::once(("HOME", home)).chain(vars).collect()
+}
+
 /// Starts this program again for one case and waits for it, at most `limit`: the case's record.
 fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value {
     let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
@@ -420,6 +476,9 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
         command.arg("--pictures").arg(pictures);
     }
     command.arg(file).stdout(std::process::Stdio::null());
+    for (name, value) in profile(&o.root) {
+        command.env(name, value);
+    }
     lince_stage::gpu::driver_env::remove_from(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,

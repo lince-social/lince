@@ -45,7 +45,9 @@
 //! from what each one's grant lets it see. Its "Delegated edit" section ([`delegation`], stage
 //! 012) delegates one placement of the bracket assembly to Fiote (a scripted Actor) on the one
 //! store: Fiote sees and submits the native operations under the delegation, and the operator
-//! continues by hand.
+//! continues by hand. Its "Distant frames" section ([`frames`], stage 007) keeps fixture B13 on
+//! the one store: two close-ups 8,000 km apart under a moving parent, every frame declaring its
+//! unit, read from two cameras.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -61,6 +63,7 @@ mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
 mod delegation;
+mod frames;
 mod library;
 mod one_store;
 mod second_writer;
@@ -118,6 +121,8 @@ pub(crate) struct Session {
     behavior: behavior::State,
     /// The Showoff's delegated edit: it outlasts New and Open.
     delegation: delegation::State,
+    /// The Showoff's distant close-ups: they outlast New and Open.
+    frames: frames::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -153,6 +158,7 @@ struct Showcase {
     second_writer: PathBuf,
     behavior: PathBuf,
     delegation: PathBuf,
+    frames: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -380,6 +386,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
                 delegation::run(&mut self.delegation, action, &showcase.delegation)
             }
+            Command::Frames(action) => {
+                let showcase = showcase.ok_or(ui::frames::SHOWOFF_ONLY)?;
+                frames::run(&mut self.frames, action, &showcase.frames)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -410,6 +420,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
+                    frames: std::mem::take(&mut self.frames),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -428,6 +439,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
+                    frames: std::mem::take(&mut self.frames),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -461,6 +473,7 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     delegation: std::mem::take(&mut self.delegation),
+                    frames: std::mem::take(&mut self.frames),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -601,6 +614,7 @@ impl Session {
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
         let delegation = delegation::view(&self.delegation);
+        let frames = frames::view(&self.frames);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -609,6 +623,7 @@ impl Session {
                 second_writer,
                 behavior,
                 delegation,
+                frames,
                 ..ui::View::default()
             };
         };
@@ -682,6 +697,7 @@ impl Session {
             second_writer,
             behavior,
             delegation,
+            frames,
             showcase: false,
         }
     }
@@ -702,6 +718,7 @@ fn selects(command: &Command) -> bool {
         Command::Select { .. }
             | Command::Assembly(ui::assembly::Action::Select { .. })
             | Command::Behavior(ui::behavior::Action::Select { .. })
+            | Command::Frames(ui::frames::Action::Select { .. })
     )
 }
 
@@ -807,6 +824,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
             delegation: d.data.join(DELEGATION),
+            frames: d.data.join(FRAMES),
         })
 }
 
@@ -822,6 +840,8 @@ const SECOND_WRITER: &str = "showoff-second-writer";
 const BEHAVIOR: &str = "showoff-behavior";
 /// The Showoff's delegated edit's store and delegations, in the Program's data directory.
 const DELEGATION: &str = "showoff-delegation";
+/// The Showoff's distant close-ups' store, in the Program's data directory.
+const FRAMES: &str = "showoff-frames";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1555,6 +1575,7 @@ mod tests {
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
             delegation: dir.join(DELEGATION),
+            frames: dir.join(FRAMES),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1599,6 +1620,7 @@ mod tests {
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
+                frames: PathBuf::from("/nonexistent/frames"),
             }),
         };
         assert_eq!(
@@ -1616,6 +1638,7 @@ mod tests {
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
+                frames: PathBuf::from("/nonexistent/frames"),
             }),
         };
         assert_eq!(
@@ -1660,6 +1683,7 @@ mod tests {
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
             delegation: dir.join(DELEGATION),
+            frames: dir.join(FRAMES),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1740,6 +1764,7 @@ mod tests {
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
             delegation: dir.join(DELEGATION),
+            frames: dir.join(FRAMES),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

@@ -74,7 +74,7 @@ impl Chunks for DirChunks {
         file.write_all(bytes)?;
         file.sync_data()?;
         drop(file);
-        fs::rename(&temp, &path)
+        fs::rename(temp, path)
     }
 
     fn sync(&mut self) -> io::Result<()> {

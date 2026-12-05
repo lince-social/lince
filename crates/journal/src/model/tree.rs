@@ -624,10 +624,7 @@ impl Tree {
             .definitions
             .root
             .hash(&doc.definitions, out.as_deref_mut(), known);
-        let placements = self
-            .placements
-            .root
-            .hash(&doc.placements, out.as_deref_mut(), known);
+        let placements = self.placements.root.hash(&doc.placements, out, known);
         let mut bytes = Vec::new();
         let mut w = Writer { buf: &mut bytes };
         w.u8(HEADER);

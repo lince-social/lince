@@ -26,12 +26,13 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(at) = stack.pop() {
-        for entry in fs::read_dir(&at).unwrap() {
+        for entry in fs::read_dir(at).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 stack.push(path);
             } else {
-                out.insert(path.clone(), fs::read(&path).unwrap());
+                let bytes = fs::read(&path).unwrap();
+                out.insert(path, bytes);
             }
         }
     }

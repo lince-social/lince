@@ -9044,6 +9044,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-mixed-signal"
+version = "0.1.0"
+dependencies = [
+ "lince-kernel",
+ "lince-network-solver",
+]
+
+[[package]]
 name = "lince-mobile"
 version = "0.8.0"
 dependencies = [

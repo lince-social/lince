@@ -53,7 +53,10 @@
 //! an editor and a visitor from what each one's grant lets it see. Its "Named selection" section
 //! ([`named_selection`], stage 013) keeps two panels on the one store, each with a source of
 //! faces with stable ids: a picked face is named by its id, outlasts a reorder of the source,
-//! stays unresolved after an ambiguous split and is repaired from its last pose.
+//! stays unresolved after an ambiguous split and is repaired from its last pose. Its "Delegated
+//! edit" section ([`delegation`], stage 012) delegates one placement of the bracket assembly to
+//! Fiote (a scripted Actor) on the one store: Fiote sees and submits the native operations under
+//! the delegation, and the operator continues by hand.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -69,6 +72,7 @@ mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
 mod frames;
+mod delegation;
 mod library;
 mod named_selection;
 mod one_store;
@@ -135,6 +139,8 @@ pub(crate) struct Session {
     authorized: authorized::State,
     /// The Showoff's panels and their named selections: they outlast New and Open.
     named_selection: named_selection::State,
+    /// The Showoff's delegated edit: it outlasts New and Open.
+    delegation: delegation::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -173,6 +179,7 @@ struct Showcase {
     presentations: PathBuf,
     authorized: PathBuf,
     named_selection: PathBuf,
+    delegation: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -411,6 +418,9 @@ impl Session {
             Command::Presentations(action) => {
                 let showcase = showcase.ok_or(ui::presentations::SHOWOFF_ONLY)?;
                 presentations::run(&mut self.presentations, action, &showcase.presentations)
+            Command::Delegation(action) => {
+                let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
+                delegation::run(&mut self.delegation, action, &showcase.delegation)
             }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
@@ -445,6 +455,7 @@ impl Session {
                     presentations: std::mem::take(&mut self.presentations),
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
+                    delegation: std::mem::take(&mut self.delegation),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -466,6 +477,7 @@ impl Session {
                     presentations: std::mem::take(&mut self.presentations),
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
+                    delegation: std::mem::take(&mut self.delegation),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -502,6 +514,7 @@ impl Session {
                     presentations: std::mem::take(&mut self.presentations),
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
+                    delegation: std::mem::take(&mut self.delegation),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -645,6 +658,7 @@ impl Session {
         let presentations = presentations::view(&self.presentations);
         let authorized = authorized::view(&self.authorized);
         let named_selection = named_selection::view(&self.named_selection);
+        let delegation = delegation::view(&self.delegation);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -656,6 +670,7 @@ impl Session {
                 presentations,
                 authorized,
                 named_selection,
+                delegation,
                 ..ui::View::default()
             };
         };
@@ -732,6 +747,7 @@ impl Session {
             presentations,
             authorized,
             named_selection,
+            delegation,
             showcase: false,
         }
     }
@@ -864,6 +880,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             presentations: d.data.join(PRESENTATIONS),
             authorized: d.data.join(AUTHORIZED),
             named_selection: d.data.join(NAMED_SELECTION),
+            delegation: d.data.join(DELEGATION),
         })
 }
 
@@ -888,6 +905,8 @@ const AUTHORIZED: &str = "showoff-authorized";
 /// The Showoff's two panels and their named selections: their store, in the Program's data
 /// directory.
 const NAMED_SELECTION: &str = "showoff-panels";
+/// The Showoff's delegated edit's store and delegations, in the Program's data directory.
+const DELEGATION: &str = "showoff-delegation";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1624,6 +1643,7 @@ mod tests {
             presentations: dir.join(PRESENTATIONS),
             authorized: dir.join(AUTHORIZED),
             named_selection: dir.join(NAMED_SELECTION),
+            delegation: dir.join(DELEGATION),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1671,6 +1691,7 @@ mod tests {
                 presentations: PathBuf::from("/nonexistent/presentations"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
                 named_selection: PathBuf::from("/nonexistent/named-selection"),
+                delegation: PathBuf::from("/nonexistent/delegation"),
             }),
         };
         assert_eq!(
@@ -1691,6 +1712,7 @@ mod tests {
                 presentations: PathBuf::from("/nonexistent/presentations"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
                 named_selection: PathBuf::from("/nonexistent/named-selection"),
+                delegation: PathBuf::from("/nonexistent/delegation"),
             }),
         };
         assert_eq!(
@@ -1738,6 +1760,7 @@ mod tests {
             presentations: dir.join(PRESENTATIONS),
             authorized: dir.join(AUTHORIZED),
             named_selection: dir.join(NAMED_SELECTION),
+            delegation: dir.join(DELEGATION),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1853,6 +1876,7 @@ mod tests {
             presentations: dir.join(PRESENTATIONS),
             authorized: dir.join(AUTHORIZED),
             named_selection: dir.join(NAMED_SELECTION),
+            delegation: dir.join(DELEGATION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

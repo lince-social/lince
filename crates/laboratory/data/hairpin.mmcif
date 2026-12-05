@@ -1,0 +1,111 @@
+data_LINCE_B18_HAIRPIN
+_entry.id LINCE_B18_HAIRPIN
+_exptl.method 'SYNTHETIC FIXTURE'
+_lince_fixture.note
+;
+An authored helix-loop-helix of 36 residues, alpha carbons only, for stage 135's tests and
+showcase. Its B-factors are authored, not measured: B = 12 + 0.18 d^2 A^2, with d the
+distance in A of the alpha carbon from the centroid of all 36. Residue 9 has two alternate
+alpha-carbon sites (occupancies 0.60 and 0.40). Chain B is one calcium ion, not a residue
+of the network.
+;
+loop_
+_struct_asym.id
+_struct_asym.entity_id
+A 1
+B 2
+loop_
+_entity_poly_seq.entity_id
+_entity_poly_seq.num
+_entity_poly_seq.mon_id
+1 1 MET
+1 2 ALA
+1 3 GLU
+1 4 LEU
+1 5 LEU
+1 6 LYS
+1 7 LYS
+1 8 ALA
+1 9 LEU
+1 10 GLU
+1 11 GLU
+1 12 ALA
+1 13 LEU
+1 14 LYS
+1 15 LYS
+1 16 LEU
+1 17 GLY
+1 18 PRO
+1 19 ASN
+1 20 GLY
+1 21 SER
+1 22 PRO
+1 23 GLU
+1 24 GLU
+1 25 LEU
+1 26 ALA
+1 27 LYS
+1 28 LYS
+1 29 ALA
+1 30 LEU
+1 31 GLU
+1 32 GLU
+1 33 LEU
+1 34 LYS
+1 35 LYS
+1 36 ALA
+loop_
+_atom_site.group_PDB
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_seq_id
+_atom_site.pdbx_PDB_ins_code
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.occupancy
+_atom_site.B_iso_or_equiv
+_atom_site.auth_seq_id
+_atom_site.pdbx_PDB_model_num
+ATOM 1 C CA . MET A 1 ? 2.280 0.000 0.000 1.00 44.05 1 1
+ATOM 2 C CA . ALA A 2 ? -0.396 2.245 1.500 1.00 42.06 2 1
+ATOM 3 C CA . GLU A 3 ? -2.142 -0.780 3.000 1.00 39.44 3 1
+ATOM 4 C CA . LEU A 4 ? 1.140 -1.975 4.500 1.00 28.62 4 1
+ATOM 5 C CA . LEU A 5 ? 1.747 1.466 6.000 1.00 23.18 5 1
+ATOM 6 C CA . LYS A 6 ? -1.747 1.466 7.500 1.00 25.97 6 1
+ATOM 7 C CA . LYS A 7 ? -1.140 -1.975 9.000 1.00 22.42 7 1
+ATOM 8 C CA . ALA A 8 ? 2.142 -0.780 10.500 1.00 14.74 8 1
+ATOM 9 C CA A LEU A 9 ? 0.396 2.245 12.000 0.60 16.74 9 1
+ATOM 10 C CA B LEU A 9 ? 0.696 2.245 12.000 0.40 20.74 9 1
+ATOM 11 C CA . GLU A 10 ? -2.280 0.000 13.500 1.00 21.41 10 1
+ATOM 12 C CA . GLU A 11 ? 0.396 -2.245 15.000 1.00 17.37 11 1
+ATOM 13 C CA . ALA A 12 ? 2.142 0.780 16.500 1.00 15.60 12 1
+ATOM 14 C CA . LEU A 13 ? -1.140 1.975 18.000 1.00 23.64 13 1
+ATOM 15 C CA . LYS A 14 ? -1.747 -1.466 19.500 1.00 27.91 14 1
+ATOM 16 C CA . LYS A 15 ? 1.747 -1.466 21.000 1.00 25.58 15 1
+ATOM 17 C CA . LEU A 16 ? 1.140 1.975 22.500 1.00 31.20 16 1
+ATOM 18 C CA . GLY A 17 ? 0.338 2.215 26.207 1.00 47.64 17 1
+ATOM 19 C CA . PRO A 18 ? 2.610 1.533 29.175 1.00 59.99 18 1
+ATOM 20 C CA . ASN A 19 ? 6.250 0.441 29.175 1.00 58.98 19 1
+ATOM 21 C CA . GLY A 20 ? 8.522 -0.241 26.207 1.00 45.37 20 1
+ATOM 22 C CA . SER A 21 ? 7.720 0.000 22.500 1.00 29.38 21 1
+ATOM 23 C CA . PRO A 22 ? 10.396 -2.245 21.000 1.00 29.66 22 1
+ATOM 24 C CA . GLU A 23 ? 12.142 0.780 19.500 1.00 28.85 23 1
+ATOM 25 C CA . GLU A 24 ? 8.860 1.975 18.000 1.00 19.76 24 1
+ATOM 26 C CA . LEU A 25 ? 8.253 -1.466 16.500 1.00 16.54 25 1
+ATOM 27 C CA . ALA A 26 ? 11.747 -1.466 15.000 1.00 21.46 26 1
+ATOM 28 C CA . LYS A 27 ? 11.140 1.975 13.500 1.00 19.59 27 1
+ATOM 29 C CA . LYS A 28 ? 7.858 0.780 12.000 1.00 13.83 28 1
+ATOM 30 C CA . ALA A 29 ? 9.604 -2.245 10.500 1.00 18.11 29 1
+ATOM 31 C CA . LEU A 30 ? 12.280 -0.000 9.000 1.00 24.70 30 1
+ATOM 32 C CA . GLU A 31 ? 9.604 2.245 7.500 1.00 22.34 31 1
+ATOM 33 C CA . GLU A 32 ? 7.858 -0.780 6.000 1.00 22.69 32 1
+ATOM 34 C CA . LEU A 33 ? 11.140 -1.975 4.500 1.00 32.95 33 1
+ATOM 35 C CA . LYS A 34 ? 11.747 1.466 3.000 1.00 38.96 34 1
+ATOM 36 C CA . LYS A 35 ? 8.253 1.466 1.500 1.00 38.43 35 1
+ATOM 37 C CA . ALA A 36 ? 8.860 -1.975 0.000 1.00 46.33 36 1
+HETATM 38 Ca CA . CA B . ? 5.000 6.000 11.000 1.00 30.00 101 1

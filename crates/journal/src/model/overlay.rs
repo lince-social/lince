@@ -230,9 +230,10 @@ impl Overlay {
 
     /// Queues `edit` over the overlay's document; nothing is published. Its ops read the fields
     /// they read as of the held root. Refused, and nothing queued, when an op does not apply to
-    /// the overlay's document.
-    pub fn push(&mut self, edit: Edit) -> Result<(), DocError> {
+    /// the overlay's document. The edit is made in the overlay's actor's name.
+    pub fn push(&mut self, mut edit: Edit) -> Result<(), DocError> {
         doc::apply_all(&mut self.doc, &edit.ops).map_err(|(_, e)| e)?;
+        edit.actor = self.actor;
         let reads = reads_of(&edit.ops, self.base);
         self.queue.push(Queued { edit, reads });
         Ok(())

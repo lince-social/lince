@@ -41,6 +41,9 @@ pub struct StageFacts {
     pub selected: Vec<(ItemId, Option<Pid>)>,
     pub linked: Option<ItemId>,
     pub scene: Option<mpsc::Receiver<Rows>>,
+    /// The copies of the whole desktop scene the journal has made for the Stage's lane, which
+    /// this bridge's requests go through, when the facts were taken (`None`: no journal).
+    pub copies: Option<u64>,
 }
 
 /// The setting of a canvas placement that shows a model occurrence: the model document's id and
@@ -151,6 +154,9 @@ pub struct Canvas {
     pub scene: Option<Rows>,
     /// The Records attached to elements through Item controls, by placement.
     pub attached: Vec<(Pid, Arc<str>)>,
+    /// The copies of the whole desktop scene the journal had made for the Stage's lane (the
+    /// lane of this bridge's requests) when this was gathered: what a link must leave unchanged.
+    pub copies: Option<u64>,
 }
 
 /// The linked item and its Room.
@@ -576,6 +582,7 @@ mod tests {
                 selected: vec![Some(item)],
                 scene: Some(scene),
                 attached: Vec::new(),
+                copies: None,
             },
             item,
             room,

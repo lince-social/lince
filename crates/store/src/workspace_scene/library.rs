@@ -1,11 +1,18 @@
 //! A local source directory grants access to its published catalogue. Import reads only the
 //! permitted dependency closure of the chosen pin. Placements, Records and jobs stay at source.
-use super::*;
-use nucleus::canvas::scene::{DefinitionKind, MAX_PARTS, Pin, definitions::DEFINITION_DOMAIN};
-use std::collections::{BTreeMap, BTreeSet};
+//!
+//! The source is a scene's store, or a folder of the first format, read ([`super::open`]): its
+//! definitions are its catalogue, a definition kept local has no published name and its body is
+//! never disclosed. The source is checked again before an import adopts anything: a source
+//! whose revision moved (a definition made local, another published) asks to be browsed again.
 
-pub(super) const PROFILE: &str = "definition-library/1";
-const INDEX: &str = "lince.workspace.definition-index.v1";
+use super::*;
+use nucleus::canvas::scene::{DefinitionKind, DocumentId, MAX_PARTS, Part, Pin};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
 pub const MAX_CLOSURE: usize = 32;
 pub const MAX_DEPTH: usize = 8;
 pub const MAX_IMPORT_BYTES: usize = 256 * 1024;
@@ -16,37 +23,6 @@ pub struct Entry {
     pub pin: Pin,
     /// Private bodies have no published name.
     pub name: Option<String>,
-}
-
-pub(super) fn needs_index(scene: &Scene) -> bool {
-    scene.parts.iter().any(|p| {
-        p.source.is_some()
-            || p.local_only
-            || !p.requires.is_empty()
-            || p.intrinsic != DefinitionKind::Part
-    }) || scene
-        .parts
-        .iter()
-        .map(|p| &p.id)
-        .collect::<BTreeSet<_>>()
-        .len()
-        != scene.parts.len()
-}
-
-pub(super) fn write_all(writer: &mut Writer<'_>, scene: &Scene) -> io::Result<CanonicalHash> {
-    let mut rows = Vec::with_capacity(scene.parts.len());
-    for part in scene.parts.iter() {
-        let revision = writer.page(DEFINITION_DOMAIN, part.content().as_ref())?;
-        rows.push(Entry {
-            pin: Pin {
-                document: part.source.as_ref().unwrap_or(&scene.document).clone(),
-                part: part.id.clone(),
-                revision,
-            },
-            name: (!part.local_only).then(|| part.name.clone()),
-        });
-    }
-    writer.page(INDEX, &rows)
 }
 
 fn verify_index(rows: &[Entry]) -> io::Result<()> {
@@ -65,36 +41,7 @@ fn verify_index(rows: &[Entry]) -> io::Result<()> {
     Ok(())
 }
 
-fn unpack(mut body: Part, row: &Entry, owner: &DocumentId) -> io::Result<Part> {
-    body.validate().map_err(invalid)?;
-    if body.source.is_some()
-        || body.local_only
-        || body.id != row.pin.part
-        || row.name.as_ref().is_some_and(|name| name != &body.name)
-    {
-        return Err(invalid(
-            "Definition body disagrees with its catalogue entry.",
-        ));
-    }
-    body.source = (&row.pin.document != owner).then(|| row.pin.document.clone());
-    body.local_only = row.name.is_none();
-    Ok(body)
-}
-
-pub(super) fn read_all(dir: &Path, manifest: &Manifest) -> io::Result<Vec<Part>> {
-    let rows: Vec<Entry> = page(dir, INDEX, &manifest.definitions)?;
-    verify_index(&rows)?;
-    rows.iter()
-        .map(|r| {
-            unpack(
-                page(dir, DEFINITION_DOMAIN, &r.pin.revision)?,
-                r,
-                &manifest.document_id,
-            )
-        })
-        .collect()
-}
-
+/// What reading a source cost: the scenes read and the bytes of their definitions.
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct ReadCost {
     pub files: usize,
@@ -103,25 +50,14 @@ pub struct ReadCost {
 }
 
 impl ReadCost {
-    fn take<T: DeserializeOwned>(&mut self, path: &Path) -> io::Result<T> {
-        let input = file_bytes(path, LIMIT.min(MAX_IMPORT_BYTES.saturating_sub(self.bytes)))?;
-        let bytes = input.len();
+    fn count(&mut self, bytes: usize) -> io::Result<()> {
         self.files += 1;
         self.bytes += bytes;
         self.largest_input_bytes = self.largest_input_bytes.max(bytes);
-        serde_json::from_slice(&input).map_err(invalid)
-    }
-    fn page<T: DeserializeOwned + Serialize>(
-        &mut self,
-        dir: &Path,
-        purpose: &str,
-        hash: &CanonicalHash,
-    ) -> io::Result<T> {
-        let value = self.take(&page_path(dir, hash))?;
-        if digest(purpose, &value)? != *hash {
-            return Err(invalid("Definition page digest mismatch."));
+        if self.bytes > MAX_IMPORT_BYTES.saturating_mul(self.files) {
+            return Err(invalid("The source exceeds its read budget."));
         }
-        Ok(value)
+        Ok(())
     }
 }
 
@@ -131,52 +67,38 @@ pub struct Catalog {
     pub document: DocumentId,
     pub revision: CanonicalHash,
     rows: Vec<Entry>,
-    legacy: BTreeMap<Pin, Part>,
+    bodies: BTreeMap<Pin, Part>,
     pub cost: ReadCost,
+}
+
+/// The encoded size of a source's definitions, for its read cost.
+fn size(parts: &[Part]) -> usize {
+    serde_json::to_vec(parts).map_or(0, |b| b.len())
 }
 
 impl Catalog {
     pub fn open(dir: &Path) -> io::Result<Self> {
-        pages_directory(dir)?;
         let mut cost = ReadCost::default();
-        let head: Head = cost.take(&dir.join("HEAD"))?;
-        let manifest: Manifest = cost.page(dir, ROOT, head.revision())?;
-        let mut legacy = BTreeMap::new();
-        let rows: Vec<Entry> = if manifest.indexed()? {
-            cost.page(dir, INDEX, &manifest.definitions)?
-        } else {
-            let parts: Vec<Part> = cost.page(dir, PARTS, &manifest.definitions)?;
-            if parts.len() > MAX_PARTS {
-                return Err(invalid("Too many definitions in the source."));
-            }
-            let mut rows = Vec::new();
-            let mut ids = BTreeSet::new();
-            for part in parts {
-                part.validate().map_err(invalid)?;
-                if part.source.is_some()
-                    || part.local_only
-                    || !part.requires.is_empty()
-                    || part.intrinsic != DefinitionKind::Part
-                    || !ids.insert(part.id.clone())
-                {
-                    return Err(invalid("Invalid legacy definition catalogue."));
-                }
-                let pin = part.pin(&manifest.document_id).map_err(invalid)?;
-                rows.push(Entry {
-                    pin: pin.clone(),
-                    name: Some(part.name.clone()),
-                });
-                legacy.insert(pin, part);
-            }
-            rows
-        };
+        let source = open(dir)?;
+        cost.count(size(&source.scene.parts))?;
+        let document = source.scene.document.clone();
+        let mut rows = Vec::with_capacity(source.scene.parts.len());
+        let mut bodies = BTreeMap::new();
+        for part in source.scene.parts.iter() {
+            let pin = part.pin(&document).map_err(invalid)?;
+            rows.push(Entry {
+                pin: pin.clone(),
+                name: (!part.local_only).then(|| part.name.clone()),
+            });
+            bodies.insert(pin, part.clone());
+        }
         verify_index(&rows)?;
         Ok(Self {
             dir: dir.to_owned(),
-            revision: head.revision().clone(),
-            document: manifest.document_id,
+            revision: source.revision,
+            document,
             rows,
-            legacy,
+            bodies,
             cost,
         })
     }
@@ -186,8 +108,9 @@ impl Catalog {
     }
 
     fn current(&self, cost: &mut ReadCost) -> io::Result<()> {
-        let head: Head = cost.take(&self.dir.join("HEAD"))?;
-        if head.revision() == &self.revision {
+        let source = open(&self.dir)?;
+        cost.count(size(&source.scene.parts))?;
+        if source.revision == self.revision {
             Ok(())
         } else {
             Err(io::Error::other(
@@ -234,9 +157,9 @@ impl Catalog {
         self.current(&mut walk.review.cost)?;
         walk.visit(root, 0)?;
         if dest.parts.len() + walk.added.len() > MAX_PARTS {
-            return Err(invalid(
-                "Import exceeds the 64 definition revisions in a scene.",
-            ));
+            return Err(invalid(format!(
+                "Import exceeds the {MAX_PARTS} definition revisions in a scene."
+            )));
         }
         self.current(&mut walk.review.cost)?;
         Ok((walk.review, walk.added))
@@ -294,16 +217,16 @@ impl Walk<'_> {
                 "The source keeps this definition local.",
             ));
         }
-        if let Some(part) = self.catalog.legacy.get(pin) {
-            let mut part = part.clone();
-            part.source = (pin.document != self.dest.document).then(|| pin.document.clone());
-            return Ok(part);
-        }
-        let body = self
-            .review
-            .cost
-            .page(&self.catalog.dir, DEFINITION_DOMAIN, &pin.revision)?;
-        unpack(body, row, &self.dest.document)
+        let mut part = self
+            .catalog
+            .bodies
+            .get(pin)
+            .cloned()
+            .ok_or_else(|| invalid("Missing required definition."))?;
+        part.validate().map_err(invalid)?;
+        part.source = (pin.document != self.dest.document).then(|| pin.document.clone());
+        part.local_only = false;
+        Ok(part)
     }
 
     fn visit(&mut self, pin: &Pin, depth: usize) -> io::Result<()> {

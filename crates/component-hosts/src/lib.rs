@@ -649,6 +649,12 @@ pub struct ScaleRoutePage(pub Rc<ForPage>);
 /// resumed. The Program builds it (`crates/interface/src/offline_package.rs`).
 pub struct OfflinePackagePage(pub Rc<ForPage>);
 
+/// The "Area influence" section of the edit panel's Workspaces tab (Workspace stage 021): an
+/// Area's influence on two otherwise identical objects, one immune to it, while its target moves,
+/// and an idle Area's cost, measured on the physics world. The Program builds it
+/// (`crates/interface/src/area_influence.rs`); the Area's own controls are its Areas tab's.
+pub struct AreaInfluencePage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

@@ -92,6 +92,7 @@ pub mod watchdog;
 
 pub use cards::{
     AnchoredLayout, AreaDef, Arrangement, CardPoint, DrawnArea, NO_GROUP, SpawnMode, SpawnRow,
+    TargetAnchor, TargetBinding,
 };
 pub use drag::{DragActions, DragBytes, DragData, DropAction, DropAt, PreviewAt};
 pub use dynamics::{

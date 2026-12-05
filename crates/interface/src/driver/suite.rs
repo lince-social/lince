@@ -253,9 +253,19 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    // Stage 032: a collision proxy replaced under the Resting stone.
+    (
+        "workspace-032-collision-proxy.case",
+        include_str!("../../cases/workspace-032-collision-proxy.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
+    ),
+    // Stage 014: typed ports in the Laboratory's native connection editor (fixture B42).
+    (
+        "workspace-014-typed-ports.case",
+        include_str!("../../cases/workspace-014-typed-ports.case"),
     ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
@@ -273,10 +283,42 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
+    // Stage 005d: two writers of the bracket assembly, moves that do not touch both landing, a
+    // kept conflict, and a draft that waits while its authority cannot be reached.
+    (
+        "workspace-005d-second-writer.case",
+        include_str!("../../cases/workspace-005d-second-writer.case"),
+    ),
+    // Stage 006: a device placed twice, each occurrence choosing its own inert behavior model;
+    // a switch undone, one binding edited, an offline reopen and a stale selection.
+    (
+        "workspace-006-behavior-choice.case",
+        include_str!("../../cases/workspace-006-behavior-choice.case"),
+    ),
+    // Stage 012: one placement of the bracket assembly delegated to Fiote (a scripted Actor),
+    // which edits through the native operations; cancelled, out-of-scope, superseded, absent and
+    // revoked requests change nothing, and the operator undoes, edits and reopens by hand.
+    (
+        "workspace-012-delegated-edit.case",
+        include_str!("../../cases/workspace-012-delegated-edit.case"),
+    ),
+    // Stage 017: the context of a selection Fiote is given, read as the host and the visitor:
+    // omitted coverage, an expired continuation, deltas, a delegated request carrying it, and
+    // 10,000 selected items under the byte cap.
+    (
+        "workspace-017-fiote-context.case",
+        include_str!("../../cases/workspace-017-fiote-context.case"),
+    ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
         "workspace-019a-scale-route.case",
         include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
+    // Stage 007: two distant close-ups whose frames each declare a unit, read from two cameras
+    // through a move of their parent; the canvas calibration; sixteen nested frames and the limit.
+    (
+        "workspace-007-distant-frames.case",
+        include_str!("../../cases/workspace-007-distant-frames.case"),
     ),
     // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
     (
@@ -299,6 +341,35 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-020-offline-package.case",
         include_str!("../../cases/workspace-020-offline-package.case"),
+    ),
+    // Stage 114: the Laboratory's library part update, a pinned part forked locally and
+    // refreshed three-way against an upstream revision, accepted and undone.
+    (
+        "workspace-114-update-a-library-part.case",
+        include_str!("../../cases/workspace-114-update-a-library-part.case"),
+    ),
+    // Stage 016: a room of three overlapping sources queried under grants, a grant narrowed
+    // during paging, 10,000 hidden objects leaving the visitor's reply byte-identical.
+    (
+        "workspace-016-authorized-query.case",
+        include_str!("../../cases/workspace-016-authorized-query.case"),
+    ),
+    // Stage 119: an RC's resistor swept, one value adopted, the experiment reopened and reproduced.
+    (
+        "workspace-119-circuit-experiment.case",
+        include_str!("../../cases/workspace-119-circuit-experiment.case"),
+    ),
+    // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
+    // object made immune, the target moved and bound to the camera, all saved), and the Area
+    // influence section's measured comparison and idle check.
+    (
+        "workspace-021-area-influence.case",
+        include_str!("../../cases/workspace-021-area-influence.case"),
+    ),
+    // Stage 118: wiring, model, solver and rating faults told apart on the Laboratory's fault bench.
+    (
+        "workspace-118-fault-bench.case",
+        include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
 ];
 

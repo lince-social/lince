@@ -43,6 +43,7 @@
 //! | [`observed_layer`] | The Laboratory's observed layer: Model once over a camera window, an old calibration generation rejected, the layer adopted and reopened with its attribution and no frames (stage 097) |
 //! | [`mounted_panel`] | The Laboratory's mounted panel: a Sand mounted on a wall typed into, its focus given back to the canvas, resized, carried by the turned wall, reopened, unmounted and mounted again with one content identity (stage 025) |
 //! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
+//! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
 
 mod behavior_detail;
 pub mod case;
@@ -51,6 +52,7 @@ pub mod clay;
 pub mod corridor;
 pub mod crystal_cell;
 pub mod crystal_tensor;
+pub mod delay;
 pub mod domains;
 pub mod editable_import;
 pub mod events;

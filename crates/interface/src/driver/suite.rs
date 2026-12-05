@@ -514,6 +514,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-047-possess-to-place.case",
         include_str!("../../cases/workspace-047-possess-to-place.case"),
     ),
+    // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
+    // the accepted plan, and the accepted ledger unchanged after discarding it.
+    (
+        "workspace-105-delay-preview.case",
+        include_str!("../../cases/workspace-105-delay-preview.case"),
+    ),
+    // Stage 108: a corridor issue from source evidence to a reviewed proposal, the reviewer's
+    // view beside a visitor's, the accepted quantities unchanged.
+    (
+        "workspace-108-site-issue.case",
+        include_str!("../../cases/workspace-108-site-issue.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

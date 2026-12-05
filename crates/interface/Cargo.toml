@@ -35,6 +35,7 @@ harness = false
 cc = "1.2"
 
 [dependencies]
+lince-ecad = { path = "../ecad" }
 # The one way foreign code runs (Workspace M8): bounded workers and the guest runner; the
 # Laboratory's "Workers" starts them from this program (`bounded-worker`).
 lince-worker = { path = "../worker" }

@@ -2,6 +2,10 @@
 
 Branch `stage-115` extends the stage 066 contact identities. ECAD implementation revision `31b43715a` contains the typed command path, bench fixture, persistence, terminal entry and contract cases.
 
+## Laboratory replay
+
+Open **Physical prototype** from the native Laboratory. Select **Seat U1**, choose **bb.E1**, and accept the preview. Seat U2 on **socket.1**, then use **New jumper** to join **bb.A1** and **socket.post1**. The jumper's **Set bend** and endpoint controls author distinct commands. **Inspect contact** shows the realized terminal membership. The panel keeps this example in memory. The native case is `crates/interface/cases/workspace-115-prototype.case`. Runtime verification is pending CI.
+
 ## Bench and commands
 
 The 2.54 mm bench has 62 named contacts. The breadboard has four rows of two electrically separate five-hole strips, a 7.62 mm centre gap and two four-hole rails split between rows 2 and 3. Each of the four socket positions connects to its own jumper post. Six separate perfboard lands accept explicit solder bridges between orthogonal neighbours. Extraction starts from 22 independently connected groups. Connectivity assumes ideal contacts.

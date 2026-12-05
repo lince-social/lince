@@ -36,6 +36,8 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod material_file;
+mod materials;
 mod ports;
 mod prototype;
 
@@ -402,6 +404,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Materials,
     Ports,
     Prototype,
     Results,
@@ -1199,6 +1202,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        look::button(w, line, "Material evidence", move |w| {
+            w.set(page, Page::Materials)
+        });
+        let materials_state = Rc::new(RefCell::new(materials::Bench::default()));
+        let materials_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1271,6 +1279,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Materials => {
+                    w.get(materials_revision);
+                    w.untrack(|w| materials::show(w, body, &materials_state, materials_revision));
+                    return;
+                }
                 Page::Ports => {
                     w.get(ports_changed);
                     w.untrack(|w| {

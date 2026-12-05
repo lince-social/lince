@@ -801,7 +801,6 @@ impl<H: Host> Stage<H> {
     /// Configures the workspace immediately if its world exists, or when it gets its first body.
     pub fn configure_dynamics(&mut self, workspace: u8, settings: WorldSettings) {
         let current = self.cards.configured.entry(workspace).or_default();
-        let switched = current.physics != settings.physics;
         current.physics = settings.physics;
         current.rules_paused = settings.rules_paused;
         current.pending_limit = settings.pending_limit;
@@ -809,12 +808,6 @@ impl<H: Host> Stage<H> {
         if self.cards.worlds.get(workspace as usize) == Some(&true) {
             let updated = current.clone();
             self.set_world_settings(workspace, updated);
-        }
-        // The physics switch changes what a drawn Area's elements are: they are looked at again,
-        // so the ones in reach are its bodies once physics is back on (stage 005a's toggle replay
-        // found them left as ordinary elements).
-        if switched {
-            self.shell.area_bodies.mark(workspace);
         }
     }
 

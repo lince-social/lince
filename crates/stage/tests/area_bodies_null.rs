@@ -2,7 +2,8 @@
 //! workspace's physics switch, on a Stage with no GPU: the test plays Content (the Area's
 //! declaration), the Program (the switch, run on the Stage thread by an extension) and reads what
 //! the Stage tells Dynamics. Stage 005a's queued physics toggle: off and on again, the Showoff's
-//! pebble is still the Area's body.
+//! pebble is still the Area's body — the switch changes the world's settings and nothing else, so
+//! it needs no look at the Area's bodies of its own.
 
 use lince_scene::Pid;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};

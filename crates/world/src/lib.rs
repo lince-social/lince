@@ -20,6 +20,7 @@
 //! | [`shadow`] | shadow maps: light cameras, receiver matrices, caster lists |
 //! | [`terrain`] | effects, tiles by demand, stitched levels, ground holes |
 //! | [`splat`] | clouds: import, the octree file, the cut and its sort, residency, the flat image |
+//! | [`tileset`] | representation trees: source layers, tiles, payloads, refinement, the admitted pool |
 
 //! ## How the Stage drives it (package F's GPU side)
 //!
@@ -75,4 +76,5 @@ pub mod shadow;
 pub mod simplify;
 pub mod splat;
 pub mod terrain;
+pub mod tileset;
 pub mod world;

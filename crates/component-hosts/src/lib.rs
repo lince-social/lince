@@ -623,6 +623,12 @@ pub struct AreaSounds(pub Rc<ForArea>);
 /// from the Stage's memory ledger (`crates/interface/src/rendering.rs`).
 pub struct RenderingPage(pub Rc<ForPage>);
 
+/// The "Representation tree" section of the edit panel's Workspaces tab (Workspace stage 018): a
+/// supplied ground and sculpture opened coarse and refined as the view moves, with what became
+/// resident or obsolete and the payload sizes. The Program builds it
+/// (`crates/interface/src/representations.rs`).
+pub struct RepresentationPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

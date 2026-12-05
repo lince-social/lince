@@ -273,6 +273,27 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
+    // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
+    (
+        "workspace-019a-scale-route.case",
+        include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
+    // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
+    (
+        "workspace-135-protein-study.case",
+        include_str!("../../cases/workspace-135-protein-study.case"),
+    ),
+    // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
+    // locally permitted closure reopened offline.
+    (
+        "workspace-113-parts-catalogue.case",
+        include_str!("../../cases/workspace-113-parts-catalogue.case"),
+    ),
+    // Stage 117: probes, a meter and a triggered capture on the Laboratory's scope bench.
+    (
+        "workspace-117-scope-bench.case",
+        include_str!("../../cases/workspace-117-scope-bench.case"),
+    ),
     // Stage 016: a room of three overlapping sources queried under grants, a grant narrowed
     // during paging, 10,000 hidden objects leaving the visitor's reply byte-identical.
     (

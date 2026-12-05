@@ -42,6 +42,7 @@ mod bus_trace;
 mod ports;
 mod clocks;
 mod opamp;
+mod device_ports;
 mod prototype;
 
 use std::cell::{Cell, RefCell};
@@ -411,6 +412,7 @@ enum Page {
     BusTrace,
     Ports,
     Clocks,
+    DevicePorts,
     Prototype,
     Results,
     Resources,
@@ -1249,6 +1251,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Bus trace", move |w| w.set(page, Page::BusTrace));
         let bus_trace_state = Rc::new(RefCell::new(bus_trace::Bench::default()));
         let bus_trace_revision = w.signal(0u64);
+        look::button(w, line, "Device ports", move |w| {
+            w.set(page, Page::DevicePorts)
+        });
+        let device_ports_state = Rc::new(RefCell::new(device_ports::Bench::default()));
+        let device_ports_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1348,6 +1355,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Clocks => {
                     w.get(clocks_revision);
                     w.untrack(|w| clocks::show(w, body, &clocks_state, clocks_revision));
+                    return;
+                }
+                Page::DevicePorts => {
+                    w.get(device_ports_revision);
+                    w.untrack(|w| {
+                        device_ports::show(w, body, &device_ports_state, device_ports_revision)
+                    });
                     return;
                 }
                 Page::Prototype => {

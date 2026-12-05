@@ -1,5 +1,7 @@
 //! Wire a proximity sensor to a lamp and compare the driven and constant lenses.
+mod housing;
 use crate::store::{ComponentKinds, Entry};
+pub(crate) use housing::ENTRY as HOUSING;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -22,10 +24,10 @@ pub(crate) const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
-    is_kind: |k| k == KIND,
+    is_kind: |k| k == KIND || k == housing::KIND,
     is_default: |_| false,
     declare,
-    forget: |_, _| {},
+    forget: housing::forget,
     starting: |_| Vec::new(),
     seeded: "sensor_lamp.seeded",
     seed_ops: |_, _| Vec::new(),
@@ -37,8 +39,12 @@ fn declare(
     title: &str,
     settings: &[(Text, Value)],
     pid: Pid,
-    _: u8,
+    ws: u8,
 ) -> bool {
+    if kind == housing::KIND {
+        housing::declare(w, item, title, settings, pid, ws);
+        return true;
+    }
     if kind != KIND {
         return false;
     }
@@ -54,6 +60,7 @@ fn declare(
             }
         })
         .unwrap_or_default();
+    let emitted = housing::register(w, item, ws, pid);
     let scope = w.kept_scope(item);
     let cfg = w.within(scope, |w| w.signal(data));
     crate::saving::watch(
@@ -82,7 +89,14 @@ fn declare(
             );
             w.rows.handlers.entry(h).or_default().drag = true;
             look::button(w, row, "Remove", move |w| w.remove(&[item]));
-            controls(w, panel, cfg);
+            look::label(
+                w,
+                panel,
+                look::SMALL,
+                look::MUTED,
+                &format!("Source placement {}", pid.ulid()),
+            );
+            controls(w, panel, cfg, emitted);
         }),
     );
     true
@@ -193,7 +207,7 @@ impl Bench {
         ))
     }
 }
-fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
+fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>) {
     let c = w.get(cfg);
     let bench = Rc::new(std::cell::RefCell::new(Bench::new(&c)));
     let status = w.signal(Arc::<str>::from("Trigger or clear the sensor."));
@@ -202,7 +216,15 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let bench = bench.clone();
         look::button(w, row, title, move |w| {
             let msg = match bench.borrow_mut().as_mut() {
-                Ok(b) => b.update(state, w.get(cfg).constant).unwrap_or_else(|e| e),
+                Ok(b) => match b.update(state, w.get(cfg).constant) {
+                    Ok(description) => {
+                        if let Some(Reading::Real(lm)) = b.engine.value(b.flux) {
+                            w.set(emitted, lm);
+                        }
+                        description
+                    }
+                    Err(e) => e,
+                },
                 Err(e) => e.to_string(),
             };
             w.set(status, msg.into());
@@ -213,6 +235,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let mut c = w.get(cfg);
         c.wired = !c.wired;
         *b.borrow_mut() = Bench::new(&c);
+        w.set(emitted, 0.);
         w.set(
             status,
             if c.wired {

@@ -273,6 +273,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::stone::ENTRY,
     crate::driver::garden::ENTRY,
     crate::driver::sensor_lamp::ENTRY,
+    crate::driver::sensor_lamp::HOUSING,
     crate::driver::study::ENTRY,
 ];
 

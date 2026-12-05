@@ -1,0 +1,34 @@
+# Stage 106 (Workspace 13.T05, D11.7, D13.11): draft work generated from a model quantity. The
+# Laboratory's "Draft work" binds fixture B50's door set takeoff (stage 063, exact measures) to an
+# installation recipe whose items make draft Needs and tasks. Paint is set to 2 L by hand. One
+# door panel is added: only the panel's two items are derived again, the manual paint amount
+# stands beside its new derived value, and a refresh begun on the takeoff before the panel,
+# delivered late, is refused.
+case workspace_106_draft_work
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Draft work"
+wait for label "Task Hang door panels · 3 h · derived · count of Door panel × 0.75*"
+wait for label "Need Paint · -1.608 L · derived · area of Door panel × 0.1*"
+wait for label "Need Mounting brackets · -8 ea · derived*"
+click button "Override paint to 2 L"
+wait for label "Need Paint · -2 L · manual (derived -1.608 L)*"
+snapshot "workspace-106-drafts"
+
+# Add one component: the expected draft difference.
+click button "Add a panel"
+wait for label "Task Hang door panels · 3.75 h · derived*"
+wait for label "Need Paint · -2 L · manual (derived -2.01 L, source moved)*"
+wait for label "Need Mounting brackets · -8 ea · derived*"
+snapshot "workspace-106-refreshed"
+
+# The late result cannot overwrite.
+click button "Deliver the late result"
+wait for label "Refused: refresh 2 is superseded by refresh 3; nothing changed."
+wait for label "Need Paint · -2 L · manual (derived -2.01 L, source moved)*"
+click button "Accept brackets"
+wait for label "Need Mounting brackets · -8 ea · accepted*"
+snapshot "workspace-106-late"

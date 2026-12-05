@@ -11,7 +11,7 @@ fn sweep(
     alpha: f64,
     time: f64,
     steps: u32,
-) -> Result<(f64, f64, f64, u64), Error> {
+) -> Result<(f64, f64, f64, u64, f64), Error> {
     // The thermal across variable is T minus ambient [K]. Thermal R = 2 K/W, C = 1 J/K.
     let elements = [
         Element {
@@ -71,7 +71,13 @@ fn sweep(
         rise = next;
         power = next_power;
     }
-    Ok((rise, supplied, heat_loss, work))
+    Ok((
+        rise,
+        supplied,
+        heat_loss,
+        work,
+        group.dc_across(2)?.ok_or(Error::NonConverged)?,
+    ))
 }
 pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     source(
@@ -85,9 +91,9 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let t = number(&t, "time s", 0.001..=40.)?;
     let n = integer(&n, "steps", 16..=512)?;
     let one = sweep(v, r, 0., t, n).map_err(|e| format!("M6 one-way: {e:?}"))?;
-    let (rise, input, loss, steps) =
+    let (rise, input, loss, steps, dc) =
         sweep(v, r, alpha, t, n).map_err(|e| format!("M6 feedback: {e:?}"))?;
     let eq = 4. * v * v / r / (1. + (1. + 8. * alpha * v * v / r).sqrt());
     let exact = 2. * v * v / r * (-(-t / 2.).exp_m1());
-    Ok(format!("Shared M6 group · one thermal capacity · 293.15 K ambient\nOne-way rise {:.8} K · analytic {exact:.8} K · feedback rise {rise:.8} K\nSteady feedback reference {eq:.8} K · terminal I {:.8} A\nElectrical {input:.8} J · stored {rise:.8} J · ambient {loss:.8} J · balance {:.3e} J ({n} quadrature intervals)\n{steps} accepted solver steps · invalid coupled revision rolled back",one.0,v/(r*(1.+alpha*rise)),input-rise-loss).into_bytes())
+    Ok(format!("Shared M6 group · one thermal capacity · 293.15 K ambient\nOne-way rise {:.8} K · analytic {exact:.8} K · feedback rise {rise:.8} K\nSolved steady rise {dc:.8} K · quadratic reference {eq:.8} K · terminal I {:.8} A\nElectrical {input:.8} J · stored {rise:.8} J · ambient {loss:.8} J · balance {:.3e} J ({n} quadrature intervals)\n{steps} accepted solver steps · invalid coupled revision rolled back",one.0,v/(r*(1.+alpha*rise)),input-rise-loss).into_bytes())
 }

@@ -310,6 +310,15 @@ impl Group {
     pub fn volts(&self, node: Node) -> Result<f64, Error> {
         Ok(self.state.node(node)?.map_or(0., |i| self.state.x[i]))
     }
+    /// Across value of this revision's solved DC operating point, when it exists.
+    pub fn dc_across(&self, node: Node) -> Result<Option<f64>, Error> {
+        let at = self.state.node(node)?;
+        Ok(self
+            .state
+            .equilibrium
+            .as_ref()
+            .map(|values| at.map_or(0., |i| values[i])))
+    }
     pub fn amps(&self, id: ElementId) -> Result<f64, Error> {
         let i = self.port(id)?;
         let p = self.state.ports[i];

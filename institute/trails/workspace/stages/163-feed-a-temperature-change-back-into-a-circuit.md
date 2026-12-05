@@ -8,6 +8,6 @@ B44 teaching load in the one-node stage 148 thermal ladder. Positive linear temp
 
 ## Implementation handoff
 
-Place **Electrothermal feedback** from the store. Run the default conditions, change one input, then cancel or give an out-of-range input. The last accepted receipt reopens with its method, source hash, inputs and resource measurements. Both source rows share one M6 group, adaptive integration, group checkpoint and Newton/LU system. A deliberately invalid candidate exercises the rollback guard. The power and loss integrals use the displayed number of output intervals. Physical field transfer outside this bounded fixture is unverified.
+Place **Electrothermal feedback** from the store. Run the default conditions, change one input, then cancel or give an out-of-range input. The last accepted receipt reopens with its method, source hash, inputs and resource measurements. Both source rows share one M6 group, adaptive integration, group checkpoint and Newton/LU system. A deliberately invalid candidate exercises the rollback guard. The panel also reads the accepted M6 DC solution and displays it beside the closed-form feedback root. The power and loss integrals use the displayed number of output intervals. Physical field transfer outside this bounded fixture is unverified.
 
 Only source and Git were inspected locally. Numerical results, runtime measurements and the native replay await CI or reviewer execution.

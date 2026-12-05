@@ -143,7 +143,8 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
-    fn array<const N: usize>(&mut self) -> Decoded<[u8; N]> {
+    /// The next `N` bytes as they are.
+    pub fn array<const N: usize>(&mut self) -> Decoded<[u8; N]> {
         let mut out = [0; N];
         out.copy_from_slice(self.take(N)?);
         Ok(out)

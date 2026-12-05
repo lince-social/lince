@@ -8907,6 +8907,7 @@ dependencies = [
 name = "lince-journal"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "crc",
  "lince-scene",
  "rtrb",
@@ -15539,6 +15540,8 @@ dependencies = [
  "chrono",
  "libsqlite3-sys",
  "lince-instrumentation",
+ "lince-journal",
+ "lince-scene",
  "nucleus",
  "sensei",
  "serde",

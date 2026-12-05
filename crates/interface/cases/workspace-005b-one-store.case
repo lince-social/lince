@@ -1,0 +1,41 @@
+# Stage 005b's laboratory showcase, first half: in the Showoff's Scene document inspector, "One
+# store" fills a model document of 10,000 placements on the one store and moves one placement; the
+# "Last write" line shows the bytes the move wrote and the time to its acknowledgement. Then the
+# next save is interrupted between its append and its sync. `workspace-005b-one-store-reopened.case`
+# reopens the store in a new process (the cases of one run share the driver's scratch HOME and its
+# data directory). The figures themselves (under 300 bytes, 5 ms at p95 over 200 moves) are checked
+# by the journal's tests, not here.
+case workspace_005b_one_store
+tags workspace
+output 1920x2000
+timeout 30
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "One store"
+click button "One store"
+wait for button "Fill a grid of 10,000"
+click button "Fill a grid of 10,000"
+wait for label "Scene document status" value "Filled a grid of 10,000 placements.*"
+expect label "One store: 10,000 placements *" shown
+
+# One move: one record, acknowledged after its sync.
+click button "Move one placement"
+wait for label "Scene document status" value "Moved one placement and saved the move as one record."
+expect label "Last write: *" shown
+tree
+
+# The next save stops after half its record, before any sync.
+click button "Interrupt the next save"
+wait for label "Scene document status" value "The next save stops between its append and its sync."
+click button "Move one placement"
+wait for label "Scene document status" value "The save stopped after *"
+wait for button "Reopen the one store"
+expect label "Last write: *" absent

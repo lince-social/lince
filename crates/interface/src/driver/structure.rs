@@ -56,7 +56,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
 };
 
 static SPEC: Spec = Spec {
-    title: TITLE,
     folder: "workspace-structure",
     about: "A room on a slab: four walls from two shared definitions, a door and a window as hole features on joints along their walls. Plan, section and elevation are drawn from the accepted geometry each time.",
     fields: &[(DOOR, "0.5")],

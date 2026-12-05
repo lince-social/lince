@@ -41,3 +41,7 @@ The normal desktop binary opened the same workbench described above. The cumulat
 The Linux desktop binary opened a clean profile directly into showoff and saved its workbench Room, member and synthetic Record attachment. The cumulative replay moved the linked bracket from (5, 0, 2) to approximately (6.231, 0, 2.492) metres while the gravity and attraction examples ran. It restored the original bracket with undo, saved the redo, switched workspaces, and reopened the restored binding and both occurrences in a fresh process. The older-workspace check retained a user’s custom Sand and respected a deliberate deletion on the next visit. [Reopened desktop](reopened.png) · [Captured values and test results](verification.json)
 
 All 82 focused native checks and 5 scene storage checks passed. The Stage 001 dataset passed its 10 fixture cases, and the original scene replay and narrow inspector checks passed. These runs verify behavior. Stage 001 owns the separate isolated performance measurements.
+
+## Physical domains · Stage 075a
+
+Open **Laboratory → Domains**, then select **Electrical** to inspect the Showoff divider. The table also offers the RC, spring, tank and stock reference experiments. The stage handoff gives the solver fixtures and the native replay. [075a handoff](../../../trails/workspace/stages/075a-open-the-table-of-physical-domains.md)

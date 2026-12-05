@@ -1,6 +1,6 @@
 //! "One store" of the Scene document inspector (stage 005b's laboratory showcase): a model
-//! document kept on the one store, where moving one placement among 10,000 saves one small
-//! record. The section shows the bytes the last save wrote and the time it took to be
+//! document kept on the one store, in a folder chosen through the file picker, where moving one
+//! placement among 10,000 saves one small record. The section shows the bytes the last save wrote and the time it took to be
 //! acknowledged; a save can be interrupted between its append and its sync, and the store
 //! reopened, in this process or a new one.
 //!
@@ -26,6 +26,7 @@ pub const MOVED: &str = "Moved one placement and saved the move as one record.";
 pub const ARMED: &str = "The next save stops between its append and its sync.";
 pub const NO_STORE: &str = "Fill a grid or reopen the one store first.";
 pub const NOTHING_TO_REOPEN: &str = "No one store to reopen. Fill a grid first.";
+pub const NOT_EMPTY: &str = "Choose an empty folder to fill a grid in.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// A count with its thousands grouped: "10,000".
@@ -96,13 +97,13 @@ pub struct View {
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    /// A new store of a document of 10,000 placements, in place of the one there.
+    /// Asks for an empty folder and starts a new store there of a document of 10,000 placements.
     Fill,
     /// Moves the next placement by a millimetre, as one edit.
     Move,
     /// The next save stops between its append and its sync.
     Interrupt,
-    /// Opens the store again and recovers its document.
+    /// Asks for the folder of a store, opens it and recovers its document.
     Reopen,
 }
 

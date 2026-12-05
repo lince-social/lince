@@ -246,7 +246,9 @@ pub fn drive(arguments: Vec<String>) -> ExitCode {
 /// foreign job start the calling program again with this first argument; the product routes it
 /// here first thing in `main`, while it has one thread.
 pub fn bounded_worker() -> ExitCode {
-    lince_worker::child::main_with(lince_laboratory::METHODS)
+    let mut methods = lince_laboratory::METHODS.to_vec();
+    methods.push(crate::photo_reconstruction::METHOD);
+    lince_worker::child::main_with(&methods)
 }
 
 /// Starts Lince again from `program` with this run's arguments, in this process's place (after

@@ -249,6 +249,7 @@ pub const KINDS: &[Entry] = &[
     crate::canvas_host::physical::ENTRY,
     crate::sync::LOCATION,
     crate::driver::panel::ENTRY,
+    crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
     crate::driver::garden::ENTRY,
 ];

@@ -38,6 +38,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Linking the integration-test binaries of engine, nucleus and store together filled the
+      # runner's disk (ld died with a bus error); the preinstalled SDKs this job never uses go.
+      - name: Free runner disk
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          sudo docker image prune --all --force || true
+          df -h
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master
@@ -88,6 +96,8 @@ jobs:
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
           WGPU_BACKEND: vulkan
+          # Test binaries without debug line tables: much smaller to link and to keep on disk.
+          CARGO_PROFILE_DEV_DEBUG: "0"
         run: |
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
           args=""

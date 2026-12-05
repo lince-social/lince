@@ -1,0 +1,27 @@
+case workspace_115_prototype
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Physical prototype"
+click button "Physical prototype"
+wait for button "Seat U1"
+click button "Seat U1"
+click button "bb.E1"
+wait for button "Accept edit"
+click button "Accept edit"
+wait for label "Accepted revision 2."
+click button "Seat U2"
+click button "socket.1"
+click button "Accept edit"
+wait for label "Accepted revision 3."
+click button "New jumper"
+click button "bb.A1"
+click button "socket.post1"
+click button "Accept edit"
+wait for label "Jumper 1 · bb.A1 → socket.post1 · bends (nm) []"
+click button "Set bend"
+click button "bb.A2"
+click button "Accept edit"
+wait for label "Jumper 1 · bb.A1 → socket.post1 · bends (nm) [[0, 2540000]]"

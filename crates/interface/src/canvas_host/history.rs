@@ -49,7 +49,7 @@ fn encode(kept: &api::KeptReceipt, next_workspace_id: u64) -> Vec<u8> {
         .affected_placements
         .iter()
         .filter(|id| id.len() <= usize::from(u16::MAX))
-        .take(at, usize::from(u16::MAX))
+        .take(usize::from(u16::MAX))
         .collect();
     out.extend_from_slice(&(ids.len() as u16).to_le_bytes());
     for id in ids {

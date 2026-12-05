@@ -68,6 +68,7 @@ members = [
     "crates/component-hosts",
     "crates/host-drm",
     "crates/av",
+    "crates/worker",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
     "crates/vendor/bevy-ui",

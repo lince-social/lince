@@ -337,9 +337,7 @@ impl Rows for Placement {
             column(out, 12, 1, |w| placed.clone().for_each(|p| w.put(&p.unit)));
         }
         if mounting {
-            column(out, 13, 1, |w| {
-                placed.clone().for_each(|p| w.put(&p.mount))
-            });
+            column(out, 13, 1, |w| placed.clone().for_each(|p| w.put(&p.mount)));
         }
         if hiding {
             column(out, 15, 1, |w| {
@@ -412,31 +410,33 @@ impl Rows for Placement {
             .zip(hidden)
             .zip(supports)
             .enumerate()
-            .map(|(i, (((((overrides, behaviors), unit), mount), hidden), support))| {
-                (
-                    SlotId(keys[i]),
-                    Placement {
-                        definition: RevisionId(definitions[i].unwrap_or_default()),
-                        pose: Pose {
-                            at: WorldPos {
-                                cell: cells[i],
-                                offset: offsets[i],
+            .map(
+                |(i, (((((overrides, behaviors), unit), mount), hidden), support))| {
+                    (
+                        SlotId(keys[i]),
+                        Placement {
+                            definition: RevisionId(definitions[i].unwrap_or_default()),
+                            pose: Pose {
+                                at: WorldPos {
+                                    cell: cells[i],
+                                    offset: offsets[i],
+                                },
+                                typed: typed[i],
+                                rotation: rotations[i],
+                                scale: scales[i],
                             },
-                            typed: typed[i],
-                            rotation: rotations[i],
-                            scale: scales[i],
+                            parent: parents[i].map(SlotId),
+                            record: records[i].map(RecordId),
+                            overrides,
+                            behaviors,
+                            unit,
+                            mount,
+                            hidden,
+                            support,
                         },
-                        parent: parents[i].map(SlotId),
-                        record: records[i].map(RecordId),
-                        overrides,
-                        behaviors,
-                        unit,
-                        mount,
-                        hidden,
-                        support,
-                    },
-                )
-            })
+                    )
+                },
+            )
             .collect())
     }
 }

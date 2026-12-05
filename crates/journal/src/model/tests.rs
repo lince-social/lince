@@ -1446,8 +1446,8 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
     };
     let document = store.document();
     let pose = document.frame(ids.sand).expect("placed");
-    let mount = doc::mount_at(document, &pose, ids.wall, &wall_surface(1), FRONT)
-        .expect("on the front");
+    let mount =
+        doc::mount_at(document, &pose, ids.wall, &wall_surface(1), FRONT).expect("on the front");
     let mounted = store
         .accept(&edit(
             "mount",
@@ -1458,7 +1458,11 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
             }],
         ))
         .expect("mounted");
-    assert!(mounted.bytes < 400, "a mount is one small record: {}", mounted.bytes);
+    assert!(
+        mounted.bytes < 400,
+        "a mount is one small record: {}",
+        mounted.bytes
+    );
     let from = store.document().placements[&ids.wall].pose;
     store
         .accept(&edit(
@@ -1471,7 +1475,11 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
         ))
         .expect("turned");
     let carried = store.document().frame(ids.sand).expect("framed");
-    assert!(close(carried.metres(), [0.06, 1.2, -2.3]), "{:?}", carried.metres());
+    assert!(
+        close(carried.metres(), [0.06, 1.2, -2.3]),
+        "{:?}",
+        carried.metres()
+    );
 
     // Reopened from the log after a crash.
     let survived = disk.lock().expect("disk").process_crash();

@@ -82,10 +82,13 @@
 
 use std::collections::BTreeMap;
 
-use lince_scene::doc::{
-    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition, DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, Mount, NamedSelection, NO_ROTATION, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Side, Slot, SourceEdit, Support,
-};
 use lince_scene::doc::surface::{Chart, FaceId};
+use lince_scene::doc::{
+    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition,
+    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, Mount, NO_ROTATION,
+    NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance,
+    Selection, Side, Slot, SourceEdit, Support,
+};
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;

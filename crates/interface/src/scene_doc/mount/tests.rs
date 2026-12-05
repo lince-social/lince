@@ -49,7 +49,10 @@ fn a_mounted_sand_turns_with_its_wall_reopens_and_is_repaired_from_its_retained_
     );
     let v = view(&s);
     let store = v.store.clone().expect("open");
-    assert_eq!((store.placements, store.triangles, store.triangulation), (2, 12, 1));
+    assert_eq!(
+        (store.placements, store.triangles, store.triangulation),
+        (2, 12, 1)
+    );
     assert!(v.mount.is_none());
     assert!(v.wall);
     assert_eq!(&*v.wall_turn, "0");
@@ -66,7 +69,11 @@ fn a_mounted_sand_turns_with_its_wall_reopens_and_is_repaired_from_its_retained_
     assert_eq!((&*m.offset, &*m.side, &*m.turn), ("0.01", "front", "0"));
     assert_eq!(m.revision, 1);
     assert!(m.attached);
-    assert_eq!(sand_at(&s), ["0.3", "1.2", "-1.94"], "it stays where it stood");
+    assert_eq!(
+        sand_at(&s),
+        ["0.3", "1.2", "-1.94"],
+        "it stays where it stood"
+    );
     assert_eq!(
         act(&mut s, &dir, view::Action::Mount),
         Err(view::ALREADY_MOUNTED.to_string())

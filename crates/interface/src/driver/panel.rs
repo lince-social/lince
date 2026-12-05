@@ -23,7 +23,8 @@
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Delay preview"
-//!   (stage 105, [`super::delay`]); the status line;
+//!   (stage 105, [`super::delay`]) and "Show in scene" with its slider and controls (stage 105a,
+//!   [`super::scenario_scene`]); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1212,6 +1213,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // Beside it, the scenario shown in the scene (stage 105a): a shed planned on the plot,
+        // its parts ghosted on their delivery dates, one part kept and the rest discarded.
+        let l = lab.clone();
+        let show: super::scenario_scene::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::scenario_scene::controls(w, operations_row, frame, show);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);

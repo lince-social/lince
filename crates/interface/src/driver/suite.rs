@@ -377,6 +377,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-105-delay-preview.case",
         include_str!("../../cases/workspace-105-delay-preview.case"),
     ),
+    // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
+    // visitor without the grant, one part kept with one receipt and the rest discarded.
+    (
+        "workspace-105a-scenario-in-the-scene.case",
+        include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

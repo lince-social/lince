@@ -8,6 +8,7 @@
 //! | [`plan`] | The accepted plan and ledger, snapshots, scenarios as overlays and the proposal sink (D13.4); fixture B14's delay case |
 //! | [`sweep`] | Analytic stock timelines that resume after a change (D13.5) |
 //! | [`preview`] | The delay preview: pegging, scheduling, ranges and cost (D13.6, D13.8 to D13.10) |
+//! | [`scene`] | A scenario's future in the scene: a model-store overlay of kind Scenario shown ghosted by date, kept part by part or discarded (stage 105a, D13.12) |
 //!
 //! What it does not do: substitution and allocation by linear programming (no substitute is
 //! both qualified and disclosed in the fixture; `microlp` stays behind the nucleus's feature),
@@ -18,4 +19,5 @@ pub mod calendar;
 pub mod plan;
 pub mod preview;
 pub mod quantity;
+pub mod scene;
 pub mod sweep;

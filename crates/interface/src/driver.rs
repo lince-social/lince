@@ -35,6 +35,7 @@
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
+//! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 
 mod behavior_detail;
 pub mod case;
@@ -57,6 +58,7 @@ pub mod parts;
 pub mod requirements;
 pub mod resources;
 pub mod run;
+pub mod scenario_scene;
 pub mod scope;
 pub mod showoff;
 pub mod specimen_root;

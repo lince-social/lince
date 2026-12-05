@@ -21,7 +21,7 @@ stage is not passed.
 | Laboratory showcase | `crates/interface/src/driver/articulated.rs` | The Castle "Articulated pose" (store kind `workspace.articulated`; a button beside "Constrained joint" on the Laboratory panel), over stage 034's bench Castle, its store in `<data>/workspace-articulated/<item id>`. Rows: each model's coordinates, end effector and writer; the store; "Hand to a supported pose", "Hand to an unreachable pose", "Pose elbow" (field "Elbow angle (degrees)"), "Crane tip to a supported pose", "Crane tip to an unreachable pose", "Undo pose", "Reopen poses"; the check line. |
 | Driver case | `crates/interface/cases/workspace-037-articulated-pose.case`, in `BUNDLED`, tag `workspace` | The replay below; pictures `workspace-037-reference`, `-hand`, `-crane`, `-reopened`. |
 
-No new codec numbers: the joints are stage 034's relations (bit 5, op 50, field 20, column 20).
+No new codec numbers: the joints are stage 034's relations (bit 6, op 50, field 20, column 20).
 
 ## Completion checks and what covers them
 

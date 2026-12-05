@@ -82,11 +82,8 @@ fn a_harmless_reorder_shows_the_same_selection_and_recomputes_only_its_support()
     selections.take_log();
     selections.take_stats();
 
-    accept(
-        &mut store,
-        "reorder",
-        revise(store.document(), ids.a, REORDER).expect("a reorder"),
-    );
+    let reorder = revise(store.document(), ids.a, REORDER).expect("a reorder");
+    accept(&mut store, "reorder", reorder);
     follow(&mut selections, store.document(), &changes);
     let stats = selections.take_stats();
     assert_eq!(stats.marked, 3, "panel A's source and its two selections");
@@ -158,11 +155,8 @@ fn an_ambiguous_split_is_detected_and_repair_is_offered_from_the_last_pose() {
     )
     .expect("a picked face");
     accept(&mut store, "name", name);
-    accept(
-        &mut store,
-        "reorder",
-        revise(store.document(), ids.a, REORDER).expect("a reorder"),
-    );
+    let reorder = revise(store.document(), ids.a, REORDER).expect("a reorder");
+    accept(&mut store, "reorder", reorder);
     follow(&mut selections, store.document(), &changes);
     let last = store.document().placements[&ids.a]
         .support

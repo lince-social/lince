@@ -118,6 +118,7 @@ mod periodic_observation;
 mod place_form;
 mod place_fragment;
 mod place_package_io;
+mod possession;
 mod practice;
 mod practice_fixture;
 mod priority;

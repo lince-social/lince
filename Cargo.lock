@@ -8970,6 +8970,7 @@ name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
  "lince-dynamics",
+ "lince-network-solver",
  "lince-wire",
 ]
 
@@ -9406,13 +9407,16 @@ dependencies = [
 name = "lince-world"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "bytemuck",
  "flexbuffers",
  "gltf",
+ "lince-journal",
  "lince-scene",
  "memmap2",
  "naga",
  "nalgebra 0.32.6",
+ "tempfile",
 ]
 
 [[package]]

@@ -34,6 +34,14 @@ flexbuffers = "=25.12.19"
 # Effects' check before a user's shader may run (F5, `effect`), and in tests shader validation and
 # layout reflection: at the Stage's version and features.
 naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
+# Workspace packages name every blob by its BLAKE3 digest, the identity `iroh-blobs` and the one
+# store use (architecture M1.R7, stage 020).
+blake3 = "=1.8.7"
+
+[dev-dependencies]
+# A package's documents are the one store's chunks: tests export and reopen real ones.
+lince-journal = { path = "../journal" }
+tempfile = "=3.27.0"
 
 [lints]
 workspace = true

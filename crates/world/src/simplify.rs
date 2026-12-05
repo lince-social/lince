@@ -83,6 +83,20 @@ struct Candidate {
 /// Simplifies `indices` over `positions` towards each of `targets` (triangle counts, decreasing),
 /// returning one level per target reached. Stops early if `max_error` would be exceeded.
 pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: f32) -> Vec<Level> {
+    protected_chain(positions, indices, targets, max_error, &[], false, None)
+}
+
+/// Adds exact vertex locks (for mounts and landmarks), optionally freezes every open border,
+/// and tracks the original triangle IDs of surviving faces in every snapshot.
+pub fn protected_chain(
+    positions: &[Vec3],
+    indices: &[u32],
+    targets: &[usize],
+    max_error: f32,
+    pins: &[u32],
+    borders: bool,
+    mut provenance: Option<&mut Vec<Vec<u32>>>,
+) -> Vec<Level> {
     let n = positions.len();
     let mut tris: Vec<[u32; 3]> = indices
         .as_chunks::<3>()
@@ -94,6 +108,11 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
     let mut live = tris.len();
     let mut by_pos: HashMap<[u32; 3], u32> = HashMap::new();
     let mut locked = vec![false; n];
+    for &pin in pins {
+        if let Some(v) = locked.get_mut(pin as usize) {
+            *v = true
+        }
+    }
     for (i, p) in positions.iter().enumerate() {
         let key = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
         if let Some(&j) = by_pos.get(&key) {
@@ -140,6 +159,10 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         for k in 0..3 {
             let (u, v) = (tri[k], tri[(k + 1) % 3]);
             if edges.get(&(u.min(v), u.max(v))) == Some(&1) {
+                if borders {
+                    locked[u as usize] = true;
+                    locked[v as usize] = true;
+                }
                 let (pu, pv) = (positions[u as usize], positions[v as usize]);
                 let side = (pv - pu).cross(nrm).normalize_or_zero();
                 if side != Vec3::ZERO {
@@ -195,6 +218,15 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
     };
     while let Some(&&target) = target_iter.peek() {
         if live <= target {
+            if let Some(ids) = provenance.as_deref_mut() {
+                ids.push(
+                    alive
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, &a)| a.then_some(i as u32))
+                        .collect(),
+                );
+            }
             levels.push(Level {
                 indices: snapshot(&tris, &alive),
                 error: worst.sqrt() as f32,

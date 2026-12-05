@@ -38,6 +38,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod board_rules;
 mod bus_trace;
 mod clocks;
 mod device_ports;
@@ -421,6 +422,7 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    BoardRules,
     Prototype,
     Results,
     Resources,
@@ -996,6 +998,7 @@ fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String
 fn builder(lab: Rc<Lab>) -> Builder {
     let bench = Rc::new(std::cell::OnceCell::new());
     let editor = Rc::new(std::cell::OnceCell::new());
+    let board = Rc::new(std::cell::OnceCell::new());
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
             root,
@@ -1302,6 +1305,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        look::button(w, line, "Board rules", move |w| {
+            w.set(page, Page::BoardRules)
+        });
+        let board = board.clone();
+        let board_changed = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1401,6 +1409,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
                             Err(error) => {
                                 look::paragraph(w, body, look::BODY, look::INK, error);
                             }
+                        }
+                    });
+                    return;
+                }
+                Page::BoardRules => {
+                    w.get(board_changed);
+                    w.untrack(|w| match board.get_or_init(board_rules::fixture) {
+                        Ok(doc) => board_rules::show(w, body, doc, board_changed),
+                        Err(e) => {
+                            look::paragraph(w, body, look::BODY, look::INK, e);
                         }
                     });
                     return;

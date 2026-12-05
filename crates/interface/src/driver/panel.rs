@@ -32,6 +32,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod material_file;
 mod materials;
 mod prototype;
 

@@ -15,6 +15,9 @@ pub struct Candidate {
     pub license: String,
     pub retrieved: String,
     pub method: String,
+    /// Nominal data with undocumented conditions is inspectable only.
+    #[serde(default)]
+    pub conditions_unknown: bool,
     pub kelvin: [f64; 2],
     pub pressure_pa: [f64; 2],
     pub value: Property,
@@ -42,7 +45,7 @@ pub enum Kind {
     Elastic,
 }
 impl Property {
-    fn kind(&self) -> Kind {
+    pub fn kind(&self) -> Kind {
         match self {
             Self::Density { .. } => Kind::Density,
             Self::Conductivity { .. } => Kind::Conductivity,
@@ -153,7 +156,9 @@ impl Pack {
             .iter()
             .filter(|c| c.material == material && c.value.kind() == kind)
         {
-            if !(c.kelvin[0]..=c.kelvin[1]).contains(&t)
+            if c.conditions_unknown {
+                rejected.push((c, "source does not specify conditions".into()));
+            } else if !(c.kelvin[0]..=c.kelvin[1]).contains(&t)
                 || !(c.pressure_pa[0]..=c.pressure_pa[1]).contains(&p)
             {
                 rejected.push((c, "outside evidence conditions".into()));
@@ -179,7 +184,8 @@ impl Pack {
             .iter()
             .find(|c| c.id == id)
             .ok_or("missing candidate")?;
-        if self.revision != revision
+        if c.conditions_unknown
+            || self.revision != revision
             || !(c.kelvin[0]..=c.kelvin[1]).contains(&t)
             || !(c.pressure_pa[0]..=c.pressure_pa[1]).contains(&p)
         {
@@ -193,4 +199,64 @@ impl Pack {
             pressure_pa: p,
         })
     }
+}
+
+/// A portable offline decision, including the exact candidate set from which it was selected.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Decision {
+    schema: u16,
+    pack: Pack,
+    selection: Option<Selection>,
+}
+#[derive(Serialize, Deserialize)]
+struct Selection {
+    revision: String,
+    id: String,
+    kelvin: f64,
+    pressure_pa: f64,
+}
+pub fn save(pack: &Pack, choice: Option<&Choice>) -> Result<Vec<u8>> {
+    let selection = choice
+        .map(|c| -> Result<Selection> {
+            let accepted =
+                pack.choose(&c.pack_revision, &c.evidence.id, c.kelvin, c.pressure_pa)?;
+            if serde_json::to_value(&accepted.evidence).map_err(|e| e.to_string())?
+                != serde_json::to_value(&c.evidence).map_err(|e| e.to_string())?
+            {
+                return Err("evidence changed at accepted revision".into());
+            }
+            Ok(Selection {
+                revision: c.pack_revision.clone(),
+                id: c.evidence.id.clone(),
+                kelvin: c.kelvin,
+                pressure_pa: c.pressure_pa,
+            })
+        })
+        .transpose()?;
+    let bytes =
+        serde_json::to_vec(&serde_json::json!({"schema":1,"pack":pack,"selection":selection}))
+            .map_err(|e| e.to_string())?;
+    if bytes.len() > 1024 * 1024 {
+        return Err("decision exceeds 1 MiB".into());
+    }
+    Ok(bytes)
+}
+pub fn open(data: &[u8]) -> Result<(Pack, Option<Choice>)> {
+    if data.len() > 1024 * 1024 {
+        return Err("evidence exceeds 1 MiB".into());
+    }
+    if let Ok(pack) = Pack::import(data) {
+        return Ok((pack, None));
+    }
+    let d: Decision = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    if d.schema != 1 {
+        return Err("unknown decision schema".into());
+    }
+    let pack = Pack::import(&serde_json::to_vec(&d.pack).map_err(|e| e.to_string())?)?;
+    let choice = d
+        .selection
+        .map(|s| pack.choose(&s.revision, &s.id, s.kelvin, s.pressure_pa))
+        .transpose()?;
+    Ok((pack, choice))
 }

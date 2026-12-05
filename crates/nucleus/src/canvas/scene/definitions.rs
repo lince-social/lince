@@ -170,7 +170,9 @@ impl Scene {
         let pin = next.pin(&self.document)?;
         if self.definition(&pin).is_none() {
             if self.parts.len() >= MAX_PARTS {
-                return Err("The scene already has 64 definition revisions.".into());
+                return Err(format!(
+                    "The scene already has {MAX_PARTS} definition revisions."
+                ));
             }
             Arc::make_mut(&mut self.parts).push(next);
         }

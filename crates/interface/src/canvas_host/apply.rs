@@ -315,8 +315,14 @@ pub(super) fn plan(
             field!(room, Room);
             field!(summary, Summary);
             field!(content, Content);
+            // The id a placement is read by without its setting is not written (stage 005d: a
+            // canvas edit writes what changed).
+            let derived = Value::Text(uid("placement", pid).into());
             for (key, value) in &item.settings {
-                if s.settings.get(&(pid, key.clone())) != Some(value) {
+                let implied = key.as_ref() == SAVED_ID
+                    && *value == derived
+                    && !s.settings.contains_key(&(pid, key.clone()));
+                if !implied && s.settings.get(&(pid, key.clone())) != Some(value) {
                     ops.push(SceneOp::Setting {
                         pid,
                         key: key.clone(),

@@ -843,29 +843,50 @@ impl Edit {
     }
 }
 
-/// The kind byte of an edit record in the log.
+/// The kind byte of an edit record in the log, as stage 005b wrote it: no detail.
 const EDIT_RECORD: u8 = 1;
+/// The kind byte of an edit record with the detail its client recorded beside it (02.T13).
+const EDIT_RECORD_DETAILED: u8 = 2;
 
-/// Appends the log record of an accepted edit: its log position, the edit, and the revision
-/// it produced. The record is the edit's receipt.
-pub fn put_record(w: &mut Writer<'_>, seq: u64, edit: &Edit, revision: &Hash) {
-    w.u8(EDIT_RECORD);
+/// What a log record holds after its position: the edit, the revision it produced, and the
+/// detail its client recorded for its receipt.
+pub type Recorded = (Edit, Hash, Option<Text>);
+
+/// Appends the log record of an accepted edit: its log position, the edit, the revision it
+/// produced and the detail its client recorded beside it. The record is the edit's receipt.
+pub fn put_record(
+    w: &mut Writer<'_>,
+    seq: u64,
+    edit: &Edit,
+    revision: &Hash,
+    detail: Option<&Text>,
+) {
+    w.u8(EDIT_RECORD_DETAILED);
     w.var(seq);
     edit.put(w);
     put_hash(w, revision);
+    w.put(&detail.cloned());
 }
 
-/// Reads a log record: its log position, and separately the edit and its revision, so that a
-/// record of an unknown kind still yields its position.
-pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<(Edit, Hash)>)> {
+/// Reads a log record: its log position, and separately the edit, its revision and its
+/// detail, so that a record of an unknown kind still yields its position.
+pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<Recorded>)> {
     let mut r = Reader::new(payload);
     let kind = r.u8()?;
     let seq = r.var()?;
-    if kind != EDIT_RECORD {
+    if kind != EDIT_RECORD && kind != EDIT_RECORD_DETAILED {
         return Ok((seq, Err(bad("model record", kind))));
     }
     let rest = Edit::get(&mut r)
         .and_then(|edit| Ok((edit, get_hash(&mut r)?)))
+        .and_then(|(edit, revision)| {
+            let detail: Option<Text> = if kind == EDIT_RECORD_DETAILED {
+                r.get()?
+            } else {
+                None
+            };
+            Ok((edit, revision, detail))
+        })
         .and_then(|parts| r.finish().map(|()| parts));
     Ok((seq, rest))
 }
@@ -946,8 +967,28 @@ mod tests {
             }],
         };
         let mut buf = Vec::new();
-        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32]);
-        assert_eq!(get_record(&buf), Ok((7, Ok((edit, [9; 32])))));
+        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32], None);
+        assert_eq!(get_record(&buf), Ok((7, Ok((edit.clone(), [9; 32], None)))));
+        let detail = Text::from("{\"effect\":\"moved\"}");
+        let mut buf = Vec::new();
+        put_record(
+            &mut Writer { buf: &mut buf },
+            8,
+            &edit,
+            &[9; 32],
+            Some(&detail),
+        );
+        assert_eq!(
+            get_record(&buf),
+            Ok((8, Ok((edit.clone(), [9; 32], Some(detail)))))
+        );
+        // A record of stage 005b's kind reads with no detail.
+        let mut old = vec![1u8];
+        let mut w = Writer { buf: &mut old };
+        w.var(9);
+        edit.put(&mut w);
+        put_hash(&mut w, &[9; 32]);
+        assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None)))));
     }
 
     /// Stage 006: a device, its behavior models, a placement that selects one and a selection

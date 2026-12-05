@@ -48,6 +48,10 @@ not passed.
 - Nothing touches the first store or 02.T13's paths (Save, Open, accepted edits, library). The
   session keeps the behavior state across New, Open and the bracket example with one line in each
   of those three arms of `scene_doc.rs`, beside the 005b–005d lines: expect a trivial merge there.
+- With 02.T13 merged (`stage-005c-t13`), the inspector's draft conversion
+  (`crates/store/src/workspace_scene/model.rs`) refuses a document holding devices, behavior
+  models or selections, as it refuses assemblies, and its diff replaces a placement whose
+  selections changed.
 - Imports from another document (005's catalogue) do not bring models onto the one store yet; the
   library is represented by `source` and the restricted case by a local-only imported placeholder.
 - One selection per occurrence (one domain); a scene or assembly default resolved against

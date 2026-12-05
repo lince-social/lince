@@ -42,6 +42,7 @@ pub mod laboratory;
 pub mod panel;
 pub mod parts;
 pub mod requirements;
+pub mod crystal_cell;
 pub mod resources;
 pub mod run;
 pub mod scope;

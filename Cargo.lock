@@ -8980,6 +8980,7 @@ dependencies = [
 name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "lince-dynamics",
  "lince-network-solver",
  "lince-wire",

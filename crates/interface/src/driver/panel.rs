@@ -38,6 +38,7 @@
 
 mod board_rules;
 mod bus_trace;
+mod capture;
 mod clocks;
 mod device_ports;
 mod material_file;
@@ -422,6 +423,7 @@ enum Page {
     SharedArea,
     Mechanism,
     PhysicalRig,
+    Capture,
     BoardRules,
     Prototype,
     Results,
@@ -1291,6 +1293,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let physical_rig_state = Rc::new(RefCell::new(physical_rig::Bench::default()));
         let physical_rig_revision = w.signal(0u64);
+        // Beside it, a selected interval of that mechanism captured, reopened and replayed (stage
+        // 143).
+        look::button(w, physical_rig_row, capture::TITLE, move |w| {
+            w.set(page, Page::Capture)
+        });
+        let capture_state = Rc::new(RefCell::new(capture::Bench::default()));
+        let capture_revision = w.signal(0u64);
         look::button(w, line, "Board rules", move |w| {
             w.set(page, Page::BoardRules)
         });
@@ -1426,6 +1435,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         shared_area::show(w, body, &shared_area_state, shared_area_revision)
                     });
+                    return;
+                }
+                Page::Capture => {
+                    w.get(capture_revision);
+                    w.untrack(|w| capture::show(w, body, &capture_state, capture_revision));
                     return;
                 }
                 Page::PhysicalRig => {

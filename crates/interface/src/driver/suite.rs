@@ -295,6 +295,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-142-physical-rig.case",
         include_str!("../../cases/workspace-142-physical-rig.case"),
     ),
+    // Stage 143: a selected interval captured, interrupted, reopened and replayed.
+    (
+        "workspace-143-capture.case",
+        include_str!("../../cases/workspace-143-capture.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

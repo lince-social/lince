@@ -338,3 +338,23 @@ fn ports_switch_at_the_next_step_and_snapshots_restore() {
         Some(Value::Real(a.state().q[1]))
     );
 }
+
+#[test]
+fn state_bytes_restore_the_same_state() {
+    let mut a = mechanism();
+    drive(&mut a, 0.3, swing, |_| {});
+    a.switch(Controller::Motors);
+    drive(&mut a, 0.2, swing, |_| {});
+    let bytes = a.state_bytes();
+    let mut b = mechanism();
+    b.set_state_bytes(&bytes).expect("same shape");
+    assert_eq!(b.state_hash(), a.state_hash());
+    assert_eq!(b.state_bytes(), bytes);
+    assert_eq!(
+        b.set_state_bytes(&bytes[..bytes.len() - 1]),
+        Err(StepError::ForeignSnapshot)
+    );
+    drive(&mut a, 0.2, swing, |_| {});
+    drive(&mut b, 0.2, swing, |_| {});
+    assert_eq!(a.state_hash(), b.state_hash());
+}

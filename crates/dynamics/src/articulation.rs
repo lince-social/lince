@@ -32,8 +32,8 @@
 use std::fmt;
 
 use lince_wire::stepping::{
-    Advanced, Clock, DYNAMICS, Dim, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time,
-    Ty, Value,
+    Advanced, Clock, DYNAMICS, Dim, Port, PortId, Snapshot, StateBytes, StateHasher, StepError,
+    Stepping, Time, Ty, Value,
 };
 use lince_wire::{DT, TICK_NS};
 
@@ -1190,6 +1190,245 @@ impl Stepping for Articulation {
         }
         h.u32(l.recoveries);
         h.finish()
+    }
+}
+
+/// The tag a state's bytes begin with.
+const STATE_MAGIC: &[u8; 5] = b"LART1";
+/// The longest joint name a state's bytes carry.
+const MAX_STATE_NAME: usize = 256;
+
+/// Little-endian writing of a state.
+#[derive(Default)]
+struct Writer(Vec<u8>);
+
+impl Writer {
+    fn u8(&mut self, v: u8) {
+        self.0.push(v);
+    }
+
+    fn u32(&mut self, v: u32) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+
+    fn u64(&mut self, v: u64) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+
+    fn f64(&mut self, v: f64) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+
+    fn reals(&mut self, v: &[f64]) {
+        v.iter().for_each(|x| self.f64(*x));
+    }
+
+    fn len(&mut self, n: usize) {
+        self.u32(u32::try_from(n).unwrap_or(u32::MAX));
+    }
+
+    fn controller(&mut self, c: Controller) {
+        self.u8(u8::try_from(c.code()).unwrap_or(u8::MAX));
+    }
+}
+
+/// Reading a state back; every read checks the bytes are there.
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> Result<&[u8], StepError> {
+        let end = self.at.checked_add(n).ok_or(StepError::ForeignSnapshot)?;
+        let out = self
+            .bytes
+            .get(self.at..end)
+            .ok_or(StepError::ForeignSnapshot)?;
+        self.at = end;
+        Ok(out)
+    }
+
+    fn u8(&mut self) -> Result<u8, StepError> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u32(&mut self) -> Result<u32, StepError> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn u64(&mut self) -> Result<u64, StepError> {
+        let mut a = [0u8; 8];
+        a.copy_from_slice(self.take(8)?);
+        Ok(u64::from_le_bytes(a))
+    }
+
+    fn f64(&mut self) -> Result<f64, StepError> {
+        Ok(f64::from_bits(self.u64()?))
+    }
+
+    fn reals(&mut self, n: usize) -> Result<Vec<f64>, StepError> {
+        (0..n).map(|_| self.f64()).collect()
+    }
+
+    fn len(&mut self) -> Result<usize, StepError> {
+        usize::try_from(self.u32()?).map_err(|_| StepError::ForeignSnapshot)
+    }
+
+    fn controller(&mut self) -> Result<Controller, StepError> {
+        Controller::from_code(i64::from(self.u8()?)).ok_or(StepError::ForeignSnapshot)
+    }
+}
+
+impl StateBytes for Articulation {
+    fn state_bytes(&self) -> Vec<u8> {
+        let l = &self.live;
+        let mut w = Writer::default();
+        w.0.extend_from_slice(STATE_MAGIC);
+        w.len(self.chain.len());
+        for name in &l.mapping.joints {
+            w.len(name.len());
+            w.0.extend_from_slice(name.as_bytes());
+        }
+        w.reals(&l.mapping.offsets);
+        w.controller(l.controller);
+        match l.pending {
+            None => w.u8(0),
+            Some(c) => {
+                w.u8(1);
+                w.controller(c);
+            }
+        }
+        w.reals(&l.targets);
+        w.reals(&l.target_rates);
+        w.reals(&l.state.q);
+        w.reals(&l.state.qd);
+        w.u64(l.last_valid.0);
+        w.reals(&l.last_valid.1.q);
+        w.reals(&l.last_valid.1.qd);
+        match &l.blend {
+            None => w.u8(0),
+            Some(b) => {
+                w.u8(1);
+                w.u64(b.start);
+                w.reals(&b.offset);
+            }
+        }
+        w.u8(u8::from(l.contact.touching));
+        w.f64(l.contact.normal);
+        w.f64(l.contact.depth);
+        w.len(l.handoffs.len());
+        for h in &l.handoffs {
+            w.u64(h.at);
+            w.controller(h.from);
+            w.controller(h.to);
+            w.f64(h.pose_jump);
+            w.f64(h.rate_jump);
+        }
+        w.u32(l.recoveries);
+        w.u64(l.now);
+        w.u64(l.steps);
+        w.0
+    }
+
+    fn set_state_bytes(&mut self, bytes: &[u8]) -> Result<(), StepError> {
+        let mut r = Reader { bytes, at: 0 };
+        if r.take(STATE_MAGIC.len())? != STATE_MAGIC {
+            return Err(StepError::ForeignSnapshot);
+        }
+        let n = self.chain.len();
+        if r.len()? != n {
+            return Err(StepError::ForeignSnapshot);
+        }
+        let mut joints = Vec::with_capacity(n);
+        for _ in 0..n {
+            let len = r.len()?;
+            if len > MAX_STATE_NAME {
+                return Err(StepError::ForeignSnapshot);
+            }
+            let name = std::str::from_utf8(r.take(len)?)
+                .map_err(|_| StepError::ForeignSnapshot)?
+                .to_string();
+            joints.push(name);
+        }
+        let offsets = r.reals(n)?;
+        let controller = r.controller()?;
+        let pending = match r.u8()? {
+            0 => None,
+            1 => Some(r.controller()?),
+            _ => return Err(StepError::ForeignSnapshot),
+        };
+        let targets = r.reals(n)?;
+        let target_rates = r.reals(n)?;
+        let q = r.reals(n)?;
+        let qd = r.reals(n)?;
+        let valid_at = r.u64()?;
+        let valid_q = r.reals(n)?;
+        let valid_qd = r.reals(n)?;
+        let blend = match r.u8()? {
+            0 => None,
+            1 => {
+                let start = r.u64()?;
+                let offset = r.reals(n)?;
+                Some(Blend { start, offset })
+            }
+            _ => return Err(StepError::ForeignSnapshot),
+        };
+        let touching = r.u8()? != 0;
+        let normal = r.f64()?;
+        let depth = r.f64()?;
+        let count = r.len()?;
+        if count > HANDOFFS {
+            return Err(StepError::ForeignSnapshot);
+        }
+        let mut handoffs = Vec::with_capacity(count);
+        for _ in 0..count {
+            let at = r.u64()?;
+            let from = r.controller()?;
+            let to = r.controller()?;
+            let pose_jump = r.f64()?;
+            let rate_jump = r.f64()?;
+            handoffs.push(Handoff {
+                at,
+                from,
+                to,
+                pose_jump,
+                rate_jump,
+            });
+        }
+        let recoveries = r.u32()?;
+        let now = r.u64()?;
+        let steps = r.u64()?;
+        if r.at != bytes.len() {
+            return Err(StepError::ForeignSnapshot);
+        }
+        self.live = Live {
+            mapping: Mapping { joints, offsets },
+            controller,
+            pending,
+            targets,
+            target_rates,
+            state: State { q, qd },
+            last_valid: (
+                valid_at,
+                State {
+                    q: valid_q,
+                    qd: valid_qd,
+                },
+            ),
+            blend,
+            contact: Contact {
+                touching,
+                normal,
+                depth,
+            },
+            handoffs,
+            recoveries,
+            now,
+            steps,
+        };
+        Ok(())
     }
 }
 

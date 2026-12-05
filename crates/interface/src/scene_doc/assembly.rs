@@ -12,8 +12,11 @@
 //! A placement links to the one selected Room member: the document's link names the canvas row,
 //! and the canvas row is given the occurrence's identity as a setting
 //! ([`bridge::OCCURRENCE_KEY`]), so each holds the other's id. What the link reads of the canvas
-//! is the few rows the journal hands over ([`bridge::Rows`]); the copies of the desktop scene
-//! made since the link are counted to show they stay at zero. A drag of the linked item moves
+//! is the few rows the journal hands over ([`bridge::Rows`]). The copies of the whole desktop
+//! scene the journal made since the link on the Stage's lane, which every request of the link
+//! and of a drag goes through, are counted to show they stay at zero; the copies other parts of
+//! the Program ask for on their own lanes (an agent's canvas request, a Castle's capture) are not
+//! the link's. A drag of the linked item moves
 //! the placement, as a binary position that is not presented as exact (M3.R3).
 
 use std::path::Path;
@@ -41,8 +44,10 @@ pub(super) struct State {
     /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// The journals' copies of the desktop scene when the link was made.
+    /// The journal's copies of the desktop scene for the Stage's lane when the link was made,
+    /// and when the canvas was last read since.
     copies_at_link: Option<u64>,
+    copies_now: Option<u64>,
     /// The linked canvas item is the canvas selection (the Program follows the Stage's).
     pub(super) canvas_selected: bool,
     /// Why the example's assembly could not be opened.
@@ -196,6 +201,7 @@ pub(super) fn run(
     moves: &mut Vec<bridge::Move>,
     fx: &mut Effects,
 ) -> Result<String, String> {
+    observe(s, canvas);
     match action {
         view::Action::Open => open_example(s, dir),
         view::Action::Reopen => {
@@ -210,10 +216,8 @@ pub(super) fn run(
                 doc.resolve(o).map_err(|e| e.to_string())?;
             }
             s.selected = occurrences.first().cloned();
-            if doc.canvas.is_some() {
-                s.copies_at_link = Some(lince_journal::service::scene_copies());
-            }
             s.store = Some(store);
+            observe(s, canvas);
             Ok(view::reopened(occurrences.len()))
         }
         view::Action::Select { key: wanted } => {
@@ -329,7 +333,8 @@ pub(super) fn run(
             ];
             let id = doc.id;
             record(s, ops)?;
-            s.copies_at_link = Some(lince_journal::service::scene_copies());
+            s.copies_at_link = canvas.copies;
+            s.copies_now = canvas.copies;
             s.canvas_selected = true;
             fx.mark = Some((
                 t.placement,
@@ -343,9 +348,26 @@ pub(super) fn run(
     }
 }
 
+/// Notes the desktop-scene copies the journal has made for the Stage's lane, as the canvas was
+/// read for this command: the count a link must leave unchanged. A store linked before this
+/// session (reopened) counts from the first read.
+fn observe(s: &mut State, canvas: Option<&bridge::Canvas>) {
+    let Some(copies) = canvas.and_then(|c| c.copies) else {
+        return;
+    };
+    if linked(s).is_none() {
+        return;
+    }
+    if s.copies_at_link.is_none() {
+        s.copies_at_link = Some(copies);
+    }
+    s.copies_now = Some(copies);
+}
+
 /// The linked item was moved on the canvas: the linked placement takes its new place on the
 /// axes that moved, as one edit. Whether it moved.
 pub(super) fn dragged(s: &mut State, canvas: &bridge::Canvas) -> Result<bool, String> {
+    observe(s, Some(canvas));
     let Ok(doc) = document(s) else {
         return Ok(false);
     };
@@ -509,10 +531,10 @@ pub(super) fn view(s: &State) -> view::View {
         selected,
         can_undo: !s.undo.is_empty(),
         can_redo: !s.redo.is_empty(),
-        copies: s
-            .copies_at_link
-            .filter(|_| linked)
-            .map(|at| lince_journal::service::scene_copies().saturating_sub(at)),
+        copies: match (s.copies_at_link, s.copies_now) {
+            (Some(at), Some(now)) if linked => Some(now.saturating_sub(at)),
+            _ => None,
+        },
         canvas_selected: linked.then_some(s.canvas_selected),
         note,
     }
@@ -663,6 +685,7 @@ mod tests {
             selected: vec![Some(item)],
             scene: Some(rows),
             attached: Vec::new(),
+            copies: Some(7),
         };
         let mut fx = Effects::default();
         let said = run(
@@ -677,8 +700,7 @@ mod tests {
         assert_eq!(linked(&s), Some(item));
         assert!(matches!(fx.mark, Some((pid, Value::List(_))) if pid == item));
         let v = view(&s);
-        // Other tests of this process may read a journal's scene meanwhile: the count is shown.
-        assert!(v.copies.is_some());
+        assert_eq!(v.copies, Some(0));
         assert_eq!(v.canvas_selected, Some(true));
         let first = document(&s).expect("open").canvas.expect("linked").slot;
         let pose = document(&s).expect("open").placements[&first].pose;
@@ -719,6 +741,25 @@ mod tests {
         )
         .expect("selected");
         assert_eq!(fx.select, Some(item), "the canvas item is selected with it");
+
+        // Dragged N times: the Stage's lane made no copy of the desktop scene, and the line
+        // says so; a copy on that lane would show.
+        for n in 1..=10 {
+            if let Some(rows) = canvas.scene.as_mut() {
+                rows.placements.get_mut(&item).expect("the item").pos =
+                    WorldPos::from_units([400.0 + f64::from(n) * 10.0, 0.0, 0.0]);
+            }
+            assert_eq!(dragged(&mut s, &canvas), Ok(true));
+        }
+        assert_eq!(view(&s).copies, Some(0));
+        canvas.copies = Some(8);
+        assert_eq!(dragged(&mut s, &canvas), Ok(false));
+        assert_eq!(
+            view(&s).copies,
+            Some(1),
+            "a copy made since the link is counted"
+        );
+
         drop(s);
         std::fs::remove_dir_all(&dir).expect("removed");
     }

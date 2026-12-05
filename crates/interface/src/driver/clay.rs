@@ -44,7 +44,7 @@ pub const TITLE: &str = "Block of clay";
 /// The setting that holds the edit log.
 pub const LOG: &str = "clay.log";
 pub const STATUS: &str = "Block of clay status";
-pub const CHANGE: &str = "Block of clay last change";
+pub const CHANGE: &str = "Block of clay change";
 pub const CHECK: &str = "Block of clay check";
 pub const FIGURE_STATUS: &str = "Block of clay figure";
 /// The carving square's name.

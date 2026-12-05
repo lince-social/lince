@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 use std::{collections::BTreeMap, path::Path};
 
-const BYTE_LIMIT: usize = 1 << 20;
-#[derive(Deserialize, Serialize)]
+pub(crate) const BYTE_LIMIT: usize = 1 << 20;
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Mapping {
     pub terminal: Id,
     pub pin: String,
@@ -15,7 +15,7 @@ pub struct Mapping {
     pub required: bool,
     pub model_pin: Option<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Manifest {
     pub library: String,
     pub revision: String,
@@ -25,36 +25,37 @@ pub struct Manifest {
     pub mappings: Vec<Mapping>,
 }
 
+/// One KiCad S-expression node; the catalogue importer reads properties, pins and models with it.
 #[derive(Debug)]
-enum S {
+pub(crate) enum S {
     Atom(String),
     List(Vec<S>),
 }
 impl S {
-    fn list(&self) -> &[S] {
+    pub(crate) fn list(&self) -> &[S] {
         match self {
             Self::List(l) => l,
             _ => &[],
         }
     }
-    fn atom(&self) -> Option<&str> {
+    pub(crate) fn atom(&self) -> Option<&str> {
         match self {
             Self::Atom(a) => Some(a),
             _ => None,
         }
     }
-    fn get(&self, index: usize) -> Result<&str> {
+    pub(crate) fn get(&self, index: usize) -> Result<&str> {
         self.list()
             .get(index)
             .and_then(S::atom)
             .ok_or_else(|| "missing KiCad field".to_string())
     }
-    fn children<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a S> {
+    pub(crate) fn children<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a S> {
         self.list()
             .iter()
             .filter(move |i| i.get(0).ok() == Some(key))
     }
-    fn child(&self, key: &str) -> Result<&S> {
+    pub(crate) fn child(&self, key: &str) -> Result<&S> {
         let mut items = self.list().iter().filter(|i| i.get(0).ok() == Some(key));
         let first = items.next().ok_or_else(|| format!("missing {key}"))?;
         if items.next().is_some() {
@@ -63,7 +64,7 @@ impl S {
         Ok(first)
     }
 }
-fn parse(input: &str) -> Result<S> {
+pub(crate) fn parse(input: &str) -> Result<S> {
     if input.len() > BYTE_LIMIT {
         return Err("KiCad byte limit".into());
     }

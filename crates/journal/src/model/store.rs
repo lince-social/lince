@@ -37,7 +37,7 @@ use lince_scene::pid::Pid;
 use super::accept::{ChangeSet, Changed, Guard, Shared};
 use super::chunks::{Chunks, DirChunks};
 use super::codec::{Edit, Hash, get_hash, get_record, put_hash, put_record};
-use super::tree::{self, RECEIPTS, Revision, Tree};
+use super::tree::{self, RECEIPTS, RECEIPTS_DETAILED, Revision, Tree};
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 use crate::frame::{self, Frames, Step};
 use crate::storage::{DirStorage, Storage};
@@ -48,6 +48,8 @@ pub const SNAPSHOT_EVERY: u64 = 1_024;
 pub const KEEP_SNAPSHOTS: usize = 2;
 /// The longest request id, in bytes.
 pub const MAX_REQUEST: usize = 128;
+/// The longest detail a client records beside an edit for its receipt, in bytes.
+pub const MAX_DETAIL: usize = 4_096;
 
 const ROOT_MAGIC: [u8; 8] = *b"LINCEMDL";
 const ROOT_FORMAT: u32 = 1;
@@ -65,6 +67,21 @@ pub struct Receipt {
     pub revision: Revision,
     /// The digest of the edit: a retry must be the same edit.
     pub digest: Hash,
+    /// What the client recorded beside the edit, given back with its receipt (02.T13: the
+    /// Scene document's receipt of a command, with its actor's provenance and its effect).
+    pub detail: Option<Text>,
+}
+
+/// A receipt as a snapshot of stage 005b kept it: no detail.
+fn receipt_v1(r: &mut Reader<'_>) -> Decoded<Receipt> {
+    Ok(Receipt {
+        request: r.text()?,
+        actor: r.get()?,
+        seq: r.var()?,
+        revision: Revision(get_hash(r)?),
+        digest: get_hash(r)?,
+        detail: None,
+    })
 }
 
 impl Codec for Receipt {
@@ -74,15 +91,12 @@ impl Codec for Receipt {
         w.var(self.seq);
         put_hash(w, &self.revision.0);
         put_hash(w, &self.digest);
+        w.put(&self.detail);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Receipt {
-            request: r.text()?,
-            actor: r.get()?,
-            seq: r.var()?,
-            revision: Revision(get_hash(r)?),
-            digest: get_hash(r)?,
-        })
+        let mut receipt = receipt_v1(r)?;
+        receipt.detail = r.get()?;
+        Ok(receipt)
     }
 }
 
@@ -270,7 +284,7 @@ fn load_receipts(get: GetChunk<'_>, hash: &Hash) -> Result<HashMap<Text, Receipt
     let mut r = Reader::new(&bytes);
     let receipts = (|| -> Decoded<Vec<Receipt>> {
         let kind = r.u8()?;
-        if kind != RECEIPTS {
+        if kind != RECEIPTS && kind != RECEIPTS_DETAILED {
             return Err(DecodeError::Tag {
                 what: "receipts chunk",
                 tag: kind,
@@ -278,7 +292,13 @@ fn load_receipts(get: GetChunk<'_>, hash: &Hash) -> Result<HashMap<Text, Receipt
         }
         let n = r.count(1)?;
         let out = (0..n)
-            .map(|_| Receipt::get(&mut r))
+            .map(|_| {
+                if kind == RECEIPTS_DETAILED {
+                    Receipt::get(&mut r)
+                } else {
+                    receipt_v1(&mut r)
+                }
+            })
             .collect::<Decoded<Vec<_>>>()?;
         r.finish()?;
         Ok(out)
@@ -444,7 +464,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                         .push(format!("entries {expected}–{} are missing", seq - 1));
                 }
                 expected = seq + 1;
-                let (edit, recorded) = match rest {
+                let (edit, recorded, detail) = match rest {
                     Ok(parts) => parts,
                     Err(e) => {
                         opened.notices.push(format!("entry {seq} was skipped: {e}"));
@@ -478,6 +498,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                         seq,
                         revision,
                         digest,
+                        detail,
                     },
                 );
                 opened.replayed += 1;
@@ -533,6 +554,11 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
     /// The receipt of an acknowledged request.
     pub fn receipt(&self, request: &str) -> Option<&Receipt> {
         self.receipts.get(request)
+    }
+
+    /// Every acknowledged receipt, in no particular order.
+    pub fn receipts(&self) -> impl Iterator<Item = &Receipt> {
+        self.receipts.values()
     }
 
     /// The receipt of the edit at log position `seq`, acknowledged or waiting for the next
@@ -611,7 +637,19 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
     /// one); otherwise refused as a conflict, and nothing is written. A retry of an acknowledged
     /// request returns its receipt whatever changed since.
     pub fn submit_guarded(&mut self, edit: &Edit, guard: &Guard) -> Result<Submitted, Refusal> {
-        if !valid_request(&edit.request) {
+        self.submit_detailed(edit, guard, None)
+    }
+
+    /// [`ModelStore::submit_guarded`] with `detail` recorded beside the edit, in the same
+    /// record, and given back with its receipt (at most [`MAX_DETAIL`] bytes). A retry returns
+    /// the receipt with the detail first recorded.
+    pub fn submit_detailed(
+        &mut self,
+        edit: &Edit,
+        guard: &Guard,
+        detail: Option<Text>,
+    ) -> Result<Submitted, Refusal> {
+        if !valid_request(&edit.request) || detail.as_ref().is_some_and(|d| d.len() > MAX_DETAIL) {
             return Err(Refusal::Request);
         }
         let digest = edit.digest();
@@ -634,7 +672,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             };
         }
         self.check(guard)?;
-        let staged = self.stage(edit, digest)?;
+        let staged = self.stage(edit, digest, detail)?;
         if let Err(e) = self.storage.append(&staged.bytes) {
             self.unstage(&staged);
             return Err(Refusal::Disk(e));
@@ -675,7 +713,18 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
 
     /// Submits `edit` on `guard` and commits: its receipt once it is durable.
     pub fn accept_guarded(&mut self, edit: &Edit, guard: &Guard) -> Result<Accepted, Refusal> {
-        let bytes = match self.submit_guarded(edit, guard)? {
+        self.accept_detailed(edit, guard, None)
+    }
+
+    /// [`ModelStore::accept_guarded`] with `detail` recorded beside the edit
+    /// ([`ModelStore::submit_detailed`]).
+    pub fn accept_detailed(
+        &mut self,
+        edit: &Edit,
+        guard: &Guard,
+        detail: Option<Text>,
+    ) -> Result<Accepted, Refusal> {
+        let bytes = match self.submit_detailed(edit, guard, detail)? {
             Submitted::Replayed(receipt) => {
                 return Ok(Accepted {
                     receipt,
@@ -706,7 +755,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         if !valid_request(&edit.request) {
             return Err(Refusal::Request);
         }
-        let staged = self.stage(edit, edit.digest())?;
+        let staged = self.stage(edit, edit.digest(), None)?;
         let half = staged.bytes.len() / 2;
         self.storage
             .append(&staged.bytes[..half])
@@ -731,7 +780,12 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok(seq)
     }
 
-    fn stage(&mut self, edit: &Edit, digest: Hash) -> Result<Staged, Refusal> {
+    fn stage(
+        &mut self,
+        edit: &Edit,
+        digest: Hash,
+        detail: Option<Text>,
+    ) -> Result<Staged, Refusal> {
         let inverses = doc::apply_all(&mut self.doc, &edit.ops)
             .map_err(|(index, error)| Refusal::Op { index, error })?;
         for op in &edit.ops {
@@ -747,7 +801,13 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             .collect();
         let mut bytes = Vec::with_capacity(256);
         let start = frame::begin(&mut bytes);
-        put_record(&mut Writer { buf: &mut bytes }, seq, edit, &self.revision.0);
+        put_record(
+            &mut Writer { buf: &mut bytes },
+            seq,
+            edit,
+            &self.revision.0,
+            detail.as_ref(),
+        );
         frame::end(&mut bytes, start);
         Ok(Staged {
             bytes,
@@ -757,6 +817,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                 seq,
                 revision: self.revision,
                 digest,
+                detail,
             },
             inverses,
             previous,
@@ -810,7 +871,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
         let mut receipts: Vec<&Receipt> = self.receipts.values().collect();
         receipts.sort_by_key(|r| r.seq);
-        let mut bytes = vec![RECEIPTS];
+        let mut bytes = vec![RECEIPTS_DETAILED];
         let mut w = Writer { buf: &mut bytes };
         w.var(receipts.len() as u64);
         for receipt in receipts {

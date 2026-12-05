@@ -40,6 +40,7 @@ mod bus_trace;
 mod clocks;
 mod device_ports;
 mod fabrication;
+mod lamp_equivalent;
 mod material_file;
 mod materials;
 mod mechanism;
@@ -425,6 +426,7 @@ enum Page {
     Fabrication,
     MovementModule,
     PoweredLamp,
+    LampEquivalent,
     Prototype,
     Results,
     Resources,
@@ -1298,6 +1300,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let powered_lamp_state = Rc::new(RefCell::new(powered_lamp::Bench::default()));
         let powered_lamp_revision = w.signal(0u64);
+        look::button(w, line, "Lamp equivalent", move |w| {
+            w.set(page, Page::LampEquivalent)
+        });
+        let lamp_equivalent_state = Rc::new(RefCell::new(lamp_equivalent::Bench::default()));
+        let lamp_equivalent_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1448,6 +1455,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(powered_lamp_revision);
                     w.untrack(|w| {
                         powered_lamp::show(w, body, &powered_lamp_state, powered_lamp_revision)
+                    });
+                    return;
+                }
+                Page::LampEquivalent => {
+                    w.get(lamp_equivalent_revision);
+                    w.untrack(|w| {
+                        lamp_equivalent::show(
+                            w,
+                            body,
+                            &lamp_equivalent_state,
+                            lamp_equivalent_revision,
+                        )
                     });
                     return;
                 }

@@ -16,6 +16,7 @@ use crate::geom::V2;
 use crate::graph::{Graph, HEAT_FLOOR, LayoutScratch, layout_acc};
 use crate::prelayout::Prelayout;
 use crate::statics::{StaticId, StaticShape};
+use crate::support::{SUPPORT_TOLERANCE, SupportReport, SupportState, support_moved};
 use crate::triggers::{Decision, RecordMove, RuleBook, TriggerSettings, TriggerState, decide};
 use lince_wire::{
     AreaChange, AreaId, AreaRules, AreaSpec, BatchId, BodyChange, BodyKind, BodySpec, DT,
@@ -242,6 +243,22 @@ pub enum WorldCmd {
         id: StaticId,
         shape: Option<Arc<StaticShape>>,
     },
+    /// A newer source revision of the support at static `id` was accepted (stage 032): proxies
+    /// made from older revisions are refused from now on; the proxy in use stays until its
+    /// replacement comes ([`crate::support`]).
+    ReviseSupport {
+        id: StaticId,
+        revision: u64,
+    },
+    /// A collision proxy of the support at static `id`, made from source `revision` (stage 032):
+    /// applied at this step boundary as [`WorldCmd::SetStatic`] is, unless obsolete — older than
+    /// the newest source revision, or not newer than the proxy in use — when it is refused and
+    /// nothing changes. Sleepers whose support moved less than the contact tolerance stay asleep.
+    SetSupport {
+        id: StaticId,
+        revision: u64,
+        shape: Option<Arc<StaticShape>>,
+    },
 }
 
 impl WorldCmd {
@@ -271,6 +288,8 @@ impl WorldCmd {
             WorldCmd::Wake => "wake",
             WorldCmd::Settle => "settle",
             WorldCmd::SetStatic { .. } => "set-static",
+            WorldCmd::ReviseSupport { .. } => "revise-support",
+            WorldCmd::SetSupport { .. } => "set-support",
         }
     }
 }
@@ -804,6 +823,11 @@ pub struct World {
     joined: Option<Joined>,
     /// Static colliders of World's model, kept whichever engine runs.
     statics: BTreeMap<StaticId, Arc<StaticShape>>,
+    /// Supports' generations by static id (stage 032).
+    supports: BTreeMap<StaticId, SupportState>,
+    /// What the support commands of the last boundary that had any did, and that boundary's tick.
+    support_reports: Vec<SupportReport>,
+    support_tick: u64,
     /// A batch's scratch world: its layouts start once, when the batch's cards first join, and
     /// then only cool (the batch is the restart: D-34).
     anneal: bool,
@@ -859,6 +883,9 @@ impl World {
             restarts: [0; Restart::COUNT],
             joined: None,
             statics: BTreeMap::new(),
+            supports: BTreeMap::new(),
+            support_reports: Vec::new(),
+            support_tick: 0,
             anneal: false,
             anneal_heat: 1.0,
             pre: Vec::new(),
@@ -1171,7 +1198,18 @@ impl World {
             WorldCmd::Resume { area } => self.resume(area, out),
             WorldCmd::Wake => self.wake_all(),
             WorldCmd::Settle => self.settle_now(),
-            WorldCmd::SetStatic { id, shape } => self.set_static(id, shape),
+            WorldCmd::SetStatic { id, shape } => {
+                self.set_static(id, shape);
+            }
+            WorldCmd::ReviseSupport { id, revision } => {
+                let s = self.supports.entry(id).or_default();
+                s.source = s.source.max(revision);
+            }
+            WorldCmd::SetSupport {
+                id,
+                revision,
+                shape,
+            } => self.set_support(id, revision, shape),
         }
     }
 
@@ -1271,21 +1309,28 @@ impl World {
     }
 
     /// A static collider set, replaced or removed: what rests on or against the old shape or the
-    /// new one wakes. An unbuildable shape removes the old one.
-    fn set_static(&mut self, id: StaticId, shape: Option<Arc<StaticShape>>) {
+    /// new one wakes, except a sleeper whose support moved less than the contact tolerance
+    /// (stage 032, D07.5), which stays asleep where it is. An unbuildable shape removes the old
+    /// one. Returns the sleepers woken and those kept asleep, ascending, and the most a
+    /// sleeper's support moved.
+    fn set_static(
+        &mut self,
+        id: StaticId,
+        shape: Option<Arc<StaticShape>>,
+    ) -> (Vec<Row>, Vec<Row>, f64) {
         let shape = shape.filter(|s| s.is_valid());
+        let old = self.statics.get(&id).cloned();
         let mut regions: Vec<([f64; 3], [f64; 3])> = Vec::with_capacity(2);
-        if let Some(old) = self.statics.get(&id) {
-            regions.push(old.bounds());
+        if let Some(o) = &old {
+            regions.push(o.bounds());
         }
         if let Some(new) = &shape {
             regions.push(new.bounds());
         }
-        let set = shape.clone();
-        match shape {
+        match &shape {
             Some(s) => {
-                self.eng.set_static(id, Some(&s));
-                self.statics.insert(id, s);
+                self.eng.set_static(id, Some(&**s));
+                self.statics.insert(id, s.clone());
             }
             None => {
                 self.eng.set_static(id, None);
@@ -1294,23 +1339,104 @@ impl World {
         }
         let es = self.engine_settings();
         let margin = 1.0;
+        let supported = !self.eng.is_planar();
         let mut wake = Vec::new();
+        let (mut woke, mut kept) = (Vec::new(), Vec::new());
+        let mut moved_most = 0.0f64;
         for b in self.slots.iter().flatten() {
             let p = self.eng.translation(b.handle);
             let h = b.half();
             let r = h[0].max(h[1]).max(es.depth_half(h));
-            if regions.iter().any(|(lo, hi)| {
+            if !regions.iter().any(|(lo, hi)| {
                 (0..3).all(|k| p[k] + r + margin >= lo[k] && p[k] - r - margin <= hi[k])
             }) {
-                wake.push(b.handle);
+                continue;
             }
+            if supported && self.eng.is_sleeping(b.handle) {
+                let (points, bottom, below) = self.footprint(b, &es);
+                let moved = support_moved(old.as_deref(), shape.as_deref(), &points, bottom, below);
+                moved_most = moved_most.max(moved);
+                if moved < SUPPORT_TOLERANCE {
+                    kept.push(b.row);
+                    continue;
+                }
+                woke.push(b.row);
+            }
+            wake.push(b.handle);
         }
         for h in wake {
             self.eng.wake(h);
         }
-        if let Some(s) = set {
-            self.lift_onto_grid(&s);
+        if let Some(s) = &shape {
+            self.lift_onto_grid(s);
         }
+        woke.sort_unstable();
+        kept.sort_unstable();
+        (woke, kept, moved_most)
+    }
+
+    /// A body's bottom face for the support test: the columns under its corners, the middles of
+    /// its sides and its centre; the bottom's height (its lowest point); and the height the
+    /// support is read below (its centre's).
+    fn footprint(&self, b: &Body, es: &EngineSettings) -> ([[f64; 2]; 9], f64, f64) {
+        let pose = self.eng.pose(b.handle, b.scale);
+        let m = lince_wire::dynamics::rotation_matrix(pose.rot);
+        let h = b.half();
+        let d = es.depth_half(h);
+        let mut points = [[0.0f64; 2]; 9];
+        let mut bottom = f64::INFINITY;
+        for (n, point) in points.iter_mut().enumerate() {
+            let sx = (n % 3) as f64 - 1.0;
+            let sy = (n / 3) as f64 - 1.0;
+            let local = [sx * h[0], sy * h[1], -d];
+            let w: [f64; 3] = std::array::from_fn(|i| {
+                pose.pos[i] + m[i][0] * local[0] + m[i][1] * local[1] + m[i][2] * local[2]
+            });
+            *point = [w[0], w[1]];
+            bottom = bottom.min(w[2]);
+        }
+        (points, bottom, pose.pos[2])
+    }
+
+    /// A collision proxy of a support at a step boundary (stage 032): refused when obsolete,
+    /// else applied as a static.
+    fn set_support(&mut self, id: StaticId, revision: u64, shape: Option<Arc<StaticShape>>) {
+        if self.support_tick != self.tick || self.support_reports.is_empty() {
+            self.support_reports.clear();
+            self.support_tick = self.tick;
+        }
+        let state = self.supports.entry(id).or_default();
+        let mut report = SupportReport {
+            id,
+            revision,
+            accepted: false,
+            tick: self.tick,
+            ..SupportReport::default()
+        };
+        if state.obsolete(revision) {
+            state.refused = state.refused.saturating_add(1);
+            self.support_reports.push(report);
+            return;
+        }
+        state.source = revision;
+        state.active = Some(revision);
+        let (woke, kept, moved) = self.set_static(id, shape);
+        report.accepted = true;
+        report.woke = woke;
+        report.kept = kept;
+        report.moved = moved;
+        self.support_reports.push(report);
+    }
+
+    /// The generations of the support at static `id` (stage 032): `None` before any support
+    /// command named it.
+    pub fn support(&self, id: StaticId) -> Option<SupportState> {
+        self.supports.get(&id).copied()
+    }
+
+    /// What the support commands of the last step boundary that had any did, in order.
+    pub fn support_reports(&self) -> &[SupportReport] {
+        &self.support_reports
     }
 
     /// A height grid set in a spatial world lifts the free cards its surface passes above onto

@@ -71,7 +71,7 @@ fn devices(doc: &Document) -> Vec<Occurrence> {
 }
 
 /// A decimal as typed: an optional minus, digits, and at most one point.
-fn decimal(text: &str) -> Option<doc::Decimal> {
+pub(super) fn decimal(text: &str) -> Option<doc::Decimal> {
     let text = text.trim();
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),

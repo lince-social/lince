@@ -298,6 +298,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-117-scope-bench.case",
         include_str!("../../cases/workspace-117-scope-bench.case"),
     ),
+    // Stage 020: a scene's profile carried offline in a Workspace package, its header-first pack
+    // located by one range read, reopened with the network off, a transfer resumed.
+    (
+        "workspace-020-offline-package.case",
+        include_str!("../../cases/workspace-020-offline-package.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

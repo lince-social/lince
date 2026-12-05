@@ -17,11 +17,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, Document, Placement,
+    CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, NO_ROTATION, Override,
+    Placement, Pose,
 };
+use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
+use lince_scene::model::WorldPos;
 use lince_scene::pid::Pid;
 
-use super::codec::{Hash, get_hash, put_hash};
+use super::codec::{Hash, get_hash, get_slots, put_hash, put_slots};
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 
 /// Children of a branch.
@@ -117,13 +120,37 @@ fn columns<'a>(r: &mut Reader<'a>) -> Decoded<BTreeMap<u8, (u8, &'a [u8])>> {
 
 /// The column `id` at version 1, which a leaf must have.
 fn required<'a>(fields: &BTreeMap<u8, (u8, &'a [u8])>, id: u8) -> Decoded<Reader<'a>> {
+    optional(fields, id)?.ok_or(DecodeError::Truncated)
+}
+
+/// The column `id` at version 1, if the leaf has it: a column added after stage 005b, whose
+/// leaves lack it and read as its default.
+fn optional<'a>(fields: &BTreeMap<u8, (u8, &'a [u8])>, id: u8) -> Decoded<Option<Reader<'a>>> {
     match fields.get(&id) {
-        Some((1, bytes)) => Ok(Reader::new(bytes)),
+        Some((1, bytes)) => Ok(Some(Reader::new(bytes))),
         Some((version, _)) => Err(DecodeError::Tag {
             what: "field version",
             tag: *version,
         }),
-        None => Err(DecodeError::Truncated),
+        None => Ok(None),
+    }
+}
+
+/// Reads `n` values of an optional column, each with `read`, or `n` defaults without it.
+fn each_or<T: Clone>(
+    fields: &BTreeMap<u8, (u8, &[u8])>,
+    id: u8,
+    n: usize,
+    default: T,
+    read: impl Fn(&mut Reader<'_>) -> Decoded<T>,
+) -> Decoded<Vec<T>> {
+    match optional(fields, id)? {
+        None => Ok(vec![default; n]),
+        Some(mut c) => {
+            let out = (0..n).map(|_| read(&mut c)).collect::<Decoded<Vec<T>>>()?;
+            c.finish()?;
+            Ok(out)
+        }
     }
 }
 
@@ -163,21 +190,47 @@ fn get_dictionary(r: &mut Reader<'_>, n: usize, optional: bool) -> Decoded<Vec<O
         .collect()
 }
 
+/// The key of a table: a kind of id over the 16 bytes the trie spreads.
+pub trait TableKey: Copy + Ord {
+    fn pid(self) -> Pid;
+    fn of(pid: Pid) -> Self;
+}
+
+impl TableKey for SlotId {
+    fn pid(self) -> Pid {
+        self.0
+    }
+    fn of(pid: Pid) -> Self {
+        SlotId(pid)
+    }
+}
+
+impl TableKey for RevisionId {
+    fn pid(self) -> Pid {
+        self.0
+    }
+    fn of(pid: Pid) -> Self {
+        RevisionId(pid)
+    }
+}
+
 /// Rows a leaf chunk holds.
 pub trait Rows: Sized {
     /// The first byte of a leaf of these rows.
     const KIND: u8;
+    /// What the rows are keyed by.
+    type Key: TableKey;
     /// Appends the leaf of the rows of `keys`, ascending, as columns.
-    fn put_leaf(keys: &[Pid], table: &BTreeMap<Pid, Self>, out: &mut Vec<u8>);
+    fn put_leaf(keys: &[Pid], table: &BTreeMap<Self::Key, Self>, out: &mut Vec<u8>);
     /// Reads the rows of a leaf, after its kind byte.
-    fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(Pid, Self)>>;
+    fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(Self::Key, Self)>>;
 }
 
-fn rows<'a, R>(
+fn rows<'a, K: TableKey, R>(
     keys: &'a [Pid],
-    table: &'a BTreeMap<Pid, R>,
+    table: &'a BTreeMap<K, R>,
 ) -> impl Iterator<Item = &'a R> + Clone {
-    keys.iter().filter_map(move |k| table.get(k))
+    keys.iter().filter_map(move |k| table.get(&K::of(*k)))
 }
 
 fn put_keys(out: &mut Vec<u8>, keys: &[Pid]) {
@@ -197,33 +250,53 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
     Ok(keys)
 }
 
+/// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
+/// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
+/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them).
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
+    type Key = SlotId;
 
-    fn put_leaf(keys: &[Pid], table: &BTreeMap<Pid, Self>, out: &mut Vec<u8>) {
+    fn put_leaf(keys: &[Pid], table: &BTreeMap<SlotId, Self>, out: &mut Vec<u8>) {
         let mut w = Writer { buf: &mut *out };
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(5);
+        w.var(10);
         put_keys(out, keys);
         let placed = rows(keys, table);
-        let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition)));
+        let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));
         column(out, 3, 1, |w| {
             for axis in 0..3 {
-                placed.clone().for_each(|p| w.f64(p.metres[axis].metres));
+                placed.clone().for_each(|p| w.f64(p.pose.at.offset[axis]));
             }
         });
         column(out, 4, 1, |w| {
             for axis in 0..3 {
-                placed.clone().for_each(|p| w.put(&p.metres[axis].typed));
+                placed.clone().for_each(|p| w.put(&p.pose.typed[axis]));
             }
         });
-        let (records, index) = dictionary(placed.map(|p| p.record));
+        let (records, index) = dictionary(placed.clone().map(|p| p.record.map(|r| r.0)));
         column(out, 5, 1, |w| put_dictionary(w, &records, &index));
+        column(out, 6, 1, |w| {
+            for axis in 0..3 {
+                placed.clone().for_each(|p| w.ivar(p.pose.at.cell[axis]));
+            }
+        });
+        column(out, 7, 1, |w| {
+            placed
+                .clone()
+                .for_each(|p| p.pose.rotation.iter().for_each(|v| w.f64(*v)))
+        });
+        column(out, 8, 1, |w| {
+            placed.clone().for_each(|p| w.f64(p.pose.scale))
+        });
+        let (parents, index) = dictionary(placed.clone().map(|p| p.parent.map(|s| s.0)));
+        column(out, 9, 1, |w| put_dictionary(w, &parents, &index));
+        column(out, 10, 1, |w| placed.for_each(|p| w.put(&p.overrides)));
     }
 
-    fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(Pid, Self)>> {
+    fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(SlotId, Self)>> {
         let n = r.count(16)?;
         let fields = columns(r)?;
         let keys = get_keys(&fields, n)?;
@@ -231,9 +304,9 @@ impl Rows for Placement {
         let definitions = get_dictionary(&mut c, n, false)?;
         c.finish()?;
         let mut c = required(&fields, 3)?;
-        let mut metres = vec![[0.0f64; 3]; n];
+        let mut offsets = vec![[0.0f64; 3]; n];
         for axis in 0..3 {
-            for row in metres.iter_mut() {
+            for row in offsets.iter_mut() {
                 row[axis] = c.f64()?;
             }
         }
@@ -249,18 +322,48 @@ impl Rows for Placement {
         let mut c = required(&fields, 5)?;
         let records = get_dictionary(&mut c, n, true)?;
         c.finish()?;
-        Ok((0..n)
-            .map(|i| {
-                let coordinate = |axis: usize| Coordinate {
-                    metres: metres[i][axis],
-                    typed: typed[i][axis],
-                };
+        let mut cells = vec![[0i64; 3]; n];
+        if let Some(mut c) = optional(&fields, 6)? {
+            for axis in 0..3 {
+                for row in cells.iter_mut() {
+                    row[axis] = c.ivar()?;
+                }
+            }
+            c.finish()?;
+        }
+        let rotations = each_or(&fields, 7, n, NO_ROTATION, |c| {
+            Ok([c.f64()?, c.f64()?, c.f64()?, c.f64()?])
+        })?;
+        let scales = each_or(&fields, 8, n, 1.0, |c| c.f64())?;
+        let parents = match optional(&fields, 9)? {
+            None => vec![None; n],
+            Some(mut c) => {
+                let parents = get_dictionary(&mut c, n, true)?;
+                c.finish()?;
+                parents
+            }
+        };
+        let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
+        Ok(overrides
+            .into_iter()
+            .enumerate()
+            .map(|(i, overrides)| {
                 (
-                    keys[i],
+                    SlotId(keys[i]),
                     Placement {
-                        definition: definitions[i].unwrap_or_default(),
-                        metres: [coordinate(0), coordinate(1), coordinate(2)],
-                        record: records[i],
+                        definition: RevisionId(definitions[i].unwrap_or_default()),
+                        pose: Pose {
+                            at: WorldPos {
+                                cell: cells[i],
+                                offset: offsets[i],
+                            },
+                            typed: typed[i],
+                            rotation: rotations[i],
+                            scale: scales[i],
+                        },
+                        parent: parents[i].map(SlotId),
+                        record: records[i].map(RecordId),
+                        overrides,
                     },
                 )
             })
@@ -270,15 +373,16 @@ impl Rows for Placement {
 
 impl Rows for Definition {
     const KIND: u8 = DEFINITIONS;
+    type Key = RevisionId;
 
-    fn put_leaf(keys: &[Pid], table: &BTreeMap<Pid, Self>, out: &mut Vec<u8>) {
+    fn put_leaf(keys: &[Pid], table: &BTreeMap<RevisionId, Self>, out: &mut Vec<u8>) {
         let mut w = Writer { buf: &mut *out };
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(7);
+        w.var(8);
         put_keys(out, keys);
         let defined = rows(keys, table);
-        column(out, 2, 1, |w| defined.clone().for_each(|d| w.pid(d.part)));
+        column(out, 2, 1, |w| defined.clone().for_each(|d| w.pid(d.part.0)));
         column(out, 3, 1, |w| defined.clone().for_each(|d| w.text(&d.name)));
         column(out, 4, 1, |w| defined.clone().for_each(|d| w.put(&d.kind)));
         column(out, 5, 1, |w| {
@@ -287,10 +391,13 @@ impl Rows for Definition {
         column(out, 6, 1, |w| {
             defined.clone().for_each(|d| w.put(&d.requires))
         });
-        column(out, 7, 1, |w| defined.for_each(|d| w.bool(d.local_only)));
+        column(out, 7, 1, |w| {
+            defined.clone().for_each(|d| w.bool(d.local_only))
+        });
+        column(out, 8, 1, |w| defined.for_each(|d| put_slots(w, &d.slots)));
     }
 
-    fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(Pid, Self)>> {
+    fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(RevisionId, Self)>> {
         let n = r.count(16)?;
         let fields = columns(r)?;
         let keys = get_keys(&fields, n)?;
@@ -308,9 +415,10 @@ impl Rows for Definition {
         let parts = each(&fields, 2, n, |c| c.pid())?;
         let names = each(&fields, 3, n, |c| c.text())?;
         let kinds = each(&fields, 4, n, <DefinitionKind as Codec>::get)?;
-        let sources = each(&fields, 5, n, <Option<Pid> as Codec>::get)?;
-        let requires = each(&fields, 6, n, <Vec<Pid> as Codec>::get)?;
+        let sources = each(&fields, 5, n, <Option<DocumentId> as Codec>::get)?;
+        let requires = each(&fields, 6, n, <Vec<RevisionId> as Codec>::get)?;
         let local = each(&fields, 7, n, |c| c.bool())?;
+        let slots = each_or(&fields, 8, n, BTreeMap::new(), get_slots)?;
         Ok(keys
             .into_iter()
             .zip(parts)
@@ -319,17 +427,19 @@ impl Rows for Definition {
             .zip(sources)
             .zip(requires)
             .zip(local)
+            .zip(slots)
             .map(
-                |((((((key, part), name), kind), source), requires), local_only)| {
+                |(((((((key, part), name), kind), source), requires), local_only), slots)| {
                     (
-                        key,
+                        RevisionId(key),
                         Definition {
-                            part,
+                            part: lince_scene::ids::ObjectId(part),
                             name,
                             kind,
                             source,
                             requires,
                             local_only,
+                            slots,
                         },
                     )
                 },
@@ -462,7 +572,7 @@ impl Node {
     /// encoded for that are collected there, children before their parents, unless `known`.
     fn hash<R: Rows>(
         &mut self,
-        table: &BTreeMap<Pid, R>,
+        table: &BTreeMap<R::Key, R>,
         mut out: Option<&mut Vec<(Hash, Vec<u8>)>>,
         known: &dyn Fn(&Hash) -> bool,
     ) -> Hash {
@@ -572,19 +682,22 @@ impl Tree {
     /// The tree of `doc` as it stands.
     pub fn of(doc: &Document) -> Tree {
         Tree {
-            definitions: Trie::of(doc.definitions.keys().copied()),
-            placements: Trie::of(doc.placements.keys().copied()),
+            definitions: Trie::of(doc.definitions.keys().map(|k| k.0)),
+            placements: Trie::of(doc.placements.keys().map(|k| k.0)),
         }
     }
 
     /// Follows an op that was applied to the document.
     pub fn note(&mut self, op: &DocOp) {
         match op {
-            DocOp::Define { key, .. } => self.definitions.insert(*key),
-            DocOp::Undefine { key, .. } => self.definitions.remove(*key),
-            DocOp::Place { slot, .. } => self.placements.insert(*slot),
-            DocOp::Remove { slot, .. } => self.placements.remove(*slot),
-            DocOp::Move { slot, .. } | DocOp::Bind { slot, .. } => self.placements.touch(*slot),
+            DocOp::Define { key, .. } => self.definitions.insert(key.0),
+            DocOp::Undefine { key, .. } => self.definitions.remove(key.0),
+            DocOp::Place { slot, .. } => self.placements.insert(slot.0),
+            DocOp::Remove { slot, .. } => self.placements.remove(slot.0),
+            DocOp::Move { slot, .. }
+            | DocOp::Reparent { slot, .. }
+            | DocOp::Override { slot, .. }
+            | DocOp::Bind { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } => {}
         }
     }
@@ -629,8 +742,8 @@ impl Tree {
         let mut w = Writer { buf: &mut bytes };
         w.u8(HEADER);
         w.u8(HEADER_VERSION);
-        w.pid(doc.id);
-        w.pid(doc.root);
+        w.pid(doc.id.0);
+        w.pid(doc.root.0);
         w.put(&doc.canvas);
         w.var(doc.definitions.len() as u64);
         put_hash(&mut w, &definitions);
@@ -681,7 +794,7 @@ fn load_rows<R: Rows>(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     hash: &Hash,
     depth: usize,
-    table: &mut BTreeMap<Pid, R>,
+    table: &mut BTreeMap<R::Key, R>,
 ) -> Result<usize, LoadError> {
     let bytes = read_chunk(get, hash)?;
     let decode = |e| LoadError::Decode(*hash, e);
@@ -756,8 +869,8 @@ pub fn load(
     .map_err(decode)?;
     let (id, root, canvas, definitions, placements) = header;
     let mut doc = Document {
-        id,
-        root,
+        id: DocumentId(id),
+        root: OccurrenceId(root),
         canvas,
         definitions: BTreeMap::new(),
         placements: BTreeMap::new(),

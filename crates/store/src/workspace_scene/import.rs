@@ -2,15 +2,18 @@
 //! 002 to 005 becomes a model document (`lince_scene::doc`), from which a new store starts. The
 //! one store never writes this format.
 //!
-//! Identities are kept: a `prefix_ULID` text id becomes the `Pid` its 26 digits spell. A
+//! Identities are kept: a `prefix_ULID` text id becomes the `Pid` its 26 digits spell, typed by
+//! its kind (a part an `ObjectId`, a slot a `SlotId`, a document a `DocumentId`). Every
+//! placement is posed in the root frame with no rotation (the first format has none). A
 //! definition revision is keyed by a digest of the pin that names it (document, part,
 //! revision), so the same folder always gives the same document. Every coordinate keeps the
 //! exact decimal of the first format as its provenance beside its binary value (D02.5).
 
 use super::*;
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, Document, Placement,
+    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, Document, Placement, Pose,
 };
+use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 use nucleus::canvas::scene::{DefinitionKind as FirstKind, Pin};
@@ -30,10 +33,10 @@ pub fn convert(scene: &Scene) -> io::Result<Document> {
     let mut definitions = BTreeMap::new();
     for part in scene.parts.iter() {
         let pin = part.pin(owner).map_err(invalid)?;
-        let mut requires: Vec<Pid> = part.requires.iter().map(key).collect();
+        let mut requires: Vec<RevisionId> = part.requires.iter().map(key).collect();
         requires.sort_unstable();
         let definition = Definition {
-            part: pid(part.id.as_str(), "part")?,
+            part: ObjectId(pid(part.id.as_str(), "part")?),
             name: Text::from(part.name.as_str()),
             kind: match &part.intrinsic {
                 FirstKind::Part => DefinitionKind::Part,
@@ -47,10 +50,11 @@ pub fn convert(scene: &Scene) -> io::Result<Document> {
             source: part
                 .source
                 .as_ref()
-                .map(|d| pid(d.as_str(), "doc"))
+                .map(|d| pid(d.as_str(), "doc").map(DocumentId))
                 .transpose()?,
             requires,
             local_only: part.local_only,
+            slots: BTreeMap::new(),
         };
         definitions.insert(key(&pin), definition);
     }
@@ -63,23 +67,26 @@ pub fn convert(scene: &Scene) -> io::Result<Document> {
             })
         });
         let placement = Placement {
-            definition: key(&slot.pin(owner)),
-            metres,
-            record: slot.record.as_deref().map(|r| pid(r, "r")).transpose()?,
+            record: slot
+                .record
+                .as_deref()
+                .map(|r| pid(r, "r").map(RecordId))
+                .transpose()?,
+            ..Placement::new(key(&slot.pin(owner)), Pose::at(metres))
         };
-        placements.insert(pid(slot.id.as_str(), "slot")?, placement);
+        placements.insert(SlotId(pid(slot.id.as_str(), "slot")?), placement);
     }
     let canvas = match &scene.canvas {
         Some(binding) => Some(CanvasLink {
-            slot: pid(binding.handle.slot.as_str(), "slot")?,
+            slot: SlotId(pid(binding.handle.slot.as_str(), "slot")?),
             room: pid(&binding.room, "placement")?,
             placement: pid(&binding.placement, "placement")?,
         }),
         None => None,
     };
     let doc = Document {
-        id: pid(owner.as_str(), "doc")?,
-        root: pid(scene.root.as_str(), "root")?,
+        id: DocumentId(pid(owner.as_str(), "doc")?),
+        root: OccurrenceId(pid(scene.root.as_str(), "root")?),
         canvas,
         definitions,
         placements,
@@ -97,7 +104,7 @@ fn pid(text: &str, prefix: &str) -> io::Result<Pid> {
 }
 
 /// The key of the definition revision a pin names.
-fn key(pin: &Pin) -> Pid {
+fn key(pin: &Pin) -> RevisionId {
     let mut hash = Sha256::new();
     for field in [
         KEY_DOMAIN,
@@ -111,5 +118,5 @@ fn key(pin: &Pin) -> Pid {
     let digest = hash.finalize();
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
-    Pid(u128::from_be_bytes(bytes))
+    RevisionId(Pid(u128::from_be_bytes(bytes)))
 }

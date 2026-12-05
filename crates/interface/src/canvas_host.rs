@@ -302,7 +302,9 @@ impl Host {
                 call: Arc::downgrade(call),
                 canvas: crate::scene_doc::bridge::Canvas {
                     active: Some(ws),
-                    scene: Some(scene),
+                    // This agent request read the whole scene for its own checks: its rows are
+                    // handed over as they are, not copied again.
+                    scene: Some(crate::scene_doc::bridge::Rows::from(scene)),
                     ..Default::default()
                 },
                 reply,

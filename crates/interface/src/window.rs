@@ -121,6 +121,11 @@ impl BatchSink for SceneSink {
         Some(self.tx.read_scene())
     }
 
+    fn query(&mut self, query: lince_scene::op::Query) -> bool {
+        self.tx.query(query);
+        true
+    }
+
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         Some(self.tx.undo(redo))
     }

@@ -284,9 +284,7 @@ fn work(cave: Option<Box<Cave>>, act: Act) -> Done {
     let (c, change) = match (cave, act) {
         (_, Act::Shape(log)) => {
             let c = match log {
-                Some(log) if log.applied().len() >= cave::authored().len() => {
-                    Cave::from_log(log)
-                }
+                Some(log) if log.applied().len() >= cave::authored().len() => Cave::from_log(log),
                 _ => Cave::carve(),
             };
             let said = format!(
@@ -333,15 +331,15 @@ fn work(cave: Option<Box<Cave>>, act: Act) -> Done {
                 if c.detail() != r.detail() {
                     r.set_detail(c.detail());
                 }
-                let said = if r.field().same_samples(c.field()) && r.field().log() == c.field().log()
-                {
-                    format!(
-                        "Reopened from the edit log with the same samples · {} edits",
-                        r.edits()
-                    )
-                } else {
-                    "Reopened from the edit log, but the samples differ".to_string()
-                };
+                let said =
+                    if r.field().same_samples(c.field()) && r.field().log() == c.field().log() {
+                        format!(
+                            "Reopened from the edit log with the same samples · {} edits",
+                            r.edits()
+                        )
+                    } else {
+                        "Reopened from the edit log, but the samples differ".to_string()
+                    };
                 (Box::new(r), said)
             }
             Err(e) => (c, format!("The log did not reopen: {e}")),
@@ -492,7 +490,8 @@ pub fn declare(
 /// Items removed: their caves go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(g) = w.ext::<Grottoes>() {
-        g.0.borrow_mut().retain(|grotto| !items.contains(&grotto.item));
+        g.0.borrow_mut()
+            .retain(|grotto| !items.contains(&grotto.item));
     }
 }
 
@@ -677,7 +676,11 @@ mod tests {
     fn the_castle_walks_edits_reopens_and_simplifies_its_cave() {
         let walked = "Walked under the overhang and through the protected passage";
         let done = work(None, Act::Shape(None));
-        assert!(done.change.starts_with("Carved: 6 edits"), "{}", done.change);
+        assert!(
+            done.change.starts_with("Carved: 6 edits"),
+            "{}",
+            done.change
+        );
         assert!(done.walk.starts_with(walked), "{}", done.walk);
         assert!(
             done.clearance.starts_with("Clearance as authored"),
@@ -685,8 +688,9 @@ mod tests {
             done.clearance
         );
         assert!(
-            done.support
-                .starts_with("Passage open · overhang and floor beneath both walkable · full detail"),
+            done.support.starts_with(
+                "Passage open · overhang and floor beneath both walkable · full detail"
+            ),
             "{}",
             done.support
         );
@@ -695,7 +699,11 @@ mod tests {
         assert!(!done.profile.feet.is_empty());
 
         let done = work(Some(done.cave), Act::Fill);
-        assert!(done.change.starts_with("Filled the passage"), "{}", done.change);
+        assert!(
+            done.change.starts_with("Filled the passage"),
+            "{}",
+            done.change
+        );
         assert!(done.walk.starts_with(walked), "{}", done.walk);
         assert!(done.support.starts_with("Passage open"), "{}", done.support);
 
@@ -710,9 +718,17 @@ mod tests {
         assert!(done.clearance.starts_with("Clearance as authored"));
 
         let done = work(Some(done.cave), Act::Detail);
-        assert!(done.change.starts_with("Detail: reduced"), "{}", done.change);
+        assert!(
+            done.change.starts_with("Detail: reduced"),
+            "{}",
+            done.change
+        );
         let done = work(Some(done.cave), Act::Detail);
-        assert!(done.change.starts_with("Detail: coarsest"), "{}", done.change);
+        assert!(
+            done.change.starts_with("Detail: coarsest"),
+            "{}",
+            done.change
+        );
         assert_eq!(done.detail, "Detail: coarsest");
         assert!(done.walk.starts_with(walked), "{}", done.walk);
         assert!(
@@ -729,7 +745,11 @@ mod tests {
         );
 
         let done = work(Some(done.cave), Act::Undo);
-        assert!(done.change.starts_with("Undone · edit 6"), "{}", done.change);
+        assert!(
+            done.change.starts_with("Undone · edit 6"),
+            "{}",
+            done.change
+        );
         let done = work(Some(done.cave), Act::Undo);
         assert_eq!(done.change, "Nothing to undo: the authored cave stays");
     }

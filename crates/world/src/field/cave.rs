@@ -195,10 +195,7 @@ pub fn authored() -> Vec<Edit> {
 /// An addition over the passage and the cliff around it (the cliff 4 cm thicker on each side,
 /// still inside the passage's length): the passage stays open, being protected.
 pub fn fill_passage() -> Edit {
-    add_box(
-        Vec3::new(0.56, 0.0, FLOOR),
-        Vec3::new(0.94, BLOCK.y, 0.50),
-    )
+    add_box(Vec3::new(0.56, 0.0, FLOOR), Vec3::new(0.94, BLOCK.y, 0.50))
 }
 
 /// The overhang reaching 10 cm further over the open ground.
@@ -479,7 +476,9 @@ impl Survey {
             && path
                 .iter()
                 .any(|r| (OVERHANG[0]..=OVERHANG[1]).contains(&r.feet.x))
-            && path.iter().any(|r| (CLIFF[0]..=CLIFF[1]).contains(&r.feet.x))
+            && path
+                .iter()
+                .any(|r| (CLIFF[0]..=CLIFF[1]).contains(&r.feet.x))
             && path.iter().all(|r| (r.feet.z - FLOOR).abs() <= TOLERANCE)
     }
 
@@ -627,7 +626,11 @@ impl Cave {
         let all = edit.op == Op::Protect;
         self.field.apply(edit);
         let ex = self.full.update(&mut self.field);
-        self.publish(if all { None } else { Some(ex.extracted.clone()) });
+        self.publish(if all {
+            None
+        } else {
+            Some(ex.extracted.clone())
+        });
         ex
     }
 
@@ -646,7 +649,11 @@ impl Cave {
             return None;
         }
         let ex = self.full.update(&mut self.field);
-        self.publish(if all { None } else { Some(ex.extracted.clone()) });
+        self.publish(if all {
+            None
+        } else {
+            Some(ex.extracted.clone())
+        });
         Some(ex)
     }
 
@@ -821,7 +828,12 @@ mod tests {
         assert_eq!(reopened.field().log(), cave.field().log());
         let r = reopened.survey();
         passes(&r, "reopened");
-        assert!(close(&r.overhang, &s.overhang), "{:?} {:?}", r.overhang, s.overhang);
+        assert!(
+            close(&r.overhang, &s.overhang),
+            "{:?} {:?}",
+            r.overhang,
+            s.overhang
+        );
         let (a, b) = (r.passage.unwrap_or_default(), s.passage.unwrap_or_default());
         assert!((a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4);
         // Undo after reopening takes back the two edits, never the authored cave.

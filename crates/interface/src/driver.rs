@@ -29,6 +29,9 @@
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
 //! | [`study`] | The Laboratory shelf's Protein study: a specimen as its own root, normal modes against its B-factors in a bounded worker (stage 135) |
+//! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
+//! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
+//! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 
 pub mod case;
 pub mod clay;
@@ -39,9 +42,12 @@ pub mod garden;
 pub mod input;
 pub mod laboratory;
 pub mod panel;
+pub mod part_update;
+pub mod parts;
 pub mod requirements;
 pub mod resources;
 pub mod run;
+pub mod scope;
 pub mod showoff;
 pub mod stone;
 pub mod study;

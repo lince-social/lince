@@ -106,6 +106,9 @@ fn a_bound_area_keeps_its_place_in_the_view_and_its_forces_follow_until_detached
         selector: None,
         active: true,
         graph: None,
+        binding: None,
+        members: std::sync::Arc::from(Vec::<ItemId>::new()),
+        immune: std::sync::Arc::from(Vec::<ItemId>::new()),
     };
     send(&mut content, 1, |t| {
         t.shell.push(ShellRequest::Areas {

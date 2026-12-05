@@ -220,6 +220,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-definition-import.case",
         include_str!("../../cases/workspace-definition-import.case"),
     ),
+    // Stage 044a: the time and event kernel on the Laboratory's events bench.
+    (
+        "workspace-044a-events-bench.case",
+        include_str!("../../cases/workspace-044a-events-bench.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

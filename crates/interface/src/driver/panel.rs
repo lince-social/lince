@@ -14,7 +14,8 @@
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
 //!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Sand resources"
-//!   with "Sort resources" and "Next Sands"; the status line; the lines, scrolling.
+//!   with "Sort resources" and "Next Sands"; "Events bench" and "Wire the counter to itself"
+//!   ([`super::events`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -959,6 +960,22 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.set(from, next);
                 });
             });
+        });
+
+        // The events bench (stage 044a): the time and event kernel's trace strip, and the loop it
+        // refuses.
+        let line = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, line, super::events::BENCH, move |w| {
+            let (status, lines) = super::events::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        let l = lab.clone();
+        look::button(w, line, super::events::LOOP, move |w| {
+            say(w, &l, &super::events::wire_loop())
         });
 
         let status = lab.status;

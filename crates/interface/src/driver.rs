@@ -23,8 +23,10 @@
 //! | [`panel`] | The Laboratory's panel, the store's "Laboratory": selections, Stop, Stress, Export, progress and results |
 //! | [`resources`] | What each element holds, sorted and paged, with its start-up issues |
 //! | [`showoff`] | The Showoff workspace inside the running program |
+//! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 
 pub mod case;
+pub mod events;
 pub mod find;
 pub mod input;
 pub mod laboratory;

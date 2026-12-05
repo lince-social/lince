@@ -25,10 +25,11 @@
 //! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
 //! part to the bracket of the model workbench's Room, and the example parts library is written
 //! into the Program's data directory and browsed from there. Its "One store" section keeps a
-//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in the
-//! Program's data directory too. The bracket example also opens the bracket assembly on the one
-//! store ([`assembly`], stage 005c): an assembly that is a definition, placed twice, whose
-//! placement links to a Room member so that selecting either selects the other.
+//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in a folder
+//! chosen through the file picker, so a new process finds it again. The bracket example also
+//! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
+//! definition, placed twice, whose placement links to a Room member so that selecting either
+//! selects the other.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -112,12 +113,11 @@ struct Input {
     showcase: Option<Showcase>,
 }
 
-/// What the Showoff's controls need: where its example parts library, its one store and its
-/// bracket assembly are kept.
+/// What the Showoff's controls need: where its example parts library and its bracket assembly
+/// are kept.
 #[derive(Clone, Debug)]
 struct Showcase {
     parts: PathBuf,
-    one_store: PathBuf,
     assembly: PathBuf,
 }
 
@@ -194,6 +194,9 @@ impl Session {
                 Err(ui::library::NO_DESTINATION)
             }
             Command::Library(ui::library::Action::Browse) => Ok(Some(FileMode::Read)),
+            Command::OneStore(ui::one_store::Action::Fill | ui::one_store::Action::Reopen) => {
+                Ok(Some(FileMode::ReadWrite))
+            }
             _ => Ok(None),
         }
     }
@@ -322,8 +325,9 @@ impl Session {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
             Command::OneStore(action) => {
-                let showcase = showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
-                one_store::run(&mut self.one_store, action, &showcase.one_store)
+                showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
+                let dir = folder.as_ref().map(|f| f.path.as_path());
+                one_store::run(&mut self.one_store, action, dir)
             }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
@@ -675,15 +679,12 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         .any(|(pid, name)| *pid == ws && &**name == crate::driver::showoff::NAME)
         .then(|| Showcase {
             parts: d.data.join(PARTS_LIBRARY),
-            one_store: d.data.join(ONE_STORE),
             assembly: d.data.join(ASSEMBLY),
         })
 }
 
 /// The Showoff's example parts library's folder, in the Program's data directory.
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
-/// The Showoff's one store's folder, in the Program's data directory.
-const ONE_STORE: &str = "showoff-one-store";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
 
@@ -1319,7 +1320,6 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
         };
         let browse = |s: &mut Session| {
@@ -1360,7 +1360,6 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
             }),
         };
@@ -1374,7 +1373,6 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
             }),
         };
@@ -1415,14 +1413,18 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
         };
+        let chosen = Folder {
+            path: dir.join("one-store"),
+            name: "one-store".into(),
+        };
+        std::fs::create_dir_all(&chosen.path).unwrap();
         let run = |s: &mut Session, action: ui::one_store::Action| {
             s.run(
                 Input {
                     ask: Ask::Ui(Command::OneStore(action)),
-                    folder: None,
+                    folder: Some(chosen.clone()),
                     showcase: Some(showcase.clone()),
                 },
                 None,
@@ -1467,6 +1469,12 @@ mod tests {
             !reopened.contains(" 0 bytes"),
             "the unfinished save was dropped: {reopened}"
         );
+        assert_eq!(
+            run(&mut s, Action::Fill),
+            Err(ui::one_store::NOT_EMPTY.to_string()),
+            "a folder with a store in it is not filled over"
+        );
+        assert!(s.view().one_store.store.is_some(), "the open store stays");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

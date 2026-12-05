@@ -24,6 +24,7 @@
 //! | [`resources`] | What each element holds, sorted and paged, with its start-up issues |
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
+//! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 
 pub mod case;
 pub mod clay;
@@ -36,6 +37,7 @@ pub mod resources;
 pub mod run;
 pub mod showoff;
 pub mod suite;
+pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).
 #[derive(Clone, Debug, PartialEq)]

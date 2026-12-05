@@ -520,6 +520,9 @@ fn build_page(
         Tab::Workspaces => {
             workspaces(w, page, m, st);
             crate::scene::section(w, page, m, st.item.get());
+            if let Some(trees) = w.ext::<lince_component_hosts::RepresentationPage>() {
+                (trees.0)(w, page);
+            }
         }
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),

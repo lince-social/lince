@@ -253,6 +253,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    (
+        "workspace-115-prototype.case",
+        include_str!("../../cases/workspace-115-prototype.case"),
+    ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
         "workspace-019-shared-geometry.case",

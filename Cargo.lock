@@ -8871,6 +8871,7 @@ dependencies = [
  "lince-desktop-settings",
  "lince-document",
  "lince-dynamics",
+ "lince-ecad",
  "lince-editor",
  "lince-files",
  "lince-fiote-castle",

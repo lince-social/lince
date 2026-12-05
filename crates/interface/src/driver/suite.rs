@@ -371,6 +371,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-118-fault-bench.case",
         include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
+    // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
+    // the accepted plan, and the accepted ledger unchanged after discarding it.
+    (
+        "workspace-105-delay-preview.case",
+        include_str!("../../cases/workspace-105-delay-preview.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

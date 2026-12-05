@@ -1821,4 +1821,125 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// Stage 017's showcase: the display corner's context for the host and the visitor, a
+    /// continuation expired by a move by hand, deltas, Fiote asked with the context, and 10,000
+    /// selected items under the cap.
+    #[test]
+    fn the_fiote_context_is_given_in_the_showoff() {
+        use ui::fiote_context::{self as fc, Action, Chosen, Reader};
+        let dir = scratch("fiote-context");
+        let mut s = Session::default();
+        assert_eq!(
+            ui_run(&mut s, Command::FioteContext(Action::Load)),
+            Err(fc::SHOWOFF_ONLY.to_string())
+        );
+        let showcase = Showcase {
+            parts: dir.join(PARTS_LIBRARY),
+            assembly: dir.join(ASSEMBLY),
+            second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
+            authorized: dir.join(AUTHORIZED),
+            fiote_context: dir.join(FIOTE_CONTEXT),
+        };
+        let run = |s: &mut Session, action: Action| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::FioteContext(action)),
+                    folder: None,
+                    showcase: Some(showcase.clone()),
+                },
+                None,
+            )
+            .said
+            .expect("a command says something")
+        };
+        assert_eq!(run(&mut s, Action::Whole), Err(fc::NO_ROOM.to_string()));
+        assert_eq!(run(&mut s, Action::Load), Ok(fc::LOADED.to_string()));
+        assert_eq!(s.view().fiote_context.room, Some(100));
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Err(fc::NO_SELECTION.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Select(Chosen::Corner)),
+            Ok(fc::SELECTED_CORNER.to_string())
+        );
+        let shown = |s: &Session| s.view().fiote_context.shown.expect("a context");
+
+        // The host: 16 members, nothing withheld, more than one page under the cap.
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Ok("Gave the host the whole context: 16 members.".to_string())
+        );
+        let h = shown(&s);
+        assert_eq!(h.total, 16);
+        assert_eq!(&*h.omitted.fields, "none");
+        assert_eq!(h.omitted.unavailable, 0);
+        assert!(h.more && h.bytes <= h.cap);
+        assert_eq!(h.frame.as_deref(), Some("root"));
+        assert_eq!(run(&mut s, Action::Next), Ok(fc::PAGED.to_string()));
+        assert_eq!(shown(&s).first, h.last + 1);
+
+        // A new first page; a selected shelf moved by hand expires its continuation.
+        run(&mut s, Action::Whole).unwrap();
+        assert_eq!(run(&mut s, Action::Move), Ok(fc::moved("Public shelf")));
+        assert_eq!(run(&mut s, Action::Next), Ok(fc::EXPIRED.to_string()));
+        assert_eq!(
+            run(&mut s, Action::Since),
+            Ok("Gave the host a delta: 1 changed, 0 removed.".to_string())
+        );
+
+        // The visitor: 8 members, poses and names only, 8 unavailable.
+        assert_eq!(
+            run(&mut s, Action::ReadAs(Reader::Visitor)),
+            Ok("Reading as visitor.".to_string())
+        );
+        assert_eq!(run(&mut s, Action::Since), Err(fc::NO_SINCE.to_string()));
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Ok("Gave the visitor the whole context: 8 members.".to_string())
+        );
+        let v = shown(&s);
+        assert_eq!(&*v.omitted.fields, "definition, source, record, overridden");
+        assert_eq!(v.omitted.unavailable, 8);
+        assert!(!v.more && v.bytes <= v.cap);
+
+        // Fiote is asked with the context, then with a delta after a move by hand.
+        assert_eq!(
+            run(&mut s, Action::Hand),
+            Ok("Asked Fiote with the whole context: 8 members.".to_string())
+        );
+        assert_eq!(
+            s.view().fiote_context.handed.map(|h| h.unavailable),
+            Some(8)
+        );
+        run(&mut s, Action::Move).unwrap();
+        assert_eq!(
+            run(&mut s, Action::Hand),
+            Ok("Asked Fiote with a delta: 1 changed, 0 removed.".to_string())
+        );
+
+        // 10,000 selected as the host: under the cap; one edit, then a delta.
+        run(&mut s, Action::ReadAs(Reader::Host)).unwrap();
+        assert_eq!(
+            run(&mut s, Action::Select(Chosen::Many)),
+            Ok(fc::SELECTED_MANY.to_string())
+        );
+        assert_eq!(run(&mut s, Action::Hand), Err(fc::TOO_WIDE.to_string()));
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Ok("Gave the host the whole context: 10,000 members.".to_string())
+        );
+        let many = shown(&s);
+        assert!(many.more && many.bytes <= many.cap);
+        assert_eq!(many.cap, lince_journal::model::context::CAP);
+        assert_eq!(run(&mut s, Action::Move), Ok(fc::moved("Host annotation")));
+        assert_eq!(
+            run(&mut s, Action::Since),
+            Ok("Gave the host a delta: 1 changed, 0 removed.".to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -7,6 +7,7 @@
 //! | [`tree`] | The document as content-addressed chunks; its revision |
 //! | [`chunks`] | Where chunks are kept |
 //! | [`store`] | The log, group commit, receipts, snapshots and recovery |
+//! | [`query`] | Authorized spatial and semantic queries for principals with source grants |
 //!
 //! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,
 //! `store::workspace_scene`) is imported into a new store by `store::workspace_scene::import`
@@ -14,6 +15,7 @@
 
 pub mod chunks;
 pub mod codec;
+pub mod query;
 pub mod store;
 pub mod tree;
 

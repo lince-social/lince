@@ -46,6 +46,7 @@ mod mechanism;
 mod motion_replay;
 mod opamp;
 mod ports;
+mod noise_band;
 mod prototype;
 mod shared_area;
 
@@ -421,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     BoardRules,
+    NoiseBand,
     Prototype,
     Results,
     Resources,
@@ -1285,6 +1287,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        look::button(w, line, "Thermal noise", move |w| w.set(page, Page::NoiseBand));
+        let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
+        let noise_band_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1420,6 +1425,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::NoiseBand => {
+                    w.get(noise_band_revision);
+                    w.untrack(|w| noise_band::show(w, body, &noise_band_state, noise_band_revision));
                     return;
                 }
                 Page::Prototype => {

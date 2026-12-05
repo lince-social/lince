@@ -2,6 +2,7 @@
 //! All component parameters use SI. Positive branch current flows from a to b.
 pub mod domains;
 mod linear;
+pub mod noise;
 mod step;
 pub mod thermal_model;
 mod topology;

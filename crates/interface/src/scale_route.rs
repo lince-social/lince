@@ -50,6 +50,7 @@ enum Step {
     Outward,
     Second,
     Widen,
+    CompareRoots,
 }
 
 impl Step {
@@ -61,6 +62,7 @@ impl Step {
             Step::Return => "Returning to the ball…",
             Step::Outward => "Travelling outward to the orbit…",
             Step::Second => "Opening a second view at the far structure…",
+            Step::CompareRoots => "Traversing both selected features…",
             Step::Widen => "Widening the empty extent a thousand times…",
         }
     }
@@ -73,6 +75,7 @@ impl Step {
             Step::Return => "Returned to the ball",
             Step::Outward => "Travelled outward to the orbit",
             Step::Second => "Opened a second view at the far structure",
+            Step::CompareRoots => "Compared globe and invented routes",
             Step::Widen => "Widened the empty extent a thousand times",
         }
     }
@@ -138,6 +141,7 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
         (OUTWARD, Step::Outward),
         (SECOND, Step::Second),
         (WIDEN, Step::Widen),
+        ("Traverse independent scale routes", Step::CompareRoots),
     ] {
         let k = kept.clone();
         look::button(w, holder, name, move |w| run(w, &k, step));
@@ -183,6 +187,10 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
 
 /// Runs a step in real time and says what it did.
 fn perform(route: &Mutex<Option<ScaleRoute>>, step: Step, on_unit: &mut dyn FnMut(&str)) -> String {
+    if step == Step::CompareRoots {
+        let evidence = lince_world::scale::selected_route::paired().unwrap_or_else(|error| error);
+        return format!("{}. {}", step.done(), evidence);
+    }
     let mut guard = route.lock().unwrap_or_else(PoisonError::into_inner);
     let r = guard.get_or_insert_with(ScaleRoute::open);
     let what = step.done();
@@ -205,11 +213,12 @@ fn perform(route: &Mutex<Option<ScaleRoute>>, step: Step, on_unit: &mut dyn FnMu
         }
         Step::Second => r.second_view(what, SECOND_FRAMES, Pace::RealTime),
         Step::Widen => r.widen(what),
+        Step::CompareRoots => unreachable!(),
     };
     match step {
         Step::Inward | Step::Return | Step::Second => report.notes.push(r.measures_text()),
         Step::Far => report.notes.push(r.fixed_unit_text()),
-        Step::Outward | Step::Widen => {}
+        Step::Outward | Step::Widen | Step::CompareRoots => {}
     }
     report.text()
 }

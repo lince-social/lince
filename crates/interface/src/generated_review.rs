@@ -219,7 +219,9 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         }
         if let Some(prior) = current.documents.get(&id) {
             if prior.document != source.document || prior.rights != source.rights {
-                return Err("Conflicting external source document; repin it before adoption".into());
+                return Err(
+                    "Conflicting external source document; repin it before adoption".into(),
+                );
             }
         } else {
             current.documents.insert(id, source);

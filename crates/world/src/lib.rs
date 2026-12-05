@@ -100,7 +100,7 @@ pub mod terrain;
 pub mod tileset;
 pub mod world;
 
+pub mod city_index;
 pub mod region_clip;
 pub mod registration;
 pub mod reimport;
-pub mod city_index;

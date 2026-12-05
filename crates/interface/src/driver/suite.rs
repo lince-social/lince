@@ -220,33 +220,6 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-definition-import.case",
         include_str!("../../cases/workspace-definition-import.case"),
     ),
-    // Stage 005b, in this order: the reopened store is the one the first case interrupted.
-    (
-        "workspace-005b-one-store.case",
-        include_str!("../../cases/workspace-005b-one-store.case"),
-    ),
-    (
-        "workspace-005b-one-store-reopened.case",
-        include_str!("../../cases/workspace-005b-one-store-reopened.case"),
-    ),
-    // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
-    // and a link to the canvas that selects both ways and copies no desktop scene.
-    (
-        "workspace-005c-assembly-pose-and-parent.case",
-        include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
-    ),
-    // Stage 005d: two writers of the bracket assembly, moves that do not touch both landing, a
-    // kept conflict, and a draft that waits while its authority cannot be reached.
-    (
-        "workspace-005d-second-writer.case",
-        include_str!("../../cases/workspace-005d-second-writer.case"),
-    ),
-    // Stage 006: a device placed twice, each occurrence choosing its own inert behavior model;
-    // a switch undone, one binding edited, an offline reopen and a stale selection.
-    (
-        "workspace-006-behavior-choice.case",
-        include_str!("../../cases/workspace-006-behavior-choice.case"),
-    ),
     // Stage 018: a coarse scene refined on demand (the Representation tree section).
     (
         "workspace-018-coarse-scene-refine.case",
@@ -256,6 +229,15 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-058a-bounded-workers.case",
         include_str!("../../cases/workspace-058a-bounded-workers.case"),
+    ),
+    // Stage 005b, in this order: the reopened store is the one the first case interrupted.
+    (
+        "workspace-005b-one-store.case",
+        include_str!("../../cases/workspace-005b-one-store.case"),
+    ),
+    (
+        "workspace-005b-one-store-reopened.case",
+        include_str!("../../cases/workspace-005b-one-store-reopened.case"),
     ),
     // Stage 044a: the time and event kernel on the Laboratory's events bench.
     (
@@ -276,6 +258,24 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-046a-cell-garden.case",
         include_str!("../../cases/workspace-046a-cell-garden.case"),
+    ),
+    // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
+    // and a link to the canvas that selects both ways and copies no desktop scene.
+    (
+        "workspace-005c-assembly-pose-and-parent.case",
+        include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
+    ),
+    // Stage 005d: two writers of the bracket assembly, moves that do not touch both landing, a
+    // kept conflict, and a draft that waits while its authority cannot be reached.
+    (
+        "workspace-005d-second-writer.case",
+        include_str!("../../cases/workspace-005d-second-writer.case"),
+    ),
+    // Stage 006: a device placed twice, each occurrence choosing its own inert behavior model;
+    // a switch undone, one binding edited, an offline reopen and a stale selection.
+    (
+        "workspace-006-behavior-choice.case",
+        include_str!("../../cases/workspace-006-behavior-choice.case"),
     ),
 ];
 

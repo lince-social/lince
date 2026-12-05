@@ -28,15 +28,15 @@
 //! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
 //! part to the bracket of the model workbench's Room, and the example parts library is written
 //! into the Program's data directory and browsed from there. Its "One store" section keeps a
-//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in the
-//! Program's data directory too. The bracket example also opens the bracket assembly on the one
-//! store ([`assembly`], stage 005c): an assembly that is a definition, placed twice, whose
-//! placement links to a Room member so that selecting either selects the other. Its "Second
-//! writer" section ([`second_writer`], stage 005d) has two writers' drafts publish moves of that
-//! assembly through the one store's field-level acceptance, and keeps conflicts. Its
-//! "Selectable behavior" section ([`behavior`], stage 006) keeps the sensor device of fixture
-//! B42 on the one store, placed twice, each occurrence choosing one of two inert behavior
-//! models through the same edit path.
+//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in a folder
+//! chosen through the file picker, so a new process finds it again. The bracket example also
+//! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
+//! definition, placed twice, whose placement links to a Room member so that selecting either
+//! selects the other. Its "Second writer" section ([`second_writer`], stage 005d) has two
+//! writers' drafts publish moves of that assembly through the one store's field-level
+//! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
+//! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
+//! choosing one of two inert behavior models through the same edit path.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -128,12 +128,11 @@ struct Input {
     showcase: Option<Showcase>,
 }
 
-/// What the Showoff's controls need: where its example parts library, its one store and its
-/// bracket assembly are kept.
+/// What the Showoff's controls need: where its example parts library and its bracket assembly
+/// are kept.
 #[derive(Clone, Debug)]
 struct Showcase {
     parts: PathBuf,
-    one_store: PathBuf,
     assembly: PathBuf,
     second_writer: PathBuf,
     behavior: PathBuf,
@@ -212,6 +211,9 @@ impl Session {
                 Err(ui::library::NO_DESTINATION)
             }
             Command::Library(ui::library::Action::Browse) => Ok(Some(FileMode::Read)),
+            Command::OneStore(ui::one_store::Action::Fill | ui::one_store::Action::Reopen) => {
+                Ok(Some(FileMode::ReadWrite))
+            }
             _ => Ok(None),
         }
     }
@@ -340,8 +342,9 @@ impl Session {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
             Command::OneStore(action) => {
-                let showcase = showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
-                one_store::run(&mut self.one_store, action, &showcase.one_store)
+                showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
+                let dir = folder.as_ref().map(|f| f.path.as_path());
+                one_store::run(&mut self.one_store, action, dir)
             }
             Command::SecondWriter(action) => {
                 let showcase = showcase.ok_or(ui::second_writer::SHOWOFF_ONLY)?;
@@ -752,7 +755,6 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         .any(|(pid, name)| *pid == ws && &**name == crate::driver::showoff::NAME)
         .then(|| Showcase {
             parts: d.data.join(PARTS_LIBRARY),
-            one_store: d.data.join(ONE_STORE),
             assembly: d.data.join(ASSEMBLY),
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
@@ -761,8 +763,6 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
 
 /// The Showoff's example parts library's folder, in the Program's data directory.
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
-/// The Showoff's one store's folder, in the Program's data directory.
-const ONE_STORE: &str = "showoff-one-store";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
 /// The Showoff's two writers' store and drafts, in the Program's data directory.
@@ -1436,7 +1436,6 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
@@ -1479,7 +1478,6 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
@@ -1495,7 +1493,6 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
-                one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
@@ -1538,16 +1535,20 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
-            one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
         };
+        let chosen = Folder {
+            path: dir.join("one-store"),
+            name: "one-store".into(),
+        };
+        std::fs::create_dir_all(&chosen.path).unwrap();
         let run = |s: &mut Session, action: ui::one_store::Action| {
             s.run(
                 Input {
                     ask: Ask::Ui(Command::OneStore(action)),
-                    folder: None,
+                    folder: Some(chosen.clone()),
                     showcase: Some(showcase.clone()),
                 },
                 None,
@@ -1592,6 +1593,12 @@ mod tests {
             !reopened.contains(" 0 bytes"),
             "the unfinished save was dropped: {reopened}"
         );
+        assert_eq!(
+            run(&mut s, Action::Fill),
+            Err(ui::one_store::NOT_EMPTY.to_string()),
+            "a folder with a store in it is not filled over"
+        );
+        assert!(s.view().one_store.store.is_some(), "the open store stays");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

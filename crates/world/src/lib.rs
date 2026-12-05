@@ -100,3 +100,4 @@ pub mod tileset;
 pub mod world;
 
 pub mod registration;
+pub mod reimport;

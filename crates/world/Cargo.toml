@@ -27,7 +27,7 @@ bytemuck = { version = "=1.25.2", features = ["derive"] }
 memmap2 = "=0.9.11"
 # glTF 2.0 / GLB import. No `import` feature: buffers are resolved here (GLB chunk, files beside the
 # document, data URIs), so no image codecs are pulled in.
-gltf = { version = "=1.4.1", default-features = false, features = ["utils", "KHR_materials_unlit", "KHR_materials_emissive_strength"] }
+gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names", "KHR_materials_unlit", "KHR_materials_emissive_strength"] }
 # `.gcloud` splat files of saved workspaces are FlexBuffers (DECISIONS.md W-40).
 flexbuffers = "=25.12.19"
 

@@ -193,6 +193,19 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// The methods this program gives its bounded workers (Workspace M8): the Laboratory's study
+/// (stage 135) and the glTF importer that keeps every element (stage 076, D09.6).
+pub const WORKER_METHODS: &[lince_worker::Method] = &[
+    lince_worker::Method {
+        name: lince_laboratory::study::METHOD,
+        run: lince_laboratory::study::method,
+    },
+    lince_worker::Method {
+        name: lince_world::model::elements::METHOD,
+        run: lince_world::model::elements::method,
+    },
+];
+
 /// The `lince-interface` binary's whole run on `args` (the arguments after the program's name): its
 /// development commands on the development data directory, which is never the owner's Lince
 /// directory, and `drive`, whose cases each get a temporary Cell. Call it first thing in `main`,
@@ -205,7 +218,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
     // A bounded worker (Workspace M8): the launcher starts this program again as one; it runs
     // before anything else here starts a thread or changes the environment.
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
-        return lince_worker::child::main_with(lince_laboratory::METHODS);
+        return lince_worker::child::main_with(WORKER_METHODS);
     }
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");

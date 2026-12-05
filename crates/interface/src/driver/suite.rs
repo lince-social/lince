@@ -436,6 +436,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-039-movement-clip.case",
         include_str!("../../cases/workspace-039-movement-clip.case"),
     ),
+    // Stage 076: the Laboratory's editable import, a supplied model imported in a bounded worker
+    // as a pinned source, placed twice, one copy edited, reopened and inspected apart.
+    (
+        "workspace-076-editable-import.case",
+        include_str!("../../cases/workspace-076-editable-import.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

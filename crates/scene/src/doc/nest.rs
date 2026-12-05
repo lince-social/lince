@@ -74,6 +74,16 @@ impl Placement {
             .ok()
             .map(|i| &self.overrides[i].pose)
     }
+
+    /// Whether this placement hides the occurrence at `path` below it, by a hide of that path or
+    /// of one above it (stage 076).
+    pub fn hides(&self, path: &[SlotId]) -> bool {
+        (1..=path.len()).any(|n| {
+            self.hidden
+                .binary_search_by(|h| h.as_slice().cmp(&path[..n]))
+                .is_ok()
+        })
+    }
 }
 
 /// The slot at `path` below definition `definition`: each slot of the path is one of the
@@ -148,6 +158,13 @@ impl Document {
             pose = pose.compose(link);
         }
         Ok(pose)
+    }
+
+    /// Whether `occurrence` is hidden by its placement (stage 076).
+    pub fn hidden(&self, occurrence: &Occurrence) -> bool {
+        self.placements
+            .get(&occurrence.placement)
+            .is_some_and(|p| p.hides(&occurrence.path))
     }
 
     /// What `occurrence` resolves to, by its slot path.

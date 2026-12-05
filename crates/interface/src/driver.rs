@@ -35,6 +35,7 @@
 //! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
+//! | [`editable_import`] | The Laboratory's editable import: a supplied model imported in a bounded worker, placed twice, one copy edited, reopened and inspected apart (stage 076) |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 
@@ -44,6 +45,7 @@ pub mod cave;
 pub mod clay;
 pub mod corridor;
 pub mod domains;
+pub mod editable_import;
 pub mod events;
 pub mod experiment;
 pub mod fault;

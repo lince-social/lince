@@ -790,6 +790,7 @@ impl Desk {
                     overrides: from.overrides.clone(),
                     behaviors: from.behaviors.clone(),
                     unit: from.unit,
+                    hidden: from.hidden.clone(),
                 };
                 let edit = Edit {
                     request,

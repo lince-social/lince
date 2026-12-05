@@ -20,11 +20,11 @@
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
 //!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Cave overhang"
 //!   (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
-//!   library part" (stage 114, [`super::part_update`]); "Scope bench" (stage 117,
-//!   [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]); "Physical prototype"
-//!   (stage 115) and "Typed ports" (stage 014: the native connection editor over fixture B42);
-//!   "Circuit experiment" (stage 119, [`super::experiment`]); the status line; the lines,
-//!   scrolling.
+//!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
+//!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
+//!   (stage 118, [`super::fault`]); "Physical prototype" (stage 115) and "Typed ports" (stage
+//!   014: the native connection editor over fixture B42); "Circuit experiment" (stage 119,
+//!   [`super::experiment`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1348,6 +1348,29 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             if started.is_err() {
                 say(w, &l, super::part_update::NO_THREAD);
+            }
+        });
+        // Beside them, the editable import (stage 076): the kiosk imported in a bounded worker as
+        // a pinned source, placed twice, one copy edited, reopened and inspected apart.
+        let l = lab.clone();
+        look::button(w, line, super::editable_import::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::editable_import::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-editable-import".into())
+                .spawn(move || {
+                    let (text, out) = super::editable_import::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::editable_import::NO_THREAD);
             }
         });
         // The typed ports page (stage 014): the native connection editor over fixture B42.

@@ -272,7 +272,7 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 11     | behavior selections    | 0        | 006   | written, read |
 /// | 12     | the unit a frame takes | 1        | 007   | written, read |
 /// | 13     | mount                  | 2        | 022   | reserved      |
-/// | 15     | hidden paths           | 3        | 076   | reserved      |
+/// | 15     | hidden paths           | 3        | 076   | written, read |
 /// | 17     | support                | 4        | 013   | reserved      |
 ///
 /// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
@@ -287,8 +287,9 @@ impl Rows for Placement {
         let placed = rows(keys, table);
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
+        let hiding = placed.clone().any(|p| !p.hidden.is_empty());
         // The optional columns this leaf writes, in column order.
-        let optional = [selecting, declaring];
+        let optional = [selecting, declaring, hiding];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
         w.var(10 + optional.iter().filter(|written| **written).count() as u64);
@@ -331,7 +332,10 @@ impl Rows for Placement {
             });
         }
         if declaring {
-            column(out, 12, 1, |w| placed.for_each(|p| w.put(&p.unit)));
+            column(out, 12, 1, |w| placed.clone().for_each(|p| w.put(&p.unit)));
+        }
+        if hiding {
+            column(out, 15, 1, |w| placed.for_each(|p| w.put(&p.hidden)));
         }
     }
 
@@ -385,12 +389,20 @@ impl Rows for Placement {
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
         let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
+        let hidden = each_or(
+            &fields,
+            15,
+            n,
+            Vec::new(),
+            <Vec<Vec<SlotId>> as Codec>::get,
+        )?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
             .zip(units)
+            .zip(hidden)
             .enumerate()
-            .map(|(i, ((overrides, behaviors), unit))| {
+            .map(|(i, (((overrides, behaviors), unit), hidden))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -409,6 +421,7 @@ impl Rows for Placement {
                         overrides,
                         behaviors,
                         unit,
+                        hidden,
                     },
                 )
             })
@@ -743,6 +756,7 @@ impl Tree {
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
+            | DocOp::Hide { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Bind { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}

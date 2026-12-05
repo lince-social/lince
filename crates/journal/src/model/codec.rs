@@ -31,7 +31,7 @@
 //! | 22     | mount (claimed)                                         | 022       |
 //! | 23, 24 | retired: stage 022's mounted placement, now 40, 41      | 022       |
 //! | 25–27  | free                                                    |           |
-//! | 28     | hide (claimed)                                          | 076       |
+//! | 28     | hide                                                    | 076       |
 //! | 29, 30 | retired: stage 076's hiding placement, now 40, 41       | 076       |
 //! | 31–33  | free                                                    |           |
 //! | 34     | edit a support (claimed)                                | 013       |
@@ -51,7 +51,7 @@
 //! | 0   | behavior selections (`Vec<Selection>`)     | 006   | 11          |
 //! | 1   | the unit its frame declares (`FrameUnit`)  | 007   | 12          |
 //! | 2   | mount (reserved: no codec yet)             | 022   | 13          |
-//! | 3   | hidden paths (reserved: no codec yet)      | 076   | 15          |
+//! | 3   | hidden paths (`Vec<SlotPath>`)             | 076   | 15          |
 //! | 4   | support (reserved: no codec yet)           | 013   | 17          |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
@@ -76,7 +76,7 @@
 //! | 9   | a frame unit                 | 007   |
 //! | 10  | the canvas calibration       | 007   |
 //! | 11, 12, 14 | free                  |       |
-//! | 13  | hidden paths (claimed)       | 076   |
+//! | 13  | hidden paths                 | 076   |
 //! | 15  | a support (claimed)          | 013   |
 //! | 16  | a mount (claimed)            | 022   |
 
@@ -574,6 +574,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         overrides: r.get()?,
         behaviors: Vec::new(),
         unit: None,
+        hidden: Vec::new(),
     })
 }
 
@@ -594,12 +595,14 @@ fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
 }
 
 /// The flag bits of a placement record (see the registry at the top): which optional fields
-/// follow the placement as stage 005c wrote it. Bits 2 (mount, stage 022), 3 (hidden paths,
-/// stage 076) and 4 (support, stage 013) are reserved and still refused.
+/// follow the placement as stage 005c wrote it. Bits 2 (mount, stage 022) and 4 (support,
+/// stage 013) are reserved and still refused.
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
+/// The occurrences the placement hides (stage 076).
+const WITH_HIDDEN: u64 = 1 << 3;
 /// The bits this version reads.
-const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT;
+const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_HIDDEN;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -609,6 +612,9 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.unit.is_some() {
         flags |= WITH_UNIT;
+    }
+    if !p.hidden.is_empty() {
+        flags |= WITH_HIDDEN;
     }
     flags
 }
@@ -626,6 +632,9 @@ impl Codec for Placement {
         if let Some(unit) = &self.unit {
             unit.put(w);
         }
+        if flags & WITH_HIDDEN != 0 {
+            w.put(&self.hidden);
+        }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         let mut placement = placement_v2(r)?;
@@ -642,6 +651,12 @@ impl Codec for Placement {
         }
         if flags & WITH_UNIT != 0 {
             placement.unit = Some(r.get()?);
+        }
+        if flags & WITH_HIDDEN != 0 {
+            placement.hidden = r.get()?;
+            if placement.hidden.is_empty() {
+                return Err(bad("empty placement field", 3));
+            }
         }
         Ok(placement)
     }
@@ -757,6 +772,18 @@ impl Codec for DocOp {
                 from.put(w);
                 to.put(w);
             }
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                w.u8(28);
+                slot.put(w);
+                w.put(path);
+                w.bool(*from);
+                w.bool(*to);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -862,6 +889,12 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: r.get()?,
             },
+            28 => DocOp::Hide {
+                slot: r.get()?,
+                path: r.get()?,
+                from: r.bool()?,
+                to: r.bool()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -908,6 +941,11 @@ impl Codec for Field {
                 slot.put(w);
             }
             Field::Calibration => w.u8(10),
+            Field::Hidden(slot, path) => {
+                w.u8(13);
+                slot.put(w);
+                w.put(path);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -922,6 +960,7 @@ impl Codec for Field {
             8 => Field::Behavior(r.get()?, r.get()?),
             9 => Field::Unit(r.get()?),
             10 => Field::Calibration,
+            13 => Field::Hidden(r.get()?, r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -1227,6 +1266,7 @@ mod tests {
             ..selecting.clone()
         };
         let micro = Some(FrameUnit::power_of_ten(-6));
+        let hidden = vec![vec![SlotId::generate()], vec![SlotId::generate(), SlotId::generate()]];
         let slot = ids.first;
 
         // No optional field: tags 10 and 11, byte for byte the layout of stage 005c.
@@ -1258,8 +1298,9 @@ mod tests {
             assert_eq!(decode::<DocOp>(&expected), Ok(op));
         }
 
-        // Behaviors (bit 0), a unit (bit 1) and both: tags 40 and 41.
-        for flags in 1..4u64 {
+        // Every combination of behaviors (bit 0), a unit (bit 1) and hidden paths (bit 3, stage
+        // 076): tags 40 and 41.
+        for flags in (1..16u64).filter(|f| f & (1 << 2) == 0) {
             let p = Placement {
                 behaviors: if flags & WITH_BEHAVIORS != 0 {
                     selecting.behaviors.clone()
@@ -1267,6 +1308,11 @@ mod tests {
                     Vec::new()
                 },
                 unit: if flags & WITH_UNIT != 0 { micro } else { None },
+                hidden: if flags & WITH_HIDDEN != 0 {
+                    hidden.clone()
+                } else {
+                    Vec::new()
+                },
                 ..plain.clone()
             };
             assert_eq!(placement_fields(&p), flags);
@@ -1296,6 +1342,9 @@ mod tests {
                 }
                 if let Some(unit) = &p.unit {
                     unit.put(&mut w);
+                }
+                if flags & WITH_HIDDEN != 0 {
+                    w.put(&p.hidden);
                 }
                 let bytes = encode(&op);
                 assert_eq!(bytes, expected, "flags {flags}");
@@ -1361,9 +1410,9 @@ mod tests {
             );
         }
 
-        // A bit this version does not know is refused: the reserved bits of the mount (2), the
-        // hidden paths (3) and the support (4) among them, until their stages give them codecs.
-        for bit in [2u32, 3, 4, 5, 63] {
+        // A bit this version does not know is refused: the reserved bits of the mount (2) and
+        // the support (4) among them, until their stages give them codecs.
+        for bit in [2u32, 4, 5, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);
@@ -1384,5 +1433,24 @@ mod tests {
         w.var(WITH_BEHAVIORS);
         w.put(&Vec::<Selection>::new());
         assert!(decode::<Placement>(&bytes).is_err());
+        let mut bytes = Vec::new();
+        let mut w = Writer { buf: &mut bytes };
+        put_placement_v2(&mut w, &plain);
+        w.var(WITH_HIDDEN);
+        w.put(&Vec::<Vec<SlotId>>::new());
+        assert!(decode::<Placement>(&bytes).is_err());
+
+        // Stage 076's hide (op 28) and the field it writes (field tag 13) read back.
+        let hide = DocOp::Hide {
+            slot,
+            path: vec![SlotId::generate()],
+            from: false,
+            to: true,
+        };
+        assert_eq!(encode(&hide)[0], 28);
+        assert_eq!(decode::<DocOp>(&encode(&hide)), Ok(hide.clone()));
+        let written = hide.writes();
+        assert!(matches!(written.as_slice(), [Field::Hidden(..)]));
+        assert_eq!(decode::<Field>(&encode(&written[0])), Ok(written[0].clone()));
     }
 }

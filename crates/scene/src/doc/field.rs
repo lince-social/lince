@@ -32,6 +32,8 @@ pub enum Field {
     Unit(SlotId),
     /// The document's canvas calibration (stage 007).
     Calibration,
+    /// Whether a placement hides its occurrence at a path below it (stage 076).
+    Hidden(SlotId, SlotPath),
 }
 
 impl Field {
@@ -44,7 +46,8 @@ impl Field {
             | Field::Record(s)
             | Field::Override(s, _)
             | Field::Behavior(s, _)
-            | Field::Unit(s) => Some(*s),
+            | Field::Unit(s)
+            | Field::Hidden(s, _) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
@@ -71,6 +74,12 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
             .iter()
             .map(|s| Field::Behavior(slot, s.path.clone())),
     );
+    out.extend(
+        placement
+            .hidden
+            .iter()
+            .map(|path| Field::Hidden(slot, path.clone())),
+    );
 }
 
 fn tidy(mut fields: Vec<Field>) -> Vec<Field> {
@@ -96,6 +105,7 @@ impl DocOp {
             DocOp::Bind { slot, .. } => out.push(Field::Record(*slot)),
             DocOp::Link { .. } => out.push(Field::Link),
             DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
+            DocOp::Hide { slot, path, .. } => out.push(Field::Hidden(*slot, path.clone())),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
         }
         tidy(out)
@@ -149,6 +159,9 @@ impl DocOp {
             DocOp::Link { to, .. } => {
                 out.push(Field::Link);
                 out.extend(to.map(|l| Field::Placed(l.slot)));
+            }
+            DocOp::Hide { slot, path, .. } => {
+                out.extend([Field::Placed(*slot), Field::Hidden(*slot, path.clone())]);
             }
             DocOp::Declare { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Unit(*slot)]);

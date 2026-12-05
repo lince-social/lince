@@ -34,6 +34,8 @@ pub enum Field {
     Calibration,
     /// A placement's relations to its frame parent: its joints and mates (stage 034).
     Relations(SlotId),
+    /// A placement's exact part history (stage 062).
+    Shape(SlotId),
 }
 
 impl Field {
@@ -47,7 +49,8 @@ impl Field {
             | Field::Override(s, _)
             | Field::Behavior(s, _)
             | Field::Unit(s)
-            | Field::Relations(s) => Some(*s),
+            | Field::Relations(s)
+            | Field::Shape(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
@@ -77,6 +80,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     if !placement.relations.is_empty() {
         out.push(Field::Relations(slot));
     }
+    if placement.shape.is_some() {
+        out.push(Field::Shape(slot));
+    }
 }
 
 fn tidy(mut fields: Vec<Field>) -> Vec<Field> {
@@ -104,6 +110,7 @@ impl DocOp {
             DocOp::Declare { slot, .. } => out.push(Field::Unit(*slot)),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
             DocOp::Relate { slot, .. } => out.push(Field::Relations(*slot)),
+            DocOp::Shape { slot, .. } => out.push(Field::Shape(*slot)),
         }
         tidy(out)
     }
@@ -170,6 +177,9 @@ impl DocOp {
                     Field::Pose(*slot),
                 ]);
                 out.extend(to.iter().map(|r| Field::Placed(r.with)));
+            }
+            DocOp::Shape { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Shape(*slot)]);
             }
         }
         tidy(out)

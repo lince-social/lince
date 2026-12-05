@@ -790,8 +790,13 @@ impl Desk {
                     overrides: from.overrides.clone(),
                     behaviors: from.behaviors.clone(),
                     unit: from.unit,
-                    // A copy stands where it is put: it holds no joint to its parent.
+                    // A copy stands where it is put: it holds no joint to its parent, so its
+                    // shape keeps no anchor.
                     relations: Vec::new(),
+                    shape: from.shape.clone().map(|s| lince_scene::doc::finish::Shape {
+                        anchors: Vec::new(),
+                        ..s
+                    }),
                 };
                 let edit = Edit {
                     request,

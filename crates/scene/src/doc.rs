@@ -39,6 +39,7 @@ pub mod behavior;
 mod closeups;
 mod example;
 pub mod field;
+pub mod finish;
 pub mod nest;
 mod pose;
 pub mod relation;
@@ -248,6 +249,8 @@ pub struct Placement {
     /// Its relations to its frame parent: joints and mates, in the order they were added
     /// (stage 034).
     pub relations: Vec<Relation>,
+    /// Its exact part's feature history and the faces its relations' ports stand on (stage 062).
+    pub shape: Option<finish::Shape>,
 }
 
 impl Placement {
@@ -263,6 +266,7 @@ impl Placement {
             behaviors: Vec::new(),
             unit: None,
             relations: Vec::new(),
+            shape: None,
         }
     }
 
@@ -616,6 +620,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         check_pose(&o.pose)?;
     }
     behavior::check_selections(doc, placement)?;
+    if let Some(shape) = &placement.shape {
+        finish::check(shape)?;
+    }
     relation::check(doc, slot, placement, &placement.relations)
 }
 
@@ -720,6 +727,13 @@ pub enum DocOp {
         from: Vec<Relation>,
         to: Vec<Relation>,
     },
+    /// Sets (`to`) or clears (`None`) placement `slot`'s exact part history, `from` as it holds
+    /// it (stage 062). The pose and relations it implies are other ops beside it.
+    Shape {
+        slot: SlotId,
+        from: Option<finish::Shape>,
+        to: Option<finish::Shape>,
+    },
 }
 
 impl DocOp {
@@ -734,6 +748,7 @@ impl DocOp {
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Relate { slot, .. }
+            | DocOp::Shape { slot, .. }
             | DocOp::Bind { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -822,6 +837,11 @@ impl DocOp {
                 to: *from,
             },
             DocOp::Relate { slot, from, to } => DocOp::Relate {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Shape { slot, from, to } => DocOp::Shape {
                 slot: *slot,
                 from: to.clone(),
                 to: from.clone(),
@@ -1100,6 +1120,24 @@ impl DocOp {
                     placement.relations = to.clone();
                 }
                 Ok(DocOp::Relate {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Shape { slot, from, to } => {
+                if let Some(shape) = to {
+                    finish::check(shape)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.shape != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.shape = to.clone();
+                Ok(DocOp::Shape {
                     slot: *slot,
                     from: to.clone(),
                     to: from.clone(),

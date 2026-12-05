@@ -1,0 +1,484 @@
+//! The exact adapter of stage 062's supported finishes (Workspace 11.T01b, D10.7, D10.9): a
+//! block-based part's feature history evaluated to exact quantities, its faces and the face maps
+//! of every operation, which [`crate::cad_history::trace`] follows (stage 060's face
+//! correspondence), so a mate anchored to a face says after a rebuild whether its face survived.
+//!
+//! - **Supported**: a block, a straight sweep of its section, one edge finish of the four vertical
+//!   edges (fillet or chamfer), a shell open at the top, a linear pattern of through holes in the
+//!   floor. Each is exact: areas and volumes are closed forms, the shell is the section's exact
+//!   inward offset (a fillet of `r` leaves an inner round of `r − t`, a chamfer of `d` an inner
+//!   chamfer of `d − t(2 − √2)`).
+//! - **Failures** ([`Failure`]) are named with the feature and the measures that do not fit: a
+//!   round wider than half the section, walls that leave no cavity, holes that overlap or leave
+//!   the floor, a second edge finish. A failed history leaves the accepted one standing.
+//! - **Face identities**: the block's faces are 1 to 6 (bottom, top, −x, +x, −y, +y); a feature at
+//!   position `k` names its new faces `100·k + j`. A sweep keeps every face; a finish keeps them
+//!   and adds the four edge faces; the shell removes the top face (it is open) and adds the
+//!   inner faces; a pattern adds one wall per hole.
+//! - **Depth at low cost** (D10.9): the volume and its centroid height are kept with the density
+//!   unknown (no mass until a material is assigned); [`stack_up`] adds toleranced dimensions along
+//!   a chain worst case and root-sum-square.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::f64::consts::{PI, SQRT_2};
+use std::fmt;
+
+use lince_scene::doc::finish::{Anchor, BOTTOM, Feature, MINUS_X, MINUS_Y, PLUS_X, PLUS_Y, TOP};
+
+use crate::cad_history::{Face, Match, trace};
+
+/// The finish of the four vertical edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Sharp,
+    Fillet(f64),
+    Chamfer(f64),
+}
+
+/// A history evaluated: the part's exact measures, its faces and every operation's face map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Solid {
+    /// Length (x, after sweeps), width (y), height (z), frame units.
+    pub size: [f64; 3],
+    /// How far a sweep took the section on along +x: the block's origin stays where it was.
+    pub swept: f64,
+    pub edge: Edge,
+    /// The shell's wall and floor thickness.
+    pub shell: Option<f64>,
+    /// The holes: count, pitch, diameter.
+    pub holes: Option<(u32, f64, f64)>,
+    pub faces: BTreeSet<Face>,
+    /// One map per operation after the block: each face to the faces it became.
+    pub maps: Vec<BTreeMap<Face, BTreeSet<Face>>>,
+}
+
+/// Why a history does not evaluate: the feature (by position, from 1) and what does not fit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    pub feature: usize,
+    pub name: &'static str,
+    pub why: String,
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Feature {} ({}) failed: {}",
+            self.feature, self.name, self.why
+        )
+    }
+}
+
+impl std::error::Error for Failure {}
+
+/// A length in millimetres, as a failure names it.
+fn mm(v: f64) -> String {
+    let text = format!("{:.3}", v * 1000.0);
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    format!("{text} mm")
+}
+
+fn keep(faces: &BTreeSet<Face>) -> BTreeMap<Face, BTreeSet<Face>> {
+    faces.iter().map(|f| (*f, BTreeSet::from([*f]))).collect()
+}
+
+fn new_faces(position: usize, count: u64) -> impl Iterator<Item = Face> {
+    let base = (position as u64).saturating_mul(100);
+    (1..=count).map(move |j| base.saturating_add(j))
+}
+
+/// Evaluates `features` to a solid, or names the first that fails.
+pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
+    let fail = |at: usize, f: &Feature, why: String| Failure {
+        feature: at.saturating_add(1),
+        name: f.name(),
+        why,
+    };
+    let Some(Feature::Block { size }) = features.first() else {
+        return Err(Failure {
+            feature: 1,
+            name: "block",
+            why: "a history starts with a block".into(),
+        });
+    };
+    if size.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        return Err(Failure {
+            feature: 1,
+            name: "block",
+            why: "its sizes are positive".into(),
+        });
+    }
+    let mut solid = Solid {
+        size: *size,
+        swept: 0.0,
+        edge: Edge::Sharp,
+        shell: None,
+        holes: None,
+        faces: [BOTTOM, TOP, MINUS_X, PLUS_X, MINUS_Y, PLUS_Y].into(),
+        maps: Vec::new(),
+    };
+    for (at, feature) in features.iter().enumerate().skip(1) {
+        let mut map = keep(&solid.faces);
+        let [length, width, height] = solid.size;
+        let half = length.min(width) / 2.0;
+        match *feature {
+            Feature::Block { .. } => {
+                return Err(fail(at, feature, "a history holds one block".into()));
+            }
+            Feature::Sweep { length: more } => {
+                if !(more.is_finite() && more > 0.0) {
+                    return Err(fail(at, feature, "a sweep goes on by a positive length".into()));
+                }
+                if solid.shell.is_some() || solid.holes.is_some() {
+                    return Err(fail(
+                        at,
+                        feature,
+                        "a sweep comes before the shell and the holes".into(),
+                    ));
+                }
+                solid.size[0] = length + more;
+                solid.swept += more;
+            }
+            Feature::Fillet { radius: r } | Feature::Chamfer { distance: r } => {
+                if solid.edge != Edge::Sharp {
+                    return Err(fail(
+                        at,
+                        feature,
+                        "the vertical edges carry a finish already".into(),
+                    ));
+                }
+                if solid.shell.is_some() {
+                    return Err(fail(at, feature, "an edge finish comes before the shell".into()));
+                }
+                if !(r.is_finite() && r > 0.0) || r >= half {
+                    return Err(fail(
+                        at,
+                        feature,
+                        format!(
+                            "{} must be under half the {} section's narrower side, {}",
+                            mm(r),
+                            mm(length.min(width) * 2.0 / 2.0),
+                            mm(half)
+                        ),
+                    ));
+                }
+                solid.edge = if matches!(feature, Feature::Fillet { .. }) {
+                    Edge::Fillet(r)
+                } else {
+                    Edge::Chamfer(r)
+                };
+                for f in new_faces(at, 4) {
+                    map.insert(f, BTreeSet::from([f]));
+                }
+            }
+            Feature::Shell { thickness: t } => {
+                if solid.shell.is_some() {
+                    return Err(fail(at, feature, "the part is a shell already".into()));
+                }
+                if !(t.is_finite() && t > 0.0) || 2.0 * t >= length.min(width) || t >= height {
+                    return Err(fail(
+                        at,
+                        feature,
+                        format!("walls of {} leave no cavity", mm(t)),
+                    ));
+                }
+                solid.shell = Some(t);
+                map.insert(TOP, BTreeSet::new());
+                // The cavity's floor and four walls, and its four inner edge faces when the
+                // outer edges are finished deeper than the wall.
+                let inner = if inner_edge(solid.edge, t) > 0.0 { 9 } else { 5 };
+                for f in new_faces(at, inner) {
+                    map.insert(f, BTreeSet::from([f]));
+                }
+            }
+            Feature::Pattern {
+                count,
+                pitch,
+                diameter,
+            } => {
+                if solid.holes.is_some() {
+                    return Err(fail(at, feature, "the part has its pattern already".into()));
+                }
+                let n = f64::from(count);
+                let span = (n - 1.0) * pitch + diameter;
+                let usable = length - 2.0 * solid.shell.unwrap_or(0.0);
+                let room = width - 2.0 * solid.shell.unwrap_or(0.0);
+                if count == 0 || !(diameter > 0.0 && pitch.is_finite() && diameter.is_finite()) {
+                    return Err(fail(at, feature, "a pattern makes holes".into()));
+                }
+                if count > 1 && pitch <= diameter {
+                    return Err(fail(
+                        at,
+                        feature,
+                        format!(
+                            "holes of {} at a pitch of {} overlap",
+                            mm(diameter),
+                            mm(pitch)
+                        ),
+                    ));
+                }
+                if span >= usable || diameter >= room {
+                    return Err(fail(
+                        at,
+                        feature,
+                        format!(
+                            "{} holes spanning {} leave the {} floor",
+                            count,
+                            mm(span),
+                            mm(usable)
+                        ),
+                    ));
+                }
+                solid.holes = Some((count, pitch, diameter));
+                for f in new_faces(at, u64::from(count)) {
+                    map.insert(f, BTreeSet::from([f]));
+                }
+            }
+        }
+        solid.faces = map.values().flatten().copied().collect();
+        solid.maps.push(map);
+    }
+    Ok(solid)
+}
+
+/// The inner edge finish a shell of `t` leaves: the inward offset of the outer one.
+fn inner_edge(edge: Edge, t: f64) -> f64 {
+    match edge {
+        Edge::Sharp => 0.0,
+        Edge::Fillet(r) => (r - t).max(0.0),
+        Edge::Chamfer(d) => (d - t * (2.0 - SQRT_2)).max(0.0),
+    }
+}
+
+/// The area a corner finish takes from a rectangle's four corners.
+fn corners(edge: Edge) -> f64 {
+    match edge {
+        Edge::Sharp => 0.0,
+        Edge::Fillet(r) => (4.0 - PI) * r * r,
+        Edge::Chamfer(d) => 2.0 * d * d,
+    }
+}
+
+impl Solid {
+    /// The outer section's area.
+    pub fn section(&self) -> f64 {
+        self.size[0] * self.size[1] - corners(self.edge)
+    }
+
+    /// The cavity's section, when shelled.
+    fn cavity(&self) -> f64 {
+        match self.shell {
+            None => 0.0,
+            Some(t) => {
+                let inner = match self.edge {
+                    Edge::Sharp => Edge::Sharp,
+                    Edge::Fillet(_) => Edge::Fillet(inner_edge(self.edge, t)),
+                    Edge::Chamfer(_) => Edge::Chamfer(inner_edge(self.edge, t)),
+                };
+                (self.size[0] - 2.0 * t) * (self.size[1] - 2.0 * t) - corners(inner)
+            }
+        }
+    }
+
+    /// The exact volume.
+    pub fn volume(&self) -> f64 {
+        let height = self.size[2];
+        let cavity = self.shell.map_or(0.0, |t| self.cavity() * (height - t));
+        let floor = self.shell.unwrap_or(height);
+        let holes = self.holes.map_or(0.0, |(n, _, d)| {
+            f64::from(n) * PI * (d / 2.0) * (d / 2.0) * floor
+        });
+        self.section() * height - cavity - holes
+    }
+
+    /// The centroid's height above the bottom face (the holes, centred, do not move it along x
+    /// or y; a shell lowers it).
+    pub fn centroid_height(&self) -> f64 {
+        let height = self.size[2];
+        let full = self.section() * height;
+        let mut moment = full * height / 2.0;
+        let mut volume = full;
+        if let Some(t) = self.shell {
+            let cavity = self.cavity() * (height - t);
+            moment -= cavity * (t + (height - t) / 2.0);
+            volume -= cavity;
+        }
+        if let Some((n, _, d)) = self.holes {
+            let floor = self.shell.unwrap_or(height);
+            let hole = f64::from(n) * PI * (d / 2.0) * (d / 2.0) * floor;
+            moment -= hole * floor / 2.0;
+            volume -= hole;
+        }
+        if volume > 0.0 { moment / volume } else { 0.0 }
+    }
+
+    /// The centre of block face `face`, in the part's frame (`None` for another face, or the top
+    /// face once the shell has removed it).
+    pub fn face_centre(&self, face: Face) -> Option<[f64; 3]> {
+        if !self.faces.contains(&face) {
+            return None;
+        }
+        let [length, width, height] = self.size;
+        let mid = self.swept / 2.0;
+        Some(match face {
+            BOTTOM => [mid, 0.0, 0.0],
+            TOP => [mid, 0.0, height],
+            MINUS_X => [mid - length / 2.0, 0.0, height / 2.0],
+            PLUS_X => [mid + length / 2.0, 0.0, height / 2.0],
+            MINUS_Y => [mid, -width / 2.0, height / 2.0],
+            PLUS_Y => [mid, width / 2.0, height / 2.0],
+            _ => return None,
+        })
+    }
+
+    /// What block face `face` became through the history (stage 060's trace).
+    pub fn correspondence(&self, face: Face) -> Match {
+        trace(face, &self.maps)
+    }
+
+    /// Each anchor's face through the history.
+    pub fn anchors(&self, anchors: &[Anchor]) -> Vec<(String, Match)> {
+        anchors
+            .iter()
+            .map(|a| (a.relation.to_string(), self.correspondence(a.face)))
+            .collect()
+    }
+}
+
+/// The name of block face `face`.
+pub fn face_name(face: Face) -> &'static str {
+    match face {
+        BOTTOM => "bottom",
+        TOP => "top",
+        MINUS_X => "−x",
+        PLUS_X => "+x",
+        MINUS_Y => "−y",
+        PLUS_Y => "+y",
+        _ => "a face of a later feature",
+    }
+}
+
+/// A chain of toleranced dimensions added up (D10.9): the nominal sum, the worst case (the sum of
+/// the tolerances) and the root sum of squares, all ±.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stack {
+    pub nominal: f64,
+    pub worst: f64,
+    pub rss: f64,
+}
+
+/// Adds `dimensions` (nominal, ± tolerance) along a chain.
+pub fn stack_up(dimensions: &[(f64, f64)]) -> Stack {
+    Stack {
+        nominal: dimensions.iter().map(|(n, _)| n).sum(),
+        worst: dimensions.iter().map(|(_, t)| t.abs()).sum(),
+        rss: dimensions.iter().map(|(_, t)| t * t).sum::<f64>().sqrt(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const L: f64 = 0.4;
+    const W: f64 = 0.05;
+    const H: f64 = 0.03;
+
+    fn block() -> Feature {
+        Feature::Block { size: [L, W, H] }
+    }
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-15_f64.max(b.abs() * 1e-12)
+    }
+
+    #[test]
+    fn finishes_evaluate_to_exact_volumes() {
+        let plain = evaluate(&[block()]).expect("a block");
+        assert!(near(plain.volume(), L * W * H));
+        let r = 0.005;
+        let filleted = evaluate(&[block(), Feature::Fillet { radius: r }]).expect("rounded");
+        assert!(near(filleted.volume(), (L * W - (4.0 - PI) * r * r) * H));
+        let d = 0.004;
+        let chamfered = evaluate(&[block(), Feature::Chamfer { distance: d }]).expect("cut");
+        assert!(near(chamfered.volume(), (L * W - 2.0 * d * d) * H));
+        // Shelled at 3 mm after the 5 mm round: an inner round of 2 mm, a floor of 3 mm.
+        let t = 0.003;
+        let shelled = evaluate(&[
+            block(),
+            Feature::Fillet { radius: r },
+            Feature::Shell { thickness: t },
+        ])
+        .expect("shelled");
+        let outer = L * W - (4.0 - PI) * r * r;
+        let inner = (L - 2.0 * t) * (W - 2.0 * t) - (4.0 - PI) * (r - t) * (r - t);
+        assert!(near(shelled.volume(), outer * H - inner * (H - t)));
+        let holed = evaluate(&[
+            block(),
+            Feature::Sweep { length: 0.1 },
+            Feature::Pattern {
+                count: 3,
+                pitch: 0.05,
+                diameter: 0.01,
+            },
+        ])
+        .expect("holed");
+        assert!(near(
+            holed.volume(),
+            0.5 * W * H - 3.0 * PI * 0.005 * 0.005 * H
+        ));
+        assert_eq!(holed.face_centre(PLUS_X), Some([0.3, 0.0, H / 2.0]));
+        let s = stack_up(&[(0.1, 0.0001), (0.2, 0.0002), (0.05, 0.0002)]);
+        assert!(near(s.nominal, 0.35) && near(s.worst, 0.0005) && near(s.rss, 0.0003));
+    }
+
+    /// Completion check 1's failure: an independently specified invalid case is named.
+    #[test]
+    fn invalid_finishes_fail_with_their_measures() {
+        let too_round = evaluate(&[block(), Feature::Fillet { radius: 0.03 }]);
+        assert_eq!(
+            too_round.map(|_| ()).map_err(|f| f.to_string()),
+            Err("Feature 2 (fillet) failed: 30 mm must be under half the 50 mm section's narrower side, 25 mm".to_owned())
+        );
+        let thick = evaluate(&[block(), Feature::Shell { thickness: 0.03 }]);
+        assert!(matches!(thick, Err(Failure { feature: 2, .. })));
+        let overlapping = evaluate(&[
+            block(),
+            Feature::Pattern {
+                count: 3,
+                pitch: 0.01,
+                diameter: 0.02,
+            },
+        ]);
+        assert!(overlapping.is_err());
+        let twice = evaluate(&[
+            block(),
+            Feature::Fillet { radius: 0.005 },
+            Feature::Chamfer { distance: 0.002 },
+        ]);
+        assert!(matches!(twice, Err(Failure { feature: 3, .. })));
+    }
+
+    #[test]
+    fn faces_are_traced_through_the_history() {
+        let solid = evaluate(&[
+            block(),
+            Feature::Fillet { radius: 0.005 },
+            Feature::Shell { thickness: 0.003 },
+            Feature::Pattern {
+                count: 2,
+                pitch: 0.05,
+                diameter: 0.01,
+            },
+        ])
+        .expect("evaluated");
+        assert_eq!(solid.correspondence(BOTTOM), Match::Exact(BOTTOM));
+        assert_eq!(solid.correspondence(TOP), Match::Removed);
+        assert_eq!(solid.correspondence(77), Match::Unknown);
+        assert_eq!(solid.face_centre(TOP), None);
+        assert_eq!(solid.face_centre(BOTTOM), Some([0.0, 0.0, 0.0]));
+        assert!(solid.faces.contains(&201) && solid.faces.contains(&302));
+        assert!(solid.centroid_height() < H / 2.0, "a shell lowers its centroid");
+    }
+}

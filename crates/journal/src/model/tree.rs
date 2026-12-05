@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use lince_scene::doc::finish::Shape;
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
     NO_ROTATION, Override, Placement, Pose, Relation, Selection,
@@ -275,6 +276,7 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 15     | hidden paths           | 3        | 076   | reserved      |
 /// | 17     | support                | 4        | 013   | reserved      |
 /// | 20     | relations to the parent | 5       | 034   | written, read |
+/// | 21     | an exact part history  | 6        | 062   | written, read |
 ///
 /// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
 /// brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
@@ -289,8 +291,9 @@ impl Rows for Placement {
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
         let relating = placed.clone().any(|p| !p.relations.is_empty());
+        let shaping = placed.clone().any(|p| p.shape.is_some());
         // The optional columns this leaf writes, in column order.
-        let optional = [selecting, declaring, relating];
+        let optional = [selecting, declaring, relating, shaping];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
         w.var(10 + optional.iter().filter(|written| **written).count() as u64);
@@ -336,7 +339,12 @@ impl Rows for Placement {
             column(out, 12, 1, |w| placed.clone().for_each(|p| w.put(&p.unit)));
         }
         if relating {
-            column(out, 20, 1, |w| placed.for_each(|p| w.put(&p.relations)));
+            column(out, 20, 1, |w| {
+                placed.clone().for_each(|p| w.put(&p.relations))
+            });
+        }
+        if shaping {
+            column(out, 21, 1, |w| placed.for_each(|p| w.put(&p.shape)));
         }
     }
 
@@ -391,13 +399,15 @@ impl Rows for Placement {
         let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
         let relations = each_or(&fields, 20, n, Vec::new(), <Vec<Relation> as Codec>::get)?;
+        let shapes = each_or(&fields, 21, n, None, <Option<Shape> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
             .zip(units)
             .zip(relations)
+            .zip(shapes)
             .enumerate()
-            .map(|(i, (((overrides, behaviors), unit), relations))| {
+            .map(|(i, ((((overrides, behaviors), unit), relations), shape))| {
                 (
                     SlotId(keys[i]),
                     Placement {
@@ -417,6 +427,7 @@ impl Rows for Placement {
                         behaviors,
                         unit,
                         relations,
+                        shape,
                     },
                 )
             })
@@ -753,6 +764,7 @@ impl Tree {
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Relate { slot, .. }
+            | DocOp::Shape { slot, .. }
             | DocOp::Bind { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }

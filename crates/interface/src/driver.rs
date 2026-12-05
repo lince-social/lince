@@ -38,6 +38,7 @@
 mod behavior_detail;
 pub mod case;
 pub mod clay;
+pub mod bound_hatch;
 pub mod corridor;
 pub mod domains;
 pub mod events;

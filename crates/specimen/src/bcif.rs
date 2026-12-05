@@ -70,19 +70,27 @@ impl Pack {
         self.0.push(kind);
     }
 
-    fn column(&mut self, name: &str) {
-        self.0.push(0x82);
+    fn column(&mut self, name: &str, masked: bool) {
+        self.0.push(if masked { 0x83 } else { 0x82 });
         self.pair("name", name);
         self.text("data");
         self.0.push(0x82);
         self.text("encoding");
     }
 
-    fn numeric_column(&mut self, name: &str, kind: u8, bytes: &[u8]) {
-        self.column(name);
+    fn numeric_column(&mut self, name: &str, kind: u8, bytes: &[u8], mask: Option<&[u8]>) {
+        self.column(name, mask.is_some());
         self.byte_array_encoding(kind);
         self.text("data");
         self.binary(bytes);
+        if let Some(mask) = mask {
+            self.text("mask");
+            self.0.push(0x82);
+            self.text("encoding");
+            self.byte_array_encoding(4);
+            self.text("data");
+            self.binary(mask);
+        }
     }
 
     fn strings<'a>(
@@ -119,7 +127,7 @@ impl Pack {
             };
             indices.extend(entry.to_le_bytes());
         }
-        self.column(name);
+        self.column(name, false);
         self.0.extend([0x91, 0x85]);
         self.pair("kind", "StringArray");
         self.text("dataEncoding");
@@ -180,16 +188,24 @@ pub fn write_atoms(block: &str, atoms: &Atoms, ids: &[&str]) -> Result<Vec<u8>, 
     out.category("_atom_site", rows, 5);
     out.strings("id", ids.iter().copied(), true)?;
     out.strings("type_symbol", symbols.into_iter(), false)?;
+    let missing = |flag: &u8| *flag & crate::macromolecule::MISSING_POSITION != 0;
+    let mask = atoms.flags.iter().any(missing).then(|| {
+        atoms
+            .flags
+            .iter()
+            .map(|flag| if missing(flag) { 2 } else { 0 })
+            .collect::<Vec<u8>>()
+    });
     for (axis, name) in ["Cartn_x", "Cartn_y", "Cartn_z"].into_iter().enumerate() {
         let bytes: Vec<u8> = atoms
             .positions
             .iter()
             .flat_map(|p| p[axis].to_le_bytes())
             .collect();
-        out.numeric_column(name, 32, &bytes); // Float32
+        out.numeric_column(name, 32, &bytes, mask.as_deref()); // Float32
     }
     out.category("_lince_atom", rows, 1);
-    out.numeric_column("flags", 4, &atoms.flags); // Uint8
+    out.numeric_column("flags", 4, &atoms.flags, None); // Uint8
     Ok(out.0)
 }
 
@@ -199,7 +215,7 @@ mod tests {
 
     #[test]
     fn two_site_transport_matches_binarycif_reference() {
-        let atoms = Atoms {
+        let mut atoms = Atoms {
             species: vec![8, 8],
             positions: vec![[1.0, -2.0, 3.0], [4.0, 5.0, 6.0]],
             flags: vec![1, 0],
@@ -213,5 +229,10 @@ mod tests {
         );
         assert!(write_atoms("test", &atoms, &["B", "B"]).is_err());
         assert!(write_atoms("test", &atoms, &["B"]).is_err());
+
+        atoms.flags[1] = crate::macromolecule::MISSING_POSITION;
+        let masked = write_atoms("test", &atoms, &["A", "B"]).unwrap();
+        let mask = b"\xa4mask\x82\xa8encoding\x91\x82\xa4kind\xa9ByteArray\xa4type\x04\xa4data\xc4\x02\x00\x02";
+        assert_eq!(masked.windows(mask.len()).filter(|w| *w == mask).count(), 3);
     }
 }

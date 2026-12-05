@@ -562,6 +562,62 @@ Three housekeeping items: re-take the baseline on the engine (the stage-01 numbe
 6. **Make each stage card's check as wide as its task.** Stage 104's check is one reservation race and one retry, while its task is all of F1–F4 and F6.
 7. **Fix small inconsistencies the readers found**: the 10,000-Record workload is called "selected", "proposed" and "candidate" in one contract; `Civic` cites 13.W03 where the civic workflow is 13.W02; `Takeoff` cites 11.W05 where the table says 11.W02; stage 190 names parasitic extraction (164) as its earlier capability where it needs AC analysis (183); the CAD contract keeps a research block in `Lince.lingua` authoritative that is no longer in the repository.
 
+
+### Who builds which stage (2026-12-05)
+
+**Belongs to Codex**: the 50 stages below are independent. Their provider handoffs are either merged into main or not needed, so each can be built in parallel on its own `stage-NNN` branch cut from origin/main. Codex builds them; the Claude swarm builds every other stage. Each stage has a note beside its card that says the same.
+
+- [026 · Use a Park application on a surface](stages/026-use-a-park-application-on-a-surface.md)
+- [027 · Play inside a focused native Castle](stages/027-play-inside-a-focused-native-castle.md)
+- [029 · Preview a topology edit before committing it](stages/029-preview-a-topology-edit-before-committing-it.md)
+- [030 · Edit a chosen group of mesh copies](stages/030-edit-a-chosen-group-of-mesh-copies.md)
+- [044 · Enter an object’s available scale and return](stages/044-enter-an-objects-available-scale-and-return.md)
+- [046 · Choose the behavior detail of one occurrence](stages/046-choose-the-behavior-detail-of-one-occurrence.md)
+- [048 · Play as an object in a temporary trial](stages/048-play-as-an-object-in-a-temporary-trial.md)
+- [050 · Edit a periodic crystal cell](stages/050-edit-a-periodic-crystal-cell.md)
+- [051 · Open a protein as its own workspace](stages/051-open-a-protein-as-its-own-workspace.md)
+- [054 · Trace why a behavior fired](stages/054-trace-why-a-behavior-fired.md)
+- [056 · Add a bounded transient visual effect](stages/056-add-a-bounded-transient-visual-effect.md)
+- [060 · Keep solid-face references through a rebuild](stages/060-keep-solid-face-references-through-a-rebuild.md)
+- [065 · Exchange a building and a linked issue](stages/065-exchange-a-building-and-a-linked-issue.md)
+- [068 · Find a board design error](stages/068-find-a-board-design-error.md)
+- [074 · Change circuit fidelity during a running event](stages/074-change-circuit-fidelity-during-a-running-event.md)
+- [077 · Align a model to measured points](stages/077-align-a-model-to-measured-points.md)
+- [078 · Refresh an imported model while keeping local edits](stages/078-refresh-an-imported-model-while-keeping-local-edits.md)
+- [080 · Make a composed place walkable](stages/080-make-a-composed-place-walkable.md)
+- [081 · Review a new revision of a curated place](stages/081-review-a-new-revision-of-a-curated-place.md)
+- [082 · Replace a selected region of a place](stages/082-replace-a-selected-region-of-a-place.md)
+- [083 · Move a fragment into a different world](stages/083-move-a-fragment-into-a-different-world.md)
+- [085 · Navigate the same scale range in an invented world](stages/085-navigate-the-same-scale-range-in-an-invented-world.md)
+- [087 · Find and revisit a place within a city budget](stages/087-find-and-revisit-a-place-within-a-city-budget.md)
+- [089 · Take an authorized copy of a hosted place offline](stages/089-take-an-authorized-copy-of-a-hosted-place-offline.md)
+- [091 · Drape a registered image on terrain](stages/091-drape-a-registered-image-on-terrain.md)
+- [093 · Regenerate a scene while retaining authored changes](stages/093-regenerate-a-scene-while-retaining-authored-changes.md)
+- [096 · Watch a feed for a named event](stages/096-watch-a-feed-for-a-named-event.md)
+- [098 · Refresh an observed layer periodically](stages/098-refresh-an-observed-layer-periodically.md)
+- [101 · Author a repeated material structure](stages/101-author-a-repeated-material-structure.md)
+- [102 · Exchange a toleranced manufacturing drawing](stages/102-exchange-a-toleranced-manufacturing-drawing.md)
+- [103 · Lay out a corridor on surveyed terrain](stages/103-lay-out-a-corridor-on-surveyed-terrain.md)
+- [107 · Reconcile a design change with accepted work](stages/107-reconcile-a-design-change-with-accepted-work.md)
+- [110 · Use the refactored desktop as one workspace](stages/110-use-the-refactored-desktop-as-one-workspace.md)
+- [112 · Play a run in an opt-in canvas Area](stages/112-play-a-run-in-an-opt-in-canvas-area.md)
+- [123 · Edit a firmware program and reload it](stages/123-edit-a-firmware-program-and-reload-it.md)
+- [125 · Resolve material properties from an offline evidence pack](stages/125-resolve-material-properties-from-an-offline-evidence-pack.md)
+- [127 · Give an Area a physical force law](stages/127-give-an-area-a-physical-force-law.md)
+- [128 · Run two physical domains with independent clocks](stages/128-run-two-physical-domains-with-independent-clocks.md)
+- [130 · Validate an imported electrical model](stages/130-validate-an-imported-electrical-model.md)
+- [131 · Decode a firmware bus transaction](stages/131-decode-a-firmware-bus-transaction.md)
+- [132 · Operate a complete programmable device](stages/132-operate-a-complete-programmable-device.md)
+- [134 · Derive an oriented effective material property](stages/134-derive-an-oriented-effective-material-property.md)
+- [137 · Scale the represented amount independently of the sample](stages/137-scale-the-represented-amount-independently-of-the-sample.md)
+- [138 · Observe someone else’s bounded experiment](stages/138-observe-someone-elses-bounded-experiment.md)
+- [140 · Interact with shared physics from a lightweight viewer](stages/140-interact-with-shared-physics-from-a-lightweight-viewer.md)
+- [141 · Replace a detailed mechanism with an aggregate](stages/141-replace-a-detailed-mechanism-with-an-aggregate.md)
+- [144 · Scrub a simulation recording without executing it](stages/144-scrub-a-simulation-recording-without-executing-it.md)
+- [146 · Calculate steady heat flow](stages/146-calculate-steady-heat-flow.md)
+- [147 · Follow heating or cooling over time](stages/147-follow-heating-or-cooling-over-time.md)
+- [148 · Switch a thermal model to a lumped approximation](stages/148-switch-a-thermal-model-to-a-lumped-approximation.md)
+
 ---
 
 ## 8. What to keep

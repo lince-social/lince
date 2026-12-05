@@ -1,0 +1,650 @@
+{
+  "meta": {
+    "version": 0
+  },
+  "name": "Lince parts",
+  "description": "Workspace stage 113 fixture: a small catalogue authored for Lince (MIT)",
+  "source": {
+    "type": "odbc",
+    "dsn": "",
+    "username": "",
+    "password": "",
+    "timeout_seconds": 2,
+    "connection_string": "Driver={SQLite3};Database=${CWD}/parts.sqlite"
+  },
+  "libraries": [
+    {
+      "name": "Resistors",
+      "table": "resistors",
+      "key": "part_id",
+      "symbols": "symbol",
+      "footprints": "footprint",
+      "fields": [
+        {
+          "column": "value",
+          "name": "Value",
+          "visible_on_add": true,
+          "visible_in_chooser": true,
+          "show_name": false,
+          "inherit_properties": false
+        },
+        {
+          "column": "resistance",
+          "name": "Resistance",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "tolerance",
+          "name": "Tolerance",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "power",
+          "name": "Power",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "revision",
+          "name": "Revision",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "datasheet",
+          "name": "Datasheet",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "pin_map",
+          "name": "Pin Map",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_license",
+          "name": "Symbol License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_local",
+          "name": "Symbol Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_share",
+          "name": "Symbol Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_license",
+          "name": "Footprint License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_local",
+          "name": "Footprint Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_share",
+          "name": "Footprint Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_license",
+          "name": "3D Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_local",
+          "name": "3D Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_share",
+          "name": "3D Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_license",
+          "name": "Sim Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_local",
+          "name": "Sim Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_share",
+          "name": "Sim Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        }
+      ],
+      "properties": {
+        "description": "description",
+        "keywords": "keywords"
+      }
+    },
+    {
+      "name": "Diodes",
+      "table": "diodes",
+      "key": "part_id",
+      "symbols": "symbol",
+      "footprints": "footprint",
+      "fields": [
+        {
+          "column": "value",
+          "name": "Value",
+          "visible_on_add": true,
+          "visible_in_chooser": true,
+          "show_name": false,
+          "inherit_properties": false
+        },
+        {
+          "column": "forward_voltage",
+          "name": "Forward Voltage",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "vf_spread",
+          "name": "Forward Voltage Spread",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "colour",
+          "name": "Colour",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "revision",
+          "name": "Revision",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "datasheet",
+          "name": "Datasheet",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "pin_map",
+          "name": "Pin Map",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_license",
+          "name": "Symbol License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_local",
+          "name": "Symbol Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_share",
+          "name": "Symbol Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_license",
+          "name": "Footprint License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_local",
+          "name": "Footprint Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_share",
+          "name": "Footprint Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_license",
+          "name": "3D Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_local",
+          "name": "3D Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_share",
+          "name": "3D Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_license",
+          "name": "Sim Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_local",
+          "name": "Sim Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_share",
+          "name": "Sim Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        }
+      ],
+      "properties": {
+        "description": "description"
+      }
+    },
+    {
+      "name": "Amplifiers",
+      "table": "amplifiers",
+      "key": "part_id",
+      "symbols": "symbol",
+      "footprints": "footprint",
+      "fields": [
+        {
+          "column": "value",
+          "name": "Value",
+          "visible_on_add": true,
+          "visible_in_chooser": true,
+          "show_name": false,
+          "inherit_properties": false
+        },
+        {
+          "column": "gbw",
+          "name": "Gain Bandwidth",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "supply_max",
+          "name": "Supply Maximum",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "revision",
+          "name": "Revision",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "datasheet",
+          "name": "Datasheet",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "pin_map",
+          "name": "Pin Map",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_license",
+          "name": "Symbol License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_local",
+          "name": "Symbol Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_share",
+          "name": "Symbol Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_license",
+          "name": "Footprint License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_local",
+          "name": "Footprint Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_share",
+          "name": "Footprint Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_license",
+          "name": "3D Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_local",
+          "name": "3D Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_share",
+          "name": "3D Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_license",
+          "name": "Sim Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_local",
+          "name": "Sim Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_share",
+          "name": "Sim Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        }
+      ],
+      "properties": {
+        "description": "description"
+      }
+    },
+    {
+      "name": "Connectors",
+      "table": "connectors",
+      "key": "part_id",
+      "symbols": "symbol",
+      "footprints": "footprint",
+      "fields": [
+        {
+          "column": "value",
+          "name": "Value",
+          "visible_on_add": true,
+          "visible_in_chooser": true,
+          "show_name": false,
+          "inherit_properties": false
+        },
+        {
+          "column": "pitch",
+          "name": "Pitch",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "revision",
+          "name": "Revision",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "datasheet",
+          "name": "Datasheet",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "pin_map",
+          "name": "Pin Map",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_license",
+          "name": "Symbol License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_local",
+          "name": "Symbol Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sym_share",
+          "name": "Symbol Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_license",
+          "name": "Footprint License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_local",
+          "name": "Footprint Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "fp_share",
+          "name": "Footprint Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_license",
+          "name": "3D Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_local",
+          "name": "3D Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "model_share",
+          "name": "3D Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_license",
+          "name": "Sim Model License",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_local",
+          "name": "Sim Model Local Use",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        },
+        {
+          "column": "sim_share",
+          "name": "Sim Model Redistribution",
+          "visible_on_add": false,
+          "visible_in_chooser": true,
+          "show_name": true,
+          "inherit_properties": false
+        }
+      ],
+      "properties": {
+        "description": "description"
+      }
+    }
+  ]
+}

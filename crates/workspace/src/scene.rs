@@ -89,6 +89,9 @@ pub const UNAVAILABLE: &str = "Scene documents are not available yet.";
 
 pub const NEW_SCENE: &str = "New scene. Add a part, then save.";
 pub const OPENED: &str = "Opened the published scene.";
+/// Said when the folder opened holds the first scene format, which is read and never written.
+pub const OPENED_FIRST_FORMAT: &str =
+    "Opened a scene of the first format. Save it to a new directory to keep it on the one store.";
 pub const OTHER_LOCATION: &str = "Use Save to a new directory for another location.";
 pub const NO_SCENE: &str = "Create or open a scene first.";
 pub const SAVED: &str = "Saved the scene.";

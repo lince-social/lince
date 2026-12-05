@@ -52,6 +52,13 @@ pub enum Job {
     /// A hostile job of fixture B53, kept in the worker so the tests and the Laboratory can show
     /// each limit holding.
     Probe(Probe),
+    /// A method the program registered for its workers ([`crate::child::main_with`]): `name` run
+    /// on input `input`, read in place, with `parameters` in the method's own encoding.
+    Method {
+        name: String,
+        input: u32,
+        parameters: Vec<u8>,
+    },
 }
 
 /// The hostile jobs of B53.
@@ -95,9 +102,19 @@ pub enum JobResult {
     },
     Guest(GuestOutcome),
     Probe(ProbeResult),
+    /// A registered method's answer, in its own encoding; also written to staging as
+    /// [`METHOD_ANSWER`] and adopted by hash.
+    Method {
+        name: String,
+        answer: Vec<u8>,
+        outputs: Vec<Output>,
+    },
     /// The job could not run (a missing input, a staging write refused).
     Failed(String),
 }
+
+/// The staging file a registered method's answer is written to.
+pub const METHOD_ANSWER: &str = "answer";
 
 impl JobResult {
     pub fn words(&self) -> String {
@@ -111,6 +128,9 @@ impl JobResult {
             JobResult::Guest(outcome) => outcome.words(),
             JobResult::Probe(ProbeResult::Denied(why)) => format!("denied: {why}"),
             JobResult::Probe(ProbeResult::Escaped(what)) => format!("escaped its limits: {what}"),
+            JobResult::Method { name, answer, .. } => {
+                format!("{name} answered with {} bytes", answer.len())
+            }
             JobResult::Failed(why) => format!("failed: {why}"),
         }
     }

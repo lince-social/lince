@@ -129,6 +129,45 @@ fn a_read_sees_what_was_pushed_before_it_on_any_queue() {
     journal.close();
 }
 
+/// Stage 005c: a query looks at the scene in place and makes no copy; the copies the journal
+/// makes are counted on the lane of the sender that asked, not on another's.
+#[test]
+fn queries_make_no_copy_and_copies_count_on_the_asking_lane() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    let mut rng = Rng::new(11);
+    let mut live = Scene::new();
+    for g in 1..=20u64 {
+        senders[0].push(random_batch(&mut rng, &mut live, g));
+        let (tx, rx) = std::sync::mpsc::channel();
+        senders[0].query(Box::new(move |scene: &Scene| {
+            let _ = tx.send(scene.placements.len());
+        }));
+        while !senders[0].pump() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5))
+                .expect("the query ran"),
+            live.placements.len(),
+            "a query sees what was pushed before it"
+        );
+    }
+    assert_eq!(senders[0].scene_copies(), 0, "twenty queries, no copy");
+    senders[1]
+        .read_scene()
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the scene");
+    assert_eq!(senders[1].scene_copies(), 1);
+    assert_eq!(
+        senders[0].scene_copies(),
+        0,
+        "another lane's copy is not this one's"
+    );
+    drop(senders);
+    journal.close();
+}
+
 /// A workspace and a titled card, saved as no user action (group 0).
 fn canvas_with_card(card: Pid) -> Batch {
     use lince_scene::model::{Content, Placement, Workspace, WorldPos};

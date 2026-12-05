@@ -3,7 +3,10 @@
 //!
 //! A document is the backend's model scene (`nucleus::canvas::scene`): parts, their placements
 //! in exact metres, the definitions they pin; published to a folder by `store::workspace_scene`
-//! and edited there through accepted edits with receipts. Each saved workspace has one
+//! and edited there through accepted edits with receipts. The folder is a model document's store
+//! on the one store (task 02.T13): a save writes the edits that changed something, an accepted
+//! edit records its receipt in the same log record. A folder of the first format is opened as an
+//! import, and saved only to another folder. Each saved workspace has one
 //! [`Session`]: the draft, its folder, its 16 undo steps, what is selected, the accepted edits
 //! ([`accepted`]) and the Definition library ([`library`]). It lasts until Lince closes and is
 //! written only by Save.
@@ -37,6 +40,7 @@
 //! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
 //! choosing one of two inert behavior models through the same edit path.
+//! acceptance, and keeps conflicts.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -175,6 +179,7 @@ struct Gathered {
     selected: Vec<Option<Pid>>,
     scene: Option<mpsc::Receiver<bridge::Rows>>,
     attached: Vec<(Pid, Arc<str>)>,
+    copies: Option<u64>,
 }
 
 /// Three coordinates as typed, as exact decimals.
@@ -407,6 +412,9 @@ impl Session {
             Command::Open => {
                 let folder = folder.ok_or(NO_FOLDER)?;
                 let opened = workspace_scene::open(&folder.path).map_err(|e| e.to_string())?;
+                // A folder of the first format is read and imported, never written: the draft
+                // has no folder yet, and Save asks for one.
+                let imported = opened.imported;
                 let (scene, revision) = (opened.scene, opened.revision);
                 let projection = bridge::projection(canvas, &scene);
                 let selected = scene
@@ -416,10 +424,10 @@ impl Session {
                     .or_else(|| scene.slots.first().map(|s| scene.handle(s)));
                 let mut accepted = accepted::State::opened(opened.last_receipt);
                 let recovered = match &selected {
-                    Some(handle) => {
+                    Some(handle) if !imported => {
                         accepted.recover_measurement(&folder.path, &scene, &revision, handle)
                     }
-                    None => Ok(()),
+                    _ => Ok(()),
                 };
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
@@ -427,10 +435,11 @@ impl Session {
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
                     accepted,
-                    directory: Some(folder),
+                    directory: (!imported).then_some(folder),
                     scene: Some(scene),
-                    revision: Some(revision),
+                    revision: (!imported).then_some(revision),
                     selected,
+                    dirty: imported,
                     ..Session::default()
                 };
                 match projection {
@@ -441,7 +450,12 @@ impl Session {
                 if let Err(reason) = recovered {
                     return Ok(ui::opened_without_measurement(&reason));
                 }
-                Ok(ui::OPENED.into())
+                Ok(if imported {
+                    ui::OPENED_FIRST_FORMAT
+                } else {
+                    ui::OPENED
+                }
+                .into())
             }
             Command::Save | Command::SaveCopy => {
                 let copy = matches!(command, Command::SaveCopy);
@@ -993,6 +1007,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         selected,
         linked,
         scene,
+        copies,
     } = facts;
     let bound = d
         .slots
@@ -1023,6 +1038,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         selected: selected.iter().map(|(_, pid)| *pid).collect(),
         scene,
         attached,
+        copies,
     };
     work(w, &d, ws, input, Some(gathered));
 }
@@ -1043,6 +1059,7 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
                     .scene
                     .and_then(|rows| rows.recv_timeout(JOURNAL_WAIT).ok()),
                 attached: g.attached,
+                copies: g.copies,
             });
             let outcome = session.run(input, canvas.as_ref());
             let view = session.view();
@@ -1391,6 +1408,64 @@ mod tests {
         assert_eq!(
             accepted(&mut s, ui::accepted::Action::Retry),
             Err(ui::accepted::NO_PENDING.to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_folder_of_the_first_format_is_opened_and_saved_elsewhere() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../institute/fixtures/workspace/stage02/two-screws.workspace");
+        let mut s = Session::default();
+        let open = |s: &mut Session, folder: Folder| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::Open),
+                    folder: Some(folder),
+                    showcase: None,
+                },
+                None,
+            )
+            .said
+        };
+        let said = open(
+            &mut s,
+            Folder {
+                path: fixture,
+                name: "two-screws.workspace".into(),
+            },
+        );
+        assert_eq!(said, Some(Ok(ui::OPENED_FIRST_FORMAT.to_string())));
+        let v = s.view();
+        assert!(v.open && v.dirty && v.directory.is_none());
+        assert!(
+            v.accepted.is_none(),
+            "nothing is accepted into the first format"
+        );
+        assert_eq!(
+            s.folder_for(&Command::Save),
+            Ok(Some(FileMode::ReadWrite)),
+            "Save asks for another folder"
+        );
+        let dir = scratch("first-format");
+        let folder = Folder {
+            path: dir.join("two-screws.workspace"),
+            name: "two-screws.workspace".into(),
+        };
+        let said = s
+            .run(
+                Input {
+                    ask: Ask::Ui(Command::Save),
+                    folder: Some(folder.clone()),
+                    showcase: None,
+                },
+                None,
+            )
+            .said;
+        assert_eq!(said, Some(Ok(ui::SAVED.to_string())));
+        assert_eq!(
+            open(&mut Session::default(), folder),
+            Some(Ok(ui::OPENED.to_string()))
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

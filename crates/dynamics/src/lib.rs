@@ -26,6 +26,7 @@ pub mod geom;
 pub mod graph;
 pub mod plane;
 pub mod prelayout;
+pub mod shared_view;
 pub mod statics;
 pub mod stepping;
 pub mod support;

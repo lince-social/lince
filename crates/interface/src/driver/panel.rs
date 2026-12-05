@@ -44,6 +44,7 @@ mod materials;
 mod opamp;
 mod ports;
 mod prototype;
+mod shared_area;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -413,6 +414,7 @@ enum Page {
     Ports,
     Clocks,
     DevicePorts,
+    SharedArea,
     Prototype,
     Results,
     Resources,
@@ -1256,6 +1258,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let device_ports_state = Rc::new(RefCell::new(device_ports::Bench::default()));
         let device_ports_revision = w.signal(0u64);
+        look::button(w, line, "Shared Area", move |w| {
+            w.set(page, Page::SharedArea)
+        });
+        let shared_area_state = Rc::new(RefCell::new(shared_area::Bench::default()));
+        let shared_area_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1361,6 +1368,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(device_ports_revision);
                     w.untrack(|w| {
                         device_ports::show(w, body, &device_ports_state, device_ports_revision)
+                    });
+                    return;
+                }
+                Page::SharedArea => {
+                    w.get(shared_area_revision);
+                    w.untrack(|w| {
+                        shared_area::show(w, body, &shared_area_state, shared_area_revision)
                     });
                     return;
                 }

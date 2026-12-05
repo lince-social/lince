@@ -1210,6 +1210,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // The assemblies on the one store, a row of their own: stage 034's constrained joint.
         let assembly_row = look::row(w, frame, 6.0);
         look::button(w, assembly_row, super::joint::TITLE, super::joint::place);
+        // Stage 126: a rigid body run with a joint.
+        look::button(w, assembly_row, super::rigid::TITLE, super::rigid::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let experiment_row = look::row(w, frame, 6.0);

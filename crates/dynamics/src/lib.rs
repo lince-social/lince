@@ -13,6 +13,8 @@
 //! - [`triggers`]: Record triggers as a pure decision.
 //! - [`stepping`]: a world on the time and event kernel's stepping interface (M5), beside the
 //!   thread.
+//! - [`jointed`]: a bounded rigid world with body modes, mass provenance, contact parameters and
+//!   revolute joints with limits; run, pause, step and reset at a fixed step (stage 126).
 //! - [`support`]: support beneath resting bodies: collision proxies replaced at a step boundary
 //!   by source revision, sleepers kept asleep when their support moved less than the contact
 //!   tolerance (stage 032).
@@ -25,6 +27,7 @@ pub mod areas;
 pub mod engine;
 pub mod geom;
 pub mod graph;
+pub mod jointed;
 pub mod plane;
 pub mod prelayout;
 pub mod shared_view;

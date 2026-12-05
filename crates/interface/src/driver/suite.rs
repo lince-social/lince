@@ -267,6 +267,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-034-constrained-joint.case",
         include_str!("../../cases/workspace-034-constrained-joint.case"),
     ),
+    // Stage 126: a rigid arm on a limited joint run, stepped, reset and replayed.
+    (
+        "workspace-126-jointed-body.case",
+        include_str!("../../cases/workspace-126-jointed-body.case"),
+    ),
     (
         "workspace-125-materials.case",
         include_str!("../../cases/workspace-125-materials.case"),

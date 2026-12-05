@@ -27,6 +27,7 @@
 //! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
 //! | [`bench_castle`] | A Laboratory Castle over a bench on the one store: fields, buttons and status lines, its store in the data directory |
 //! | [`joint`] | The Laboratory's Constrained joint: two parts around a joint posed to its limit, reopened, and refused relations named (stage 034) |
+//! | [`rigid`] | The Laboratory's Jointed body: a rigid arm on a limited joint run, paused, stepped, reset and replayed in a bounded Dynamics world (stage 126) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -62,6 +63,7 @@ pub mod part_update;
 pub mod parts;
 pub mod requirements;
 pub mod resources;
+pub mod rigid;
 pub mod run;
 pub mod scope;
 pub mod shop_drawing;

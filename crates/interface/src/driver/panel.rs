@@ -1099,8 +1099,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::clay::TITLE, super::clay::place);
         look::button(w, line, super::garden::TITLE, super::garden::place);
         look::button(w, line, super::study::TITLE, super::study::place);
+        // Rigged arm and Movement clip on the next line: with the places above they ran past the
+        // panel's right edge.
+        let line = look::row(w, frame, 6.0);
         look::button(w, line, super::rig::TITLE, super::rig::place);
         look::button(w, line, super::motion::TITLE, super::motion::place);
+        // The pages on a line of their own: with the places above they ran past the panel's
+        // right edge, where its clip hid "Workers" and a click on it pressed nothing.
+        let line = look::row(w, frame, 6.0);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,
@@ -1201,17 +1207,19 @@ fn builder(lab: Rc<Lab>) -> Builder {
             say(w, &l, &status);
         });
 
+        // The physical prototype, the resting stone, the cave overhang and the circuit experiment
+        // share the next line: on the benches' line they ran past the panel's right edge.
+        let experiment_row = look::row(w, frame, 6.0);
         let page = lab.page;
-        look::button(w, line, "Physical prototype", move |w| {
+        look::button(w, experiment_row, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
         // Stage 032: a collision proxy replaced under a resting object.
-        look::button(w, line, super::stone::TITLE, super::stone::place);
+        look::button(w, experiment_row, super::stone::TITLE, super::stone::place);
         // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
-        look::button(w, line, super::cave::TITLE, super::cave::place);
+        look::button(w, experiment_row, super::cave::TITLE, super::cave::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
-        let experiment_row = look::row(w, frame, 6.0);
         let l = lab.clone();
         look::button(w, experiment_row, super::experiment::BENCH, move |w| {
             let (status, lines) = super::experiment::bench();
@@ -1220,23 +1228,28 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        look::button(w, line, "Material evidence", move |w| {
+        // The material, domain and electrical benches fill three more lines, each kept inside the
+        // panel's 616 px: on the benches' line they ran past its right edge.
+        let materials_row = look::row(w, frame, 6.0);
+        let opamp_row = look::row(w, frame, 6.0);
+        let mechanism_row = look::row(w, frame, 6.0);
+        look::button(w, materials_row, "Material evidence", move |w| {
             w.set(page, Page::Materials)
         });
         let materials_state = Rc::new(RefCell::new(materials::Bench::default()));
         let materials_revision = w.signal(0u64);
-        look::button(w, line, "Physical domains", move |w| {
+        look::button(w, materials_row, "Physical domains", move |w| {
             w.set(page, Page::Clocks)
         });
         let clocks_state = Rc::new(RefCell::new(clocks::Bench::default()));
         let clocks_revision = w.signal(0u64);
         let measuring = w.signal(false);
-        for (title, swapped) in [
-            ("Validate OPA2-DIP8", false),
-            ("Swap OPA2 terminals 2 and 3", true),
+        for (row, title, swapped) in [
+            (materials_row, "Validate OPA2-DIP8", false),
+            (opamp_row, "Swap OPA2 terminals 2 and 3", true),
         ] {
             let l = lab.clone();
-            look::button(w, line, title, move |w| {
+            look::button(w, row, title, move |w| {
                 if w.get(measuring) {
                     return;
                 }
@@ -1259,25 +1272,27 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             });
         }
-        look::button(w, line, "Bus trace", move |w| w.set(page, Page::BusTrace));
+        look::button(w, opamp_row, "Bus trace", move |w| {
+            w.set(page, Page::BusTrace)
+        });
         let bus_trace_state = Rc::new(RefCell::new(bus_trace::Bench::default()));
         let bus_trace_revision = w.signal(0u64);
-        look::button(w, line, "Device ports", move |w| {
+        look::button(w, opamp_row, "Device ports", move |w| {
             w.set(page, Page::DevicePorts)
         });
         let device_ports_state = Rc::new(RefCell::new(device_ports::Bench::default()));
         let device_ports_revision = w.signal(0u64);
-        look::button(w, line, "Shared Area", move |w| {
+        look::button(w, opamp_row, "Shared Area", move |w| {
             w.set(page, Page::SharedArea)
         });
         let shared_area_state = Rc::new(RefCell::new(shared_area::Bench::default()));
         let shared_area_revision = w.signal(0u64);
-        look::button(w, line, "Mechanical aggregate", move |w| {
+        look::button(w, mechanism_row, "Mechanical aggregate", move |w| {
             w.set(page, Page::Mechanism)
         });
         let mechanism_state = Rc::new(RefCell::new(mechanism::Bench::default()));
         let mechanism_revision = w.signal(0u64);
-        look::button(w, line, "Motion replay", move |w| {
+        look::button(w, mechanism_row, "Motion replay", move |w| {
             w.set(page, Page::MotionReplay)
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));

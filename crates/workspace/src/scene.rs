@@ -17,6 +17,7 @@
 //! | --- | --- |
 //! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
 //! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
+//! | [`authorized`] | "Authorized query": a room of three overlapping sources queried by three participants |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`library`] | the Definition library |
 //! | [`mount`] | "Surface mount": a Sand mounted on a wall's face, on the one store |
@@ -37,9 +38,14 @@
 //! member that selects in both directions. Its "Surface mount" section (stage 022) holds a Sand
 //! against the plane chart of a wall's face: the wall turns, is triangulated again and removed,
 //! and the mount follows, keeps its place on the face, or waits at its last pose for repair.
+//! member that selects in both directions. Its "Authorized query" section (stage 016) queries a
+//! room of three overlapping sources as the host, an editor or a visitor, each answered from what
+//! its grant lets it see, through a narrowed grant, a late reply, 10,000 hidden objects and a
+//! captured selection.
 
 pub mod accepted;
 pub mod assembly;
+pub mod authorized;
 pub mod bridge;
 pub mod library;
 pub mod mount;
@@ -165,6 +171,8 @@ pub struct View {
     pub assembly: assembly::View,
     /// The Showoff's surface mount on the one store.
     pub mount: mount::View,
+    /// The Showoff's room of three sources, queried under grants.
+    pub authorized: authorized::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -204,6 +212,7 @@ pub enum Command {
     OneStore(one_store::Action),
     Assembly(assembly::Action),
     Mount(mount::Action),
+    Authorized(authorized::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -241,6 +250,7 @@ pub struct Shown {
     pub one_store: Signal<bool>,
     pub assembly: Signal<bool>,
     pub mount: Signal<bool>,
+    pub authorized: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -258,6 +268,7 @@ pub fn shown(w: &mut World) -> Shown {
         one_store: w.signal(false),
         assembly: w.signal(false),
         mount: w.signal(false),
+        authorized: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -368,6 +379,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             one_store: w.get(st.one_store),
             assembly: w.get(st.assembly),
             mount: w.get(st.mount),
+            authorized: w.get(st.authorized),
         };
         let cx = Cx {
             host: host.clone(),
@@ -390,6 +402,7 @@ pub struct Sections {
     pub one_store: bool,
     pub assembly: bool,
     pub mount: bool,
+    pub authorized: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -423,6 +436,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         one_store::controls(w, holder, cx, &v.one_store, open.one_store);
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
         mount::controls(w, holder, cx, &v.mount, open.mount);
+        authorized::controls(w, holder, cx, &v.authorized, open.authorized);
     }
     if !v.open {
         return;

@@ -54,6 +54,13 @@ pub const MIN_DRAWN_PX: f32 = 8.0;
 pub const NEW_STRENGTH: f32 = 800.0;
 /// The name an Area has until the user names it.
 pub const UNNAMED: &str = "Area of influence";
+/// What the "Selected objects" controls say with no object selected (Workspace stage 021).
+pub const SELECT_OBJECTS: &str =
+    "Select objects on the canvas first. The Area stays chosen in the list above.";
+/// What "Target follows: Selected object" says with no object selected.
+pub const SELECT_ANCHOR: &str = "Select the object the target follows on the canvas first.";
+/// What it says when a list would grow past [`MAX_OBJECTS`].
+pub const TOO_MANY_OBJECTS: &str = "Not saved. An Area names at most 256 objects in each list.";
 
 /// A fresh item id while the Stage has granted Content none (the Program's drawing layer).
 pub use lince_controls::screen::next_item as spare_item;
@@ -184,6 +191,31 @@ pub fn immunity_name(i: Immunity) -> &'static str {
         .map_or("Off", |(_, n)| n)
 }
 
+/// Elements an Area may name as its members, and as immune to it (each list).
+pub const MAX_OBJECTS: usize = 256;
+
+/// What an Area's force target follows (Workspace stage 021): its point, plus the binding's
+/// offset, is the target while the Area is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Anchor {
+    /// The pointer, while it is over the canvas that shows the Area.
+    Cursor,
+    /// The centre of the camera of that canvas.
+    Camera,
+    /// The centre of another element of the Area's workspace.
+    Item(ItemId),
+}
+
+/// A force target bound to an anchor, `offset` workspace units from the anchor's point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Binding {
+    pub anchor: Anchor,
+    pub offset: [f32; 2],
+}
+
+/// The choices of the "Target follows" dropdown, in its order.
+pub const FOLLOWS: [&str; 4] = ["Nothing", "Cursor", "Camera", "Selected object"];
+
 /// One Area as the user set it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
@@ -220,6 +252,15 @@ pub struct Spec {
     /// The graph layout of the matching Sands within reach and the links between them (the old
     /// "Graph layout" section): `None` while off.
     pub graph: Option<GraphLayout>,
+    /// What the force's target follows (Workspace stage 021): `None`, it stays at
+    /// [`Spec::target`]. An anchor that cannot be found leaves the target where it last was.
+    pub binding: Option<Binding>,
+    /// Elements added to the Area (Workspace stage 021): its effects take them whatever its filter
+    /// says, with or without a Record. At most [`MAX_OBJECTS`].
+    pub members: Arc<[ItemId]>,
+    /// Elements immune to the Area (Workspace stage 021): it never affects them, whatever its
+    /// filter or its members say. At most [`MAX_OBJECTS`].
+    pub immune: Arc<[ItemId]>,
 }
 
 /// The ranges of a graph layout's five settings (the old `graph_layout::Settings::valid`).
@@ -259,7 +300,41 @@ impl Spec {
             background: None,
             hole: false,
             graph: None,
+            binding: None,
+            members: Arc::from(Vec::<ItemId>::new()),
+            immune: Arc::from(Vec::<ItemId>::new()),
         }
+    }
+
+    /// The selected objects' standing in the Area: how many are members and how many immune, in
+    /// words ("Selected objects" status; Workspace stage 021).
+    pub fn objects(&self) -> String {
+        match (self.members.len(), self.immune.len()) {
+            (0, 0) => {
+                "No objects added. The filter alone chooses what the Area affects.".to_string()
+            }
+            (m, i) => format!(
+                "{m} {} added · {i} immune",
+                if m == 1 { "object" } else { "objects" }
+            ),
+        }
+    }
+
+    /// What the force's target follows, in words ("Target follows" status).
+    pub fn follows(&self) -> String {
+        let Some(b) = self.binding else {
+            return "Target follows nothing: it stays where it is set.".to_string();
+        };
+        let what = match b.anchor {
+            Anchor::Cursor => "the cursor",
+            Anchor::Camera => "the camera",
+            Anchor::Item(_) => "an object",
+        };
+        format!(
+            "Target follows {what}, offset {}, {}",
+            number(b.offset[0]),
+            number(b.offset[1])
+        )
     }
 
     /// The label of the Area's effects, as it shows on the canvas beside its name: the force,
@@ -323,6 +398,13 @@ impl Spec {
             && self.changes.valid()
             && self.creation.valid()
             && self.graph.as_ref().is_none_or(graph_ok)
+            && self.binding.is_none_or(|b| {
+                b.offset
+                    .iter()
+                    .all(|v| v.is_finite() && v.abs() <= *SIDE.end())
+            })
+            && self.members.len() <= MAX_OBJECTS
+            && self.immune.len() <= MAX_OBJECTS
             && match &self.outline {
                 Outline::Square | Outline::Circle => true,
                 Outline::Drawn(points) => outline_ok(points),
@@ -611,6 +693,9 @@ pub struct Areas {
     pub targeting: Signal<Option<ItemId>>,
     /// The page's status line: what the last action did, or why it did nothing.
     pub notice: Signal<Arc<str>>,
+    /// Elements a target followed that were removed (Workspace stage 021): the target stays where
+    /// it last was, and the page says so.
+    pub lost: Signal<Vec<ItemId>>,
     /// The Stage's selection and edit mode, as the shell says them.
     pub selection: Signal<Vec<ItemId>>,
     pub edit: Signal<bool>,
@@ -654,6 +739,7 @@ impl Areas {
                 tool: w.signal(None),
                 targeting: w.signal(None),
                 notice: w.signal(Arc::from("")),
+                lost: w.signal(Vec::new()),
                 selection: w.signal(Vec::new()),
                 edit: w.signal(false),
                 host: RefCell::new(None),
@@ -792,8 +878,43 @@ impl Areas {
         made
     }
 
-    /// Items removed: their Areas go.
+    /// Items removed: their Areas go, and no Area names them as a member or as immune any more.
+    /// A target that followed one stays where it last was ([`Areas::lost`]).
     pub fn forget(&self, w: &mut World, items: &[ItemId]) {
+        let gone = |l: &[ItemId]| l.iter().any(|i| items.contains(i));
+        for e in self.all() {
+            let Some(spec) = w.peek(e.spec) else {
+                continue;
+            };
+            if let Some(Binding {
+                anchor: Anchor::Item(a),
+                ..
+            }) = spec.binding
+                && items.contains(&a)
+            {
+                let mut lost = w.peek(self.lost).unwrap_or_default();
+                if !lost.contains(&a) {
+                    lost.push(a);
+                    w.set(self.lost, lost);
+                }
+            }
+            if gone(&spec.members[..]) || gone(&spec.immune[..]) {
+                let mut kept = spec;
+                kept.members = kept
+                    .members
+                    .iter()
+                    .copied()
+                    .filter(|i| !items.contains(i))
+                    .collect();
+                kept.immune = kept
+                    .immune
+                    .iter()
+                    .copied()
+                    .filter(|i| !items.contains(i))
+                    .collect();
+                w.set(e.spec, kept);
+            }
+        }
         let before = self.entries.borrow().len();
         self.entries
             .borrow_mut()
@@ -808,6 +929,118 @@ impl Areas {
                 w.set(s, None);
             }
         }
+    }
+
+    /// The selected elements that are not Areas: what the "Selected objects" controls act on
+    /// (Workspace stage 021).
+    pub fn selected_objects(&self, w: &mut World) -> Vec<ItemId> {
+        let selection = w.peek(self.selection).unwrap_or_default();
+        let entries = self.entries.borrow();
+        selection
+            .into_iter()
+            .filter(|i| !entries.iter().any(|e| e.item == *i))
+            .collect()
+    }
+
+    /// The selected objects become members of Area `item` (`immune` false) or immune to it
+    /// (`immune` true), and leave the other list. Says in the page's status line what it did, or
+    /// why nothing changed.
+    pub fn apply_to_selected(&self, w: &mut World, item: ItemId, immune: bool) -> bool {
+        let chosen = self.selected_objects(w);
+        if chosen.is_empty() {
+            w.set(self.notice, Arc::from(SELECT_OBJECTS));
+            return false;
+        }
+        let done = self.edit(w, item, |s| {
+            let (into, from) = if immune {
+                (&mut s.immune, &mut s.members)
+            } else {
+                (&mut s.members, &mut s.immune)
+            };
+            let mut kept: Vec<ItemId> = into.to_vec();
+            for i in &chosen {
+                if !kept.contains(i) {
+                    kept.push(*i);
+                }
+            }
+            *into = Arc::from(kept);
+            *from = from
+                .iter()
+                .copied()
+                .filter(|i| !chosen.contains(i))
+                .collect();
+        });
+        let n = chosen.len();
+        let what = if n == 1 { "object" } else { "objects" };
+        w.set(
+            self.notice,
+            Arc::from(match (done, immune) {
+                (false, _) => TOO_MANY_OBJECTS.to_string(),
+                (true, false) => format!("Added {n} selected {what} to the Area."),
+                (true, true) => format!("Made {n} selected {what} immune to the Area."),
+            }),
+        );
+        done
+    }
+
+    /// The selected objects are neither members of Area `item` nor immune to it any more.
+    pub fn remove_selected(&self, w: &mut World, item: ItemId) -> bool {
+        let chosen = self.selected_objects(w);
+        if chosen.is_empty() {
+            w.set(self.notice, Arc::from(SELECT_OBJECTS));
+            return false;
+        }
+        let done = self.edit(w, item, |s| {
+            s.members = s
+                .members
+                .iter()
+                .copied()
+                .filter(|i| !chosen.contains(i))
+                .collect();
+            s.immune = s
+                .immune
+                .iter()
+                .copied()
+                .filter(|i| !chosen.contains(i))
+                .collect();
+        });
+        if done {
+            w.set(
+                self.notice,
+                Arc::from("The selected objects follow the filter again."),
+            );
+        }
+        done
+    }
+
+    /// What Area `item`'s force target follows, by its place in [`FOLLOWS`]: nothing, the cursor,
+    /// the camera, or the first selected object (refused, with a word in the status line, when
+    /// none is selected). The offset is kept across anchors.
+    pub fn follow(&self, w: &mut World, item: ItemId, choice: usize) -> bool {
+        let anchor = match choice {
+            0 => None,
+            1 => Some(Anchor::Cursor),
+            2 => Some(Anchor::Camera),
+            _ => match self.selected_objects(w).first() {
+                Some(o) => Some(Anchor::Item(*o)),
+                None => {
+                    w.set(self.notice, Arc::from(SELECT_ANCHOR));
+                    return false;
+                }
+            },
+        };
+        let done = self.edit(w, item, |s| {
+            let offset = s.binding.map_or([0.0, 0.0], |b| b.offset);
+            s.binding = anchor.map(|anchor| Binding { anchor, offset });
+        });
+        if done && let Some(Anchor::Item(a)) = anchor {
+            let mut lost = w.peek(self.lost).unwrap_or_default();
+            if lost.contains(&a) {
+                lost.retain(|l| *l != a);
+                w.set(self.lost, lost);
+            }
+        }
+        done
     }
 
     /// Takes the target tool for Area `item`: its handle shows on the canvas ([`view`]).
@@ -1041,6 +1274,37 @@ mod tests {
         assert!(s.valid());
         s.scale = 40.0;
         assert!(!s.valid(), "a size multiplier out of its range");
+    }
+
+    /// Workspace stage 021: the selected objects' standing and the target's binding in words, and
+    /// their limits.
+    #[test]
+    fn ar_objects_and_a_bound_target_are_said_and_bounded() {
+        let mut s = Spec::new(Outline::Circle);
+        assert!(s.objects().starts_with("No objects added"));
+        assert!(s.follows().starts_with("Target follows nothing"));
+        s.members = Arc::from(vec![4, 9]);
+        s.immune = Arc::from(vec![7]);
+        assert_eq!(s.objects(), "2 objects added · 1 immune");
+        s.binding = Some(Binding {
+            anchor: Anchor::Item(9),
+            offset: [0.0, -40.0],
+        });
+        assert_eq!(s.follows(), "Target follows an object, offset 0, -40");
+        assert!(s.valid());
+        assert_eq!(
+            s.effects(),
+            "No force",
+            "the canvas label keeps the old look"
+        );
+        s.binding = Some(Binding {
+            anchor: Anchor::Cursor,
+            offset: [f32::NAN, 0.0],
+        });
+        assert!(!s.valid(), "an offset that is not a number");
+        s.binding = None;
+        s.members = (0..=MAX_OBJECTS as u32).collect();
+        assert!(!s.valid(), "more members than an Area names");
     }
 
     #[test]

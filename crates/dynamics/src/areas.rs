@@ -277,10 +277,14 @@ pub fn force_acc(kind: ForceKind, law: ForceLaw, strength: f64, p: V2, target: V
     }
 }
 
-/// Does the Area affect the body for this effect? (R44.)
+/// Does the Area affect the body for this effect? (R44.) A body immune to the Area never; one of
+/// its members always, as if its selector allowed the body's Record (Workspace stage 021).
 pub fn affects(a: &AreaRt, who: &Who, effect: Effect) -> bool {
-    if who.exempt {
+    if who.exempt || a.spec.immune.binary_search(&who.row).is_ok() {
         return false;
+    }
+    if a.spec.members.binary_search(&who.row).is_ok() {
+        return true;
     }
     match &a.spec.selector {
         Some(set) => who.record.is_some_and(|r| set.contains(r)),
@@ -746,6 +750,47 @@ mod tests {
             !affects(&a, &ex, Effect::Sort),
             "exempt items are never affected"
         );
+    }
+
+    /// Workspace stage 021: a member is affected with or without a Record the filter allows; an
+    /// immune body never, whatever the filter or the members say; with neither list the old rule
+    /// stands.
+    #[test]
+    fn members_are_affected_and_immune_bodies_never() {
+        let mut spec = AreaSpec::rect([0.0, 0.0], [200.0, 200.0]);
+        spec.forces.push(attract(ForceLaw::Simple));
+        spec.selector = Some(Arc::new(RecordSet::from_query_order([7, 8])));
+        let body = |row: Row, record: Option<RecordKey>| Who {
+            row,
+            record,
+            exempt: false,
+            inside: &[],
+        };
+        let a = AreaRt::new(1, spec.clone());
+        assert!(affects(&a, &body(1, Some(7)), Effect::Force));
+        assert!(affects(&a, &body(2, Some(8)), Effect::Force));
+        assert!(!affects(&a, &body(3, None), Effect::Force));
+        spec.members = Arc::from(vec![3, 5]);
+        spec.immune = Arc::from(vec![2, 5]);
+        let a = AreaRt::new(1, spec);
+        assert!(
+            affects(&a, &body(1, Some(7)), Effect::Force),
+            "the filter still takes its Records"
+        );
+        for effect in [Effect::Force, Effect::Sort, Effect::Scale, Effect::Shield] {
+            assert!(
+                !affects(&a, &body(2, Some(8)), effect),
+                "an immune body, though the filter allows its Record"
+            );
+            assert!(
+                affects(&a, &body(3, None), effect),
+                "a member with no Record"
+            );
+            assert!(
+                !affects(&a, &body(5, None), effect),
+                "immunity wins over membership"
+            );
+        }
     }
 
     #[test]

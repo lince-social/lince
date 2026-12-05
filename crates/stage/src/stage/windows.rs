@@ -321,6 +321,8 @@ pub(crate) struct Surfaces {
     buffers: HashMap<u64, BufferEntry>,
     surfaces: HashMap<u64, SurfaceEntry>,
     pub windows: Vec<WindowContent>,
+    /// Flat-view zoom used for its last window output and preferred scale report.
+    pub(crate) window_zoom: Vec<f64>,
     free_slots: Vec<u32>,
     next_slot: u32,
     /// Readiness fences, (surface, fence): in the epoll set for a `Waiting` commit, held aside for

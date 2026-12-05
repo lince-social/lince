@@ -180,6 +180,18 @@ mod tests {
         let room = Pid::generate();
         s.workspaces
             .insert(ws, lince_scene::Workspace::new(ws, "Test", 0));
+        s.rooms.insert(
+            room,
+            Room {
+                pid: room,
+                workspace: ws,
+                name: "Room".into(),
+                home: WorldPos::ORIGIN,
+                home_orient: lince_scene::IDENTITY,
+                ambient: [1.; 4],
+                parent: None,
+            },
+        );
         let mut p = Placement::new(
             id,
             ws,
@@ -202,14 +214,14 @@ mod tests {
         };
         let ops = edit(&s, &s.placements[&id], target).unwrap();
         for op in ops {
-            s.apply(&op);
+            s.apply(&op).expect("valid scene operation");
         }
         let first = boundary(&s, &s.placements[&id]).unwrap();
         assert_eq!(first.target, target);
         target.right = 480.;
         let ops = edit(&s, &s.placements[&id], target).unwrap();
         for op in ops {
-            s.apply(&op);
+            s.apply(&op).expect("valid scene operation");
         }
         let next = boundary(&s, &s.placements[&id]).unwrap();
         assert_eq!(first.parts, next.parts);

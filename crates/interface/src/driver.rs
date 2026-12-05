@@ -35,7 +35,9 @@
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`anatomy_reference`] | The Laboratory's anatomical reference: a named structure of a pack generated in code found in two views of the rigged arm, annotated, hidden, reopened and recovered (stage 040) |
 
+pub mod anatomy_reference;
 mod behavior_detail;
 pub mod case;
 pub mod clay;

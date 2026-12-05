@@ -21,6 +21,7 @@
 //!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Parts catalogue"
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
+//!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
 //!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
 //!   the lines, scrolling.
@@ -1193,6 +1194,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::fault::BENCH, move |w| {
             let (status, lines) = super::fault::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The anatomical reference (stage 040): a structure of a pack generated in code found in
+        // two views of the rigged arm, annotated, the detail hidden, reopened and recovered.
+        let anatomy_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, anatomy_row, super::anatomy_reference::TITLE, move |w| {
+            let (status, lines) = super::anatomy_reference::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

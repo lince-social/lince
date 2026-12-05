@@ -405,6 +405,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-038-rig-bind.case",
         include_str!("../../cases/workspace-038-rig-bind.case"),
     ),
+    // Stage 040: a structure of an anatomical reference generated in code found in two views,
+    // annotated, hidden, reopened and recovered; the uncovered hand shown as missing.
+    (
+        "workspace-040-anatomy-reference.case",
+        include_str!("../../cases/workspace-040-anatomy-reference.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

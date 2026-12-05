@@ -231,12 +231,34 @@ impl Default for Terms {
     }
 }
 
+/// A join's limit at a fixed width: the join ask is as long whatever budget it carries, so the
+/// cost card a peer computes for it does not depend on the budget it is judged against.
+fn put_fixed_limit(w: &mut Writer<'_>, v: Option<u64>) {
+    match v {
+        None => w.u8(0),
+        Some(v) => {
+            w.u8(1);
+            for b in v.to_le_bytes() {
+                w.u8(b);
+            }
+        }
+    }
+}
+
+fn get_fixed_limit(r: &mut Reader<'_>) -> Decoded<Option<u64>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(u64::from_le_bytes(r.array()?))),
+        tag => Err(DecodeError::Tag { what: "limit", tag }),
+    }
+}
+
 impl Codec for Terms {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.request);
         self.profile.put(w);
         w.bool(self.live);
-        put_limit(w, self.limit);
+        put_fixed_limit(w, self.limit);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         let request = r.get()?;
@@ -246,7 +268,7 @@ impl Codec for Terms {
             request,
             profile,
             live,
-            limit: get_limit(r)?,
+            limit: get_fixed_limit(r)?,
         })
     }
 }

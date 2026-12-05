@@ -39,6 +39,14 @@ one chunk" is the largest chunk the entry downloads.
   invitation or a larger manifest between estimate and entry is rechecked at entry (`Terms::limit`,
   refusal before redeeming).
 
+## CI fix (first run)
+
+On 99ea160fe the network-budget downgrade never fired (`entry_tests` and the laboratory test).
+The cause: `Terms::limit` was a variable-length integer and a card's join ask carries the budget
+as its limit, so a few-KiB budget made the ask 2 bytes shorter than the roomy one the "below the
+full profile" budget was derived from, and the whole profile fit again. The limit is now 8 fixed
+bytes, and the test asserts that a card does not depend on the budget it is judged against.
+
 ## Not done, and places unsure to compile
 
 - Accounts, reservations and remembered join ids live in the host's memory: a host restart forgets

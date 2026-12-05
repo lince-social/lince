@@ -113,6 +113,7 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
         ..ROOMY
     };
     let a = peer.assess(&d, Some(&token), "join-down", &tight);
+    assert_eq!(a.cards, probe.cards, "a card does not depend on the budget");
     assert_eq!(
         a.admission,
         Admission::Downgrade {

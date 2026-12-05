@@ -39,6 +39,7 @@
 mod material_file;
 mod materials;
 mod ports;
+mod clocks;
 mod prototype;
 
 use std::cell::{Cell, RefCell};
@@ -406,6 +407,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 enum Page {
     Materials,
     Ports,
+    Clocks,
     Prototype,
     Results,
     Resources,
@@ -1207,6 +1209,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let materials_state = Rc::new(RefCell::new(materials::Bench::default()));
         let materials_revision = w.signal(0u64);
+        look::button(w, line, "Physical domains", move |w| {
+            w.set(page, Page::Clocks)
+        });
+        let clocks_state = Rc::new(RefCell::new(clocks::Bench::default()));
+        let clocks_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1296,6 +1303,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                             }
                         }
                     });
+                    return;
+                }
+                Page::Clocks => {
+                    w.get(clocks_revision);
+                    w.untrack(|w| clocks::show(w, body, &clocks_state, clocks_revision));
                     return;
                 }
                 Page::Prototype => {

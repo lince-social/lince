@@ -22,7 +22,8 @@
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
-//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Quantities"
+//!   (stage 030a: counts by definition and mesh-measured quantities); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -46,6 +47,7 @@ mod motion_replay;
 mod opamp;
 mod ports;
 mod prototype;
+mod quantities;
 mod shared_area;
 
 use std::cell::{Cell, RefCell};
@@ -420,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     Prototype,
+    Quantities,
     Results,
     Resources,
     Workers,
@@ -1337,6 +1340,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         // The typed ports page (stage 014): the native connection editor over fixture B42.
         look::button(w, line, ports::TITLE, move |w| w.set(page, Page::Ports));
+        // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of
+        // lamp housings on the incremental engine, on a row of its own.
+        let quantities_row = look::row(w, frame, 6.0);
+        look::button(w, quantities_row, quantities::TITLE, move |w| {
+            w.set(page, Page::Quantities)
+        });
+        let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
+        let quantities_revision = w.signal(0u64);
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1401,6 +1412,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(shared_area_revision);
                     w.untrack(|w| {
                         shared_area::show(w, body, &shared_area_state, shared_area_revision)
+                    });
+                    return;
+                }
+                Page::Quantities => {
+                    w.get(quantities_revision);
+                    w.untrack(|w| {
+                        quantities::show(w, body, &quantities_state, quantities_revision)
                     });
                     return;
                 }

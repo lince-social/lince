@@ -22,7 +22,8 @@
 //!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
-//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Walk the
+//!   supplied character" (stage 035, [`super::character_walk`]); the status line;
 //!   the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -1332,6 +1333,30 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         // The typed ports page (stage 014): the native connection editor over fixture B42.
         look::button(w, line, ports::TITLE, move |w| w.set(page, Page::Ports));
+        // The character walk (stage 035): the supplied character walked through the starter room
+        // while another participant observes, in a thread of its own.
+        let walk_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, walk_row, super::character_walk::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::character_walk::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-character-walk".into())
+                .spawn(move || {
+                    let (text, out) = super::character_walk::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::character_walk::NO_THREAD);
+            }
+        });
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));

@@ -34,9 +34,11 @@
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`character_walk`] | The Laboratory's character walk: the supplied character walked through a room by its owner while another participant observes through presence; camera, owner and presence apart (stage 035) |
 
 mod behavior_detail;
 pub mod case;
+pub mod character_walk;
 pub mod clay;
 pub mod corridor;
 pub mod domains;

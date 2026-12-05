@@ -312,7 +312,7 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
         Op::Read => (),
         Op::Bulk(id, assignment) => {
             item(id)?;
-            ops.push(bulk_material::op(id, assignment)?);
+            ops.extend(bulk_material::ops(id, assignment)?);
         }
         Op::Doorway { wall, target, .. } => return doorway::edit(s, item(wall)?, target),
         Op::View(working_plane, selection_depth) => {

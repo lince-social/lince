@@ -38,6 +38,20 @@ async fn engine_with_person() -> Engine {
     )
     .await
     .unwrap();
+    let role = store::auth::ensure_role(&engine.store.pool, "karma-author")
+        .await
+        .unwrap();
+    for action in ["create", "update"] {
+        let permission = store::auth::ensure_permission(&engine.store.pool, "karma", action)
+            .await
+            .unwrap();
+        store::auth::grant(&engine.store.pool, role, permission)
+            .await
+            .unwrap();
+    }
+    store::auth::create_credential(&engine.store.pool, PERSON_UID, "karma-author", "hash", role)
+        .await
+        .unwrap();
     engine
 }
 

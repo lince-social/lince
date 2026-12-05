@@ -36,7 +36,10 @@
 //! writers' drafts publish moves of that assembly through the one store's field-level
 //! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
-//! choosing one of two inert behavior models through the same edit path.
+//! choosing one of two inert behavior models through the same edit path. Its "Delegated edit"
+//! section ([`delegation`], stage 012) delegates one placement of the bracket assembly to Fiote
+//! (a scripted Actor) on the one store: Fiote sees and submits the native operations under the
+//! delegation, and the operator continues by hand.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -50,6 +53,7 @@ mod assembly;
 mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
+mod delegation;
 mod library;
 mod one_store;
 mod second_writer;
@@ -103,6 +107,8 @@ pub(crate) struct Session {
     second_writer: second_writer::State,
     /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
     behavior: behavior::State,
+    /// The Showoff's delegated edit: it outlasts New and Open.
+    delegation: delegation::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -136,6 +142,7 @@ struct Showcase {
     assembly: PathBuf,
     second_writer: PathBuf,
     behavior: PathBuf,
+    delegation: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -354,6 +361,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
                 behavior::run(&mut self.behavior, action, &showcase.behavior)
             }
+            Command::Delegation(action) => {
+                let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
+                delegation::run(&mut self.delegation, action, &showcase.delegation)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -382,6 +393,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    delegation: std::mem::take(&mut self.delegation),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -398,6 +410,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    delegation: std::mem::take(&mut self.delegation),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -426,6 +439,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    delegation: std::mem::take(&mut self.delegation),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -558,12 +572,14 @@ impl Session {
         let assembly = assembly::view(&self.assembly);
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
+        let delegation = delegation::view(&self.delegation);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
                 second_writer,
                 behavior,
+                delegation,
                 ..ui::View::default()
             };
         };
@@ -635,6 +651,7 @@ impl Session {
             assembly,
             second_writer,
             behavior,
+            delegation,
             showcase: false,
         }
     }
@@ -758,6 +775,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             assembly: d.data.join(ASSEMBLY),
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
+            delegation: d.data.join(DELEGATION),
         })
 }
 
@@ -769,6 +787,8 @@ const ASSEMBLY: &str = "showoff-assembly";
 const SECOND_WRITER: &str = "showoff-second-writer";
 /// The Showoff's sensor devices' store, in the Program's data directory.
 const BEHAVIOR: &str = "showoff-behavior";
+/// The Showoff's delegated edit's store and delegations, in the Program's data directory.
+const DELEGATION: &str = "showoff-delegation";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1439,6 +1459,7 @@ mod tests {
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1481,6 +1502,7 @@ mod tests {
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
+                delegation: PathBuf::from("/nonexistent/delegation"),
             }),
         };
         assert_eq!(
@@ -1496,6 +1518,7 @@ mod tests {
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
+                delegation: PathBuf::from("/nonexistent/delegation"),
             }),
         };
         assert_eq!(
@@ -1538,6 +1561,7 @@ mod tests {
             assembly: dir.join(ASSEMBLY),
             second_writer: dir.join(SECOND_WRITER),
             behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
         };
         let chosen = Folder {
             path: dir.join("one-store"),

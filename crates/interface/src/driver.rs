@@ -26,6 +26,7 @@
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 
 pub mod case;
+pub mod domains;
 pub mod find;
 pub mod input;
 pub mod laboratory;

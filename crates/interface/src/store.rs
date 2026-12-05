@@ -249,6 +249,7 @@ pub const KINDS: &[Entry] = &[
     crate::canvas_host::physical::ENTRY,
     crate::sync::LOCATION,
     crate::driver::panel::ENTRY,
+    crate::driver::domains::ENTRY,
 ];
 
 /// The composition's store entry: what the Organ library's Add places too.

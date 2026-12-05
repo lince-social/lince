@@ -4,6 +4,7 @@ use nucleus::{
     karma::{CanonicalHash, canonical_hash, canonical_json_bytes},
 };
 pub mod acceptance;
+pub mod import;
 pub mod library;
 pub mod measurement;
 

@@ -230,6 +230,15 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-058a-bounded-workers.case",
         include_str!("../../cases/workspace-058a-bounded-workers.case"),
     ),
+    // Stage 005b, in this order: the reopened store is the one the first case interrupted.
+    (
+        "workspace-005b-one-store.case",
+        include_str!("../../cases/workspace-005b-one-store.case"),
+    ),
+    (
+        "workspace-005b-one-store-reopened.case",
+        include_str!("../../cases/workspace-005b-one-store-reopened.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

@@ -24,7 +24,9 @@
 //! **The Showoff** (the workspace named [`crate::driver::showoff::NAME`]): its controls show
 //! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
 //! part to the bracket of the model workbench's Room, and the example parts library is written
-//! into the Program's data directory and browsed from there.
+//! into the Program's data directory and browsed from there. Its "One store" section keeps a
+//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in the
+//! Program's data directory too.
 //!
 //! **Not here:** an agent's requests on the open document (inspect, receipts, submit: the canvas
 //! host's).
@@ -33,6 +35,7 @@ mod accepted;
 pub mod bridge;
 pub(crate) mod canvas;
 mod library;
+mod one_store;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -73,6 +76,8 @@ pub(crate) struct Folder {
 pub(crate) struct Session {
     accepted: accepted::State,
     library: library::State,
+    /// The Showoff's model document on the one store: it outlasts New and Open.
+    one_store: one_store::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -98,10 +103,12 @@ struct Input {
     showcase: Option<Showcase>,
 }
 
-/// What the Showoff's controls need: where its example parts library is kept.
+/// What the Showoff's controls need: where its example parts library and its one store are
+/// kept.
 #[derive(Clone, Debug)]
 struct Showcase {
     parts: PathBuf,
+    one_store: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -256,6 +263,10 @@ impl Session {
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
+            Command::OneStore(action) => {
+                let showcase = showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
+                one_store::run(&mut self.one_store, action, &showcase.one_store)
+            }
             Command::Example => {
                 showcase.ok_or(ui::NO_EXAMPLE)?;
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -280,6 +291,7 @@ impl Session {
                 }
                 bridge::bind(&chosen, &mut scene, &second)?;
                 *self = Session {
+                    one_store: std::mem::take(&mut self.one_store),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -289,6 +301,7 @@ impl Session {
             }
             Command::New => {
                 *self = Session {
+                    one_store: std::mem::take(&mut self.one_store),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -313,6 +326,7 @@ impl Session {
                     None => Ok(()),
                 };
                 *self = Session {
+                    one_store: std::mem::take(&mut self.one_store),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -438,8 +452,12 @@ impl Session {
 
     /// The document as the inspector shows it.
     fn view(&self) -> ui::View {
+        let one_store = one_store::view(&self.one_store);
         let Some(scene) = &self.scene else {
-            return ui::View::default();
+            return ui::View {
+                one_store,
+                ..ui::View::default()
+            };
         };
         let parts = scene
             .parts
@@ -505,6 +523,7 @@ impl Session {
             selected,
             accepted: accepted::view(self),
             library: library::view(self),
+            one_store,
             showcase: false,
         }
     }
@@ -586,11 +605,14 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         .any(|(pid, name)| *pid == ws && &**name == crate::driver::showoff::NAME)
         .then(|| Showcase {
             parts: d.data.join(PARTS_LIBRARY),
+            one_store: d.data.join(ONE_STORE),
         })
 }
 
 /// The Showoff's example parts library's folder, in the Program's data directory.
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
+/// The Showoff's one store's folder, in the Program's data directory.
+const ONE_STORE: &str = "showoff-one-store";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1207,6 +1229,7 @@ mod tests {
         );
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
+            one_store: dir.join(ONE_STORE),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1246,6 +1269,7 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
+                one_store: PathBuf::from("/nonexistent/one-store"),
             }),
         };
         assert_eq!(
@@ -1258,6 +1282,7 @@ mod tests {
             folder: None,
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
+                one_store: PathBuf::from("/nonexistent/one-store"),
             }),
         };
         assert_eq!(
@@ -1284,5 +1309,70 @@ mod tests {
             Err(ui::bridge::NO_CANVAS.to_string())
         );
         assert!(!s.select_linked(), "nothing is linked");
+    }
+
+    #[test]
+    fn the_one_store_fills_moves_interrupts_and_reopens_in_the_showoff() {
+        let dir = scratch("one-store");
+        let mut s = Session::default();
+        let fill = Command::OneStore(ui::one_store::Action::Fill);
+        assert_eq!(
+            ui_run(&mut s, fill.clone()),
+            Err(ui::one_store::SHOWOFF_ONLY.to_string())
+        );
+        let showcase = Showcase {
+            parts: dir.join(PARTS_LIBRARY),
+            one_store: dir.join(ONE_STORE),
+        };
+        let run = |s: &mut Session, action: ui::one_store::Action| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::OneStore(action)),
+                    folder: None,
+                    showcase: Some(showcase.clone()),
+                },
+                None,
+            )
+            .said
+            .expect("a command says something")
+        };
+        use ui::one_store::Action;
+        assert_eq!(
+            run(&mut s, Action::Reopen),
+            Err(ui::one_store::NOTHING_TO_REOPEN.to_string())
+        );
+        let filled = run(&mut s, Action::Fill).unwrap();
+        assert!(
+            filled.starts_with("Filled a grid of 10,000 placements."),
+            "{filled}"
+        );
+        assert_eq!(
+            run(&mut s, Action::Move),
+            Ok(ui::one_store::MOVED.to_string())
+        );
+        let v = s.view().one_store;
+        assert_eq!(v.store.as_ref().map(|s| s.placements), Some(10_000));
+        let write = v.last_write.expect("the last write");
+        assert!(write.bytes > 0 && write.bytes < 300, "{write:?}");
+        assert_eq!(
+            run(&mut s, Action::Interrupt),
+            Ok(ui::one_store::ARMED.to_string())
+        );
+        let interrupted = run(&mut s, Action::Move).unwrap();
+        assert!(
+            interrupted.starts_with("The save stopped after "),
+            "{interrupted}"
+        );
+        assert!(s.view().one_store.store.is_none());
+        let reopened = run(&mut s, Action::Reopen).unwrap();
+        assert!(
+            reopened.starts_with("Reopened the one store: 10,000 placements, 1 edit recovered, "),
+            "{reopened}"
+        );
+        assert!(
+            !reopened.contains(" 0 bytes"),
+            "the unfinished save was dropped: {reopened}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

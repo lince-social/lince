@@ -13,6 +13,7 @@
 //! | Module | Contents |
 //! | --- | --- |
 //! | [`pid`] | Persistent ids |
+//! | [`doc`] | Model documents: definitions, placements, Record bindings, and their ops |
 //! | [`model`] | The saved scene |
 //! | [`op`] | Scene operations, how they apply, their guarded inverses |
 //! | [`undo`] | Receipts of the last 16 user actions, checked before they apply |
@@ -20,6 +21,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod doc;
 pub mod model;
 pub mod op;
 pub mod pid;

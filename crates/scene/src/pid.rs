@@ -41,7 +41,35 @@ impl Pid {
     pub fn unix_ms(self) -> u64 {
         (self.0 >> 80) as u64
     }
+
+    /// The id a 26-digit Crockford ULID spells (the text ids of the first model format, after
+    /// their prefix); `None` for other text or a value above 128 bits.
+    pub fn from_ulid(text: &str) -> Option<Pid> {
+        if text.len() != 26 {
+            return None;
+        }
+        let mut value = 0u128;
+        for (i, byte) in text.bytes().enumerate() {
+            let digit = ULID_DIGITS.iter().position(|d| *d == byte)? as u128;
+            if i == 0 && digit > 7 {
+                return None;
+            }
+            value = value << 5 | digit;
+        }
+        Some(Pid(value))
+    }
+
+    /// The id as a 26-digit Crockford ULID.
+    pub fn ulid(self) -> String {
+        (0..26)
+            .rev()
+            .map(|i| char::from(ULID_DIGITS[((self.0 >> (i * 5)) & 31) as usize]))
+            .collect()
+    }
 }
+
+/// The digits of a Crockford base-32 ULID.
+const ULID_DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 impl fmt::Debug for Pid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -146,6 +174,25 @@ mod tests {
                 assert!(all.insert(id), "duplicate id {id}");
             }
         }
+    }
+
+    #[test]
+    fn ulids_read_and_spell_back() {
+        let text = "01M821ZMAH9S7R5KZQ5Z7X09NW";
+        let pid = Pid::from_ulid(text).expect("a ULID");
+        assert_eq!(pid.ulid(), text);
+        assert_eq!(
+            Pid::from_ulid("81M821ZMAH9S7R5KZQ5Z7X09NW"),
+            None,
+            "above 128 bits"
+        );
+        assert_eq!(Pid::from_ulid("01M821ZMAH9S7R5KZQ5Z7X09N"), None);
+        assert_eq!(
+            Pid::from_ulid("01M821ZMAH9S7R5KZQ5Z7X09NU"),
+            None,
+            "U is no digit"
+        );
+        assert_eq!(Pid(u128::MAX).ulid().len(), 26);
     }
 
     #[test]

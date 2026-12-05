@@ -56,7 +56,10 @@
 //! stays unresolved after an ambiguous split and is repaired from its last pose. Its "Delegated
 //! edit" section ([`delegation`], stage 012) delegates one placement of the bracket assembly to
 //! Fiote (a scripted Actor) on the one store: Fiote sees and submits the native operations under
-//! the delegation, and the operator continues by hand.
+//! the delegation, and the operator continues by hand. Its "Fiote context" section
+//! ([`fiote_context`], stage 017) keeps the Authorized query's room on another store and gives
+//! the context of a selection of it, as the host or the visitor: bounded, revisioned, continued
+//! by handles, answered with deltas, and carried by a delegated request for Fiote.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -71,8 +74,9 @@ mod authorized;
 mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
-mod frames;
 mod delegation;
+mod fiote_context;
+mod frames;
 mod library;
 mod named_selection;
 mod one_store;
@@ -141,6 +145,8 @@ pub(crate) struct Session {
     named_selection: named_selection::State,
     /// The Showoff's delegated edit: it outlasts New and Open.
     delegation: delegation::State,
+    /// The Showoff's context of a selection for Fiote: it outlasts New and Open.
+    fiote_context: fiote_context::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -180,6 +186,7 @@ struct Showcase {
     authorized: PathBuf,
     named_selection: PathBuf,
     delegation: PathBuf,
+    fiote_context: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -394,6 +401,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::named_selection::SHOWOFF_ONLY)?;
                 named_selection::run(&mut self.named_selection, action, &showcase.named_selection)
             }
+            Command::FioteContext(action) => {
+                let showcase = showcase.ok_or(ui::fiote_context::SHOWOFF_ONLY)?;
+                fiote_context::run(&mut self.fiote_context, action, &showcase.fiote_context)
+            }
             Command::OneStore(action) => {
                 showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
                 let dir = folder.as_ref().map(|f| f.path.as_path());
@@ -418,6 +429,7 @@ impl Session {
             Command::Presentations(action) => {
                 let showcase = showcase.ok_or(ui::presentations::SHOWOFF_ONLY)?;
                 presentations::run(&mut self.presentations, action, &showcase.presentations)
+            }
             Command::Delegation(action) => {
                 let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
                 delegation::run(&mut self.delegation, action, &showcase.delegation)
@@ -456,6 +468,7 @@ impl Session {
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
                     delegation: std::mem::take(&mut self.delegation),
+                    fiote_context: std::mem::take(&mut self.fiote_context),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -478,6 +491,7 @@ impl Session {
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
                     delegation: std::mem::take(&mut self.delegation),
+                    fiote_context: std::mem::take(&mut self.fiote_context),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -515,6 +529,7 @@ impl Session {
                     authorized: std::mem::take(&mut self.authorized),
                     named_selection: std::mem::take(&mut self.named_selection),
                     delegation: std::mem::take(&mut self.delegation),
+                    fiote_context: std::mem::take(&mut self.fiote_context),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -659,6 +674,7 @@ impl Session {
         let authorized = authorized::view(&self.authorized);
         let named_selection = named_selection::view(&self.named_selection);
         let delegation = delegation::view(&self.delegation);
+        let fiote_context = fiote_context::view(&self.fiote_context);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
@@ -671,6 +687,7 @@ impl Session {
                 authorized,
                 named_selection,
                 delegation,
+                fiote_context,
                 ..ui::View::default()
             };
         };
@@ -748,6 +765,7 @@ impl Session {
             authorized,
             named_selection,
             delegation,
+            fiote_context,
             showcase: false,
         }
     }
@@ -881,6 +899,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             authorized: d.data.join(AUTHORIZED),
             named_selection: d.data.join(NAMED_SELECTION),
             delegation: d.data.join(DELEGATION),
+            fiote_context: d.data.join(FIOTE_CONTEXT),
         })
 }
 
@@ -907,6 +926,8 @@ const AUTHORIZED: &str = "showoff-authorized";
 const NAMED_SELECTION: &str = "showoff-panels";
 /// The Showoff's delegated edit's store and delegations, in the Program's data directory.
 const DELEGATION: &str = "showoff-delegation";
+/// The Showoff's room for Fiote's context: its store, in the Program's data directory.
+const FIOTE_CONTEXT: &str = "showoff-fiote-context";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1644,6 +1665,7 @@ mod tests {
             authorized: dir.join(AUTHORIZED),
             named_selection: dir.join(NAMED_SELECTION),
             delegation: dir.join(DELEGATION),
+            fiote_context: dir.join(FIOTE_CONTEXT),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1692,6 +1714,7 @@ mod tests {
                 authorized: PathBuf::from("/nonexistent/authorized"),
                 named_selection: PathBuf::from("/nonexistent/named-selection"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
+                fiote_context: PathBuf::from("/nonexistent/fiote-context"),
             }),
         };
         assert_eq!(
@@ -1713,6 +1736,7 @@ mod tests {
                 authorized: PathBuf::from("/nonexistent/authorized"),
                 named_selection: PathBuf::from("/nonexistent/named-selection"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
+                fiote_context: PathBuf::from("/nonexistent/fiote-context"),
             }),
         };
         assert_eq!(
@@ -1761,6 +1785,7 @@ mod tests {
             authorized: dir.join(AUTHORIZED),
             named_selection: dir.join(NAMED_SELECTION),
             delegation: dir.join(DELEGATION),
+            fiote_context: dir.join(FIOTE_CONTEXT),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1877,6 +1902,7 @@ mod tests {
             authorized: dir.join(AUTHORIZED),
             named_selection: dir.join(NAMED_SELECTION),
             delegation: dir.join(DELEGATION),
+            fiote_context: dir.join(FIOTE_CONTEXT),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(
@@ -1972,6 +1998,131 @@ mod tests {
         assert_eq!(
             run(&mut s, Action::Narrow),
             Err(ui::authorized::NOT_NARROWED.to_string())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Stage 017's showcase: the display corner's context for the host and the visitor, a
+    /// continuation expired by a move by hand, deltas, Fiote asked with the context, and 10,000
+    /// selected items under the cap.
+    #[test]
+    fn the_fiote_context_is_given_in_the_showoff() {
+        use ui::fiote_context::{self as fc, Action, Chosen, Reader};
+        let dir = scratch("fiote-context");
+        let mut s = Session::default();
+        assert_eq!(
+            ui_run(&mut s, Command::FioteContext(Action::Load)),
+            Err(fc::SHOWOFF_ONLY.to_string())
+        );
+        let showcase = Showcase {
+            parts: dir.join(PARTS_LIBRARY),
+            assembly: dir.join(ASSEMBLY),
+            authorized: dir.join(AUTHORIZED),
+            second_writer: dir.join(SECOND_WRITER),
+            behavior: dir.join(BEHAVIOR),
+            delegation: dir.join(DELEGATION),
+            frames: dir.join(FRAMES),
+            fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
+        };
+        let run = |s: &mut Session, action: Action| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::FioteContext(action)),
+                    folder: None,
+                    showcase: Some(showcase.clone()),
+                },
+                None,
+            )
+            .said
+            .expect("a command says something")
+        };
+        assert_eq!(run(&mut s, Action::Whole), Err(fc::NO_ROOM.to_string()));
+        assert_eq!(run(&mut s, Action::Load), Ok(fc::LOADED.to_string()));
+        assert_eq!(s.view().fiote_context.room, Some(100));
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Err(fc::NO_SELECTION.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Select(Chosen::Corner)),
+            Ok(fc::SELECTED_CORNER.to_string())
+        );
+        let shown = |s: &Session| s.view().fiote_context.shown.expect("a context");
+
+        // The host: 16 members, nothing withheld, more than one page under the cap.
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Ok("Gave the host the whole context: 16 members.".to_string())
+        );
+        let h = shown(&s);
+        assert_eq!(h.total, 16);
+        assert_eq!(&*h.omitted.fields, "none");
+        assert_eq!(h.omitted.unavailable, 0);
+        assert!(h.more && h.bytes <= h.cap);
+        assert_eq!(h.frame.as_deref(), Some("root"));
+        assert_eq!(run(&mut s, Action::Next), Ok(fc::PAGED.to_string()));
+        assert_eq!(shown(&s).first, h.last + 1);
+
+        // A new first page; a selected shelf moved by hand expires its continuation.
+        run(&mut s, Action::Whole).unwrap();
+        assert_eq!(run(&mut s, Action::Move), Ok(fc::moved("Public shelf")));
+        assert_eq!(run(&mut s, Action::Next), Ok(fc::EXPIRED.to_string()));
+        assert_eq!(
+            run(&mut s, Action::Since),
+            Ok("Gave the host a delta: 1 changed, 0 removed.".to_string())
+        );
+
+        // The visitor: 8 members, poses and names only, 8 unavailable.
+        assert_eq!(
+            run(&mut s, Action::ReadAs(Reader::Visitor)),
+            Ok("Reading as visitor.".to_string())
+        );
+        assert_eq!(run(&mut s, Action::Since), Err(fc::NO_SINCE.to_string()));
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Ok("Gave the visitor the whole context: 8 members.".to_string())
+        );
+        let v = shown(&s);
+        assert_eq!(&*v.omitted.fields, "definition, source, record, overridden");
+        assert_eq!(v.omitted.unavailable, 8);
+        assert!(!v.more && v.bytes <= v.cap);
+
+        // Fiote is asked with the context, then with a delta after a move by hand.
+        assert_eq!(
+            run(&mut s, Action::Hand),
+            Ok("Asked Fiote with the whole context: 8 members.".to_string())
+        );
+        assert_eq!(
+            s.view().fiote_context.handed.map(|h| h.unavailable),
+            Some(8)
+        );
+        run(&mut s, Action::Move).unwrap();
+        assert_eq!(
+            run(&mut s, Action::Hand),
+            Ok("Asked Fiote with a delta: 1 changed, 0 removed.".to_string())
+        );
+
+        // 10,000 selected as the host: under the cap; one edit, then a delta.
+        run(&mut s, Action::ReadAs(Reader::Host)).unwrap();
+        assert_eq!(
+            run(&mut s, Action::Select(Chosen::Many)),
+            Ok(fc::SELECTED_MANY.to_string())
+        );
+        assert_eq!(run(&mut s, Action::Hand), Err(fc::TOO_WIDE.to_string()));
+        assert_eq!(
+            run(&mut s, Action::Whole),
+            Ok("Gave the host the whole context: 10,000 members.".to_string())
+        );
+        let many = shown(&s);
+        assert!(many.more && many.bytes <= many.cap);
+        assert_eq!(many.cap, lince_journal::model::context::CAP);
+        assert_eq!(run(&mut s, Action::Move), Ok(fc::moved("Host annotation")));
+        assert_eq!(
+            run(&mut s, Action::Since),
+            Ok("Gave the host a delta: 1 changed, 0 removed.".to_string())
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -22,6 +22,7 @@
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`frames`] | "Distant frames": two distant close-ups whose frames each declare a unit, read from two cameras |
 //! | [`delegation`] | "Delegated edit": Fiote edits under a delegation through the native operations, and the operator continues |
+//! | [`fiote_context`] | "Fiote context": the bounded, revisioned context of a selection Fiote is given under a grant |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
@@ -59,7 +60,10 @@
 //! unresolved after an ambiguous split and repairs it from its last pose. Its "Delegated edit"
 //! section (stage 012) delegates one placement of the bracket assembly to Fiote (a scripted
 //! Actor), which edits through the same operations and receipts as the native controls, while
-//! the operator undoes, edits, saves and reopens by hand.
+//! the operator undoes, edits, saves and reopens by hand. Its "Fiote context" section (stage
+//! 017) asks for the context of a selection of the Authorized query's room as the host or the
+//! visitor: bounded by a byte cap, continued by handles that expire when the selection changes,
+//! answered with a delta after an edit, and carried by a delegated request for Fiote.
 
 pub mod accepted;
 pub mod assembly;
@@ -67,6 +71,7 @@ pub mod authorized;
 pub mod behavior;
 pub mod bridge;
 pub mod delegation;
+pub mod fiote_context;
 pub mod frames;
 pub mod library;
 pub mod named_selection;
@@ -212,6 +217,8 @@ pub struct View {
     pub named_selection: named_selection::View,
     /// The Showoff's delegated edit: Fiote under a delegation, and the native continuation.
     pub delegation: delegation::View,
+    /// The Showoff's context of a selection for Fiote.
+    pub fiote_context: fiote_context::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -258,6 +265,7 @@ pub enum Command {
     Authorized(authorized::Action),
     NamedSelection(named_selection::Action),
     Delegation(delegation::Action),
+    FioteContext(fiote_context::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -302,6 +310,7 @@ pub struct Shown {
     pub authorized: Signal<bool>,
     pub named_selection: Signal<bool>,
     pub delegation: Signal<bool>,
+    pub fiote_context: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -326,6 +335,7 @@ pub fn shown(w: &mut World) -> Shown {
         authorized: w.signal(false),
         named_selection: w.signal(false),
         delegation: w.signal(false),
+        fiote_context: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -443,6 +453,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             authorized: w.get(st.authorized),
             named_selection: w.get(st.named_selection),
             delegation: w.get(st.delegation),
+            fiote_context: w.get(st.fiote_context),
         };
         let cx = Cx {
             host: host.clone(),
@@ -472,6 +483,7 @@ pub struct Sections {
     pub authorized: bool,
     pub named_selection: bool,
     pub delegation: bool,
+    pub fiote_context: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -511,6 +523,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         authorized::controls(w, holder, cx, &v.authorized, open.authorized);
         named_selection::controls(w, holder, cx, &v.named_selection, open.named_selection);
         delegation::controls(w, holder, cx, &v.delegation, open.delegation);
+        fiote_context::controls(w, holder, cx, &v.fiote_context, open.fiote_context);
     }
     if !v.open {
         return;

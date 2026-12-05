@@ -273,9 +273,14 @@ impl Rows for Placement {
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
         let supporting = placed.clone().any(|p| p.support.is_some());
+        // The count is of the columns this leaf writes, not the highest id: each column carries
+        // its own id, so an optional one (11, 12, 17, and those other stages reserve) is simply
+        // absent from a leaf that has nothing for it. A stage adding a column adds its flag here.
+        let optional = [selecting, declaring, supporting];
+        let written = optional.iter().filter(|present| **present).count();
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(10 + u64::from(selecting) + u64::from(declaring) + u64::from(supporting));
+        w.var(10 + written as u64);
         put_keys(out, keys);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));

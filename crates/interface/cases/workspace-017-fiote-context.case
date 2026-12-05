@@ -1,0 +1,86 @@
+# Stage 017's laboratory showcase, in the Showoff's Scene document inspector: "Fiote context"
+# loads fixture B34/B36's room on the one store and gives the context of a selection of it, as
+# Fiote is given it, read under the host's or the visitor's grant: units, local frame, bounds,
+# identities by session alias and permitted nearby items, under a byte cap. The display corner
+# (16 occurrences from three sources) is asked as the host (two pages under 2,048 bytes) and as
+# the visitor (8 members, the rest unavailable, four fields withheld). A move by hand expires the
+# host's continuation, and the next request is a delta. Fiote's delegated request (stage 012)
+# carries the context, then a delta. 10,000 selected annotations stay under the 32,768-byte cap,
+# and one move gives a delta. The byte and delta checks are proved by the journal's tests
+# (`model::context::tests`).
+case workspace_017_fiote_context
+tags workspace
+output 1920x2000
+timeout 30
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Fiote context"
+click button "Fiote context"
+wait for button "Load the context room"
+click button "Load the context room"
+wait for label "Scene document status" value "Loaded the B34/B36 room for Fiote's context."
+expect label "Context room: 100 placements" shown
+expect button "Reading as host" shown
+click button "Select the display corner"
+wait for label "Scene document status" value "Selected the display corner: 16 occurrences."
+expect label "Selection: the display corner · 16 occurrences" shown
+
+# The host: all 16 members, nothing withheld, more than one page under the cap.
+click button "Ask for Fiote's whole context"
+wait for label "Scene document status" value "Gave the host the whole context: 16 members."
+expect label "Context: whole · 16 members · page 1 to *" shown
+expect label "Frame: root · units m" shown
+expect label "Withheld fields: none" shown
+expect label "Unavailable: 0 of 16 selected" shown
+expect label "Within the byte cap of 2,048: *" shown
+click button "Next page of the context"
+wait for label "Scene document status" value "Gave the next page of the context."
+
+# A new first page; a selected shelf moved by hand expires its continuation; a delta follows.
+click button "Ask for Fiote's whole context"
+wait for button "Next page of the context"
+click button "Move a selected object by hand"
+wait for label "Scene document status" value "Moved Public shelf 0.25 m along X by hand."
+click button "Next page of the context"
+wait for label "Scene document status" value "The continuation expired: the selection changed since it was given."
+click button "Ask for what changed since"
+wait for label "Context: delta · 1 changed, 0 removed of 16 members · *"
+
+# The visitor: the same selection under its grant.
+click button "Read as visitor"
+wait for button "Reading as visitor"
+click button "Ask for Fiote's whole context"
+wait for label "Scene document status" value "Gave the visitor the whole context: 8 members."
+expect label "Withheld fields: definition, source, record, overridden" shown
+expect label "Unavailable: 8 of 16 selected" shown
+expect label "Within the byte cap of 2,048: *" shown
+
+# Fiote's delegated request carries the context, then a delta.
+click button "Ask Fiote with this context"
+wait for label "Fiote's request carries the whole context: 8 members, 8 unavailable"
+click button "Move a selected object by hand"
+wait for label "Scene document status" value "Moved Public shelf 0.25 m along X by hand."
+click button "Ask Fiote with this context"
+wait for label "Fiote's request carries a delta: 1 changed, 0 removed"
+
+# 10,000 selected as the host: under the cap; one edit, then a delta.
+click button "Read as host"
+wait for button "Reading as host"
+click button "Select 10,000 hidden annotations"
+wait for label "Scene document status" value "Selected 10,000 hidden annotations."
+click button "Ask for Fiote's whole context"
+wait for label "Context: whole · 10,000 members · page 1 to *"
+expect label "Within the byte cap of 32,768: *" shown
+click button "Move a selected object by hand"
+wait for label "Scene document status" value "Moved Host annotation 0.25 m along X by hand."
+click button "Ask for what changed since"
+wait for label "Context: delta · 1 changed, 0 removed of 10,000 members · *"
+tree

@@ -171,10 +171,12 @@ enum Job {
         reason: Box<str>,
     },
     /// What a scene document's command reads of the canvas (`scene_doc::bridge`): the selected
-    /// elements with their persistent ids, the element of placement `want`, and the journal's
-    /// copy of the saved scene on its way, handed to the closure on the Stage thread.
+    /// elements with their persistent ids, the element of placement `want`, and the saved rows
+    /// of those (and of the Showoff's bracket in workspace `showoff`) on their way from the
+    /// journal, which takes them where it keeps the scene: no copy of the scene is made.
     SceneFacts {
         want: Option<Pid>,
+        showoff: Option<Pid>,
         then: crate::scene_doc::bridge::Facts,
     },
     /// Scene operations of the Program's that the Stage must show too (a scene document moved
@@ -440,9 +442,19 @@ impl Adder {
     }
 
     /// Hands `then`, on the Stage thread, what a scene document's command reads of the canvas:
-    /// the selection, the element of placement `want`, and the journal's copy on its way.
-    pub fn scene_facts(&self, want: Option<Pid>, then: crate::scene_doc::bridge::Facts) -> bool {
-        self.job(Job::SceneFacts { want, then })
+    /// the selection, the element of placement `want`, and the saved rows of those (and of the
+    /// Showoff's bracket, for `showoff`) on their way from the journal.
+    pub fn scene_facts(
+        &self,
+        want: Option<Pid>,
+        showoff: Option<Pid>,
+        then: crate::scene_doc::bridge::Facts,
+    ) -> bool {
+        self.job(Job::SceneFacts {
+            want,
+            showoff,
+            then,
+        })
     }
 
     /// Carries scene operations out on the Stage and saves them as one batch of the Program's
@@ -755,6 +767,10 @@ impl BatchSink for SharedSink {
 
     fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
         self.0.lock().ok().and_then(|mut s| s.read_scene())
+    }
+
+    fn query(&mut self, query: lince_scene::op::Query) -> bool {
+        self.0.lock().map(|mut s| s.query(query)).unwrap_or(false)
     }
 
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
@@ -1202,8 +1218,12 @@ impl Ext {
                 }
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),
                 Job::Refused { requester, reason } => stage.file_refused(requester, reason),
-                Job::SceneFacts { want, then } => {
-                    let selected = stage
+                Job::SceneFacts {
+                    want,
+                    showoff,
+                    then,
+                } => {
+                    let selected: Vec<(ItemId, Option<Pid>)> = stage
                         .selection()
                         .into_iter()
                         .map(|item| (item, stage.item_pid(item)))
@@ -1219,7 +1239,15 @@ impl Ext {
                             _ => None,
                         })
                     });
-                    let scene = self.sink.as_mut().and_then(BatchSink::read_scene);
+                    let wanted: Vec<Pid> = selected
+                        .iter()
+                        .filter_map(|(_, pid)| *pid)
+                        .chain(want)
+                        .collect();
+                    let scene = self
+                        .sink
+                        .as_mut()
+                        .and_then(|sink| crate::scene_doc::bridge::ask_rows(sink, wanted, showoff));
                     then(crate::scene_doc::bridge::StageFacts {
                         selected,
                         linked,

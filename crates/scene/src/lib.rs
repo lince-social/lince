@@ -13,7 +13,8 @@
 //! | Module | Contents |
 //! | --- | --- |
 //! | [`pid`] | Persistent ids |
-//! | [`doc`] | Model documents: definitions, placements, Record bindings, and their ops |
+//! | [`ids`] | The kinds of durable identity of model documents, typed over `Pid` |
+//! | [`doc`] | Model documents: definitions with slots, placements with poses and frame parents, occurrences, Record bindings, and their ops |
 //! | [`model`] | The saved scene |
 //! | [`op`] | Scene operations, how they apply, their guarded inverses |
 //! | [`undo`] | Receipts of the last 16 user actions, checked before they apply |
@@ -22,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 pub mod doc;
+pub mod ids;
 pub mod model;
 pub mod op;
 pub mod pid;

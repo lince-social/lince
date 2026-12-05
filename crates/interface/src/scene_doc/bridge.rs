@@ -7,33 +7,125 @@
 //! placement identities (`placement_` and the id's 26 digits), so a binding saved here is one the
 //! backend accepts.
 //!
-//! Everything here is plain computation over a [`Canvas`]: the saved scene as the journal holds
-//! it, what is selected, and the Records attached to those items. It is gathered once per
-//! command — the Stage thread gives the selection and the journal's copy ([`StageFacts`]), a
-//! thread of its own waits for the copy — and the command then runs on a worker with it. What
-//! must change on the canvas comes back as a [`Move`], which the Stage carries out and saves
-//! (`Adder::carry`).
+//! Everything here is plain computation over a [`Canvas`]: the saved rows of the items a command
+//! needs (the selected ones, the linked one, their Rooms and two of their settings), what is
+//! selected, and the Records attached to those items. It is gathered once per command — the
+//! Stage thread gives the selection, and the journal takes the rows where it keeps the scene
+//! ([`ask_rows`], [`StageFacts`]) — and the command then runs on a worker with it. No copy of
+//! the desktop scene is made to bridge the two (stage 005c): a drag of the linked item costs a
+//! handful of rows. What must change on the canvas comes back as a [`Move`], which the Stage
+//! carries out and saves (`Adder::carry`).
 //!
 //! A drag of the linked item reaches the document through the batches the Stage saves
 //! ([`saw`], called where the Stage's sink takes a batch): a new position of a watched placement
 //! that this module did not ask for is told to Content, which records the scene edit.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, mpsc};
 
 use lince_content::jobs::Poster;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
-use lince_scene::{Batch, Content, Pid, PlacementValue, Quat, SceneOp, WorldPos};
+use lince_scene::{
+    Batch, BatchSink, Content, Pid, Placement, PlacementValue, Quat, Room, SceneOp, Text, Value,
+    WorldPos,
+};
 use lince_workspace::scene::bridge as ui;
 use nucleus::canvas::scene::{CanvasBinding, Handle, Scene};
 use nucleus::karma::DecimalValue;
 
 /// What the Stage thread knows for a command: the selected elements with their persistent ids,
-/// the element of the placement asked about, and the journal's copy of the saved scene on its way.
+/// the element of the placement asked about, and the saved rows of those on their way from the
+/// journal.
 pub struct StageFacts {
     pub selected: Vec<(ItemId, Option<Pid>)>,
     pub linked: Option<ItemId>,
-    pub scene: Option<mpsc::Receiver<lince_scene::Scene>>,
+    pub scene: Option<mpsc::Receiver<Rows>>,
+}
+
+/// The setting of a canvas placement that shows a model occurrence: the model document's id and
+/// the occurrence's placement, as two ids (stage 005c). The canvas row holds the occurrence's
+/// identity; the document's link holds the canvas row's.
+pub const OCCURRENCE_KEY: &str = "scene-document.occurrence";
+
+/// The saved rows a command reads of the canvas: placements by id, the Rooms they are members
+/// of, and their Record attachment and occurrence settings. A handful of rows, taken where the
+/// journal keeps the scene; never a copy of it.
+#[derive(Clone, Debug, Default)]
+pub struct Rows {
+    pub placements: BTreeMap<Pid, Placement>,
+    pub rooms: BTreeMap<Pid, Room>,
+    pub settings: BTreeMap<(Pid, Text), Value>,
+}
+
+impl From<lince_scene::Scene> for Rows {
+    /// Every row of a scene a caller already holds whole (an agent's request reads it for its
+    /// own checks), moved, not copied.
+    fn from(scene: lince_scene::Scene) -> Rows {
+        Rows {
+            placements: scene.placements,
+            rooms: scene.rooms,
+            settings: scene.settings,
+        }
+    }
+}
+
+/// The rows of placements `wanted` and, for the Showoff's workspace `showoff`, of its bracket and
+/// the Room of its model workbench, read from `scene` in place.
+pub fn extract(scene: &lince_scene::Scene, wanted: &[Pid], showoff: Option<Pid>) -> Rows {
+    let mut rows = Rows::default();
+    let take = |rows: &mut Rows, pid: Pid| {
+        let Some(p) = scene.placements.get(&pid) else {
+            return;
+        };
+        if let Some(r) = p.room.and_then(|m| scene.rooms.get(&m.room)) {
+            rows.rooms.insert(r.pid, r.clone());
+        }
+        for (key, value) in scene.settings_of(pid) {
+            if &**key == crate::item_properties::KEY || &**key == OCCURRENCE_KEY {
+                rows.settings.insert((pid, key.clone()), value.clone());
+            }
+        }
+        rows.placements.insert(pid, p.clone());
+    };
+    for pid in wanted {
+        take(&mut rows, *pid);
+    }
+    if let Some(ws) = showoff
+        && let Some(room) = scene
+            .rooms
+            .values()
+            .find(|r| r.workspace == ws && &*r.name == crate::driver::showoff::ROOM)
+    {
+        rows.rooms.insert(room.pid, room.clone());
+        let bracket = scene
+            .placements
+            .values()
+            .find(|p| {
+                p.workspace == ws
+                    && p.room.is_some_and(|m| m.room == room.pid)
+                    && &*p.summary.title == crate::driver::showoff::BRACKET_TITLE
+            })
+            .map(|p| p.pid);
+        if let Some(pid) = bracket {
+            take(&mut rows, pid);
+        }
+    }
+    rows
+}
+
+/// Asks `sink`'s journal for the rows of `wanted` (and of the Showoff's bracket in `showoff`),
+/// taken on its thread; `None` for a sink that keeps no scene.
+pub fn ask_rows(
+    sink: &mut dyn BatchSink,
+    wanted: Vec<Pid>,
+    showoff: Option<Pid>,
+) -> Option<mpsc::Receiver<Rows>> {
+    let (tx, rx) = mpsc::channel();
+    sink.query(Box::new(move |scene: &lince_scene::Scene| {
+        let _ = tx.send(extract(scene, &wanted, showoff));
+    }))
+    .then_some(rx)
 }
 
 impl std::fmt::Debug for StageFacts {
@@ -55,8 +147,8 @@ pub struct Canvas {
     pub active: Option<Pid>,
     /// The selected elements' persistent ids (`None`: an element that is not saved).
     pub selected: Vec<Option<Pid>>,
-    /// The saved scene (`None`: the journal did not answer).
-    pub scene: Option<lince_scene::Scene>,
+    /// The saved rows of the items asked about (`None`: the journal did not answer).
+    pub scene: Option<Rows>,
     /// The Records attached to elements through Item controls, by placement.
     pub attached: Vec<(Pid, Arc<str>)>,
 }
@@ -151,7 +243,7 @@ fn metres(position: [f64; 3]) -> Result<[DecimalValue; 3], String> {
     Ok(values)
 }
 
-fn saved(canvas: &Canvas) -> Result<&lince_scene::Scene, String> {
+fn saved(canvas: &Canvas) -> Result<&Rows, String> {
     canvas
         .scene
         .as_ref()
@@ -161,10 +253,15 @@ fn saved(canvas: &Canvas) -> Result<&lince_scene::Scene, String> {
 /// The item and the Room a binding names, checked: both of the shown workspace, the item a
 /// member of that Room, in no group.
 pub fn resolve(canvas: &Canvas, b: &CanvasBinding) -> Result<Target, String> {
-    let scene = saved(canvas)?;
     let (Some(placement), Some(room)) = (pid_of(&b.placement), pid_of(&b.room)) else {
         return Err(ui::MISSING.into());
     };
+    resolve_ids(canvas, placement, room)
+}
+
+/// The item `placement` and the Room `room`, checked as [`resolve`] checks a binding's.
+pub(super) fn resolve_ids(canvas: &Canvas, placement: Pid, room: Pid) -> Result<Target, String> {
+    let scene = saved(canvas)?;
     let here = |workspace: Pid| canvas.active.is_none_or(|a| a == workspace);
     let p = scene
         .placements
@@ -205,7 +302,7 @@ fn record(canvas: &Canvas, placement: Pid) -> Result<Option<String>, String> {
 }
 
 /// The item's place in its Room's frame, in canvas units.
-fn local(canvas: &Canvas, t: Target) -> Result<[f64; 3], String> {
+pub(super) fn local(canvas: &Canvas, t: Target) -> Result<[f64; 3], String> {
     let scene = saved(canvas)?;
     let (Some(p), Some(r)) = (scene.placements.get(&t.placement), scene.rooms.get(&t.room)) else {
         return Err(ui::MISSING.into());
@@ -232,6 +329,22 @@ fn target(canvas: &Canvas, scene: &Scene) -> Result<Target, String> {
         return Err(ui::RECORD_DIFFERS.into());
     }
     Ok(t)
+}
+
+/// The one selected canvas item and its Room, checked: what a link takes.
+pub(super) fn selected_member(canvas: &Canvas) -> Result<Target, String> {
+    let placement = match canvas.selected.as_slice() {
+        [Some(pid)] => *pid,
+        [None] => return Err(ui::NEEDS_IDENTITY.into()),
+        _ => return Err(ui::ONE_ITEM.into()),
+    };
+    let member = saved(canvas)?
+        .placements
+        .get(&placement)
+        .ok_or(ui::MISSING)?
+        .room
+        .ok_or(ui::JOIN_FIRST)?;
+    resolve_ids(canvas, placement, member.room)
 }
 
 /// Links the one selected canvas item to placement `handle` of `scene`: the placement takes the
@@ -279,12 +392,18 @@ pub fn projection(canvas: Option<&Canvas>, scene: &Scene) -> Result<Option<Move>
     };
     let canvas = canvas.ok_or(ui::NO_CANVAS)?;
     let t = target(canvas, scene)?;
-    let room = saved(canvas)?.rooms.get(&t.room).ok_or(ui::MISSING)?;
     let coordinates = scene
         .slot(&b.handle)
         .ok_or("Missing linked occurrence.")?
         .metres;
-    let turned = rotate(room.home_orient, coordinates.map(units));
+    place(canvas, t, coordinates.map(units))
+}
+
+/// Where item `t` goes to stand at `at` (canvas units in its Room's frame): `None` when it
+/// stands there already.
+pub(super) fn place(canvas: &Canvas, t: Target, at: [f64; 3]) -> Result<Option<Move>, String> {
+    let room = saved(canvas)?.rooms.get(&t.room).ok_or(ui::MISSING)?;
+    let turned = rotate(room.home_orient, at);
     let pos = WorldPos {
         cell: room.home.cell,
         offset: [
@@ -297,10 +416,10 @@ pub fn projection(canvas: Option<&Canvas>, scene: &Scene) -> Result<Option<Move>
         return Err(ui::OUT_OF_RANGE.into());
     }
     let now = local(canvas, t)?;
-    if coordinates
+    if at
         .iter()
         .zip(now)
-        .all(|(metres, now)| (units(*metres) - now).abs() <= IN_PLACE)
+        .all(|(at, now)| (at - now).abs() <= IN_PLACE)
     {
         return Ok(None);
     }
@@ -317,7 +436,7 @@ pub fn linked(scene: &Scene) -> Option<Pid> {
 
 /// How far, in canvas units, the item may stand from its placement's coordinates and still be
 /// in place: below what a decimal read back from a position can differ by.
-const IN_PLACE: f64 = 1e-6;
+pub(super) const IN_PLACE: f64 = 1e-6;
 
 /// The scene after the linked item was moved on the canvas: its placement takes the item's
 /// place on the axes that moved. `None` when the item stands where the placement says.
@@ -424,7 +543,7 @@ mod tests {
 
     fn canvas_with(pos: [f64; 3], home: [f64; 3], orient: Quat) -> (Canvas, Pid, Pid) {
         let (ws, room, item) = (Pid::generate(), Pid::generate(), Pid::generate());
-        let mut scene = lince_scene::Scene::default();
+        let mut scene = Rows::default();
         scene.rooms.insert(
             room,
             Room {

@@ -780,7 +780,7 @@ mod tests {
         assert!(
             !lines
                 .iter()
-                .any(|l| l.contains("Supplier B") && l.contains(" t"))
+                .any(|l| l.contains("Supplier B") && l.chars().any(|c| c.is_ascii_digit()))
         );
         assert_eq!(proposals.all().len(), 2);
         assert_eq!(scenario.discard(), 1);

@@ -642,6 +642,13 @@ pub struct SharedGeometryPage(pub Rc<ForPage>);
 /// (`crates/interface/src/scale_route.rs`).
 pub struct ScaleRoutePage(pub Rc<ForPage>);
 
+/// The "Offline package" section of the edit panel's Workspaces tab (Workspace stage 020): a
+/// scene's profile and its permitted dependency closure exported to a Workspace package in the
+/// packed and directory forms, inspected, reopened with the network off, opened with a required
+/// payload missing, one payload located with one range read, and a transfer interrupted and
+/// resumed. The Program builds it (`crates/interface/src/offline_package.rs`).
+pub struct OfflinePackagePage(pub Rc<ForPage>);
+
 /// The "Supplied character" section of the edit panel's Workspaces tab (Workspace stage 036): two
 /// copies of a supplied character on the one store, one copy's declared material, size or
 /// attachment changed as a variant of the shared definition, saved, reopened and compared with

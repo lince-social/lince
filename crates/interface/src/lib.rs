@@ -102,6 +102,7 @@ mod memory;
 mod mirror;
 mod model_picture;
 mod notice;
+mod offline_package;
 mod opening;
 mod overview;
 mod practice;

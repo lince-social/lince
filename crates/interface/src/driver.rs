@@ -52,6 +52,7 @@ pub mod part_update;
 pub mod parts;
 pub mod requirements;
 pub mod laminate;
+pub mod corridor;
 pub mod resources;
 pub mod run;
 pub mod scope;

@@ -11,6 +11,8 @@
 //! - [`areas`], [`graph`], [`geom`]: the laws of Areas and of the relation view's layout.
 //! - [`statics`]: static colliders of spatial worlds from World's model (rooms, models, terrain).
 //! - [`triggers`]: Record triggers as a pure decision.
+//! - [`stepping`]: a world on the time and event kernel's stepping interface (M5), beside the
+//!   thread.
 //!
 //! Decisions taken where the design leaves a gap or where this crate departs from it:
 //! `DECISIONS.md`.
@@ -22,6 +24,7 @@ pub mod graph;
 pub mod plane;
 pub mod prelayout;
 pub mod statics;
+pub mod stepping;
 pub mod thread;
 pub mod triggers;
 pub mod world;
@@ -35,6 +38,7 @@ pub use lince_wire::{
     WorldId, WorldSettings, body_flags,
 };
 pub use statics::{StaticId, StaticShape};
+pub use stepping::DynamicsDomain;
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 #[cfg(feature = "measure")]
 pub use world::StepStats;

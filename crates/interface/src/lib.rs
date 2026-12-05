@@ -68,6 +68,7 @@ mod demeter;
 mod desktop;
 mod desktop_settings;
 mod drafts;
+mod lab_form;
 mod driver;
 pub use driver::domains::register as register_domain_model;
 mod e2e;

@@ -87,7 +87,8 @@ impl Slab {
             for i in 1..n {
                 let ratio = g / diag[i - 1];
                 diag[i] -= ratio * g;
-                rhs[i] += ratio * rhs[i - 1];
+                let previous_rhs = rhs[i - 1];
+                rhs[i] += ratio * previous_rhs;
             }
             rhs[n - 1] /= diag[n - 1];
             for i in (0..n - 1).rev() {

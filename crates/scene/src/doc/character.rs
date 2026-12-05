@@ -1002,7 +1002,8 @@ mod tests {
             item: ids.bag_slot,
             anchor: ids.hip,
         };
-        apply(&mut doc, &customize(&doc, a, on_hip).expect("attached"));
+        let attached = customize(&doc, a, on_hip).expect("attached");
+        apply(&mut doc, &attached);
         let larger = Change::Size {
             item: ids.bag_slot,
             size: 1.1,

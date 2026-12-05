@@ -45,6 +45,7 @@ mod materials;
 mod mechanism;
 mod motion_replay;
 mod opamp;
+mod physical_rig;
 mod ports;
 mod prototype;
 mod shared_area;
@@ -420,6 +421,7 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    PhysicalRig,
     BoardRules,
     Prototype,
     Results,
@@ -1282,6 +1284,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        // Physical joints driving the B41 mechanism rig (stage 142), on a row of its own.
+        let physical_rig_row = look::row(w, frame, 6.0);
+        look::button(w, physical_rig_row, physical_rig::TITLE, move |w| {
+            w.set(page, Page::PhysicalRig)
+        });
+        let physical_rig_state = Rc::new(RefCell::new(physical_rig::Bench::default()));
+        let physical_rig_revision = w.signal(0u64);
         look::button(w, line, "Board rules", move |w| {
             w.set(page, Page::BoardRules)
         });
@@ -1416,6 +1425,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(shared_area_revision);
                     w.untrack(|w| {
                         shared_area::show(w, body, &shared_area_state, shared_area_revision)
+                    });
+                    return;
+                }
+                Page::PhysicalRig => {
+                    w.get(physical_rig_revision);
+                    w.untrack(|w| {
+                        physical_rig::show(w, body, &physical_rig_state, physical_rig_revision)
                     });
                     return;
                 }

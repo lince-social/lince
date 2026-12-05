@@ -290,6 +290,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-144-motion_replay.case",
         include_str!("../../cases/workspace-144-motion_replay.case"),
     ),
+    // Stage 142: physical joints driving the B41 mechanism rig, switched between controllers.
+    (
+        "workspace-142-physical-rig.case",
+        include_str!("../../cases/workspace-142-physical-rig.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

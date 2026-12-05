@@ -201,6 +201,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-showoff.case"),
     ),
     (
+        "workspace-domains.case",
+        include_str!("../../cases/workspace-domains.case"),
+    ),
+    (
         "workspace-physics-toggle.case",
         include_str!("../../cases/workspace-physics-toggle.case"),
     ),
@@ -258,6 +262,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-046a-cell-garden.case",
         include_str!("../../cases/workspace-046a-cell-garden.case"),
+    ),
+    // Stage 005c: the bracket assembly placed twice, a local override, its undo and reopening,
+    // and a link to the canvas that selects both ways and copies no desktop scene.
+    (
+        "workspace-005c-assembly-pose-and-parent.case",
+        include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
     ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (

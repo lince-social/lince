@@ -24,6 +24,8 @@ unicode-normalization = "=0.1.26"
 tempfile = "=3.27.0"
 # Model documents of the one store, which the first scene format is imported into.
 lince-scene = { path = "../scene" }
+# The one store: the Scene document's directories are model documents' stores (02.T13).
+lince-journal = { path = "../journal" }
 
 [build-dependencies]
 sensei = { workspace = true }
@@ -34,5 +36,3 @@ workspace = true
 
 [dev-dependencies]
 lince-instrumentation = { workspace = true, features = ["measure"] }
-# The one store, to check the revisions of an imported document.
-lince-journal = { path = "../journal" }

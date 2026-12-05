@@ -1,0 +1,43 @@
+# Stage 032's showcase (Workspace 08.T03, D07.5, D08.5): a collision proxy replaced under a
+# resting object. The Laboratory's "Resting stone" places a block 40 cm wide at one-centimetre
+# samples with a stone asleep on it. Each change publishes the changed bricks' render and
+# collision products apart, by source revision; the stone's world takes the new collision proxies
+# only at its next step boundary. A shave of 0.2 mm, under the contact tolerance, leaves the stone
+# asleep where it was; a hollow carved under it wakes it and it sleeps again on the new floor; the
+# proxies a change replaced, sent again late, are refused and none becomes active.
+case workspace_032_collision_proxy
+tags workspace
+output 1920x1200
+timeout 60
+
+emit "open-laboratory"
+wait for button "Resting stone"
+click button "Resting stone"
+wait for group "Resting stone side view"
+wait for label "Resting stone check" value "The stone fell onto the block and sleeps on it"
+expect label "Resting stone body" value "Asleep on its support*"
+expect label "Resting stone support" value "Edit 1: *"
+snapshot "resting"
+
+# Nothing was replaced yet: there is no late proxy to send.
+click button "Send a late proxy"
+wait for label "Resting stone check" value "No earlier proxy yet: carve or shave first."
+
+# The support under the stone lowered by 0.2 mm: the stone stays asleep where it was.
+click button "Shave under the stone"
+wait for label "Resting stone check" value "Stayed asleep where it was*"
+expect label "Resting stone support" value "Edit 2: *"
+expect label "Resting stone body" value "Asleep on its support*"
+snapshot "shaved"
+
+# A hollow under the stone: its support goes at the step, it wakes, falls and sleeps on the floor.
+click button "Carve under the stone"
+wait for label "Resting stone check" value "Woke at the swap · asleep again in contact with the new support*"
+expect label "Resting stone support" value "Edit 3: *"
+expect label "Resting stone body" value "Asleep on its support*"
+snapshot "carved"
+
+# The proxies the carve replaced, sent late: refused by the products and at the step.
+click button "Send a late proxy"
+wait for label "Resting stone check" value "Late proxies refused · none became active · the stone did not move*"
+snapshot "late"

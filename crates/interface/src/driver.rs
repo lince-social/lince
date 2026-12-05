@@ -24,6 +24,7 @@
 //! | [`resources`] | What each element holds, sorted and paged, with its start-up issues |
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
+//! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -31,15 +32,23 @@
 //! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
+//! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
+//! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
 
+mod behavior_detail;
 pub mod case;
 pub mod clay;
+pub mod corridor;
 pub mod domains;
 pub mod events;
+pub mod experiment;
+pub mod fault;
 pub mod find;
 pub mod garden;
 pub mod input;
 pub mod laboratory;
+pub mod laminate;
+mod lamp_trace;
 pub mod panel;
 pub mod part_update;
 pub mod parts;
@@ -48,6 +57,8 @@ pub mod resources;
 pub mod run;
 pub mod scope;
 pub mod showoff;
+pub mod specimen_root;
+pub mod stone;
 pub mod study;
 pub mod suite;
 pub mod workers;

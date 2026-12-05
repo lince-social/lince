@@ -18,6 +18,7 @@ impl State {
         if let Mutation::Undo { receipt } = mutation {
             let previous = self
                 .retained_receipt(receipt)
+                .filter(|r| !r.restored)
                 .ok_or("The undo receipt is no longer retained.")?;
             if previous.receipt.revision != next.revision {
                 return Err(
@@ -328,6 +329,7 @@ impl State {
             Mutation::UndoChanges { receipt } => {
                 let previous = self
                     .retained_receipt(receipt)
+                    .filter(|r| !r.restored)
                     .ok_or("The undo receipt is no longer retained.")?;
                 undo_placements(next, &previous.before, &previous.after)?;
                 Ok((

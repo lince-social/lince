@@ -1,0 +1,31 @@
+# Stage 119's showcase (Electronics workbench EWB.T04 and EWB.T05, D15a.2 Time, DEB.8 Budgets): a
+# repeatable circuit experiment on the native network solver. Revision 1 of an RC low-pass (5 V
+# supply, 2.2 kΩ, 1 µF) carries an experiment that holds the supply at 0 V, steps it to 5 V at
+# 0.1 ms and records the capacitor every 10 µs of simulated time to 4.1 ms, sweeping the resistor
+# over 470 Ω, 1 kΩ, 2.2 kΩ and 4.7 kΩ through the event kernel's one master. Three assertions
+# from the specification (half the step at 0.793 ms ± 20 µs, 3.161 V ± 5 mV at 1.1 ms, 4.7 V to
+# 5 V from 3.1 ms) pass 1 kΩ alone; every sample is within 1 mV of the analytic
+# 5 V (1 - exp(-t/RC)). 1 kΩ is adopted as revision 2, adopting 470 Ω is refused, and the saved
+# experiment reopens and runs again to the same samples and verdicts. The tests of
+# `lince-network-instruments` (tests/experiment.rs) prove the refusals, the limits, the
+# incomplete and unsupported verdicts and the step limit.
+case workspace_119_circuit_experiment
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Circuit experiment"
+click button "Circuit experiment"
+wait for label "Laboratory status" value "Circuit experiment: 4 resistors swept, 1 kΩ passes, 3 fail; adopted 1 kΩ as revision 2; reopened and reproduced"
+wait for label "470 Ω · τ 0.470 ms · fails 2 of 3 · *"
+wait for label "1 kΩ · τ 1.000 ms · passes 3 of 3 · *"
+wait for label "2.2 kΩ · τ 2.200 ms · fails 3 of 3 · *"
+wait for label "4.7 kΩ · τ 4.700 ms · fails 3 of 3 · *"
+wait for label "Analytic · every sample within 1 mV of 5 V (1 - exp(-t/RC)) *"
+wait for label "Adopted 1 kΩ (was 2.2 kΩ) as revision 2 · the supply stays 5 V"
+wait for label "Adopting 470 Ω is refused: it did not pass every assertion"
+wait for label "Reopened · the same samples and verdicts *"
+wait for label "Revision 2 · 1 kΩ alone · passes 3 of 3"
+snapshot "circuit-experiment"
+tree

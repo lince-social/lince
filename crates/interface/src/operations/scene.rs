@@ -355,8 +355,9 @@ impl ScenarioScene {
         let count = |s: Style| rows.iter().filter(|r| r.style == s).count();
         let mut out = Vec::new();
         if !self.granted(principal) {
+            // Not even the scenario's name: the principal was not granted it.
             out.push(format!(
-                "{TITLE} · not granted to the {principal}: the accepted scene alone"
+                "Accepted scene · seen by the {principal} · no scenario granted"
             ));
             out.extend(rows.iter().map(Shown::line));
             let status = format!(
@@ -545,7 +546,14 @@ mod tests {
             status,
             "The visitor sees no scenario: 3 accepted occurrences"
         );
+        // No scenario row and no scenario name: not its title, not a planned part.
+        assert!(!lines.iter().any(|l| l.contains(TITLE)));
         assert!(!lines.iter().any(|l| l.contains("Shed")));
+        assert!(
+            !lines
+                .iter()
+                .any(|l| l.starts_with("Ghost") || l.starts_with("Moved"))
+        );
     }
 
     #[test]

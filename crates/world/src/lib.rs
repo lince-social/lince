@@ -79,6 +79,7 @@ pub mod gpu;
 pub mod instances;
 pub mod math;
 pub mod mesh;
+pub mod mesh_variants;
 pub mod model;
 pub mod population;
 pub mod products;

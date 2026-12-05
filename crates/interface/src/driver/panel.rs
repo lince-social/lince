@@ -40,6 +40,7 @@ mod board_rules;
 mod bus_trace;
 mod clocks;
 mod device_ports;
+mod fabrication;
 mod material_file;
 mod materials;
 mod mechanism;
@@ -421,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     BoardRules,
+    Fabrication,
     Prototype,
     Results,
     Resources,
@@ -1285,6 +1287,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        look::button(w, line, "Board fabrication", move |w| {
+            w.set(page, Page::Fabrication)
+        });
+        let fabrication_state = Rc::new(RefCell::new(fabrication::Bench::default()));
+        let fabrication_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1420,6 +1427,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::Fabrication => {
+                    w.get(fabrication_revision);
+                    w.untrack(|w| {
+                        fabrication::show(w, body, &fabrication_state, fabrication_revision)
+                    });
                     return;
                 }
                 Page::Prototype => {

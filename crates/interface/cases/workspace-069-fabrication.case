@@ -1,0 +1,9 @@
+case workspace_069_fabrication
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Board fabrication"
+click button "Export B43 revision"
+click button "Read exported netlist"

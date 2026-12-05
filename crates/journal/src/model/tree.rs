@@ -982,7 +982,7 @@ fn links(bytes: &[u8]) -> Decoded<Links> {
     match r.u8()? {
         HEADER => {
             let version = r.u8()?;
-            if version != HEADER_VERSION {
+            if version != HEADER_VERSION && version != HEADER_CALIBRATED {
                 return Err(DecodeError::Tag {
                     what: "header",
                     tag: version,
@@ -991,6 +991,9 @@ fn links(bytes: &[u8]) -> Decoded<Links> {
             r.pid()?;
             r.pid()?;
             let _canvas: Option<CanvasLink> = r.get()?;
+            if version == HEADER_CALIBRATED {
+                let _calibration: Calibration = r.get()?;
+            }
             r.var()?;
             let definitions = get_hash(&mut r)?;
             r.var()?;

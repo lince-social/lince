@@ -2,7 +2,7 @@
 //! to two identical end-face film resistances in parallel, with constant source power.
 use crate::{
     Error,
-    transition::{Fidelity, Load, Occurrence},
+    transition::{Boundary, Occurrence},
 };
 #[derive(Clone, Copy)]
 pub struct Projection {
@@ -55,29 +55,25 @@ pub fn advance(
     ambient: f64,
     power: f64,
 ) -> Result<f64, Error> {
-    let dt = target_ns.checked_sub(start_ns).ok_or(Error::PastTime)?;
     if !film_w_k.is_finite() || film_w_k <= 0. {
         return Err(Error::InvalidModel);
     }
-    // Measure the across variable relative to the captured mean. The initial capacitor
-    // voltage is exactly zero; restoring the origin makes it absolute temperature again.
-    let equilibrium = ambient + power / film_w_k;
-    let mut occurrence = Occurrence::new(
+    let captured = Boundary {
         writer,
         revision,
+        time_ns: start_ns,
+        storage: p.kelvin,
+        deadline_ns: None,
+        delivered: 0,
+    };
+    let mut occurrence = Occurrence::resume_dc_capacity(
+        captured,
         1. / film_w_k,
-        equilibrium - p.kelvin,
-        Load::Capacitor { farads: p.capacity },
-        0,
-        0,
-        None,
+        ambient + power / film_w_k,
+        p.capacity,
     )?;
-    // Validate the same captured boundary used by the electrical transition path and
-    // return to M6 for integration. The capture carries one writer and one stored scalar.
-    occurrence.transfer(occurrence.boundary(), Fidelity::Reduced, 1)?;
-    occurrence.transfer(occurrence.boundary(), Fidelity::Detailed, 4)?;
-    occurrence.advance(dt)?;
-    Ok(p.kelvin + occurrence.boundary().storage)
+    occurrence.advance(target_ns)?;
+    Ok(occurrence.boundary().storage)
 }
 #[cfg(test)]
 mod tests {

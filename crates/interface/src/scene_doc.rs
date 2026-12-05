@@ -29,7 +29,9 @@
 //! chosen through the file picker, so a new process finds it again. The bracket example also
 //! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
 //! definition, placed twice, whose placement links to a Room member so that selecting either
-//! selects the other.
+//! selects the other. Its "Authorized query" section ([`authorized`], stage 016) keeps a room of
+//! three overlapping sources on the one store, in the Program's data directory, and answers the
+//! host, an editor and a visitor from what each one's grant lets it see.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -40,6 +42,7 @@
 
 mod accepted;
 mod assembly;
+mod authorized;
 pub mod bridge;
 pub(crate) mod canvas;
 mod library;
@@ -88,6 +91,8 @@ pub(crate) struct Session {
     one_store: one_store::State,
     /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
     assembly: assembly::State,
+    /// The Showoff's room queried under grants: it outlasts New and Open.
+    authorized: authorized::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -119,6 +124,7 @@ struct Input {
 struct Showcase {
     parts: PathBuf,
     assembly: PathBuf,
+    authorized: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -324,6 +330,10 @@ impl Session {
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
+            Command::Authorized(action) => {
+                let showcase = showcase.ok_or(ui::authorized::SHOWOFF_ONLY)?;
+                authorized::run(&mut self.authorized, action, &showcase.authorized)
+            }
             Command::OneStore(action) => {
                 showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
                 let dir = folder.as_ref().map(|f| f.path.as_path());
@@ -355,6 +365,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    authorized: std::mem::take(&mut self.authorized),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -369,6 +380,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    authorized: std::mem::take(&mut self.authorized),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -395,6 +407,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    authorized: std::mem::take(&mut self.authorized),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -525,10 +538,12 @@ impl Session {
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
+        let authorized = authorized::view(&self.authorized);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
+                authorized,
                 ..ui::View::default()
             };
         };
@@ -598,6 +613,7 @@ impl Session {
             library: library::view(self),
             one_store,
             assembly,
+            authorized,
             showcase: false,
         }
     }
@@ -680,6 +696,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         .then(|| Showcase {
             parts: d.data.join(PARTS_LIBRARY),
             assembly: d.data.join(ASSEMBLY),
+            authorized: d.data.join(AUTHORIZED),
         })
 }
 
@@ -687,6 +704,8 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
+/// The Showoff's room queried under grants: its store, in the Program's data directory.
+const AUTHORIZED: &str = "showoff-authorized";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1321,6 +1340,7 @@ mod tests {
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
             assembly: dir.join(ASSEMBLY),
+            authorized: dir.join(AUTHORIZED),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1361,6 +1381,7 @@ mod tests {
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
+                authorized: PathBuf::from("/nonexistent/authorized"),
             }),
         };
         assert_eq!(
@@ -1374,6 +1395,7 @@ mod tests {
             showcase: Some(Showcase {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
+                authorized: PathBuf::from("/nonexistent/authorized"),
             }),
         };
         assert_eq!(
@@ -1414,6 +1436,7 @@ mod tests {
         let showcase = Showcase {
             parts: dir.join(PARTS_LIBRARY),
             assembly: dir.join(ASSEMBLY),
+            authorized: dir.join(AUTHORIZED),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1475,6 +1498,118 @@ mod tests {
             "a folder with a store in it is not filled over"
         );
         assert!(s.view().one_store.store.is_some(), "the open store stays");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_authorized_query_answers_each_participant_in_the_showoff() {
+        use ui::authorized::{Action, Who};
+        let dir = scratch("authorized");
+        let mut s = Session::default();
+        assert_eq!(
+            ui_run(&mut s, Command::Authorized(Action::Load)),
+            Err(ui::authorized::SHOWOFF_ONLY.to_string())
+        );
+        let showcase = Showcase {
+            parts: dir.join(PARTS_LIBRARY),
+            assembly: dir.join(ASSEMBLY),
+            authorized: dir.join(AUTHORIZED),
+        };
+        let run = |s: &mut Session, action: Action| {
+            s.run(
+                Input {
+                    ask: Ask::Ui(Command::Authorized(action)),
+                    folder: None,
+                    showcase: Some(showcase.clone()),
+                },
+                None,
+            )
+            .said
+            .expect("a command says something")
+        };
+        assert_eq!(
+            run(&mut s, Action::Query),
+            Err(ui::authorized::NO_ROOM.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Load),
+            Ok(ui::authorized::LOADED.to_string())
+        );
+        let reply = |s: &Session| s.view().authorized.reply.expect("a reply");
+
+        // The visitor: the public closure, with poses and names.
+        assert_eq!(
+            run(&mut s, Action::Query),
+            Ok("Answered the visitor: 8 of 52 occurrences.".to_string())
+        );
+        let first = reply(&s);
+        assert_eq!((first.first, first.last, first.total), (1, 8, 52));
+        assert_eq!(&*first.fields, "pose, name");
+        assert!(first.more && !first.regranted);
+        assert!(run(&mut s, Action::Next).is_ok());
+        assert_eq!(reply(&s).first, 9);
+
+        // The editor pages, loses the interior between two pages, and its first page can no
+        // longer attach.
+        assert_eq!(
+            run(&mut s, Action::AskAs(Who::Editor)),
+            Ok("Asking as editor.".to_string())
+        );
+        assert!(s.view().authorized.reply.is_none());
+        assert_eq!(
+            run(&mut s, Action::Query),
+            Ok("Answered the editor: 8 of 88 occurrences.".to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Late),
+            Ok(ui::authorized::ATTACHED.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Narrow),
+            Ok(ui::authorized::NARROWED_EDITOR.to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Next),
+            Ok("Answered the editor: 8 of 52 occurrences.".to_string())
+        );
+        assert!(reply(&s).regranted);
+        assert_eq!(s.view().authorized.grant.map(|g| g.epoch), Some(2));
+        assert_eq!(
+            run(&mut s, Action::Late),
+            Ok(ui::authorized::LATE_REFUSED.to_string())
+        );
+
+        // 10,000 hidden objects: the visitor's page is the same bytes as before.
+        run(&mut s, Action::AskAs(Who::Visitor)).unwrap();
+        run(&mut s, Action::Query).unwrap();
+        let before = reply(&s);
+        assert_eq!(
+            run(&mut s, Action::Hide),
+            Ok(ui::authorized::hidden(10_000, 10_104))
+        );
+        assert_eq!(s.view().authorized.room.map(|r| r.placements), Some(10_100));
+        run(&mut s, Action::Query).unwrap();
+        assert_eq!(s.view().authorized.same_bytes, Some(true));
+        assert_eq!(reply(&s), before);
+
+        // A captured page stays current until a member changes.
+        assert_eq!(
+            run(&mut s, Action::Capture),
+            Ok(ui::authorized::captured(8))
+        );
+        let checked = run(&mut s, Action::Check).unwrap();
+        assert_eq!(
+            checked,
+            "Captured selection: 8 members · 8 current, 0 changed, 0 unavailable"
+        );
+        assert_eq!(
+            run(&mut s, Action::AskAs(Who::Host)),
+            Ok("Asking as host.".to_string())
+        );
+        assert_eq!(
+            run(&mut s, Action::Narrow),
+            Err(ui::authorized::NOT_NARROWED.to_string())
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -142,6 +142,7 @@ mod trash;
 mod tray;
 mod trust;
 mod undo;
+mod visitor_copy;
 mod window;
 mod workspace;
 mod world3d;

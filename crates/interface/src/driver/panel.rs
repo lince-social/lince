@@ -18,7 +18,8 @@
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); the status line; the lines, scrolling.
+//!   itself" ([`super::events`]), "Physical prototype", "Resting stone" (stage 032,
+//!   [`super::stone`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1156,6 +1157,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
+        // Stage 032: a collision proxy replaced under a resting object.
+        look::button(w, line, super::stone::TITLE, super::stone::place);
         let bench = bench.clone();
         let prototype_changed = w.signal(0u64);
         let status = lab.status;

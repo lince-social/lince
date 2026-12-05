@@ -251,6 +251,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::panel::ENTRY,
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
+    crate::driver::stone::ENTRY,
     crate::driver::garden::ENTRY,
     crate::driver::study::ENTRY,
 ];
@@ -291,6 +292,7 @@ pub struct ComponentKinds {
 pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::panel::COMPONENTS,
     crate::driver::clay::COMPONENTS,
+    crate::driver::stone::COMPONENTS,
     crate::driver::garden::COMPONENTS,
     crate::driver::study::COMPONENTS,
     crate::sync::COMPONENTS,

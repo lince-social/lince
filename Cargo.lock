@@ -8971,6 +8971,7 @@ name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
  "lince-dynamics",
+ "lince-network-solver",
  "lince-wire",
 ]
 

@@ -23,6 +23,7 @@ pub mod closeup;
 pub mod document;
 pub mod fixture;
 pub mod frame;
+pub mod navigation;
 pub mod route;
 pub mod unit;
 pub mod view;

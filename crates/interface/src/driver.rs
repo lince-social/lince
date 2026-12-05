@@ -47,6 +47,7 @@ pub mod run;
 pub mod scope;
 pub mod showoff;
 pub mod study;
+mod study_observer;
 pub mod suite;
 pub mod workers;
 

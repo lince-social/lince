@@ -140,6 +140,9 @@ struct Retained {
 
 /// One study's state, kept for its item.
 struct Study {
+    placement: Pid,
+    feed: super::study_observer::Feed,
+    sharing: RefCell<Option<super::study_observer::Sharing>>,
     item: ItemId,
     inert: bool,
     gone: Cell<bool>,
@@ -255,6 +258,9 @@ pub fn declare(
     let replicas = int_setting(settings, REPLICAS_KEY, REPLICA_COUNTS.len(), 0);
     let study = w.within(root, |w| {
         Rc::new(Study {
+            placement: pid,
+            feed: super::study_observer::Feed::new(),
+            sharing: RefCell::default(),
             item,
             inert,
             gone: Cell::new(false),
@@ -320,6 +326,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
             let gone = items.contains(&study.item);
             if gone {
                 study.gone.set(true);
+                study.sharing.borrow_mut().take();
                 if let Some(cancel) = study.cancel.borrow().as_ref() {
                     cancel.cancel();
                 }
@@ -473,6 +480,9 @@ fn run(w: &mut World, study: &Rc<Study>) {
     let serial = study.serial.get() + 1;
     study.serial.set(serial);
     study.running.set(serial);
+    study
+        .feed
+        .publish(study.placement.0, serial, "running", &conditions.line());
     *study.cancel.borrow_mut() = Some(cancel.clone());
     w.set(
         study.status,
@@ -512,6 +522,9 @@ fn run(w: &mut World, study: &Rc<Study>) {
             poster.post(move |w: &mut World| finished(w, item, serial, outcome, picture));
         });
     if let Err(e) = started {
+        study
+            .feed
+            .publish(study.placement.0, serial, "failed", &e.to_string());
         study.running.set(0);
         *study.cancel.borrow_mut() = None;
         w.set(
@@ -555,6 +568,9 @@ fn finished(
     let bounded = match outcome {
         Ok(bounded) => bounded,
         Err(why) => {
+            study
+                .feed
+                .publish(study.placement.0, serial, "failed", &why);
             w.set(
                 study.status,
                 Arc::from(format!("The study did not run: {why}")),
@@ -575,6 +591,17 @@ fn finished(
     } = bounded;
     match (results, answer) {
         (Some(results), Some((answer, hash))) => {
+            study.feed.publish(
+                study.placement.0,
+                serial,
+                "completed",
+                &format!(
+                    "{} · {} · {}",
+                    worker,
+                    hash,
+                    report::measurement_line(&results)
+                ),
+            );
             *study.retained.borrow_mut() = Some(Retained {
                 answer: Arc::from(answer),
                 hash: hash.clone(),
@@ -591,6 +618,9 @@ fn finished(
             );
         }
         _ => {
+            study
+                .feed
+                .publish(study.placement.0, serial, "ended", &what);
             let kept = study
                 .retained
                 .borrow()
@@ -879,6 +909,34 @@ fn builder(study: Rc<Study>) -> Builder {
             },
         );
 
+        let line = look::wrap_row(w, frame);
+        let s = study.clone();
+        look::button(w, line, "Share observation", move |w| {
+            if s.inert {
+                return;
+            }
+            let mut share = s.sharing.borrow_mut();
+            if share.is_none() {
+                match super::study_observer::Sharing::open(s.feed.clone()) {
+                    Ok(v) => *share = Some(v),
+                    Err(e) => {
+                        w.set(s.status, Arc::from(e));
+                        return;
+                    }
+                }
+            }
+            if let Some(v) = share.as_ref() {
+                w.set(
+                    s.status,
+                    Arc::from(format!("Observe on {} · grant {}", v.address, v.token)),
+                );
+            }
+        });
+        let s = study.clone();
+        look::button(w, line, "Revoke observation", move |w| {
+            s.sharing.borrow_mut().take();
+            w.set(s.status, Arc::from("Observation revoked."));
+        });
         // The run.
         let line = look::row(w, frame, 6.0);
         let s = study.clone();

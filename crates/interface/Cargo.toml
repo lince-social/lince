@@ -35,6 +35,7 @@ harness = false
 cc = "1.2"
 
 [dependencies]
+getrandom.workspace = true
 lince-network-solver = { path = "../network-solver" }
 # The physical prototype (stage 115) and the parts catalogue of Workspace stage 113 (the
 # Laboratory's "Parts catalogue").

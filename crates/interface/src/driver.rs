@@ -60,6 +60,7 @@ pub mod showoff;
 pub mod specimen_root;
 pub mod stone;
 pub mod study;
+mod study_observer;
 pub mod suite;
 pub mod workers;
 

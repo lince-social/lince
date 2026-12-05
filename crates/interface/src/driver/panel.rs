@@ -32,6 +32,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod device_ports;
 mod prototype;
 
 use std::cell::{Cell, RefCell};
@@ -397,6 +398,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    DevicePorts,
     Prototype,
     Results,
     Resources,
@@ -1167,6 +1169,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
+        look::button(w, line, "Device ports", move |w| {
+            w.set(page, Page::DevicePorts)
+        });
+        let device_ports_state = Rc::new(RefCell::new(device_ports::Bench::default()));
+        let device_ports_revision = w.signal(0u64);
         let bench = bench.clone();
         let prototype_changed = w.signal(0u64);
 
@@ -1212,6 +1219,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::DevicePorts => {
+                    w.get(device_ports_revision);
+                    w.untrack(|w| {
+                        device_ports::show(w, body, &device_ports_state, device_ports_revision)
+                    });
+                    return;
+                }
                 Page::Prototype => {
                     w.get(prototype_changed);
                     w.untrack(|w| {

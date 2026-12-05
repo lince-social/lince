@@ -635,6 +635,13 @@ pub struct RepresentationPage(pub Rc<ForPage>);
 /// invalidated and released. The Program builds it (`crates/interface/src/shared_geometry.rs`).
 pub struct SharedGeometryPage(pub Rc<ForPage>);
 
+/// The "Scale route" section of the edit panel's Workspaces tab (Workspace stage 019a): one view
+/// travelling from an orbit of a formula ellipsoid down to a 40 mm ball in a supplied house and out
+/// to an invented sparse structure, each frame in the render unit of the frame the camera is in,
+/// with a second view and the empty extent widened. The Program builds it
+/// (`crates/interface/src/scale_route.rs`).
+pub struct ScaleRoutePage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

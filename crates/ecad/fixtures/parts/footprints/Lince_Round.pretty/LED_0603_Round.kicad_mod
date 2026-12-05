@@ -1,0 +1,48 @@
+(footprint "LED_0603_Round"
+	(version 20240108)
+	(generator "lince_fixture")
+	(layer "F.Cu")
+	(descr "LED 0603 with round lands (Lince stage 113 fixture, MIT)")
+	(tags "lince fixture")
+	(attr smd)
+	(fp_text reference "REF**"
+		(at 0 -2)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(fp_line
+		(start -1 -1)
+		(end 1 -1)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(pad "1" smd circle
+		(at -0.8 0)
+		(size 0.8 0.8)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(pad "2" smd circle
+		(at 0.8 0)
+		(size 0.8 0.8)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+	)
+	(model "${KICAD8_3DMODEL_DIR}/Lince_Round.3dshapes/LED_0603_Round.wrl"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

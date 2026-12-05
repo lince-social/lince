@@ -8875,6 +8875,7 @@ dependencies = [
  "lince-map",
  "lince-media",
  "lince-media-components",
+ "lince-network-solver",
  "lince-practice",
  "lince-presentation-models",
  "lince-records",

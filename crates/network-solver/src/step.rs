@@ -155,36 +155,47 @@ fn settled(s: &State, x: &[f64]) -> bool {
     })
 }
 
-// Two-stage L-stable SDIRK2, stiffly accurate (the second stage is the output).
-fn integrate(plan: &Plan, s: &State, x: &[f64], seconds: f64) -> Result<Vec<f64>, Error> {
+// The same two-stage L-stable, stiffly accurate tableau advances MNA storage or chemical
+// concentrations. Each domain supplies its own stage residual and history rate.
+pub(crate) fn sdirk2(
+    mut history: Vec<f64>,
+    x: &[f64],
+    seconds: f64,
+    mut solve_stage: impl FnMut(&[f64], f64, &[f64]) -> Result<Vec<f64>, Error>,
+    add_rate: impl FnOnce(&mut [f64], &[f64], f64),
+) -> Result<Vec<f64>, Error> {
     let gamma = 1. - std::f64::consts::FRAC_1_SQRT_2;
-    let h = seconds * gamma;
-    let mut history = s.storage(x);
-    let first = solve(
-        plan,
-        s,
-        Mode::Stage {
-            history: &history,
-            diagonal_seconds: h,
-        },
+    let diagonal_seconds = seconds * gamma;
+    let first = solve_stage(&history, diagonal_seconds, x)?;
+    add_rate(&mut history, &first, seconds * (1. - gamma));
+    solve_stage(&history, diagonal_seconds, &first)
+}
+fn integrate(plan: &Plan, s: &State, x: &[f64], seconds: f64) -> Result<Vec<f64>, Error> {
+    sdirk2(
+        s.storage(x),
         x,
-    )?;
-    for ((value, m), p) in history.iter_mut().zip(&s.models).zip(&s.ports) {
-        let rate = match m {
-            Model::Capacitor { farads, .. } => first[p.branch.unwrap()] / farads,
-            Model::Inductor { henries, .. } => p.voltage(&first) / henries,
-            _ => 0.,
-        };
-        *value += seconds * (1. - gamma) * rate;
-    }
-    solve(
-        plan,
-        s,
-        Mode::Stage {
-            history: &history,
-            diagonal_seconds: h,
+        seconds,
+        |history, diagonal_seconds, guess| {
+            solve(
+                plan,
+                s,
+                Mode::Stage {
+                    history,
+                    diagonal_seconds,
+                },
+                guess,
+            )
         },
-        &first,
+        |history, first, weight| {
+            for ((value, m), p) in history.iter_mut().zip(&s.models).zip(&s.ports) {
+                let rate = match m {
+                    Model::Capacitor { farads, .. } => first[p.branch.unwrap()] / farads,
+                    Model::Inductor { henries, .. } => p.voltage(first) / henries,
+                    _ => 0.,
+                };
+                *value += weight * rate;
+            }
+        },
     )
 }
 fn refined(plan: &Plan, s: &State, ticks: u64) -> Result<Vec<f64>, Error> {

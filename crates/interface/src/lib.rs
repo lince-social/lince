@@ -128,6 +128,8 @@ mod region_review;
 mod rendering;
 mod representations;
 mod sands;
+mod specialist_study;
+mod robertson;
 mod saving;
 mod scale_route;
 mod scene_doc;

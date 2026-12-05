@@ -96,11 +96,11 @@ pub use cards::{
 };
 pub use drag::{DragActions, DragBytes, DragData, DropAction, DropAt, PreviewAt};
 pub use dynamics::{
-    AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change,
-    Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge, Force, ForceKind, ForceLaw,
-    GraphLayout, GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot,
-    QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, StaticId, StaticShape,
-    TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
+    AreaAcceleration, AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind,
+    BodySpec, Change, Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge, Force,
+    ForceKind, ForceLaw, GraphLayout, GroupId, Immunity, Influence, InfluenceLine, PauseReason,
+    Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, StaticId,
+    StaticShape, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
 };
 pub use effects::{EffectDiagnostic, source_revision};
 pub use event::{

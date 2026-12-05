@@ -1,0 +1,12 @@
+case workspace_125_materials
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Material evidence"
+wait for label "Conflicting density measurements"
+click button "Choose alternative"
+wait for label "Selected alternative from pack test-1"
+click button "400 K"
+wait for label "Outside evidence conditions"

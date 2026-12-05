@@ -28,7 +28,20 @@ pub const FIXTURE: &str = include_str!("../data/hairpin.mmcif");
 pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 
 /// The methods a program registers for its workers (`lince_worker::child::main_with`).
-pub const METHODS: &[lince_worker::Method] = &[lince_worker::Method {
-    name: study::METHOD,
-    run: study::method,
-}];
+pub mod material_import;
+pub mod opamp;
+
+pub const METHODS: &[lince_worker::Method] = &[
+    lince_worker::Method {
+        name: study::METHOD,
+        run: study::method,
+    },
+    lince_worker::Method {
+        name: material_import::METHOD,
+        run: material_import::run,
+    },
+    lince_worker::Method {
+        name: opamp::METHOD,
+        run: opamp::method,
+    },
+];

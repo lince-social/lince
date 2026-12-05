@@ -44,6 +44,7 @@ pub mod confirm;
 pub mod customization;
 pub mod edit;
 pub mod item;
+pub mod kamalie_room;
 pub mod keys;
 pub mod layout_container;
 pub mod layout_panel;

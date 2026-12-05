@@ -1,5 +1,6 @@
 //! Bounded electrical MNA groups. Times passed by the master are integer ns.
 //! All component parameters use SI. Positive branch current flows from a to b.
+pub mod coupled;
 pub mod domains;
 mod linear;
 mod step;
@@ -172,6 +173,7 @@ pub struct State {
     nodes: Vec<Node>,
     ports: Vec<Port>,
     models: Vec<Model>,
+    couplings: Vec<coupled::Coupling>,
     revision: u64,
     time: u64,
     next_step: u64,
@@ -232,6 +234,7 @@ impl Group {
             reference,
             nodes,
             ports,
+            couplings: Vec::new(),
             models: parts.iter().map(|e| e.model).collect(),
             time: 0,
             revision,
@@ -267,6 +270,12 @@ impl Group {
                 .all(|(a, b)| std::mem::discriminant(a) == std::mem::discriminant(b))
         {
             return Err(Error::IncompatibleState);
+        }
+        if !snapshot.couplings.is_empty() && self.unknowns() > 64 {
+            return Err(Error::ResourceLimit);
+        }
+        for &link in &snapshot.couplings {
+            link.validate(snapshot)?;
         }
         self.state = snapshot.clone();
         Ok(())
@@ -389,6 +398,9 @@ impl State {
             self.ports.len() as u64,
         ] {
             put(word);
+        }
+        for &link in &self.couplings {
+            link.fingerprint(&mut put);
         }
         for &n in &self.nodes {
             put(n);

@@ -303,6 +303,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-072-powered_lamp.case"),
     ),
     (
+        "workspace-073-lamp_equivalent.case",
+        include_str!("../../cases/workspace-073-lamp_equivalent.case"),
+    ),
+    (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
     ),

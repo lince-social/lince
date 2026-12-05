@@ -27,7 +27,12 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
         true
     },
 };
-const OP: task::Operation = task::Operation { method: KIND, pack };
+const OP: task::Operation = task::Operation {
+    method: KIND,
+    pack,
+    action: "Run geometry worker",
+    check_current: None,
+};
 pub(crate) const METHOD: lince_worker::Method = lince_worker::Method {
     name: KIND,
     run: geometry,
@@ -46,7 +51,7 @@ struct Recipe {
     #[serde(default)]
     withheld: Vec<[f64; 3]>,
 }
-fn pack(path: &Path) -> Result<Vec<u8>, String> {
+fn pack(path: &Path, _: &lince_worker::Cancel) -> Result<Vec<u8>, String> {
     let r: Recipe =
         serde_json::from_slice(&task::read(path, 128 << 10)?).map_err(|e| e.to_string())?;
     let [a, b] = &r.photos;
@@ -362,7 +367,11 @@ mod tests {
     #[test]
     fn supplied_pair_recovers_scale_and_keeps_holes_visible() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/photo_fixture/views.json");
-        let bytes = geometry(&pack(&path).unwrap(), &[]).unwrap();
+        let bytes = geometry(
+            &pack(&path, &lince_worker::Cancel::new().unwrap()).unwrap(),
+            &[],
+        )
+        .unwrap();
         let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(v["extras"]["report"]["scale"], "metres");
         assert!(v["extras"]["report"]["faces"].as_u64().unwrap() > 0);

@@ -16,7 +16,9 @@ use std::{
 };
 pub(crate) struct Operation {
     pub method: &'static str,
-    pub pack: fn(&Path) -> Result<Vec<u8>, String>,
+    pub pack: fn(&Path, &Cancel) -> Result<Vec<u8>, String>,
+    pub action: &'static str,
+    pub check_current: Option<fn(&Path, &[u8]) -> Result<(), String>>,
 }
 pub(crate) fn read(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -49,7 +51,7 @@ pub(crate) fn sibling(recipe: &Path, name: &str, limit: u64) -> Result<Vec<u8>, 
     read(&p, limit)
 }
 fn run(op: &Operation, path: &Path, cancel: &Cancel) -> Result<Vec<u8>, String> {
-    let bytes = (op.pack)(path)?;
+    let bytes = (op.pack)(path, cancel)?;
     if cancel.is_cancelled() {
         return Err("Cancelled before admission".into());
     }
@@ -185,7 +187,7 @@ pub(crate) fn open(
             ));
             let row = look::wrap_row(w, body);
             let session = s.clone();
-            look::button(w, row, "Run geometry worker", move |w| {
+            look::button(w, row, op.action, move |w| {
                 let path = look::field_text(w, source);
                 let mut state = session.borrow_mut();
                 state.stop();
@@ -248,7 +250,11 @@ pub(crate) fn open(
                     w.set(msg, Arc::from("The selected capture changed."));
                     return;
                 }
-                match crate::place_mesh_file::publish(Path::new(&to), bytes) {
+                let publish = op
+                    .check_current
+                    .map_or(Ok(()), |check| check(Path::new(&src), bytes))
+                    .and_then(|_| crate::place_mesh_file::publish(Path::new(&to), bytes));
+                match publish {
                     Ok(()) => {
                         state.paths = [src, to];
                         w.set(msg, Arc::from("Accepted the reviewed geometry."));

@@ -54,7 +54,7 @@
 //! | 2   | mount (reserved: no codec yet)             | 022   | 13          |
 //! | 3   | hidden paths (reserved: no codec yet)      | 076   | 15          |
 //! | 4   | support (reserved: no codec yet)           | 013   | 17          |
-//! | 5   | relations to the frame parent (`Vec<Relation>`) | 034 | 20        |
+//! | 6   | relations to the frame parent (`Vec<Relation>`) | 034 | 20        |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
@@ -693,8 +693,8 @@ impl Codec for Relation {
 /// stage 076) and 4 (support, stage 013) are reserved and still refused.
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
-/// Bit 5: the placement's relations to its frame parent (stage 034).
-const WITH_RELATIONS: u64 = 1 << 5;
+/// Bit 6: the placement's relations to its frame parent (stage 034).
+const WITH_RELATIONS: u64 = 1 << 6;
 /// The bits this version reads.
 const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_RELATIONS;
 
@@ -749,7 +749,7 @@ impl Codec for Placement {
         if flags & WITH_RELATIONS != 0 {
             placement.relations = r.get()?;
             if placement.relations.is_empty() {
-                return Err(bad("empty placement field", 5));
+                return Err(bad("empty placement field", 6));
             }
         }
         Ok(placement)
@@ -1488,7 +1488,7 @@ mod tests {
 
         // A bit this version does not know is refused: the reserved bits of the mount (2), the
         // hidden paths (3) and the support (4) among them, until their stages give them codecs.
-        for bit in [2u32, 3, 4, 6, 63] {
+        for bit in [2u32, 3, 4, 7, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);
@@ -1511,7 +1511,7 @@ mod tests {
         assert!(decode::<Placement>(&bytes).is_err());
     }
 
-    /// Stage 034: a placement holding relations is a placement record with bit 5; relating is
+    /// Stage 034: a placement holding relations is a placement record with bit 6; relating is
     /// tag 50 and the relations field tag 20; every motion and writer reads back.
     #[test]
     fn relations_read_back() {
@@ -1555,7 +1555,7 @@ mod tests {
         let field = Field::Relations(ids.carriage);
         assert_eq!(encode(&field)[0], 20);
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
-        // A record with bit 5 and no relation is refused.
+        // A record with bit 6 and no relation is refused.
         let mut bytes = Vec::new();
         let mut w = Writer { buf: &mut bytes };
         put_placement_v2(&mut w, &carriage);

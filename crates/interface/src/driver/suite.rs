@@ -526,6 +526,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-108-site-issue.case",
         include_str!("../../cases/workspace-108-site-issue.case"),
     ),
+    // Stage 040: a structure of an anatomical reference generated in code found in two views,
+    // annotated, hidden, reopened and recovered; the uncovered hand shown as missing.
+    (
+        "workspace-040-anatomy-reference.case",
+        include_str!("../../cases/workspace-040-anatomy-reference.case"),
+    ),
+    // Stage 042: a low-detail walker while another viewer inspects its anatomy, the detailed
+    // view closed and its release measured, the edited pose and annotation recovered.
+    (
+        "workspace-042-character-detail.case",
+        include_str!("../../cases/workspace-042-character-detail.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

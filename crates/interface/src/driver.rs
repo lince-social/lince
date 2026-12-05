@@ -38,6 +38,8 @@
 //! | [`editable_import`] | The Laboratory's editable import: a supplied model imported in a bounded worker, placed twice, one copy edited, reopened and inspected apart (stage 076) |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`anatomy_reference`] | The Laboratory's anatomical reference: a named structure of a pack generated in code found in two views of the rigged arm, annotated, hidden, reopened and recovered (stage 040) |
+//! | [`character_detail`] | The Laboratory's character detail: a low-detail walker while its anatomy is inspected, the detailed view closed and its release measured, pose and annotation recovered (stage 042) |
 //! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
 //! | [`scene_candidate`] | The Laboratory's generated scene: a Fiote worker's recipe validated, repaired, laid out around a kept landmark, previewed, adopted and edited by hand (stage 092) |
 //! | [`observed_layer`] | The Laboratory's observed layer: Model once over a camera window, an old calibration generation rejected, the layer adopted and reopened with its attribution and no frames (stage 097) |
@@ -45,9 +47,11 @@
 //! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
 
+pub mod anatomy_reference;
 mod behavior_detail;
 pub mod case;
 pub mod cave;
+pub mod character_detail;
 pub mod clay;
 pub mod corridor;
 pub mod crystal_cell;

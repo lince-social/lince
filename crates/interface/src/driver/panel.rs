@@ -22,14 +22,15 @@
 //!   (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
 //!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
-//!   (stage 118, [`super::fault`]); "Physical prototype" (stage 115) and "Typed ports" (stage
-//!   014: the native connection editor over fixture B42); "Circuit experiment" (stage 119,
-//!   [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`]) and "Site issue"
-//!   (stage 108, `crate::operations::civic`); "Possess Bracket assembly 1" and its controls
-//!   (stage 047, [`super::possess`]); "Furnish a room" (stage 041, [`super::furnish_room`]),
-//!   "Generate a scene" (stage 092, [`super::scene_candidate`]) and "Model once" (stage 097,
-//!   [`super::observed_layer`]); "Mounted panel" (stage 025, [`super::mounted_panel`]); the
-//!   status line; the lines, scrolling.
+//!   (stage 118, [`super::fault`]); "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
+//!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
+//!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
+//!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
+//!   and "Site issue" (stage 108, `crate::operations::civic`); "Possess Bracket assembly 1" and
+//!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
+//!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
+//!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
+//!   [`super::mounted_panel`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1209,6 +1210,27 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::fault::BENCH, move |w| {
             let (status, lines) = super::fault::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The anatomical reference (stage 040): a structure of a pack generated in code found in
+        // two views of the rigged arm, annotated, the detail hidden, reopened and recovered.
+        let anatomy_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, anatomy_row, super::anatomy_reference::TITLE, move |w| {
+            let (status, lines) = super::anatomy_reference::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The character detail (stage 042): a low-detail walker while its anatomy is inspected,
+        // the detailed view closed and its release measured, pose and annotation recovered.
+        let l = lab.clone();
+        look::button(w, anatomy_row, super::character_detail::TITLE, move |w| {
+            let (status, lines) = super::character_detail::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

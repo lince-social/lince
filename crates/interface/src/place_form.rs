@@ -1,0 +1,131 @@
+//! Native numeric forms for place authoring. Each operation returns the accepted
+//! fields and its evidence together; a failed edit only changes the status line.
+use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
+use lince_controls::look;
+use lince_scene::{Pid, Text, Value};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+pub(crate) struct Form {
+    pub fields: &'static [(&'static str, &'static str)],
+    pub actions: &'static [&'static str],
+    pub apply: fn(&str, &[String]) -> Result<(Vec<String>, String), String>,
+}
+
+pub(crate) fn open(
+    w: &mut World,
+    item: ItemId,
+    pid: Pid,
+    title: &str,
+    settings: &[(Text, Value)],
+    form: &'static Form,
+) {
+    let saved = |key: &str| {
+        settings.iter().find_map(|(k, v)| match v {
+            Value::Text(t) if &**k == key => Some(t.to_string()),
+            _ => None,
+        })
+    };
+    let input = form
+        .fields
+        .iter()
+        .map(|(name, initial)| saved(name).unwrap_or_else(|| initial.to_string()))
+        .collect::<Vec<_>>();
+    let accepted = Rc::new(RefCell::new((
+        input,
+        saved("place.report").unwrap_or_default(),
+    )));
+    let read = accepted.clone();
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        settings,
+        Rc::new(move |_, _| {
+            let data = read.borrow();
+            let mut pairs = form
+                .fields
+                .iter()
+                .zip(&data.0)
+                .map(|((key, _), v)| (Text::from(*key), Value::Text(Text::from(v.as_str()))))
+                .collect::<Vec<_>>();
+            pairs.push((
+                Text::from("place.report"),
+                Value::Text(Text::from(data.1.as_str())),
+            ));
+            pairs
+        }),
+    );
+    let caption = title.to_string();
+    w.add_item(
+        item,
+        title,
+        Rc::new(move |w, _, root| {
+            let body = look::castle_frame(w, root, &caption);
+            let data = accepted.borrow();
+            let fields: Rc<Vec<_>> = Rc::new(
+                form.fields
+                    .iter()
+                    .zip(&data.0)
+                    .map(|((key, _), v)| look::field(w, body, key, v, 8192))
+                    .collect(),
+            );
+            let status = w.signal(Arc::<str>::from(data.1.as_str()));
+            drop(data);
+            let row = look::wrap_row(w, body);
+            for &action in form.actions {
+                let data = accepted.clone();
+                let fields = fields.clone();
+                look::button(w, row, action, move |w| {
+                    let values = fields
+                        .iter()
+                        .map(|&f| look::field_text(w, f))
+                        .collect::<Vec<_>>();
+                    match (form.apply)(action, &values) {
+                        Ok((next, report)) if next.len() == fields.len() => {
+                            for (&field, new_value) in fields.iter().zip(&next) {
+                                w.set_field_text(field, new_value);
+                            }
+                            *data.borrow_mut() = (next, report.clone());
+                            w.set(status, Arc::from(report));
+                        }
+                        Ok(_) => {
+                            w.set(status, Arc::from("Invalid field count returned by the operation."));
+                        }
+                        Err(reason) => {
+                            w.set(status, Arc::from(reason));
+                        }
+                    }
+                });
+            }
+            look::status(w, body, "Place result", move |w| w.get(status));
+        }),
+    );
+}
+
+macro_rules! declare_form {
+    ($key:literal,$title:literal,$description:literal) => {
+        pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
+            kind: concat!("place.", $key),
+            name: $title,
+            description: $description,
+            size: [680., 600.],
+            group: lince_workspace::model::StoreGroup::Castles,
+        };
+        pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::ComponentKinds {
+            is_kind: |k| k == ENTRY.kind,
+            is_default: |_| false,
+            seeded: concat!("seeded.place.", $key),
+            starting: |_| vec![],
+            seed_ops: |_, _| vec![],
+            forget: |_, _| {},
+            declare: |w, item, kind, title, settings, pid, _| {
+                if kind != ENTRY.kind {
+                    return false;
+                }
+                crate::place_form::open(w, item, pid, title, settings, &FORM);
+                true
+            },
+        };
+    };
+}
+pub(crate) use declare_form;

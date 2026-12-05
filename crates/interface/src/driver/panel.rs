@@ -24,8 +24,9 @@
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
 //!   (stage 118, [`super::fault`]); "Physical prototype" (stage 115) and "Typed ports" (stage
 //!   014: the native connection editor over fixture B42); "Circuit experiment" (stage 119,
-//!   [`super::experiment`]); "Furnish a room" (stage 041, [`super::furnish_room`]), "Generate
-//!   a scene" (stage 092, [`super::scene_candidate`]) and "Model once" (stage 097,
+//!   [`super::experiment`]); "Possess Bracket assembly 1" and its controls (stage 047,
+//!   [`super::possess`]); "Furnish a room" (stage 041, [`super::furnish_room`]), "Generate a
+//!   scene" (stage 092, [`super::scene_candidate`]) and "Model once" (stage 097,
 //!   [`super::observed_layer`]); "Mounted panel" (stage 025, [`super::mounted_panel`]); the
 //!   status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
@@ -1234,6 +1235,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // Possession for placement (stage 047): one of two copies of a shared definition moved
+        // and turned as it, cancelled, committed, undone and reopened.
+        let l = lab.clone();
+        let show: super::possess::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::possess::controls(w, frame, show);
         // The material, domain and electrical benches fill three more lines, each kept inside the
         // panel's 616 px: on the benches' line they ran past its right edge.
         let materials_row = look::row(w, frame, 6.0);

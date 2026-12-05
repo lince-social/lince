@@ -508,6 +508,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-025-mounted-panel.case",
         include_str!("../../cases/workspace-025-mounted-panel.case"),
     ),
+    // Stage 047: one of two copies of a shared definition possessed, moved and turned as it,
+    // cancelled, committed, undone and reopened.
+    (
+        "workspace-047-possess-to-place.case",
+        include_str!("../../cases/workspace-047-possess-to-place.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

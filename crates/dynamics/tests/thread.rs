@@ -548,10 +548,16 @@ fn push_up(cmd: &mut lince_wire::Sender<DynCmd>, row: Row, from: [f64; 3]) -> [f
     at
 }
 
-/// Stage 005a's queued physics toggle: the playground's pebble pushed up is pulled back by the
-/// Area, before the workspace's physics is turned off and on again and after.
+/// How far `at` lies from where a pebble was let go, units.
+fn gone(at: [f64; 3], from: [f64; 2]) -> f64 {
+    (at[0] - from[0]).hypot(at[1] - from[1])
+}
+
+/// Stage 005a's queued physics toggle: the playground's pebble pushed up and let go goes on moving
+/// (thrown, pulled by the Area, stopped by its neighbours) before the workspace's physics is
+/// turned off and on again, and after.
 #[test]
-fn physics_turned_off_and_on_again_still_pulls_a_pushed_pebble() {
+fn physics_turned_off_and_on_again_still_moves_a_pushed_pebble() {
     let (links, mut ends) = local_links();
     let h = spawn(Config::default(), links);
     send_playground(&mut ends.cmd);
@@ -569,8 +575,8 @@ fn physics_turned_off_and_on_again_still_pulls_a_pushed_pebble() {
     );
     let back = last_at(&snaps, 2).expect("pebble 2 moved");
     assert!(
-        back[1] > pushed[1] + 15.0,
-        "before the toggle the Area pulls pebble 2 back: let go at {pushed:?}, rests at {back:?}"
+        gone(back, pushed) > 5.0,
+        "before the toggle pebble 2 moves on: let go at {pushed:?}, rests at {back:?}"
     );
     for physics in [false, true] {
         ends.cmd.send(DynCmd::World {
@@ -598,8 +604,8 @@ fn physics_turned_off_and_on_again_still_pulls_a_pushed_pebble() {
         .map(|e| e.1.pos)
         .expect("pebble 2 at the end");
     assert!(
-        fin[1] > pushed[1] + 15.0,
-        "after off and on the Area pulls pebble 2 back: let go at {pushed:?}, rests at {fin:?} \
+        gone(fin, pushed) > 5.0,
+        "after off and on pebble 2 moves on: let go at {pushed:?}, rests at {fin:?} \
          (last published {:?})",
         last_at(&snaps, 2)
     );

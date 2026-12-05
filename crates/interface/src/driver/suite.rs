@@ -243,6 +243,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-005b-one-store-reopened.case",
         include_str!("../../cases/workspace-005b-one-store-reopened.case"),
     ),
+    (
+        "workspace-068-board-rules.case",
+        include_str!("../../cases/workspace-068-board-rules.case"),
+    ),
     // Stage 044a: the time and event kernel on the Laboratory's events bench.
     (
         "workspace-044a-events-bench.case",
@@ -262,6 +266,34 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-034-constrained-joint.case",
         include_str!("../../cases/workspace-034-constrained-joint.case"),
+    ),
+    (
+        "workspace-125-materials.case",
+        include_str!("../../cases/workspace-125-materials.case"),
+    ),
+    (
+        "workspace-128-clocks.case",
+        include_str!("../../cases/workspace-128-clocks.case"),
+    ),
+    (
+        "workspace-131-bus_trace.case",
+        include_str!("../../cases/workspace-131-bus_trace.case"),
+    ),
+    (
+        "workspace-132-device_ports.case",
+        include_str!("../../cases/workspace-132-device_ports.case"),
+    ),
+    (
+        "workspace-140-shared_area.case",
+        include_str!("../../cases/workspace-140-shared_area.case"),
+    ),
+    (
+        "workspace-141-mechanism.case",
+        include_str!("../../cases/workspace-141-mechanism.case"),
+    ),
+    (
+        "workspace-144-motion_replay.case",
+        include_str!("../../cases/workspace-144-motion_replay.case"),
     ),
     (
         "workspace-115-prototype.case",

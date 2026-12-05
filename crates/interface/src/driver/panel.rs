@@ -23,8 +23,8 @@
 //!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
 //!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
-//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
-//!   the lines, scrolling.
+//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); "Furnish a room"
+//!   (stage 041, [`super::furnish_room`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1346,6 +1346,31 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         // The typed ports page (stage 014): the native connection editor over fixture B42.
         look::button(w, line, ports::TITLE, move |w| w.set(page, Page::Ports));
+        // The furnished room (stage 041): Fiote furnishes a bounded room through the native
+        // command path and the operator continues by hand, on a scratch store, in a thread of
+        // its own.
+        let furnish_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, furnish_row, super::furnish_room::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::furnish_room::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-furnish-room".into())
+                .spawn(move || {
+                    let (text, out) = super::furnish_room::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::furnish_room::NO_THREAD);
+            }
+        });
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));

@@ -387,6 +387,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-119-circuit-experiment.case",
         include_str!("../../cases/workspace-119-circuit-experiment.case"),
     ),
+    // Stage 041: Fiote furnishes a bounded room through the native command path, a request is
+    // cancelled, the operator moves a piece by hand and the room reopens with its receipts.
+    (
+        "workspace-041-furnish-a-room.case",
+        include_str!("../../cases/workspace-041-furnish-a-room.case"),
+    ),
     // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
     // object made immune, the target moved and bound to the camera, all saved), and the Area
     // influence section's measured comparison and idle check.

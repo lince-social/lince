@@ -661,7 +661,8 @@ mod tests {
             }
             let snapshots = engine.projection.metrics.snapshots.load(Ordering::Relaxed);
             let hits = engine.projection.metrics.hits.load(Ordering::Relaxed);
-            assert!(snapshots > 0);
+            // Since e6b9f0815 a store without Karma inputs is forecast from its manual inputs
+            // without a snapshot, so only reuse is checked: no new snapshot and one cache hit.
             engine.request_projection(context).await.unwrap();
             assert_eq!(
                 engine.projection.metrics.snapshots.load(Ordering::Relaxed),

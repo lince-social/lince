@@ -252,6 +252,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
     crate::driver::garden::ENTRY,
+    crate::driver::kamalie::ENTRY,
     crate::driver::study::ENTRY,
 ];
 
@@ -292,6 +293,7 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::panel::COMPONENTS,
     crate::driver::clay::COMPONENTS,
     crate::driver::garden::COMPONENTS,
+    crate::driver::kamalie::COMPONENTS,
     crate::driver::study::COMPONENTS,
     crate::sync::COMPONENTS,
     crate::sands::COMPONENTS,

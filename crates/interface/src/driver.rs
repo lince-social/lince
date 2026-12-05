@@ -37,6 +37,7 @@ pub mod domains;
 pub mod events;
 pub mod find;
 pub mod garden;
+pub mod kamalie;
 pub mod input;
 pub mod laboratory;
 pub mod panel;

@@ -642,6 +642,13 @@ pub struct SharedGeometryPage(pub Rc<ForPage>);
 /// (`crates/interface/src/scale_route.rs`).
 pub struct ScaleRoutePage(pub Rc<ForPage>);
 
+/// The "Offline package" section of the edit panel's Workspaces tab (Workspace stage 020): a
+/// scene's profile and its permitted dependency closure exported to a Workspace package in the
+/// packed and directory forms, inspected, reopened with the network off, opened with a required
+/// payload missing, one payload located with one range read, and a transfer interrupted and
+/// resumed. The Program builds it (`crates/interface/src/offline_package.rs`).
+pub struct OfflinePackagePage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

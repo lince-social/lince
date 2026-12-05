@@ -112,28 +112,34 @@ fn describe(s: &str) -> Result<String, String> {
         d.length + d.plus
     ))
 }
-const FORM: lab_form::Form = lab_form::Form {
-    initial: DEFAULT,
-    fields: &[
-        (
-            "Feature@revision, endpoints x1 y1 x2 y2 and deviations − + (mm)",
-            DEFAULT,
-        ),
-        ("SVG exchange", ""),
-    ],
-    actions: &["Accept geometry and tolerance", "Publish SVG", "Reopen SVG"],
-    describe,
-    edit: |old, a, v| {
-        let s = match a {
-            "Accept geometry and tolerance" => v[0].trim().to_owned(),
-            "Reopen SVG" => reopen(v[1].trim())?,
-            "Publish SVG" => return Ok((old.into(), exchange(old)?)),
-            _ => return Err("unknown action".into()),
-        };
-        let report = describe(&s)?;
-        Ok((s, report))
+const FORM: (lab_form::Form, lab_form::FileExchange) = (
+    lab_form::Form {
+        initial: DEFAULT,
+        fields: &[
+            (
+                "Feature@revision, endpoints x1 y1 x2 y2 and deviations − + (mm)",
+                DEFAULT,
+            ),
+            ("SVG exchange", ""),
+        ],
+        actions: &["Accept geometry and tolerance", "Publish SVG", "Reopen SVG"],
+        describe,
+        edit: |old, a, v| {
+            let s = match a {
+                "Accept geometry and tolerance" => v[0].trim().to_owned(),
+                "Reopen SVG" => reopen(v[1].trim())?,
+                "Publish SVG" => return Ok((old.into(), exchange(old)?)),
+                _ => return Err("unknown action".into()),
+            };
+            let report = describe(&s)?;
+            Ok((s, report))
+        },
     },
-};
+    lab_form::FileExchange {
+        read: |s| reopen(s.trim()),
+        write: exchange,
+    },
+);
 #[cfg(test)]
 mod tests {
     use super::*;

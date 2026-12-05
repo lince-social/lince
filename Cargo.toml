@@ -2,6 +2,7 @@
 resolver = "3"
 exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-common", "crates/vendor/wayland-backend-patched"]
 members = [
+    "crates/firmware-build",
     "crates/lince",
     "crates/utils",
     "crates/nucleus",

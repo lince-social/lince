@@ -4,4 +4,4 @@
 
 ## Codex implementation handoff
 
-Place Lamp action binding, save a key and luminous range, then focus the controller. Press/release or blur clears its held input. The inspector’s numeric action uses the same typed kernel map, and only authored mappings persist. Sensor and Fiote transport integrations and full parity replay remain pending.
+Place Lamp action binding, save a key and luminous range, then focus the controller. Press/release or blur clears its held input. The inspector’s numeric action uses the same typed kernel map, and only authored mappings persist. Entering and leaving the native proximity area invokes the same action as a pressed or released key. A local operator can delegate a brightness adjustment to an existing Fiote conversation. Only a scalar in range can operate the chosen placement. A newer manual action, mapping change, cancellation or destroyed panel invalidates a late reply. Full input parity and live Fiote replay await review.

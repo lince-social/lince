@@ -1,5 +1,7 @@
 //! Map a focused keyboard or numeric control to the lamp's public brightness action.
+mod delegated;
 use crate::store::{ComponentKinds, Entry};
+pub(crate) use delegated::Connection;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -82,7 +84,10 @@ fn declare(
             );
             w.rows.handlers.entry(h).or_default().drag = true;
             look::button(w, row, "Remove", move |w| w.remove(&[item]));
-            controls(w, panel, cfg);
+            if !w.is_inert(item) {
+                let local = w.cell_source(item).is_none();
+                controls(w, panel, cfg, pid, local);
+            }
         }),
     );
     true
@@ -157,7 +162,7 @@ impl Binding {
         }
     }
 }
-fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
+fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, pid: Pid, local: bool) {
     let c = w.get(cfg);
     let a = Rc::new(RefCell::new(Binding::new(&c)));
     let key = look::input(
@@ -190,9 +195,12 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     );
     let status = w.signal(Arc::<str>::from("Lamp off · 0 lm"));
     let held = w.signal(false);
+    let serial = Rc::new(std::cell::Cell::new(0u64));
     let send = {
+        let serial = serial.clone();
         let a = a.clone();
         Rc::new(move |w: &mut World, x: f64| {
+            serial.set(serial.get().wrapping_add(1));
             let s = match a.borrow_mut().as_mut() {
                 Ok(b) => b
                     .invoke(x)
@@ -204,6 +212,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         })
     };
     let save = a.clone();
+    let mapping_serial = serial.clone();
     look::button(w, p, "Save control mapping", move |w| {
         let name = look::field_text(w, key);
         let mut chars = name.chars();
@@ -223,6 +232,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         };
         match Binding::new(&next) {
             Ok(b) => {
+                mapping_serial.set(mapping_serial.get().wrapping_add(1));
                 *save.borrow_mut() = Ok(b);
                 w.set(held, false);
                 w.set(cfg, next);
@@ -236,6 +246,14 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let x = look::field_text(w, numeric).parse().unwrap_or(f64::NAN);
         action(w, x);
     });
+    let detector = look::label(w, p, look::BODY, look::INK, "Proximity sensor area");
+    let sensor = send.clone();
+    w.on_hover(detector, move |w, _, inside| {
+        sensor(w, if inside { 1. } else { 0. })
+    });
+    if local {
+        delegated::controls(w, p, pid, &serial, send.clone(), status);
+    }
     let focus = look::button(w, p, "Focus lamp controller", |_| {});
     let press = send.clone();
     look::on_key(w, focus, move |w, _, code, repeat| {

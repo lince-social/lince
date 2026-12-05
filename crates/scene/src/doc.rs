@@ -21,13 +21,24 @@
 //! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
 //! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
 //!
+//! **Fields** (D02.6, stage 005d): an op reads and writes named fields ([`Field`],
+//! [`DocOp::reads`], [`DocOp::writes`]), so the store accepts it when nothing it read changed,
+//! and two edits of different fields both apply.
+//!
+//! **Behavior** (02.T11, stage 006): a device is a definition with a typed interface, a behavior
+//! model is a definition that describes one, and an occurrence of a device selects a model
+//! revision and its parameters ([`behavior`], [`DocOp::Select`]). Every model is inert here.
+//!
 //! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
 //! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
 //! imported base hidden in one copy stays shown in the shared definition and in every other copy.
 
+pub mod behavior;
 mod example;
+pub mod field;
 pub mod nest;
 mod pose;
+mod sensor;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -36,12 +47,18 @@ use crate::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotI
 use crate::model::Text;
 use crate::pid::Pid;
 
+pub use behavior::{
+    Behavior, BehaviorModel, Direction, Interface, MAX_PARAMETERS, MAX_PORTS, MAX_SELECTIONS,
+    Parameter, ParameterSpec, Port, Provenance, Selection, Status,
+};
 pub use example::{BracketAssembly, SCREW_TURN, bracket_assembly};
+pub use field::Field;
 pub use nest::{Occurrence, Occurrences, Resolved, SlotPath, slot_at};
 pub use pose::{
     MAX_SCALE_FACTOR, MIN_SCALE, NO_ROTATION, Pose, Rotation, from_degrees, multiply, normalized,
     rotate, to_degrees,
 };
+pub use sensor::{SensorDevices, sensor_devices, updated_presence};
 
 /// The most definitions one placement's definition may require.
 pub const MAX_REQUIRES: usize = 8;
@@ -154,6 +171,12 @@ pub enum DefinitionKind {
     Unit {
         symbol: Text,
     },
+    /// A device: a part with a typed external interface (stage 006).
+    Device {
+        interface: Interface,
+    },
+    /// An inert behavior-model descriptor of a device (stage 006).
+    Behavior(Box<BehaviorModel>),
 }
 
 /// One revision of a definition: a part, or an assembly when it holds slots.
@@ -205,6 +228,8 @@ pub struct Placement {
     pub record: Option<RecordId>,
     /// Local overrides of occurrences below it, by path, ascending.
     pub overrides: Vec<Override>,
+    /// The behavior models occurrences below it (or it) select, by path, ascending.
+    pub behaviors: Vec<Selection>,
     /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
     /// hidden occurrence hides the occurrences below it too.
     pub hidden: Vec<SlotPath>,
@@ -220,6 +245,7 @@ impl Placement {
             parent: None,
             record: None,
             overrides: Vec::new(),
+            behaviors: Vec::new(),
             hidden: Vec::new(),
         }
     }
@@ -279,6 +305,7 @@ impl Document {
                 .definitions
                 .values()
                 .any(|d| d.requires.contains(&key) || d.slots.values().any(|s| s.definition == key))
+            || self.selected(key)
     }
 }
 
@@ -439,6 +466,8 @@ fn check_definition(
         DefinitionKind::Material { grade: text } | DefinitionKind::Unit { symbol: text } => {
             valid_text(text)
         }
+        DefinitionKind::Device { interface } => behavior::check_interface(interface),
+        DefinitionKind::Behavior(model) => behavior::check_model(model),
     };
     if key.is_nil() || definition.part.is_nil() || !valid_text(&definition.name) || !kind_valid {
         return Err(DocError::Invalid(
@@ -557,7 +586,7 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
             "a hidden occurrence is one below its placement",
         ));
     }
-    Ok(())
+    behavior::check_selections(doc, placement)
 }
 
 fn check_link(doc: &Document, link: &CanvasLink) -> Result<(), DocError> {
@@ -605,6 +634,14 @@ pub enum DocOp {
         from: Option<Pose>,
         to: Option<Pose>,
     },
+    /// Selects (`to`) or clears (`None`) the behavior model of the occurrence at `path` below
+    /// placement `slot` (empty: the placement itself), with its parameters (stage 006).
+    Select {
+        slot: SlotId,
+        path: SlotPath,
+        from: Option<Behavior>,
+        to: Option<Behavior>,
+    },
     /// Hides (`to` true) or shows again (`to` false) the occurrence at `path` below placement
     /// `slot`, in that placement only (stage 076); `from` is whether it was hidden.
     Hide {
@@ -635,6 +672,7 @@ impl DocOp {
             | DocOp::Move { slot, .. }
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
+            | DocOp::Select { slot, .. }
             | DocOp::Hide { slot, .. }
             | DocOp::Bind { slot, .. } => Some(*slot),
             DocOp::Define { .. } | DocOp::Undefine { .. } | DocOp::Link { .. } => None,
@@ -690,6 +728,17 @@ impl DocOp {
                 path: path.clone(),
                 from: *to,
                 to: *from,
+            },
+            DocOp::Select {
+                slot,
+                path,
+                from,
+                to,
+            } => DocOp::Select {
+                slot: *slot,
+                path: path.clone(),
+                from: to.clone(),
+                to: from.clone(),
             },
             DocOp::Hide {
                 slot,
@@ -856,6 +905,55 @@ impl DocOp {
                     path: path.clone(),
                     from: *to,
                     to: *from,
+                })
+            }
+            DocOp::Select {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if let Some(chosen) = to {
+                    behavior::check_selection(doc, held, path, chosen)?;
+                }
+                if held.behavior_of(path) != from.as_ref() {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if from.is_none() && to.is_some() && held.behaviors.len() >= MAX_SELECTIONS {
+                    return Err(DocError::Invalid(
+                        "a placement holds at most 64 behavior selections",
+                    ));
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                let at = placement
+                    .behaviors
+                    .binary_search_by(|s| s.path.as_slice().cmp(path.as_slice()));
+                match (at, to) {
+                    (Ok(i), Some(chosen)) => placement.behaviors[i].behavior = chosen.clone(),
+                    (Ok(i), None) => {
+                        placement.behaviors.remove(i);
+                    }
+                    (Err(i), Some(chosen)) => placement.behaviors.insert(
+                        i,
+                        Selection {
+                            path: path.clone(),
+                            behavior: chosen.clone(),
+                        },
+                    ),
+                    (Err(_), None) => {}
+                }
+                Ok(DocOp::Select {
+                    slot: *slot,
+                    path: path.clone(),
+                    from: to.clone(),
+                    to: from.clone(),
                 })
             }
             DocOp::Hide {

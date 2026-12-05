@@ -18,9 +18,12 @@
 //! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
 //! | [`assembly`] | "Bracket assembly": an assembly that is a definition, placed twice, on the one store |
 //! | [`authorized`] | "Authorized query": a room of three overlapping sources queried by three participants |
+//! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
+//! | [`delegation`] | "Delegated edit": Fiote edits under a delegation through the native operations, and the operator continues |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
+//! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
 //! draft itself lasts with the Program until Lince closes and is written only by Save.
@@ -34,17 +37,27 @@
 //! wrote and how long it took to be acknowledged, and interrupts a save before its sync. Its
 //! "Bracket assembly" section (stage 005c) holds the assembly the bracket example opens: its
 //! occurrences by slot path, the selected one's turn, undo, reopening, and a link to a Room
-//! member that selects in both directions. Its "Authorized query" section (stage 016) queries a
-//! room of three overlapping sources as the host, an editor or a visitor, each answered from what
-//! its grant lets it see, through a narrowed grant, a late reply, 10,000 hidden objects and a
-//! captured selection.
+//! member that selects in both directions. Under "Accepted edits and measurements", its "Second
+//! writer" section (stage 005d) has two writers move the bracket assembly's placements from one
+//! revision: moves that do not touch both land, and a conflict is kept in its draft. Its
+//! "Selectable behavior" section (stage 006) places the sensor device of fixture B42 twice and
+//! has each occurrence choose one of its two inert behavior models, with its parameters. Its
+//! "Authorized query" section (stage 016) queries a room of three overlapping sources as the
+//! host, an editor or a visitor, each answered from what its grant lets it see, through a
+//! narrowed grant, a late reply, 10,000 hidden objects and a captured selection. Its "Delegated
+//! edit" section (stage 012) delegates one placement of the bracket assembly to Fiote (a
+//! scripted Actor), which edits through the same operations and receipts as the native
+//! controls, while the operator undoes, edits, saves and reopens by hand.
 
 pub mod accepted;
 pub mod assembly;
 pub mod authorized;
+pub mod behavior;
 pub mod bridge;
+pub mod delegation;
 pub mod library;
 pub mod one_store;
+pub mod second_writer;
 
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -86,6 +99,9 @@ pub const UNAVAILABLE: &str = "Scene documents are not available yet.";
 
 pub const NEW_SCENE: &str = "New scene. Add a part, then save.";
 pub const OPENED: &str = "Opened the published scene.";
+/// Said when the folder opened holds the first scene format, which is read and never written.
+pub const OPENED_FIRST_FORMAT: &str =
+    "Opened a scene of the first format. Save it to a new directory to keep it on the one store.";
 pub const OTHER_LOCATION: &str = "Use Save to a new directory for another location.";
 pub const NO_SCENE: &str = "Create or open a scene first.";
 pub const SAVED: &str = "Saved the scene.";
@@ -166,6 +182,12 @@ pub struct View {
     pub assembly: assembly::View,
     /// The Showoff's room of three sources, queried under grants.
     pub authorized: authorized::View,
+    /// The Showoff's two writers of one model document.
+    pub second_writer: second_writer::View,
+    /// The Showoff's sensor devices and their behavior models.
+    pub behavior: behavior::View,
+    /// The Showoff's delegated edit: Fiote under a delegation, and the native continuation.
+    pub delegation: delegation::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -205,6 +227,9 @@ pub enum Command {
     OneStore(one_store::Action),
     Assembly(assembly::Action),
     Authorized(authorized::Action),
+    SecondWriter(second_writer::Action),
+    Behavior(behavior::Action),
+    Delegation(delegation::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -242,6 +267,9 @@ pub struct Shown {
     pub one_store: Signal<bool>,
     pub assembly: Signal<bool>,
     pub authorized: Signal<bool>,
+    pub second_writer: Signal<bool>,
+    pub behavior: Signal<bool>,
+    pub delegation: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -259,6 +287,9 @@ pub fn shown(w: &mut World) -> Shown {
         one_store: w.signal(false),
         assembly: w.signal(false),
         authorized: w.signal(false),
+        second_writer: w.signal(false),
+        behavior: w.signal(false),
+        delegation: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -369,6 +400,9 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             one_store: w.get(st.one_store),
             assembly: w.get(st.assembly),
             authorized: w.get(st.authorized),
+            second_writer: w.get(st.second_writer),
+            behavior: w.get(st.behavior),
+            delegation: w.get(st.delegation),
         };
         let cx = Cx {
             host: host.clone(),
@@ -391,6 +425,9 @@ pub struct Sections {
     pub one_store: bool,
     pub assembly: bool,
     pub authorized: bool,
+    pub second_writer: bool,
+    pub behavior: bool,
+    pub delegation: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -424,6 +461,8 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         one_store::controls(w, holder, cx, &v.one_store, open.one_store);
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
         authorized::controls(w, holder, cx, &v.authorized, open.authorized);
+        behavior::controls(w, holder, cx, &v.behavior, open.behavior);
+        delegation::controls(w, holder, cx, &v.delegation, open.delegation);
     }
     if !v.open {
         return;
@@ -432,6 +471,9 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     cx.button(w, holder, SAVE_COPY, Command::SaveCopy);
     if let Some(a) = &v.accepted {
         accepted::controls(w, holder, cx, a, open.accepted, v.showcase);
+        if v.showcase && open.accepted {
+            second_writer::controls(w, holder, cx, &v.second_writer, open.second_writer);
+        }
     }
     library::controls(w, holder, cx, &v.library, open, v.showcase);
     if v.can_undo {

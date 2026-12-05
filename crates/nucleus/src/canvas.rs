@@ -33,7 +33,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
-pub use state::State;
+pub use state::{Head, KeptReceipt, State};
 pub use validation::{bounded, placement_id, request_identifier, validate_registry};
 
 use validation::workspace_name;

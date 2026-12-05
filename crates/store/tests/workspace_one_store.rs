@@ -211,14 +211,35 @@ fn two_screws_is_imported_with_its_identities_and_exact_values() {
     assert_eq!(files(&folder), before, "the first format is never written");
 }
 
+/// The Showoff of stage 005 as a model document, saved and opened again through the Scene
+/// document's storage, which is the one store since task 02.T13.
 #[test]
 fn the_showoff_of_stage_005_is_imported_with_its_pins_and_canvas_link() {
     let temp = tempfile::tempdir().unwrap();
     let scene = showoff_scene(temp.path());
     let folder = temp.path().join("showoff.workspace");
     storage::save(&folder, &scene, None).unwrap();
-    let before = files(&folder);
-    let doc = import::read(&folder).unwrap();
+    assert!(storage::is_store(&folder), "saved on the one store");
+    assert!(!folder.join("HEAD").exists(), "no page of the first format");
+    let doc = import::convert(&scene).unwrap();
+    let (store, _) = ModelStore::open_dir(&folder).unwrap();
+    assert_eq!(
+        store.document(),
+        &doc,
+        "the saved store holds the draft's document"
+    );
+    drop(store);
+    let reopened = storage::open(&folder).unwrap();
+    assert!(!reopened.imported);
+    assert_eq!(reopened.scene.document, scene.document);
+    assert_eq!(
+        reopened.scene.parts, scene.parts,
+        "definitions in their order"
+    );
+    let mut slots = scene.slots.to_vec();
+    slots.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(*reopened.scene.slots, slots);
+    assert_eq!(reopened.scene.canvas, scene.canvas);
     assert_eq!(doc.definitions.len(), scene.parts.len());
     assert_eq!(doc.placements.len(), scene.slots.len());
     let imported = doc
@@ -243,5 +264,4 @@ fn the_showoff_of_stage_005_is_imported_with_its_pins_and_canvas_link() {
 
     let stores = temp.path().join("stores");
     same_revision_along_two_histories(&stores, &doc);
-    assert_eq!(files(&folder), before, "the first format is never written");
 }

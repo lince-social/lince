@@ -25,6 +25,7 @@
 //! | [`products`], [`cache`] | products shared by source and purpose with counted demand and fenced release; S3-FIFO admission |
 //! | [`population`] | stage 019's fixture and route: two views, an edit, closing, 100,000 occurrences |
 //! | [`scale`] | frames that each declare a unit, a render unit per view from its root frame, stage 019a's thin scale route |
+//! | [`support`] | render and collision products of one source published apart, by generation; obsolete ones refused (stage 032) |
 //! | [`package`] | Workspace packages: a profile's permitted closure, the header-first pack and the directory form, offline reopening, resumable verified transfer |
 
 //! ## How the Stage drives it (package F's GPU side)
@@ -93,6 +94,7 @@ pub mod shadow;
 pub mod simplify;
 pub mod site;
 pub mod splat;
+pub mod support;
 pub mod terrain;
 pub mod tileset;
 pub mod world;

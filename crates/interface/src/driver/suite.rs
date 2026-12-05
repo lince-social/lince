@@ -253,6 +253,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032a-block-of-clay.case",
         include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
+    // Stage 032: a collision proxy replaced under the Resting stone.
+    (
+        "workspace-032-collision-proxy.case",
+        include_str!("../../cases/workspace-032-collision-proxy.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
@@ -277,6 +282,25 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-005c-assembly-pose-and-parent.case",
         include_str!("../../cases/workspace-005c-assembly-pose-and-parent.case"),
+    ),
+    // Stage 005d: two writers of the bracket assembly, moves that do not touch both landing, a
+    // kept conflict, and a draft that waits while its authority cannot be reached.
+    (
+        "workspace-005d-second-writer.case",
+        include_str!("../../cases/workspace-005d-second-writer.case"),
+    ),
+    // Stage 006: a device placed twice, each occurrence choosing its own inert behavior model;
+    // a switch undone, one binding edited, an offline reopen and a stale selection.
+    (
+        "workspace-006-behavior-choice.case",
+        include_str!("../../cases/workspace-006-behavior-choice.case"),
+    ),
+    // Stage 012: one placement of the bracket assembly delegated to Fiote (a scripted Actor),
+    // which edits through the native operations; cancelled, out-of-scope, superseded, absent and
+    // revoked requests change nothing, and the operator undoes, edits and reopens by hand.
+    (
+        "workspace-012-delegated-edit.case",
+        include_str!("../../cases/workspace-012-delegated-edit.case"),
     ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
@@ -328,6 +352,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-021-area-influence.case",
         include_str!("../../cases/workspace-021-area-influence.case"),
+    ),
+    // Stage 118: wiring, model, solver and rating faults told apart on the Laboratory's fault bench.
+    (
+        "workspace-118-fault-bench.case",
+        include_str!("../../cases/workspace-118-fault-bench.case"),
     ),
     // Stage 076: the Laboratory's editable import, a supplied model imported in a bounded worker
     // as a pinned source, placed twice, one copy edited, reopened and inspected apart.

@@ -141,6 +141,8 @@ pub struct Sender {
     spill: VecDeque<Msg>,
     journal: Thread,
     acked: Arc<AtomicU64>,
+    /// Copies of the whole saved scene the journal made for this sender's requests.
+    copies: Arc<AtomicU64>,
     next_token: u64,
     shared: Arc<Shared>,
 }
@@ -269,6 +271,12 @@ impl Sender {
         self.send(Msg::Query(query));
     }
 
+    /// How many copies of the whole saved scene the journal has made for this sender's own
+    /// requests (reads, versioned reads, conditional batches' trials): a query makes none.
+    pub fn scene_copies(&self) -> u64 {
+        self.copies.load(Ordering::Relaxed)
+    }
+
     /// Reads a versioned scene for a conditional batch prepared on a worker.
     pub fn read_version(&mut self) -> mpsc::Receiver<(u64, Scene)> {
         let (reply, answer) = mpsc::channel();
@@ -318,6 +326,9 @@ impl lince_scene::BatchSink for Sender {
     fn query(&mut self, query: Query) -> bool {
         Sender::query(self, query);
         true
+    }
+    fn scene_copies(&self) -> Option<u64> {
+        Some(Sender::scene_copies(self))
     }
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<Undone>>> {
         Some(Sender::undo(self, redo))
@@ -377,11 +388,13 @@ impl Journal {
         for _ in 0..options.senders.max(1) {
             let (tx, rx) = rtrb::RingBuffer::new(options.queue.max(16));
             let acked = Arc::new(AtomicU64::new(0));
+            let copies = Arc::new(AtomicU64::new(0));
             lanes.push(Lane {
                 rx,
                 acked: Arc::clone(&acked),
+                copies: Arc::clone(&copies),
             });
-            halves.push((tx, acked));
+            halves.push((tx, acked, copies));
         }
         let thread_shared = Arc::clone(&shared);
         let handle = thread::Builder::new()
@@ -390,11 +403,12 @@ impl Journal {
         let journal = handle.thread().clone();
         let senders = halves
             .into_iter()
-            .map(|(tx, acked)| Sender {
+            .map(|(tx, acked, copies)| Sender {
                 tx,
                 spill: VecDeque::new(),
                 journal: journal.clone(),
                 acked,
+                copies,
                 next_token: 0,
                 shared: Arc::clone(&shared),
             })
@@ -453,6 +467,8 @@ impl Drop for Journal {
 struct Lane {
     rx: rtrb::Consumer<Msg>,
     acked: Arc<AtomicU64>,
+    /// Copies of the whole saved scene made for this lane's requests.
+    copies: Arc<AtomicU64>,
 }
 
 fn wall_ms() -> u64 {
@@ -645,9 +661,9 @@ fn run<S: Storage>(
                 }
                 Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
                 Msg::Snapshot => want_snapshot = true,
-                Msg::Read(tx) => reads.push(tx),
+                Msg::Read(tx) => reads.push((lane, tx)),
                 Msg::Query(query) => queries.push(query),
-                Msg::Version(reply) => versions.push(reply),
+                Msg::Version(reply) => versions.push((lane, reply)),
                 Msg::Commit {
                     version,
                     live,
@@ -661,6 +677,7 @@ fn run<S: Storage>(
                             );
                         }
                         SCENE_COPIES.fetch_add(1, Ordering::Relaxed);
+                        lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
                         let mut trial = core.scene().clone();
                         for op in &batch.ops {
                             trial.apply(op).map_err(|error| error.to_string())?;
@@ -688,10 +705,12 @@ fn run<S: Storage>(
             }
         }
         SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
-        for reply in versions {
+        for (lane, reply) in versions {
+            lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
             let _ = reply.send((core.next_seq(), core.scene().clone()));
         }
-        for tx in reads {
+        for (lane, tx) in reads {
+            lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
             let _ = tx.send(core.scene().clone());
         }
         for query in queries {

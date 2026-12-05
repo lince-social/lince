@@ -1,0 +1,17 @@
+[package]
+name = "lince-automata"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Cellular automata as an ordinary activity (stage 046a): typed rules checked by the event kernel's one checker, stepped over a sparse field on the one stencil kernel, advanced by the one master."
+
+[dependencies]
+# The one time and event kernel: the typed form, its checker and evaluator, the master.
+lince-kernel = { path = "../kernel" }
+# The stepping interface and the state hash.
+lince-wire = { path = "../wire" }
+# The one sparse field container and its stencil kernel.
+lince-world = { path = "../world" }
+
+[lints]
+workspace = true

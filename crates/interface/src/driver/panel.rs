@@ -33,6 +33,7 @@
 //! (the `components` case places every kind in its own process).
 
 mod prototype;
+mod shared_area;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -397,6 +398,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    SharedArea,
     Prototype,
     Results,
     Resources,
@@ -1167,6 +1169,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
+        look::button(w, line, "Shared Area", move |w| {
+            w.set(page, Page::SharedArea)
+        });
+        let shared_area_state = Rc::new(RefCell::new(shared_area::Bench::default()));
+        let shared_area_revision = w.signal(0u64);
         let bench = bench.clone();
         let prototype_changed = w.signal(0u64);
 
@@ -1212,6 +1219,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::SharedArea => {
+                    w.get(shared_area_revision);
+                    w.untrack(|w| {
+                        shared_area::show(w, body, &shared_area_state, shared_area_revision)
+                    });
+                    return;
+                }
                 Page::Prototype => {
                     w.get(prototype_changed);
                     w.untrack(|w| {

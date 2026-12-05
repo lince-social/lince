@@ -80,6 +80,7 @@ pub mod field;
 pub mod fixture;
 pub mod gpu;
 pub mod instances;
+pub mod laminate;
 pub mod math;
 pub mod mesh;
 pub mod model;

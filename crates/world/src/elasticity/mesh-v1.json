@@ -1,0 +1,1 @@
+{"source":"B12-rectangular-part","revision":1,"solver":"hex8-incompatible-9/1","length_m":[0.16,0.01,0.01],"coarse":[24,2,2],"fine":[48,2,2],"node_order":"x-fastest","fixed_face":"root-x0","traction_face":"tip-xL","material_region":"solid"}

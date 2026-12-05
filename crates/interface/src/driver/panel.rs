@@ -39,6 +39,7 @@
 mod bus_trace;
 mod clocks;
 mod device_ports;
+mod elasticity;
 mod material_file;
 mod materials;
 mod mechanism;
@@ -419,6 +420,7 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    Elasticity,
     Prototype,
     Results,
     Resources,
@@ -1277,6 +1279,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        look::button(w, line, "Elastic part", move |w| {
+            w.set(page, Page::Elasticity)
+        });
+        let elasticity_state = Rc::new(RefCell::new(elasticity::Bench::default()));
+        let elasticity_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1402,6 +1409,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::Elasticity => {
+                    w.get(elasticity_revision);
+                    w.untrack(|w| {
+                        elasticity::show(w, body, &elasticity_state, elasticity_revision)
+                    });
                     return;
                 }
                 Page::Prototype => {

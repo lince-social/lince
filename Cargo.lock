@@ -8992,6 +8992,7 @@ dependencies = [
  "blake3",
  "lince-specimen",
  "lince-worker",
+ "lince-world",
  "serde",
  "serde_json",
  "tempfile",
@@ -9427,6 +9428,8 @@ dependencies = [
  "memmap2",
  "naga",
  "nalgebra 0.32.6",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

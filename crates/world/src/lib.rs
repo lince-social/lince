@@ -76,6 +76,7 @@ pub mod collide;
 pub mod coords;
 pub mod cull;
 pub mod effect;
+pub mod elasticity;
 pub mod field;
 pub mod fixture;
 pub mod gpu;

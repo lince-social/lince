@@ -31,7 +31,13 @@ pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 pub mod material_import;
 pub mod opamp;
 
+pub mod elasticity;
+
 pub const METHODS: &[lince_worker::Method] = &[
+    lince_worker::Method {
+        name: elasticity::METHOD,
+        run: elasticity::run,
+    },
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

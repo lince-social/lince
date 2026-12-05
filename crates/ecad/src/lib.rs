@@ -1,5 +1,6 @@
 //! Revisioned electronic source data. Coordinates use integer nanometres in local frames.
 pub mod catalogue;
+pub mod fabrication;
 mod geometry;
 pub mod library;
 pub mod prototype;

@@ -21,6 +21,7 @@
 //! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
 //! | [`delegation`] | "Delegated edit": Fiote edits under a delegation through the native operations, and the operator continues |
+//! | [`fiote_context`] | "Fiote context": the bounded, revisioned context of a selection Fiote is given under a grant |
 //! | [`frames`] | "Distant frames": two distant close-ups whose frames each declare a unit, read from two cameras |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
@@ -51,7 +52,10 @@
 //! controls, while the operator undoes, edits, saves and reopens by hand. Its
 //! "Distant frames" section (stage 007) holds fixture B13: two close-ups 8,000 km apart under a
 //! moving parent, every frame in its own unit, measured from two cameras, with the canvas
-//! calibration and a chain of sixteen nested frames.
+//! calibration and a chain of sixteen nested frames. Its "Fiote context" section (stage 017)
+//! asks for the context of a selection of the Authorized query's room as the host or the
+//! visitor: bounded by a byte cap, continued by handles that expire when the selection changes,
+//! answered with a delta after an edit, and carried by a delegated request for Fiote.
 
 pub mod accepted;
 pub mod assembly;
@@ -59,6 +63,7 @@ pub mod authorized;
 pub mod behavior;
 pub mod bridge;
 pub mod delegation;
+pub mod fiote_context;
 pub mod frames;
 pub mod library;
 pub mod one_store;
@@ -195,6 +200,8 @@ pub struct View {
     pub delegation: delegation::View,
     /// The Showoff's distant close-ups and their frames.
     pub frames: frames::View,
+    /// The Showoff's context of a selection for Fiote.
+    pub fiote_context: fiote_context::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -238,6 +245,7 @@ pub enum Command {
     Behavior(behavior::Action),
     Delegation(delegation::Action),
     Frames(frames::Action),
+    FioteContext(fiote_context::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -279,6 +287,7 @@ pub struct Shown {
     pub behavior: Signal<bool>,
     pub delegation: Signal<bool>,
     pub frames: Signal<bool>,
+    pub fiote_context: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -300,6 +309,7 @@ pub fn shown(w: &mut World) -> Shown {
         behavior: w.signal(false),
         delegation: w.signal(false),
         frames: w.signal(false),
+        fiote_context: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -414,6 +424,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             behavior: w.get(st.behavior),
             delegation: w.get(st.delegation),
             frames: w.get(st.frames),
+            fiote_context: w.get(st.fiote_context),
         };
         let cx = Cx {
             host: host.clone(),
@@ -440,6 +451,7 @@ pub struct Sections {
     pub behavior: bool,
     pub delegation: bool,
     pub frames: bool,
+    pub fiote_context: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -476,6 +488,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
         delegation::controls(w, holder, cx, &v.delegation, open.delegation);
         frames::controls(w, holder, cx, &v.frames, open.frames);
+        fiote_context::controls(w, holder, cx, &v.fiote_context, open.fiote_context);
     }
     if !v.open {
         return;

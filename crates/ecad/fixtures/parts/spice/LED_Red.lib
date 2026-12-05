@@ -1,0 +1,3 @@
+* Red LED diode model, authored for the Lince stage 113 fixture.
+* Data only: Lince reads and keeps it, never runs it.
+.model LED_RED D(IS=1e-20 N=1.8 RS=2 BV=5 IBV=10u)

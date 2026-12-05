@@ -27,6 +27,7 @@
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
+//! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
 
 pub mod case;
 pub mod clay;
@@ -36,6 +37,7 @@ pub mod garden;
 pub mod input;
 pub mod laboratory;
 pub mod panel;
+pub mod parts;
 pub mod requirements;
 pub mod resources;
 pub mod run;

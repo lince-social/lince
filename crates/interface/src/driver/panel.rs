@@ -18,7 +18,8 @@
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); the status line; the lines, scrolling.
+//!   itself" ([`super::events`]); "Parts catalogue" (stage 113, [`super::parts`]); the status
+//!   line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1140,6 +1141,32 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::events::LOOP, move |w| {
             say(w, &l, &super::events::wire_loop())
+        });
+
+        // The parts catalogue (stage 113): the fixture catalogue searched by a typed parameter,
+        // the part found placed and its locally permitted closure reopened offline, in a thread
+        // of its own; its report comes back as the status and the lines.
+        let line = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, line, super::parts::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::parts::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-parts-catalogue".into())
+                .spawn(move || {
+                    let (text, out) = super::parts::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::parts::NO_THREAD);
+            }
         });
 
         let status = lab.status;

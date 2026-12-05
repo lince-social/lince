@@ -245,6 +245,21 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-058a-bounded-workers.case",
         include_str!("../../cases/workspace-058a-bounded-workers.case"),
     ),
+    // Stage 044a: the time and event kernel on the Laboratory's events bench.
+    (
+        "workspace-044a-events-bench.case",
+        include_str!("../../cases/workspace-044a-events-bench.case"),
+    ),
+    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    (
+        "workspace-032a-block-of-clay.case",
+        include_str!("../../cases/workspace-032a-block-of-clay.case"),
+    ),
+    // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
+    (
+        "workspace-019-shared-geometry.case",
+        include_str!("../../cases/workspace-019-shared-geometry.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

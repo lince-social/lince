@@ -1271,6 +1271,7 @@ pub fn run_on(
                 crate::insight::hear_restart(&mut c.w, park_session, content_restart);
                 crate::rendering::install(&mut c.w);
                 crate::representations::install(&mut c.w);
+                crate::shared_geometry::install(&mut c.w);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
                 crate::sync::install(

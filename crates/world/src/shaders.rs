@@ -174,6 +174,13 @@ const W_HOLES: Binding = b(
 );
 const W_TEXTURES: Binding = b(7, BindingKind::TextureArray, false, true, "world textures");
 const W_SAMPLER: Binding = b(8, BindingKind::Sampler, false, true, "texture sampler");
+const W_INSTANCES: Binding = b(
+    9,
+    BindingKind::StorageRead,
+    true,
+    false,
+    "the instance list, INSTANCE_LIST_CAPACITY u32 object rows (crate::instances)",
+);
 
 /// One descriptor set layout serves the opaque draws and the ground in the same render pass:
 /// the union of their bindings.
@@ -187,6 +194,7 @@ pub const WORLD_SET: &[Binding] = &[
     W_HOLES,
     W_TEXTURES,
     W_SAMPLER,
+    W_INSTANCES,
 ];
 const OPAQUE_BINDINGS: &[Binding] = &[
     W_VIEW,
@@ -197,6 +205,7 @@ const OPAQUE_BINDINGS: &[Binding] = &[
     W_SHADOW_SAMPLER,
     W_TEXTURES,
     W_SAMPLER,
+    W_INSTANCES,
 ];
 const GROUND_BINDINGS: &[Binding] = &[
     W_VIEW,
@@ -209,7 +218,9 @@ const GROUND_BINDINGS: &[Binding] = &[
 ];
 
 /// Everything opaque in the world layer: one indexed indirect multi-draw of the world list,
-/// index buffer = the index arena (u32), no vertex buffers (vertices are pulled).
+/// index buffer = the index arena (u32), no vertex buffers (vertices are pulled). A draw whose
+/// `first_instance` is at least [`crate::gpu::INSTANCED`] draws occurrences of a population: its
+/// object rows come from the instance list (binding 9).
 pub const OPAQUE: PassDesc = PassDesc {
     name: "world-opaque",
     source: WORLD_WGSL,

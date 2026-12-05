@@ -17,8 +17,8 @@ use super::memory::{Buffer, MemoryKind};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
 use lince_world::gpu::{
-    DrawIndexed, HOLE_SLOTS, HOLE_WORDS, MAX_SHADOWS, MAX_WORLD_TEXTURES, MaterialGpu, ObjectGpu,
-    ShadowViewGpu, SplatChunkGpu, SplatViewGpu, Vertex, WorldViewGpu,
+    DrawIndexed, HOLE_SLOTS, HOLE_WORDS, INSTANCE_LIST_CAPACITY, MAX_SHADOWS, MAX_WORLD_TEXTURES,
+    MaterialGpu, ObjectGpu, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, Vertex, WorldViewGpu,
 };
 use lince_world::shaders::{Binding, BindingKind, Blend, Compare, Cull, PassDesc, Topology};
 use std::sync::Arc;
@@ -869,6 +869,9 @@ pub struct WorldBuffers {
     pub(crate) objects: Buffer,
     pub(crate) materials: Buffer,
     pub(crate) holes: Buffer,
+    /// The instance list (binding 9, Workspace stage 019): the object rows of the occurrences a
+    /// view draws, written by a staged copy before its opaque pass. A fixed capacity.
+    pub(crate) instances: Buffer,
     shadows: LayerImage,
     shadow_sampler: vk::Sampler,
     texture_sampler: vk::Sampler,
@@ -1098,6 +1101,7 @@ impl ShadowImage {
 pub struct WorldMemory {
     arrays: [Buffer; 4],
     holes: Buffer,
+    instances: Buffer,
     shadows: ShadowImage,
 }
 
@@ -1111,7 +1115,8 @@ impl std::fmt::Debug for WorldMemory {
 
 impl WorldMemory {
     /// Buffers for at most `capacity` vertices, indices, objects and materials; a window of holes
-    /// per spatial view (DW-24); the shadow maps' `MAX_SHADOWS` layers.
+    /// per spatial view (DW-24); the instance list (`INSTANCE_LIST_CAPACITY` rows); the shadow
+    /// maps' `MAX_SHADOWS` layers.
     pub fn new(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<WorldMemory> {
         let arrays = world_arrays(gpu, capacity)?;
         let holes = world_buffer(
@@ -1119,17 +1124,26 @@ impl WorldMemory {
             (HOLE_SLOTS * HOLE_WORDS * 4).max(64) as u64,
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
         )?;
+        let instances = world_buffer(
+            gpu,
+            INSTANCE_LIST_CAPACITY as u64 * 4,
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
+        )?;
         let shadows = ShadowImage::new(gpu, MAX_SHADOWS as u32)?;
         Ok(WorldMemory {
             arrays,
             holes,
+            instances,
             shadows,
         })
     }
 
     /// Bytes of its buffers and maps (measurements).
     pub fn bytes(&self) -> u64 {
-        self.arrays.iter().map(Buffer::size).sum::<u64>() + self.holes.size() + self.shadows.bytes()
+        self.arrays.iter().map(Buffer::size).sum::<u64>()
+            + self.holes.size()
+            + self.instances.size()
+            + self.shadows.bytes()
     }
 }
 
@@ -1138,6 +1152,7 @@ struct SetInputs<'a> {
     staging: vk::Buffer,
     empty: vk::ImageView,
     holes: &'a Buffer,
+    instances: &'a Buffer,
     shadow_sample: vk::ImageView,
     shadow_sampler: vk::Sampler,
     texture_sampler: vk::Sampler,
@@ -1166,7 +1181,7 @@ fn world_sets(
         },
         vk::DescriptorPoolSize {
             ty: vk::DescriptorType::STORAGE_BUFFER,
-            descriptor_count: 4,
+            descriptor_count: 5,
         },
         vk::DescriptorPoolSize {
             ty: vk::DescriptorType::SAMPLED_IMAGE,
@@ -1208,11 +1223,12 @@ fn world_sets(
         offset: 0,
         range: size_of::<WorldViewGpu>() as u64,
     }];
-    let (o, m, v, h) = (
+    let (o, m, v, h, list) = (
         whole(objects),
         whole(materials),
         whole(vertices),
         whole(inputs.holes),
+        whole(inputs.instances),
     );
     let shadow = [vk::DescriptorImageInfo {
         sampler: vk::Sampler::null(),
@@ -1257,6 +1273,7 @@ fn world_sets(
         w(6, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&h),
         w(7, vk::DescriptorType::SAMPLED_IMAGE).image_info(&tex),
         w(8, vk::DescriptorType::SAMPLER).image_info(&ts),
+        w(9, vk::DescriptorType::STORAGE_BUFFER).buffer_info(&list),
     ];
     // SAFETY: the set is fresh and bound nowhere; everything it names lives as long as the sets
     // (the owner drops them first, past their last frame).
@@ -1329,6 +1346,7 @@ impl WorldBuffers {
         let WorldMemory {
             arrays: [vertices, indices, objects, materials],
             holes,
+            instances,
             shadows:
                 ShadowImage {
                     image: shadows,
@@ -1371,6 +1389,7 @@ impl WorldBuffers {
             objects,
             materials,
             holes,
+            instances,
             shadows,
             shadow_sampler,
             texture_sampler,
@@ -1388,6 +1407,7 @@ impl WorldBuffers {
             staging,
             empty,
             holes: &this.holes,
+            instances: &this.instances,
             shadow_sample: this.shadows.sample,
             shadow_sampler,
             texture_sampler,
@@ -1446,6 +1466,7 @@ impl WorldBuffers {
             staging,
             empty,
             holes: &self.holes,
+            instances: &self.instances,
             shadow_sample: shadows.sample,
             shadow_sampler: self.shadow_sampler,
             texture_sampler: self.texture_sampler,
@@ -1526,6 +1547,7 @@ impl WorldBuffers {
             staging,
             empty,
             holes: &self.holes,
+            instances: &self.instances,
             shadow_sample: self.shadows.sample,
             shadow_sampler: self.shadow_sampler,
             texture_sampler: self.texture_sampler,
@@ -1577,6 +1599,7 @@ impl WorldBuffers {
             staging,
             empty,
             holes: &self.holes,
+            instances: &self.instances,
             shadow_sample: self.shadows.sample,
             shadow_sampler: self.shadow_sampler,
             texture_sampler: self.texture_sampler,
@@ -1614,6 +1637,7 @@ impl WorldBuffers {
             + self.objects.size()
             + self.materials.size()
             + self.holes.size()
+            + self.instances.size()
             + maps
     }
 }

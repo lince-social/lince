@@ -629,6 +629,12 @@ pub struct RenderingPage(pub Rc<ForPage>);
 /// (`crates/interface/src/representations.rs`).
 pub struct RepresentationPage(pub Rc<ForPage>);
 
+/// The "Shared geometry" section of the edit panel's Workspaces tab (Workspace stage 019): many
+/// occurrences of one definition drawn from a World instance table in two views, one source
+/// edited, the views closed, and the same with 100,000 occurrences — with what was made, reused,
+/// invalidated and released. The Program builds it (`crates/interface/src/shared_geometry.rs`).
+pub struct SharedGeometryPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

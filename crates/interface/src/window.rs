@@ -121,6 +121,11 @@ impl BatchSink for SceneSink {
         Some(self.tx.read_scene())
     }
 
+    fn query(&mut self, query: lince_scene::op::Query) -> bool {
+        self.tx.query(query);
+        true
+    }
+
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         Some(self.tx.undo(redo))
     }
@@ -1266,6 +1271,7 @@ pub fn run_on(
                 crate::insight::hear_restart(&mut c.w, park_session, content_restart);
                 crate::rendering::install(&mut c.w);
                 crate::representations::install(&mut c.w);
+                crate::shared_geometry::install(&mut c.w);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
                 crate::sync::install(

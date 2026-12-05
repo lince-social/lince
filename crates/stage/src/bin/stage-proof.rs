@@ -36,6 +36,7 @@
 //!             --parent-noise HZ          nested: HZ parent events a second (DR-59)
 //!             --lean                     no GPU clock or pipeline statistics, as lince-interface (DR-58)
 //!             --h2-scale N               h2: the scene's splats and triangles times N (baseline scaling)
+//!             --population N             h2: N occurrences of stage 019's definition in an instance table
 //! ```
 
 use lince_stage::gpu::{DeviceConfig, Gpu};
@@ -48,7 +49,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|press|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean] [--h2-scale N]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|press|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean] [--h2-scale N] [--population N]"
     );
     ExitCode::from(2)
 }
@@ -157,6 +158,11 @@ fn main() -> ExitCode {
                     opts.h2_scale = value("--h2-scale")?
                         .parse()
                         .map_err(|e| format!("--h2-scale: {e}"))?
+                }
+                "--population" => {
+                    opts.population = value("--population")?
+                        .parse()
+                        .map_err(|e| format!("--population: {e}"))?
                 }
                 "--no-grid" => opts.grid = false,
                 "--unpaced" => opts.unpaced = true,

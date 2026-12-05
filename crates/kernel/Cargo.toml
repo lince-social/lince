@@ -7,6 +7,8 @@ description = "The one time and event kernel (Workspace M5): event order, timers
 
 [dependencies]
 lince-wire = { path = "../wire" }
+# The table of physical domains (M6): typed ports name their across and through quantities from it.
+lince-network-solver = { path = "../network-solver" }
 
 [dev-dependencies]
 # B51's proof of one master advancing a Dynamics world beside an activity.

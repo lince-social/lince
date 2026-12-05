@@ -44,6 +44,7 @@ members = [
     "crates/dynamics",
     "crates/network-solver",
     "crates/network-instruments",
+    "crates/mixed-signal",
     "crates/dynamics/rooms",
     "crates/kernel",
     "crates/automata",

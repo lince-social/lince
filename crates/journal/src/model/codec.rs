@@ -1266,7 +1266,10 @@ mod tests {
             ..selecting.clone()
         };
         let micro = Some(FrameUnit::power_of_ten(-6));
-        let hidden = vec![vec![SlotId::generate()], vec![SlotId::generate(), SlotId::generate()]];
+        let hidden = vec![
+            vec![SlotId::generate()],
+            vec![SlotId::generate(), SlotId::generate()],
+        ];
         let slot = ids.first;
 
         // No optional field: tags 10 and 11, byte for byte the layout of stage 005c.
@@ -1451,6 +1454,9 @@ mod tests {
         assert_eq!(decode::<DocOp>(&encode(&hide)), Ok(hide.clone()));
         let written = hide.writes();
         assert!(matches!(written.as_slice(), [Field::Hidden(..)]));
-        assert_eq!(decode::<Field>(&encode(&written[0])), Ok(written[0].clone()));
+        assert_eq!(
+            decode::<Field>(&encode(&written[0])),
+            Ok(written[0].clone())
+        );
     }
 }

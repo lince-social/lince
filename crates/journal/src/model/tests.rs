@@ -1391,7 +1391,13 @@ fn hidden_occurrences_read_back_from_the_log_and_from_a_snapshot() {
     let copy = SlotId::generate();
     let placement = store.document().placements[&ids.first].clone();
     store
-        .accept(&edit("copy", vec![DocOp::Place { slot: copy, placement }]))
+        .accept(&edit(
+            "copy",
+            vec![DocOp::Place {
+                slot: copy,
+                placement,
+            }],
+        ))
         .expect("placed");
     let expected = store.document().clone();
     let revision = store.revision();

@@ -389,13 +389,7 @@ impl Rows for Placement {
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
         let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
-        let hidden = each_or(
-            &fields,
-            15,
-            n,
-            Vec::new(),
-            <Vec<Vec<SlotId>> as Codec>::get,
-        )?;
+        let hidden = each_or(&fields, 15, n, Vec::new(), <Vec<Vec<SlotId>> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)

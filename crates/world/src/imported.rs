@@ -56,9 +56,12 @@ fn derive(digest: &Digest, what: &[u8], a: u32, b: u32) -> Pid {
 fn element(digest: &Digest, what: &[u8], key: ElementKey) -> Pid {
     match key {
         ElementKey::Node(n) => derive(digest, &[&b"node."[..], what].concat(), n, 0),
-        ElementKey::Primitive { node, primitive } => {
-            derive(digest, &[&b"primitive."[..], what].concat(), node, primitive)
-        }
+        ElementKey::Primitive { node, primitive } => derive(
+            digest,
+            &[&b"primitive."[..], what].concat(),
+            node,
+            primitive,
+        ),
     }
 }
 
@@ -92,7 +95,11 @@ pub fn slot(digest: &Digest, key: ElementKey) -> SlotId {
 fn label(text: &str, fallback: &str) -> Text {
     let cleaned: String = text.chars().filter(|c| !c.is_control()).collect();
     let trimmed = cleaned.trim();
-    let chosen: &str = if trimmed.is_empty() { fallback } else { trimmed };
+    let chosen: &str = if trimmed.is_empty() {
+        fallback
+    } else {
+        trimmed
+    };
     let mut end = chosen.len().min(MAX_NAME);
     while !chosen.is_char_boundary(end) {
         end = end.saturating_sub(1);
@@ -151,7 +158,12 @@ impl fmt::Display for LayerError {
 
 impl std::error::Error for LayerError {}
 
-fn part(object: ObjectId, name: Text, pin: DocumentId, slots: BTreeMap<SlotId, Slot>) -> Definition {
+fn part(
+    object: ObjectId,
+    name: Text,
+    pin: DocumentId,
+    slots: BTreeMap<SlotId, Slot>,
+) -> Definition {
     Definition {
         part: object,
         name,
@@ -537,11 +549,7 @@ fn bounds(pose: &Pose, primitive: &Primitive) -> Option<Bounds> {
 }
 
 /// The copy in `placement`, element by element.
-pub fn inspect(
-    doc: &Document,
-    source: &Source,
-    placement: SlotId,
-) -> Result<CopyView, LayerError> {
+pub fn inspect(doc: &Document, source: &Source, placement: SlotId) -> Result<CopyView, LayerError> {
     let held = doc
         .placements
         .get(&placement)
@@ -881,7 +889,14 @@ mod tests {
             tiles.texture.as_ref().and_then(|t| t.1),
             face.texture.as_ref().and_then(|t| t.1)
         );
-        assert!(elements.iter().find(|e| e.key == TRIM).expect("trim").texture.is_none());
+        assert!(
+            elements
+                .iter()
+                .find(|e| e.key == TRIM)
+                .expect("trim")
+                .texture
+                .is_none()
+        );
 
         let mut doc = Document::new();
         let copy = SlotId::generate();

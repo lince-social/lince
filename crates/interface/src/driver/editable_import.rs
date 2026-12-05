@@ -19,14 +19,14 @@ use lince_journal::model::{Edit as StoreEdit, ModelStore};
 use lince_scene::doc::{Coordinate, Definition, DefinitionKind, DocOp, Document, Occurrence, Pose};
 use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
-use lince_world::imported::{
-    self, Bounds, CopyView, Edit, ElementView, SourceElement, SourceStore, Target,
-};
-use lince_world::model::elements::{self, ElementKey, Source};
 use lince_worker::{
     Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, MIB, Outcome, Request,
     Requirement, SealedBlob,
 };
+use lince_world::imported::{
+    self, Bounds, CopyView, Edit, ElementView, SourceElement, SourceStore, Target,
+};
+use lince_world::model::elements::{self, ElementKey, Source};
 
 /// The panel's button.
 pub const TITLE: &str = "Editable import";
@@ -163,7 +163,9 @@ fn element_line(e: &SourceElement) -> String {
         Some((name, digest)) => format!(
             "Source element {}: {what}, texture {name} · image {}",
             e.name,
-            digest.as_ref().map_or_else(|| "outside the file".to_string(), short)
+            digest
+                .as_ref()
+                .map_or_else(|| "outside the file".to_string(), short)
         ),
     }
 }
@@ -463,14 +465,15 @@ mod tests {
             assert!(lines.iter().any(|l| l == line), "{line}\n{lines:#?}");
         }
         assert!(
-            lines
-                .iter()
-                .any(|l| l.starts_with("Source pinned: 5 nodes, 5 primitives, 3 materials, 2 textures · BLAKE3 ")),
+            lines.iter().any(|l| l.starts_with(
+                "Source pinned: 5 nodes, 5 primitives, 3 materials, 2 textures · BLAKE3 "
+            )),
             "{lines:#?}"
         );
         assert!(
-            lines.iter().any(|l| l
-                .starts_with("Source element Roof · Tiles: primitive 0 of node 1, texture Tiles · image ")),
+            lines.iter().any(|l| l.starts_with(
+                "Source element Roof · Tiles: primitive 0 of node 1, texture Tiles · image "
+            )),
             "{lines:#?}"
         );
     }

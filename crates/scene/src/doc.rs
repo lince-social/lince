@@ -630,9 +630,7 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         }
         check_pose(&o.pose)?;
     }
-    if placement.hidden.len() > MAX_OVERRIDES
-        || placement.hidden.windows(2).any(|w| w[0] >= w[1])
-    {
+    if placement.hidden.len() > MAX_OVERRIDES || placement.hidden.windows(2).any(|w| w[0] >= w[1]) {
         return Err(DocError::Invalid(
             "a placement hides at most 64 occurrences, in path order",
         ));
@@ -1398,7 +1396,10 @@ mod tests {
         }));
         assert!(!doc.hidden(&Occurrence::top(ids.first)));
         assert!(doc.validate().is_ok());
-        assert_eq!(hide.apply(&mut doc), Err(DocError::Changed(ids.first.pid())));
+        assert_eq!(
+            hide.apply(&mut doc),
+            Err(DocError::Changed(ids.first.pid()))
+        );
         assert!(matches!(
             DocOp::Hide {
                 slot: ids.first,

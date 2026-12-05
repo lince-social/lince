@@ -360,8 +360,7 @@ fn frame(m: &[[f64; 4]; 4]) -> Option<Pose> {
     let t = yz([m[3][0], m[3][1], m[3][2]]);
     let length = |v: [f64; 3]| dot(v, v).sqrt();
     let s = length(c[0]);
-    if !s.is_finite() || s < MIN_SCALE || s > MAX_SCALE_FACTOR || !t.iter().all(|v| v.is_finite())
-    {
+    if !s.is_finite() || s < MIN_SCALE || s > MAX_SCALE_FACTOR || !t.iter().all(|v| v.is_finite()) {
         return None;
     }
     let near = 1e-4 * s;
@@ -690,9 +689,7 @@ pub fn import_source(bytes: &[u8]) -> Result<Source, ImportError> {
         }
         let id = index(node.index())?;
         if !seen.insert(id) {
-            return Err(ImportError(
-                "A node appears twice in the hierarchy".into(),
-            ));
+            return Err(ImportError("A node appears twice in the hierarchy".into()));
         }
         tally.elements = tally.elements.saturating_add(1);
         if tally.elements > MAX_ELEMENTS {
@@ -1269,9 +1266,16 @@ mod tests {
             source.primitive(2, 0).expect("counter"),
             source.primitive(4, 0).expect("lamp"),
         );
-        assert_eq!((counter.mesh, lamp.mesh), (1, 1), "one mesh, two primitives");
+        assert_eq!(
+            (counter.mesh, lamp.mesh),
+            (1, 1),
+            "one mesh, two primitives"
+        );
         assert!(source.node(2).expect("counter").rigid);
-        assert!(!source.node(4).expect("lamp").rigid, "unevenly scaled: baked");
+        assert!(
+            !source.node(4).expect("lamp").rigid,
+            "unevenly scaled: baked"
+        );
 
         let tiles = source.primitive(1, 0).expect("tiles");
         let (texture, image) = source.texture_of(tiles).expect("textured");
@@ -1285,7 +1289,11 @@ mod tests {
         assert_eq!(other.name.as_deref(), Some("Sign face"));
         assert_ne!(image.digest, other_image.digest);
         assert!(image.digest.is_some());
-        assert!(source.texture_of(source.primitive(1, 1).expect("trim")).is_none());
+        assert!(
+            source
+                .texture_of(source.primitive(1, 1).expect("trim"))
+                .is_none()
+        );
         assert_eq!(tiles.uvs.len(), tiles.positions.len());
     }
 
@@ -1298,22 +1306,34 @@ mod tests {
         assert!(close(roof.pose.metres(), [0.0, 0.0, 2.5]), "glTF y is z");
         let points = Source::points(roof, &roof.primitives[0]);
         // The quad stands in glTF's x–y plane: its corner (1, 1, 0) is world (1, 0, 3.5).
-        assert!(points.iter().any(|p| close(*p, [1.0, 0.0, 3.5])), "{points:?}");
+        assert!(
+            points.iter().any(|p| close(*p, [1.0, 0.0, 3.5])),
+            "{points:?}"
+        );
         assert!(points.iter().any(|p| close(*p, [0.0, 0.0, 2.5])));
         let sign = source.node(3).expect("sign");
         assert!(sign.rigid);
         // glTF (1, 0, 0) turned a quarter about +y is (0, 0, -1); at y = 3, that is world
         // (0, -1, 3).
         let points = Source::points(sign, &sign.primitives[0]);
-        assert!(points.iter().any(|p| close(*p, [0.0, -1.0, 3.0])), "{points:?}");
+        assert!(
+            points.iter().any(|p| close(*p, [0.0, -1.0, 3.0])),
+            "{points:?}"
+        );
         let lamp = source.node(4).expect("lamp");
         let points = Source::points(lamp, &lamp.primitives[0]);
         // glTF (1, 1, 0) scaled (0.2, 1, 0.2), moved (0.5, 2.0, 0.5): world (0.7, 0.5, 3.0).
-        assert!(points.iter().any(|p| close(*p, [0.7, 0.5, 3.0])), "{points:?}");
+        assert!(
+            points.iter().any(|p| close(*p, [0.7, 0.5, 3.0])),
+            "{points:?}"
+        );
         let (asset, keys) = source.asset();
         assert_eq!(asset.meshes.len(), 5, "one mesh per primitive");
         assert_eq!(keys.len(), 5);
-        assert_eq!(asset.meshes[0].material, 0, "Roof · Tiles keeps its material");
+        assert_eq!(
+            asset.meshes[0].material, 0,
+            "Roof · Tiles keeps its material"
+        );
     }
 
     #[test]
@@ -1330,6 +1350,9 @@ mod tests {
         let external = String::from_utf8(bytes)
             .expect("text")
             .replace("data:application/octet-stream;base64,", "kiosk.bin#");
-        assert!(import_source(external.as_bytes()).is_err(), "no file is read");
+        assert!(
+            import_source(external.as_bytes()).is_err(),
+            "no file is read"
+        );
     }
 }

@@ -99,14 +99,36 @@ pub async fn prepare(
         .storage_megabytes
         .checked_mul(1024 * 1024)
         .ok_or("Regional quota overflows")?;
+    let resume =
+        crate::region_resume::Resume::open(parent, &destination, &definition, store.settings())?;
+    let covering = crate::region_cover::cover(definition.coverage, definition.max_zoom)?;
+    let mut missing = Vec::new();
     let mut files = Vec::new();
     let mut total = 0_u64;
-    for tile in tiles {
+    for &tile in &tiles {
         if cancelled.load(Ordering::Relaxed) {
             return Err("Regional preparation cancelled".into());
         }
-        let bytes = normalize(&store.load(tile).await?)?;
+        let cached = resume.load(tile)?;
+        let bytes = match cached {
+            Some(bytes) => bytes,
+            None => {
+                let bytes = normalize(&store.load(tile).await?)?;
+                if total
+                    .checked_add(bytes.len() as u64)
+                    .is_none_or(|n| n > quota)
+                {
+                    return Err("Regional pack exceeds the configured storage quota".into());
+                }
+                if !bytes.is_empty() {
+                    resume.store(tile, &bytes)?;
+                }
+                bytes
+            }
+        };
+
         if bytes.is_empty() {
+            missing.push([u32::from(tile.z), tile.x, tile.y]);
             progress.completed.fetch_add(1, Ordering::Relaxed);
             if let Some(wake) = &progress.wake {
                 wake();
@@ -154,6 +176,14 @@ pub async fn prepare(
         files,
     };
     manifest.validate()?;
+    let evidence = serde_json::json!({"cube_cover":covering,"missing_source_tiles":missing,"pinned":true,"cost":crate::region_cover::cost_card(&manifest)});
+    tokio::fs::write(
+        staging.0.join("coverage.json"),
+        serde_json::to_vec(&evidence).map_err(|e| e.to_string())?,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+
     let bytes = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
     tokio::fs::write(staging.0.join("manifest.json"), bytes)
         .await
@@ -176,6 +206,7 @@ pub async fn prepare(
     tokio::fs::rename(&staging.0, &destination)
         .await
         .map_err(|error| error.to_string())?;
+    resume.clear(&tiles);
     Ok(manifest)
 }
 fn hex(bytes: &[u8]) -> String {

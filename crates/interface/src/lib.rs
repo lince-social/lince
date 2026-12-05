@@ -129,6 +129,7 @@ mod rendering;
 mod representations;
 mod sands;
 mod mesh_bake;
+mod compose_local;
 mod place_mesh_file;
 mod saving;
 mod scale_route;

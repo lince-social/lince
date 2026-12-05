@@ -257,6 +257,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
     ),
+    // Stage 014: typed ports in the Laboratory's native connection editor (fixture B42).
+    (
+        "workspace-014-typed-ports.case",
+        include_str!("../../cases/workspace-014-typed-ports.case"),
+    ),
     // Stage 019: geometry shared within a bounded working set (the Shared geometry section).
     (
         "workspace-019-shared-geometry.case",
@@ -301,6 +306,34 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-019a-scale-route.case",
         include_str!("../../cases/workspace-019a-scale-route.case"),
+    ),
+    // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
+    (
+        "workspace-135-protein-study.case",
+        include_str!("../../cases/workspace-135-protein-study.case"),
+    ),
+    // Stage 113: the Laboratory's parts catalogue, a typed search, a part placed and its
+    // locally permitted closure reopened offline.
+    (
+        "workspace-113-parts-catalogue.case",
+        include_str!("../../cases/workspace-113-parts-catalogue.case"),
+    ),
+    // Stage 117: probes, a meter and a triggered capture on the Laboratory's scope bench.
+    (
+        "workspace-117-scope-bench.case",
+        include_str!("../../cases/workspace-117-scope-bench.case"),
+    ),
+    // Stage 020: a scene's profile carried offline in a Workspace package, its header-first pack
+    // located by one range read, reopened with the network off, a transfer resumed.
+    (
+        "workspace-020-offline-package.case",
+        include_str!("../../cases/workspace-020-offline-package.case"),
+    ),
+    // Stage 114: the Laboratory's library part update, a pinned part forked locally and
+    // refreshed three-way against an upstream revision, accepted and undone.
+    (
+        "workspace-114-update-a-library-part.case",
+        include_str!("../../cases/workspace-114-update-a-library-part.case"),
     ),
 ];
 

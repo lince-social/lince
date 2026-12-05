@@ -26,6 +26,10 @@
 //!
 //! **The worker cache** ([`cache`]): content-addressed, capped, and never a second document head.
 //!
+//! **Registered methods** ([`child::Method`], [`child::main_with`]): a program gives its workers
+//! its own pure methods (the Laboratory's studies), run confined as [`Job::Method`] with their
+//! answer adopted by hash.
+//!
 //! **Guests** ([`guest`]): the runner seam; the runtime linked today is a small interpreter of a
 //! WebAssembly subset, written in the tree, until a full runtime is added.
 
@@ -45,7 +49,7 @@ pub mod staging;
 
 pub use admission::{Budget, Lease, Saturated};
 pub use cache::{Key, WorkerCache};
-pub use child::CHILD_COMMAND;
+pub use child::{CHILD_COMMAND, Method};
 pub use guest::{GuestLimits, GuestOutcome, GuestRuntime};
 pub use launcher::{Cancel, Input, Launcher, Limit, Outcome, Report, Request};
 pub use limits::{Enforcement, Hold, Limits, MIB, Requirement, Trust};

@@ -618,6 +618,40 @@ Three housekeeping items: re-take the baseline on the engine (the stage-01 numbe
 - [147 · Follow heating or cooling over time](stages/147-follow-heating-or-cooling-over-time.md)
 - [148 · Switch a thermal model to a lumped approximation](stages/148-switch-a-thermal-model-to-a-lumped-approximation.md)
 
+
+### Second split of the remaining stages (2026-12-05)
+
+**Reserved for Codex**: the 28 stages below. Each can be built now; where one depends on another in this list, build them in order on branches that follow each other. The strips are 069 → 070 → 072 → 073, 121 → 122 and 121 → 129, and 052 → 053 and 052 → 055; the rest stand alone. The Claude swarm builds every other stage still open. Each stage has a note beside its card that says the same.
+
+- [031 · Reduce mesh detail while protecting an opening](stages/031-reduce-mesh-detail-while-protecting-an-opening.md)
+- [045 · Wire a functional sensor to a lamp](stages/045-wire-a-functional-sensor-to-a-lamp.md)
+- [052 · Publish an object with editable controls](stages/052-publish-an-object-with-editable-controls.md)
+- [053 · Compose an object’s behavior from events](stages/053-compose-an-objects-behavior-from-events.md)
+- [055 · Design an appearance controlled by a parameter](stages/055-design-an-appearance-controlled-by-a-parameter.md)
+- [057 · Bind a control to an object action](stages/057-bind-a-control-to-an-object-action.md)
+- [058 · Compare two authored object behaviors](stages/058-compare-two-authored-object-behaviors.md)
+- [059 · Make a dimensioned solid from a sketch](stages/059-make-a-dimensioned-solid-from-a-sketch.md)
+- [061 · Drive a hatch’s travel from its CAD dimensions](stages/061-drive-a-hatchs-travel-from-its-cad-dimensions.md)
+- [069 · Export fabrication files for a board revision](stages/069-export-fabrication-files-for-a-board-revision.md)
+- [070 · Use a whole board as one functional device](stages/070-use-a-whole-board-as-one-functional-device.md)
+- [072 · Light a lamp from a simulated power source](stages/072-light-a-lamp-from-a-simulated-power-source.md)
+- [073 · Substitute a cheaper equivalent circuit](stages/073-substitute-a-cheaper-equivalent-circuit.md)
+- [075 · Let a device adapt its simulation cost](stages/075-let-a-device-adapt-its-simulation-cost.md)
+- [079 · Build a local place from several data sources](stages/079-build-a-local-place-from-several-data-sources.md)
+- [084 · Travel from a globe to a local place](stages/084-travel-from-a-globe-to-a-local-place.md)
+- [086 · Download a chosen city region for offline use](stages/086-download-a-chosen-city-region-for-offline-use.md)
+- [090 · Build a mesh from supplied photographs](stages/090-build-a-mesh-from-supplied-photographs.md)
+- [099 · Reconstruct changing geometry from live cameras](stages/099-reconstruct-changing-geometry-from-live-cameras.md)
+- [100 · Unfold a sheet-metal part](stages/100-unfold-a-sheet-metal-part.md)
+- [116 · Find a wiring discrepancy on a prototype](stages/116-find-a-wiring-discrepancy-on-a-prototype.md)
+- [121 · Build a reusable electrical subcircuit](stages/121-build-a-reusable-electrical-subcircuit.md)
+- [122 · Run compiled firmware on a simulated device](stages/122-run-compiled-firmware-on-a-simulated-device.md)
+- [124 · Assign a physical material directly](stages/124-assign-a-physical-material-directly.md)
+- [129 · Drive a mechanical load with a simulated motor](stages/129-drive-a-mechanical-load-with-a-simulated-motor.md)
+- [136 · Apply a derived property to a selected object](stages/136-apply-a-derived-property-to-a-selected-object.md)
+- [139 · Adopt a changed material in a running physical scene](stages/139-adopt-a-changed-material-in-a-running-physical-scene.md)
+- [145 · Calculate elastic deformation of a part](stages/145-calculate-elastic-deformation-of-a-part.md)
+
 ---
 
 ## 8. What to keep

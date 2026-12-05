@@ -45,23 +45,29 @@ Walk**, then the buttons in the order above.
   walls (a blocked step stops); streamed support replacement is only removal and restoration.
 - No avatar, third-person view or camera obstruction (stages 035, 080).
 
-## Merging main (stages 005d, 006, 012) over stage 022
+## The mount on the unified placement record (stages 005d, 006, 007, 012, 016, 017 merged)
 
-This branch carries stage 022, so merging `main` joined 022's mounts with 006's behavior
-selections and 005d's fields:
+This branch carries stage 022, so merging `main` and `stage-codec-placement` put 022's mounts on
+the one placement record (the registry at the top of `crates/journal/src/model/codec.rs`):
 
-- `Placement` has both `behaviors` and `mount`; `delegation.rs`'s copy places no mount.
-- Codec (`crates/journal/src/model/codec.rs`): `impl Codec for Placement` keeps 006's bytes
-  (v2 + selections); 022's layout is `put_placement_mounted` (tags 23 and 24, read with
-  `placement_mounted`); a placement with both takes **op tags 37 and 38** (`put_placement_full`),
-  chosen by `put_placed`. New test lines at the end of `devices_models_and_selections_read_back`.
-- Fields (`crates/scene/src/doc/field.rs`): **`Field::Mount(slot)`, Field tag 16**. Placing a
-  mounted placement writes it and reads its attached support's `Placed`; `DocOp::Mount` writes it
-  and reads `Placed(slot)`, `Mount(slot)` and the new support's `Placed`.
-- Leaf columns (`tree.rs`): 11 behaviors and 13 mounts, each only when a leaf needs it; the column
-  count is 10 plus one for each.
-- `journal/src/model/tests.rs`: main's version with 022's store test appended.
-- Docs of `scene_doc.rs` and `workspace/src/scene.rs` name every section. Column 18 is unused.
+- `Placement` has `behaviors`, `unit` and `mount`; `delegation.rs`'s copy places no mount.
+- Codec: **flag bit 2 `WITH_MOUNT`** in `KNOWN_FIELDS` and `placement_fields`, put and read after
+  the unit; `mount: None` in `placement_v2`. A mounted placement is placed and removed with ops
+  40 and 41. Op tags 23/24 and this branch's earlier 37/38 (and their four-tag helper) are gone
+  and stay retired; **op 22** (`DocOp::Mount`) and **Field tag 16** (`Field::Mount`) stay. The
+  registry marks op 22, bit 2 and field 16 as taken. Tests: `placement_records_read_back` over
+  every combination of the three fields (1..8), a mounted-only placement as 40/41;
+  `mounts_read_back` (op 22, field 16, the mount's own codec, a free Sand still on op 10).
+- Fields (`crates/scene/src/doc/field.rs`): placing a mounted placement writes `Mount(slot)` and
+  reads its attached support's `Placed`; `DocOp::Mount` writes `Mount(slot)` and reads
+  `Placed(slot)`, `Mount(slot)` and the new support's `Placed`.
+- Leaf columns (`tree.rs`): a `mounting` flag in the optional list, **column 13** written after 12
+  and read by `get_leaf`; marked "written, read" in the table.
+- Frames (`nest.rs`): `Document::frame` follows an attached mount through its support and reads
+  the local pose in the support's unit (stage 007), a free placement in its parent's unit.
+- `journal/src/model/tests.rs`: the merged version with 022's store test appended.
+- Docs of `scene_doc.rs` and `workspace/src/scene.rs` name every section; every Session reset
+  carries every kept section, every Showcase literal names every folder.
 
 ## Least sure to compile or pass
 

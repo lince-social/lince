@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, Document, NO_ROTATION,
-    Placement, Pose,
+    Calibration, CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, Document,
+    NO_ROTATION, Placement, Pose,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::Text;
@@ -170,6 +170,7 @@ pub fn to_document(scene: &Scene) -> std::io::Result<Document> {
         id: DocumentId(pid(owner.as_str(), "doc")?),
         root: OccurrenceId(pid(scene.root.as_str(), "root")?),
         canvas,
+        calibration: Calibration::DEFAULT,
         definitions,
         placements,
     };
@@ -247,6 +248,7 @@ pub fn to_scene(doc: &Document) -> std::io::Result<Scene> {
             || p.pose.scale != 1.0
             || !p.overrides.is_empty()
             || !p.behaviors.is_empty()
+            || p.unit.is_some()
         {
             return Err(invalid(
                 "This model document has turned or nested placements, which the Scene document inspector does not edit.",
@@ -361,6 +363,12 @@ fn rebuild(held: &Document, next: &Document) -> Vec<DocOp> {
             to: next.canvas,
         });
     }
+    if held.calibration != next.calibration {
+        ops.push(DocOp::Calibrate {
+            from: held.calibration,
+            to: next.calibration,
+        });
+    }
     ops
 }
 
@@ -384,6 +392,7 @@ pub fn diff(held: &Document, next: &Document) -> std::io::Result<Vec<DocOp>> {
                 || h.parent != n.parent
                 || h.overrides != n.overrides
                 || h.behaviors != n.behaviors
+                || h.unit != n.unit
         }
         (Some(_), None) => true,
         _ => false,
@@ -443,6 +452,12 @@ pub fn diff(held: &Document, next: &Document) -> std::io::Result<Vec<DocOp>> {
         ops.push(DocOp::Link {
             from: linked,
             to: next.canvas,
+        });
+    }
+    if held.calibration != next.calibration {
+        ops.push(DocOp::Calibrate {
+            from: held.calibration,
+            to: next.calibration,
         });
     }
     Ok(ops)

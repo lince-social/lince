@@ -1,6 +1,7 @@
 //! Spatial editing for local workspaces. Every edit shares the scene worker's
 //! version check, journal undo group and existing World record-change path.
 mod controls;
+mod doorway;
 use super::*;
 use lince_content::{
     jobs::Poster,
@@ -99,6 +100,7 @@ struct Data {
     view: lince_scene::View3d,
     objects: Vec<(Pid, Text)>,
     rooms: Vec<Room>,
+    walls: std::collections::BTreeMap<Pid, doorway::Boundary>,
     positions: std::collections::BTreeMap<Pid, [f64; 3]>,
     selected: BTreeSet<Pid>,
     terrain: Vec<(Pid, TerrainEffectSpec)>,
@@ -107,6 +109,11 @@ struct Data {
 }
 pub(super) enum Op {
     Read,
+    Doorway {
+        wall: Pid,
+        version: u64,
+        target: nucleus::canvas::room::opening::Opening,
+    },
     View(f64, f64),
     Room {
         id: Option<Pid>,
@@ -202,6 +209,12 @@ fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, Stri
         workspace: ws,
         view: w.view3d,
         objects,
+        walls: scene
+            .placements
+            .values()
+            .filter(|p| local(&p.pid))
+            .filter_map(|p| doorway::boundary(scene, p).map(|d| (p.pid, d)))
+            .collect(),
         rooms: scene
             .rooms
             .values()
@@ -233,6 +246,11 @@ pub(super) fn handle(host: &mut Host, req: Request) {
             return Err(
                 "The scene changed. Refresh Topology before applying this edit.".to_owned(),
             );
+        }
+        if let Op::Doorway { version: base, .. } = &req.op
+            && *base != version
+        {
+            return Err("The wall changed. Refresh before applying this opening.".into());
         }
         let ops = edit(&scene, ws, req.op)?;
         if !ops.is_empty() {
@@ -283,6 +301,7 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
     let mut ops = Vec::new();
     match op {
         Op::Read => (),
+        Op::Doorway { wall, target, .. } => return doorway::edit(s, item(wall)?, target),
         Op::View(working_plane, selection_depth) => {
             if !working_plane.is_finite() || !(1.0..=100000.).contains(&selection_depth) {
                 return Err(

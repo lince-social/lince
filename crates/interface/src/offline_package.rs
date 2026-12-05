@@ -52,7 +52,7 @@ const NO_THREAD: &str = "The step could not start.";
 const FOLDER: &str = "showoff-offline-package";
 
 /// The one store's content-addressed tree: how a package carries a model document.
-struct OneStore;
+pub(crate) struct OneStore;
 
 impl DocumentForm for OneStore {
     fn chunks(&self, doc: &Document) -> (Hash, Vec<(Hash, Vec<u8>)>) {

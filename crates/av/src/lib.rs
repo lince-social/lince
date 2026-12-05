@@ -36,3 +36,5 @@ mod tests;
 
 pub use error::Error;
 pub use player::{Event, Events, Info, Media, Options, Player, State};
+
+pub mod vision_watch;

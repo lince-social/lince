@@ -217,6 +217,13 @@ fn register_electrical(registry: &mut Registry) {
 }
 
 fn register_lumped(registry: &mut Registry) {
+    const THERMAL: Exhibit = Exhibit {
+        title: "Thermal mass cooling",
+        setup: "2 J/K, thermal resistance 1 K/W, initial excess 40 K",
+        primary: true,
+        sample_ns: 1_000_000_000,
+        sample: fixtures::cooling,
+    };
     const SPRING: Exhibit = Exhibit {
         title: "Damped spring",
         setup: "1 kg · 4 N/m · 4 N·s/m · initially at rest at 1 m",
@@ -239,6 +246,14 @@ fn register_lumped(registry: &mut Registry) {
         sample: fixtures::stock,
     };
     for (domain, id, name, validity, evidence, exhibits) in [
+        (
+            Domain::Thermal,
+            "thermal-slab-rc",
+            "Slab thermal RC ladder",
+            "Positive constant capacity and convection, Bi < 0.1, spatial deviation within declared limit",
+            "B54 cooling and 148 energy projection",
+            &[THERMAL][..],
+        ),
         (
             Domain::Translation,
             "mass-spring-damper",

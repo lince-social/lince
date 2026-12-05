@@ -237,6 +237,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         choose(w, body, "Choose object", objects, p.object);
         rooms(w, body, p, &d);
         material(w, body, p, &d);
+        mesh_copies(w, body, p, &d);
         lights(w, body, p, &d);
         terrain(w, body, p, &d);
     });
@@ -574,6 +575,59 @@ fn terrain(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
     if let Some(id) = id {
         p.button(w, body, "Remove terrain effect", move |_| {
             Ok(Op::DeleteTerrain(id))
+        });
+    }
+}
+
+fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
+    let editor = p.editor;
+    let picked = d
+        .selected
+        .iter()
+        .copied()
+        .filter(|id| *id != editor)
+        .collect::<Vec<_>>();
+    if picked.is_empty() || picked.iter().any(|id| !d.model_sources.contains_key(id)) {
+        return;
+    }
+    let sources: BTreeSet<_> = picked
+        .iter()
+        .filter_map(|id| d.model_sources.get(id))
+        .collect();
+    let shared = d
+        .model_sources
+        .iter()
+        .filter(|(_, source)| sources.contains(source))
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>();
+    let version = d.version;
+    let factor = field(w, parent, "Shape size in thousandths of source", "1000");
+    let source_names = sources
+        .into_iter()
+        .map(|s| s.as_ref())
+        .collect::<Vec<_>>()
+        .join(", ");
+    look::label(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        &format!("Source {source_names}"),
+    );
+    for (scope, ids) in [
+        ("Selected objects", picked),
+        ("Edit shared definition", shared),
+    ] {
+        let label = format!("{scope} · {} models", ids.len());
+        p.button(w, parent, &label, move |w| {
+            let permille = value(w, factor)
+                .parse::<u32>()
+                .map_err(|_| "Enter an integer scale in thousandths.")?;
+            Ok(Op::MeshCopies {
+                version,
+                targets: ids.clone(),
+                permille,
+            })
         });
     }
 }

@@ -173,3 +173,11 @@ mod tests {
         assert!(v.products.is_empty());
     }
 }
+
+/// A stable desktop asset id for immutable source content and exact shape scale.
+pub fn scaled_asset_id(source: &[u8], permille: u32) -> String {
+    let mut h = blake3::Hasher::new_derive_key("Lince model uniform shape variant v1");
+    h.update(&permille.to_le_bytes());
+    h.update(source);
+    h.finalize().to_hex()[..32].to_owned()
+}

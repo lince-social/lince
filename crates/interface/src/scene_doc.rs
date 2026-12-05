@@ -172,6 +172,7 @@ struct Gathered {
     selected: Vec<Option<Pid>>,
     scene: Option<mpsc::Receiver<bridge::Rows>>,
     attached: Vec<(Pid, Arc<str>)>,
+    copies: Option<u64>,
 }
 
 /// Three coordinates as typed, as exact decimals.
@@ -983,6 +984,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         selected,
         linked,
         scene,
+        copies,
     } = facts;
     let bound = d
         .slots
@@ -1013,6 +1015,7 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
         selected: selected.iter().map(|(_, pid)| *pid).collect(),
         scene,
         attached,
+        copies,
     };
     work(w, &d, ws, input, Some(gathered));
 }
@@ -1033,6 +1036,7 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
                     .scene
                     .and_then(|rows| rows.recv_timeout(JOURNAL_WAIT).ok()),
                 attached: g.attached,
+                copies: g.copies,
             });
             let outcome = session.run(input, canvas.as_ref());
             let view = session.view();

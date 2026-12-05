@@ -126,6 +126,10 @@ impl BatchSink for SceneSink {
         true
     }
 
+    fn scene_copies(&self) -> Option<u64> {
+        Some(self.tx.scene_copies())
+    }
+
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         Some(self.tx.undo(redo))
     }

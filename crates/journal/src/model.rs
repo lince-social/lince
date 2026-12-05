@@ -10,7 +10,7 @@
 //! | [`query`] | Authorized spatial and semantic queries for principals with source grants |
 //! | [`accept`] | Field-level acceptance and change sets (stage 005d) |
 //! | [`overlay`] | Drafts, previews, trials and scenarios: unpublished edits over a held root |
-//! | [`delegation`] | Delegated edits: an Actor edits under a named delegator's grant, through the native command path (stage 012) |
+//! | [`delegation`] | Delegated edits: an Actor edits under a named delegator's grant, through the native command path (stage 012); a room it furnishes with permitted assets (stage 041) |
 //! | [`context`] | Fiote's bounded, revisioned context of a selection, with continuations and deltas (stage 017) |
 //!
 //! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,

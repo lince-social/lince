@@ -34,6 +34,7 @@
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
 
 mod behavior_detail;
 pub mod case;
@@ -44,6 +45,7 @@ pub mod events;
 pub mod experiment;
 pub mod fault;
 pub mod find;
+pub mod furnish_room;
 pub mod garden;
 pub mod input;
 pub mod laboratory;

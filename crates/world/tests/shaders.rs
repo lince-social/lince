@@ -304,6 +304,7 @@ fn shader_constants_match_rust() {
         ("LK_POINT", lk::POINT),
         ("LK_SPOT", lk::SPOT),
         ("NO_LIGHT", gpu::NO_LIGHT as u32),
+        ("INSTANCED", gpu::INSTANCED),
     ] {
         assert!(
             src.contains(&format!("const {name}: u32 = {value}u;")),

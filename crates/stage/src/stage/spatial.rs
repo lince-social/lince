@@ -39,6 +39,7 @@ use lince_world::fixture::FlyPath;
 use lince_world::gpu::{
     DrawIndexed, MAX_SHADOWS, NO_SH, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, splat_view_flags,
 };
+use lince_world::instances;
 use lince_world::mesh::Meshes;
 use lince_world::shadow::{ShadowPlan, ShadowSettings};
 use lince_world::splat::SplatFrame;
@@ -97,6 +98,10 @@ const NS_PER_SHADOW_TEXEL: f64 = 0.263;
 const NS_PER_WORLD_FRAME: f64 = 760_000.0;
 /// A camera unchanged for this long is at rest (C6.4, C9.3).
 const REST_NS: Ns = 150_000_000;
+
+/// Object rows handed to the GPU a frame at most (Workspace stage 019): a population's rows reach
+/// it over several frames rather than filling the staging ring at once.
+const OBJECT_FLUSH_BYTES: usize = 4 << 20;
 
 /// Bytes of one cloud's splat arena at most (`04d` §2.3: resident splat chunks ≤ 40 MiB).
 pub const SPLAT_ARENA_BYTES: u64 = 40 << 20;
@@ -492,6 +497,15 @@ pub struct WorldScene {
     scratch: cull::Scratch,
     pub(crate) culled: cull::Culled,
     pub(crate) cmds: Vec<DrawIndexed>,
+    /// Its populations as the view composing it sees them (Workspace stage 019): the instance
+    /// cull, the instance list and its draws (one per mesh and level).
+    inst_scratch: instances::Scratch,
+    pub(crate) inst_culled: instances::InstanceCulled,
+    inst_list: Vec<u32>,
+    inst_cmds: Vec<DrawIndexed>,
+    /// Object rows were left for a later frame's flush (a population larger than a frame's
+    /// share): the layer is drawn again once they are all handed over.
+    objects_backlog: bool,
     /// Counts the frames that handed mesh data to the GPU. A mesh is drawn from the frame after
     /// its last range was handed over (the cull runs before the frame's uploads), so a layer drawn
     /// at an older count may lack it.
@@ -551,6 +565,11 @@ impl WorldScene {
             scratch: Default::default(),
             culled: Default::default(),
             cmds: Vec::new(),
+            inst_scratch: Default::default(),
+            inst_culled: Default::default(),
+            inst_list: Vec::new(),
+            inst_cmds: Vec::new(),
+            objects_backlog: false,
             uploads: 0,
             colliders: None,
             statics: Vec::new(),
@@ -2129,8 +2148,20 @@ impl<H: Host> Stage<H> {
             &mut scene.scratch,
             &mut scene.culled,
         );
-        let triangles = scene.culled.triangles;
-        let overdraw = (scene.culled.covered_px / view_px.max(1.0)).clamp(1.0, 4.0);
+        instances::cull_view(
+            &scene.world,
+            &scene.meshes,
+            &cam,
+            target.height() as f32,
+            &mut scene.inst_scratch,
+            &mut scene.inst_culled,
+        );
+        let mut triangles = scene.culled.triangles;
+        for (t, i) in triangles.iter_mut().zip(scene.inst_culled.triangles) {
+            *t += i;
+        }
+        let covered = scene.culled.covered_px + scene.inst_culled.covered_px;
+        let overdraw = (covered / view_px.max(1.0)).clamp(1.0, 4.0);
         let serials = scene.world.serials;
         let uploads = scene.uploads;
         let sv = &mut views[k];
@@ -3019,6 +3050,34 @@ pub(super) fn record_world(
             debug_assert!(ok, "a world draw past its buffers: {c:?}");
             ok
         });
+        // Populations: the instance list (object rows within the buffer only) copied before the
+        // pass, then one draw per mesh and level after the objects' draws.
+        scene.inst_culled.commands(
+            sv.tier,
+            &scene.meshes,
+            object_cap.min(u32::MAX as u64) as u32,
+            lince_world::gpu::INSTANCE_LIST_CAPACITY,
+            &mut scene.inst_list,
+            &mut scene.inst_cmds,
+        );
+        scene.inst_cmds.retain(|c| {
+            let ok =
+                c.vertex_offset >= 0 && (c.first_index as u64 + c.index_count as u64) <= index_cap;
+            debug_assert!(ok, "an instance draw past its buffers: {c:?}");
+            ok
+        });
+        if !scene.inst_cmds.is_empty() {
+            let src = enc.staging().push_pod(&scene.inst_list, 16)?;
+            enc.copy_into(
+                &wb.instances,
+                &[crate::gpu::CopyRegion {
+                    src,
+                    dst: 0,
+                    len: (scene.inst_list.len() * 4) as u32,
+                }],
+            )?;
+            scene.cmds.extend_from_slice(&scene.inst_cmds);
+        }
         let cmds_off = if scene.cmds.is_empty() {
             0
         } else {
@@ -3173,7 +3232,7 @@ pub(super) fn record_world_data(
     );
     if tables_fit {
         let mut regions = Vec::new();
-        for (range, bytes) in scene.world.objects.take_dirty() {
+        for (range, bytes) in scene.world.objects.take_dirty_budget(OBJECT_FLUSH_BYTES) {
             let src = enc.staging().push_bytes(bytes, 16)?;
             regions.push(crate::gpu::CopyRegion {
                 src,
@@ -3183,6 +3242,11 @@ pub(super) fn record_world_data(
         }
         enc.copy_into(&wb.objects, &regions)?;
         regions.clear();
+        let backlog = !scene.world.objects.dirty().is_empty();
+        if backlog || scene.objects_backlog {
+            scene.uploads += 1;
+        }
+        scene.objects_backlog = backlog;
         for (range, bytes) in scene.world.materials.take_dirty() {
             let src = enc.staging().push_bytes(bytes, 16)?;
             regions.push(crate::gpu::CopyRegion {
@@ -3368,6 +3432,7 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
         spatial.view(v).is_some_and(|sv| {
             spatial.worlds.get(sv.world).is_some_and(|w| {
                 (w.meshes.pending_bytes() > 0 && w.mem_wait.is_none())
+                    || (w.objects_backlog && w.mem_wait.is_none())
                     || sv.layer_shows.is_some_and(|l| l.3 != w.uploads)
                     || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| {
                         c.gpu.is_some()

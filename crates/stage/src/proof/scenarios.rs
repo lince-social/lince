@@ -66,6 +66,9 @@ pub struct Options {
     /// h2: the full scene's splats and model triangles multiplied by this (the scaling runs of
     /// the Workspace plan's baseline, fixture B46); 1 by default.
     pub h2_scale: u32,
+    /// h2: this many occurrences of Workspace stage 019's definition beside the scene, drawn from
+    /// one World instance table (no Stage row and no object record each); 0 by default.
+    pub population: usize,
     /// How many synthetic program windows (with `producer`).
     pub producers: usize,
     /// Drag the canvas with the pointer at this rate (Hz) during the window, instead of the
@@ -118,6 +121,7 @@ impl Default for Options {
             path_start: 0.0,
             small_scene: false,
             h2_scale: 1,
+            population: 0,
             producers: 1,
             pointer: None,
             pictures: None,
@@ -2192,6 +2196,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     std::mem::forget(content);
     let scene_opts = h2_options(opts);
     let (path_at, path_start) = (opts.path_at, opts.path_start);
+    let population = opts.population;
     let t_build = std::time::Instant::now();
     let (mut stage, _grants, built) = spawn_headless(
         vec![out],
@@ -2202,6 +2207,9 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         stage_ends,
         move |s| {
             let b = crate::proof::h2::build(s, 0, &scene_opts);
+            if population > 0 {
+                crate::proof::h2::add_population(s, b.world, population);
+            }
             match path_at {
                 Some(t) => s.set_spatial_camera(
                     b.view,
@@ -2249,6 +2257,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         "host": "headless",
         "output": { "width": 1920, "height": 1080, "hz": hz },
         "faces": built.faces.len(),
+        "population": population,
         "scene_build_s": round(build_s, 2),
         "measured_s": round((t1 - t0) as f64 / 1e9, 2),
         "frames": frame_stats(frames, t0, t1, period),

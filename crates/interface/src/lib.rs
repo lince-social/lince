@@ -113,6 +113,7 @@ mod representations;
 mod sands;
 mod saving;
 mod scene_doc;
+mod shared_geometry;
 mod spaces;
 mod store;
 mod sync;

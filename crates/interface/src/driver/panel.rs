@@ -32,6 +32,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod bus_trace;
 mod prototype;
 
 use std::cell::{Cell, RefCell};
@@ -397,6 +398,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    BusTrace,
     Prototype,
     Results,
     Resources,
@@ -1167,6 +1169,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
+        look::button(w, line, "Bus trace", move |w| w.set(page, Page::BusTrace));
+        let bus_trace_state = Rc::new(RefCell::new(bus_trace::Bench::default()));
+        let bus_trace_revision = w.signal(0u64);
         let bench = bench.clone();
         let prototype_changed = w.signal(0u64);
 
@@ -1212,6 +1217,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::BusTrace => {
+                    w.get(bus_trace_revision);
+                    w.untrack(|w| bus_trace::show(w, body, &bus_trace_state, bus_trace_revision));
+                    return;
+                }
                 Page::Prototype => {
                     w.get(prototype_changed);
                     w.untrack(|w| {

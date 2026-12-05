@@ -72,6 +72,8 @@ lince-dynamics = { path = "../dynamics" }
 lince-kernel = { path = "../kernel" }
 # Cellular automata on the field's stencil and the kernel's clock: the Cell garden (stage 046a).
 lince-automata = { path = "../automata" }
+# Probes, a meter and a triggered capture on the native network solver: the scope bench (stage 117).
+lince-network-instruments = { path = "../network-instruments" }
 # A spatial workspace's World from its saved records (P-47): the records' conversion and changes.
 lince-world = { path = "../world" }
 # The built-in components: the Record card, the Protein Area, the Todo, the Kanban.

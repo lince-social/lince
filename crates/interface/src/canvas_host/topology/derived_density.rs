@@ -92,7 +92,7 @@ fn candidate(v: &Variant) -> Result<Binding, String> {
     out.validate()?;
     Ok(out)
 }
-pub(super) enum Change {
+pub(in crate::canvas_host) enum Change {
     Edit {
         site: String,
         occupancy: String,

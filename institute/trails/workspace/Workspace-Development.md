@@ -700,6 +700,8 @@ From here on the Claude swarm writes no new stages: it only finishes the stages 
 - [189 · Use an HDL-defined digital part](stages/189-use-an-hdl-defined-digital-part.md)
 - [190 · Inspect a bounded RF circuit response](stages/190-inspect-a-bounded-rf-circuit-response.md)
 
+**Reserved for Claude** (being coded by the Claude swarm now; Codex must not start them): 063, 064, 067, 106, 126, 142, 143. Each has a note beside its card. **Codex stages that must wait**: 162 waits for 075; 177 waits for 142 (with 038 and 039); 179 waits for 142 (with 038, 039 and 040). Their notes say so.
+
 ---
 
 ## 8. What to keep

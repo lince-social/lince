@@ -19,6 +19,7 @@
 
 pub mod changes;
 pub mod creation;
+mod game;
 pub mod page;
 pub mod view;
 

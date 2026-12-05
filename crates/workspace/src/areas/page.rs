@@ -418,8 +418,9 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         clippy::type_complexity,
         reason = "each section's key, title and builder"
     )]
-    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 8] = [
+    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 9] = [
         ("general", "General", general),
+        ("kamalie", "Kamalie trial", super::game::section),
         ("matching", "Matching Sands", matching),
         ("effects", "Presentation and sound", effects),
         ("forces", "Forces and reach", forces),

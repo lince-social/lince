@@ -36,7 +36,9 @@
 //! writers' drafts publish moves of that assembly through the one store's field-level
 //! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
-//! choosing one of two inert behavior models through the same edit path.
+//! choosing one of two inert behavior models through the same edit path. Its "Invite someone"
+//! section ([`invite`], stage 010) hosts the bracket assembly for an identified editor and a
+//! restricted visitor, loopback peers in this process.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -50,6 +52,7 @@ mod assembly;
 mod behavior;
 pub mod bridge;
 pub(crate) mod canvas;
+mod invite;
 mod library;
 mod one_store;
 mod second_writer;
@@ -103,6 +106,8 @@ pub(crate) struct Session {
     second_writer: second_writer::State,
     /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
     behavior: behavior::State,
+    /// The Showoff's hosted bracket assembly and its two peers: they outlast New and Open.
+    invite: invite::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -136,6 +141,14 @@ struct Showcase {
     assembly: PathBuf,
     second_writer: PathBuf,
     behavior: PathBuf,
+}
+
+impl Showcase {
+    /// The store of the Showoff's hosted bracket assembly, beside the others in the Program's
+    /// data directory.
+    fn invite(&self) -> PathBuf {
+        self.behavior.with_file_name(INVITE)
+    }
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -354,6 +367,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
                 behavior::run(&mut self.behavior, action, &showcase.behavior)
             }
+            Command::Invite(action) => {
+                let showcase = showcase.ok_or(ui::invite::SHOWOFF_ONLY)?;
+                invite::run(&mut self.invite, action, &showcase.invite())
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -382,6 +399,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -398,6 +416,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -426,6 +445,7 @@ impl Session {
                     assembly: std::mem::take(&mut self.assembly),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -558,12 +578,14 @@ impl Session {
         let assembly = assembly::view(&self.assembly);
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
+        let invite = invite::view(&self.invite);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
                 second_writer,
                 behavior,
+                invite,
                 ..ui::View::default()
             };
         };
@@ -635,6 +657,7 @@ impl Session {
             assembly,
             second_writer,
             behavior,
+            invite,
             showcase: false,
         }
     }
@@ -769,6 +792,8 @@ const ASSEMBLY: &str = "showoff-assembly";
 const SECOND_WRITER: &str = "showoff-second-writer";
 /// The Showoff's sensor devices' store, in the Program's data directory.
 const BEHAVIOR: &str = "showoff-behavior";
+/// The Showoff's hosted bracket assembly's store, in the Program's data directory.
+const INVITE: &str = "showoff-invite";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),

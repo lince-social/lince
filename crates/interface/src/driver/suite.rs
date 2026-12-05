@@ -277,6 +277,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-006-behavior-choice.case",
         include_str!("../../cases/workspace-006-behavior-choice.case"),
     ),
+    // Stage 010: the bracket assembly hosted for an identified editor and, once allowed, a
+    // restricted visitor; reconnecting to only what changed; delayed requests after revocation.
+    (
+        "workspace-010-invite.case",
+        include_str!("../../cases/workspace-010-invite.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

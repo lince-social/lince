@@ -62,7 +62,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
 };
 
 static SPEC: Spec = Spec {
-    title: TITLE,
     folder: "workspace-finish",
     about: "Stage 034's jointed arm as an exact part: a bar with rounded edges, its shoulder on the bottom face. A finish edit is evaluated exactly before it is sent; a failed one is named and changes nothing. Interference: a BVH, then tessellated distances as intervals; only pairs that straddle the clearance reach the kernel.",
     fields: &[(RADIUS, "8")],

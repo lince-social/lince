@@ -67,7 +67,6 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
 };
 
 static SPEC: Spec = Spec {
-    title: TITLE,
     folder: "workspace-articulated",
     about: "Stage 036's character with a two-bone arm, and a crane of four joints. A two-bone limb is posed in one closed-form step; a longer chain by damped least squares on the shared core, every step within its joint limits. An unreachable target writes nothing.",
     fields: &[(ELBOW, "45")],

@@ -20,6 +20,7 @@
 //! | [`authorized`] | "Authorized query": a room of three overlapping sources queried by three participants |
 //! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
+//! | [`delegation`] | "Delegated edit": Fiote edits under a delegation through the native operations, and the operator continues |
 //! | [`library`] | the Definition library |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
@@ -43,13 +44,17 @@
 //! has each occurrence choose one of its two inert behavior models, with its parameters. Its
 //! "Authorized query" section (stage 016) queries a room of three overlapping sources as the
 //! host, an editor or a visitor, each answered from what its grant lets it see, through a
-//! narrowed grant, a late reply, 10,000 hidden objects and a captured selection.
+//! narrowed grant, a late reply, 10,000 hidden objects and a captured selection. Its "Delegated
+//! edit" section (stage 012) delegates one placement of the bracket assembly to Fiote (a
+//! scripted Actor), which edits through the same operations and receipts as the native
+//! controls, while the operator undoes, edits, saves and reopens by hand.
 
 pub mod accepted;
 pub mod assembly;
 pub mod authorized;
 pub mod behavior;
 pub mod bridge;
+pub mod delegation;
 pub mod library;
 pub mod one_store;
 pub mod second_writer;
@@ -181,6 +186,8 @@ pub struct View {
     pub second_writer: second_writer::View,
     /// The Showoff's sensor devices and their behavior models.
     pub behavior: behavior::View,
+    /// The Showoff's delegated edit: Fiote under a delegation, and the native continuation.
+    pub delegation: delegation::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -222,6 +229,7 @@ pub enum Command {
     Authorized(authorized::Action),
     SecondWriter(second_writer::Action),
     Behavior(behavior::Action),
+    Delegation(delegation::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -261,6 +269,7 @@ pub struct Shown {
     pub authorized: Signal<bool>,
     pub second_writer: Signal<bool>,
     pub behavior: Signal<bool>,
+    pub delegation: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -280,6 +289,7 @@ pub fn shown(w: &mut World) -> Shown {
         authorized: w.signal(false),
         second_writer: w.signal(false),
         behavior: w.signal(false),
+        delegation: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -392,6 +402,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             authorized: w.get(st.authorized),
             second_writer: w.get(st.second_writer),
             behavior: w.get(st.behavior),
+            delegation: w.get(st.delegation),
         };
         let cx = Cx {
             host: host.clone(),
@@ -416,6 +427,7 @@ pub struct Sections {
     pub authorized: bool,
     pub second_writer: bool,
     pub behavior: bool,
+    pub delegation: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -450,6 +462,7 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
         authorized::controls(w, holder, cx, &v.authorized, open.authorized);
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
+        delegation::controls(w, holder, cx, &v.delegation, open.delegation);
     }
     if !v.open {
         return;

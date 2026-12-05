@@ -295,6 +295,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-006-behavior-choice.case",
         include_str!("../../cases/workspace-006-behavior-choice.case"),
     ),
+    // Stage 012: one placement of the bracket assembly delegated to Fiote (a scripted Actor),
+    // which edits through the native operations; cancelled, out-of-scope, superseded, absent and
+    // revoked requests change nothing, and the operator undoes, edits and reopens by hand.
+    (
+        "workspace-012-delegated-edit.case",
+        include_str!("../../cases/workspace-012-delegated-edit.case"),
+    ),
     // Stage 019a: a thin scale route, each view in its root frame's render unit (Scale route).
     (
         "workspace-019a-scale-route.case",

@@ -38,6 +38,7 @@
 mod behavior_detail;
 pub mod case;
 pub mod clay;
+pub mod corridor;
 pub mod domains;
 pub mod events;
 pub mod experiment;
@@ -46,6 +47,7 @@ pub mod find;
 pub mod garden;
 pub mod input;
 pub mod laboratory;
+pub mod laminate;
 mod lamp_trace;
 pub mod panel;
 pub mod part_update;

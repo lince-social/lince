@@ -70,6 +70,7 @@
 
 pub mod bvh;
 pub mod cache;
+pub mod cad_history;
 pub mod camera;
 pub mod collide;
 pub mod coords;
@@ -79,6 +80,7 @@ pub mod field;
 pub mod fixture;
 pub mod gpu;
 pub mod instances;
+pub mod laminate;
 pub mod math;
 pub mod mesh;
 pub mod model;
@@ -97,3 +99,8 @@ pub mod support;
 pub mod terrain;
 pub mod tileset;
 pub mod world;
+
+pub mod city_index;
+pub mod region_clip;
+pub mod registration;
+pub mod reimport;

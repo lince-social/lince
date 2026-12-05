@@ -32,8 +32,8 @@ unit a twentieth of its parent's (1 km down to 0.78 µm): 3,280 frames, cubes fr
 0.39 mm. The deepest relative pose (ball to the far cube) is 13 levels.
 
 **The route** (`route.rs`, 60 Hz): A inward — orbit at three radii to above the site (60
-frames), down to 21 mm from the ball (180); B outward — up from the ball to 10⁹ m (120), across
-and down to 0.94 mm from the far cube (240); B inward — the reverse (120 + 240); A outward — up
+frames), down to 21 mm from the ball (180); B outward — up from the ball toward the structure to 10⁹ m (120), across
+and down to 0.94 mm from the far cube (240); B inward — up from the far cube toward the ball, then across and down (120 + 240); a rise heads toward the next target so the crossing never passes back by the place it left (a first version rose along a fixed direction and the return crossing swept past the structure, which the break check caught); A outward — up
 from the ball to 2·10⁷ m (120), round to the orbit (60). A leg starts from the camera's pose
 carried into its target's frame, turns along a great circle and changes distance geometrically.
 

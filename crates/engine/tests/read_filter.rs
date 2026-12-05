@@ -40,6 +40,12 @@ async fn person(engine: &Engine, slug: &str) -> String {
     let role = store::auth::ensure_role(&engine.store.pool, store::auth::ADMIN_ROLE)
         .await
         .expect("role");
+    let read = store::auth::ensure_permission(&engine.store.pool, "record", "read")
+        .await
+        .expect("permission");
+    store::auth::grant(&engine.store.pool, role, read)
+        .await
+        .expect("grant");
     store::auth::create_credential(&engine.store.pool, &uid, slug, "hash", role)
         .await
         .expect("credential");

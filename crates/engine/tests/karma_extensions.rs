@@ -256,6 +256,18 @@ async fn private_properties_are_unavailable_in_previews_and_native_choices() {
         .execute(&engine.store.pool)
         .await
         .unwrap();
+    // A local Record without a narrowing rule is readable by every Role
+    // holding `record:read`, so revoking the grant alone does not hide it.
+    store::sqlx::query(
+        "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
+         VALUES (?, 'actor', ?, ?, 'hidden')",
+    )
+    .bind(nucleus::new_uid("v"))
+    .bind(&person.uid)
+    .bind(&secret)
+    .execute(&engine.store.pool)
+    .await
+    .unwrap();
     assert!(
         engine
             .act(

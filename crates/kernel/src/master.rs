@@ -274,6 +274,17 @@ impl Master {
         }
     }
 
+    /// An input from outside arrives at domain `id` at the domain's own time, running or paused
+    /// (a person's edit, a panel's field); what it changes crosses the wires at once.
+    pub fn set_input(&mut self, id: DomainId, port: PortId, value: Value) -> Result<(), StepError> {
+        let Some(e) = self.entries.get_mut(id as usize) else {
+            return Err(StepError::NoSuchPort(port));
+        };
+        e.domain.set_input(port, value)?;
+        self.exchange();
+        Ok(())
+    }
+
     /// Pause: the domain's clock stands still and it is not due.
     pub fn pause(&mut self, id: DomainId) {
         if let Some(e) = self.entries.get_mut(id as usize) {

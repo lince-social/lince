@@ -44,6 +44,7 @@ members = [
     "crates/dynamics",
     "crates/dynamics/rooms",
     "crates/kernel",
+    "crates/automata",
     "crates/compositor",
     "crates/interface",
     "crates/journal",

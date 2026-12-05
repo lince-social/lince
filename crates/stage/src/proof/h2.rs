@@ -103,6 +103,39 @@ pub fn build<H: Host>(stage: &mut Stage<H>, output: usize, opts: &H2Options) -> 
     }
 }
 
+/// Adds `n` occurrences of Workspace stage 019's definition (`lince_world::population::rock`) to
+/// world `world` as one instance table: the fixture's jittered grid, four times its size, centred
+/// on the scene's origin, so the fly-through crosses it. Its draw product enters the arena once;
+/// no placement, Stage row or object record is made per occurrence. The table, or none when the
+/// world is missing.
+pub fn add_population<H: Host>(
+    stage: &mut Stage<H>,
+    world: usize,
+    n: usize,
+) -> Option<lince_world::instances::TableId> {
+    use lince_world::population::{occurrences, rock};
+    let scene = stage.spatial.worlds.get_mut(world)?;
+    let mesh = scene.meshes.add(&rock(1));
+    let material = scene
+        .world
+        .add_material(lince_world::world::Material::lit([0.62, 0.58, 0.52], 0.8));
+    let mut field = occurrences(n, 0x0019);
+    let side = (n as f64).sqrt().ceil() * 12.0;
+    for o in &mut field {
+        o.pose.pos = DVec3::new(
+            (o.pose.pos.x - side * 0.5) * 4.0,
+            (o.pose.pos.y - side * 0.5) * 4.0,
+            o.pose.pos.z * 4.0,
+        );
+        o.pose.scale *= 4.0;
+    }
+    Some(
+        scene
+            .world
+            .add_instances(mesh, material, field, &scene.meshes),
+    )
+}
+
 /// A camera `distance` units in front of a face, looking at it.
 pub fn facing(front: (DVec3, Vec3), distance: f64, aspect: f32) -> Camera {
     let (c, out) = front;

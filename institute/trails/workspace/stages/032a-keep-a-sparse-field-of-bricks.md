@@ -34,7 +34,11 @@ The one sparse field container of architecture M7, in `crates/world/src/field.rs
   corner carve re-extracts only bricks within its reach plus one brick of halo; every other
   product keeps its generation; no border fault; incremental products equal a fresh extraction.
 - `a_capsule_rests_on_the_carved_floor` — a 4 cm × 16 cm capsule lands at the bowl's floor
-  (0.70 m ± 6 mm), normal up; walking across descends into the hollow without overlapping.
+  (0.70 m ± 6 mm), normal up. Walking toward that bowl stops at its rim, a vertical wall no span
+  admits; a shallow hollow (sides ≤ 37°) is walked across, down to its floor and out, at rest at
+  every step. (The first run expected the walk to descend into the hemispherical bowl: wrong for
+  the fixture, since its rim is vertical. The showcase's brush now rides 0.6 radius above the top
+  so its hollows' sides stay walkable.)
 - `a_protected_opening_stays_open_and_its_walls_hold_a_capsule` — an addition over the opening
   does not close it; no surface inside it; a capsule against its wall gets pushed back.
 - `undo_restores_the_field_from_its_edit_log` — bit-for-bit equality after undo and redo;

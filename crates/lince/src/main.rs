@@ -31,11 +31,35 @@ fn drive(_: Vec<String>) -> Result<(), Error> {
     ))
 }
 
+/// A bounded worker (Workspace M8): the interface's launcher starts this program again as one.
+#[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+fn bounded_worker() -> Result<(), Error> {
+    let status = lince_interface::product::bounded_worker();
+    if status == std::process::ExitCode::SUCCESS {
+        Ok(())
+    } else {
+        std::process::exit(70)
+    }
+}
+
+#[cfg(not(all(target_os = "linux", any(feature = "ui", feature = "park"))))]
+fn bounded_worker() -> Result<(), Error> {
+    Err(Error::other(
+        "Bounded workers require a Lince executable with the interface included.",
+    ))
+}
+
 fn main() -> Result<(), Error> {
     utils::build_info::set_revision(option_env!("LINCE_REVISION").unwrap_or("unknown"));
     let mut args = env::args().collect::<Vec<String>>();
     if args.get(1).is_some_and(|argument| argument == "drive") {
         return drive(args.split_off(2));
+    }
+    if args
+        .get(1)
+        .is_some_and(|argument| argument == "bounded-worker")
+    {
+        return bounded_worker();
     }
     let application = if has_arg(&args, "--park") || has_arg(&args, "--park-nested") {
         args.iter()

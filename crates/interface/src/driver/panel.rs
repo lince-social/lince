@@ -13,9 +13,12 @@
 //!   "Assistant check", "Stress"), "Test real Fiote conversation" and "Cancel conversation test"
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
-//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay" and "Cell garden" (the shelf), "Sand resources"
-//!   with "Sort resources" and "Next Sands"; "Events bench" and "Wire the counter to itself"
-//!   ([`super::events`]); the status line; the lines, scrolling.
+//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay"
+//!   and "Cell garden" (the shelf), "Sand resources"
+//!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
+//!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
+//!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
+//!   itself" ([`super::events`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -35,6 +38,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use lince_content::bus::MutationId;
 use lince_content::jobs::Poster;
@@ -50,6 +54,7 @@ use lince_workspace::model::StoreGroup;
 use serde_json::json;
 
 use super::resources::{self, Snapshot, Sort};
+use super::workers::{self, Showcase};
 use crate::store::{ComponentKinds, Entry};
 
 /// The saved scene's native kind.
@@ -95,6 +100,14 @@ const LIMITS: [u32; 2] = [8_192, 32_768];
 
 /// Whether a run started from the panel is in progress (one at a time, whichever panel asked).
 static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Whether a worker started from the Workers page is running (one at a time).
+static WORKING: AtomicBool = AtomicBool::new(false);
+const WORKER_BUSY: &str = "A worker is running: wait for it to stop at its limit";
+/// How often the frame meter's helper thread asks the Content thread for a turn while a worker
+/// runs, and how often the meter's line is shown again.
+const METER_TICK: Duration = Duration::from_millis(16);
+const METER_SHOWN: Duration = Duration::from_millis(250);
 
 pub fn is_kind(kind: &str) -> bool {
     kind == KIND
@@ -383,6 +396,33 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 enum Page {
     Results,
     Resources,
+    Workers,
+}
+
+/// The Workers page's frame meter: how late the Content thread took its turns while a worker ran
+/// (a turn asked for every [`METER_TICK`]). It stays level when the worker's limits keep it off
+/// the interface's threads.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Meter {
+    ticks: u64,
+    worst: Duration,
+    total: Duration,
+    shown: Option<Instant>,
+}
+
+impl Meter {
+    fn line(&self) -> String {
+        let mean = if self.ticks == 0 {
+            0.0
+        } else {
+            self.total.as_secs_f64() * 1e3 / self.ticks as f64
+        };
+        format!(
+            "Frame meter (interface thread): {} turns · worst {:.1} ms late · mean {mean:.2} ms",
+            self.ticks,
+            self.worst.as_secs_f64() * 1e3
+        )
+    }
 }
 
 /// The Laboratory's state: one for the program, whichever workspace shows a panel.
@@ -406,6 +446,13 @@ pub struct Lab {
     reports: RefCell<Vec<serde_json::Value>>,
     /// The greeting through the user's own assistant that is under way ([`GREETING`]).
     greeting: Cell<Option<MutationId>>,
+    /// The Workers page's lines: the frame meter, then the last worker's report.
+    workers: Signal<Arc<[Arc<str>]>>,
+    /// The last worker's report, in lines.
+    worker_lines: RefCell<Vec<Arc<str>>>,
+    /// The worker run in flight, counted.
+    worker_run: Cell<u64>,
+    meter: RefCell<Meter>,
 }
 
 /// The run of one greeting through the user's own assistant, in the user's Cell (the old
@@ -551,6 +598,10 @@ fn lab(w: &mut World) -> Rc<Lab> {
             stop: RefCell::new(None),
             reports: RefCell::new(Vec::new()),
             greeting: Cell::new(None),
+            workers: w.signal(Arc::<[Arc<str>]>::from(Vec::new())),
+            worker_lines: RefCell::new(Vec::new()),
+            worker_run: Cell::new(0),
+            meter: RefCell::new(Meter::default()),
         })
     });
     w.set_ext(lab.clone());
@@ -819,6 +870,96 @@ fn read_resources(w: &mut World, lab: &Lab) {
     );
 }
 
+/// "Greedy worker" or "Endless guest": the job runs as a bounded worker started from this
+/// program, on a thread of its own; a helper thread asks the Content thread for a turn every
+/// [`METER_TICK`] meanwhile, for the frame meter. One worker at a time.
+fn start_worker(w: &mut World, lab: &Rc<Lab>, which: Showcase) {
+    if WORKING.swap(true, Ordering::AcqRel) {
+        return say(w, lab, WORKER_BUSY);
+    }
+    let serial = lab.worker_run.get() + 1;
+    lab.worker_run.set(serial);
+    *lab.meter.borrow_mut() = Meter::default();
+    lab.worker_lines.borrow_mut().clear();
+    w.set(lab.page, Page::Workers);
+    say(w, lab, &format!("{}: running", which.label()));
+    show_workers(w, lab);
+    let poster = w.poster();
+    let started = std::thread::Builder::new()
+        .name("laboratory-worker".into())
+        .spawn(move || {
+            let running = Arc::new(AtomicBool::new(true));
+            let meter = {
+                let (running, poster) = (Arc::clone(&running), poster.clone());
+                std::thread::Builder::new()
+                    .name("laboratory-meter".into())
+                    .spawn(move || {
+                        while running.load(Ordering::Acquire) {
+                            std::thread::sleep(METER_TICK);
+                            let asked = Instant::now();
+                            poster.post(move |w: &mut World| ticked(w, serial, asked));
+                        }
+                    })
+            };
+            let (status, lines) = workers::run(which);
+            running.store(false, Ordering::Release);
+            if let Ok(meter) = meter {
+                let _ = meter.join();
+            }
+            WORKING.store(false, Ordering::Release);
+            poster.post(move |w: &mut World| worker_finished(w, serial, status, lines));
+        });
+    if let Err(e) = started {
+        WORKING.store(false, Ordering::Release);
+        say(w, lab, &format!("The worker could not be started: {e}"));
+    }
+}
+
+/// A turn of the frame meter, on the Content thread.
+fn ticked(w: &mut World, serial: u64, asked: Instant) {
+    let Some(lab) = w.ext::<Lab>() else { return };
+    if lab.worker_run.get() != serial {
+        return;
+    }
+    let late = asked.elapsed();
+    let due = {
+        let mut meter = lab.meter.borrow_mut();
+        meter.ticks += 1;
+        meter.total += late;
+        meter.worst = meter.worst.max(late);
+        let due = meter.shown.is_none_or(|t| t.elapsed() >= METER_SHOWN);
+        if due {
+            meter.shown = Some(Instant::now());
+        }
+        due
+    };
+    if due {
+        show_workers(w, &lab);
+    }
+}
+
+/// The Workers page's lines: the meter, then the last report.
+fn show_workers(w: &mut World, lab: &Lab) {
+    let mut lines: Vec<Arc<str>> = vec![Arc::from(lab.meter.borrow().line())];
+    lines.extend(lab.worker_lines.borrow().iter().cloned());
+    w.set(lab.workers, Arc::<[Arc<str>]>::from(lines));
+}
+
+/// Worker run `serial` ended, on the Content thread: its outcome in the status line, its report
+/// under the meter, kept for "Export results".
+fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String>) {
+    let Some(lab) = w.ext::<Lab>() else { return };
+    lab.reports
+        .borrow_mut()
+        .push(json!({ "selection": "Workers", "status": status, "lines": lines }));
+    if lab.worker_run.get() != serial {
+        return;
+    }
+    *lab.worker_lines.borrow_mut() = lines.iter().map(|l| Arc::from(l.as_str())).collect();
+    say(w, &lab, &status);
+    show_workers(w, &lab);
+}
+
 /// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
@@ -944,6 +1085,27 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
             },
         );
+        let (l, workers_page) = (lab.clone(), lab.page);
+        look::bound_button(
+            w,
+            line,
+            "Workers",
+            move |w| {
+                Arc::from(if w.get(workers_page) == Page::Workers {
+                    "Hide Workers"
+                } else {
+                    "Workers"
+                })
+            },
+            move |w| {
+                if w.peek(workers_page) == Some(Page::Workers) {
+                    w.set(workers_page, Page::Results);
+                } else {
+                    show_workers(w, &l);
+                    w.set(workers_page, Page::Workers);
+                }
+            },
+        );
         let (sort, from, table) = (lab.sort, lab.from, lab.table);
         let controls = look::row(w, line, 6.0);
         w.effect(move |w| {
@@ -992,10 +1154,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 .scroll_y(),
             Visual::NONE,
         );
-        let lines = lab.lines;
+        let (lines, workers_lines, l) = (lab.lines, lab.workers, lab.clone());
         w.effect(move |w| {
-            let shown: Vec<Arc<str>> = match w.get(page) {
+            let current = w.get(page);
+            let shown: Vec<Arc<str>> = match current {
                 Page::Results => w.get(lines).to_vec(),
+                Page::Workers => w.get(workers_lines).to_vec(),
                 Page::Resources => {
                     let (table, sort, from) = (w.get(table), w.get(sort), w.get(from));
                     resources::lines(&table, sort, from)
@@ -1005,6 +1169,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
             };
             w.untrack(|w| {
+                if current == Page::Workers {
+                    let row = look::row(w, body, 6.0);
+                    for which in workers::SHOWCASES {
+                        let l = l.clone();
+                        look::button(w, row, which.label(), move |w| start_worker(w, &l, which));
+                    }
+                }
                 for line in &shown {
                     look::paragraph(w, body, look::SMALL, look::INK, line);
                 }

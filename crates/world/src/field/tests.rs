@@ -177,26 +177,74 @@ fn a_capsule_rests_on_the_carved_floor() {
     let c = capsule_contact(&f, &p, a, b, FIGURE.radius).expect("lower, it touches");
     assert!(c.depth > 0.002 && c.normal.z > 0.9);
 
-    // Walking across: down into the hollow; every place it stands is at rest, never inside.
+    // Walking toward the bowl: its rim is a vertical wall (the sphere's centre is on the top), so
+    // the span voxelisation finds no floor flat enough there and the figure stops at the rim,
+    // standing on the top.
+    let route = Route {
+        from: [0.1, 0.5],
+        to: [0.9, 0.5],
+        start_z: 1.0,
+        stride: CM,
+        fall: 0.5,
+    };
+    let w = walk(&f, &p, &FIGURE, &route);
+    assert_eq!(w.blocked, Some("no walkable floor within a step"));
+    assert!(w.path.len() >= 9, "it walked the top up to the rim");
+    for r in &w.path {
+        assert!(r.feet.x < 0.23, "it stopped at the rim: {:?}", r.feet);
+        assert!((r.feet.z - 1.0).abs() < 0.006, "on the top: {:?}", r.feet);
+    }
+    at_rest(&f, &p, &w.path);
+
+    // A shallow hollow, its sides at most 37° (a sphere of 50 cm whose centre is 40 cm above the
+    // top: 10 cm deep), is walked across: down to its floor and up the other side.
+    let mut f = block(1.0);
+    f.apply(Edit {
+        op: Op::Subtract,
+        shape: Shape::Sphere {
+            centre: Vec3::new(0.5, 0.5, 1.4),
+            radius: 0.5,
+        },
+    });
+    let mut p = Products::new();
+    p.update(&mut f);
     let w = walk(
         &f,
         &p,
         &FIGURE,
         &Route {
-            from: [0.1, 0.5],
-            to: [0.9, 0.5],
-            start_z: 1.0,
-            stride: CM,
-            fall: 0.5,
+            from: [0.05, 0.5],
+            to: [0.95, 0.5],
+            ..route
         },
     );
-    assert!(w.path.len() > 10);
+    assert_eq!(w.blocked, None, "it crossed the hollow");
     let lowest = w.path.iter().map(|r| r.feet.z).fold(f32::MAX, f32::min);
-    assert!(lowest < 0.75, "it went down into the hollow: {lowest}");
-    for r in &w.path {
+    assert!(
+        (lowest - 0.90).abs() < 0.01,
+        "it went down to the hollow's floor at 0.90: {lowest}"
+    );
+    let last = w.path.last().expect("it walked");
+    assert!(
+        (last.feet.z - 1.0).abs() < 0.006,
+        "and up onto the top: {:?}",
+        last.feet
+    );
+    at_rest(&f, &p, &w.path);
+}
+
+/// Every place a walk stood is at rest: the capsule there does not overlap the material.
+fn at_rest(f: &DistanceField, p: &Products, path: &[super::query::Rest]) {
+    for r in path {
         let (a, b) = FIGURE.segment(r.feet);
-        let depth = capsule_contact(&f, &p, a, b, FIGURE.radius).map_or(0.0, |c| c.depth);
+        let depth = capsule_contact(f, p, a, b, FIGURE.radius).map_or(0.0, |c| c.depth);
         assert!(depth < 0.002, "at {:?} it overlaps by {depth}", r.feet);
+        assert!(
+            r.clearance < 0.002,
+            "at {:?} it floats by {}",
+            r.feet,
+            r.clearance
+        );
     }
 }
 

@@ -8888,6 +8888,7 @@ dependencies = [
  "lince-trust",
  "lince-utils",
  "lince-wire",
+ "lince-worker",
  "lince-workspace",
  "lince-world",
  "lingua",
@@ -8927,6 +8928,7 @@ dependencies = [
 name = "lince-journal"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "crc",
  "lince-scene",
  "rtrb",
@@ -9314,6 +9316,18 @@ dependencies = [
  "crossbeam-utils",
  "rtrb",
  "rustix 1.1.6",
+]
+
+[[package]]
+name = "lince-worker"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "libc",
+ "postcard",
+ "rustix 1.1.6",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]
@@ -15567,6 +15581,8 @@ dependencies = [
  "chrono",
  "libsqlite3-sys",
  "lince-instrumentation",
+ "lince-journal",
+ "lince-scene",
  "nucleus",
  "sensei",
  "serde",

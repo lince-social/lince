@@ -1,0 +1,33 @@
+[package]
+name = "lince-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The one way foreign code runs (Workspace M8): a process under kernel limits, and a small WebAssembly runner for importers."
+
+[lib]
+name = "lince_worker"
+
+# The worker side on its own, for this crate's tests. The interface and the product start the
+# same code as `<program> bounded-worker` (`lince_worker::child::main`).
+[[bin]]
+name = "lince-bounded-worker"
+path = "src/bin/lince-bounded-worker.rs"
+
+[dependencies]
+# pidfd, sealed memory, mappings, poll, no_new_privs.
+rustix = { version = "=1.1.6", features = ["event", "fs", "mm", "process", "thread"] }
+# Landlock, seccomp, unshare, resource limits and descriptor placement between fork and exec:
+# the kernel's own interface, which rustix does not wrap.
+libc = "=0.2.191"
+# The frames between the launcher and the worker.
+serde = { workspace = true }
+postcard = { workspace = true }
+# Outputs adopted by hash; the worker cache's keys.
+blake3 = "=1.8.7"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[lints]
+workspace = true

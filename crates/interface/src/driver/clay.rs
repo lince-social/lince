@@ -57,6 +57,9 @@ const WIDTH: f32 = 1.0;
 const SAMPLE: f32 = 0.01;
 /// The brush radii, metres.
 const BRUSHES: [f32; 3] = [0.04, 0.08, 0.12];
+/// How far above the top the brush's centre rides, in radii: it presses 40 % of its radius into
+/// the clay, so the hollow's sides stay below 53° and the figure can walk down and out of it.
+const LIFT: f32 = 0.6;
 const PAD_PX: f32 = 300.0;
 const RING: f32 = 18.0;
 const CELL_PX: f32 = 12.0;
@@ -652,6 +655,9 @@ fn builder(clay: Rc<Clay>) -> Builder {
                             path.push(p);
                         }
                         let radius = BRUSHES[w.peek(c.brush).unwrap_or(1).min(BRUSHES.len() - 1)];
+                        for q in &mut path {
+                            q.z += radius * LIFT;
+                        }
                         c.walk_y.set(path[0].y);
                         change(
                             w,

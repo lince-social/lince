@@ -220,15 +220,34 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-definition-import.case",
         include_str!("../../cases/workspace-definition-import.case"),
     ),
-    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    // Stage 018: a coarse scene refined on demand (the Representation tree section).
     (
-        "workspace-032a-block-of-clay.case",
-        include_str!("../../cases/workspace-032a-block-of-clay.case"),
+        "workspace-018-coarse-scene-refine.case",
+        include_str!("../../cases/workspace-018-coarse-scene-refine.case"),
+    ),
+    // Stage 058a: the Laboratory's Workers page, two of B53's jobs as bounded workers.
+    (
+        "workspace-058a-bounded-workers.case",
+        include_str!("../../cases/workspace-058a-bounded-workers.case"),
+    ),
+    // Stage 005b, in this order: the reopened store is the one the first case interrupted.
+    (
+        "workspace-005b-one-store.case",
+        include_str!("../../cases/workspace-005b-one-store.case"),
+    ),
+    (
+        "workspace-005b-one-store-reopened.case",
+        include_str!("../../cases/workspace-005b-one-store-reopened.case"),
     ),
     // Stage 044a: the time and event kernel on the Laboratory's events bench.
     (
         "workspace-044a-events-bench.case",
         include_str!("../../cases/workspace-044a-events-bench.case"),
+    ),
+    // Stage 032a's showcase: the Laboratory shelf's Block of clay.
+    (
+        "workspace-032a-block-of-clay.case",
+        include_str!("../../cases/workspace-032a-block-of-clay.case"),
     ),
     // Stage 046a: the Laboratory shelf's Cell garden.
     (

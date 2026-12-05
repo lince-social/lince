@@ -24,6 +24,7 @@
 //! | [`resources`] | What each element holds, sorted and paged, with its start-up issues |
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
+//! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
 
@@ -40,6 +41,7 @@ pub mod resources;
 pub mod run;
 pub mod showoff;
 pub mod suite;
+pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).
 #[derive(Clone, Debug, PartialEq)]

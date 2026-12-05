@@ -269,6 +269,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-062-exact-finish.case",
         include_str!("../../cases/workspace-062-exact-finish.case"),
     ),
+    // Stage 064: a structure from reusable parts; a door moved in plan and section, reopened.
+    (
+        "workspace-064-structure.case",
+        include_str!("../../cases/workspace-064-structure.case"),
+    ),
     (
         "workspace-125-materials.case",
         include_str!("../../cases/workspace-125-materials.case"),

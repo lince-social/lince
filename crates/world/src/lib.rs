@@ -68,6 +68,7 @@
 //! Samplers: the shadow sampler compares `GREATER_OR_EQUAL` with linear filtering and clamps to
 //! the edge; the texture sampler repeats with trilinear filtering. Formats: [`shaders::formats`].
 
+pub mod building;
 pub mod bvh;
 pub mod cache;
 pub mod cad_history;

@@ -462,4 +462,3 @@ pub fn diff(held: &Document, next: &Document) -> std::io::Result<Vec<DocOp>> {
     }
     Ok(ops)
 }
-

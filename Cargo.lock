@@ -9065,6 +9065,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-network-solver"
+version = "0.1.0"
+
+[[package]]
 name = "lince-plugins"
 version = "0.8.0"
 dependencies = [

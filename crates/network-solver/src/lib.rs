@@ -3,6 +3,7 @@
 pub mod domains;
 mod linear;
 mod step;
+mod topology;
 
 use linear::Plan;
 use std::collections::{BTreeMap, BTreeSet};

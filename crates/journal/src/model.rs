@@ -7,18 +7,24 @@
 //! | [`tree`] | The document as content-addressed chunks; its revision |
 //! | [`chunks`] | Where chunks are kept |
 //! | [`store`] | The log, group commit, receipts, snapshots and recovery |
+//! | [`accept`] | Field-level acceptance and change sets (stage 005d) |
+//! | [`overlay`] | Drafts, previews, trials and scenarios: unpublished edits over a held root |
 //!
 //! The document and its ops are `lince_scene::doc`. The first model format (stages 002 to 005,
 //! `store::workspace_scene`) is imported into a new store by `store::workspace_scene::import`
 //! and never written here.
 
+pub mod accept;
 pub mod chunks;
 pub mod codec;
+pub mod overlay;
 pub mod store;
 pub mod tree;
 
+pub use accept::{ChangeSet, Changed, Guard, Read};
 pub use chunks::{Chunks, DirChunks};
 pub use codec::Edit;
+pub use overlay::{Kept, Kind, Overlay, Published, Queued, Why};
 pub use store::{Accepted, ModelStore, Opened, Receipt, Refusal, Submitted};
 pub use tree::Revision;
 

@@ -15,16 +15,26 @@
 //!
 //! Layout of the store's directory: the journal's segments, snapshot roots and lock
 //! ([`DirStorage`]) and a `chunks` directory ([`DirChunks`]).
+//!
+//! **Acceptance** (stage 005d, [`super::accept`]): the store keeps the log position that last
+//! wrote each field. An edit submitted with a [`Guard`] applies only when no field it read was
+//! written after it read it, or, in the coarse form, when the whole document is still at the
+//! revision it names; otherwise it is refused as a conflict and nothing is written. Each
+//! acknowledged edit then publishes one [`ChangeSet`] to the subscribers. Field versions are
+//! kept in memory and rebuilt at open from the log after the snapshot recovery starts from: a
+//! field not written since then has that snapshot's position as its version.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::path::Path;
+use std::sync::{Arc, mpsc};
 
-use lince_scene::doc::{self, DocError, DocOp, Document};
+use lince_scene::doc::{self, DocError, DocOp, Document, Field};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 
+use super::accept::{ChangeSet, Changed, Guard, Shared};
 use super::chunks::{Chunks, DirChunks};
 use super::codec::{Edit, Hash, get_hash, get_record, put_hash, put_record};
 use super::tree::{self, RECEIPTS, Revision, Tree};
@@ -107,6 +117,13 @@ pub enum Refusal {
     Reused { seq: u64 },
     /// Op `index` of the edit was refused.
     Op { index: usize, error: DocError },
+    /// Fields the edit read were written after it read them (stage 005d).
+    Conflict { changed: Vec<Changed> },
+    /// The coarse form: the whole document is no longer at the revision the edit expects.
+    Stale {
+        expected: Revision,
+        current: Revision,
+    },
     /// The disk refused the write.
     Disk(io::Error),
 }
@@ -121,6 +138,20 @@ impl fmt::Display for Refusal {
             Refusal::Op { index, error } => {
                 write!(f, "op {index} of the edit was refused: {error}")
             }
+            Refusal::Conflict { changed } if changed.len() == 1 => {
+                f.write_str("a field the edit read changed since it read it")
+            }
+            Refusal::Conflict { changed } => write!(
+                f,
+                "{} fields the edit read changed since it read them",
+                changed.len()
+            ),
+            Refusal::Stale { expected, current } => write!(
+                f,
+                "the document is at revision {}, not {}",
+                current.short(),
+                expected.short()
+            ),
             Refusal::Disk(e) => write!(f, "the disk refused the write: {e}"),
         }
     }
@@ -131,7 +162,10 @@ impl std::error::Error for Refusal {
         match self {
             Refusal::Op { error, .. } => Some(error),
             Refusal::Disk(e) => Some(e),
-            Refusal::Request | Refusal::Reused { .. } => None,
+            Refusal::Request
+            | Refusal::Reused { .. }
+            | Refusal::Conflict { .. }
+            | Refusal::Stale { .. } => None,
         }
     }
 }
@@ -157,6 +191,9 @@ struct Staged {
     receipt: Receipt,
     inverses: Vec<DocOp>,
     previous: Revision,
+    /// The versions its writes replaced, to put back if the disk refuses it.
+    versions: Vec<(Field, Option<u64>)>,
+    change: Shared,
 }
 
 /// A model document on the one store.
@@ -168,8 +205,14 @@ pub struct ModelStore<S: Storage = DirStorage, C: Chunks = DirChunks> {
     revision: Revision,
     /// Acknowledged edits by request id.
     receipts: HashMap<Text, Receipt>,
-    /// Appended edits waiting for the next commit, in log order.
-    pending: Vec<Receipt>,
+    /// Appended edits waiting for the next commit, in log order, with their change sets.
+    pending: Vec<(Receipt, Shared)>,
+    /// The log position that last wrote each field written since `floor`.
+    versions: HashMap<Field, u64>,
+    /// The version of a field not in `versions`: the snapshot recovery started from.
+    floor: u64,
+    /// Where change sets go.
+    subscribers: Vec<mpsc::Sender<Shared>>,
     next_seq: u64,
     snapshots: Vec<u64>,
     segments: Vec<u64>,
@@ -305,6 +348,9 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             revision,
             receipts: HashMap::new(),
             pending: Vec::new(),
+            versions: HashMap::new(),
+            floor: 0,
+            subscribers: Vec::new(),
             next_seq: 1,
             snapshots: Vec::new(),
             segments: Vec::new(),
@@ -341,6 +387,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         opened.snapshot = snapshot;
         let mut next_seq = snapshot + 1;
         let mut expected = snapshot + 1;
+        let mut versions: HashMap<Field, u64> = HashMap::new();
         for &segment in &listing.segments {
             let bytes = match storage.read_segment(segment) {
                 Ok(bytes) => bytes,
@@ -413,6 +460,9 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                 for op in &edit.ops {
                     tree.note(op);
                 }
+                for field in doc::field::writes(&edit.ops) {
+                    versions.insert(field, seq);
+                }
                 revision = tree.revision(&doc);
                 if revision.0 != recorded {
                     opened.notices.push(format!(
@@ -451,6 +501,9 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             revision,
             receipts,
             pending: Vec::new(),
+            versions,
+            floor: snapshot,
+            subscribers: Vec::new(),
             next_seq,
             snapshots,
             segments: listing.segments,
@@ -482,6 +535,65 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         self.receipts.get(request)
     }
 
+    /// The receipt of the edit at log position `seq`, acknowledged or waiting for the next
+    /// commit, if this store still knows it.
+    pub fn receipt_at(&self, seq: u64) -> Option<&Receipt> {
+        self.pending
+            .iter()
+            .map(|(r, _)| r)
+            .find(|r| r.seq == seq)
+            .or_else(|| self.receipts.values().find(|r| r.seq == seq))
+    }
+
+    /// The log position of the newest edit applied: what an edit read now reads at.
+    pub fn seen(&self) -> u64 {
+        self.next_seq - 1
+    }
+
+    /// The version of `field`: the log position of the edit that last wrote it (for a field
+    /// not written since recovery's snapshot, that snapshot's position).
+    pub fn version(&self, field: &Field) -> u64 {
+        self.versions.get(field).copied().unwrap_or(self.floor)
+    }
+
+    /// A receiver of the change set of every edit acknowledged from now on, in log order.
+    /// Dropping it unsubscribes.
+    pub fn subscribe(&mut self) -> mpsc::Receiver<Shared> {
+        let (tx, rx) = mpsc::channel();
+        self.subscribers.push(tx);
+        rx
+    }
+
+    /// Checks `guard` against the document as it is now: every field read unchanged since it
+    /// was read, and the revision, if one is named, the current one.
+    pub fn check(&self, guard: &Guard) -> Result<(), Refusal> {
+        if let Some(expected) = guard.revision
+            && expected != self.revision
+        {
+            return Err(Refusal::Stale {
+                expected,
+                current: self.revision,
+            });
+        }
+        let changed: Vec<Changed> = guard
+            .reads
+            .iter()
+            .filter_map(|read| {
+                let by = self.version(&read.field);
+                (by > read.seen).then(|| Changed {
+                    field: read.field.clone(),
+                    seen: read.seen,
+                    by,
+                })
+            })
+            .collect();
+        if changed.is_empty() {
+            Ok(())
+        } else {
+            Err(Refusal::Conflict { changed })
+        }
+    }
+
     /// Whether enough edits were acknowledged since the last snapshot to write another.
     pub fn snapshot_due(&self) -> bool {
         self.since_snapshot >= SNAPSHOT_EVERY
@@ -491,6 +603,14 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
     /// [`ModelStore::commit`] acknowledges it. A request acknowledged before is not applied
     /// again: its receipt comes back and nothing is written.
     pub fn submit(&mut self, edit: &Edit) -> Result<Submitted, Refusal> {
+        self.submit_guarded(edit, &Guard::default())
+    }
+
+    /// [`ModelStore::submit`] for an edit that stands on `guard`: applied only when no field it
+    /// read changed since it read it (and the document is at the revision it names, if it names
+    /// one); otherwise refused as a conflict, and nothing is written. A retry of an acknowledged
+    /// request returns its receipt whatever changed since.
+    pub fn submit_guarded(&mut self, edit: &Edit, guard: &Guard) -> Result<Submitted, Refusal> {
         if !valid_request(&edit.request) {
             return Err(Refusal::Request);
         }
@@ -502,6 +622,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             .or_else(|| {
                 self.pending
                     .iter()
+                    .map(|(r, _)| r)
                     .find(|r| r.request == edit.request)
                     .map(|r| (r, false))
             });
@@ -512,6 +633,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
                 (true, false) => Ok(Submitted::Waiting { seq: receipt.seq }),
             };
         }
+        self.check(guard)?;
         let staged = self.stage(edit, digest)?;
         if let Err(e) = self.storage.append(&staged.bytes) {
             self.unstage(&staged);
@@ -519,7 +641,7 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
         let seq = staged.receipt.seq;
         self.next_seq += 1;
-        self.pending.push(staged.receipt);
+        self.pending.push((staged.receipt, staged.change));
         Ok(Submitted::Appended {
             seq,
             bytes: staged.bytes.len(),
@@ -534,17 +656,26 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
         self.storage.sync()?;
         let acknowledged = std::mem::take(&mut self.pending);
-        for receipt in &acknowledged {
+        let mut receipts = Vec::with_capacity(acknowledged.len());
+        for (receipt, change) in acknowledged {
             self.receipts
                 .insert(receipt.request.clone(), receipt.clone());
+            self.subscribers
+                .retain(|s| s.send(Arc::clone(&change)).is_ok());
+            receipts.push(receipt);
         }
-        self.since_snapshot += acknowledged.len() as u64;
-        Ok(acknowledged)
+        self.since_snapshot += receipts.len() as u64;
+        Ok(receipts)
     }
 
     /// Submits `edit` and commits: its receipt once it is durable.
     pub fn accept(&mut self, edit: &Edit) -> Result<Accepted, Refusal> {
-        let bytes = match self.submit(edit)? {
+        self.accept_guarded(edit, &Guard::default())
+    }
+
+    /// Submits `edit` on `guard` and commits: its receipt once it is durable.
+    pub fn accept_guarded(&mut self, edit: &Edit, guard: &Guard) -> Result<Accepted, Refusal> {
+        let bytes = match self.submit_guarded(edit, guard)? {
             Submitted::Replayed(receipt) => {
                 return Ok(Accepted {
                     receipt,
@@ -609,6 +740,11 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         let previous = self.revision;
         self.revision = self.tree.revision(&self.doc);
         let seq = self.next_seq;
+        let writes = doc::field::writes(&edit.ops);
+        let versions = writes
+            .iter()
+            .map(|field| (field.clone(), self.versions.insert(field.clone(), seq)))
+            .collect();
         let mut bytes = Vec::with_capacity(256);
         let start = frame::begin(&mut bytes);
         put_record(&mut Writer { buf: &mut bytes }, seq, edit, &self.revision.0);
@@ -624,6 +760,15 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             },
             inverses,
             previous,
+            versions,
+            change: Arc::new(ChangeSet {
+                seq,
+                request: edit.request.clone(),
+                actor: edit.actor,
+                revision: self.revision,
+                ops: edit.ops.clone(),
+                writes,
+            }),
         })
     }
 
@@ -635,6 +780,16 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             self.tree.note(op);
         }
         self.revision = staged.previous;
+        for (field, was) in &staged.versions {
+            match was {
+                Some(seq) => {
+                    self.versions.insert(field.clone(), *seq);
+                }
+                None => {
+                    self.versions.remove(field);
+                }
+            }
+        }
     }
 
     fn begin_segment(&mut self, base: u64) -> io::Result<()> {

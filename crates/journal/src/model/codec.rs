@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
-    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, MAX_SCALE, NO_ROTATION,
-    Override, Placement, Pose, Slot,
+    CanvasLink, Coordinate, Decimal, Definition, DefinitionKind, DocOp, Field, MAX_SCALE,
+    NO_ROTATION, Override, Placement, Pose, Slot,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -437,6 +437,52 @@ impl Codec for DocOp {
                 to: r.get()?,
             },
             tag => return Err(bad("model op", tag)),
+        })
+    }
+}
+
+/// Tags of fields (stage 005d): what an edit read, as a draft keeps it.
+impl Codec for Field {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            Field::Definition(key) => {
+                w.u8(1);
+                key.put(w);
+            }
+            Field::Placed(slot) => {
+                w.u8(2);
+                slot.put(w);
+            }
+            Field::Pose(slot) => {
+                w.u8(3);
+                slot.put(w);
+            }
+            Field::Parent(slot) => {
+                w.u8(4);
+                slot.put(w);
+            }
+            Field::Record(slot) => {
+                w.u8(5);
+                slot.put(w);
+            }
+            Field::Override(slot, path) => {
+                w.u8(6);
+                slot.put(w);
+                w.put(path);
+            }
+            Field::Link => w.u8(7),
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Field::Definition(r.get()?),
+            2 => Field::Placed(r.get()?),
+            3 => Field::Pose(r.get()?),
+            4 => Field::Parent(r.get()?),
+            5 => Field::Record(r.get()?),
+            6 => Field::Override(r.get()?, r.get()?),
+            7 => Field::Link,
+            tag => return Err(bad("field", tag)),
         })
     }
 }

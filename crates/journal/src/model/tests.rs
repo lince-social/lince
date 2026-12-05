@@ -6,11 +6,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use lince_scene::doc::{
-    self, Coordinate, Decimal, DocOp, Document, Occurrence, Placement, Pose, apply_all,
+    self, Coordinate, Decimal, DocOp, Document, Field, Occurrence, Placement, Pose, apply_all,
     from_degrees, to_degrees,
 };
 use lince_scene::ids::{RecordId, SlotId};
 use lince_scene::model::Text;
+use lince_scene::pid::Pid;
 
 use super::codec::Hash;
 use super::*;
@@ -520,4 +521,233 @@ fn a_snapshot_of_an_assembly_reads_back_with_its_slots_poses_and_overrides() {
     assert_eq!(opened.replayed, 0);
     assert_eq!(reopened.document(), &example);
     assert_eq!(reopened.revision(), revision);
+}
+
+/// The X of a placement's pose, in metres.
+fn x_of(store: &Mem, slot: SlotId) -> f64 {
+    store.document().placements[&slot].pose.metres()[0]
+}
+
+/// Completion check 1 of stage 005d: two writers start from the same revision. Moving different
+/// placements, both are accepted although the document changed between them; moving the same
+/// placement, one is accepted and the other is a conflict, kept in its draft with what changed.
+#[test]
+fn two_writers_from_one_revision_both_land_on_different_placements_and_one_conflicts_on_one_field()
+{
+    let (example, ids) = doc::bracket_assembly();
+    let (mut store, _disk, _chunks) = create(example);
+    let second_actor = Some(Pid::generate());
+
+    let mut first = Overlay::hold(&store, Kind::Draft, None);
+    let mut second = Overlay::hold(&store, Kind::Draft, second_actor);
+    assert_eq!(first.root(), second.root());
+    first
+        .push(nudge(first.document(), ids.first, 100, "first-moves-first"))
+        .expect("queued");
+    second
+        .push(nudge(
+            second.document(),
+            ids.second,
+            600,
+            "second-moves-second",
+        ))
+        .expect("queued");
+    assert_eq!(x_of(&store, ids.first), 0.0, "a draft publishes nothing");
+    let a = first.publish(&mut store).expect("published");
+    let b = second.publish(&mut store).expect("published");
+    assert_eq!((a.accepted.len(), a.kept.len()), (1, 0));
+    assert_eq!(
+        (b.accepted.len(), b.kept.len()),
+        (1, 0),
+        "the second landed though the document changed under it"
+    );
+    assert_eq!(x_of(&store, ids.first), 0.1);
+    assert_eq!(x_of(&store, ids.second), 0.6);
+
+    let mut first = Overlay::hold(&store, Kind::Draft, None);
+    let mut second = Overlay::hold(&store, Kind::Draft, second_actor);
+    first
+        .push(nudge(first.document(), ids.first, 300, "first-again"))
+        .expect("queued");
+    second
+        .push(nudge(second.document(), ids.first, 400, "second-again"))
+        .expect("queued");
+    let a = first.publish(&mut store).expect("published");
+    let b = second.publish(&mut store).expect("published");
+    assert_eq!((a.accepted.len(), a.kept.len()), (1, 0));
+    assert_eq!((b.accepted.len(), b.kept.len()), (0, 1));
+    assert_eq!(x_of(&store, ids.first), 0.3, "the accepted edit stands");
+    let kept = &second.kept()[0];
+    assert_eq!(
+        kept.edit.request.as_ref(),
+        "second-again",
+        "both drafts are kept"
+    );
+    assert_eq!(kept.edit.actor, second_actor);
+    let Why::Changed(changed) = &kept.why else {
+        panic!("a conflict, not {:?}", kept.why);
+    };
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].field, Field::Pose(ids.first));
+    let winner = store
+        .receipt_at(changed[0].by)
+        .expect("the edit that changed it");
+    assert_eq!(winner.request.as_ref(), "first-again");
+}
+
+/// The coarse form stays: an edit that declares the whole document's revision is refused once
+/// anything changed, while the same edit standing on what it read lands.
+#[test]
+fn a_whole_document_revision_is_the_coarse_form() {
+    let (example, ids) = doc::bracket_assembly();
+    let (mut store, _disk, _chunks) = create(example);
+    let (held, seen) = (store.revision(), store.seen());
+    let one = nudge(store.document(), ids.first, 50, "coarse-first");
+    let other = nudge(store.document(), ids.second, 650, "coarse-second");
+    store
+        .accept_guarded(&one, &Guard::whole(held))
+        .expect("the document was at that revision");
+    assert!(matches!(
+        store.accept_guarded(&other, &Guard::whole(held)),
+        Err(Refusal::Stale { expected, .. }) if expected == held
+    ));
+    assert_eq!(x_of(&store, ids.second), 0.5, "nothing applied");
+    store
+        .accept_guarded(&other, &Guard::of(&other, seen))
+        .expect("nothing it read changed");
+    assert_eq!(x_of(&store, ids.second), 0.65);
+}
+
+/// A field written back to the value an edit read is still a change: versions, not values,
+/// decide.
+#[test]
+fn a_field_written_back_to_its_old_value_still_conflicts() {
+    let (mut store, _disk, _chunks) = create(doc::grid(16, 2));
+    let slot = nth_slot(store.document(), 5);
+    let seen = store.seen();
+    let late = nudge(store.document(), slot, 777, "late");
+    let there = nudge(store.document(), slot, 1, "there");
+    store.accept(&there).expect("moved");
+    let back = Edit {
+        request: Text::from("back"),
+        actor: None,
+        ops: doc::inverses(&there.ops),
+    };
+    store.accept(&back).expect("moved back");
+    assert!(matches!(
+        store.accept_guarded(&late, &Guard::of(&late, seen)),
+        Err(Refusal::Conflict { changed }) if changed[0].field == Field::Pose(slot)
+    ));
+}
+
+/// Completion check 2 of stage 005d: a draft made while the authority cannot be reached is saved,
+/// survives a restart of both, and applies because nothing it read changed. With one field it
+/// read changed, that edit alone becomes a conflict.
+#[test]
+fn a_draft_made_offline_survives_a_restart_and_applies_when_nothing_it_read_changed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("second-writer.draft");
+    let (mut store, disk, chunks) = create(doc::grid(8, 2));
+    let (p0, p1, p2) = (
+        nth_slot(store.document(), 0),
+        nth_slot(store.document(), 1),
+        nth_slot(store.document(), 2),
+    );
+    let actor = Some(Pid::generate());
+
+    let mut draft = Overlay::hold(&store, Kind::Draft, actor);
+    draft
+        .push(nudge(draft.document(), p0, 10, "offline-move"))
+        .expect("queued");
+    draft.save(&path).expect("saved");
+    drop(draft);
+    store
+        .accept(&nudge(store.document(), p2, 99, "meanwhile"))
+        .expect("another writer");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+
+    let (mut store, _) = reopen(survived, &chunks);
+    let mut draft = Overlay::load(&path, &store).expect("the draft survived");
+    assert_eq!(draft.queue().len(), 1);
+    assert_eq!(draft.actor(), actor);
+    assert_eq!(
+        draft.document().placements[&p0].pose.metres()[0],
+        0.01,
+        "its preview shows it"
+    );
+    assert_ne!(x_of(&store, p0), 0.01, "and nothing else sees it");
+    let published = draft.publish(&mut store).expect("reconnected");
+    assert_eq!((published.accepted.len(), published.kept.len()), (1, 0));
+    assert_eq!(x_of(&store, p0), 0.01);
+    assert!(draft.is_empty());
+
+    let mut draft = Overlay::hold(&store, Kind::Draft, actor);
+    draft
+        .push(nudge(draft.document(), p0, 20, "offline-first"))
+        .expect("queued");
+    draft
+        .push(nudge(draft.document(), p1, 30, "offline-second"))
+        .expect("queued");
+    draft
+        .push(nudge(draft.document(), p0, 40, "offline-first-again"))
+        .expect("queued, reading its own earlier write");
+    draft.save(&path).expect("saved");
+    store
+        .accept(&nudge(store.document(), p1, 31, "changes-what-it-read"))
+        .expect("another writer");
+    let mut draft = Overlay::load(&path, &store).expect("loaded");
+    let published = draft.publish(&mut store).expect("published");
+    assert_eq!(published.accepted.len(), 2, "the edits of p0 applied");
+    assert_eq!(published.kept.len(), 1);
+    assert_eq!(published.kept[0].edit.request.as_ref(), "offline-second");
+    assert_eq!(x_of(&store, p0), 0.04);
+    assert_eq!(x_of(&store, p1), 0.031, "the other writer's edit stands");
+    assert_eq!(draft.kept().len(), 1, "the conflict is kept");
+}
+
+/// Completion check 3 of stage 005d, the store's part: a subscriber receives the change set of
+/// one move once it is durable and updates the one row it names.
+#[test]
+fn a_subscriber_receives_the_change_set_of_one_move_and_updates_one_row() {
+    let (mut store, _disk, _chunks) = create(doc::grid(100, 4));
+    let mut rows: HashMap<SlotId, Pose> = store
+        .document()
+        .placements
+        .iter()
+        .map(|(slot, p)| (*slot, p.pose))
+        .collect();
+    let changes = store.subscribe();
+    let slot = nth_slot(store.document(), 42);
+    let edit = nudge(store.document(), slot, 7, "subscribed-move");
+    store.submit(&edit).expect("appended");
+    assert!(changes.try_recv().is_err(), "nothing before it is durable");
+    store.commit().expect("acknowledged");
+    let change = changes.try_recv().expect("one change set");
+    assert!(changes.try_recv().is_err(), "one change set for one edit");
+    assert_eq!(change.request.as_ref(), "subscribed-move");
+    assert_eq!(change.writes, vec![Field::Pose(slot)]);
+    assert_eq!(change.slots(), vec![slot]);
+    let mut updated = 0;
+    for op in &change.ops {
+        if let DocOp::Move { slot, to, .. } = op {
+            rows.insert(*slot, *to);
+            updated += 1;
+        }
+    }
+    assert_eq!(updated, 1);
+    assert_eq!(rows[&slot], store.document().placements[&slot].pose);
+
+    let stale = Edit {
+        request: Text::from("refused"),
+        ..edit
+    };
+    assert!(
+        store.accept(&stale).is_err(),
+        "its move starts where the placement no longer is"
+    );
+    assert!(
+        changes.try_recv().is_err(),
+        "a refused edit publishes nothing"
+    );
 }

@@ -20,8 +20,13 @@
 //!
 //! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
 //! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
+//!
+//! **Fields** (D02.6, stage 005d): an op reads and writes named fields ([`Field`],
+//! [`DocOp::reads`], [`DocOp::writes`]), so the store accepts it when nothing it read changed,
+//! and two edits of different fields both apply.
 
 mod example;
+pub mod field;
 pub mod nest;
 mod pose;
 
@@ -33,6 +38,7 @@ use crate::model::Text;
 use crate::pid::Pid;
 
 pub use example::{BracketAssembly, SCREW_TURN, bracket_assembly};
+pub use field::Field;
 pub use nest::{Occurrence, Occurrences, Resolved, SlotPath, slot_at};
 pub use pose::{
     MAX_SCALE_FACTOR, MIN_SCALE, NO_ROTATION, Pose, Rotation, from_degrees, multiply, normalized,

@@ -17,7 +17,10 @@
 //!   thread ([`bridge::StageFacts`]).
 //! - The command then runs on a worker (`World::job`): the session leaves Content with it, so
 //!   every file read and write, and the wait for the journal's copy, happen off the Content
-//!   thread; a command that arrives meanwhile is told the last one is still working.
+//!   thread. A command that arrives meanwhile waits its turn and runs when the last one ends
+//!   (D02.7: commands queue and coalesce, none is refused because another runs); a selection
+//!   queued after a selection replaces it. Only a full queue ([`MAX_QUEUED`]) is told the last
+//!   one is still working.
 //! - What comes back is the session, the status line, the view the inspector shows, and the
 //!   moves of the linked canvas item, which the Stage carries out and saves (`Adder::carry`).
 //!
@@ -28,7 +31,9 @@
 //! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in the
 //! Program's data directory too. The bracket example also opens the bracket assembly on the one
 //! store ([`assembly`], stage 005c): an assembly that is a definition, placed twice, whose
-//! placement links to a Room member so that selecting either selects the other.
+//! placement links to a Room member so that selecting either selects the other. Its "Second
+//! writer" section ([`second_writer`], stage 005d) has two writers' drafts publish moves of that
+//! assembly through the one store's field-level acceptance, and keeps conflicts.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -43,9 +48,10 @@ pub mod bridge;
 pub(crate) mod canvas;
 mod library;
 mod one_store;
+mod second_writer;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, mpsc};
@@ -70,6 +76,8 @@ pub const NO_FOLDER: &str = "Choose the scene's folder first.";
 pub const NO_GRANT: &str = "The folder chosen is not available. Choose it again in a moment.";
 /// How long a command waits for the journal's copy of the saved scene.
 const JOURNAL_WAIT: Duration = Duration::from_secs(5);
+/// The most commands that wait while one runs.
+pub const MAX_QUEUED: usize = 16;
 
 /// A folder the user chose: where it is, and its own name to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +95,8 @@ pub(crate) struct Session {
     one_store: one_store::State,
     /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
     assembly: assembly::State,
+    /// The Showoff's two writers of the bracket assembly: they outlast New and Open.
+    second_writer: second_writer::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -119,6 +129,7 @@ struct Showcase {
     parts: PathBuf,
     one_store: PathBuf,
     assembly: PathBuf,
+    second_writer: PathBuf,
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -325,6 +336,10 @@ impl Session {
                 let showcase = showcase.ok_or(ui::one_store::SHOWOFF_ONLY)?;
                 one_store::run(&mut self.one_store, action, &showcase.one_store)
             }
+            Command::SecondWriter(action) => {
+                let showcase = showcase.ok_or(ui::second_writer::SHOWOFF_ONLY)?;
+                second_writer::run(&mut self.second_writer, action, &showcase.second_writer)
+            }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
                 let canvas = canvas.ok_or(ui::bridge::NO_CANVAS)?;
@@ -351,6 +366,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    second_writer: std::mem::take(&mut self.second_writer),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -365,6 +381,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    second_writer: std::mem::take(&mut self.second_writer),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -391,6 +408,7 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    second_writer: std::mem::take(&mut self.second_writer),
                     accepted,
                     directory: Some(folder),
                     scene: Some(scene),
@@ -521,10 +539,12 @@ impl Session {
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
+        let second_writer = second_writer::view(&self.second_writer);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
+                second_writer,
                 ..ui::View::default()
             };
         };
@@ -594,9 +614,44 @@ impl Session {
             library: library::view(self),
             one_store,
             assembly,
+            second_writer,
             showcase: false,
         }
     }
+}
+
+/// A command waiting for the one that runs to end, with the folder chosen for it, if any.
+struct Queued {
+    /// The element that asked: a folder is asked for in its name.
+    item: Option<ItemId>,
+    command: Command,
+    folder: Option<Folder>,
+}
+
+/// Whether `command` only selects: a later selection makes a queued one moot.
+fn selects(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Select { .. } | Command::Assembly(ui::assembly::Action::Select { .. })
+    )
+}
+
+/// Queues `next` behind the command that runs: a selection queued last is replaced by a newer
+/// selection (coalesced). False, and nothing queued, when [`MAX_QUEUED`] commands wait already.
+fn queue(waiting: &mut VecDeque<Queued>, next: Queued) -> bool {
+    if next.folder.is_none()
+        && selects(&next.command)
+        && waiting
+            .back()
+            .is_some_and(|last| last.folder.is_none() && selects(&last.command))
+    {
+        waiting.pop_back();
+    }
+    if waiting.len() >= MAX_QUEUED {
+        return false;
+    }
+    waiting.push_back(next);
+    true
 }
 
 /// A workspace's document on the Content thread.
@@ -613,6 +668,8 @@ struct Slot {
     elements: Vec<(Pid, ItemId)>,
     /// The linked item was moved while a command ran: looked at when it ends.
     dragged: bool,
+    /// Commands that arrived while one ran, in order.
+    queued: VecDeque<Queued>,
 }
 
 impl Default for Slot {
@@ -625,6 +682,7 @@ impl Default for Slot {
             linked: None,
             elements: Vec::new(),
             dragged: false,
+            queued: VecDeque::new(),
         }
     }
 }
@@ -677,6 +735,7 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             parts: d.data.join(PARTS_LIBRARY),
             one_store: d.data.join(ONE_STORE),
             assembly: d.data.join(ASSEMBLY),
+            second_writer: d.data.join(SECOND_WRITER),
         })
 }
 
@@ -686,6 +745,8 @@ const PARTS_LIBRARY: &str = "showoff-parts.workspace";
 const ONE_STORE: &str = "showoff-one-store";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
+/// The Showoff's two writers' store and drafts, in the Program's data directory.
+const SECOND_WRITER: &str = "showoff-second-writer";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -800,10 +861,27 @@ fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
     let needs = {
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
-        match slot.session.as_ref().filter(|_| !slot.waiting) {
-            Some(session) => session.folder_for(&command),
-            None => Err(ui::WORKING),
+        if slot.waiting || slot.session.is_none() {
+            // Another command runs: this one waits its turn.
+            Err(queue(
+                &mut slot.queued,
+                Queued {
+                    item: Some(item),
+                    command: command.clone(),
+                    folder: None,
+                },
+            ))
+        } else {
+            Ok(slot
+                .session
+                .as_ref()
+                .map_or(Err(ui::WORKING), |session| session.folder_for(&command)))
         }
+    };
+    let needs = match needs {
+        Err(true) => return bump(w, d),
+        Err(false) => Err(ui::WORKING),
+        Ok(needs) => needs,
     };
     match needs {
         Err(why) => say(w, d, ws, why),
@@ -838,7 +916,16 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
             None => {
                 match ask {
                     Ask::Dragged => slot.dragged = true,
-                    Ask::Ui(_) => slot.status = Arc::from(ui::WORKING),
+                    Ask::Ui(command) => {
+                        let waits = Queued {
+                            item: None,
+                            command,
+                            folder,
+                        };
+                        if !queue(&mut slot.queued, waits) {
+                            slot.status = Arc::from(ui::WORKING);
+                        }
+                    }
                 }
                 drop(slots);
                 return bump(w, d);
@@ -950,9 +1037,10 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
     let Some(d) = w.ext::<Docs>() else { return };
     let bound = session.linked();
     let Outcome { said, moves, fx } = outcome;
-    let (dragged, select) = {
+    let (dragged, select, next) = {
         let mut slots = d.slots.borrow_mut();
         let slot = slots.entry(ws).or_default();
+        let next = slot.queued.pop_front();
         slot.session = Some(session);
         slot.view = Arc::new(view);
         if let Some(Ok(said) | Err(said)) = said {
@@ -963,7 +1051,7 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
         let select = fx
             .select
             .and_then(|pid| slot.elements.iter().find(|e| e.0 == pid).map(|e| e.1));
-        (std::mem::take(&mut slot.dragged), select)
+        (std::mem::take(&mut slot.dragged), select, next)
     };
     let watched: Vec<Pid> = d
         .slots
@@ -994,6 +1082,13 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
         w.select(vec![item]);
     }
     bump(w, &d);
+    // The next command that waited runs now; a drag seen meanwhile follows it.
+    if let Some(next) = next {
+        match (next.item, next.folder) {
+            (Some(item), None) => run(w, &d, item, next.command),
+            (_, folder) => start(w, &d, ws, Ask::Ui(next.command), folder),
+        }
+    }
     if dragged {
         start(w, &d, ws, Ask::Dragged, None);
     }
@@ -1321,6 +1416,7 @@ mod tests {
             parts: dir.join(PARTS_LIBRARY),
             one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
+            second_writer: dir.join(SECOND_WRITER),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1362,6 +1458,7 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
+                second_writer: PathBuf::from("/nonexistent/second-writer"),
             }),
         };
         assert_eq!(
@@ -1376,6 +1473,7 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 one_store: PathBuf::from("/nonexistent/one-store"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
+                second_writer: PathBuf::from("/nonexistent/second-writer"),
             }),
         };
         assert_eq!(
@@ -1417,6 +1515,7 @@ mod tests {
             parts: dir.join(PARTS_LIBRARY),
             one_store: dir.join(ONE_STORE),
             assembly: dir.join(ASSEMBLY),
+            second_writer: dir.join(SECOND_WRITER),
         };
         let run = |s: &mut Session, action: ui::one_store::Action| {
             s.run(
@@ -1468,5 +1567,37 @@ mod tests {
             "the unfinished save was dropped: {reopened}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// D02.7: a command that arrives while another runs waits its turn, in order; a selection
+    /// queued after a selection replaces it; only a full queue refuses.
+    #[test]
+    fn commands_wait_their_turn_and_selections_coalesce() {
+        let waits = |command: Command| Queued {
+            item: Some(7),
+            command,
+            folder: None,
+        };
+        let select = |slot: &str| Command::Select {
+            slot: Arc::from(slot),
+        };
+        let mut waiting = VecDeque::new();
+        assert!(queue(&mut waiting, waits(Command::Undo)));
+        assert!(queue(&mut waiting, waits(select("slot_1"))));
+        assert!(queue(&mut waiting, waits(select("slot_2"))));
+        assert!(queue(&mut waiting, waits(Command::Undo)));
+        let order: Vec<Command> = waiting.iter().map(|q| q.command.clone()).collect();
+        assert_eq!(
+            order,
+            vec![Command::Undo, select("slot_2"), Command::Undo],
+            "the newer selection replaced the older; two undos both wait"
+        );
+        while waiting.len() < MAX_QUEUED {
+            assert!(queue(&mut waiting, waits(Command::Redo)));
+        }
+        assert!(
+            !queue(&mut waiting, waits(Command::Redo)),
+            "a full queue refuses"
+        );
     }
 }

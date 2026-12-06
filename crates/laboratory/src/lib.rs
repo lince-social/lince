@@ -65,6 +65,7 @@ pub mod laminar_channel;
 pub mod acoustic_duct;
 
 pub mod strand_vibration;
+pub mod forward_hinge;
 
 pub const METHODS: &[lince_worker::Method] = &[
     lj_minimum::PROFILE.worker,
@@ -160,6 +161,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <strand_vibration::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<strand_vibration::Method>,
+    },
+    lince_worker::Method {
+        name: <forward_hinge::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<forward_hinge::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

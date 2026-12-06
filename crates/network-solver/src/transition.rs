@@ -72,6 +72,38 @@ impl Occurrence {
         this.backend = Backend::Detailed(this.network()?);
         Ok(this)
     }
+    /// Install a persisted DC RC boundary at the master's absolute time. The across
+    /// value initializes the actual M6 capacity. No synthetic timer edge is emitted.
+    pub fn resume_dc_capacity(
+        boundary: Boundary,
+        resistance: f64,
+        equilibrium: f64,
+        capacity: f64,
+    ) -> Result<Self, Error> {
+        if !boundary.storage.is_finite()
+            || !capacity.is_finite()
+            || capacity <= 0.
+            || !resistance.is_finite()
+            || resistance <= 0.
+            || !equilibrium.is_finite()
+            || boundary
+                .deadline_ns
+                .is_some_and(|deadline| deadline <= boundary.time_ns)
+        {
+            return Err(Error::InvalidModel);
+        }
+        let mut resumed = Self {
+            backend: Backend::Reduced(boundary.storage),
+            boundary,
+            ohms: resistance,
+            volts: equilibrium,
+            load: Load::Capacitor { farads: capacity },
+            period: 0,
+            on: 0,
+        };
+        resumed.backend = Backend::Detailed(resumed.network()?);
+        Ok(resumed)
+    }
     fn drive(&self, t: u64) -> f64 {
         if self.period == 0 || t % self.period < self.on {
             self.volts

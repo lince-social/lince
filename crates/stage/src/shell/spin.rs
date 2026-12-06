@@ -3,9 +3,8 @@
 //!
 //! Content describes a turn once — the node's transform at an epoch, a pivot, a rate — and the
 //! Stage writes the node's transform only when the turn would show: when a point at the given
-//! radius would have moved half a device pixel since the last write, on a view that shows the item
-//! at Live, and no more often than that view's output refreshes. A dial of 240 px that turns once
-//! an hour is one table entry written about every 1.2 s at zoom 1; nothing is encoded again.
+//! radius would have moved by its configured step since the last write, on a view that shows the item
+//! at Live, and no more often than that view's output refreshes. Nothing is encoded again.
 //!
 //! - **The angle is `rate × (now − epoch)`, computed each time** from the clock both threads read:
 //!   it cannot drift, whatever was skipped.
@@ -88,6 +87,7 @@ pub(crate) struct Spin {
     pub epoch: Ns,
     /// In the parent node's space, px.
     pub radius: f32,
+    step_px: f64,
     /// Only the origin goes round the pivot: the axes stay `xf`'s.
     pub upright: bool,
     /// The angle last written, and when.
@@ -131,6 +131,7 @@ impl<H: Host> Stage<H> {
         rate: f64,
         epoch: Ns,
         radius: f32,
+        step_px: f32,
         upright: bool,
     ) {
         self.shell.spins.forget(slot);
@@ -150,6 +151,11 @@ impl<H: Host> Stage<H> {
             rate,
             epoch,
             radius,
+            step_px: if step_px.is_finite() {
+                f64::from(step_px.max(0.0))
+            } else {
+                STEP_PX
+            },
             upright,
             written: angle,
             written_at: now,
@@ -182,7 +188,7 @@ impl<H: Host> Stage<H> {
             ));
             self.damage_row(row, &bounds);
         }
-        self.anchors_follow(spin.item);
+        self.anchors_spin(spin.item, spin.slot);
     }
 
     /// A spin's pivot in its item's space, and how many item px one px of its parent node's space
@@ -224,7 +230,7 @@ impl<H: Host> Stage<H> {
             }
             self.shell.spins.counts[1] += 1;
             if let Some((scale, period)) = self.spin_shown(k) {
-                let step = STEP_PX / (f64::from(spin.radius).max(1e-3) * scale.max(1e-9));
+                let step = spin.step_px / (f64::from(spin.radius).max(1e-3) * scale.max(1e-9));
                 let angle = angle_at(spin.rate, spin.epoch, now);
                 let lag = (angle - spin.written).abs();
                 let wait = if lag >= step {

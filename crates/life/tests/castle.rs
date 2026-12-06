@@ -186,6 +186,32 @@ fn bands_the_hand_and_the_upcoming_list_follow_the_rows() {
 }
 
 #[test]
+fn the_time_upcoming_list_and_memento_share_the_face_centre_after_loading() {
+    let (mut d, _life, _clock) = castle();
+    let controls = "Memento mori. Clock controls";
+    assert!(d.find(Role::Button, controls).is_some());
+    the_day(&mut d);
+    for _ in 0..2 {
+        d.attach();
+        let rect = |role, name| d.node_rect(d.find(role, name).unwrap()).unwrap();
+        let time = rect(Role::Label, "time");
+        let upcoming = rect(Role::List, "upcoming");
+        let skull = rect(Role::Button, controls);
+        for [x, _, width, _] in [time, upcoming, skull] {
+            assert!((x + width * 0.5 - 210.0).abs() < 1.0);
+        }
+        assert!(time[1] + time[3] < upcoming[1]);
+        assert!(upcoming[1] + upcoming[3] < skull[1]);
+        assert!((0.5 * (time[1] + skull[1] + skull[3]) - 210.0).abs() < 1.0);
+        d.click(Role::Button, controls).unwrap();
+        d.pump();
+        d.attach();
+        d.click(Role::Button, "Hide clock controls").unwrap();
+        d.pump();
+    }
+}
+
+#[test]
 fn a_tick_costs_the_countdowns_and_nothing_else() {
     let (mut d, life, clock) = castle();
     the_day(&mut d);
@@ -660,7 +686,7 @@ fn cards_follow_the_setting_the_mode_and_the_clock() {
 }
 
 #[test]
-fn only_the_cards_that_go_with_the_cursor_are_told_again_and_only_at_the_seam() {
+fn past_cards_move_with_the_hand_between_text_ticks_without_new_anchors() {
     let (mut d, _life, clock) = castle();
     snapshot(
         &mut d,
@@ -684,23 +710,36 @@ fn only_the_cards_that_go_with_the_cursor_are_told_again_and_only_at_the_seam() 
         "at the hand, 10:00: {:?}",
         first[1].at
     );
+    let turns = spins(&d);
+    assert_eq!(turns.len(), 1, "the moving cursor turns in the Stage");
+    let (slot, (_, rate, epoch, _, _), _) = turns[0];
+    assert_eq!(first[1].node, Some(slot));
+    assert_ne!(
+        first[0].node,
+        Some(slot),
+        "scheduled work stays on the dial"
+    );
+    assert!((rate - std::f64::consts::TAU / 3600.0).abs() < 1e-12);
+    assert_eq!(epoch, mono_ns(T0));
     for _ in 0..12 {
         pass(&mut d, &clock, 1000);
     }
-    let (then, sent_then) = anchors(&d);
-    assert!(
-        (1..=7).contains(&(sent_then - sent)),
-        "told {} times in twelve seconds",
-        sent_then - sent
-    );
-    assert!(near(then[0].at, first[0].at), "Review's point rests");
-    let round = f64::from(then[1].at[0] - 210.0)
-        .atan2(f64::from(210.0 - then[1].at[1]))
-        .to_degrees();
-    assert!(
-        (1.0..=1.2).contains(&round),
-        "the past point went with the hand, to the seam's last step: {round}° round"
-    );
+    assert_eq!(anchors(&d), (first, sent));
+    assert_eq!(spins(&d), turns);
+}
+
+#[test]
+fn an_instant_event_moves_to_the_cursor_as_soon_as_it_is_past() {
+    let (mut d, _life, clock) = castle();
+    snapshot(&mut d, SUB, 1, vec![entry(1, "Reminder", 0, None)]);
+    d.pump();
+    let cursor = spins(&d)[0].0;
+    assert_ne!(anchors(&d).0[0].node, Some(cursor));
+    pass(&mut d, &clock, 1000);
+    let (past, _) = anchors(&d);
+    assert_eq!(past[0].node, Some(cursor));
+    d.attach();
+    assert!(d.find(Role::Button, "Reminder 10:00 · past").is_some());
 }
 
 #[test]

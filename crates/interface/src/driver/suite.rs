@@ -745,6 +745,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-091-terrain-drape.case",
         include_str!("../../cases/workspace-091-terrain-drape.case"),
     ),
+    // Stage 099: the replayed depth windows, the static one adding no brick and two changes
+    // recovered, accepted and reopened, a misaligned window rejected, a stopped run released.
+    (
+        "workspace-099-changing-geometry.case",
+        include_str!("../../cases/workspace-099-changing-geometry.case"),
+    ),
     // Stage 100: the sheet-metal strip unfolded to its 125.07964 mm blank, refolded to its flanges,
     // a hem refused with the accepted pattern kept.
     (

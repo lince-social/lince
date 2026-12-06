@@ -17,9 +17,7 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: stage-checks-${{ github.ref }}
-  cancel-in-progress: true
+# Every push gets its own complete run: nothing cancels or queues another.
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true

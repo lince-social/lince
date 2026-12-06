@@ -733,6 +733,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-085-invented-world-route.case",
         include_str!("../../cases/workspace-085-invented-world-route.case"),
     ),
+    // Stage 087: the 100 000-feature city index built, searched by name and box, a bookmark
+    // revisited and a moved one reported, the missing fine tile's fallback read offline.
+    (
+        "workspace-087-city-revisit.case",
+        include_str!("../../cases/workspace-087-city-revisit.case"),
+    ),
     // Stage 090: the supplied photographs reconstructed in the bounded worker, reviewed, accepted,
     // reopened, cancelled, and a pair without parallax refused with its evidence.
     (

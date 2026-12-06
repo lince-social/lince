@@ -447,15 +447,24 @@ impl Kinds {
     pub const UNIT: Kinds = Kinds(1 << 8);
     /// The document's canvas calibration (stage 007).
     pub const CALIBRATION: Kinds = Kinds(1 << 9);
+    /// The occurrences a placement hides (stage 076): per-occurrence edits like overrides,
+    /// readable wherever the placement is and written by editors within their ceiling.
+    pub const HIDDEN: Kinds = Kinds(1 << 10);
+    /// A placement's support and the named selections on it (stage 013): readable wherever the
+    /// placement is, and written by editors within their ceiling. A mount (stage 022) is no kind
+    /// of its own: it is where the placement stands, a pose ([`Kinds::POSE`]).
+    pub const SUPPORT: Kinds = Kinds(1 << 11);
     /// Every kind.
-    pub const ALL: Kinds = Kinds(0x3FF);
+    pub const ALL: Kinds = Kinds(0xFFF);
     /// What a visitor may read: everything but Record bindings, behavior selections and the
-    /// canvas link (frame units and the calibration are geometry, and public).
-    pub const PUBLIC: Kinds = Kinds(0x3FF & !((1 << 4) | (1 << 6) | (1 << 7)));
-    /// What an editor may write, under the ceiling: frame units included, the document's
-    /// calibration not.
-    pub const EDITABLE: Kinds =
-        Kinds((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8));
+    /// canvas link (frame units, the calibration, mounts, hidden occurrences and supports are
+    /// geometry, and public).
+    pub const PUBLIC: Kinds = Kinds(0xFFF & !((1 << 4) | (1 << 6) | (1 << 7)));
+    /// What an editor may write, under the ceiling: frame units, mounts (as poses), hidden
+    /// occurrences and supports included, the document's calibration not.
+    pub const EDITABLE: Kinds = Kinds(
+        (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10) | (1 << 11),
+    );
 
     /// Whether every kind of `other` is in this set.
     pub fn has(self, other: Kinds) -> bool {
@@ -475,11 +484,10 @@ impl Kinds {
             Field::Behavior(..) => Kinds::BEHAVIOR,
             Field::Unit(_) => Kinds::UNIT,
             Field::Calibration => Kinds::CALIBRATION,
-            // A hidden occurrence and a support (source edits, named selections) change what a
-            // placement shows below it, as an override does; a mount ties it to another
-            // placement, as a frame parent does (stages 076, 013 and 022).
-            Field::Hidden(..) | Field::Support(_) => Kinds::OVERRIDE,
-            Field::Mount(_) => Kinds::PARENT,
+            Field::Hidden(..) => Kinds::HIDDEN,
+            Field::Support(_) => Kinds::SUPPORT,
+            // A mount says where the placement stands: a pose, like a move.
+            Field::Mount(_) => Kinds::POSE,
         }
     }
 }
@@ -599,8 +607,10 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Link { .. } => readable(Kinds::LINK),
         DocOp::Declare { .. } => readable(Kinds::UNIT),
         DocOp::Calibrate { .. } => readable(Kinds::CALIBRATION),
-        DocOp::Hide { .. } | DocOp::Support { .. } => readable(Kinds::OVERRIDE),
-        DocOp::Mount { .. } => readable(Kinds::PARENT),
+        DocOp::Hide { .. } => readable(Kinds::HIDDEN),
+        DocOp::Support { .. } => readable(Kinds::SUPPORT),
+        // Mounting moves the placement onto its support's face: sent where moves are.
+        DocOp::Mount { .. } => readable(Kinds::POSE),
     }
 }
 

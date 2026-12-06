@@ -739,6 +739,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-100-sheet-metal-pattern.case",
         include_str!("../../cases/workspace-100-sheet-metal-pattern.case"),
     ),
+    // Stage 101: the laminate layup regenerated with a thicker core and a third repeat, each ply
+    // keeping its source and material, a malformed ply refused.
+    (
+        "workspace-101-laminate-layup.case",
+        include_str!("../../cases/workspace-101-laminate-layup.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

@@ -36,6 +36,7 @@ pub mod id;
 pub mod identity;
 /// Projected state and virtual timelines.
 pub mod imagination;
+pub mod inventory;
 /// JSON encoding checks and hashes.
 pub mod json;
 pub mod karma;

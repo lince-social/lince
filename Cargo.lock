@@ -8820,6 +8820,7 @@ name = "lince-incremental"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "lince-scene",
  "serde_json",
  "tempfile",
 ]
@@ -8889,6 +8890,7 @@ dependencies = [
  "lince-host-drm",
  "lince-i18n",
  "lince-ide",
+ "lince-incremental",
  "lince-insight",
  "lince-instinct",
  "lince-ithkuil",
@@ -8958,6 +8960,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "crc",
+ "lince-incremental",
  "lince-scene",
  "rtrb",
  "rustix 1.1.6",
@@ -8980,6 +8983,7 @@ dependencies = [
 name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "lince-dynamics",
  "lince-network-solver",
  "lince-wire",
@@ -9425,6 +9429,7 @@ dependencies = [
  "gltf",
  "lince-journal",
  "lince-scene",
+ "lince-wire",
  "memmap2",
  "naga",
  "nalgebra 0.32.6",

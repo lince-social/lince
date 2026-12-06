@@ -70,6 +70,7 @@ pub(crate) mod motor_bench;
 pub(crate) mod filter_bench;
 pub(crate) mod firmware_mcu;
 pub mod furnish_room;
+pub(crate) mod action_binding;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

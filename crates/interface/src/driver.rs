@@ -61,6 +61,7 @@ pub mod led_curve;
 pub mod film_growth;
 pub mod water_photons;
 pub mod decay_inventory;
+pub mod heat_response;
 pub(crate) mod science_study;
 pub mod corridor;
 pub mod crystal_cell;

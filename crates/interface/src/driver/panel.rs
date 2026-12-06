@@ -44,6 +44,7 @@
 //! (the `components` case places every kind in its own process).
 
 mod board_rules;
+mod adaptation;
 mod bus_trace;
 mod clocks;
 mod device_ports;
@@ -436,6 +437,7 @@ enum Page {
     MovementModule,
     PoweredLamp,
     LampEquivalent,
+    Adaptation,
     Prototype,
     Results,
     Resources,
@@ -1402,6 +1404,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let lamp_equivalent_state = Rc::new(RefCell::new(lamp_equivalent::Bench::default()));
         let lamp_equivalent_revision = w.signal(0u64);
+        // A second line for the simulation-cost, running-material and elastic-part benches
+        // (stages 075, 139, 145), so neither line passes the panel's 616 px.
+        let line = look::row(w, frame, 6.0);
+        look::button(w, line, "Simulation cost", move |w| {
+            w.set(page, Page::Adaptation)
+        });
+        let adaptation_state = Rc::new(RefCell::new(adaptation::Bench::default()));
+        let adaptation_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1692,6 +1702,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                             &lamp_equivalent_state,
                             lamp_equivalent_revision,
                         )
+                Page::Adaptation => {
+                    w.get(adaptation_revision);
+                    w.untrack(|w| {
+                        adaptation::show(w, body, &adaptation_state, adaptation_revision)
                     });
                     return;
                 }

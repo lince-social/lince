@@ -3,6 +3,7 @@
 pub mod domains;
 pub mod motor;
 mod linear;
+pub mod policy;
 mod step;
 pub mod thermal_model;
 mod topology;

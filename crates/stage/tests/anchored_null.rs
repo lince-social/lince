@@ -229,6 +229,7 @@ fn points(at: &[(u64, [f32; 2])]) -> Vec<CardPoint> {
     at.iter()
         .map(|&(key, at)| CardPoint {
             key,
+            node: None,
             at,
             colour: 0x7340_4040,
         })
@@ -481,5 +482,73 @@ fn cards_follow_a_node_that_turns_and_keep_the_side_they_were_dropped_on() {
         rested,
         "the same side when its point comes again"
     );
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_turning_anchor_does_not_shuffle_cards_at_the_same_side_of_the_clock() {
+    let mut r = start();
+    let owner = r.owner;
+    let cards = r.spawn(&[1, 2]);
+    let node = slots::INNER;
+    let pivot = [100.0, 100.0];
+    r.txn(|t| {
+        t.items.push(ItemUpdate {
+            item: owner,
+            props: vec![PropPatch::Add {
+                slot: node,
+                parent: NONE,
+                xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                flags: 0,
+                opacity: 1.0,
+            }],
+            ..Default::default()
+        })
+    });
+    r.request(ShellRequest::Arrange {
+        owner,
+        arrangement: Arrangement::Anchored(layout(0)),
+    });
+    let mut anchors = points(&[(1, [180.0, 100.0]), (2, [180.0, 100.0])]);
+    anchors[0].node = Some(node);
+    r.request(ShellRequest::CardAnchors {
+        owner,
+        points: anchors,
+    });
+    r.wait_box(
+        cards[1],
+        "the fixed card settles below its neighbour",
+        ([170.0, 48.1], CARD),
+    );
+    let fixed = r.state(cards[1]).0;
+    for step in 1..=12 {
+        let xf = lince_stage::shell::spin::turned(
+            &[1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            pivot,
+            step as f64 * 0.002,
+            false,
+        );
+        r.txn(|t| {
+            t.items.push(ItemUpdate {
+                item: owner,
+                props: vec![PropPatch::SetLocal { slot: node, xf }],
+                ..Default::default()
+            })
+        });
+        r.barrier();
+        assert_eq!(r.state(cards[1]).0, fixed, "the fixed card keeps its slot");
+        let (([x, y], _), _) = r.state(cards[0]);
+        assert!(
+            (x - 170.0).abs() < 1.0 && y.abs() < 1.0,
+            "small motion: {x}, {y}"
+        );
+        assert!(fixed.0[1] - y >= 47.99, "the cards stay apart");
+    }
+    let string = r
+        .strings()
+        .into_iter()
+        .find(|(_, item)| *item == Some(cards[0]))
+        .unwrap();
+    assert!(string.0[1] > 1.0, "the string follows the turning anchor");
     r.stage.stop().expect("clean stop");
 }

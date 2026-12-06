@@ -7,14 +7,9 @@
 //! and carries the cards along when the clock moves or the user drags one aside. The clock never
 //! knows where a card is, and nothing runs for the cards at rest.
 //!
-//! **The points live in the dial's own node.** A band that rests on the dial has a point that
-//! never moves in it: with the moving cursor the dial stands still, and with the fixed cursor the
-//! Stage turns the dial and the points with it, so the cards go round with no message at all.
-//! Only what goes with the cursor — queued work, past points, a band that fills the whole dial —
-//! has a point that moves in the dial's node, and those are sent again when the seam is drawn
-//! again, never more often.
-//!
-//! A card's text changes only with the schedule, so a second passing costs the cards nothing.
+//! Each point lives in the same rotating frame as its band. The dial carries points at absolute
+//! times and the cursor carries queued work, past points and bands that fill the aperture.
+//! The Stage turns those nodes, so a second passing sends no new card positions.
 //!
 //! **"Cards: on hover"** (TC44, both faces): no card floats. Each band is covered by regions that
 //! hear the pointer come and go — the Stage says when, never per motion — and the band under the
@@ -24,7 +19,7 @@
 
 use super::entries::{self, Band, Entry};
 use super::face::{self, Look};
-use super::geometry::Mode;
+use super::geometry::{Cursor, Mode};
 use super::{Cards, Ctx, Moments, geometry};
 use lince_content::bus::{RecordId, RowKey};
 use lince_content::place::{AnchoredLayout, Arrangement, CardPoint, NO_GROUP, SpawnMode, SpawnRow};
@@ -105,14 +100,14 @@ pub(crate) struct Kept {
     arranged: Cell<Option<AnchoredLayout>>,
     points: RefCell<Vec<CardPoint>>,
     select: RefCell<Option<Select>>,
-    /// "Cards: on hover": the regions over the dial's bands and over the seam's, and the card shown.
-    regions: [Signal<Regions>; 2],
+    /// "Cards: on hover": the regions over each layer's bands, and the card shown.
+    regions: [Signal<Regions>; 3],
     hovered: RefCell<Option<Hovered>>,
 }
 
 impl Kept {
     pub fn new(w: &mut World) -> Kept {
-        let regions = [w.signal(Regions::default()), w.signal(Regions::default())];
+        let regions = std::array::from_fn(|_| w.signal(Regions::default()));
         Kept {
             list: w.signal(Rc::new(Vec::new())),
             placed: RefCell::new(Vec::new()),
@@ -124,7 +119,7 @@ impl Kept {
         }
     }
 
-    /// The bands drawn in `layer` (0: the dial's, 1: the seam's), each with the points along it:
+    /// The bands drawn in `layer`, each with the points along it:
     /// with "Cards: on hover" (`on`) their hover regions follow, made again only when one has
     /// come, gone or moved four pixels.
     pub fn set_regions(
@@ -236,15 +231,19 @@ pub fn anchor(e: &Entry, b: &Band, at: i64, now: i64, aperture_ms: i64) -> (i64,
     }
 }
 
+/// Whether a band and its card are attached to the cursor rather than civil time.
+pub(super) fn follows_cursor(e: &Entry, b: &Band, at: i64, aperture_ms: i64) -> bool {
+    anchor(e, b, at, at, aperture_ms).1
+}
+
 /// Whether the clock floats its cards (TC39, TC45): the coiled face with "Cards: floating".
 fn floats(mode: Mode, cards: Cards) -> bool {
     mode == Mode::Coiled && cards == Cards::Floating
 }
 
 /// The cards of the clock being built: who they are and what they say (when the dial is drawn
-/// again), and where their strings start (also when the seam is, for the cards that go with the
-/// cursor). `dial` is the dial's node.
-pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) {
+/// again), and where their strings start. Each point rides its dial or cursor node.
+pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx, cursor: NodeIdx) {
     let c = cx.clone();
     let select: Select = Rc::new(move |w: &mut World, key| {
         let es = w.untrack(|w| w.read(c.entries));
@@ -260,7 +259,7 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
             *current = None;
         }
     });
-    let (dial_at, seam_at, shape) = (m.dial, m.seam, m.shape);
+    let (dial_at, shape) = (m.dial, m.shape);
     let c = cx.clone();
     w.effect(move |w| {
         let at = w.read(dial_at);
@@ -315,33 +314,26 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
         let es = w.read(c.entries);
         let past = w.get(c.k.past);
         let sel = w.get(c.k.selected).map(|s| s.0);
-        let drawn = entries::bands(&es, at, at + sh.3, past);
-        let follows = drawn
-            .iter()
-            .take(MAX_CARDS)
-            .any(|b| anchor(&es[b.entry], b, at, at, sh.3).1);
-        let now = if follows { w.read(seam_at) } else { at };
-        let bands = if now == at {
-            drawn
-        } else {
-            entries::bands(&es, now, now + sh.3, past)
-        };
+        let bands = entries::bands(&es, at, at + sh.3, past);
         let g = geometry(sh, at, offset);
         let lk = Look::themed(w, c.item);
+        let dial_slot = w.inner_slot(dial);
+        let cursor_slot = w.inner_slot(cursor);
         let mut points: Vec<CardPoint> = bands
             .iter()
             .take(MAX_CARDS)
             .map(|b| {
                 let e = &es[b.entry];
-                let (instant, _) = anchor(e, b, at, now, sh.3);
+                let (instant, follows) = anchor(e, b, at, at, sh.3);
                 let colour = face::fade(
                     face::band_colour(&lk, e.order, sel == Some(e.key), b.past),
                     0.45,
                 );
                 CardPoint {
                     key: e.key,
+                    node: Some(if follows { cursor_slot } else { dial_slot }),
                     at: g.polar(
-                        g.dial_angle(sh.1, instant, offset),
+                        g.dial_angle(if follows { Cursor::Fixed } else { sh.1 }, instant, offset),
                         g.radius() + face::lane_offset(&lk, b.lane),
                     ),
                     colour,
@@ -502,17 +494,16 @@ fn builder(k: Rc<super::Kept>) -> Builder {
     })
 }
 
-/// "Cards: on hover" (TC44): the regions over the bands of the clock being built — the dial's in
-/// the dial's node `dial`, the seam's on the face `frame` — each showing its band's card while
-/// the pointer is over it. A press on one selects its band (it lies within 12 px of it, TC57).
-pub(super) fn hovering(w: &mut World, cx: &Rc<Ctx>, dial: NodeIdx, frame: NodeIdx) {
+/// "Cards: on hover" (TC44): regions travel with the bands in their own nodes and show each
+/// band's card while the pointer is over it. A press on one selects its band (TC57).
+pub(super) fn hovering(w: &mut World, cx: &Rc<Ctx>, layers: [NodeIdx; 3]) {
     let free = LayoutStyle {
         dir: lince_content::style::Dir::Free,
         ..LayoutStyle::default()
     }
     .w(Sizing::Fill(1.0))
     .h(Sizing::Fill(1.0));
-    for (layer, parent) in [dial, frame].into_iter().enumerate() {
+    for (layer, parent) in layers.into_iter().enumerate() {
         let host = w.node(parent, NodeKind::Box, free, Visual::NONE);
         let c = cx.clone();
         w.effect(move |w| {

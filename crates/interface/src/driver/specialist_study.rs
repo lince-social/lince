@@ -75,6 +75,16 @@ pub fn open<S: Study + 'static>(
     settings: &[(Text, Value)],
     pid: Pid,
 ) {
+    open_with_projection::<S>(w, item, title, settings, pid, None);
+}
+pub(super) fn open_with_projection<S: Study + 'static>(
+    w: &mut World,
+    item: ItemId,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    projected: Option<fn(&Specimen) -> Option<String>>,
+) {
     let initial = settings
         .iter()
         .find_map(|(k, v)| {
@@ -115,6 +125,49 @@ pub fn open<S: Study + 'static>(
             let c = w.get(cfg);
             let status = w.signal(Arc::<str>::from(c.answer.as_str()));
             if !w.is_inert(item) {
+                if let Some(project) = projected {
+                    let shared = Rc::new(RefCell::new(None::<super::study_observer::Sharing>));
+                    let grant = shared.clone();
+                    look::button(w, p, "Share retained force ranges", move |w| {
+                        let kept = w.get(cfg);
+                        let prefix = format!(
+                            "{} · {} · {} subdivisions\n",
+                            S::METHOD,
+                            kept.source,
+                            kept.n
+                        );
+                        if !kept.answer.starts_with(&prefix) {
+                            w.set(status, "Run this study before sharing a result.".into());
+                            return;
+                        }
+                        let specimen = Specimen {
+                            source: kept.source,
+                            parameters: kept.params,
+                            resolution: kept.n,
+                        };
+                        let Some(public) = project(&specimen) else {
+                            w.set(status, "This result has no public force projection.".into());
+                            return;
+                        };
+                        let feed = super::study_observer::Feed::new();
+                        feed.publish(pid.0, 1, "retained", &public);
+                        match super::study_observer::Sharing::open(feed) {
+                            Ok(share) => {
+                                w.set(
+                                    status,
+                                    format!("Observe on {} · grant {}", share.address, share.token)
+                                        .into(),
+                                );
+                                *grant.borrow_mut() = Some(share);
+                            }
+                            Err(reason) => w.set(status, reason.into()),
+                        }
+                    });
+                    look::button(w, p, "Revoke observation", move |w| {
+                        shared.borrow_mut().take();
+                        w.set(status, "Observation revoked.".into());
+                    });
+                }
                 let source = field(w, p, "Source and revision", &c.source, 96);
                 let params = field(w, p, S::LABELS, &c.params, 800);
                 let n = field(w, p, "Subdivisions (4–128)", &c.n.to_string(), 4);

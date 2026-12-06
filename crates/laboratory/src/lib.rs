@@ -66,6 +66,7 @@ pub mod acoustic_duct;
 
 pub mod strand_vibration;
 pub mod forward_hinge;
+pub mod isometric_force;
 
 pub const METHODS: &[lince_worker::Method] = &[
     lj_minimum::PROFILE.worker,
@@ -165,6 +166,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <forward_hinge::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<forward_hinge::Method>,
+    },
+    lince_worker::Method {
+        name: <isometric_force::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<isometric_force::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

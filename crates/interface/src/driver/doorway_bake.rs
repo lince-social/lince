@@ -86,8 +86,8 @@ fn boundary(tris: &[[Vec3; 3]]) -> Vec<Vec3> {
     let key = |v: Vec3| v.to_array().map(|c| (c * 1e4).round() as i64);
     let mut edges = std::collections::BTreeMap::new();
     for t in tris {
-        for i in 0..3 {
-            let (a, b) = (key(t[i]), key(t[(i + 1) % 3]));
+        for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+            let (a, b) = (key(t[i]), key(t[j]));
             *edges
                 .entry(if a < b { (a, b) } else { (b, a) })
                 .or_insert(0) += 1;

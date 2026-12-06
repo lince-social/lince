@@ -93,6 +93,7 @@ mod fixtures;
 mod folders;
 mod gallery;
 mod generated_review;
+mod globe_place;
 mod grants;
 mod headless;
 mod heap_audit;

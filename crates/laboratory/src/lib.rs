@@ -60,6 +60,7 @@ pub mod cohesive_opening;
 pub mod coupon_press;
 pub mod soil_settlement;
 pub mod thermal_expansion;
+pub mod thermoelastic_step;
 
 
 pub const METHODS: &[lince_worker::Method] = &[
@@ -140,6 +141,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <thermal_expansion::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<thermal_expansion::Method>,
+    },
+    lince_worker::Method {
+        name: <thermoelastic_step::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<thermoelastic_step::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

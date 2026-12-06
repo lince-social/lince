@@ -34,6 +34,22 @@ pub fn is_open(w: &World, key: &str) -> bool {
         .is_some_and(|e| e.0.borrow().contains(key))
 }
 
+fn expansion(w: &mut World) -> Rc<Expansion> {
+    match w.ext::<Expansion>() {
+        Some(e) => e,
+        None => {
+            let e = Rc::new(Expansion::default());
+            w.set_ext(e.clone());
+            e
+        }
+    }
+}
+
+/// Marks a section open for the next time its page is built.
+pub(crate) fn open_on_build(w: &mut World, key: &str) {
+    expansion(w).0.borrow_mut().insert(Arc::from(key));
+}
+
 /// A section titled `title` under `parent`, kept open or closed by `key`; `build` makes its body
 /// under the node it is given each time the section opens. Returns the section's column.
 pub fn accordion(
@@ -43,14 +59,7 @@ pub fn accordion(
     title: &str,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
-    let kept = match w.ext::<Expansion>() {
-        Some(e) => e,
-        None => {
-            let e = Rc::new(Expansion::default());
-            w.set_ext(e.clone());
-            e
-        }
-    };
+    let kept = expansion(w);
     let key: Arc<str> = Arc::from(key);
     let open = w.signal(kept.0.borrow().contains(&key));
     let section = w.node(

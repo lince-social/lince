@@ -142,10 +142,8 @@ impl Geometry {
         }
     }
 
-    /// How often a dial's seam is redrawn, ms — the hand, and the band ends at it — when the rim
-    /// has moved half a pixel past it, at least a second apart: with the moving cursor the hand
-    /// goes round the dial, with the fixed cursor the dial turns under the hand. A timeline's now
-    /// is its left end: `i64::MAX`.
+    /// How often the seam's clipped ranges are redrawn, ms, when the rim has moved half a pixel
+    /// under the hand, at least a second apart. A timeline has no seam: `i64::MAX`.
     pub fn seam_every_ms(&self) -> i64 {
         match self.mode {
             Mode::Coiled => every(TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64),

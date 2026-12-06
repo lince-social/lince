@@ -35,6 +35,7 @@
 //!             --program-callback-commit  program: each frame a buffer commit, then a callback-only one
 //!             --parent-noise HZ          nested: HZ parent events a second (DR-59)
 //!             --lean                     no GPU clock or pipeline statistics, as lince-interface (DR-58)
+//!             --h2-scale N               h2: the scene's splats and triangles times N (baseline scaling)
 //! ```
 
 use lince_stage::gpu::{DeviceConfig, Gpu};
@@ -47,7 +48,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|press|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|press|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean] [--h2-scale N]"
     );
     ExitCode::from(2)
 }
@@ -152,6 +153,11 @@ fn main() -> ExitCode {
                         .map_err(|e| format!("--path-start: {e}"))?
                 }
                 "--small-scene" => opts.small_scene = true,
+                "--h2-scale" => {
+                    opts.h2_scale = value("--h2-scale")?
+                        .parse()
+                        .map_err(|e| format!("--h2-scale: {e}"))?
+                }
                 "--no-grid" => opts.grid = false,
                 "--unpaced" => opts.unpaced = true,
                 "--program-size" => {

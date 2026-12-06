@@ -75,6 +75,7 @@ pub const INFLUENCE: &str = "Rules affecting a Sand";
 pub const NO_SUBJECT: &str = "Select a Sand to inspect its evaluated rules.";
 /// What the selection section says with nothing selected.
 pub const NOTHING_SELECTED: &str = "Nothing selected. Click a Sand in edit mode to select it.";
+const INTERFACE_SECTION: &str = "interface";
 
 /// The panel's tabs, in order (EM37).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -174,6 +175,8 @@ pub struct PanelState {
     /// The Sand whose text page the panel shows in place of its tab's page ("Edit text in …" in
     /// the store's list, the old `EditSand`), until a tab is pressed.
     pub text_of: Signal<Option<ItemId>>,
+    /// Rebuilds the Customization scroll view at the top when opened from a Sand.
+    customization_visit: Signal<u64>,
 }
 
 /// What asks the deletion confirmation about items (the panel's Remove, CF2).
@@ -191,7 +194,17 @@ impl PanelState {
             editor: Rc::new(crate::shortcuts::EditorState::new(w)),
             asker: RefCell::new(None),
             text_of: w.signal(None),
+            customization_visit: w.signal(0),
         }
+    }
+
+    pub(crate) fn customize_sand(&self, w: &mut World, item: ItemId) {
+        crate::customization::select_sand(w, item);
+        crate::accordion::open_on_build(w, INTERFACE_SECTION);
+        w.set(self.text_of, None);
+        w.set(self.tab, Tab::Customization);
+        let visit = w.peek(self.customization_visit).unwrap_or_default();
+        w.set(self.customization_visit, visit.wrapping_add(1));
     }
 
     /// Asks the deletion confirmation about `items` (CF2: the store's Remove), as the Stage's
@@ -382,6 +395,9 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         let (m, s) = (model.clone(), st.clone());
         w.effect(move |w| {
             let t = w.get(s.tab);
+            if t == Tab::Customization {
+                w.get(s.customization_visit);
+            }
             let fixed = t == Tab::Shortcuts && w.read(tall);
             let text_of = w.get(s.text_of);
             w.untrack(|w| {
@@ -572,7 +588,7 @@ fn build_page(
             crate::accordion::accordion(
                 w,
                 page,
-                "interface",
+                INTERFACE_SECTION,
                 "Workspace, canvas and interface",
                 move |w, body| {
                     crate::customization::page(w, body, &m1, item, workspace);

@@ -8,8 +8,8 @@
 //! | `typing` | a key that makes Content re-encode one label: input-to-frame latency |
 
 use super::procfs::{self, TaskStat};
-pub use super::ready::{bring_up, settle, wait_pipelines, wait_shown};
 use super::ready::sleep;
+pub use super::ready::{bring_up, settle, wait_pipelines, wait_shown};
 use super::{HostChoice, Rig, RigConfig, RigReport, Rng, SceneSpec};
 use crate::host::headless::HeadlessOutput;
 use crate::measure::{FrameRec, InputClass, InputRec, MissReason, Summary, quantile};
@@ -63,6 +63,9 @@ pub struct Options {
     pub path_start: f64,
     /// h2: the small scene of the World workstream's tests instead of the full one.
     pub small_scene: bool,
+    /// h2: the full scene's splats and model triangles multiplied by this (the scaling runs of
+    /// the Workspace plan's baseline, fixture B46); 1 by default.
+    pub h2_scale: u32,
     /// How many synthetic program windows (with `producer`).
     pub producers: usize,
     /// Drag the canvas with the pointer at this rate (Hz) during the window, instead of the
@@ -114,6 +117,7 @@ impl Default for Options {
             path_at: None,
             path_start: 0.0,
             small_scene: false,
+            h2_scale: 1,
             producers: 1,
             pointer: None,
             pictures: None,
@@ -2135,6 +2139,20 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// The H2 scene a run asks for: the small one, or the full one scaled by `h2_scale`.
+pub fn h2_options(opts: &Options) -> lince_world::fixture::H2Options {
+    if opts.small_scene {
+        return lince_world::fixture::H2Options::small();
+    }
+    let full = lince_world::fixture::H2Options::default();
+    let k = opts.h2_scale.max(1);
+    lince_world::fixture::H2Options {
+        splats: full.splats.saturating_mul(k as usize),
+        model_triangles: full.model_triangles.saturating_mul(k),
+        ..full
+    }
+}
+
 /// Runs a scenario by name.
 pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     match name {
@@ -2172,11 +2190,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     out.period_ns = period;
     let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
     std::mem::forget(content);
-    let scene_opts = if opts.small_scene {
-        lince_world::fixture::H2Options::small()
-    } else {
-        lince_world::fixture::H2Options::default()
-    };
+    let scene_opts = h2_options(opts);
     let (path_at, path_start) = (opts.path_at, opts.path_start);
     let t_build = std::time::Instant::now();
     let (mut stage, _grants, built) = spawn_headless(

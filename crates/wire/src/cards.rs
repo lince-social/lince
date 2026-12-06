@@ -165,7 +165,10 @@ impl Default for AnchoredLayout {
 pub struct CardPoint {
     /// The card's row key (`SpawnRow::key`).
     pub key: u64,
-    /// In the space of [`AnchoredLayout::node`].
+    /// An individual anchor can ride another inner node of the same owner.
+    /// `None` uses [`AnchoredLayout::node`].
+    pub node: Option<u32>,
+    /// In the space of the anchor's node.
     pub at: [f32; 2],
     /// The colour of the card's string, a premultiplied literal.
     pub colour: u32,

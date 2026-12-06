@@ -249,9 +249,16 @@ impl Run<'_> {
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         for _ in 0..4 {
-            let seen = self.until(|r| r.sought(t))?;
-            self.reveal(seen.found.node)?;
-            let seen = self.until(|r| r.one(t))?;
+            let sought = self.until(|r| r.sought(t))?;
+            self.reveal(sought.found.node)?;
+            let mut seen = self.until(|r| r.one(t))?;
+            // A page rebuilt by the step before (a press the Content thread took only now) has
+            // the control again as a new row: the old one was revealed, or nothing was when it
+            // had gone, and the new one may still sit below its panel's fold. Reveal that one.
+            if seen.found.node != sought.found.node {
+                self.reveal(seen.found.node)?;
+                seen = self.until(|r| r.one(t))?;
+            }
             let p = self.middle(&seen);
             self.pointer(p, PointerCtl::Motion);
             thread::sleep(Duration::from_millis(40));

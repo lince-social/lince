@@ -132,6 +132,7 @@ impl Registry {
         let mut registry = Self::default();
         register_electrical(&mut registry);
         register_lumped(&mut registry);
+        register_electrothermal(&mut registry);
         registry
     }
 }
@@ -290,4 +291,25 @@ fn register_lumped(registry: &mut Registry) {
             exhibits,
         });
     }
+}
+
+/// Stage 162: the circuit's heat on its own thermal ladder, in the circuit's group.
+fn register_electrothermal(registry: &mut Registry) {
+    const HEATED: Exhibit = Exhibit {
+        title: "Heated lamp",
+        setup: "12 V · 24 Ω lamp · 10 kΩ, 100 µF timer · 4 K/W to ambient · 5 J/K",
+        primary: false,
+        sample_ns: 20_000_000_000,
+        sample: crate::electrothermal::exhibit,
+    };
+    registry.register(Descriptor {
+        domain: Domain::Thermal,
+        id: crate::electrothermal::METHOD.id,
+        name: "Heat from circuit losses",
+        validity: crate::electrothermal::METHOD.conditions,
+        analyses: "Lumped transient, solved in the circuit's group",
+        evidence: "162 B44 load step against the exact piecewise-exponential solution",
+        reductions: &["exact exponential integration (D15a.5)"],
+        exhibits: &[HEATED],
+    });
 }

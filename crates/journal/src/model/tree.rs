@@ -19,7 +19,7 @@ use std::fmt;
 use lince_scene::doc::finish::Shape;
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
-    Mount, NO_ROTATION, Override, Placement, Pose, Relation, Selection, Support,
+    Mount, NO_ROTATION, Override, Placement, Pose, Relation, Selection, Support, Wall,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -275,12 +275,12 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 13     | mount                  | 2        | 022   | written, read |
 /// | 15     | hidden paths           | 3        | 076   | written, read |
 /// | 17     | support                | 4        | 013   | written, read |
+/// | 18     | an analytic wall       | 5        | 028   | written, read |
 /// | 20     | relations to the parent | 6       | 034   | written, read |
 /// | 21     | an exact part history  | 7        | 062   | written, read |
 ///
-/// Columns 14, 16 and 19 are free (18 is claimed by stage 028); a new field takes the next free
-/// column from 19. A stage that brings a field adds its `any` to `optional` in
-/// [`Rows::put_leaf`], writes its column after
+/// Columns 14, 16 and 19 are free; a new field takes the next free column from 19. A stage
+/// that brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
 /// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
@@ -294,10 +294,13 @@ impl Rows for Placement {
         let mounting = placed.clone().any(|p| p.mount.is_some());
         let hiding = placed.clone().any(|p| !p.hidden.is_empty());
         let supporting = placed.clone().any(|p| p.support.is_some());
+        let walling = placed.clone().any(|p| p.wall.is_some());
         let relating = placed.clone().any(|p| !p.relations.is_empty());
         let shaping = placed.clone().any(|p| p.shape.is_some());
         // The optional columns this leaf writes, in column order.
-        let optional = [selecting, declaring, mounting, hiding, supporting, relating, shaping];
+        let optional = [
+            selecting, declaring, mounting, hiding, supporting, walling, relating, shaping,
+        ];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
         w.var(10 + optional.iter().filter(|written| **written).count() as u64);
@@ -354,6 +357,9 @@ impl Rows for Placement {
             column(out, 17, 1, |w| {
                 placed.clone().for_each(|p| w.put(&p.support))
             });
+        }
+        if walling {
+            column(out, 18, 1, |w| placed.clone().for_each(|p| w.put(&p.wall)));
         }
         if relating {
             column(out, 20, 1, |w| {
@@ -418,6 +424,7 @@ impl Rows for Placement {
         let mounts = each_or(&fields, 13, n, None, <Option<Mount> as Codec>::get)?;
         let hidden = each_or(&fields, 15, n, Vec::new(), <Vec<Vec<SlotId>> as Codec>::get)?;
         let supports = each_or(&fields, 17, n, None, <Option<Support> as Codec>::get)?;
+        let walls = each_or(&fields, 18, n, None, <Option<Wall> as Codec>::get)?;
         let relations = each_or(&fields, 20, n, Vec::new(), <Vec<Relation> as Codec>::get)?;
         let shapes = each_or(&fields, 21, n, None, <Option<Shape> as Codec>::get)?;
         Ok(overrides
@@ -427,13 +434,20 @@ impl Rows for Placement {
             .zip(mounts)
             .zip(hidden)
             .zip(supports)
+            .zip(walls)
             .zip(relations)
             .zip(shapes)
             .enumerate()
             .map(
                 |(
                     i,
-                    (((((((overrides, behaviors), unit), mount), hidden), support), relations), shape),
+                    (
+                        (
+                            ((((((overrides, behaviors), unit), mount), hidden), support), wall),
+                            relations,
+                        ),
+                        shape,
+                    ),
                 )| {
                     (
                         SlotId(keys[i]),
@@ -456,6 +470,7 @@ impl Rows for Placement {
                             mount,
                             hidden,
                             support,
+                            wall,
                             relations,
                             shape,
                         },
@@ -796,10 +811,11 @@ impl Tree {
             | DocOp::Hide { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Relate { slot, .. }
-            | DocOp::Shape { slot, .. }
+            | DocOp::Wall { slot, .. }
             | DocOp::Support { slot, .. }
             | DocOp::Bind { slot, .. }
-            | DocOp::Mount { slot, .. } => self.placements.touch(slot.0),
+            | DocOp::Mount { slot, .. }
+            | DocOp::Shape { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }
     }

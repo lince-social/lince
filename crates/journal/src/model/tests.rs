@@ -1772,3 +1772,110 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
     assert!(!store.document().placements.contains_key(&ids.wall));
     assert!(store.document().validate().is_ok());
 }
+
+/// Stage 028, completion check 1 on the store: a measured opening made in the room's wall is
+/// saved (one accepted edit), the store reopened after a crash and again from a snapshot holds
+/// the opening exactly, and undoing the edit (its inverse accepted as a new edit) leaves the
+/// plain wall, which a reopen keeps. A length change after the opening reopens as well.
+#[test]
+fn a_wall_opening_is_saved_reopened_and_undone() {
+    use lince_scene::doc::wall::{Length, room_wall};
+
+    let (example, ids) = room_wall();
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let plain = store.document().placements[&ids.wall]
+        .wall
+        .clone()
+        .expect("a wall");
+    let mm = Length::mm;
+    let (opened_wall, id) = plain
+        .with_opening(mm(1_000), mm(900), mm(1_200), mm(1_200))
+        .expect("opening");
+    let ops = vec![DocOp::Wall {
+        slot: ids.wall,
+        from: Some(plain.clone()),
+        to: Some(opened_wall.clone()),
+    }];
+    let undo = doc::inverses(&ops);
+    let saved = store.accept(&edit("opening", ops)).expect("saved");
+    assert!(saved.bytes < 400, "an opening is one small record: {}", saved.bytes);
+
+    // Reopened from the log after a crash.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    let held = store.document().placements[&ids.wall].wall.clone();
+    assert_eq!(held.as_ref(), Some(&opened_wall));
+    let o = opened_wall.opening(id).expect("the opening");
+    assert_eq!((o.x, o.sill, o.width, o.height), (mm(1_000), mm(900), mm(1_200), mm(1_200)));
+
+    // Reopened from a snapshot: the wall column reads back.
+    store.snapshot().expect("snapshot");
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(store.revision(), revision);
+    assert_eq!(
+        store.document().placements[&ids.wall].wall.as_ref(),
+        Some(&opened_wall)
+    );
+
+    // Undone: the inverse accepted as a new edit; a stale undo is refused.
+    store.accept(&edit("undo", undo.clone())).expect("undone");
+    assert_eq!(
+        store.document().placements[&ids.wall].wall.as_ref(),
+        Some(&plain)
+    );
+    assert!(store.accept(&edit("undo again", undo)).is_err());
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, _) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(
+        store.document().placements[&ids.wall].wall.as_ref(),
+        Some(&plain)
+    );
+
+    // The opening again, then a longer wall: both reopen.
+    let longer = opened_wall.with_length(mm(4_000)).expect("longer");
+    store
+        .accept(&edit(
+            "opening again",
+            vec![DocOp::Wall {
+                slot: ids.wall,
+                from: Some(plain),
+                to: Some(opened_wall.clone()),
+            }],
+        ))
+        .expect("opened again");
+    store
+        .accept(&edit(
+            "longer",
+            vec![DocOp::Wall {
+                slot: ids.wall,
+                from: Some(opened_wall),
+                to: Some(longer.clone()),
+            }],
+        ))
+        .expect("longer");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, _) = reopen(survived, &chunks);
+    assert_eq!(
+        store.document().placements[&ids.wall].wall.as_ref(),
+        Some(&longer)
+    );
+}

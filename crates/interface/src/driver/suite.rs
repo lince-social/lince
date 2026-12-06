@@ -283,6 +283,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-064-structure.case",
         include_str!("../../cases/workspace-064-structure.case"),
     ),
+    // Stage 126: a rigid arm on a limited joint run, stepped, reset and replayed.
+    (
+        "workspace-126-jointed-body.case",
+        include_str!("../../cases/workspace-126-jointed-body.case"),
+    ),
     // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
     (
         "workspace-033-cave-overhang.case",
@@ -340,6 +345,38 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-067-board-routing.case",
         include_str!("../../cases/workspace-067-board-routing.case"),
+    ),
+    (
+        "workspace-183-ac_sweep.case",
+        include_str!("../../cases/workspace-183-ac_sweep.case"),
+    ),
+    (
+        "workspace-184-noise_band.case",
+        include_str!("../../cases/workspace-184-noise_band.case"),
+    ),
+    (
+        "workspace-185-capture_fft.case",
+        include_str!("../../cases/workspace-185-capture_fft.case"),
+    ),
+    (
+        "workspace-186-offline_circuit.case",
+        include_str!("../../cases/workspace-186-offline_circuit.case"),
+    ),
+    (
+        "workspace-187-live_circuit.case",
+        include_str!("../../cases/workspace-187-live_circuit.case"),
+    ),
+    (
+        "workspace-188-avr_gpio.case",
+        include_str!("../../cases/workspace-188-avr_gpio.case"),
+    ),
+    (
+        "workspace-189-hdl_part.case",
+        include_str!("../../cases/workspace-189-hdl_part.case"),
+    ),
+    (
+        "workspace-190-rf_ports.case",
+        include_str!("../../cases/workspace-190-rf_ports.case"),
     ),
     (
         "workspace-069-fabrication.case",
@@ -593,6 +630,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-024-room-content.case",
         include_str!("../../cases/workspace-024-room-content.case"),
     ),
+    // Stage 028: the Showoff's Room wall section, a measured opening saved on the one store,
+    // inspected from both rooms, reopened, undone and redone, then the wall lengthened.
+    (
+        "workspace-028-room-wall.case",
+        include_str!("../../cases/workspace-028-room-wall.case"),
+    ),
     // Stage 043: the Showoff's Observe and Follow section, a moving box followed and released
     // with its source unchanged, a lamp and the box observed, and the subject or access lost.
     (
@@ -654,6 +697,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-109-two-sources.case",
         include_str!("../../cases/workspace-109-two-sources.case"),
     ),
+    // Stage 162: the circuit heat bench, the B44 device's losses on its thermal ladder in the
+    // circuit's own group, against the exact piecewise-exponential reference.
+    (
+        "workspace-162-circuit-heat.case",
+        include_str!("../../cases/workspace-162-circuit-heat.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (
@@ -671,6 +720,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-088-two-devices.case",
         include_str!("../../cases/workspace-088-two-devices.case"),
+    ),
+    // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
+    // by inverse dynamics against the closed-form Lagrangian.
+    (
+        "workspace-179-joint-loads.case",
+        include_str!("../../cases/workspace-179-joint-loads.case"),
+    ),
+    // Stage 177: the attached garment, a knit panel on the mechanism's upper link, interactive
+    // then validated, against the closed-form drape.
+    (
+        "workspace-177-attached-garment.case",
+        include_str!("../../cases/workspace-177-attached-garment.case"),
     ),
 ];
 

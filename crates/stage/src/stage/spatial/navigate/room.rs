@@ -8,6 +8,7 @@
 //! queried: its collider swaps are dropped, never handed to the physics thread.
 
 use super::{Horizon, InputSettings, Room, Subject, Support};
+use lince_scene::doc::{Pose, Wall};
 use lince_world::collide::{Colliders, Obb};
 use lince_world::field::extract::Products;
 use lince_world::field::query::Figure;
@@ -75,6 +76,48 @@ pub fn doorway_room(with_support: bool) -> Room {
     Room {
         colliders,
         support: with_support.then(support),
+        horizon: Horizon::default(),
+        input: InputSettings::default(),
+    }
+}
+
+/// The dividing wall's east part in [`BOXES`], which an analytic wall may replace (stage 028).
+pub const EAST_PART: usize = 6;
+/// A camera in the first room in front of the dividing wall's east part, at eye height, units
+/// (stage 028: it looks north through an opening 2.6 to 3.6 m east).
+pub const BEFORE_WALL: DVec3 = DVec3::new(310.0, -100.0, 160.0);
+/// A camera in the second room behind the same part, units.
+pub const BEHIND_WALL: DVec3 = DVec3::new(310.0, 250.0, 160.0);
+
+/// The room (with its support) with the dividing wall's east part replaced by `wall` standing at
+/// `pose` (metres, the room's frame, z up): the wall's solid blocks are the colliders where the
+/// box was (stage 028). The support keeps its boxes: Walk does not step through an opening.
+pub fn with_wall(wall: &Wall, pose: &Pose) -> Room {
+    let mut colliders = Colliders::default();
+    for (i, (c, h)) in BOXES.iter().chain(std::iter::once(&ITEM)).enumerate() {
+        if i == EAST_PART {
+            continue;
+        }
+        colliders.add_box(Obb {
+            centre: units(*c),
+            rot: Quat::IDENTITY,
+            half: Vec3::from_array(*h) * UNITS_PER_METRE as f32,
+        });
+    }
+    let r = pose.rotation;
+    let rot = Quat::from_array([r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32]);
+    for (centre, half) in wall.blocks() {
+        let at = pose.apply(centre);
+        colliders.add_box(Obb {
+            centre: DVec3::new(at[0], at[1], at[2]) * UNITS_PER_METRE,
+            rot,
+            half: Vec3::new(half[0] as f32, half[1] as f32, half[2] as f32)
+                * UNITS_PER_METRE as f32,
+        });
+    }
+    Room {
+        colliders,
+        support: Some(support()),
         horizon: Horizon::default(),
         input: InputSettings::default(),
     }

@@ -8998,12 +8998,15 @@ name = "lince-laboratory"
 version = "0.8.0"
 dependencies = [
  "blake3",
+ "lince-ecad",
  "lince-mixed-signal",
+ "lince-network-solver",
  "lince-specimen",
  "lince-worker",
  "lince-world",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
 ]
 
@@ -9253,6 +9256,8 @@ name = "lince-scene"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
+ "robust",
+ "spade",
 ]
 
 [[package]]

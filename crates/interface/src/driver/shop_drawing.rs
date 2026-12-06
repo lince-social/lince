@@ -33,7 +33,7 @@ pub fn declare(
     if kind != ENTRY.kind {
         return false;
     }
-    lab_form::open(w, item, title, settings, pid, &FORM);
+    lab_form::open(w, item, title, settings, pid, &PressForm);
     true
 }
 const DEFAULT: &str = "plate-edge@1 10 10 70 90 0.2 0.3";
@@ -140,6 +140,64 @@ const FORM: (lab_form::Form, lab_form::FileExchange) = (
         write: exchange,
     },
 );
+struct PressForm;
+impl lab_form::FormSource for PressForm {
+    fn parts(&self) -> (&lab_form::Form, Option<lab_form::FileExchange>) {
+        (&FORM.0, Some(FORM.1))
+    }
+    fn extra(
+        &self,
+        w: &mut World,
+        body: lince_content::rows::NodeIdx,
+        doc: std::rc::Rc<std::cell::RefCell<String>>,
+        status: lince_content::reactive::Signal<std::sync::Arc<str>>,
+        saved: lab_form::StudyReport,
+    ) {
+        use lince_controls::look;
+        let params = look::input(
+            w,
+            body,
+            Default::default(),
+            "Thickness mm, width mm, shortening, hold s, prior viscous strain",
+            "10 20 0.05 1 0",
+            120,
+        );
+        super::linked_study::buttons::<lince_laboratory::coupon_press::Method>(
+            w,
+            body,
+            "Press coupon along accepted edge",
+            doc,
+            status,
+            saved,
+            move |w, document| {
+                let edge = dimension(document)?;
+                let v = look::field_text(w, params);
+                let words: Vec<_> = v.split_whitespace().collect();
+                let &[thickness, width, shortening, hold, prior] = words.as_slice() else {
+                    return Err(
+                        "Enter thickness, width, shortening, hold and initial viscous strain"
+                            .into(),
+                    );
+                };
+                Ok((
+                    lince_laboratory::scalar_study::Specimen {
+                        source: format!("drawing/{}", edge.feature),
+                        parameters: format!(
+                            "{thickness} {width} {} {shortening} {hold} | {prior}",
+                            edge.length
+                        ),
+                        resolution: 32,
+                    },
+                    format!(
+                        "Accepted drawing edge {} · endpoints {:?} mm",
+                        edge.feature, edge.endpoints
+                    ),
+                ))
+            },
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

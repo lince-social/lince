@@ -236,14 +236,21 @@ impl Component {
     }
 }
 
+/// The most descriptors a component registry holds.
+pub const MAX_REGISTRY: usize = 512;
+
 /// Checks registry limits, unique native kinds, and all descriptors.
 ///
 /// # Errors
 ///
 /// Returns an error if the registry has too many entries, duplicate kinds, or invalid descriptors.
 pub fn validate_registry(components: &[Descriptor]) -> Result<(), String> {
-    if components.len() > 128 {
-        return Err("The component registry exceeds 128 entries.".into());
+    // The interface's store advertises every native kind; with the Workspace stages it passed
+    // 128 (stages 149 to 190 alone added 32). The 256 KiB bound below still caps the whole.
+    if components.len() > MAX_REGISTRY {
+        return Err(format!(
+            "The component registry exceeds {MAX_REGISTRY} entries."
+        ));
     }
     let mut kinds = BTreeSet::new();
     for component in components {

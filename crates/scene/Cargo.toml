@@ -12,6 +12,10 @@ testkit = []
 [dependencies]
 # The random part of persistent ids.
 getrandom = "=0.4.3"
+# A wall's faces with their holes, triangulated by constrained Delaunay (stage 028, D07.1).
+spade = "=2.15.1"
+# The exact orientation predicate the wall's triangles are wound by (stage 028, D07.1).
+robust = "=1.2.0"
 
 [lints]
 workspace = true

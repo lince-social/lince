@@ -15,6 +15,12 @@
 //!   thread.
 //! - [`articulation`]: physical joints driving an authored rig: a mapped planar chain with mass,
 //!   limits, motors and floor contact, one controller at a time (stage 142).
+//! - [`jointed`]: a bounded rigid world with body modes, mass provenance, contact parameters and
+//!   revolute joints with limits; run, pause, step and reset at a fixed step (stage 126).
+//! - [`inverse_dynamics`]: joint loads from a measured motion: planar Newton–Euler inverse
+//!   dynamics of a two-segment arm against its closed-form Lagrangian (stage 179).
+//! - [`garment`]: an attached garment: a warp–weft panel hung from a mapped chain's links, on an
+//!   interactive XPBD tier and a validated implicit tier against one closed-form drape (stage 177).
 //! - [`support`]: support beneath resting bodies: collision proxies replaced at a step boundary
 //!   by source revision, sleepers kept asleep when their support moved less than the contact
 //!   tolerance (stage 032).
@@ -26,8 +32,11 @@ pub mod aggregate;
 pub mod areas;
 pub mod articulation;
 pub mod engine;
+pub mod garment;
 pub mod geom;
 pub mod graph;
+pub mod inverse_dynamics;
+pub mod jointed;
 pub mod material_transition;
 pub mod plane;
 pub mod prelayout;

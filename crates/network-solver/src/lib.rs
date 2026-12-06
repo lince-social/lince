@@ -1,8 +1,13 @@
 //! Bounded electrical MNA groups. Times passed by the master are integer ns.
 //! All component parameters use SI. Positive branch current flows from a to b.
+pub mod ac;
+pub mod coupled;
 pub mod domains;
+pub mod electrothermal;
+pub mod kinetics;
 mod linear;
 pub mod motor;
+pub mod noise;
 pub mod policy;
 mod step;
 pub mod thermal_model;
@@ -44,6 +49,13 @@ pub enum Model {
         on_ohms: f64,
         off_ohms: f64,
     },
+    /// A through source equal to the instantaneous electrical loss (W) of the element `source`
+    /// of the same group, delivered from a to b (stage 162: a circuit's heat on its own thermal
+    /// ladder, solved with it). It reads the source's terminals and draws nothing from them.
+    /// Only a resistor, a switch or a diode has a loss.
+    Heat {
+        source: ElementId,
+    },
 }
 
 impl Model {
@@ -68,6 +80,32 @@ impl Model {
             Self::Switch {
                 on_ohms, off_ohms, ..
             } => positive(on_ohms) && positive(off_ohms) && off_ohms >= on_ohms,
+            Self::Heat { .. } => true,
+        }
+    }
+    /// The element's electrical loss (W) at the voltage `v` across it, and its derivative with
+    /// respect to `v`; `None` for an element without a loss (sources, storage, heat).
+    pub(crate) fn loss(self, v: f64) -> Option<(f64, f64)> {
+        match self {
+            Self::Resistor { ohms } => Some((v * v / ohms, 2. * v / ohms)),
+            Self::Switch {
+                closed,
+                on_ohms,
+                off_ohms,
+            } => {
+                let ohms = if closed { on_ohms } else { off_ohms };
+                Some((v * v / ohms, 2. * v / ohms))
+            }
+            Self::Diode {
+                saturation_amps,
+                thermal_volts,
+            } => {
+                let z = v / thermal_volts;
+                let amps = saturation_amps * z.exp_m1();
+                let slope = saturation_amps / thermal_volts * z.exp();
+                Some((v * amps, amps + v * slope))
+            }
+            _ => None,
         }
     }
     fn branch(self) -> bool {
@@ -123,6 +161,24 @@ pub fn groups(
             nets.entry(node).or_default().push(i);
         }
     }
+    // A heat element joins the group of the element whose loss it carries, and that element
+    // joins the heat element's group: one group solves the circuit and its thermal ladder.
+    let index: BTreeMap<ElementId, usize> = elements
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.id, i))
+        .collect();
+    let mut linked = BTreeMap::<usize, Vec<usize>>::new();
+    for (i, e) in elements.iter().enumerate() {
+        if let Model::Heat { source } = e.model {
+            let &j = index.get(&source).ok_or(Error::UnknownPort)?;
+            if elements[j].model.loss(0.).is_none() {
+                return Err(Error::InvalidModel);
+            }
+            linked.entry(i).or_default().push(j);
+            linked.entry(j).or_default().push(i);
+        }
+    }
     let mut refs = references.iter().copied().collect::<BTreeSet<_>>();
     if refs.len() != references.len() || refs.iter().any(|r| !nets.contains_key(r)) {
         return Err(Error::UnknownPort);
@@ -141,6 +197,9 @@ pub fn groups(
                     if edges.insert(i) {
                         let e = elements[i];
                         pending.extend([e.a, e.b]);
+                        for &j in linked.get(&i).into_iter().flatten() {
+                            pending.extend([elements[j].a, elements[j].b]);
+                        }
                     }
                 }
             }
@@ -174,6 +233,7 @@ pub struct State {
     nodes: Vec<Node>,
     ports: Vec<Port>,
     models: Vec<Model>,
+    couplings: Vec<coupled::Coupling>,
     revision: u64,
     time: u64,
     next_step: u64,
@@ -228,12 +288,34 @@ impl Group {
                 );
             }
         }
+        // A heat element's rows depend on the terminals of the element whose loss it carries.
+        for (p, e) in ports.iter().zip(parts) {
+            if let Model::Heat { source } = e.model {
+                let k = ports
+                    .iter()
+                    .position(|q| q.id == source)
+                    .ok_or(Error::UnknownPort)?;
+                if parts[k].model.loss(0.).is_none() {
+                    return Err(Error::InvalidModel);
+                }
+                let q = ports[k];
+                for i in [p.a, p.b].into_iter().flatten() {
+                    for j in [q.a, q.b].into_iter().flatten() {
+                        if i != j {
+                            graph[i].insert(j);
+                            graph[j].insert(i);
+                        }
+                    }
+                }
+            }
+        }
         let plan = Plan::new(graph);
         let mut state = State {
             authority,
             reference,
             nodes,
             ports,
+            couplings: Vec::new(),
             models: parts.iter().map(|e| e.model).collect(),
             time: 0,
             revision,
@@ -270,6 +352,12 @@ impl Group {
         {
             return Err(Error::IncompatibleState);
         }
+        if !snapshot.couplings.is_empty() && self.unknowns() > 64 {
+            return Err(Error::ResourceLimit);
+        }
+        for &link in &snapshot.couplings {
+            link.validate(snapshot)?;
+        }
         self.state = snapshot.clone();
         Ok(())
     }
@@ -303,6 +391,15 @@ impl Group {
     pub fn volts(&self, node: Node) -> Result<f64, Error> {
         Ok(self.state.node(node)?.map_or(0., |i| self.state.x[i]))
     }
+    /// Across value of this revision's solved DC operating point, when it exists.
+    pub fn dc_across(&self, node: Node) -> Result<Option<f64>, Error> {
+        let at = self.state.node(node)?;
+        Ok(self
+            .state
+            .equilibrium
+            .as_ref()
+            .map(|values| at.map_or(0., |i| values[i])))
+    }
     pub fn amps(&self, id: ElementId) -> Result<f64, Error> {
         let i = self.port(id)?;
         let p = self.state.ports[i];
@@ -310,6 +407,14 @@ impl Group {
             return Ok(self.state.x[j]);
         }
         let v = p.voltage(&self.state.x);
+        if let Model::Heat { source } = self.state.models[i] {
+            let k = self.port(source)?;
+            let q = self.state.ports[k];
+            return self.state.models[k]
+                .loss(q.voltage(&self.state.x))
+                .map(|(loss, _)| loss)
+                .ok_or(Error::InvalidModel);
+        }
         Ok(match self.state.models[i] {
             Model::Resistor { ohms } => v / ohms,
             Model::Current { amps } => amps,
@@ -334,6 +439,7 @@ impl Group {
         let i = self.port(id)?;
         if !model.valid()
             || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
+            || (matches!(model, Model::Heat { .. }) && model != self.state.models[i])
         {
             return Err(Error::InvalidModel);
         }
@@ -392,6 +498,9 @@ impl State {
         ] {
             put(word);
         }
+        for &link in &self.couplings {
+            link.fingerprint(&mut put);
+        }
         for &n in &self.nodes {
             put(n);
         }
@@ -421,6 +530,7 @@ impl State {
                     on_ohms,
                     off_ohms,
                 } => (6, on_ohms, off_ohms, u64::from(closed)),
+                Model::Heat { source } => (7, 0., 0., source),
             };
             put(tag);
             put(a.to_bits());

@@ -1,0 +1,9 @@
+case workspace_190_rf_ports
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "RF network"
+click button "Measure two-port"
+wait for label "Two-port response complete"

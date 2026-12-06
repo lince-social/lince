@@ -8,7 +8,10 @@ const HORIZONS: [[f64; 3]; 3] = [
     [-30138768.89578947, 131902234.6015298, 57220057.81957312],
     [-32698203.92956006, 131405153.0088336, 57004535.14981357],
 ];
-const SHA: &str = "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2";
+const SHA256: [u8; 32] = [
+    0xc1, 0xc7, 0xfe, 0xea, 0xb8, 0x82, 0x26, 0x3f, 0xc4, 0x93, 0xa9, 0xd5, 0xa5, 0xb2, 0xdd, 0xd7,
+    0x1b, 0x54, 0x82, 0x6c, 0xdf, 0x65, 0xd8, 0xd1, 0x7a, 0x76, 0x12, 0x6b, 0x26, 0x0a, 0x49, 0xf2,
+];
 fn raw<const N: usize>(s: &[u8], at: usize) -> Result<[u8; N], String> {
     s.get(at..)
         .and_then(|r| r.get(..N))
@@ -117,7 +120,7 @@ fn position(bytes: &[u8], et: f64) -> Result<[f64; 3], String> {
     )
 }
 pub fn run(bytes: &[u8], params: &[u8]) -> Answer {
-    if bytes.len() != 32_726_016 || format!("{:x}", Sha256::digest(bytes)) != SHA {
+    if bytes.len() != 32_726_016 || Sha256::digest(bytes)[..] != SHA256[..] {
         return Err("optional kernel does not match DE440s SHA-256 revision".into());
     }
     let [scale, t] = fields(params)?;

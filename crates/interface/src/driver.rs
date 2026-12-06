@@ -110,6 +110,7 @@ pub mod laminate;
 mod lamp_trace;
 pub mod led_curve;
 mod linked_study;
+pub mod molecule;
 pub mod motion;
 pub(crate) mod motor_bench;
 pub mod mounted_panel;

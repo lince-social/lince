@@ -24,7 +24,8 @@
 //!   (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
 //!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
-//!   (stage 118, [`super::fault`]); "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
+//!   (stage 118, [`super::fault`]); "Molecule structure" (stage 049, [`super::molecule`]);
+//!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
 //!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
@@ -1283,6 +1284,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::fault::BENCH, move |w| {
             let (status, lines) = super::fault::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The molecule bench (stage 049): a bond of the V2000 fixture edited and exported, the
+        // export reopened with its rows reordered and the selected atoms matched again, stereo
+        // reported for review and what the subset does not take refused.
+        let l = lab.clone();
+        look::button(w, line, super::molecule::BENCH, move |w| {
+            let (status, lines) = super::molecule::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

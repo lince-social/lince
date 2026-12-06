@@ -24,7 +24,9 @@
 //!   (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
 //!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
-//!   (stage 118, [`super::fault`]); "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
+//!   (stage 118, [`super::fault`]); "Trail effect", "Face references", "Building exchange",
+//!   "Named nets", "Small circuit" and "Fidelity handoff" (stages 056, 060, 065, 066, 071 and
+//!   074, [`super::trail_effect`] and its neighbours); "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
 //!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
@@ -1288,6 +1290,31 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // Stages without a page of their own, a bench each: the bounded trail (056), face
+        // references through a rebuild (060), the building exchange (065), B43's named nets
+        // (066), the small circuit (071) and the fidelity handoff (074).
+        let stage_row = look::wrap_row(w, shelf);
+        let benches: [(&'static str, fn() -> (String, Vec<String>)); 6] = [
+            (super::trail_effect::BENCH, super::trail_effect::bench),
+            (super::face_references::BENCH, super::face_references::bench),
+            (
+                super::building_exchange::BENCH,
+                super::building_exchange::bench,
+            ),
+            (super::named_nets::BENCH, super::named_nets::bench),
+            (super::small_circuit::BENCH, super::small_circuit::bench),
+            (super::fidelity_handoff::BENCH, super::fidelity_handoff::bench),
+        ];
+        for (name, run) in benches {
+            let l = lab.clone();
+            look::button(w, stage_row, name, move |w| {
+                let (status, lines) = run();
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, &status);
+            });
+        }
         // The anatomical reference (stage 040): a structure of a pack generated in code found in
         // two views of the rigged arm, annotated, the detail hidden, reopened and recovered.
         let anatomy_row = look::wrap_row(w, shelf);

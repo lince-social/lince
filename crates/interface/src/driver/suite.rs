@@ -398,6 +398,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-075-adaptation.case",
         include_str!("../../cases/workspace-075-adaptation.case"),
     ),
+    // Stage 056: two trail occurrences on one captured sequence, the shared budget exhausted,
+    // every object released after the final expiry; ten trails at capacity inside the frame.
+    (
+        "workspace-056-trail-effect.case",
+        include_str!("../../cases/workspace-056-trail-effect.case"),
+    ),
     // Stage 057: one lamp action from the inspector, the sensor area, Fiote and a remapped key;
     // focus lost while the key is held replays nothing.
     (
@@ -416,11 +422,41 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-059-dimensioned-solid.case",
         include_str!("../../cases/workspace-059-dimensioned-solid.case"),
     ),
+    // Stage 060: a face reference followed through a resize, a split one repaired, the last of
+    // ten features evaluated alone.
+    (
+        "workspace-060-face-references.case",
+        include_str!("../../cases/workspace-060-face-references.case"),
+    ),
     // Stage 061: a hatch's travel and detector driven from its CAD width, operated repeatedly, a
     // deleted parameter diagnosed and undone.
     (
         "workspace-061-bound-hatch.case",
         include_str!("../../cases/workspace-061-bound-hatch.case"),
+    ),
+    // Stage 065: a bounded IFC fixture read, compared with a cut list, reopened byte-identical,
+    // its BCF issue located and its unsupported entities named.
+    (
+        "workspace-065-building-exchange.case",
+        include_str!("../../cases/workspace-065-building-exchange.case"),
+    ),
+    // Stage 066: B43's saved net graph against an independent circuit, a crossing without a
+    // junction, a terminal followed through the reopen.
+    (
+        "workspace-066-named-nets.case",
+        include_str!("../../cases/workspace-066-named-nets.case"),
+    ),
+    // Stage 071: the divider and RC references on the native solver, cancel, stale, settled and
+    // restored.
+    (
+        "workspace-071-small-circuit.case",
+        include_str!("../../cases/workspace-071-small-circuit.case"),
+    ),
+    // Stage 074: an RC timer switched detailed → reduced → detailed in its pulse; a PWM drive
+    // averaged.
+    (
+        "workspace-074-fidelity-handoff.case",
+        include_str!("../../cases/workspace-074-fidelity-handoff.case"),
     ),
     // Stage 077: a model with wrong axes registered to measured points, a withheld check, missing
     // scale and collinear controls.

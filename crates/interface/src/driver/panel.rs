@@ -61,6 +61,7 @@ mod ac_sweep;
 mod noise_band;
 mod capture_fft;
 mod avr_gpio;
+mod hdl_part;
 mod prototype;
 mod quantities;
 mod shared_area;
@@ -443,6 +444,7 @@ enum Page {
     NoiseBand,
     CaptureFft,
     AvrGpio,
+    HdlPart,
     Prototype,
     Quantities,
     Results,
@@ -1424,6 +1426,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "AVR GPIO", move |w| w.set(page, Page::AvrGpio));
         let avr_gpio_state = Rc::new(RefCell::new(avr_gpio::Bench::default()));
         let avr_gpio_revision = w.signal(0u64);
+        look::button(w, line, "HDL part", move |w| w.set(page, Page::HdlPart));
+        let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
+        let hdl_part_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1724,6 +1729,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::AvrGpio => {
                     w.get(avr_gpio_revision);
                     w.untrack(|w| avr_gpio::show(w, body, &avr_gpio_state, avr_gpio_revision));
+                    return;
+                }
+                Page::HdlPart => {
+                    w.get(hdl_part_revision);
+                    w.untrack(|w| hdl_part::show(w, body, &hdl_part_state, hdl_part_revision));
                     return;
                 }
                 Page::Prototype => {

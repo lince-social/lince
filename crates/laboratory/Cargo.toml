@@ -16,6 +16,7 @@ name = "lince-laboratory-worker"
 path = "src/bin/lince-laboratory-worker.rs"
 
 [dependencies]
+lince-ecad = { path = "../ecad" }
 # PDBx/mmCIF through stage 049's reader.
 lince-specimen = { path = "../specimen" }
 # The bounded worker the studies run in (Workspace M8, stage 058a).

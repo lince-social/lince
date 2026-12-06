@@ -8990,6 +8990,7 @@ name = "lince-laboratory"
 version = "0.8.0"
 dependencies = [
  "blake3",
+ "lince-ecad",
  "lince-specimen",
  "lince-worker",
  "serde",

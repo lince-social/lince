@@ -10,6 +10,43 @@ fn current(volts: f64, iph: f64, nvt: f64, rs: f64) -> f64 {
     }
     (lo + hi) / 2.
 }
+fn terminal_map() -> Result<String, String> {
+    use lince_ecad::{Document, Pin};
+    let board = include_bytes!("../../ecad/tests/fixtures/b43.json");
+    let doc = Document::reopen(board)?;
+    let design = doc.design();
+    let instance = design
+        .instances
+        .iter()
+        .find(|(_, instance)| instance.label == "D1")
+        .map(|(&id, _)| id)
+        .ok_or("B43 indicator missing")?;
+    let mut details = format!(
+        "B43 D1 · board rev {} · {}",
+        doc.revision(),
+        crate::specimen::identity(board)
+    );
+    for (terminal, model_role, expected_net) in [(1, "anode", "DRIVE"), (2, "cathode", "GND")] {
+        let selected = design
+            .select(Pin { instance, terminal })
+            .ok_or("unmapped D1 terminal")?;
+        let net = selected
+            .net
+            .and_then(|id| design.nets.get(&id))
+            .ok_or("unconnected D1 terminal")?;
+        if net.name != expected_net {
+            return Err(format!(
+                "D1 terminal {terminal} expected {expected_net} but is wired to {}",
+                net.name
+            ));
+        }
+        details.push_str(&format!(
+            "\n{model_role} · pin {} → pad {} · {} · position {:?} nm",
+            selected.symbol_pin, selected.footprint_pad, net.name, selected.board_at
+        ));
+    }
+    Ok(details)
+}
 pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     source(bytes, FIXTURE)?;
     let [v, t] = fields(p)?;
@@ -38,7 +75,8 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let nvt = param("N")? * 8.617333262145e-5 * t;
     let rs = param("RS")?;
     let mut text = format!(
-        "B43 D1 · LED_RED model · anode → cathode · DC\n{v:.6} V · {:.9e} A · temperature {t} K\nReference current sweep (requested and recovered amperes)",
+        "{}\nLED_RED model · forward DC\n{v:.6} V · {:.9e} A · temperature {t} K\nReference current sweep (requested and recovered amperes)",
+        terminal_map()?,
         current(v, sat, nvt, rs)
     );
     for i in [1e-6, 1e-4, 1e-3, 5e-3, 10e-3] {

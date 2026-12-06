@@ -11,3 +11,5 @@ LED_RED stage 113 authored SPICE model. Fixture LED_RED model with saturation cu
 Place **LED characteristic** from the store. Run the default conditions, change one input, then cancel or give an out-of-range input. The last accepted receipt reopens with its method, source hash, inputs and resource measurements. Uses the actual reusable LED_RED library card and reports B43 D1 terminal polarity, series resistance, forward current and independently specified current checkpoints. Reference values describe the authored compact model, not a measured commercial LED.
 
 Only source and Git were inspected locally. Numerical results, runtime measurements and the native replay await CI or reviewer execution.
+
+The worker reopens the B43 board document, resolves D1’s DRIVE and GND terminals through the design selection API, and displays each pin, pad, net and position beside its model role. The retained receipt identifies both the board and model revisions.

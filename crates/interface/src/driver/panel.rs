@@ -14,16 +14,25 @@
 //!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
 //!   not a case),
 //!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay",
-//!   "Cell garden" and "Protein study" (the shelf), "Sand resources"
+//!   "Cell garden", "Protein study", "Rigged arm" and "Movement clip" (the shelf), "Sand resources"
 //!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
 //!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
 //!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Parts catalogue"
-//!   (stage 113, [`super::parts`]) and "Update a library part" (stage 114, [`super::part_update`]);
-//!   "Scope bench" (stage 117, [`super::scope`]); "Fault bench" (stage 118, [`super::fault`]);
-//!   "Physical prototype" (stage 115) and "Typed ports" (stage 014: the native connection editor
-//!   over fixture B42); "Circuit experiment" (stage 119, [`super::experiment`]); the status line;
-//!   the lines, scrolling.
+//!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Cave overhang"
+//!   (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
+//!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
+//!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
+//!   (stage 118, [`super::fault`]); "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
+//!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
+//!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
+//!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
+//!   and "Site issue" (stage 108, `crate::operations::civic`); "Possess Bracket assembly 1" and
+//!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
+//!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
+//!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
+//!   [`super::mounted_panel`]); "Quantities" (stage 030a: counts by definition and
+//!   mesh-measured quantities); "Show in scene" with its slider and controls (stage 105a,
+//!   [`super::scenario_scene`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -38,6 +47,7 @@
 
 mod board_rules;
 mod bus_trace;
+mod capture;
 mod clocks;
 mod device_ports;
 mod material_file;
@@ -45,9 +55,11 @@ mod materials;
 mod mechanism;
 mod motion_replay;
 mod opamp;
+mod physical_rig;
 mod ports;
 mod live_circuit;
 mod prototype;
+mod quantities;
 mod shared_area;
 
 use std::cell::{Cell, RefCell};
@@ -421,9 +433,12 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    PhysicalRig,
+    Capture,
     BoardRules,
     LiveCircuit,
     Prototype,
+    Quantities,
     Results,
     Resources,
     Workers,
@@ -1103,6 +1118,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, super::clay::TITLE, super::clay::place);
         look::button(w, line, super::garden::TITLE, super::garden::place);
         look::button(w, line, super::study::TITLE, super::study::place);
+        // Rigged arm and Movement clip on the next line: with the places above they ran past the
+        // panel's right edge.
+        let line = look::row(w, frame, 6.0);
+        look::button(w, line, super::rig::TITLE, super::rig::place);
+        look::button(w, line, super::motion::TITLE, super::motion::place);
+        // The pages on a line of their own: with the places above they ran past the panel's
+        // right edge, where its clip hid "Workers" and a click on it pressed nothing.
+        let line = look::row(w, frame, 6.0);
         let (page, l) = (lab.page, lab.clone());
         look::bound_button(
             w,
@@ -1202,16 +1225,41 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The anatomical reference (stage 040): a structure of a pack generated in code found in
+        // two views of the rigged arm, annotated, the detail hidden, reopened and recovered.
+        let anatomy_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, anatomy_row, super::anatomy_reference::TITLE, move |w| {
+            let (status, lines) = super::anatomy_reference::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The character detail (stage 042): a low-detail walker while its anatomy is inspected,
+        // the detailed view closed and its release measured, pose and annotation recovered.
+        let l = lab.clone();
+        look::button(w, anatomy_row, super::character_detail::TITLE, move |w| {
+            let (status, lines) = super::character_detail::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
 
+        // The physical prototype, the resting stone, the cave overhang and the circuit experiment
+        // share the next line: on the benches' line they ran past the panel's right edge.
+        let experiment_row = look::row(w, frame, 6.0);
         let page = lab.page;
-        look::button(w, line, "Physical prototype", move |w| {
+        look::button(w, experiment_row, "Physical prototype", move |w| {
             w.set(page, Page::Prototype)
         });
         // Stage 032: a collision proxy replaced under a resting object.
-        look::button(w, line, super::stone::TITLE, super::stone::place);
+        look::button(w, experiment_row, super::stone::TITLE, super::stone::place);
+        // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
+        look::button(w, experiment_row, super::cave::TITLE, super::cave::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
-        let experiment_row = look::row(w, frame, 6.0);
         let l = lab.clone();
         look::button(w, experiment_row, super::experiment::BENCH, move |w| {
             let (status, lines) = super::experiment::bench();
@@ -1220,23 +1268,78 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        look::button(w, line, "Material evidence", move |w| {
+        // The delay preview (stage 105): a shipment delayed in an isolated operational
+        // scenario, its consequences beside the accepted plan, and the accepted ledger after the
+        // scenario is discarded.
+        let operations_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, operations_row, super::delay::BENCH, move |w| {
+            let (status, lines) = super::delay::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The site issue (stage 108): observations on the surveyed corridor grouped into issues,
+        // proposals reviewed by their authority, the reviewer's view beside a visitor's, and the
+        // corridor's accepted quantities inspected.
+        let l = lab.clone();
+        look::button(
+            w,
+            operations_row,
+            crate::operations::civic::BENCH,
+            move |w| {
+                let (status, lines) = crate::operations::civic::bench();
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, &status);
+            },
+        );
+        // Beside it, the scenario shown in the scene (stage 105a): a shed planned on the plot,
+        // its parts ghosted on their delivery dates, one part kept and the rest discarded.
+        let l = lab.clone();
+        let show: super::scenario_scene::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::scenario_scene::controls(w, operations_row, frame, show);
+        // Possession for placement (stage 047): one of two copies of a shared definition moved
+        // and turned as it, cancelled, committed, undone and reopened.
+        let l = lab.clone();
+        let show: super::possess::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::possess::controls(w, frame, show);
+        // The material, domain and electrical benches fill three more lines, each kept inside the
+        // panel's 616 px: on the benches' line they ran past its right edge.
+        let materials_row = look::row(w, frame, 6.0);
+        let opamp_row = look::row(w, frame, 6.0);
+        let mechanism_row = look::row(w, frame, 6.0);
+        look::button(w, materials_row, "Material evidence", move |w| {
             w.set(page, Page::Materials)
         });
         let materials_state = Rc::new(RefCell::new(materials::Bench::default()));
         let materials_revision = w.signal(0u64);
-        look::button(w, line, "Physical domains", move |w| {
+        look::button(w, materials_row, "Physical domains", move |w| {
             w.set(page, Page::Clocks)
         });
         let clocks_state = Rc::new(RefCell::new(clocks::Bench::default()));
         let clocks_revision = w.signal(0u64);
         let measuring = w.signal(false);
-        for (title, swapped) in [
-            ("Validate OPA2-DIP8", false),
-            ("Swap OPA2 terminals 2 and 3", true),
+        for (row, title, swapped) in [
+            (materials_row, "Validate OPA2-DIP8", false),
+            (opamp_row, "Swap OPA2 terminals 2 and 3", true),
         ] {
             let l = lab.clone();
-            look::button(w, line, title, move |w| {
+            look::button(w, row, title, move |w| {
                 if w.get(measuring) {
                     return;
                 }
@@ -1259,29 +1362,45 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             });
         }
-        look::button(w, line, "Bus trace", move |w| w.set(page, Page::BusTrace));
+        look::button(w, opamp_row, "Bus trace", move |w| {
+            w.set(page, Page::BusTrace)
+        });
         let bus_trace_state = Rc::new(RefCell::new(bus_trace::Bench::default()));
         let bus_trace_revision = w.signal(0u64);
-        look::button(w, line, "Device ports", move |w| {
+        look::button(w, opamp_row, "Device ports", move |w| {
             w.set(page, Page::DevicePorts)
         });
         let device_ports_state = Rc::new(RefCell::new(device_ports::Bench::default()));
         let device_ports_revision = w.signal(0u64);
-        look::button(w, line, "Shared Area", move |w| {
+        look::button(w, opamp_row, "Shared Area", move |w| {
             w.set(page, Page::SharedArea)
         });
         let shared_area_state = Rc::new(RefCell::new(shared_area::Bench::default()));
         let shared_area_revision = w.signal(0u64);
-        look::button(w, line, "Mechanical aggregate", move |w| {
+        look::button(w, mechanism_row, "Mechanical aggregate", move |w| {
             w.set(page, Page::Mechanism)
         });
         let mechanism_state = Rc::new(RefCell::new(mechanism::Bench::default()));
         let mechanism_revision = w.signal(0u64);
-        look::button(w, line, "Motion replay", move |w| {
+        look::button(w, mechanism_row, "Motion replay", move |w| {
             w.set(page, Page::MotionReplay)
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        // Physical joints driving the B41 mechanism rig (stage 142), on a row of its own.
+        let physical_rig_row = look::row(w, frame, 6.0);
+        look::button(w, physical_rig_row, physical_rig::TITLE, move |w| {
+            w.set(page, Page::PhysicalRig)
+        });
+        let physical_rig_state = Rc::new(RefCell::new(physical_rig::Bench::default()));
+        let physical_rig_revision = w.signal(0u64);
+        // Beside it, a selected interval of that mechanism captured, reopened and replayed (stage
+        // 143).
+        look::button(w, physical_rig_row, capture::TITLE, move |w| {
+            w.set(page, Page::Capture)
+        });
+        let capture_state = Rc::new(RefCell::new(capture::Bench::default()));
+        let capture_revision = w.signal(0u64);
         look::button(w, line, "Board rules", move |w| {
             w.set(page, Page::BoardRules)
         });
@@ -1343,8 +1462,134 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::part_update::NO_THREAD);
             }
         });
+        // Beside them, the editable import (stage 076): the kiosk imported in a bounded worker as
+        // a pinned source, placed twice, one copy edited, reopened and inspected apart.
+        let l = lab.clone();
+        look::button(w, line, super::editable_import::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::editable_import::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-editable-import".into())
+                .spawn(move || {
+                    let (text, out) = super::editable_import::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::editable_import::NO_THREAD);
+            }
+        });
         // The typed ports page (stage 014): the native connection editor over fixture B42.
         look::button(w, line, ports::TITLE, move |w| w.set(page, Page::Ports));
+        // The furnished room (stage 041): Fiote furnishes a bounded room through the native
+        // command path and the operator continues by hand, on a scratch store, in a thread of
+        // its own.
+        let furnish_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, furnish_row, super::furnish_room::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::furnish_room::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-furnish-room".into())
+                .spawn(move || {
+                    let (text, out) = super::furnish_room::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::furnish_room::NO_THREAD);
+            }
+        });
+        // The generated scene (stage 092): a Fiote worker's recipe for the village square,
+        // refused, repaired, laid out around the fountain, previewed, adopted and edited by hand.
+        let l = lab.clone();
+        look::button(w, furnish_row, super::scene_candidate::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::scene_candidate::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-scene-candidate".into())
+                .spawn(move || {
+                    let (text, out) = super::scene_candidate::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::scene_candidate::NO_THREAD);
+            }
+        });
+        // The observed layer (stage 097): Model once over the ceiling camera's window, an old
+        // calibration generation rejected, the layer adopted and reopened without frames.
+        let l = lab.clone();
+        look::button(w, furnish_row, super::observed_layer::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::observed_layer::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-observed-layer".into())
+                .spawn(move || {
+                    let (text, out) = super::observed_layer::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::observed_layer::NO_THREAD);
+            }
+        });
+        // The mounted panel (stage 025): a Sand mounted on a wall used as a panel, its focus
+        // given back to the canvas, reopened with one content identity, in a thread of its own.
+        let panel_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, panel_row, super::mounted_panel::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::mounted_panel::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-mounted-panel".into())
+                .spawn(move || {
+                    let (text, out) = super::mounted_panel::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::mounted_panel::NO_THREAD);
+            }
+        });
+        // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of
+        // lamp housings on the incremental engine, on a row of its own.
+        let quantities_row = look::row(w, frame, 6.0);
+        look::button(w, quantities_row, quantities::TITLE, move |w| {
+            w.set(page, Page::Quantities)
+        });
+        let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
+        let quantities_revision = w.signal(0u64);
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1419,6 +1664,25 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(shared_area_revision);
                     w.untrack(|w| {
                         shared_area::show(w, body, &shared_area_state, shared_area_revision)
+                    });
+                    return;
+                }
+                Page::Quantities => {
+                    w.get(quantities_revision);
+                    w.untrack(|w| {
+                        quantities::show(w, body, &quantities_state, quantities_revision)
+                    });
+                    return;
+                }
+                Page::Capture => {
+                    w.get(capture_revision);
+                    w.untrack(|w| capture::show(w, body, &capture_state, capture_revision));
+                    return;
+                }
+                Page::PhysicalRig => {
+                    w.get(physical_rig_revision);
+                    w.untrack(|w| {
+                        physical_rig::show(w, body, &physical_rig_state, physical_rig_revision)
                     });
                     return;
                 }

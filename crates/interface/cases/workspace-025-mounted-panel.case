@@ -1,0 +1,27 @@
+# Stage 025's showcase (Mounted apps 07.T03, D07.9, D04.4): stage 022's Sand, bound to its Record
+# and mounted on the wall's front face on the one store, used as a native panel. A click from the
+# eye is mapped to the panel's pixels and gives it the focus; text is typed into it; Escape gives
+# the focus back to the canvas, whose keys then do not reach the panel. The panel is resized, the
+# wall turned (a click from in front of the turned face lands at the panel's centre), the store
+# and the Record view reopened: the content's Record, its instance (started once) and its
+# lifecycle survive. Then it is unmounted (it stays where it was) and mounted again, and D07.9's
+# drawing rules are read. The unit tests of `lince-scene` (src/doc/panel/tests.rs) prove each
+# check on its own.
+case workspace_025_mounted_panel
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Mounted panel"
+click button "Mounted panel"
+wait for label "Laboratory status" value "Mounted panel: typed into the mounted view, gave the focus back to the canvas and reopened the mount; its content identity and lifecycle survived"
+wait for label "Mounted the Sand on face Front of the wall*"
+wait for label "Clicked the panel at (300, 100) px · typed \"Shopping list: bread\"*"
+wait for label "Resized to 0.8 × 0.45 m · 800 × 450 px*"
+wait for label "Turned the wall 90° · a click from in front of the turned face lands at (400, 225) px*"
+wait for label "Reopened · mounted on the turned wall · the same Record and instance 25, started 1 time*"
+wait for label "Unmounted · it stays where it was, without gravity · mounted again*"
+wait for label "Buffer scale 1 at 1 m, 0.25 at 4 m*"
+snapshot "mounted-panel"
+tree

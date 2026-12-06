@@ -52,6 +52,7 @@ mod behavior_detail;
 pub mod case;
 pub mod cave;
 pub mod character_detail;
+pub mod circuit_heat;
 pub mod clay;
 pub mod corridor;
 pub mod crystal_cell;

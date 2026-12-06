@@ -30,7 +30,8 @@
 //!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
 //!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
-//!   [`super::mounted_panel`]); the status line; the lines, scrolling.
+//!   [`super::mounted_panel`]); "Circuit heat" (stage 162, [`super::circuit_heat`]); the status
+//!   line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1552,6 +1553,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
             if started.is_err() {
                 say(w, &l, super::mounted_panel::NO_THREAD);
             }
+        });
+        // The deferred study methods each get a line of their own, kept inside the panel's 616 px.
+        // The circuit heat bench (stage 162): the B44 device's losses on its thermal ladder in
+        // the circuit's own group, against the exact piecewise-exponential reference.
+        let study_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, study_row, super::circuit_heat::BENCH, move |w| {
+            let (status, lines) = super::circuit_heat::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
         });
 
         let status = lab.status;

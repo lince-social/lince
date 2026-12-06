@@ -542,6 +542,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-042-character-detail.case",
         include_str!("../../cases/workspace-042-character-detail.case"),
     ),
+    // Stage 162: the circuit heat bench, the B44 device's losses on its thermal ladder in the
+    // circuit's own group, against the exact piecewise-exponential reference.
+    (
+        "workspace-162-circuit-heat.case",
+        include_str!("../../cases/workspace-162-circuit-heat.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

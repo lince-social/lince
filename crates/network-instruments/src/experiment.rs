@@ -125,6 +125,7 @@ fn model_words(model: Model) -> (u64, f64, f64, u64) {
             on_ohms,
             off_ohms,
         } => (6, on_ohms, off_ohms, u64::from(closed)),
+        Model::Heat { source } => (7, 0., 0., source),
     }
 }
 

@@ -1,0 +1,62 @@
+# Stage 096 (watch a feed for a named event): the store's "Watch for a named event" castle, on
+# the offline recording of crates/interface/src/feed_fixture (the front and side cameras of a
+# loading bay on one clock, 32 × 24 grey frames: the empty bay, an object at the left, the object
+# inside the right half, every second; the side camera's frame before 6 s is 400 ms early; the last
+# frames are on another clock). Watching the right half for "Movement in loading bay" with the
+# side view required, the detector fires when the object enters (2 s) and enters again (5 s), not
+# while it stays; the early side frame is an incomplete multi-view sample and the frame on the
+# other clock is incomparable. A replay gives the same events. With a recorded confirmation model
+# only those two candidates are confirmed (0.9 kept, 0.3 refused), and a budget of one confirms
+# only the first. A wider allowed skew takes the early frame. A stopped watch decodes nothing until
+# it is rearmed. Paths are relative to the repository root, where `lince drive` runs.
+case workspace_096_named_feed_event
+tags workspace
+output 1920x1200
+timeout 30
+
+place "Watch for a named event"
+wait for button "Replay watch"
+click field "Recording JSON path"
+type "crates/interface/src/feed_fixture/recording.json"
+click field "Target camera and optional required cameras (comma-separated)"
+key Ctrl+A
+type "front,side"
+click field "Predicate"
+key Ctrl+A
+type "zone 0.5 0 1 1"
+click button "Replay watch"
+wait for label "Place result" value "Events [{\"name\":\"Movement in loading bay\",\"to\":\"Operations\",\"source\":\"front\",\"clock\":\"bay-clock\",\"at_ms\":2000,\"objects\":1,\"confidence\":1.0},{\"name\":\"Movement in loading bay\",\"to\":\"Operations\",\"source\":\"front\",\"clock\":\"bay-clock\",\"at_ms\":5000,\"objects\":1,\"confidence\":1.0}]. Decoded 6; detector candidates 4; confirmation requests 0; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 1."
+snapshot "named-event"
+
+# Replayed: the same events.
+click button "Stop watch"
+wait for label "Place result" value "Watch stopped, future replays require rearming."
+click button "Replay watch"
+wait for label "Place result" value "Stopped. No frames decoded."
+click button "Rearm watch"
+wait for label "Place result" value "Watch armed for the next replay."
+click button "Replay watch"
+wait for label "Place result" value "Events [{*\"at_ms\":2000*},{*\"at_ms\":5000*}]. Decoded 6; detector candidates 4; confirmation requests 0; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 1."
+
+# The recorded confirmation model, asked only on the detector's rising candidates.
+click field "Model route (detector or recorded confirmation model ID)"
+key Ctrl+A
+type "vlm-1"
+click button "Replay watch"
+wait for label "Place result" value "Events [{\"name\":\"Movement in loading bay\",\"to\":\"Operations\",\"source\":\"front\",\"clock\":\"bay-clock\",\"at_ms\":2000,\"objects\":1,\"confidence\":0.8999999*}]. Decoded 6; detector candidates 4; confirmation requests 2; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 1."
+click field "Cadence, confirmation budget and allowed skew (ms, calls, ms)"
+key Ctrl+A
+type "1000 1 250"
+click button "Replay watch"
+wait for label "Place result" value "Events [{*\"at_ms\":2000*}]. Decoded 6; detector candidates 4; confirmation requests 1; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 1."
+
+# A wider skew takes the early side frame.
+click field "Model route (detector or recorded confirmation model ID)"
+key Ctrl+A
+type "detector"
+click field "Cadence, confirmation budget and allowed skew (ms, calls, ms)"
+key Ctrl+A
+type "1000 5 500"
+click button "Replay watch"
+wait for label "Place result" value "Events [{*\"at_ms\":2000*},{*\"at_ms\":5000*}]. Decoded 7; detector candidates 4; confirmation requests 0; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 0."
+tree

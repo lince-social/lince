@@ -763,6 +763,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-093-regenerated-scene.case",
         include_str!("../../cases/workspace-093-regenerated-scene.case"),
     ),
+    // Stage 096: a recorded loading bay watched for a named event, replayed, confirmed by a
+    // recorded model only on its candidates, a skewed view and another clock told apart.
+    (
+        "workspace-096-named-feed-event.case",
+        include_str!("../../cases/workspace-096-named-feed-event.case"),
+    ),
     // Stage 099: the replayed depth windows, the static one adding no brick and two changes
     // recovered, accepted and reopened, a misaligned window rejected, a stopped run released.
     (

@@ -1247,6 +1247,16 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
     })
 }
 
+/// For `drive --one` on a case with `data "…"`: the Cell in that folder of HOME, the one
+/// [`data_config`] gives. The process sets its data directory override from its configuration
+/// before the case runs, and a Cell opened later must use the same directory.
+pub fn data_cell(o: &Options) -> Option<PathBuf> {
+    o.one.as_ref()?;
+    let case = case::read(o.cases.first()?).ok()?;
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    Some(home.join(case.data?).join("cell"))
+}
+
 /// The configuration the case's program runs on: its own directory's, or for `data "…"` that
 /// folder of the run's scratch HOME, whose Cell and saved scene a later case reopens.
 fn data_config(config: &Config, case: &Case) -> Result<Config, String> {

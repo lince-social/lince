@@ -19,6 +19,7 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, World};
 use lince_controls::look::{self, INK};
+use lince_controls::theme::Token;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -33,20 +34,21 @@ fn style() -> lince_content::style::TextStyle {
     look::text(look::BODY, INK)
 }
 
-/// The tooltip's size for `text`: its paragraph laid out at most [`MAX_WIDTH`] wide, with the
-/// padding, as the element lays it out (TT16).
-pub fn size_for(w: &mut World, text: &str) -> [f32; 2] {
-    let style = w.styles.resolved_text(0, style());
-    let pad = PAD * w.theme().padding();
-    let max = max_width(w);
-    let l = w.text.label(text, &style, max - 2.0 * pad);
-    [l.width.ceil() + 2.0 * pad, l.height.ceil() + 2.0 * pad]
-}
-
-/// The theme's "Tooltip width" as it is now ([`MAX_WIDTH`] by default).
-fn max_width(w: &World) -> f32 {
-    let width = w.theme().numbers[lince_controls::theme::Token::TooltipWidth as usize];
-    if width > 0.0 { width } else { MAX_WIDTH }
+/// Measures the paragraph inside the same themed padding and border used to draw it.
+fn size_for(w: &mut World, item: ItemId, text: &str) -> Option<[f32; 2]> {
+    let root = w.items.get(&item)?.root;
+    if root == NIL {
+        return None;
+    }
+    let [left, top, right, bottom] = w.layout_of(root).padding;
+    let inset = left + right;
+    let max = w.theme_of(item).numbers[Token::TooltipWidth as usize];
+    let max = if max > 0.0 { max } else { MAX_WIDTH };
+    let style = w.styles.resolved_text(w.styles.scope_of(item), style());
+    let layout = w.text.label(text, &style, (max - inset).max(0.0));
+    // A wrapped paragraph keeps the width it was measured at. Shorter text fits naturally.
+    let width = (layout.max_content.ceil() + inset).min(max);
+    Some([width, top + layout.height.ceil() + bottom])
 }
 
 /// One canvas's tooltip, kept apart from its rows (TT9: one at a time, the latest wins).
@@ -94,8 +96,10 @@ pub fn show(
     if w.peek(st.text).is_none_or(|t| *t != *text) {
         w.set(st.text, Arc::from(text));
     }
-    let size = size_for(w, text);
     w.build_item(item);
+    let Some(size) = size_for(w, item, text) else {
+        return hide(w, st);
+    };
     if w.show_tooltip(item, n, size, anchored) {
         st.control.set(n);
         st.by_keyboard.set(by_keyboard);
@@ -152,20 +156,14 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.effect(move |w| {
-            let max = lince_controls::theme::number(w, lince_controls::theme::Token::TooltipWidth);
-            let max = if max > 0.0 { max } else { MAX_WIDTH };
-            w.set_layout(
-                root,
-                LayoutStyle {
-                    padding: [PAD; 4],
-                    max: [max, f32::INFINITY],
-                    ..LayoutStyle::column()
-                        .w(Sizing::Fill(1.0))
-                        .h(Sizing::Fill(1.0))
-                },
-            );
-        });
+        w.set_layout(
+            root,
+            LayoutStyle::column()
+                .pad(PAD)
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .clip(),
+        );
         w.set_visual(root, look::tip_visual());
         let text = st.text;
         let l = w.bound_label(

@@ -2,7 +2,7 @@
 //! DS-131).
 //!
 //! Each band is an owner node under its layer — the dial (a band that rests on it turns with it)
-//! or the seam (running work, queued work, past points) — so that the Stage can move one band by
+//! the seam (clipped work) or the cursor (queued work and past points) — so the Stage can move a band by
 //! itself: [`World::ease`] gives a node a start and an end, and the Stage writes it on the way;
 //! nothing here runs per frame and nothing is encoded for a move.
 //!
@@ -39,9 +39,10 @@ pub const LEAVE_NS: u64 = 700_000_000;
 /// The spring of a band's move: done in about 0.7 s.
 pub const OMEGA: f32 = 12.0;
 
-/// The dial's layer and the seam's.
+/// The layers that hold bands.
 pub const DIAL: u8 = 0;
 pub const SEAM: u8 = 1;
+pub const CURSOR: u8 = 2;
 
 /// One band's node.
 struct BandNode {
@@ -62,9 +63,9 @@ pub struct Bands {
     /// The entries that had a band in the window, on either layer, when each layer last looked:
     /// a band a layer shows for the first time is new only if that layer never saw it in the
     /// window.
-    known: [HashSet<RowKey>; 2],
+    known: [HashSet<RowKey>; 3],
     /// Layers drawn once: at a layer's first drawing nothing moves.
-    drawn: [bool; 2],
+    drawn: [bool; 3],
 }
 
 /// One band as a layer shows it now.
@@ -147,7 +148,7 @@ pub fn sync(
     window: &HashSet<RowKey>,
     motion: Option<Motion<'_>>,
 ) {
-    let l = usize::from(layer.min(1));
+    let l = usize::from(layer);
     let first = !std::mem::replace(&mut st.borrow_mut().drawn[l], true);
     let keys: HashSet<RowKey> = shown.iter().map(|s| s.key).collect();
     let gone: Vec<RowKey> = st

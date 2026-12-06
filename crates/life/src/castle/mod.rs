@@ -2,13 +2,10 @@
 //! straight (a timeline) — with bands of scheduled work, the hand, the digital time, an upcoming
 //! list with countdowns, and its controls (the clock's settings, the agenda, the stopwatch, sound).
 //!
-//! **How time passes** (`05ab` §3, TC13–TC16 changed): nothing runs per frame. The shared second
-//! ([`crate::clock::Clock`]) ticks only while the castle is built; three memos turn it into three
-//! moments, each changing only when what it draws would visibly change: the digits' text (once a
-//! minute for "HH:MM"), the seam's moment (the hand and the band ends at it, when the hand's tip
-//! has moved half a pixel) and the dial's moment (the bands wholly ahead and the ticks, when the
-//! schedule's next start or end passes, a major tick is passed, or a turning face's rim has moved
-//! half a pixel). Each layer is an owner node of its own, so one moving costs its own strokes.
+//! **How time passes** (`05ab` §3, TC13–TC16): the Stage turns the moving cursor or the fixed
+//! cursor's dial from its monotonic clock. The shared second ([`crate::clock::Clock`]) drives the
+//! digits and countdowns. It also checks when a schedule boundary or major tick changes what the
+//! dial draws, and when partly clipped bands are due to be redrawn on the seam.
 //!
 //! **Its data** (TC17–TC31): one live Schedule query over a window that slides every five minutes
 //! (`LifeQuery::Schedule`); while a new window loads, the entries shown stay (TC29 changed).
@@ -196,11 +193,13 @@ pub(crate) struct Kept {
     pub aperture_text: RefCell<Arc<str>>,
     pub zone_text: RefCell<Arc<str>>,
     /// The bands drawn, by entry key, with the points a press is measured against (TC57): the
-    /// dial's, in the dial's own space, and the seam's.
-    pub hits: RefCell<[Hits; 2]>,
+    /// dial, seam and cursor, each in its own space.
+    pub hits: RefCell<[Hits; 3]>,
     /// The turn the Stage gives a fixed cursor's dial, with the instant the dial is drawn for
     /// (`None`: the dial stands still).
     pub turn: Cell<Option<(i64, Spin)>>,
+    /// The clockwise turn of the moving cursor and the bands that travel with it.
+    cursor_turn: Cell<Option<(i64, Spin)>>,
     /// The floating cards placed and what each says (TC39–TC46).
     pub floating: cards::Kept,
     pub timer: Rc<timer::Kept>,
@@ -249,8 +248,9 @@ impl Store {
             done: w.signal(Rc::new(Vec::new())),
             aperture_text: RefCell::new(Arc::from(minutes_text(def.aperture_ms))),
             zone_text: RefCell::new(def.zone.clone()),
-            hits: RefCell::new([Vec::new(), Vec::new()]),
+            hits: RefCell::new(Default::default()),
             turn: Cell::new(None),
+            cursor_turn: Cell::new(None),
             floating: cards::Kept::new(w),
             timer: timer::Kept::new(w, def.timer_sub, &def.timer),
         })
@@ -770,19 +770,19 @@ fn geometry(shape: (Mode, Cursor, [u32; 2], i64), now: i64, offset: i64) -> Geom
     }
 }
 
-/// The instants at which what the dial draws changes: an entry's start and end, and the moments its
-/// start and end come within the aperture.
+/// The instants at which entries start, finish, become past points or come within the aperture.
 fn boundaries(es: &[Entry], aperture: i64) -> Vec<i64> {
-    let mut b = Vec::with_capacity(es.len() * 4);
+    let mut b = Vec::with_capacity(es.len() * 5);
     for e in es
         .iter()
         .filter(|e| e.queue.is_none() && e.category == Category::Timed)
     {
         b.push(e.from_ms);
-        b.push(e.from_ms - aperture);
+        b.push(e.from_ms.saturating_sub(aperture).saturating_add(1));
+        b.push(e.until_ms.unwrap_or(e.from_ms).saturating_add(1));
         if let Some(u) = e.until_ms {
             b.push(u);
-            b.push(u - aperture);
+            b.push(u.saturating_sub(aperture).saturating_add(1));
         }
     }
     b.sort_unstable();
@@ -795,6 +795,20 @@ fn apart(a: u64, b: u64, period_ms: i64) -> u64 {
     let period = (period_ms.max(1) as u64).saturating_mul(1_000_000);
     let d = a.abs_diff(b) % period;
     d.min(period - d)
+}
+
+/// The pre-rewrite clock's travel budget for pacing its hand, in device pixels.
+const CLOCK_STEP_PX: f32 = 0.025;
+
+fn unturn(p: [f32; 2], time: i64, turn: Option<(i64, Spin)>) -> [f32; 2] {
+    let Some((drawn, turn)) = turn else { return p };
+    let (sin, cos) = (-turn.rate * (time - drawn) as f64 / 1000.0).sin_cos();
+    let dx = f64::from(p[0] - turn.pivot[0]);
+    let dy = f64::from(p[1] - turn.pivot[1]);
+    [
+        turn.pivot[0] + (cos * dx - sin * dy) as f32,
+        turn.pivot[1] + (sin * dx + cos * dy) as f32,
+    ]
 }
 
 fn moments(w: &mut World, cx: &Rc<Ctx>) -> Moments {
@@ -953,6 +967,15 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         },
         Visual::NONE,
     );
+    let cursor = w.owner_node(
+        frame,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..full
+        },
+        Visual::NONE,
+    );
     let band_nodes = Rc::new(RefCell::new(bands::Bands::default()));
     let band_host = w.current_scope();
     let redraw = w.signal(0u32);
@@ -968,37 +991,58 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let hover = w.get(c.k.cards) == Cards::Hover;
         let _ = w.get(redraw);
         let g = geometry(sh, now, offset);
+        let cursor_geometry = Geometry { phase: 0.0, ..g };
         let lk = Look::themed(w, c.item);
         let mut strokes = Vec::with_capacity(512);
         face::dial(&g, sh.1, offset, &lk, &mut strokes);
         let all = entries::bands(&es, now, now + sh.3, past);
         let coiled = sh.0 == Mode::Coiled;
         let mut hits = Vec::new();
+        let mut cursor_hits = Vec::new();
         let mut reach = g.radius();
+        let mut cursor_reach = g.radius();
         let mut shown = Vec::new();
-        for b in all
-            .iter()
-            .filter(|b| !coiled || face::rests(&es[b.entry], now, sh.3))
-        {
+        let mut cursor_bands = Vec::new();
+        for b in &all {
             let e = &es[b.entry];
+            let follows = coiled && cards::follows_cursor(e, b, now, sh.3);
+            if coiled && !follows && !face::rests(e, now, sh.3) {
+                continue;
+            }
             let colour = face::band_colour(&lk, e.order, sel == Some(e.key), b.past);
             let (mut own, mut pts) = (Vec::new(), Vec::new());
-            face::band(&g, &lk, b, colour, &mut own, &mut pts);
-            shown.push(bands::Shown {
+            let draw_at = if follows { &cursor_geometry } else { &g };
+            face::band(draw_at, &lk, b, colour, &mut own, &mut pts);
+            let band = bands::Shown {
                 key: e.key,
                 lane: b.lane,
                 from_ms: e.from_ms,
                 timed: e.queue.is_none() && !b.past,
                 strokes: own,
-            });
-            reach = reach.max(g.radius() + face::lane_offset(&lk, b.lane) + lk.band);
-            hits.push((e.key, pts));
+            };
+            let edge = g.radius() + face::lane_offset(&lk, b.lane) + lk.band;
+            if follows {
+                cursor_bands.push(band);
+                cursor_reach = cursor_reach.max(edge);
+                cursor_hits.push((e.key, pts));
+            } else {
+                shown.push(band);
+                reach = reach.max(edge);
+                hits.push((e.key, pts));
+            }
         }
-        c.k.floating.set_regions(w, 0, &hits, hover);
-        c.k.hits.borrow_mut()[0] = hits;
+        for (layer, hits) in [(bands::DIAL, hits), (bands::CURSOR, cursor_hits)] {
+            c.k.floating
+                .set_regions(w, usize::from(layer), &hits, hover);
+            c.k.hits.borrow_mut()[usize::from(layer)] = hits;
+        }
         w.set_strokes(dial, Rc::from(strokes));
         let window: HashSet<RowKey> = all.iter().map(|b| es[b.entry].key).collect();
-        let (physics, epoch) = (w.get(c.k.physics), w.now_ns);
+        let motion = w.get(c.k.physics).then_some(bands::Motion {
+            g: &g,
+            look: &lk,
+            epoch: w.now_ns,
+        });
         w.untrack(|w| {
             bands::sync(
                 w,
@@ -1008,18 +1052,52 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
                 band_host,
                 shown,
                 &window,
-                physics.then_some(bands::Motion {
-                    g: &g,
-                    look: &lk,
-                    epoch,
+                motion,
+            );
+            bands::sync(
+                w,
+                &dial_bands,
+                bands::CURSOR,
+                cursor,
+                band_host,
+                cursor_bands,
+                &window,
+                motion.map(|m| bands::Motion {
+                    g: &cursor_geometry,
+                    ..m
                 }),
-            )
+            );
         });
+        let open = w.get(c.k.controls);
+        w.set_strokes(
+            cursor,
+            if coiled && !open {
+                Rc::from([face::hand(&cursor_geometry, offset, &lk)])
+            } else {
+                Rc::from([])
+            },
+        );
+        let epoch = c.clock.mono_at(w, now, sh.3);
+        let cursor_epoch = now - (now + offset).rem_euclid(sh.3);
+        let cursor_turn = (coiled
+            && sh.1 == Cursor::Moving
+            && (!open || cursor_reach > g.radius()))
+        .then_some(Spin {
+            pivot: g.centre(),
+            rate: -g.turn(),
+            epoch: c.clock.mono_at(w, cursor_epoch, sh.3),
+            radius: cursor_reach,
+            step_px: CLOCK_STEP_PX,
+            upright: false,
+        });
+        w.spin(cursor, cursor_turn);
+        c.k.cursor_turn.set(cursor_turn.map(|t| (cursor_epoch, t)));
         let turn = (coiled && sh.1 == Cursor::Fixed).then(|| Spin {
             pivot: g.centre(),
             rate: g.turn(),
-            epoch: c.clock.mono_at(w, now, sh.3),
+            epoch,
             radius: reach,
+            step_px: CLOCK_STEP_PX,
             upright: false,
         });
         w.spin(dial, turn);
@@ -1074,10 +1152,8 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let offset = w.read(c.offset).unwrap_or(0);
         let es = w.read(c.entries);
         let past = w.get(c.k.past);
-        let open = w.get(c.k.controls);
         let sel = w.get(c.k.selected).map(|s| s.0);
         let hover = w.get(c.k.cards) == Cards::Hover;
-        let mut strokes = Vec::new();
         let mut hits = Vec::new();
         let mut shown = Vec::new();
         let mut window: HashSet<RowKey> = HashSet::new();
@@ -1086,8 +1162,11 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
             let g = geometry(sh, now, offset);
             let lk = Look::themed(w, c.item);
             let all = entries::bands(&es, now, now + sh.3, past);
-            for b in all.iter().filter(|b| !face::rests(&es[b.entry], at, sh.3)) {
+            for b in &all {
                 let e = &es[b.entry];
+                if face::rests(e, at, sh.3) || cards::follows_cursor(e, b, at, sh.3) {
+                    continue;
+                }
                 let colour = face::band_colour(&lk, e.order, sel == Some(e.key), b.past);
                 let (mut own, mut pts) = (Vec::new(), Vec::new());
                 face::band(&g, &lk, b, colour, &mut own, &mut pts);
@@ -1117,10 +1196,7 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
                     }),
                 )
             });
-            if !open {
-                strokes.push(face::hand(&g, offset, &lk));
-            }
-            if let Some((drawn, turn)) = c.k.turn.get()
+            if let Some((drawn, turn)) = c.k.turn.get().or_else(|| c.k.cursor_turn.get())
                 && apart(c.clock.mono_at(w, drawn, sh.3), turn.epoch, sh.3)
                     > (g.seam_every_ms() as u64 / 2).saturating_mul(1_000_000)
             {
@@ -1143,33 +1219,22 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         }
         c.k.floating.set_regions(w, 1, &hits, hover);
         c.k.hits.borrow_mut()[1] = hits;
-        w.set_strokes(seam, Rc::from(strokes));
     });
-    cards::floating(w, &cx, &m, dial);
-    cards::hovering(w, &cx, dial, frame);
+    cards::floating(w, &cx, &m, dial, cursor);
+    cards::hovering(w, &cx, [dial, seam, cursor]);
     let c = cx.clone();
     w.rows.handlers.entry(frame).or_default().press =
         Some(Rc::new(move |w: &mut World, _n, p, _clicks, _mods| {
-            let q = match c.k.turn.get() {
-                Some((drawn, turn)) => {
-                    let (sin, cos) =
-                        (-turn.rate * (c.clock.now_ms() - drawn) as f64 / 1000.0).sin_cos();
-                    let (dx, dy) = (
-                        f64::from(p[0] - turn.pivot[0]),
-                        f64::from(p[1] - turn.pivot[1]),
-                    );
-                    [
-                        turn.pivot[0] + (cos * dx - sin * dy) as f32,
-                        turn.pivot[1] + (sin * dx + cos * dy) as f32,
-                    ]
-                }
-                None => p,
-            };
+            let now = c.clock.now_ms();
             let hits = c.k.hits.borrow();
-            let best = [face::nearest(&hits[0], q), face::nearest(&hits[1], p)]
-                .into_iter()
-                .flatten()
-                .min_by(|a, b| a.1.total_cmp(&b.1));
+            let best = [
+                face::nearest(&hits[0], unturn(p, now, c.k.turn.get())),
+                face::nearest(&hits[1], p),
+                face::nearest(&hits[2], unturn(p, now, c.k.cursor_turn.get())),
+            ]
+            .into_iter()
+            .flatten()
+            .min_by(|a, b| a.1.total_cmp(&b.1));
             drop(hits);
             if let Some((key, _)) = best {
                 let es = w.untrack(|w| w.read(c.entries));
@@ -1361,61 +1426,53 @@ fn upcoming_memo(w: &mut World, cx: &Rc<Ctx>, m: &Moments) -> Memo<Rc<Vec<Entry>
 fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
     let upcoming = upcoming_memo(w, cx, m);
     let shape = m.shape;
-    let col = w.owner_node(
-        frame,
-        NodeKind::Box,
-        LayoutStyle::column()
-            .gap(16.0)
-            .align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
+    let stack = LayoutStyle::column().align(Align::Centre, Align::Centre);
+    let col = w.owner_node(frame, NodeKind::Box, stack, Visual::NONE);
+    // Keep the order even when a reactive effect rebuilds one part of the face.
+    let time_slot = w.node(col, NodeKind::Box, stack, Visual::NONE);
+    let list_slot = w.node(col, NodeKind::Box, stack, Visual::NONE);
+    let control_slot = w.node(col, NodeKind::Box, stack, Visual::NONE);
+    const GAP: f32 = 16.0;
+    const TIME_HEIGHT: f32 = 32.0;
+    const MOTTO_HEIGHT: f32 = 58.0;
+    const DOTS_HEIGHT: f32 = 17.0;
+    const ROW_HEIGHT: f32 = 50.0;
+    let any = w.memo(move |w| !w.read(upcoming).is_empty());
     let c = cx.clone();
     let room = w.memo(move |w| {
-        let (mode, _, size, a) = w.read(shape);
-        let g = Geometry {
-            mode,
-            size: [size[0] as f32, size[1] as f32],
-            now_ms: 0,
-            aperture_ms: a,
-            phase: 0.0,
-        };
+        let (mode, _, size, aperture_ms) = w.read(shape);
+        let g = geometry((mode, Cursor::Moving, size, aperture_ms), 0, 0);
         let inner = (g.radius() - face::ring(&g, 0)).max(0.0);
-        let avail = 2.0 * inner * 0.85;
-        let open = w.get(c.k.controls);
-        let list = mode == Mode::Coiled && !open && avail >= 32.0 + 16.0 + 50.0;
-        let motto = mode == Mode::Coiled && avail >= 32.0 + 16.0 + 100.0 + 16.0 + 48.0;
-        (
-            mode,
-            ((inner * 1.4).max(80.0) as u32),
-            list,
-            motto,
-            (avail as u32),
-        )
+        let height = inner * 1.4;
+        let has_rows = mode == Mode::Coiled && !w.get(c.k.controls) && w.read(any);
+        let motto = mode == Mode::Coiled
+            && height
+                >= TIME_HEIGHT + GAP + MOTTO_HEIGHT + if has_rows { GAP + ROW_HEIGHT } else { 0.0 };
+        let controls = if motto { MOTTO_HEIGHT } else { DOTS_HEIGHT };
+        let list_room = height - TIME_HEIGHT - 2.0 * GAP - controls;
+        let list_height = if has_rows && list_room >= ROW_HEIGHT {
+            list_room
+        } else {
+            0.0
+        };
+        (mode, height.max(80.0), height, list_height, motto)
     });
     w.effect(move |w| {
         let (mode, _, size, _) = w.read(shape);
-        let (_, width, _, _, avail) = w.read(room);
-        let (cxp, cyp) = (
-            size[0] as f32 * 0.5,
-            size[1] as f32 * if mode == Mode::Coiled { 0.5 } else { 0.72 },
-        );
-        let h = if mode == Mode::Coiled {
-            avail as f32
+        let (_, width, height, _, _) = w.read(room);
+        let (wd, h, y) = if mode == Mode::Coiled {
+            (width, height, 0.5)
         } else {
-            40.0
-        };
-        let wd = if mode == Mode::Coiled {
-            width as f32
-        } else {
-            160.0
+            (160.0, 40.0, 0.72)
         };
         w.set_layout(
             col,
             LayoutStyle {
-                free_pos: [cxp - wd * 0.5, cyp - h * 0.5],
-                ..LayoutStyle::column()
-                    .gap(16.0)
-                    .align(Align::Centre, Align::Centre)
+                free_pos: [
+                    size[0] as f32 * 0.5 - wd * 0.5,
+                    size[1] as f32 * y - h * 0.5,
+                ],
+                ..stack
             }
             .fixed(wd, h),
         );
@@ -1430,14 +1487,14 @@ fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
             None => Arc::from("--:--"),
         }
     });
+    let mode = w.memo(move |w| w.read(shape).0);
     w.effect(move |w| {
-        let (mode, ..) = w.read(room);
-        if mode != Mode::Coiled {
+        if w.read(mode) != Mode::Coiled {
             return;
         }
         w.untrack(|w| {
             let l = w.bound_label(
-                col,
+                time_slot,
                 LayoutStyle::default(),
                 look::text(26.0, INK),
                 move |w| w.read(digits),
@@ -1453,22 +1510,34 @@ fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
         });
     });
     let c = cx.clone();
-    let any = w.memo(move |w| !w.read(upcoming).is_empty());
+    let list_room = w.memo(move |w| {
+        let (_, width, _, height, _) = w.read(room);
+        (width, height)
+    });
     w.effect(move |w| {
-        let (_, width, list, _, avail) = w.read(room);
-        if !list || !w.read(any) {
-            return;
+        let (width, height) = w.read(list_room);
+        let mut layout = stack;
+        if height > 0.0 {
+            layout.padding[1] = GAP;
         }
-        let c = c.clone();
-        w.untrack(|w| upcoming_list(w, col, &c, upcoming, width as f32, avail as f32));
+        w.set_layout(list_slot, layout);
+        if height > 0.0 {
+            w.untrack(|w| upcoming_list(w, list_slot, &c, upcoming, width, height));
+        }
     });
     let sub = cx.k.sub;
     let ready = w.memo(move |w| simulation_code(w, sub).is_some_and(|code| &*code == "ready"));
+    let motto = w.memo(move |w| w.read(room).4);
     let c = cx.clone();
     w.effect(move |w| {
-        let (mode, _, _, motto, _) = w.read(room);
-        let c = c.clone();
-        w.untrack(|w| controls_button(w, col, &c, mode, motto, ready));
+        let mode = w.read(mode);
+        let motto = w.read(motto);
+        let mut layout = stack;
+        if mode == Mode::Coiled {
+            layout.padding[1] = GAP;
+        }
+        w.set_layout(control_slot, layout);
+        w.untrack(|w| controls_button(w, control_slot, &c, mode, motto, ready));
     });
 }
 
@@ -1478,7 +1547,7 @@ fn upcoming_list(
     cx: &Rc<Ctx>,
     upcoming: Memo<Rc<Vec<Entry>>>,
     width: f32,
-    avail: f32,
+    room: f32,
 ) {
     let c = cx.clone();
     let build: lince_content::list::RowBuilder =
@@ -1585,7 +1654,6 @@ fn upcoming_list(
             );
             row
         });
-    let room = (avail - 32.0 - 16.0 - 64.0).max(50.0);
     let list = w.list(
         col,
         LayoutStyle::column()
@@ -1987,7 +2055,7 @@ mod tests {
     }
 
     #[test]
-    fn boundaries_are_starts_ends_and_their_arrival_in_the_aperture() {
+    fn boundaries_include_the_arrival_and_the_transition_to_past() {
         let e = Entry {
             key: 1,
             record: 1,
@@ -2005,6 +2073,6 @@ mod tests {
             rule: None,
             order: 0,
         };
-        assert_eq!(boundaries(&[e], 50), vec![50, 100, 150, 200]);
+        assert_eq!(boundaries(&[e], 50), vec![51, 100, 151, 200, 201]);
     }
 }

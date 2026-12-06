@@ -707,6 +707,12 @@ pub fn run_on(
             .map_err(|e| io::Error::other(format!("the first workspace: {e}")))?;
         first_ops.push(op);
     }
+    for op in crate::elements::upgrade_corner_controls(&scene) {
+        scene
+            .apply(&op)
+            .map_err(|e| io::Error::other(format!("updating saved workspace controls: {e}")))?;
+        first_ops.push(op);
+    }
     let mut purged = crate::trash::purge_expired(&mut scene, start_unix_ms as i64);
     for name in &purged.names {
         eprintln!("lince-interface: “{name}” was in the trash longer than its retention: purged");

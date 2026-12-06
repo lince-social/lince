@@ -176,6 +176,9 @@ pub enum Step {
     Wheel(Target, Option<[f32; 2]>, f32),
     /// `key CHORD`: a key with its modifiers (`Tab`, `Enter`, `Escape`, `Ctrl+Z`, `Shift+Tab`).
     Key(String),
+    /// `press CHORD`: the key pressed and held (no release); `release CHORD`: released. A held
+    /// control whose release comes after other steps (a click elsewhere, focus lost meanwhile).
+    Hold(String, bool),
     /// `type "text"`: typed into whatever has the keyboard.
     Type(String),
     /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
@@ -672,6 +675,10 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "key" => Some(Step::Key(
                 r.bare("a key, such as Tab or Ctrl+Z").map_err(at)?,
+            )),
+            "press" | "release" => Some(Step::Hold(
+                r.bare("a key, such as Space or k").map_err(at)?,
+                verb == "press",
             )),
             "type" => Some(Step::Type(r.text("the text to type").map_err(at)?)),
             "choose" => Some(Step::Choose(

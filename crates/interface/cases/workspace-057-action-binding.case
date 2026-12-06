@@ -1,0 +1,78 @@
+# Stage 057 (Workspace OA, DOA.3): a control bound to the lamp's typed public brightness action.
+# "Lamp action binding" maps a normalized level (0–1) to the lamp's luminous output through the
+# kernel's control map (800 lm at full by default). The same action is invoked from the inspector's
+# numeric field, from the proximity sensor area (entered: full, left: off), through the Fiote
+# delegation (refused here: the case's Cell holds no conversation), and from a remapped key on the
+# focused controller. An out-of-range level and an out-of-range mapping are refused; the key
+# released after focus is lost replays nothing held.
+case workspace_057_action_binding
+tags workspace
+output 1920x1200
+timeout 30
+
+place "Lamp action binding"
+wait for group "Lamp action binding"
+wait for label "Lamp action status" value "Lamp off · 0 lm"
+
+# The inspector's numeric action.
+click field "Normalized action level (0–1)"
+key Ctrl+A
+type "0.25"
+click button "Invoke brightness action"
+wait for label "Lamp action status" value "Lamp action · 200.00 lm"
+click field "Normalized action level (0–1)"
+key Ctrl+A
+type "1.5"
+click button "Invoke brightness action"
+wait for label "Lamp action status" value "Level must be between zero and one."
+
+# The proximity sensor: entering the area is a pressed control, leaving it a released one.
+hover label "Proximity sensor area"
+wait for label "Lamp action status" value "Lamp action · 800.00 lm"
+hover button "Save control mapping"
+wait for label "Lamp action status" value "Lamp action · 0.00 lm"
+
+# Fiote: a request needs a local conversation and an adjustment.
+click button "Delegate lamp action to Fiote"
+wait for label "Lamp action status" value "Choose a local conversation and a lamp adjustment."
+click button "Cancel delegated lamp action"
+wait for label "Lamp action status" value "Delegated action canceled."
+
+# The remapped control: an out-of-range flux is refused, then key "k" at 400 lm is saved.
+click field "Maximum luminous flux (lm)"
+key Ctrl+A
+type "200000"
+click button "Save control mapping"
+wait for label "Lamp action status" value "Brightness range must be 0–100000 lm."
+click field "Maximum luminous flux (lm)"
+key Ctrl+A
+type "400"
+click field "Control key (Space or one character)"
+key Ctrl+A
+type "k"
+click button "Save control mapping"
+wait for label "Lamp action status" value "Mapping saved. Lamp off."
+click button "Focus lamp controller"
+key k
+wait for label "Lamp action status" value "Lamp action · 0.00 lm"
+
+# Held, then focus lost: the action is released; a newer manual action stands, and neither the
+# late key release nor focusing the controller again replays the held input.
+click button "Focus lamp controller"
+press k
+wait for label "Lamp action status" value "Lamp action · 400.00 lm"
+click field "Normalized action level (0–1)"
+wait for label "Lamp action status" value "Lamp action · 0.00 lm"
+key Ctrl+A
+type "0.5"
+click button "Invoke brightness action"
+wait for label "Lamp action status" value "Lamp action · 200.00 lm"
+release k
+click button "Focus lamp controller"
+expect button "Focus lamp controller" focused
+sleep 1
+expect label "Lamp action status" value "Lamp action · 200.00 lm"
+expect field "Control key (Space or one character)" value "k"
+expect field "Maximum luminous flux (lm)" value "400"
+snapshot "workspace-057-binding"
+tree

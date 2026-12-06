@@ -398,6 +398,35 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-075-adaptation.case",
         include_str!("../../cases/workspace-075-adaptation.case"),
     ),
+    // Stage 057: one lamp action from the inspector, the sensor area, Fiote and a remapped key;
+    // focus lost while the key is held replays nothing.
+    (
+        "workspace-057-action-binding.case",
+        include_str!("../../cases/workspace-057-action-binding.case"),
+    ),
+    // Stage 058: two lamp behaviors on one capture; a trial discarded, a broken link repaired and
+    // one variant adopted.
+    (
+        "workspace-058-compare-behaviors.case",
+        include_str!("../../cases/workspace-058-compare-behaviors.case"),
+    ),
+    // Stage 059: the bracket against its independent volume, overconstrained and recovered, the
+    // extrusion dragged, a sub-tolerance feature refused and the STEP fixture healed.
+    (
+        "workspace-059-dimensioned-solid.case",
+        include_str!("../../cases/workspace-059-dimensioned-solid.case"),
+    ),
+    // Stage 077: a model with wrong axes registered to measured points, a withheld check, missing
+    // scale and collinear controls.
+    (
+        "workspace-077-measured-registration.case",
+        include_str!("../../cases/workspace-077-measured-registration.case"),
+    ),
+    // Stage 078: a renamed and a deleted source element reviewed, repaired and adopted.
+    (
+        "workspace-078-model-refresh.case",
+        include_str!("../../cases/workspace-078-model-refresh.case"),
+    ),
     (
         "workspace-116-wiring.case",
         include_str!("../../cases/workspace-116-wiring.case"),

@@ -652,6 +652,56 @@ Three housekeeping items: re-take the baseline on the engine (the stage-01 numbe
 - [139 · Adopt a changed material in a running physical scene](stages/139-adopt-a-changed-material-in-a-running-physical-scene.md)
 - [145 · Calculate elastic deformation of a part](stages/145-calculate-elastic-deformation-of-a-part.md)
 
+
+### All further coding belongs to Codex (2026-12-05)
+
+From here on the Claude swarm writes no new stages: it only finishes the stages its coders already hold (063, 064, 067, 106, 126, 142, 143), and merges, tests and fixes branches. **Every stage not yet built is reserved for Codex**, including the deferred study methods below. They stay deferred until the specific method is selected and its reference data and limits are pinned, which Codex records in each stage's note. Each has a note beside its card that says the same.
+
+- [149 · Minimize a bounded molecular structure](stages/149-minimize-a-bounded-molecular-structure.md)
+- [150 · Observe motion in a molecular sample](stages/150-observe-motion-in-a-molecular-sample.md)
+- [151 · Inspect an electronic-structure result](stages/151-inspect-an-electronic-structure-result.md)
+- [152 · Compare a molecular reaction result](stages/152-compare-a-molecular-reaction-result.md)
+- [153 · Evaluate a folding observable](stages/153-evaluate-a-folding-observable.md)
+- [154 · Evaluate a history-dependent material law](stages/154-evaluate-a-history-dependent-material-law.md)
+- [155 · Inspect failure under a selected material model](stages/155-inspect-failure-under-a-selected-material-model.md)
+- [156 · Evaluate one manufacturing process](stages/156-evaluate-one-manufacturing-process.md)
+- [157 · Evaluate a civil ground-response case](stages/157-evaluate-a-civil-ground-response-case.md)
+- [158 · Apply a temperature field to a structural study](stages/158-apply-a-temperature-field-to-a-structural-study.md)
+- [159 · Run a two-way thermal and structural study](stages/159-run-a-two-way-thermal-and-structural-study.md)
+- [160 · Inspect a bounded fluid-flow result](stages/160-inspect-a-bounded-fluid-flow-result.md)
+- [161 · Inspect a bounded acoustic response](stages/161-inspect-a-bounded-acoustic-response.md)
+- [162 · Show heat produced by a simulated circuit](stages/162-show-heat-produced-by-a-simulated-circuit.md)
+- [163 · Feed a temperature change back into a circuit](stages/163-feed-a-temperature-change-back-into-a-circuit.md)
+- [164 · Measure a circuit’s layout parasitics](stages/164-measure-a-circuits-layout-parasitics.md)
+- [165 · Inspect an electromagnetic field on a device](stages/165-inspect-an-electromagnetic-field-on-a-device.md)
+- [166 · Evaluate a semiconductor device characteristic](stages/166-evaluate-a-semiconductor-device-characteristic.md)
+- [167 · Inspect the result of a modeled fabrication step](stages/167-inspect-the-result-of-a-modeled-fabrication-step.md)
+- [168 · Inspect a chemical equilibrium result](stages/168-inspect-a-chemical-equilibrium-result.md)
+- [169 · Inspect the time course of a chemical model](stages/169-inspect-the-time-course-of-a-chemical-model.md)
+- [170 · Compare a multiphase transport result](stages/170-compare-a-multiphase-transport-result.md)
+- [171 · Observe a calibrated growth model](stages/171-observe-a-calibrated-growth-model.md)
+- [172 · Inspect a reference radiation-transport result](stages/172-inspect-a-reference-radiation-transport-result.md)
+- [173 · Track a reference inventory through time](stages/173-track-a-reference-inventory-through-time.md)
+- [174 · Inspect a coupled power and heat reference](stages/174-inspect-a-coupled-power-and-heat-reference.md)
+- [175 · Locate a body at a specified epoch](stages/175-locate-a-body-at-a-specified-epoch.md)
+- [176 · Run a bounded astronomical dynamics study](stages/176-run-a-bounded-astronomical-dynamics-study.md)
+- [177 · Simulate an attached garment](stages/177-simulate-an-attached-garment.md)
+- [178 · Simulate a strand attached to a rig](stages/178-simulate-a-strand-attached-to-a-rig.md)
+- [179 · Estimate joint loads from a measured motion](stages/179-estimate-joint-loads-from-a-measured-motion.md)
+- [180 · Predict motion for a specified articulated model](stages/180-predict-motion-for-a-specified-articulated-model.md)
+- [181 · Estimate a supported muscle force](stages/181-estimate-a-supported-muscle-force.md)
+- [182 · Measure a simulated tissue response](stages/182-measure-a-simulated-tissue-response.md)
+- [183 · Measure a circuit’s AC response](stages/183-measure-a-circuits-ac-response.md)
+- [184 · Estimate noise over a frequency band](stages/184-estimate-noise-over-a-frequency-band.md)
+- [185 · Inspect the spectrum of a captured signal](stages/185-inspect-the-spectrum-of-a-captured-signal.md)
+- [186 · Pass a saved audio signal through a circuit](stages/186-pass-a-saved-audio-signal-through-a-circuit.md)
+- [187 · Use live audio with a simulated circuit](stages/187-use-live-audio-with-a-simulated-circuit.md)
+- [188 · Run firmware for another MCU architecture](stages/188-run-firmware-for-another-mcu-architecture.md)
+- [189 · Use an HDL-defined digital part](stages/189-use-an-hdl-defined-digital-part.md)
+- [190 · Inspect a bounded RF circuit response](stages/190-inspect-a-bounded-rf-circuit-response.md)
+
+**Reserved for Claude** (being coded by the Claude swarm now; Codex must not start them): 063, 064, 067, 106, 126, 142, 143. Each has a note beside its card. **Codex stages that must wait**: 162 waits for 075; 177 waits for 142 (with 038 and 039); 179 waits for 142 (with 038, 039 and 040). Their notes say so.
+
 ---
 
 ## 8. What to keep

@@ -1,0 +1,102 @@
+# Stage 009's laboratory showcase, in the Showoff's Scene document inspector: "Second
+# presentation" opens a parts board on the one store (four parts half a metre apart) and presents
+# it on a surface anchored to Part 1 in the model. The HUD is pinned to the view as a second
+# presentation of the same content: each has its own anchor, layout and focus, and one owns typed
+# input. An x typed while the surface has input is one accepted edit, read on the HUD at the same
+# revision; both lease one draw product of it. Reopening finds what the presentations chose.
+# Closing the HUD keeps the surface's lease; closing the surface leaves none and nothing resident,
+# and the board stays at its revision. A second view of 10,000 occurrences allocates no GPU
+# instance memory.
+case workspace_009_second_presentation
+tags workspace
+output 1920x2000
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Second presentation"
+click button "Second presentation"
+wait for button "Open the parts board"
+click button "Open the parts board"
+wait for label "Scene document status" value "Opened the parts board on the one store, presented on a surface anchored to Part 1."
+
+# The surface: anchored in the model, sized in metres, owning input.
+expect label "Parts board: 4 placements · revision 0 · *" shown
+expect label "Surface: anchored to Part 1 in the model, 0.75 × 0.5 m, 48 columns, 16 lines" shown
+expect label "Surface reads revision 0 of the content" shown
+expect label "Surface · Part 2 at (0.5, 0, 0) m" shown
+expect label "Input goes to the surface." shown
+expect label "1 presentation leases the draw product of revision 0." shown
+
+# The HUD: pinned to the view, sized in logical pixels at scale 2; it reuses the surface's draw
+# product and does not take input.
+click button "Pin the HUD"
+wait for label "Scene document status" value "Pinned the HUD: a second presentation of the same content."
+expect label "HUD: pinned 24 px from the top right of the view, 320 × 160 px at scale 2 (640 × 320 pixels), 40 columns, 8 lines" shown
+expect label "HUD reads revision 0 of the content" shown
+expect label "HUD · Part 2 at (0.5, 0, 0) m" shown
+expect label "2 presentations lease the draw product of revision 0: one product, no copy." shown
+expect label "Draw products: 1 made, 1 reused by another presentation, 0 released; 1 resident*" shown
+expect label "Input goes to the surface." shown
+
+# Each its own focus.
+click button "Surface: select Part 2"
+wait for label "Scene document status" value "The surface selected Part 2."
+click button "HUD: select Part 3"
+wait for label "Scene document status" value "The HUD selected Part 3."
+expect label "Surface focus: Part 2" shown
+expect label "HUD focus: Part 3" shown
+
+# Typed on the surface, read on the HUD at the same accepted revision.
+expect field "X of Part 2 (m)" value "0.5"
+click field "X of Part 2 (m)"
+key Ctrl+A
+type "0.75"
+click button "Apply typed x"
+wait for label "Scene document status" value "Typed on the surface: Part 2 is at x = 0.75 m."
+expect label "HUD reads revision 1 of the content" shown
+expect label "HUD · Part 2 at (0.75, 0, 0) m" shown
+expect label "Surface · Part 2 at (0.75, 0, 0) m" shown
+expect label "2 presentations lease the draw product of revision 1: one product, no copy." shown
+expect label "Draw products: 2 made, 2 reused by another presentation, 1 released; 1 resident*" shown
+
+# Reopened: the store and what the presentations chose, kept apart from the content.
+click button "Reopen the parts board"
+wait for label "Scene document status" value "Reopened the parts board: the surface and the HUD are open where they were."
+expect label "Surface focus: Part 2" shown
+expect label "HUD focus: Part 3" shown
+expect label "HUD · Part 2 at (0.75, 0, 0) m" shown
+expect label "Input goes to the surface." shown
+
+# Input moves to the HUD; closing it returns input to the surface, which keeps its lease.
+click button "Give input to the HUD"
+wait for label "Scene document status" value "Input goes to the HUD."
+expect field "X of Part 3 (m)" value "0.0"
+click button "Close the HUD"
+wait for label "Scene document status" value "Closed the HUD. The surface keeps its lease."
+expect label "Input goes to the surface." shown
+expect button "Pin the HUD" shown
+expect label "1 presentation leases the draw product of revision 1." shown
+expect label "Surface · Part 2 at (0.75, 0, 0) m" shown
+
+# Closing the surface too: no lease, nothing resident, the board at its revision.
+click button "Close the surface"
+wait for label "Scene document status" value "Closed the surface. No presentation remains: its lease was released after its last frame; the content is untouched."
+expect label "No presentation has input." shown
+expect label "No presentation leases the content's draw product." shown
+expect label "Draw products: 1 made, 1 reused by another presentation, 1 released; 0 resident, 0 bytes" shown
+expect label "Parts board: 4 placements · revision 1 · *" shown
+
+# A second view of 10,000 occurrences: no GPU instance memory for it.
+click button "Open a second view of 10,000 occurrences"
+wait for label "Scene document status" value "Opened a second view of 10,000 occurrences."
+expect label "One view of 10,000 occurrences draws *" shown
+expect label "Two views of 10,000 occurrences: GPU instance memory unchanged, *" shown
+expect label "Copies per view of the instances would add 720,000 bytes for the second view." shown

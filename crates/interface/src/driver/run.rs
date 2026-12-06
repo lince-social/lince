@@ -188,6 +188,25 @@ impl Run<'_> {
         pick(t, &all)
     }
 
+    /// [`Run::one`] for a step that looks for a control as a person does: one that is there but
+    /// off the output (below a panel's fold, scrolled away in its list) is scrolled to before the
+    /// next look ([`Run::reveal`]). The presses and the waits and expectations that a control
+    /// shows go through it; the ones that it does not show (`gone`, `showing N`) do not, so they
+    /// never scroll a panel to find what they test is away.
+    fn sought(&mut self, t: &Target) -> Result<Seen, String> {
+        let all = self.see(t)?;
+        match pick(t, &all) {
+            Err(e) => {
+                // Present but off the output: it may be scrolled away in its panel.
+                if let Some(s) = all.last().filter(|s| !s.hidden) {
+                    self.reveal(s.found.node)?;
+                }
+                Err(e)
+            }
+            found => found,
+        }
+    }
+
     /// Scrolls the containers that hold control `node` until it shows, as a person scrolls to a
     /// control before pressing it (`World::scroll_into_view`: nothing moves when it shows
     /// already), then has the Stage draw a frame with the move: a control below a panel's fold is
@@ -230,19 +249,7 @@ impl Run<'_> {
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         for _ in 0..4 {
-            let seen = self.until(|r| {
-                let all = r.see(t)?;
-                match pick(t, &all) {
-                    Err(e) => {
-                        // Present but off the output: it may be scrolled away in its panel.
-                        if let Some(s) = all.last().filter(|s| !s.hidden) {
-                            r.reveal(s.found.node)?;
-                        }
-                        Err(e)
-                    }
-                    found => found,
-                }
-            })?;
+            let seen = self.until(|r| r.sought(t))?;
             self.reveal(seen.found.node)?;
             let seen = self.until(|r| r.one(t))?;
             let p = self.middle(&seen);
@@ -572,14 +579,14 @@ impl Run<'_> {
                 });
             }
             State::Painted => {
-                let seen = self.until(|r| r.one(t))?;
+                let seen = self.until(|r| r.sought(t))?;
                 thread::sleep(Duration::from_millis(60));
                 return self.painted(t, &seen);
             }
             _ => {}
         }
         self.until(|r| {
-            let s = r.one(t)?;
+            let s = r.sought(t)?;
             let at = s.at.unwrap_or([0.0; 4]);
             let is = |ok: bool, otherwise: String| {
                 if ok {

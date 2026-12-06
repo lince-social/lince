@@ -201,7 +201,7 @@ fn reopen_store(s: &mut Session) -> Result<String, String> {
 /// The possession controls, in a row of their own in `frame`.
 pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     let session: Shared = Rc::new(RefCell::new(None));
-    let row = look::row(w, frame, 6.0);
+    let row = look::wrap_row(w, frame);
     let actions: [(&str, fn(&mut Session) -> Result<String, String>); 8] = [
         (POSSESS, possess),
         ("Forward", |s| press(s, 1.0, 0.0)),

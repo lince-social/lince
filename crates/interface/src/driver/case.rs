@@ -26,8 +26,8 @@
 //! `continue` (a failed step
 //! skips to after the next `snapshot` instead of ending the case: capture cases).
 //!
-//! **A control** is `ROLE "Name"` (a name ending in `*` names every control whose name begins
-//! with what precedes it: `button "Placement *"`), then optionally `#N` (the N-th of several, in
+//! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
+//! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
 //! tree order) and `in "Item title"`. Roles: `button`, `field`, `combo`, `label`, `group` (an item by its title
 //! too), `check`, `list`, `row`, `image`, `slider`, `dialog`, `tabs`, `tab`, `window`, `any`.
 //!

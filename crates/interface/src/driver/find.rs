@@ -122,13 +122,26 @@ fn group(w: &World, item: u32) -> Option<Found> {
     })
 }
 
-/// Whether `name` is the one a target names: equal, or for a name ending in `*` (`"Placement *"`),
-/// beginning with what precedes it — for names that carry an id the case cannot know.
+/// Whether `name` is the one a target names: equal, or for a name with a `*`, each `*` standing
+/// for any run of characters, none too (`"Placement *"`: beginning with "Placement ";
+/// `"Store: revision * · 0 entries"`: an id in the middle) — for names that carry an id or a
+/// count the case cannot know.
 pub fn names(target: &str, name: &str) -> bool {
-    match target.strip_suffix('*') {
-        Some(prefix) => name.starts_with(prefix),
-        None => name == target,
+    let mut parts = target.split('*');
+    let first = parts.next().unwrap_or_default();
+    let Some(last) = parts.next_back() else {
+        return name == target;
+    };
+    let Some(mut rest) = name.strip_prefix(first) else {
+        return false;
+    };
+    for middle in parts {
+        match rest.find(middle) {
+            Some(at) => rest = &rest[at + middle.len()..],
+            None => return false,
+        }
     }
+    rest.ends_with(last)
 }
 
 /// Every control the target names, in tree order (by item, then by row); `#N` applied.
@@ -249,5 +262,23 @@ mod tests {
         assert!(names("Save scene", "Save scene"));
         assert!(!names("Save scene", "Save scene as"));
         assert!(!names("Placement *", "Selected slot_01M9"));
+    }
+
+    #[test]
+    fn a_star_anywhere_stands_for_any_run_of_characters() {
+        let target = "Second writer store: revision * · 0 entries · X 0 m and 0.5 m";
+        assert!(names(
+            target,
+            "Second writer store: revision 2b90dc4e15a2 · 0 entries · X 0 m and 0.5 m"
+        ));
+        assert!(!names(
+            target,
+            "Second writer store: revision 2b90dc4e15a2 · 2 entries · X 0.1 m and 0.6 m"
+        ));
+        assert!(names("A * b * c", "A 1 b 2 c"));
+        assert!(names("A*b", "Ab"));
+        assert!(!names("A*A", "A"));
+        assert!(!names("A * c", "A 1 c d"));
+        assert!(names("*", "anything"));
     }
 }

@@ -1001,11 +1001,113 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-105a-scenario-in-the-scene.case",
         include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
     ),
+    // Stage 107: a design revised after its work was accepted, the delta reviewed and one
+    // whole occurrence's cancellation proposed with a stable retry identity.
+    (
+        "workspace-107-design-reconciliation.case",
+        include_str!("../../cases/workspace-107-design-reconciliation.case"),
+    ),
+    // Stage 110: the desktop as one workspace, editor and visitor, the scale route, the room's
+    // mounted panel and the offline package in one session.
+    (
+        "workspace-110-one-workspace.case",
+        include_str!("../../cases/workspace-110-one-workspace.case"),
+    ),
     // Stage 111: an opt-in tour interrupted during a scale transition, resumed on request and
     // returned to its start with its demand released.
     (
         "workspace-111-tour-and-takeover.case",
         include_str!("../../cases/workspace-111-tour-and-takeover.case"),
+    ),
+    // Stage 112: a Kamalie run inside the physics playground Area, a member bumped as an
+    // obstacle and pinned as the HUD, released with the Area as it was.
+    (
+        "workspace-112-area-trial.case",
+        include_str!("../../cases/workspace-112-area-trial.case"),
+    ),
+    // Stage 120: an open-drain line, contention and a threshold crossing on one clock against
+    // their references, the crossing and two edges in one order, replayed from a snapshot.
+    (
+        "workspace-120-mixed-signal.case",
+        include_str!("../../cases/workspace-120-mixed-signal.case"),
+    ),
+    // Stage 121: a reusable filter placed twice on one PWM stimulus against the integrated
+    // exponential, warmer and lit, and out-of-range parameters refused before a run.
+    (
+        "workspace-121-reusable-subcircuit.case",
+        include_str!("../../cases/workspace-121-reusable-subcircuit.case"),
+    ),
+    // Stage 122: one pinned RV32I image on two confined ESP32-C3 devices, GPIO edges and UART
+    // bytes, a power cycle, and refused images.
+    (
+        "workspace-122-firmware-devices.case",
+        include_str!("../../cases/workspace-122-firmware-devices.case"),
+    ),
+    // Stage 123: a firmware program edited and built in the IDE, loaded into the simulated
+    // devices and seen on UART, a bad build keeping the last image, and a changed program.
+    (
+        "workspace-123-firmware-reload.case",
+        include_str!("../../cases/workspace-123-firmware-reload.case"),
+    ),
+    // Stage 124: steel then wood assigned to one occurrence in Topology, refreshed from the store
+    // with its visual material kept, and two readings compatible, then conflicting and accepted.
+    (
+        "workspace-124-direct-material.case",
+        include_str!("../../cases/workspace-124-direct-material.case"),
+    ),
+    // Stage 127: an Area's uniform acceleration applied to the body inside and not the one
+    // outside, turned with the Area and unbound.
+    (
+        "workspace-127-area-force-law.case",
+        include_str!("../../cases/workspace-127-area-force-law.case"),
+    ),
+    // Stage 129: a DC winding driving a rigid load against the closed-form motor at three
+    // mechanical steps, a load step and the restrained shaft.
+    (
+        "workspace-129-motor-load.case",
+        include_str!("../../cases/workspace-129-motor-load.case"),
+    ),
+    // Stage 130: the OPA2 model run out of process, its terminals swapped and the discrepancy
+    // shown, then validated against the expected DC outputs.
+    (
+        "workspace-130-imported-model.case",
+        include_str!("../../cases/workspace-130-imported-model.case"),
+    ),
+    // Stage 133: a synthetic crystal cell's density against the analytic value, recomputed with
+    // another occupancy, and an invalid occupancy and cell blocked from publication.
+    (
+        "workspace-133-crystal-density.case",
+        include_str!("../../cases/workspace-133-crystal-density.case"),
+    ),
+    // Stage 134: the isotropic control and silicon rotated 45 degrees, against the closed-form
+    // moduli, and a nonfinite orientation and an unknown unit refused.
+    (
+        "workspace-134-oriented-elastic.case",
+        include_str!("../../cases/workspace-134-oriented-elastic.case"),
+    ),
+    // Stage 136: an edited specimen's density applied to the selected rod, and a pending, an
+    // invalid and an out-of-date candidate kept from superseding it.
+    (
+        "workspace-136-derived-property.case",
+        include_str!("../../cases/workspace-136-derived-property.case"),
+    ),
+    // Stage 137: the represented amount scaled with the same sample and metered work, a replica
+    // requested and run, and both undone.
+    (
+        "workspace-137-represented-amount.case",
+        include_str!("../../cases/workspace-137-represented-amount.case"),
+    ),
+    // Stage 138: a study run observed through a read grant, the observer reconnected, its start
+    // and cancel denied, and the grant revoked.
+    (
+        "workspace-138-observe-experiment.case",
+        include_str!("../../cases/workspace-138-observe-experiment.case"),
+    ),
+    // Stage 139: a running body's material revised and adopted by each policy, and an obsolete
+    // replacement rejected with the run's epoch and state kept.
+    (
+        "workspace-139-running-material.case",
+        include_str!("../../cases/workspace-139-running-material.case"),
     ),
     // Stage 088: the street, house and ball hosted for an editor's desktop and a visitor's phone,
     // an edit, a revoked grant and a reconnect.

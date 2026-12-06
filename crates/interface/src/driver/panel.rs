@@ -58,6 +58,7 @@
 
 mod ac_sweep;
 mod adaptation;
+mod area_field;
 mod avr_gpio;
 mod board_routing;
 mod board_rules;
@@ -76,6 +77,7 @@ pub(super) mod material_file;
 mod material_run;
 mod materials;
 mod mechanism;
+mod mixed_line;
 mod motion_replay;
 mod movement_module;
 mod noise_band;
@@ -86,6 +88,7 @@ mod ports;
 mod powered_lamp;
 mod prototype;
 mod quantities;
+mod reconcile;
 mod rf_ports;
 mod shared_area;
 mod takeoff;
@@ -460,6 +463,9 @@ enum Page {
     BusTrace,
     MotionReplay,
     MaterialRun,
+    AreaField,
+    MixedLine,
+    Reconcile,
     Ports,
     Clocks,
     DevicePorts,
@@ -1599,6 +1605,24 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let material_run = Rc::new(RefCell::new(material_run::Run::default()));
         let material_signal = w.signal(0u64);
+        // Stage 127: an Area's physical force law on a world of its own.
+        look::button(w, line, "Area force law", move |w| {
+            w.set(page, Page::AreaField)
+        });
+        let area_field = Rc::new(RefCell::new(area_field::Bench::default()));
+        let area_field_revision = w.signal(0u64);
+        // Stage 120: analog and digital parts of one line on one clock.
+        look::button(w, line, "Mixed-signal line", move |w| {
+            w.set(page, Page::MixedLine)
+        });
+        let mixed_line = Rc::new(RefCell::new(mixed_line::Bench::default()));
+        let mixed_line_revision = w.signal(0u64);
+        // Stage 107: a design change reviewed against accepted work.
+        look::button(w, line, "Design reconciliation", move |w| {
+            w.set(page, Page::Reconcile)
+        });
+        let reconcile = Rc::new(RefCell::new(reconcile::Bench::default()));
+        let reconcile_revision = w.signal(0u64);
         look::button(w, line, "Elastic part", move |w| {
             w.set(page, Page::Elasticity)
         });
@@ -2095,6 +2119,21 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::MaterialRun => {
                     w.get(material_signal);
                     w.untrack(|w| material_run::show(w, body, &material_run, material_signal));
+                    return;
+                }
+                Page::AreaField => {
+                    w.get(area_field_revision);
+                    w.untrack(|w| area_field::show(w, body, &area_field, area_field_revision));
+                    return;
+                }
+                Page::MixedLine => {
+                    w.get(mixed_line_revision);
+                    w.untrack(|w| mixed_line::show(w, body, &mixed_line, mixed_line_revision));
+                    return;
+                }
+                Page::Reconcile => {
+                    w.get(reconcile_revision);
+                    w.untrack(|w| reconcile::show(w, body, &reconcile, reconcile_revision));
                     return;
                 }
                 Page::MotionReplay => {

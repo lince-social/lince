@@ -34,6 +34,8 @@ const FORM: Form = Form {
         "Extract fragment",
         "Place shared instance",
         "Place editable copy",
+        "Edit editable copy",
+        "Inspect source package",
     ],
     apply,
 };
@@ -146,7 +148,82 @@ fn package(
         catalogue(&crate::place_form::path(text))
     }
 }
+/// A scene as a line: its placements and its definitions by name.
+fn inspect(name: &str, doc: &Document) -> String {
+    let mut names: BTreeMap<String, usize> = BTreeMap::new();
+    for d in doc.definitions.values() {
+        *names.entry(d.name.to_string()).or_default() += 1;
+    }
+    let list: Vec<String> = names
+        .iter()
+        .map(|(n, &count)| {
+            if count > 1 {
+                format!("{n} ×{count}")
+            } else {
+                n.clone()
+            }
+        })
+        .collect();
+    format!(
+        "Scene “{name}” · {} placements · {} definitions: {}",
+        doc.placements.len(),
+        doc.definitions.len(),
+        list.join(", ")
+    )
+}
+/// The editable copy of the source fragment in the destination edited: each definition the
+/// fragment does not hold (the copy's own revisions) renamed. The shared instance keeps the
+/// fragment's revisions, so it must come out equal to them; the result is a new package.
+fn edit_copy(v: &[String]) -> Result<(Vec<String>, String), String> {
+    let (fragment, fp) = package(&v[0], bundled)?;
+    let reference = &fragment
+        .documents
+        .get(&fp.scene)
+        .ok_or("No source scene")?
+        .document;
+    let (mut dst, p) = package(&v[2], fictional_world)?;
+    let target = dst
+        .documents
+        .get_mut(&p.scene)
+        .ok_or("No destination scene")?;
+    let mut renamed = 0;
+    for (key, d) in target.document.definitions.iter_mut() {
+        if !reference.definitions.contains_key(key) {
+            d.name = format!("{} (edited copy)", d.name).into();
+            renamed += 1;
+        }
+    }
+    if renamed == 0 {
+        return Err("The destination holds no editable copy of this fragment".into());
+    }
+    let shared = reference
+        .definitions
+        .iter()
+        .all(|(k, d)| target.document.definitions.get(k) == Some(d));
+    target.document.validate().map_err(|e| format!("{e:?}"))?;
+    let exported = export(&dst, &p, &OneStore).map_err(|e| e.to_string())?;
+    write_new(&crate::place_form::path(&v[4]), &exported)?;
+    let scene = &dst.documents[&p.scene];
+    Ok((
+        v.to_vec(),
+        format!(
+            "Edited the editable copy: {renamed} definitions renamed · the shared instance's {} definitions {} the fragment's · wrote revision {} · {}",
+            reference.definitions.len(),
+            if shared { "equal" } else { "differ from" },
+            short(&exported.root),
+            inspect(&scene.name, &scene.document)
+        ),
+    ))
+}
 fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
+    if action == "Edit editable copy" {
+        return edit_copy(v);
+    }
+    if action == "Inspect source package" {
+        let (cat, profile) = package(&v[0], bundled)?;
+        let scene = cat.documents.get(&profile.scene).ok_or("No source scene")?;
+        return Ok((v.to_vec(), inspect(&scene.name, &scene.document)));
+    }
     let (mut src, mut profile) = package(&v[0], bundled)?;
     let original = profile.scene;
     let mut holder = src.documents.remove(&original).ok_or("No source scene")?;
@@ -216,6 +293,54 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_fragment_placed_twice_and_its_copy_edited() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
+        v[1] = "[[-0.1,-1,-1],[0.3,1,1],[0.25,0,0]]".into();
+        v[4] = at("fragment");
+        let (_, r) = apply("Extract fragment", &v).unwrap();
+        assert!(r.contains("with 2 placements of 4 definitions"), "{r}");
+        v[0] = at("fragment");
+        v[3] = "[10,0,0]".into();
+        v[4] = at("world-1");
+        let (_, r) = apply("Place shared instance", &v).unwrap();
+        assert!(r.contains("with 2 placements of 4 definitions"), "{r}");
+        v[2] = at("world-1");
+        v[3] = "[20,0,0]".into();
+        v[4] = at("world-2");
+        let (_, r) = apply("Place editable copy", &v).unwrap();
+        assert!(r.contains("with 4 placements of 8 definitions"), "{r}");
+        v[2] = at("world-2");
+        v[4] = at("world-3");
+        let (_, r) = apply("Edit editable copy", &v).unwrap();
+        assert!(
+            r.contains("4 definitions renamed · the shared instance's 4 definitions equal"),
+            "{r}"
+        );
+        let (_, r) = apply("Inspect source package", &v).unwrap();
+        assert!(
+            r.ends_with("2 placements · 4 definitions: Bracket, Bracket assembly, Screw, Washer"),
+            "{r}"
+        );
+        v[0] = at("world-2");
+        let (_, r) = apply("Inspect source package", &v).unwrap();
+        assert!(
+            r.ends_with(
+                "4 placements · 8 definitions: Bracket ×2, Bracket assembly ×2, Screw ×2, Washer ×2"
+            ),
+            "{r}"
+        );
+        v[0] = at("world-3");
+        let (_, r) = apply("Inspect source package", &v).unwrap();
+        assert!(
+            r.ends_with(
+                "4 placements · 8 definitions: Bracket, Bracket (edited copy), Bracket assembly, Bracket assembly (edited copy), Screw, Screw (edited copy), Washer, Washer (edited copy)"
+            ),
+            "{r}"
+        );
+    }
     #[test]
     fn unrelated_copies_keep_independent_definitions() {
         let (s, _) = lince_scene::doc::bracket_assembly();

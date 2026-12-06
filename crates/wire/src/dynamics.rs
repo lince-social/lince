@@ -922,6 +922,11 @@ pub enum DynCmd {
 pub enum DynEvent {
     /// A world left rest: snapshots are published again.
     Awake,
+    /// Every world came to rest: the snapshot published with this event is settled, and none
+    /// follows until one leaves rest again. Sent once, on entering rest, so the Stage can clear
+    /// its "awake" state for workspaces no view shows (no frame samples them) without a frame or
+    /// a timer.
+    Settled,
     /// A placement left and entered drawn shapes in one step: one change. `held`: only a
     /// preview (highlight) per step; on the release one `held = false` change, from the pickup
     /// to the final place, follows (R43).

@@ -23,6 +23,8 @@
 //!   dial with the dial's rate, epoch and radius, written in the dial's turn and always exactly
 //!   upright (their text keeps the exact rasters).
 
+use std::sync::atomic::Ordering;
+
 use crate::geom::Rect;
 use crate::host::Host;
 use crate::shell::placements::{Row, pl_flags};
@@ -258,6 +260,9 @@ impl<H: Host> Stage<H> {
             k += 1;
         }
         self.shell.spins.next = next;
+        if wrote {
+            self.status.spin_writes.fetch_add(1, Ordering::Relaxed);
+        }
         wrote
     }
 

@@ -8820,6 +8820,7 @@ name = "lince-incremental"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "lince-scene",
  "serde_json",
  "tempfile",
 ]
@@ -8889,6 +8890,7 @@ dependencies = [
  "lince-host-drm",
  "lince-i18n",
  "lince-ide",
+ "lince-incremental",
  "lince-insight",
  "lince-instinct",
  "lince-ithkuil",
@@ -8981,6 +8983,7 @@ dependencies = [
 name = "lince-kernel"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "lince-dynamics",
  "lince-network-solver",
  "lince-wire",

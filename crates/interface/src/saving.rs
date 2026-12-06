@@ -30,6 +30,36 @@ struct Watched {
     read: Reader,
     /// What the saved scene holds of the keys the reader gives.
     saved: Settings,
+    /// Its item has been seen in the World: once it is gone, it was removed.
+    seen: bool,
+}
+
+/// What a watched item does at the end of a turn.
+#[derive(Debug, PartialEq)]
+enum Turn {
+    /// These settings changed (none: nothing to save).
+    Save(Vec<SceneOp>),
+    /// Its item is not built yet.
+    Wait,
+    /// Its item was removed: the watch goes, saving nothing. Its signals went with it, so its
+    /// reader would read nothing and clear every saved setting, and an undone removal would bring
+    /// the placement back without them.
+    Gone,
+}
+
+/// The turn of watched item `x`, whose item is in the World (`alive`) or not; `read` reads its
+/// settings now.
+fn turn(x: &mut Watched, alive: bool, read: impl FnOnce() -> Settings) -> Turn {
+    if !alive {
+        return if x.seen { Turn::Gone } else { Turn::Wait };
+    }
+    x.seen = true;
+    let now = read();
+    let changed = diff(x.pid, &x.saved, &now);
+    if !changed.is_empty() {
+        x.saved = now;
+    }
+    Turn::Save(changed)
 }
 
 /// The watched items, a World extension.
@@ -95,17 +125,25 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
             .map(|(i, x)| (i, x.item, x.read.clone()))
             .collect();
         let mut ops = Vec::new();
+        let mut gone = Vec::new();
         for (i, item, read) in readers {
-            let now = read(w, item);
+            let alive = w.items.contains_key(&item);
+            let now = alive.then(|| read(w, item)).unwrap_or_default();
             let mut watched = saver.watched.borrow_mut();
             let Some(x) = watched.get_mut(i).filter(|x| x.item == item) else {
                 continue;
             };
-            let changed = diff(x.pid, &x.saved, &now);
-            if !changed.is_empty() {
-                ops.extend(changed);
-                x.saved = now;
+            match turn(x, alive, || now) {
+                Turn::Save(changed) => ops.extend(changed),
+                Turn::Wait => {}
+                Turn::Gone => gone.push(item),
             }
+        }
+        if !gone.is_empty() {
+            saver
+                .watched
+                .borrow_mut()
+                .retain(|x| !gone.contains(&x.item));
         }
         if let Some(a) = saver.adder.as_ref().filter(|_| !ops.is_empty()) {
             a.record(ops);
@@ -134,6 +172,7 @@ pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], rea
         pid,
         read,
         saved,
+        seen: false,
     });
 }
 
@@ -189,5 +228,31 @@ mod tests {
             diff(pid, &now, &now).is_empty(),
             "nothing changed, nothing saved"
         );
+    }
+
+    #[test]
+    fn a_removed_item_clears_nothing_and_its_watch_goes() {
+        let pid = Pid(9);
+        let published = vec![(Text::from("hatch"), Value::Text(Text::from("650 mm")))];
+        let mut x = Watched {
+            item: 3,
+            pid,
+            read: Rc::new(|_, _| Vec::new()),
+            saved: Vec::new(),
+            seen: false,
+        };
+        assert_eq!(
+            turn(&mut x, false, || unreachable!("not built yet")),
+            Turn::Wait
+        );
+        assert_eq!(
+            turn(&mut x, true, || published.clone()),
+            Turn::Save(diff(pid, &[], &published))
+        );
+        assert_eq!(x.saved, published);
+        // Removed (its own Remove button, no forget): its signals are gone and its reader would
+        // read nothing; the saved settings are not cleared, so an undo brings them back.
+        assert_eq!(turn(&mut x, false, Vec::new), Turn::Gone);
+        assert_eq!(x.saved, published);
     }
 }

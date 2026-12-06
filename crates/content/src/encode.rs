@@ -1116,6 +1116,7 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
                 rate: s.rate,
                 epoch: s.epoch,
                 radius: s.radius,
+                step_px: s.step_px,
                 upright: s.upright,
             });
             o2.spin_sent = Some(s);
@@ -1304,7 +1305,7 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
                     parent,
                     shape: HitShape::Rect,
                     cursor: CursorShape::Default,
-                    flags: hit_flags::SCROLL_Y,
+                    flags: hit_flags::SCROLL_Y | hit_flags::CLIPPED_SCROLL,
                 });
             }
             if !w.scroll_groups.follows(n) {

@@ -66,6 +66,9 @@ pub mod hit_flags {
     /// cursor, so a frame without `HOVER` regions costs nothing more (main's one-off for Content,
     /// 26 November).
     pub const HOVER: u32 = 65536;
+    /// The scroller clips all its moving content to its viewport. A wheel step
+    /// there can damage just that rectangle.
+    pub const CLIPPED_SCROLL: u32 = 1 << 17;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

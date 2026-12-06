@@ -684,6 +684,7 @@ impl StageDouble {
                         epoch,
                         radius,
                         upright,
+                        ..
                     } => {
                         if let Some(n) = it.nodes.get_mut(&slot) {
                             n.t = [xf[4], xf[5]];

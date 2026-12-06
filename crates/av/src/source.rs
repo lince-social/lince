@@ -47,7 +47,7 @@ use crate::ffmpeg::{FfmpegEngine, FfmpegSound, Input, MAX_POSITION, Pumped};
 use crate::gif::GifEngine;
 use crate::player::{Command, Event, Events, Info, Media, Options, Shared, State};
 use lince_wire::sync::{Receiver, Wake};
-use lince_wire::time::{Ns, now_ns};
+use lince_wire::time::{Ns, now_ns, real_ns};
 use rustix::event::{PollFd, PollFlags, poll};
 use std::os::fd::BorrowedFd;
 use std::sync::Arc;
@@ -240,13 +240,16 @@ struct Run {
     have: Option<Memory>,
     /// Since when the decoder has been asked for a frame and given nothing.
     waiting_since: Option<Ns>,
-    /// The decoder is in the middle of a frame: it is asked again at this time, not sooner.
+    /// The decoder is in the middle of a frame: it is asked again at this time, not sooner. On
+    /// the real clock ([`real_ns`]): the moment is for the pipe to fill, whatever the media's
+    /// clock does (a test's virtual clock stands still while the test waits for that frame).
     soon: Option<Ns>,
     failed: bool,
     /// The displayed size and whether frames were flowing, as the decoder was last told.
     size_seen: Option<[u32; 2]>,
     live_seen: bool,
-    /// The decoder's work beside the frames is asked again at this time.
+    /// The decoder's work beside the frames is asked again at this time, on the real clock as
+    /// `soon` is.
     aside_soon: Option<Ns>,
     /// What the last turn saw, for the re-check before sleeping.
     shown_seen: bool,
@@ -741,7 +744,8 @@ impl Run {
         if !want {
             self.soon = None;
         }
-        if want && self.soon.is_none_or(|at| now >= at) {
+        let real = real_ns();
+        if want && self.soon.is_none_or(|at| real >= at) {
             self.soon = None;
             match self.produce(now, self.position(now)) {
                 Ok(true) => return Flow::Again,
@@ -762,7 +766,7 @@ impl Run {
             Aside::Nothing => false,
             Aside::Wait => true,
             Aside::Soon => {
-                self.aside_soon = Some(now.saturating_add(SOON_NS));
+                self.aside_soon = Some(real_ns().saturating_add(SOON_NS));
                 false
             }
         };
@@ -791,11 +795,13 @@ impl Run {
         if want && let Some(since) = self.waiting_since {
             by(since.saturating_add(self.stuck_after));
         }
+        // `soon` and `aside_soon` are on the real clock; the sleep's deadline is on `now`'s.
+        let real = real_ns();
         if let Some(at) = self.soon {
-            by(at);
+            by(now.saturating_add(at.saturating_sub(real)));
         }
         if let Some(at) = self.aside_soon {
-            by(at);
+            by(now.saturating_add(at.saturating_sub(real)));
         }
         if let Some(since) = self.sound.as_ref().and_then(|s| s.waiting_since) {
             by(since.saturating_add(self.stuck_after));
@@ -867,7 +873,7 @@ impl Run {
                     return Err(Error::Stuck);
                 }
                 if step == Step::Soon {
-                    self.soon = Some(now.saturating_add(SOON_NS));
+                    self.soon = Some(real_ns().saturating_add(SOON_NS));
                 }
                 Ok(false)
             }

@@ -255,6 +255,13 @@ async fn private_wire_granted_unknown_contact_uses_actual_peer_without_credentia
             .roster_names_node(&granted_client.id().to_string())
             .await
     );
+    // Since 4538a0268 `organ_contact` is replicated, and the capture trigger's `json_object`
+    // cannot hold these BLOB values: the oversized scope is written with capture paused.
+    let mut tx = store::write_tx(&server.engine.store.pool).await.unwrap();
+    store::sqlx::query("UPDATE transfer_sync_control SET importing = 1 WHERE id = 1")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     store::sqlx::query(
         "UPDATE organ_contact
             SET scope_fields = zeroblob(?), share_protein = zeroblob(?)
@@ -263,9 +270,14 @@ async fn private_wire_granted_unknown_contact_uses_actual_peer_without_credentia
     .bind(2 * 1024 * 1024_i64)
     .bind(2 * 1024 * 1024_i64)
     .bind(&organ)
-    .execute(&server.engine.store.pool)
+    .execute(&mut *tx)
     .await
     .unwrap();
+    store::sqlx::query("UPDATE transfer_sync_control SET importing = 0 WHERE id = 1")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
     let mut received = handler(&server);
     let task = start(&server);
 

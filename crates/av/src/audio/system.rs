@@ -370,12 +370,17 @@ mod tests {
     /// A feed whose mix counts its frames: frame n is (n, −n) scaled, so the output shows which
     /// mixed frames it was made from. No device is opened.
     fn counting(channels: usize, rate: u32) -> Feed {
+        counting_by(channels, rate, 1_000.0)
+    }
+
+    /// A mix whose frame `n` is `n / per` on the left and its negative on the right.
+    fn counting_by(channels: usize, rate: u32, per: f32) -> Feed {
         let mut n = 0.0f32;
         Feed::new(
             Box::new(move |out, _| {
                 for frame in out.as_chunks_mut::<CHANNELS>().0 {
-                    frame[0] = n / 1_000.0;
-                    frame[1] = -n / 1_000.0;
+                    frame[0] = n / per;
+                    frame[1] = -n / per;
                     n += 1.0;
                 }
             }),
@@ -424,12 +429,14 @@ mod tests {
                 .all(|(a, b)| (a - b).abs() < 1e-6),
             "{lefts:?}"
         );
-        let mut odd = counting(2, 44_100);
+        // A second of counting at 1/1000 per frame reaches 48, which the device output holds to
+        // full scale (`sane`); counted at 1/100,000 it stays inside it.
+        let mut odd = counting_by(2, 44_100, 100_000.0);
         let mut out = vec![0.0f32; 44_100 * 2];
         odd.fill(&mut out, 0);
         let last = out[44_099 * 2];
         assert!(
-            (last - 47.998).abs() < 0.01,
+            (last - 0.47998).abs() < 0.0001,
             "{last}: one second of a 44.1 kHz device takes 48,000 mixed frames"
         );
     }

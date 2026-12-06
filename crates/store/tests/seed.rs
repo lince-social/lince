@@ -71,7 +71,17 @@ async fn an_explicit_admin_revoke_survives_seed_restart() {
 #[tokio::test]
 async fn admin_bootstrap_flips_admin_exists() {
     let store = Store::open_memory().await.unwrap();
-    store::seed::seed(&store.pool, PERMS).await.unwrap();
+    // An administrator is a Person holding every recovery permission.
+    let permissions: Vec<(&str, &str)> = PERMS
+        .iter()
+        .copied()
+        .chain(
+            store::person_roles::RECOVERY_PERMISSIONS
+                .iter()
+                .filter_map(|key| key.split_once(':')),
+        )
+        .collect();
+    store::seed::seed(&store.pool, &permissions).await.unwrap();
 
     assert!(!store::auth::admin_exists(&store.pool).await.unwrap());
 

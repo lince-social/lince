@@ -48,6 +48,13 @@ async fn mailable(
         .set_organ_signer(organ_signer.clone())
         .await
         .expect("organ signer");
+    store::cells::set_config(
+        &engine.store.pool,
+        "lince.social",
+        &serde_json::json!({"mailbox_copies":1}),
+    )
+    .await
+    .expect("single-carrier policy");
     engine.set_sealing_keyring_path(keyring_dir.join("keyring.json"));
     let sealing = engine
         .published_sealing_key()

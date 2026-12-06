@@ -1,5 +1,5 @@
 # Stage 021 on the engine: an Area's influence applied to selected objects, in the Showoff's
-# physics playground, through the Area's own controls (edit panel → Areas). The playground stays
+# physics playground, through the Area's own controls (edit panel → Areas of influence). The playground stays
 # chosen in the list while "Physics 2" is selected on the canvas; that pebble is made immune to
 # the Area ("Selected objects"), the target is moved by its coordinates (the circle stays), and the
 # target is bound to the camera and to the selected pebble ("Target follows"), then everything is
@@ -18,7 +18,7 @@ wait rest
 edit on
 wait for group "Edit panel"
 sleep 1
-click button "Areas"
+click button "Areas of influence"
 wait for combo "Selected Area"
 choose combo "Selected Area" "showoff · physics playground"
 click button "Matching Sands"

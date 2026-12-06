@@ -62,7 +62,7 @@ click field "Authorized local capture manifest"
 key Ctrl+A
 type "crates/interface/src/depth_fixture/capture-misaligned.json"
 click button "Run window (lease cameras for live profiles)"
-wait for label "Reconstruction result" value "*Misaligned window: worst static residual 0.99999* m"
+wait for label "Reconstruction result" value "failed: depth_changes: Misaligned window: worst static residual 0.99999* m"
 click button "Accept candidate"
 wait for label "Reconstruction result" value "Run and review a candidate first."
 

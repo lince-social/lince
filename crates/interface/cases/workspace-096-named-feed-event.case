@@ -43,7 +43,7 @@ click field "Model route (detector or recorded confirmation model ID)"
 key Ctrl+A
 type "vlm-1"
 click button "Replay watch"
-wait for label "Place result" value "Events [{\"name\":\"Movement in loading bay\",\"to\":\"Operations\",\"source\":\"front\",\"clock\":\"bay-clock\",\"at_ms\":2000,\"objects\":1,\"confidence\":0.8999999*}]. Decoded 6; detector candidates 4; confirmation requests 2; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 1."
+wait for label "Place result" value "Events [{\"name\":\"Movement in loading bay\",\"to\":\"Operations\",\"source\":\"front\",\"clock\":\"bay-clock\",\"at_ms\":2000,\"objects\":1,\"confidence\":0.9}]. Decoded 6; detector candidates 4; confirmation requests 2; unavailable recorded confirmations 0; incomparable frames 1; incomplete multi-view samples 1."
 click field "Cadence, confirmation budget and allowed skew (ms, calls, ms)"
 key Ctrl+A
 type "1000 1 250"

@@ -82,6 +82,17 @@ impl Products {
         Products::default()
     }
 
+    /// Products made of bricks given (a simplified copy of another field's products, stage 033):
+    /// no collider swap is queued.
+    pub fn from_bricks(bricks: KeyMap<BrickProduct>) -> Products {
+        let generation = bricks.values().map(|b| b.generation).max().unwrap_or(0);
+        Products {
+            bricks,
+            generation,
+            swaps: Vec::new(),
+        }
+    }
+
     /// The products held, by brick.
     pub fn bricks(&self) -> &KeyMap<BrickProduct> {
         &self.bricks

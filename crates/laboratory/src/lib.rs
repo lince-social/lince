@@ -14,6 +14,7 @@
 //! The study claims harmonic fluctuations about the deposited conformation, compared with the
 //! file's B-factors; it infers no folding and no molecular dynamics.
 
+pub mod avr_gpio;
 pub mod bounded;
 pub mod eigen;
 pub mod enm;
@@ -110,6 +111,7 @@ pub const METHODS: &[lince_worker::Method] = &[
         name: orbit::METHOD,
         run: orbit::run,
     },
+    lince_worker::Method { name: avr_gpio::METHOD, run: avr_gpio::run },
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

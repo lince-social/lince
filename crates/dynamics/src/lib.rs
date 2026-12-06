@@ -13,6 +13,8 @@
 //! - [`triggers`]: Record triggers as a pure decision.
 //! - [`stepping`]: a world on the time and event kernel's stepping interface (M5), beside the
 //!   thread.
+//! - [`articulation`]: physical joints driving an authored rig: a mapped planar chain with mass,
+//!   limits, motors and floor contact, one controller at a time (stage 142).
 //! - [`jointed`]: a bounded rigid world with body modes, mass provenance, contact parameters and
 //!   revolute joints with limits; run, pause, step and reset at a fixed step (stage 126).
 //! - [`support`]: support beneath resting bodies: collision proxies replaced at a step boundary
@@ -24,6 +26,7 @@
 
 pub mod aggregate;
 pub mod areas;
+pub mod articulation;
 pub mod engine;
 pub mod geom;
 pub mod graph;

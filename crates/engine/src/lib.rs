@@ -47,6 +47,7 @@ pub mod identity;
 pub mod imagination;
 pub mod instinct;
 pub mod instinct_import;
+pub mod inventory;
 pub mod karma_control;
 mod karma_editor;
 pub mod karma_execution;

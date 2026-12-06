@@ -1,0 +1,34 @@
+# Stage 041's showcase (Workspace plan, 07.T08 / 07.P03): the Laboratory's "Furnish a room". The
+# local operator grants Fiote a living room four metres wide, 2.7 high and five deep, with the
+# sofa, the table and the lamp of a furniture catalogue; the piano is supplied and not permitted.
+# Three requests wait side by side, each with Fiote's context of the selection (the room, its rug
+# and the hall outside it, counted as unavailable). Fiote, a scripted Actor that answers from its
+# offer and brief alone, places the sofa and the table through the native command path; the lamp's
+# request is cancelled and its late answer changes nothing; a lamp outside the room and a piano are
+# refused. The operator moves the table by hand, the store and its delegations are saved and
+# reopened with their receipts, and Fiote places the lamp in the reopened room. No model provider
+# is contacted. The unit tests of `lince-journal` (model::delegation::room) prove the same.
+case workspace_041_furnish_a_room
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Furnish a room"
+click button "Furnish a room"
+wait for label "Laboratory status" value "Furnish a room: Fiote placed 3 pieces, 1 request cancelled, the Table moved by hand, reopened with 3 receipts"
+wait for label "Living room · 4 × 2.7 × 5 m · furnished by Fiote for Local operator · 8 edits"
+wait for label "Permitted assets · Sofa, Table, Lamp · supplied, not permitted · Piano"
+wait for label "Fiote's context · 3 selected · 2 given · 1 unavailable · *"
+wait for label "Waiting for Fiote · a sofa against the back wall · a table on the rug · a lamp in the corner"
+wait for label "Entry 1 · Fiote for Local operator · placed Sofa at 1, 0, 4.2 m in the living room"
+wait for label "Entry 2 · Fiote for Local operator · placed Table at 2, 0, 1.5 m in the living room"
+wait for label "Cancelled · a lamp in the corner · its late answer was refused: the request was cancelled"
+wait for label "Refused · a lamp by the window at 5, 0, 0.5 m · the position is outside the room it furnishes"
+wait for label "Refused · a piano · the operation is not available on the document as it is"
+wait for label "Entry 3 · Local operator · moved the Table to 2.4, 0, 1.5 m by hand"
+wait for label "Reopened · 3 receipts kept · Sofa and Table in the living room · Table at 2.4, 0, 1.5 m · revision *"
+wait for label "Entry 4 · Fiote for Local operator · placed Lamp at 3.5, 0, 0.5 m in the living room"
+wait for label "Native commits *"
+snapshot "furnish-a-room"
+tree

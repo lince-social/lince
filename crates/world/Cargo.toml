@@ -27,7 +27,7 @@ bytemuck = { version = "=1.25.2", features = ["derive"] }
 memmap2 = "=0.9.11"
 # glTF 2.0 / GLB import. No `import` feature: buffers are resolved here (GLB chunk, files beside the
 # document, data URIs), so no image codecs are pulled in.
-gltf = { version = "=1.4.1", default-features = false, features = ["utils", "KHR_materials_unlit", "KHR_materials_emissive_strength"] }
+gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names", "KHR_materials_unlit", "KHR_materials_emissive_strength"] }
 # `.gcloud` splat files of saved workspaces are FlexBuffers (DECISIONS.md W-40).
 flexbuffers = "=25.12.19"
 
@@ -37,6 +37,8 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 # Workspace packages name every blob by its BLAKE3 digest, the identity `iroh-blobs` and the one
 # store use (architecture M1.R7, stage 020).
 blake3 = "=1.8.7"
+# Motion clips keep time on the kernel's clock and play as one of its domains (stage 039, M5).
+lince-wire = { path = "../wire" }
 
 [dev-dependencies]
 # A package's documents are the one store's chunks: tests export and reopen real ones.

@@ -67,6 +67,7 @@ pub mod acoustic_duct;
 pub mod strand_vibration;
 pub mod forward_hinge;
 pub mod isometric_force;
+pub mod tissue_relaxation;
 
 pub const METHODS: &[lince_worker::Method] = &[
     lj_minimum::PROFILE.worker,
@@ -170,6 +171,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <isometric_force::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<isometric_force::Method>,
+    },
+    lince_worker::Method {
+        name: <tissue_relaxation::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<tissue_relaxation::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

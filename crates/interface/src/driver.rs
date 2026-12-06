@@ -90,6 +90,7 @@ pub(crate) mod acoustic_duct;
 pub(crate) mod strand_vibration;
 pub(crate) mod forward_hinge;
 pub(crate) mod isometric_force;
+pub(crate) mod tissue_relaxation;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

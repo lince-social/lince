@@ -45,7 +45,7 @@ Karma philosophy-development {
    condition """@reading-state"""
    gate >0
    carry value
-   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"mastery\",\"object\":\"philosophy-level-one\",\"quantity\":\"100\",\"unit\":\"percent\"}"},{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"attained-level\",\"object\":\"philosophy\",\"quantity\":\"1\"}"}]"""
+   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"mastery\",\"object\":\"philosophy-level-one\",\"quantity\":\"100\",\"unit\":\"percent\"}"},{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"attained-level\",\"object\":\"scholazein-philosophy\",\"quantity\":\"1\"}"}]"""
   } ^rec_00000000000000000000004001
   Rule reading-cleared {
    quantity 1
@@ -53,7 +53,7 @@ Karma philosophy-development {
    condition """@reading-state"""
    gate ==0
    carry value
-   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"mastery\",\"object\":\"philosophy-level-one\",\"quantity\":\"0\",\"unit\":\"percent\"}"},{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"attained-level\",\"object\":\"philosophy\",\"quantity\":\"0\"}"}]"""
+   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"mastery\",\"object\":\"philosophy-level-one\",\"quantity\":\"0\",\"unit\":\"percent\"}"},{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"attained-level\",\"object\":\"scholazein-philosophy\",\"quantity\":\"0\"}"}]"""
   } ^rec_00000000000000000000004002
  }
 }

@@ -149,10 +149,14 @@ pub async fn role_targets_on(
                FROM visibility_rule
          )
          SELECT r.uid FROM record r
-          WHERE r.deleted_at IS NULL AND r.kind != 'message_draft'
+          WHERE r.deleted_at IS NULL
+            AND (r.kind != 'message_draft' OR EXISTS (
+                     SELECT 1 FROM record_extension d WHERE d.record_uid = r.uid
+                        AND d.namespace = 'lince.message-draft'
+                        AND json_extract(d.fds, '$.operator') = ?))
             AND ((r.replica_root IS NULL AND r.organ_uid IN (SELECT uid FROM local))
-                 OR (r.replica_root IS NOT NULL AND EXISTS (
-                     SELECT 1 FROM rules v WHERE v.target_uid = r.uid AND v.grant_level = 'visible' AND v.matches))
+                 OR EXISTS (
+                     SELECT 1 FROM rules v WHERE v.target_uid = r.uid AND v.grant_level = 'visible' AND v.matches)
                  OR EXISTS (SELECT 1 FROM record_extension e WHERE e.record_uid = ?
                      AND e.namespace = 'lince.call-admission' AND json_extract(e.fds, '$.' || r.replica_root) = 1))
             AND NOT EXISTS (SELECT 1 FROM rules v WHERE v.target_uid = r.uid
@@ -163,6 +167,7 @@ pub async fn role_targets_on(
     .bind(LOCAL_ORGAN_SLUG)
     .bind(subject_uid)
     .bind(role_id)
+    .bind(subject_uid)
     .bind(subject_uid)
     .fetch_all(connection)
     .await?

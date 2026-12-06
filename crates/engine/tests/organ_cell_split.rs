@@ -24,6 +24,17 @@ async fn cell(base_url: &str) -> (Engine, String, String) {
     (e, organ, this_cell)
 }
 
+/// A contact whose general replication we accept: inbound sync is opt-in per
+/// contact, so a bare `add_contact` refuses everything it sends.
+async fn replicating_contact(e: &Engine, uid: &str, head: &str) {
+    store::organs::add_contact(&e.store.pool, uid, None, head, "", 1)
+        .await
+        .expect("contact");
+    store::organs::set_sync_policy(&e.store.pool, uid, false, true)
+        .await
+        .expect("accept their replication");
+}
+
 #[tokio::test]
 async fn two_cells_of_one_organ_mint_distinct_op_identities() {
     let (e, organ, cell_a) = cell("http://split.test").await;
@@ -149,9 +160,7 @@ async fn a_record_cannot_be_stored_without_an_origin() {
 async fn an_op_claiming_another_organ_is_quarantined() {
     let (e, _organ, _cell) = cell("http://receiver.test").await;
     let sender = "r-sender-organ";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
 
     let applied = e
         .import_op_batch(&OpBatch {
@@ -184,9 +193,7 @@ async fn an_op_claiming_another_organ_is_quarantined() {
 async fn an_op_stamped_far_in_the_future_is_quarantined() {
     let (e, _organ, _cell) = cell("http://receiver.test").await;
     let sender = "r-sender-organ";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
 
     let far = nucleus::hlc::pack(
         chrono::Utc::now().timestamp_millis() + nucleus::hlc::MAX_CLOCK_DRIFT_MS * 10,
@@ -266,9 +273,7 @@ async fn quarantine_is_a_bounded_ring_per_contact() {
 async fn an_accept_scope_drops_the_columns_it_does_not_name() {
     let (e, _organ, _cell) = cell("http://receiver.test").await;
     let sender = "r-sender-organ";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
     store::organs::set_contact_accept_scope(&e.store.pool, sender, Some(&["quantity".to_string()]))
         .await
         .expect("accept scope");
@@ -313,9 +318,7 @@ async fn an_accept_scope_drops_the_columns_it_does_not_name() {
 async fn a_delete_arrives_under_the_narrowest_acceptance() {
     let (e, _organ, _cell) = cell("http://receiver.test").await;
     let sender = "r-sender-organ";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
     store::organs::set_contact_accept_scope(&e.store.pool, sender, Some(&[]))
         .await
         .expect("accept nothing");
@@ -381,9 +384,7 @@ async fn an_op_claiming_a_cell_we_know_belongs_to_someone_else_is_refused() {
     let sender = "r-sender-organ";
     let victim = "r-victim-organ";
     let victim_cell = "r-victim-cell";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
     hold_roster(&e, victim, &[victim_cell]).await;
 
     let applied = e
@@ -427,9 +428,7 @@ async fn an_op_claiming_a_cell_we_know_belongs_to_someone_else_is_refused() {
 async fn an_op_claiming_this_cell_as_its_author_is_refused() {
     let (e, _organ, this_cell) = cell("http://receiver.test").await;
     let sender = "r-sender-organ";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
 
     let applied = e
         .import_op_batch(&OpBatch {
@@ -464,9 +463,7 @@ async fn an_op_claiming_this_cell_as_its_author_is_refused() {
 async fn a_rosterless_sender_naming_a_cell_nobody_claims_still_syncs() {
     let (e, _organ, _cell) = cell("http://receiver.test").await;
     let sender = "r-sender-organ";
-    store::organs::add_contact(&e.store.pool, sender, None, "Sender", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, sender, "Sender").await;
 
     let applied = e
         .import_op_batch(&OpBatch {
@@ -493,9 +490,7 @@ async fn a_mailed_batch_must_be_signed_by_a_cell_the_claimed_organ_owns() {
     let (e, _organ, _cell) = cell("http://receiver.test").await;
     hold_roster(&e, "organ-friend", &["cell-friend"]).await;
     hold_roster(&e, "organ-stranger", &["cell-stranger"]).await;
-    store::organs::add_contact(&e.store.pool, "organ-friend", None, "Friend", "", 1)
-        .await
-        .expect("contact");
+    replicating_contact(&e, "organ-friend", "Friend").await;
 
     let opened = |from_cell: &str, from_organ: &str| engine::seal::OpenedBundle {
         from_cell: from_cell.into(),

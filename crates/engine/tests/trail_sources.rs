@@ -496,7 +496,10 @@ fn source_import_preserves_personal_state_and_recomputes_authored_assertions() {
         let other = support::person(&engine, "other-learner").await.uid;
         let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../institute/trails");
         let publication = temporary.path().join("publication");
-        std::fs::create_dir_all(publication.join("philosophy")).unwrap();
+        // The publication mirrors the repository's layout: the shared examples import
+        // "../scholazein/philosophy/..." and Philosophy links "../../shared/..." since
+        // 9f2274631 moved the philosophy trail under scholazein.
+        std::fs::create_dir_all(publication.join("scholazein/philosophy")).unwrap();
         std::fs::create_dir_all(publication.join("shared")).unwrap();
         for name in [
             "shared/Development-example.lingua",
@@ -505,7 +508,7 @@ fn source_import_preserves_personal_state_and_recomputes_authored_assertions() {
         ] {
             std::fs::copy(repository.join(name), publication.join(name)).unwrap();
         }
-        let mut pending = vec![repository.join("philosophy")];
+        let mut pending = vec![repository.join("scholazein/philosophy")];
         while let Some(directory) = pending.pop() {
             for entry in std::fs::read_dir(directory).unwrap() {
                 let entry = entry.unwrap();
@@ -520,7 +523,7 @@ fn source_import_preserves_personal_state_and_recomputes_authored_assertions() {
             }
         }
         let source_path = publication.join("Route.lingua");
-        std::fs::write(&source_path, "Import \"./shared/Development-example.lingua\"\nImport \"./philosophy/Philosophy.lingua\"\nImport \"./philosophy/ancient-greek-philosophy/Philosophers.lingua\"\nImport \"./philosophy/ancient-greek-philosophy/plato/Plato.lingua\"\n").unwrap();
+        std::fs::write(&source_path, "Import \"./shared/Development-example.lingua\"\nImport \"./scholazein/philosophy/Philosophy.lingua\"\nImport \"./scholazein/philosophy/ancient-greek-philosophy/Philosophers.lingua\"\nImport \"./scholazein/philosophy/ancient-greek-philosophy/plato/Plato.lingua\"\n").unwrap();
         let uri = source_path.to_string_lossy().into_owned();
         let selected = vec![];
         let bindings = BTreeMap::from([("learner".into(), learner.clone())]);
@@ -672,7 +675,7 @@ fn source_import_preserves_personal_state_and_recomputes_authored_assertions() {
             .unwrap();
         assert_ne!(reading, second_reading);
         let alternate = publication.join("Alternate.lingua");
-        std::fs::write(&alternate, "Import \"./shared/Development-example.lingua\"\nAnother reading route (@alternate: 0, #contains @philosophy) { r_00000000000000000000009991\n} r_00000000000000000000009991\n").unwrap();
+        std::fs::write(&alternate, "Import \"./shared/Development-example.lingua\"\nAnother reading route (@alternate: 0, #contains @scholazein-philosophy) { r_00000000000000000000009991\n} r_00000000000000000000009991\n").unwrap();
         let shared = command(
             &engine,
             Command::Preview {
@@ -728,17 +731,17 @@ fn source_import_preserves_personal_state_and_recomputes_authored_assertions() {
             format!("{original}Import \"./notes/Notes.lingua\"\n"),
         )
         .unwrap();
-        let philosophy = publication.join("philosophy/Philosophy.lingua");
+        let philosophy = publication.join("scholazein/philosophy/Philosophy.lingua");
         std::fs::write(
             &philosophy,
             std::fs::read_to_string(&philosophy).unwrap().replace(
-                "Philosophy (@philosophy:",
-                "Philosophy revised (@philosophy:",
+                "Philosophy (@scholazein-philosophy:",
+                "Philosophy revised (@scholazein-philosophy:",
             ),
         )
         .unwrap();
-        let dialogues =
-            publication.join("philosophy/ancient-greek-philosophy/sources/Apology-Cary.lingua");
+        let dialogues = publication
+            .join("scholazein/philosophy/ancient-greek-philosophy/sources/Apology-Cary.lingua");
         std::fs::write(
             &dialogues,
             std::fs::read_to_string(&dialogues)

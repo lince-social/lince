@@ -49,7 +49,9 @@ impl Engine {
                     records.insert(state.transfer.clone());
                     continue;
                 }
-                if token.func == nucleus::expr::ASSERTION {
+                // demand(@concept) reads the Records that carry a concept, as an
+                // Assertion reading does, so its token names a concept.
+                if token.func == nucleus::expr::ASSERTION || token.func == "demand" {
                     let concept = store::concepts::resolve(&self.store.pool, &token.slug)
                         .await?
                         .ok_or_else(|| invalid("Condition concept is unavailable"))?;

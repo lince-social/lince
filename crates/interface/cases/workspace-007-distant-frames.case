@@ -9,7 +9,7 @@
 # limit. Reopening the store finds every unit and the calibration.
 case workspace_007_distant_frames
 tags workspace
-output 1920x2600
+output 1920x2000
 timeout 20
 
 emit "open-laboratory"
@@ -76,10 +76,10 @@ key Ctrl+A
 type "0.0000000001"
 click button "Declare frame unit"
 wait for label "Scene document status" value "Declared the frame's unit. Its children keep their numbers, now in this unit."
-expect label "Camera 2 measures Gap B: 0.025 nm in Inspection B *" shown
+expect label "Camera 2 measures Gap B: 0.025 nm in Inspection B, drawn 0.025 nm *" shown
 click button "Undo frames edit"
 wait for label "Scene document status" value "Undid the frames edit."
-expect label "Camera 2 measures Gap B: 0.25 nm in Inspection B *" shown
+expect label "Camera 2 measures Gap B: 0.25 nm in Inspection B, drawn 0.25 nm *" shown
 
 # Sixteen nested frames: the step through all of them is within the stated budget; the root
 # frame is a seventeenth level and reports the limit.

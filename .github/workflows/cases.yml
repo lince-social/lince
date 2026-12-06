@@ -5,8 +5,14 @@ name: Workspace cases
 # `lince` as stage-checks and build.yml do (same toolchain, RUSTFLAGS and compiler wrapper, from
 # ./.github/actions/linux-build), the release profile without link-time optimisation; eight jobs
 # each run one shard of the suite (`--shard I/8`: a stage's cases stay together, in the suite's
-# order, in a run of their own) on the headless host (lavapipe's Vulkan); the last job merges
-# their reports into the run's summary. The run fails when any case fails.
+# order, in a run of their own) on the null host; the last job merges their reports into the run's
+# summary. The run fails when any case fails.
+#
+# The null host, not the headless one: the Stage needs a Vulkan 1.3 device with exportable
+# SYNC_FD fences (VK_KHR_external_fence_fd), which the runners' only device, Mesa's lavapipe
+# (llvmpipe), lacks; every case then fails with "the Stage did not start" (run 47685540869). On
+# the null host every wait and expectation is checked but `painted`, and `snapshot` takes no
+# picture (both say "skipped" in the report). The `host` input runs headless by hand.
 on:
   push:
     branches:
@@ -18,6 +24,13 @@ on:
         description: Every wait polls its whole timeout (drive --patient), to compare with the early failures
         type: boolean
         default: false
+      host:
+        description: The Stage's host for the cases (headless needs a Vulkan device the runners lack)
+        type: choice
+        options:
+          - 'null'
+          - headless
+        default: 'null'
 
 permissions:
   contents: read
@@ -85,7 +98,7 @@ jobs:
           retention-days: 3
 
   cases:
-    name: Cases (shard ${{ matrix.shard }}/8)
+    name: Cases (shard ${{ matrix.shard }}/8, ${{ inputs.host || 'null' }} host)
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -125,18 +138,19 @@ jobs:
           WGPU_BACKEND: vulkan
           SHARD: ${{ matrix.shard }}
           PATIENT: ${{ inputs.patient && '--patient' || '' }}
+          HOST: ${{ inputs.host || 'null' }}
         run: |
-          set -uo pipefail
+          # Not -e (the default shell's): the shard's time and drive's status are said either way.
+          set +e -uo pipefail
           export LD_LIBRARY_PATH="$PWD/dist/lib"
-          dist/lince drive --suite workspace --host headless --shard "$SHARD/8" --list > shard-list.json
+          dist/lince drive --suite workspace --host "$HOST" --shard "$SHARD/8" --list > shard-list.json
           jq -r --argjson s "$SHARD" '.cases[] | select(.shard == $s) | "\(.case) (\(.steps) steps)"' shard-list.json
           start=$(date +%s)
           # The report goes to report.json; the run's lines (each case as it starts, each failure)
           # to the log and here.
-          { dist/lince drive --suite workspace --host headless --shard "$SHARD/8" --report report.json $PATIENT 2>&1 >/dev/null; } | tee drive.log
+          { dist/lince drive --suite workspace --host "$HOST" --shard "$SHARD/8" --report report.json $PATIENT 2>&1 >/dev/null; } | tee drive.log
           status=${PIPESTATUS[0]}
           echo "Shard $SHARD took $(( $(date +%s) - start )) s; drive exited with $status"
-          echo "$status" > status
           exit "$status"
       # A failed case's directory is kept: its crops and pictures are in its report/ folder.
       - name: Collect failure crops
@@ -161,7 +175,6 @@ jobs:
             report.json
             drive.log
             shard-list.json
-            status
             crops/
           if-no-files-found: warn
           retention-days: 14
@@ -178,6 +191,9 @@ jobs:
           pattern: cases-shard-*
           path: shards
       - name: Merge the shards' reports
+        env:
+          HOST: ${{ inputs.host || 'null' }}
+          PATIENT: ${{ inputs.patient || false }}
         run: |
           python3 -I -B - <<'PYTHON'
           import json
@@ -216,7 +232,9 @@ jobs:
 
           failed = [r for r in rows if not r["passed"]]
           out = []
-          out.append("## Workspace cases")
+          out.append(f'## Workspace cases ({os.environ.get("HOST", "null")} host'
+                     + (", every wait its whole timeout" if os.environ.get("PATIENT") == "true" else "")
+                     + ")")
           out.append("")
           out.append(f"**{len(rows) - len(failed)} passed, {len(failed)} failed** of {len(rows)} cases"
                      + (f"; shards without a report: {', '.join(map(str, missing))}" if missing else "")

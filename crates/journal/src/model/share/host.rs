@@ -216,6 +216,9 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
             | DocOp::Bind { slot, .. }
+            | DocOp::Hide { slot, .. }
+            | DocOp::Mount { slot, .. }
+            | DocOp::Support { slot, .. }
             | DocOp::Declare { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }

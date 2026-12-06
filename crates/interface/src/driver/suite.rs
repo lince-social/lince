@@ -745,6 +745,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-101-laminate-layup.case",
         include_str!("../../cases/workspace-101-laminate-layup.case"),
     ),
+    // Stage 102: the toleranced drawing published as SVG, pasted back and reopened to its source
+    // edge with the same limits, a moved coordinate refused.
+    (
+        "workspace-102-manufacturing-drawing.case",
+        include_str!("../../cases/workspace-102-manufacturing-drawing.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

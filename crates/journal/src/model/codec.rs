@@ -31,10 +31,10 @@
 //! | 22     | mount                                                   | 022       |
 //! | 23, 24 | retired: stage 022's mounted placement, now 40, 41      | 022       |
 //! | 25–27  | free                                                    |           |
-//! | 28     | hide (claimed)                                          | 076       |
+//! | 28     | hide                                                    | 076       |
 //! | 29, 30 | retired: stage 076's hiding placement, now 40, 41       | 076       |
 //! | 31–33  | free                                                    |           |
-//! | 34     | edit a support (claimed)                                | 013       |
+//! | 34     | edit a support                                          | 013       |
 //! | 35, 36 | retired: stage 013's supported placement, now 40, 41    | 013       |
 //! | 37, 38 | retired: stage 023's behaviors-and-mount placement      | 023       |
 //! | 39     | free                                                    |           |
@@ -51,8 +51,8 @@
 //! | 0   | behavior selections (`Vec<Selection>`)     | 006   | 11          |
 //! | 1   | the unit its frame declares (`FrameUnit`)  | 007   | 12          |
 //! | 2   | mount (`Mount`)                            | 022   | 13          |
-//! | 3   | hidden paths (reserved: no codec yet)      | 076   | 15          |
-//! | 4   | support (reserved: no codec yet)           | 013   | 17          |
+//! | 3   | hidden paths (`Vec<SlotPath>`)             | 076   | 15          |
+//! | 4   | support (`Support`)                        | 013   | 17          |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
@@ -76,18 +76,19 @@
 //! | 9   | a frame unit                 | 007   |
 //! | 10  | the canvas calibration       | 007   |
 //! | 11, 12, 14 | free                  |       |
-//! | 13  | hidden paths (claimed)       | 076   |
-//! | 15  | a support (claimed)          | 013   |
+//! | 13  | hidden paths                 | 076   |
+//! | 15  | a support                    | 013   |
 //! | 16  | a mount                      | 022   |
 
 use std::collections::BTreeMap;
 
-use lince_scene::doc::{
-    Behavior, BehaviorModel, Calibration, CanvasLink, Coordinate, Decimal, Definition,
-    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, Mount, NO_ROTATION,
-    Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance, Selection, Side, Slot,
-};
 use lince_scene::doc::surface::{Chart, FaceId};
+use lince_scene::doc::{
+    Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition,
+    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, Mount, NO_ROTATION,
+    NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance,
+    Selection, Side, Slot, SourceEdit, Support,
+};
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
@@ -576,6 +577,8 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         behaviors: Vec::new(),
         unit: None,
         mount: None,
+        hidden: Vec::new(),
+        support: None,
     })
 }
 
@@ -596,13 +599,17 @@ fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
 }
 
 /// The flag bits of a placement record (see the registry at the top): which optional fields
-/// follow the placement as stage 005c wrote it. Bits 3 (hidden paths, stage 076) and 4 (support,
-/// stage 013) are reserved and still refused.
+/// follow the placement as stage 005c wrote it.
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
+/// The surface the placement is mounted on (stage 022).
 const WITH_MOUNT: u64 = 1 << 2;
+/// The occurrences the placement hides (stage 076).
+const WITH_HIDDEN: u64 = 1 << 3;
+/// The placement's support: its source edits and named selections (stage 013).
+const WITH_SUPPORT: u64 = 1 << 4;
 /// The bits this version reads.
-const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_MOUNT;
+const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_MOUNT | WITH_HIDDEN | WITH_SUPPORT;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -615,6 +622,12 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.mount.is_some() {
         flags |= WITH_MOUNT;
+    }
+    if !p.hidden.is_empty() {
+        flags |= WITH_HIDDEN;
+    }
+    if p.support.is_some() {
+        flags |= WITH_SUPPORT;
     }
     flags
 }
@@ -634,6 +647,12 @@ impl Codec for Placement {
         }
         if let Some(mount) = &self.mount {
             mount.put(w);
+        }
+        if flags & WITH_HIDDEN != 0 {
+            w.put(&self.hidden);
+        }
+        if let Some(support) = &self.support {
+            support.put(w);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -655,7 +674,98 @@ impl Codec for Placement {
         if flags & WITH_MOUNT != 0 {
             placement.mount = Some(r.get()?);
         }
+        if flags & WITH_HIDDEN != 0 {
+            placement.hidden = r.get()?;
+            if placement.hidden.is_empty() {
+                return Err(bad("empty placement field", 3));
+            }
+        }
+        if flags & WITH_SUPPORT != 0 {
+            placement.support = Some(r.get()?);
+        }
         Ok(placement)
+    }
+}
+
+/// A source edit of a support (stage 013): tag 0 reorders by a count of places, tag 1 splits a
+/// face by its stable id.
+impl Codec for SourceEdit {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            SourceEdit::Reorder { by } => {
+                w.u8(0);
+                put_u32(w, *by);
+            }
+            SourceEdit::Split { face } => {
+                w.u8(1);
+                put_u32(w, *face);
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            0 => Ok(SourceEdit::Reorder { by: get_u32(r)? }),
+            1 => Ok(SourceEdit::Split { face: get_u32(r)? }),
+            tag => Err(bad("source edit", tag)),
+        }
+    }
+}
+
+/// A selector's cardinality (stage 013): 0 one face, 1 any number.
+impl Codec for Cardinality {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Cardinality::One => 0,
+            Cardinality::Many => 1,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        match r.u8()? {
+            0 => Ok(Cardinality::One),
+            1 => Ok(Cardinality::Many),
+            tag => Err(bad("cardinality", tag)),
+        }
+    }
+}
+
+/// A named selection (stage 013): its name, its faces by stable id, its cardinality, the
+/// revision it resolved at and its last pose.
+impl Codec for NamedSelection {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        w.var(self.faces.len() as u64);
+        for face in &self.faces {
+            put_u32(w, *face);
+        }
+        self.cardinality.put(w);
+        put_u32(w, self.revision);
+        self.last.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let name = r.text()?;
+        let n = r.count(1)?;
+        let faces = (0..n).map(|_| get_u32(r)).collect::<Decoded<Vec<u32>>>()?;
+        Ok(NamedSelection {
+            name,
+            faces,
+            cardinality: r.get()?,
+            revision: get_u32(r)?,
+            last: r.get()?,
+        })
+    }
+}
+
+/// A placement's support (stage 013): its source edits, then its named selections.
+impl Codec for Support {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.edits);
+        w.put(&self.named);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Support {
+            edits: r.get()?,
+            named: r.get()?,
+        })
     }
 }
 
@@ -752,6 +862,8 @@ impl Codec for CanvasLink {
 /// behaviors and a unit) are still read, as stores may hold them, and no longer written. A
 /// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
 /// 19 (stage 007); mounting is tag 22 (stage 022).
+/// A support edit is tag 34 (stage 013); a placement with a support is a placement record
+/// with flag bit 4.
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -827,6 +939,24 @@ impl Codec for DocOp {
             }
             DocOp::Mount { slot, from, to } => {
                 w.u8(22);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                w.u8(28);
+                slot.put(w);
+                w.put(path);
+                w.bool(*from);
+                w.bool(*to);
+            }
+            DocOp::Support { slot, from, to } => {
+                w.u8(34);
                 slot.put(w);
                 w.put(from);
                 w.put(to);
@@ -941,14 +1071,25 @@ impl Codec for DocOp {
                 slot: r.get()?,
                 was: r.get()?,
             },
+            28 => DocOp::Hide {
+                slot: r.get()?,
+                path: r.get()?,
+                from: r.bool()?,
+                to: r.bool()?,
+            },
+            34 => DocOp::Support {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
 }
 
 /// Tags of fields (stage 005d): what an edit read, as a draft keeps it. Tags 8 (stage 006), 9
-/// and 10 (stage 007) and 16 (stage 022) came later; 13 and 15 are claimed (the registry at the
-/// top).
+/// and 10 (stage 007) came later; 13 is hidden paths (stage 076), 15 a support (stage 013)
+/// and 16 a mount (stage 022) (the registry at the top).
 impl Codec for Field {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -992,6 +1133,15 @@ impl Codec for Field {
                 w.u8(16);
                 slot.put(w);
             }
+            Field::Hidden(slot, path) => {
+                w.u8(13);
+                slot.put(w);
+                w.put(path);
+            }
+            Field::Support(slot) => {
+                w.u8(15);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1006,6 +1156,8 @@ impl Codec for Field {
             8 => Field::Behavior(r.get()?, r.get()?),
             9 => Field::Unit(r.get()?),
             10 => Field::Calibration,
+            13 => Field::Hidden(r.get()?, r.get()?),
+            15 => Field::Support(r.get()?),
             16 => Field::Mount(r.get()?),
             tag => return Err(bad("field", tag)),
         })
@@ -1297,12 +1449,21 @@ mod tests {
         }
     }
 
-    /// The Sand of stage 022's fixture mounted on the front of its wall.
+    /// The Sand of stage 022's fixture mounted on the front of its wall, in a fixture of its own.
     fn wall_mount() -> Mount {
         let (fixture, ids) = lince_scene::doc::mount::wall_and_sand();
+        mount_on(&fixture, &ids)
+    }
+
+    /// The Sand of `fixture` mounted on the front of `fixture`'s wall. Each fixture makes new ids,
+    /// so a mount applied to a document must name that document's wall.
+    fn mount_on(
+        fixture: &lince_scene::doc::Document,
+        ids: &lince_scene::doc::mount::WallAndSand,
+    ) -> Mount {
         let pose = fixture.frame(ids.sand).expect("placed");
         lince_scene::doc::mount_at(
-            &fixture,
+            fixture,
             &pose,
             ids.wall,
             &lince_scene::doc::mount::wall_surface(1),
@@ -1317,7 +1478,7 @@ mod tests {
     #[test]
     fn mounts_read_back() {
         let (mut fixture, ids) = lince_scene::doc::mount::wall_and_sand();
-        let mount = wall_mount();
+        let mount = mount_on(&fixture, &ids);
         let mounting = DocOp::Mount {
             slot: ids.sand,
             from: None,
@@ -1364,6 +1525,24 @@ mod tests {
             ..selecting.clone()
         };
         let micro = Some(FrameUnit::power_of_ten(-6));
+        let hidden = vec![
+            vec![SlotId::generate()],
+            vec![SlotId::generate(), SlotId::generate()],
+        ];
+        let supported = Some(Support {
+            edits: vec![SourceEdit::Reorder { by: 5 }, SourceEdit::Split { face: 7 }],
+            named: vec![NamedSelection {
+                name: Text::from("Handle face"),
+                faces: vec![12],
+                cardinality: Cardinality::One,
+                revision: 2,
+                last: Pose::at([
+                    Coordinate::binary(-0.4),
+                    Coordinate::binary(0.2),
+                    Coordinate::binary(0.0),
+                ]),
+            }],
+        });
         let mounted = Some(wall_mount());
         let slot = ids.first;
 
@@ -1396,8 +1575,9 @@ mod tests {
             assert_eq!(decode::<DocOp>(&expected), Ok(op));
         }
 
-        // Behaviors (bit 0), a unit (bit 1), a mount (bit 2) and every combination: tags 40 and 41.
-        for flags in 1..8u64 {
+        // Every combination of behaviors (bit 0), a unit (bit 1), a mount (bit 2, stage 022),
+        // hidden paths (bit 3, stage 076) and a support (bit 4, stage 013): tags 40 and 41.
+        for flags in 1..32u64 {
             let p = Placement {
                 behaviors: if flags & WITH_BEHAVIORS != 0 {
                     selecting.behaviors.clone()
@@ -1407,6 +1587,16 @@ mod tests {
                 unit: if flags & WITH_UNIT != 0 { micro } else { None },
                 mount: if flags & WITH_MOUNT != 0 {
                     mounted
+                } else {
+                    None
+                },
+                hidden: if flags & WITH_HIDDEN != 0 {
+                    hidden.clone()
+                } else {
+                    Vec::new()
+                },
+                support: if flags & WITH_SUPPORT != 0 {
+                    supported.clone()
                 } else {
                     None
                 },
@@ -1443,7 +1633,14 @@ mod tests {
                 if let Some(mount) = &p.mount {
                     mount.put(&mut w);
                 }
+                if flags & WITH_HIDDEN != 0 {
+                    w.put(&p.hidden);
+                }
+                if let Some(support) = &p.support {
+                    support.put(&mut w);
+                }
                 let bytes = encode(&op);
+                assert_eq!(bytes[0], tag, "flags {flags}");
                 assert_eq!(bytes, expected, "flags {flags}");
                 assert_eq!(decode::<DocOp>(&bytes), Ok(op));
             }
@@ -1522,9 +1719,8 @@ mod tests {
             );
         }
 
-        // A bit this version does not know is refused: the reserved bits of the hidden paths (3)
-        // and the support (4) among them, until their stages give them codecs.
-        for bit in [3u32, 4, 5, 63] {
+        // A bit this version does not know is refused.
+        for bit in [5u32, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);
@@ -1545,5 +1741,27 @@ mod tests {
         w.var(WITH_BEHAVIORS);
         w.put(&Vec::<Selection>::new());
         assert!(decode::<Placement>(&bytes).is_err());
+        let mut bytes = Vec::new();
+        let mut w = Writer { buf: &mut bytes };
+        put_placement_v2(&mut w, &plain);
+        w.var(WITH_HIDDEN);
+        w.put(&Vec::<Vec<SlotId>>::new());
+        assert!(decode::<Placement>(&bytes).is_err());
+
+        // Stage 076's hide (op 28) and the field it writes (field tag 13) read back.
+        let hide = DocOp::Hide {
+            slot,
+            path: vec![SlotId::generate()],
+            from: false,
+            to: true,
+        };
+        assert_eq!(encode(&hide)[0], 28);
+        assert_eq!(decode::<DocOp>(&encode(&hide)), Ok(hide.clone()));
+        let written = hide.writes();
+        assert!(matches!(written.as_slice(), [Field::Hidden(..)]));
+        assert_eq!(
+            decode::<Field>(&encode(&written[0])),
+            Ok(written[0].clone())
+        );
     }
 }

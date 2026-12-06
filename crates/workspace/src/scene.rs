@@ -20,13 +20,18 @@
 //! | [`authorized`] | "Authorized query": a room of three overlapping sources queried by three participants |
 //! | [`behavior`] | "Selectable behavior": a device placed twice, each occurrence choosing its own inert behavior model |
 //! | [`bridge`] | the link of a placement to a canvas item in a Room |
+//! | [`invite`] | "Invite someone": the bracket assembly hosted for an identified editor and a restricted visitor |
 //! | [`delegation`] | "Delegated edit": Fiote edits under a delegation through the native operations, and the operator continues |
 //! | [`fiote_context`] | "Fiote context": the bounded, revisioned context of a selection Fiote is given under a grant |
 //! | [`frames`] | "Distant frames": two distant close-ups whose frames each declare a unit, read from two cameras |
 //! | [`library`] | the Definition library |
 //! | [`mount`] | "Surface mount": a Sand mounted on a wall's face, on the one store |
 //! | [`one_store`] | "One store": a model document of 10,000 placements on the one store |
+//! | [`presence`] | "Share pointers": an editor's pointer and a visitor's avatar, each seen from the other's own view |
 //! | [`second_writer`] | "Second writer": two writers' drafts, field-level acceptance, the conflict view |
+//! | [`views`] | "Flat and spatial views": one microscopic specimen in an orthographic and a perspective view, picked in either |
+//! | [`presentations`] | "Second presentation": one content on a surface and a HUD, each with its own anchor, layout and focus, sharing leased draw products |
+//! | [`named_selection`] | "Named selection": a picked face kept by stable id through a reorder and a split of its source, repaired from its last pose |
 //!
 //! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
 //! draft itself lasts with the Program until Lince closes and is written only by Save.
@@ -45,7 +50,11 @@
 //! revision: moves that do not touch both land, and a conflict is kept in its draft. Its
 //! "Selectable behavior" section (stage 006) places the sensor device of fixture B42 twice and
 //! has each occurrence choose one of its two inert behavior models, with its parameters. Its
-//! "Authorized query" section (stage 016) queries a room of three overlapping sources as the
+//! "Invite someone" section (stage 010) hosts the bracket assembly for an identified editor and,
+//! once allowed, a restricted visitor, who sees the public projection and comes back to only
+//! what changed. Its "Share pointers" section (stage 015) lets the editor and the visitor of
+//! the hosted bracket assembly show each other a pointer or an avatar, each from its own view.
+//! Its "Authorized query" section (stage 016) queries a room of three overlapping sources as the
 //! host, an editor or a visitor, each answered from what its grant lets it see, through a
 //! narrowed grant, a late reply, 10,000 hidden objects and a captured selection. Its "Delegated
 //! edit" section (stage 012) delegates one placement of the bracket assembly to Fiote (a
@@ -57,6 +66,12 @@
 //! asks for the context of a selection of the Authorized query's room as the host or the
 //! visitor: bounded by a byte cap, continued by handles that expire when the selection changes,
 //! answered with a delta after an edit, and carried by a delegated request for Fiote.
+//! Its "Flat and spatial views" section (stage 008) holds a microscopic specimen seen in an
+//! orthographic and a perspective view, each with its root frame's render unit: a pick in
+//! either selects the same occurrence, and lengths are shown in any unit by exact conversion.
+//! Its "Named selection" section (stage 013) names a picked face of a panel by its stable id,
+//! shows the same selection after a reorder of the panel's source, keeps it unresolved after an
+//! ambiguous split and repairs it from its last pose.
 //! Its "Surface mount" section (stage 022) holds a Sand against the plane chart of a wall's
 //! face: the wall turns, is triangulated again and removed, and the mount follows, keeps its
 //! place on the face, or waits at its last pose for repair.
@@ -69,10 +84,15 @@ pub mod bridge;
 pub mod delegation;
 pub mod fiote_context;
 pub mod frames;
+pub mod invite;
 pub mod library;
 pub mod mount;
+pub mod named_selection;
 pub mod one_store;
+pub mod presence;
+pub mod presentations;
 pub mod second_writer;
+pub mod views;
 
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -199,16 +219,26 @@ pub struct View {
     pub mount: mount::View,
     /// The Showoff's room of three sources, queried under grants.
     pub authorized: authorized::View,
+    /// The Showoff's two panels and the named selections on their sources.
+    pub named_selection: named_selection::View,
     /// The Showoff's two writers of one model document.
     pub second_writer: second_writer::View,
     /// The Showoff's sensor devices and their behavior models.
     pub behavior: behavior::View,
+    /// The Showoff's hosted bracket assembly, its editor and its visitor.
+    pub invite: invite::View,
+    /// The Showoff's shared pointers on the hosted bracket assembly.
+    pub presence: presence::View,
     /// The Showoff's delegated edit: Fiote under a delegation, and the native continuation.
     pub delegation: delegation::View,
     /// The Showoff's distant close-ups and their frames.
     pub frames: frames::View,
     /// The Showoff's context of a selection for Fiote.
     pub fiote_context: fiote_context::View,
+    /// The Showoff's specimen in an orthographic and a perspective view.
+    pub views: views::View,
+    /// The Showoff's parts board on a surface and a HUD.
+    pub presentations: presentations::View,
     /// The workspace is the Showoff, whose model workbench holds the bracket: its controls show.
     pub showcase: bool,
 }
@@ -249,11 +279,16 @@ pub enum Command {
     Assembly(assembly::Action),
     Mount(mount::Action),
     Authorized(authorized::Action),
+    NamedSelection(named_selection::Action),
     SecondWriter(second_writer::Action),
     Behavior(behavior::Action),
+    Invite(invite::Action),
+    Presence(presence::Action),
     Delegation(delegation::Action),
     Frames(frames::Action),
     FioteContext(fiote_context::Action),
+    Views(views::Action),
+    Presentations(presentations::Action),
 }
 
 /// The document as shown, tracked: the inspector follows it.
@@ -292,11 +327,16 @@ pub struct Shown {
     pub assembly: Signal<bool>,
     pub mount: Signal<bool>,
     pub authorized: Signal<bool>,
+    pub named_selection: Signal<bool>,
     pub second_writer: Signal<bool>,
     pub behavior: Signal<bool>,
+    pub invite: Signal<bool>,
+    pub presence: Signal<bool>,
     pub delegation: Signal<bool>,
     pub frames: Signal<bool>,
     pub fiote_context: Signal<bool>,
+    pub views: Signal<bool>,
+    pub presentations: Signal<bool>,
     pub said: Signal<Arc<str>>,
 }
 
@@ -315,11 +355,16 @@ pub fn shown(w: &mut World) -> Shown {
         assembly: w.signal(false),
         mount: w.signal(false),
         authorized: w.signal(false),
+        named_selection: w.signal(false),
         second_writer: w.signal(false),
         behavior: w.signal(false),
+        invite: w.signal(false),
+        presence: w.signal(false),
         delegation: w.signal(false),
         frames: w.signal(false),
         fiote_context: w.signal(false),
+        views: w.signal(false),
+        presentations: w.signal(false),
         said: w.signal(Arc::from("")),
     });
     w.set_ext(Rc::new(s));
@@ -431,11 +476,16 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             assembly: w.get(st.assembly),
             mount: w.get(st.mount),
             authorized: w.get(st.authorized),
+            named_selection: w.get(st.named_selection),
             second_writer: w.get(st.second_writer),
             behavior: w.get(st.behavior),
+            invite: w.get(st.invite),
+            presence: w.get(st.presence),
             delegation: w.get(st.delegation),
             frames: w.get(st.frames),
             fiote_context: w.get(st.fiote_context),
+            views: w.get(st.views),
+            presentations: w.get(st.presentations),
         };
         let cx = Cx {
             host: host.clone(),
@@ -459,11 +509,16 @@ pub struct Sections {
     pub assembly: bool,
     pub mount: bool,
     pub authorized: bool,
+    pub named_selection: bool,
     pub second_writer: bool,
     pub behavior: bool,
+    pub invite: bool,
+    pub presence: bool,
     pub delegation: bool,
     pub frames: bool,
     pub fiote_context: bool,
+    pub views: bool,
+    pub presentations: bool,
 }
 
 fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
@@ -498,10 +553,15 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         assembly::controls(w, holder, cx, &v.assembly, open.assembly);
         mount::controls(w, holder, cx, &v.mount, open.mount);
         authorized::controls(w, holder, cx, &v.authorized, open.authorized);
+        named_selection::controls(w, holder, cx, &v.named_selection, open.named_selection);
         behavior::controls(w, holder, cx, &v.behavior, open.behavior);
+        invite::controls(w, holder, cx, &v.invite, open.invite);
+        presence::controls(w, holder, cx, &v.presence, open.presence);
         delegation::controls(w, holder, cx, &v.delegation, open.delegation);
         frames::controls(w, holder, cx, &v.frames, open.frames);
         fiote_context::controls(w, holder, cx, &v.fiote_context, open.fiote_context);
+        views::controls(w, holder, cx, &v.views, open.views);
+        presentations::controls(w, holder, cx, &v.presentations, open.presentations);
     }
     if !v.open {
         return;

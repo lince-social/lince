@@ -31,7 +31,8 @@
 //!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
 //!   [`super::mounted_panel`]); "Quantities" (stage 030a: counts by definition and
-//!   mesh-measured quantities); the status line; the lines, scrolling.
+//!   mesh-measured quantities); "Show in scene" with its slider and controls (stage 105a,
+//!   [`super::scenario_scene`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1293,6 +1294,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             },
         );
+        // Beside it, the scenario shown in the scene (stage 105a): a shed planned on the plot,
+        // its parts ghosted on their delivery dates, one part kept and the rest discarded.
+        let l = lab.clone();
+        let show: super::scenario_scene::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::scenario_scene::controls(w, operations_row, frame, show);
         // Possession for placement (stage 047): one of two copies of a shared definition moved
         // and turned as it, cancelled, committed, undone and reopened.
         let l = lab.clone();

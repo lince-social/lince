@@ -682,6 +682,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-050-crystal-cell.case",
         include_str!("../../cases/workspace-050-crystal-cell.case"),
     ),
+    // Stage 051: the bundled hairpin opened as a Macromolecular specimen, a residue picked from
+    // the sequence with its alternate sites, annotated, the ion picked in the 3D view and the view
+    // turned.
+    (
+        "workspace-051-protein-workspace.case",
+        include_str!("../../cases/workspace-051-protein-workspace.case"),
+    ),
     // Stage 052: two Editable hatch placements on one template, one published with new dimensions
     // and the other made unique, a broken parameter and an invalid profile refused with the last
     // shape kept, the Open/Close action.

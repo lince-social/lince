@@ -15,6 +15,7 @@
 use super::Stage;
 use crate::host::Host;
 use crate::host::{CursorImage, CursorUpdate, HostConstraint, HostEvent, OutputDesc};
+use crate::input::InputClass;
 use crate::input::camera::{Slide, WHEEL_KEEP_NS, wheel_zoom};
 use crate::input::gesture::{self, Gesture, Mode, Under};
 use crate::input::held::{HeldBack, HeldKey, HeldOld};
@@ -26,7 +27,6 @@ use crate::input::programs::confine;
 pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
 pub use crate::input::route::Target;
 use crate::input::route::{Delivery, Ordered, Router};
-use crate::input::InputClass;
 use crate::shell::placements::{ContentRef, Row};
 use crate::shell::view::Lod;
 use crate::time::{Ns, now_ns};

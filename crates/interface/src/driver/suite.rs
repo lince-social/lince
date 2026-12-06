@@ -733,6 +733,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-085-invented-world-route.case",
         include_str!("../../cases/workspace-085-invented-world-route.case"),
     ),
+    // Stage 100: the sheet-metal strip unfolded to its 125.07964 mm blank, refolded to its flanges,
+    // a hem refused with the accepted pattern kept.
+    (
+        "workspace-100-sheet-metal-pattern.case",
+        include_str!("../../cases/workspace-100-sheet-metal-pattern.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

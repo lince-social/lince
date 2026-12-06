@@ -97,7 +97,7 @@ jobs:
           # Test binaries without debug line tables: much smaller to link and to keep on disk.
           CARGO_PROFILE_DEV_DEBUG: "0"
         run: |
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
           args=""
           for p in $PACKAGES; do args="$args -p $p"; done
           # Tolerated test targets, one per line; any other failure, or a failure without cargo's

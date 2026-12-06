@@ -745,6 +745,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-124-direct-material.case",
         include_str!("../../cases/workspace-124-direct-material.case"),
     ),
+    // Stage 127: an Area's uniform acceleration applied to the body inside and not the one
+    // outside, turned with the Area and unbound.
+    (
+        "workspace-127-area-force-law.case",
+        include_str!("../../cases/workspace-127-area-force-law.case"),
+    ),
     // Stage 129: a DC winding driving a rigid load against the closed-form motor at three
     // mechanical steps, a load step and the restrained shaft.
     (

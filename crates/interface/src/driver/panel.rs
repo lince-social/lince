@@ -58,6 +58,7 @@
 
 mod ac_sweep;
 mod adaptation;
+mod area_field;
 mod avr_gpio;
 mod board_routing;
 mod board_rules;
@@ -460,6 +461,7 @@ enum Page {
     BusTrace,
     MotionReplay,
     MaterialRun,
+    AreaField,
     Ports,
     Clocks,
     DevicePorts,
@@ -1599,6 +1601,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let material_run = Rc::new(RefCell::new(material_run::Run::default()));
         let material_signal = w.signal(0u64);
+        // Stage 127: an Area's physical force law on a world of its own.
+        look::button(w, line, "Area force law", move |w| {
+            w.set(page, Page::AreaField)
+        });
+        let area_field = Rc::new(RefCell::new(area_field::Bench::default()));
+        let area_field_revision = w.signal(0u64);
         look::button(w, line, "Elastic part", move |w| {
             w.set(page, Page::Elasticity)
         });
@@ -1953,6 +1961,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::MaterialRun => {
                     w.get(material_signal);
                     w.untrack(|w| material_run::show(w, body, &material_run, material_signal));
+                    return;
+                }
+                Page::AreaField => {
+                    w.get(area_field_revision);
+                    w.untrack(|w| area_field::show(w, body, &area_field, area_field_revision));
                     return;
                 }
                 Page::MotionReplay => {

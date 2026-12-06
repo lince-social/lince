@@ -9,6 +9,8 @@
 # sample's RMSD, their mean and a defined spread. An empty ensemble and a residue whose identity
 # does not match 1UBQ are refused with the reason; a run stopped before its answer leaves the
 # retained result as it was.
+# The retained report closes with the worker's published limits (one core, 128 MiB, four
+# tasks, 40 s wall, 512 KiB in, 192 KiB out) and what the run measured.
 case workspace_153_conformation_score
 tags workspace
 output 1920x1200
@@ -21,6 +23,7 @@ wait for label "Study status" value "Ready to run the selected specimen."
 # The supplied midpoint prediction against the held-out deposited positions.
 click button "Run bounded study"
 wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
 expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.ubiquitin-holdout/1\",*\"validity\": \"Ubiquitin, chain A of 1UBQ.*\"source\": \"Geometric midpoint prediction between deposited odd C-alpha anchors; 1UBQ:A:1-25\",*\"fitSites\": 13,*\"heldOutSites\": 12,*\"heldOutRmsdAngstrom\": 2.18976722*,*"
 expect label "Independent comparison and retained report" value "*\"experimentalAccession\": \"1UBQ\",*\"meanHeldOutRmsdAngstrom\": 2.18976722*,*\"betweenSampleSDAngstrom\": null,*\"uncertainty\": \"Between-sample spread is undefined for one model.*"
 snapshot "conformation-score"

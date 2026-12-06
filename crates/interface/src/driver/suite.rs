@@ -430,6 +430,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-149-argon-minimum.case",
         include_str!("../../cases/workspace-149-argon-minimum.case"),
     ),
+    // Stage 149's reopen: the argon study run on a canvas kept in the scratch HOME, then
+    // reopened by a new process with its last accepted report, input hash and limits.
+    (
+        "workspace-149-argon-minimum-saved.case",
+        include_str!("../../cases/workspace-149-argon-minimum-saved.case"),
+    ),
+    (
+        "workspace-149-argon-minimum-reopened.case",
+        include_str!("../../cases/workspace-149-argon-minimum-reopened.case"),
+    ),
     // Stage 150: Langevin argon's kinetic temperature at two steps against equipartition, the
     // represented amount independent of the sample, an unknown element and a small cube refused.
     (
@@ -460,6 +470,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-154-relaxation-cycle.case",
         include_str!("../../cases/workspace-154-relaxation-cycle.case"),
     ),
+    // Stage 154's reopen: the relaxation study run at 64 subdivisions and a run cancelled,
+    // then reopened by a new process with the accepted result on coupon@1.
+    (
+        "workspace-154-relaxation-cycle-saved.case",
+        include_str!("../../cases/workspace-154-relaxation-cycle-saved.case"),
+    ),
+    (
+        "workspace-154-relaxation-cycle-reopened.case",
+        include_str!("../../cases/workspace-154-relaxation-cycle-reopened.case"),
+    ),
     // Stage 155: the bilinear cohesive law opened to separation against the fracture energy
     // under refinement, reloaded from its history; a discarded history refused.
     (
@@ -471,6 +491,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-156-coupon-press.case",
         include_str!("../../cases/workspace-156-coupon-press.case"),
+    ),
+    // Stage 156's reopen: the drawing's plate-edge@2 pressed through the linked study, then
+    // reopened by a new process with the result on its originating revision.
+    (
+        "workspace-156-coupon-press-saved.case",
+        include_str!("../../cases/workspace-156-coupon-press-saved.case"),
+    ),
+    (
+        "workspace-156-coupon-press-reopened.case",
+        include_str!("../../cases/workspace-156-coupon-press-reopened.case"),
     ),
     // Stage 157: consolidation settlement against the series solution, then the
     // accepted corridor section with its survey; the survey gap and unknown soil refused.
@@ -1002,6 +1032,26 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
     })
 }
 
+/// The configuration the case's program runs on: its own directory's, or for `data "…"` that
+/// folder of the run's scratch HOME, whose Cell and saved scene a later case reopens.
+fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
+    let Some(folder) = &case.data else {
+        return Ok(config.clone());
+    };
+    // Only in the run's scratch HOME (set by `spawn`), never the user's.
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home
+        .filter(|h| made_here(&h.join("x")))
+        .ok_or("a case's data folder is only in the driver's scratch HOME")?;
+    let dir = home.join(folder);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(Config {
+        data_dir: dir,
+        cell: None,
+        ..config.clone()
+    })
+}
+
 /// One case in this process, on its own directory: its record, written as `result.json` too.
 fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
     let file = o
@@ -1009,7 +1059,8 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         .first()
         .ok_or("drive --one runs exactly one case file")?;
     let case = case::read(file)?;
-    prepare(config, &case)?;
+    let program = data_config(config, &case)?;
+    prepare(&program, &case)?;
     let picture = o.host == DriveHost::Headless;
     let out_dir = o.pictures.as_deref().map_or_else(
         || config.data_dir.join("report"),
@@ -1030,7 +1081,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         drive: Some(drive),
         ..WindowOptions::default()
     };
-    let ran = crate::window::run(config, &options);
+    let ran = crate::window::run(&program, &options);
     let result = match ran {
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),

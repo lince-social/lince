@@ -8,6 +8,8 @@
 # both errors within budget. A helium site has no registered parameters and is refused while the
 # argon result is kept; an iteration quota of one stops short and says the minimum is unverified;
 # a run stopped before its answer leaves the retained result as it was.
+# The retained report closes with the worker's published limits (one core, 128 MiB, four
+# tasks, 40 s wall, 512 KiB in, 192 KiB out) and what the run measured.
 case workspace_149_argon_minimum
 tags workspace
 output 1920x1200
@@ -21,6 +23,7 @@ expect label "Two argon LJ sites in vacuum, reduced length σ, energy ε, force 
 # The default dimer against the stationary point of the potential.
 click button "Run bounded study"
 wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
 expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.argon-fire/1\",*\"validity\": \"Two argon LJ sites in vacuum,*\"summary\": \"Converged argon dimer\",*\"energyEpsilon\": -1.0,*\"forceEpsilonPerSigma\": *e-10,*"
 expect label "Independent comparison and retained report" value "*\"reference\": \"stationary point of the unshifted 12-6 potential\",*\"separationSigma\": 1.12246204*,*\"referenceSeparationSigma\": 1.122462048309373,*\"separationErrorSigma\": *e-12,*\"energyErrorEpsilon\": 0.0,*\"withinBudget\": true*"
 snapshot "argon-minimum"

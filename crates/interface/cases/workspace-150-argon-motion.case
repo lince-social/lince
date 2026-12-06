@@ -8,6 +8,8 @@
 # same means and errors; changing only the represented moles changes the bulk amount and nothing
 # else; an unregistered element and a cube shorter than two cutoff radii are refused, each with
 # its reason, and a run stopped before its answer leaves the retained result as it was.
+# The retained report closes with the worker's published limits (one core, 128 MiB, four
+# tasks, 40 s wall, 512 KiB in, 192 KiB out) and what the run measured.
 case workspace_150_argon_motion
 tags workspace
 output 1920x1200
@@ -20,6 +22,7 @@ wait for label "Study status" value "Ready to run the selected specimen."
 # The default sample against canonical equipartition, at two steps.
 click button "Run bounded study"
 wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
 expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.argon-langevin/1\",*\"validity\": \"Periodic, shifted-potential LJ argon at 2.5 σ cutoff;*\"seed\": 317,*\"particles\": 64,*\"representedMoles\": 1.0,*\"coarseStep\": 0.005,*\"fineStep\": 0.0025,*\"blocks\": 8,*"
 expect label "Independent comparison and retained report" value "*\"reference\": \"canonical 2<K>/(3N) = kBT, kB=1\",*\"referenceTemperature\": 1.0,*\"coarseMean\": 0.9673888605481015,*\"fineMean\": 0.9362382870691621,*\"coarseBlockSE\": 0.018864284638911172,*\"fineBlockSE\": 0.03652344425645981,*\"referenceWithinThreeBlockSE\": true,*"
 snapshot "argon-motion"

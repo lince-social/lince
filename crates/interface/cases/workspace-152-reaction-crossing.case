@@ -7,6 +7,8 @@
 # (1.26 − 0.18)² / 5.04 = 0.231429 eV. Two identical states, no reorganization energy and an
 # uncertainty reaching past the normal region are each refused with the reason; a run stopped
 # before its answer leaves the retained result as it was.
+# The retained report closes with the worker's published limits (one core, 128 MiB, four
+# tasks, 40 s wall, 512 KiB in, 192 KiB out) and what the run measured.
 case workspace_152_reaction_crossing
 tags workspace
 output 1920x1200
@@ -19,6 +21,7 @@ wait for label "Study status" value "Ready to run the selected specimen."
 # The located crossing, its uncertainty and the analytic barrier.
 click button "Run bounded study"
 wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
 expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.diabatic-crossing/1\",*\"validity\": \"Classical harmonic donor and acceptor states with equal curvature.*\"crossingCoordinate\": 0.4166666666*,*\"barrierEv\": 0.2083333333*,*\"boundedInputIntervalEv\": [*0.18561403508*,*0.23142857142*]*"
 expect label "Independent comparison and retained report" value "*\"analyticMarcusBarrierEv\": 0.20833333333333334,*\"differenceEv\": *e-17,*\"withinNumericalBudget\": true,*\"uncertainty\": \"Extrema over the declared parameter intervals; structural model bias not quantified.\"*"
 snapshot "reaction-crossing"

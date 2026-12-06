@@ -8,6 +8,8 @@
 # 0.06 hartree minimal-basis budget. A helium nucleus, a 3 bohr separation and an unconverged
 # import are each refused with the reason; a run stopped before its answer leaves the retained
 # result as it was.
+# The retained report closes with the worker's published limits (one core, 128 MiB, four
+# tasks, 40 s wall, 512 KiB in, 192 KiB out) and what the run measured.
 case workspace_151_h2plus_structure
 tags workspace
 output 1920x1200
@@ -20,6 +22,7 @@ wait for label "Study status" value "Ready to run the selected specimen."
 # The imported result beside the two-orbital model and the published reference.
 click button "Run bounded study"
 wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
 expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.h2plus-lcao/1\",*\"validity\": \"Clamped H₂⁺ at R = 2 bohr,*\"source\": \"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",*\"importedMethod\": \"published Born–Oppenheimer solution\",*\"importedHartree\": -0.602634,*\"nuclearRepulsionHartree\": 0.5,*\"eigenResidualHartree\": 0.0,*"
 expect label "Independent comparison and retained report" value "*\"publishedTotalHartree\": -0.602634,*\"modelTotalHartree\": -0.55377*,*\"importedErrorHartree\": 0.0,*\"basisErrorHartree\": 0.04886*,*\"withinBasisBudget\": true,*\"referencePrecisionHartree\": 1e-6*"
 snapshot "h2plus-structure"

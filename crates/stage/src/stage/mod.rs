@@ -2769,10 +2769,13 @@ impl<H: Host> Stage<H> {
                         rate,
                         epoch,
                         radius,
+                        step_px,
                         upright,
                     } => {
                         self.shell.eases.forget(slot);
-                        self.set_spin(upd.item, slot, xf, pivot, rate, epoch, radius, upright);
+                        self.set_spin(
+                            upd.item, slot, xf, pivot, rate, epoch, radius, step_px, upright,
+                        );
                     }
                     PropPatch::Ease {
                         slot,

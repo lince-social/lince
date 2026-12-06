@@ -186,6 +186,51 @@ fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
 }
 
 #[test]
+fn the_sand_palette_opens_customization_for_its_own_sand() {
+    use lince_content::world::World;
+    use lince_controls::theme::{self, Token, TokenValue};
+    use lince_workspace::customization::{self, Scope};
+    use lince_workspace::item::bar::CUSTOMIZE;
+    use std::rc::Rc;
+
+    let (mut rig, ws, _) = start([1280.0, 800.0], 1.0);
+    for (item, title, x) in [(101, "First Square", 550.0), (102, "Second Square", 800.0)] {
+        rig.item(
+            item,
+            title,
+            [x, 300.0],
+            [150.0, 120.0],
+            Rc::new(|_: &mut World, _, _| {}),
+        );
+    }
+    let background = "Sand background color, hex value";
+    let section = "Workspace, canvas and interface";
+    let themes = theme::themes(rig.w());
+    let customization = customization::state(rig.w());
+    let original = themes.resolve(None, Token::SandBackground).0;
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.select(&[101]);
+    rig.click(Role::Button, CUSTOMIZE);
+    assert_eq!(rig.w().peek(ws.panel_state().tab), Some(Tab::Customization));
+    assert!(rig.d.visible(rig.find(Role::TextInput, background)));
+    rig.set_value(Role::TextInput, background, "#4A90E2");
+
+    rig.select(&[102]);
+    rig.click(Role::Button, CUSTOMIZE);
+    assert_eq!(rig.w().peek(customization.scope), Some(Scope::Item(102)));
+    assert_eq!(
+        themes.resolve(Some(101), Token::SandBackground).0,
+        TokenValue::Color([74, 144, 226, 255])
+    );
+    assert_eq!(themes.resolve(None, Token::SandBackground).0, original);
+    assert_eq!(rig.value(Role::TextInput, background), original.display());
+    rig.click(Role::Button, section);
+    assert!(!rig.has(Role::TextInput, background));
+    rig.click(Role::Button, CUSTOMIZE);
+    assert!(rig.d.visible(rig.find(Role::TextInput, background)));
+}
+
+#[test]
 fn credit_disclosures_announce_and_keep_their_own_expansion() {
     use lince_workspace::model::Licence;
 

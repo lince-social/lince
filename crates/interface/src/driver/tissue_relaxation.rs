@@ -1,0 +1,36 @@
+use crate::store::{ComponentKinds, Entry};
+use lince_content::{vocab::ItemId, world::World};
+use lince_laboratory::{scalar_study::Study, tissue_relaxation::Method};
+use lince_scene::{Pid, Text, Value};
+use lince_workspace::model::StoreGroup;
+pub(crate) const ENTRY: Entry = Entry {
+    kind: Method::METHOD,
+    name: Method::TITLE,
+    description: "Synthetic tissue relaxation in a bounded numerical study",
+    size: [680., 400.],
+    group: StoreGroup::Castles,
+};
+pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
+    is_kind: |k| k == Method::METHOD,
+    is_default: |_| false,
+    declare,
+    forget: |_, _| {},
+    starting: |_| Vec::new(),
+    seeded: "tissue_relaxation.seed",
+    seed_ops: |_, _| Vec::new(),
+};
+fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    _: u8,
+) -> bool {
+    if kind != Method::METHOD {
+        return false;
+    }
+    super::specialist_study::open::<Method>(w, item, title, settings, pid);
+    true
+}

@@ -35,6 +35,8 @@ struct Receipt {
     source: String,
     hash: String,
     result: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    section_png: Vec<u8>,
     milliseconds: u128,
     peak: Option<u64>,
 }
@@ -123,12 +125,29 @@ fn solve(
     } else {
         s.source_name.into()
     };
+    let (result, section_png) = if s.method.ends_with(".section") {
+        let (text, rgb): (String, Vec<u8>) =
+            serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
+        let pixels =
+            image::RgbImage::from_raw(96, 96, rgb).ok_or("invalid study section dimensions")?;
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(pixels)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        (text, png.into_inner())
+    } else {
+        (
+            String::from_utf8(answer).map_err(|e| e.to_string())?,
+            Vec::new(),
+        )
+    };
     Ok(Receipt {
         method: s.method.into(),
         inputs,
         source,
         hash: lince_laboratory::specimen::identity(bytes),
-        result: String::from_utf8(answer).map_err(|e| e.to_string())?,
+        result,
+        section_png,
         milliseconds: start.elapsed().as_millis(),
         peak: report.counters.worker_memory_peak,
     })
@@ -142,9 +161,11 @@ pub(super) fn open(
     s: &'static Setup,
 ) {
     let accepted = settings.iter().find_map(|(k, v)| match v {
-        Value::Text(t) if k.as_ref() == SAVED => serde_json::from_str::<Receipt>(t)
-            .ok()
-            .filter(|r| r.method == s.method),
+        Value::Text(t) if k.as_ref() == SAVED => {
+            serde_json::from_str::<Receipt>(t).ok().filter(|r| {
+                r.method == s.method || s.method.strip_suffix(".section") == Some(r.method.as_str())
+            })
+        }
         _ => None,
     });
     let state = Rc::new(RefCell::new(Run {
@@ -183,6 +204,11 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
     let shown = w.signal(Arc::<str>::from(
         accepted.as_ref().map(Receipt::display).unwrap_or_default(),
     ));
+    let initial = accepted
+        .as_ref()
+        .filter(|r| !r.section_png.is_empty())
+        .map(|r| w.image_from_bytes(Arc::from(r.section_png.as_slice())));
+    let section = w.signal(initial);
     let status = w.signal(Arc::<str>::from(""));
     if !w.is_inert(item) {
         let fields = s
@@ -242,6 +268,10 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
                     match result {
                         Ok(r) => {
                             if w.peek(shown).is_some() {
+                                let key = (!r.section_png.is_empty()).then(|| {
+                                    w.image_from_bytes(Arc::from(r.section_png.as_slice()))
+                                });
+                                w.set(section, key);
                                 w.set(shown, r.display().into());
                                 w.set(status, "Study finished".into());
                             }
@@ -266,4 +296,28 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
     }
     look::status(w, p, "Study status", move |w| w.get(status));
     look::status(w, p, "Accepted study", move |w| w.get(shown));
+    let holder = look::column(w, p, 0.);
+    look::keyed(
+        w,
+        holder,
+        move |w| w.get(section).into_iter().collect(),
+        |w, p, key: &lince_content::image::ImageKey| {
+            let n = w.image(
+                p,
+                LayoutStyle::default().fixed(176., 176.),
+                lince_content::style::Visual::NONE,
+                *key,
+                lince_content::image::ImageFit::Contain,
+            );
+            w.semantics(
+                n,
+                lince_content::rows::Semantics {
+                    role: lince_content::rows::Role::Image,
+                    name: Some("Source cross-section of the accepted study".into()),
+                    ..Default::default()
+                },
+            );
+            n
+        },
+    );
 }

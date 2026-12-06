@@ -34,7 +34,7 @@ pub fn declare(
     true
 }
 const SETUP: super::science_study::Setup = super::science_study::Setup {
-    method: lince_laboratory::film_growth::METHOD,
+    method: lince_laboratory::film_growth::SECTION,
     source: "Oxide coupon revision 1".as_bytes(),
     source_name: "Oxide coupon revision 1",
     file: false,

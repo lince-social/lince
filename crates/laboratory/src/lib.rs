@@ -35,6 +35,10 @@ pub mod opamp;
 
 pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
+        name: film_growth::SECTION,
+        run: film_growth::section,
+    },
+    lince_worker::Method {
         name: film_growth::METHOD,
         run: film_growth::run,
     },

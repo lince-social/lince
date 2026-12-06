@@ -11,3 +11,5 @@ Oxide coupon revision 1. Isothermal planar Deal–Grove law with authored A=0.20
 Place **Oxide growth** from the store. Run the default conditions, change one input, then cancel or give an out-of-range input. The last accepted receipt reopens with its method, source hash, inputs and resource measurements. The 10 × 10 µm authored coupon retains its named oxide layer and process revision. The initial thickness, process duration, final thickness, volume, and coarse/fine residual reopen in the receipt. Other processes are rejected.
 
 Only source and Git were inspected locally. Numerical results, runtime measurements and the native replay await CI or reviewer execution.
+
+The accepted receipt also stores the rendered source cross-section. The section distinguishes substrate, original oxide and the computed growth at the original surface. A refused or canceled run preserves the last accepted picture.

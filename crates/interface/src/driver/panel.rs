@@ -1847,6 +1847,29 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::inventory_ledger::NO_THREAD);
             }
         });
+        // Sun and water on a plot (stage 091a): a wall's noon shadow, a day's sun hours with a
+        // moved building, a valley's drainage and the poles, in a thread of its own.
+        let l = lab.clone();
+        look::button(w, panel_row, super::sun_water::BENCH, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::sun_water::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-sun-water".into())
+                .spawn(move || {
+                    let (text, out) = super::sun_water::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::sun_water::NO_THREAD);
+            }
+        });
         // Two devices on one hosted place (stage 088): the editor's desktop and the visitor's
         // phone walk the street, the ball is edited, the visitor revoked, the desktop reconnects.
         let l = lab.clone();

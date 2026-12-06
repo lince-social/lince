@@ -147,6 +147,7 @@ pub mod structure;
 pub mod study;
 mod study_observer;
 pub mod suite;
+pub mod sun_water;
 pub(crate) mod thermal_expansion;
 pub mod thermal_fidelity;
 pub mod thermistor;

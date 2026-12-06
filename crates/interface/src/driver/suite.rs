@@ -757,6 +757,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-091-terrain-drape.case",
         include_str!("../../cases/workspace-091-terrain-drape.case"),
     ),
+    // Stage 091a: the Laboratory's sun and water bench, a wall's noon shadow, a moved building's
+    // partial recompute, a valley's drainage, the poles and the worker budget.
+    (
+        "workspace-091a-sun-and-water.case",
+        include_str!("../../cases/workspace-091a-sun-and-water.case"),
+    ),
     // Stage 093: a regenerated scene reviewed against the hand-edited one, its pose conflict
     // resolved, adopted, opened offline and undone.
     (

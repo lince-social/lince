@@ -184,10 +184,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             });
         });
     });
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Firmware device results",
         move |w| w.get(status),
     );
 }

@@ -715,11 +715,29 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-111-tour-and-takeover.case",
         include_str!("../../cases/workspace-111-tour-and-takeover.case"),
     ),
+    // Stage 121: a reusable filter placed twice on one PWM stimulus against the integrated
+    // exponential, warmer and lit, and out-of-range parameters refused before a run.
+    (
+        "workspace-121-reusable-subcircuit.case",
+        include_str!("../../cases/workspace-121-reusable-subcircuit.case"),
+    ),
+    // Stage 122: one pinned RV32I image on two confined ESP32-C3 devices, GPIO edges and UART
+    // bytes, a power cycle, and refused images.
+    (
+        "workspace-122-firmware-devices.case",
+        include_str!("../../cases/workspace-122-firmware-devices.case"),
+    ),
     // Stage 124: steel then wood assigned to one occurrence in Topology, refreshed from the store
     // with its visual material kept, and two readings compatible, then conflicting and accepted.
     (
         "workspace-124-direct-material.case",
         include_str!("../../cases/workspace-124-direct-material.case"),
+    ),
+    // Stage 129: a DC winding driving a rigid load against the closed-form motor at three
+    // mechanical steps, a load step and the restrained shaft.
+    (
+        "workspace-129-motor-load.case",
+        include_str!("../../cases/workspace-129-motor-load.case"),
     ),
     // Stage 130: the OPA2 model run out of process, its terminals swapped and the discrepancy
     // shown, then validated against the expected DC outputs.

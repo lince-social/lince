@@ -7,6 +7,7 @@ mod geometry;
 pub mod library;
 pub mod powered;
 pub mod prototype;
+pub mod routing;
 pub mod rules;
 pub mod wiring;
 

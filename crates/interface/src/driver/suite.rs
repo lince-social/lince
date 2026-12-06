@@ -473,6 +473,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-078-model-refresh.case",
         include_str!("../../cases/workspace-078-model-refresh.case"),
     ),
+    // Stage 078's reopen: the adopted revision on a canvas kept in the scratch HOME, then
+    // reopened by a new process with the arch bound and the post fixed.
+    (
+        "workspace-078-model-refresh-saved.case",
+        include_str!("../../cases/workspace-078-model-refresh-saved.case"),
+    ),
+    (
+        "workspace-078-model-refresh-reopened.case",
+        include_str!("../../cases/workspace-078-model-refresh-reopened.case"),
+    ),
     // Stage 079: the bundled yard composed from attributed sources, inspected, accepted to a
     // fresh glTF and reopened.
     (
@@ -489,6 +499,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-081-curated-revision.case",
         include_str!("../../cases/workspace-081-curated-revision.case"),
+    ),
+    // Stage 081's reopen: revision B adopted and a refresh to C left pending on a canvas kept in
+    // the scratch HOME, then reopened by a new process, C adopted offline and undone.
+    (
+        "workspace-081-curated-revision-saved.case",
+        include_str!("../../cases/workspace-081-curated-revision-saved.case"),
+    ),
+    (
+        "workspace-081-curated-revision-reopened.case",
+        include_str!("../../cases/workspace-081-curated-revision-reopened.case"),
     ),
     // Stage 082: a region's replacement previewed, cancelled, committed at both detail levels and
     // undone.

@@ -83,6 +83,7 @@ pub mod crystal_tensor;
 pub mod decay_inventory;
 pub mod delay;
 pub mod domains;
+pub mod doorway_bake;
 pub mod editable_import;
 pub mod events;
 pub mod experiment;

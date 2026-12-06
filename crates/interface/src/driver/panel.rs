@@ -26,7 +26,8 @@
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
 //!   (stage 118, [`super::fault`]); "Molecule structure" (stage 049, [`super::molecule`]);
 //!   "Enter and return" (stage 044, [`super::scale_entry`]); "Trial as an object" (stage 048,
-//!   [`super::object_trial`]); "What recomputed" (stage 012a, [`super::recompute`]);
+//!   [`super::object_trial`]); "What recomputed" (stage 012a, [`super::recompute`]); "Bake a
+//!   doorway room" (stage 031, [`super::doorway_bake`]);
 //!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
@@ -1327,6 +1328,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::recompute::BENCH, move |w| {
             let (status, lines) = super::recompute::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The doorway bake bench (stage 031): the "Bake protected mesh detail" form's operations
+        // on a room wall with a doorway made in code, reviewed, cancelled, baked and sampled.
+        let l = lab.clone();
+        look::button(w, line, super::doorway_bake::BENCH, move |w| {
+            let (status, lines) = super::doorway_bake::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

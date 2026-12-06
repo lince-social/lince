@@ -675,6 +675,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-029-opening-preview.case",
         include_str!("../../cases/workspace-029-opening-preview.case"),
     ),
+    // Stage 031: the Laboratory's doorway bake bench: the Bake protected mesh detail form's
+    // operations on a room wall made in code, previewed, cancelled, refused unreviewed, baked,
+    // reopened, its doorway, edge and mount kept within the certified bound.
+    (
+        "workspace-031-doorway-bake.case",
+        include_str!("../../cases/workspace-031-doorway-bake.case"),
+    ),
     // Stage 044: the Laboratory's scale entry bench: Enter and Back through the Showoff room's
     // assembly and screw with their framing, a subject with no interior, private, offline and
     // editing refusals, prefetch, a revoked source recovered.

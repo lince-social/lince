@@ -136,6 +136,7 @@ mod rendering;
 mod representations;
 mod sands;
 mod photo_reconstruction;
+mod depth_changes;
 mod reconstruction_task;
 mod saving;
 mod scale_route;

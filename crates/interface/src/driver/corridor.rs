@@ -48,9 +48,9 @@ fn numbers<const N: usize>(s: &str) -> Result<[f64; N], String> {
     }
     v.try_into().map_err(|_| format!("expected {N} numbers"))
 }
-const INITIAL: &str =
+pub(crate) const INITIAL: &str =
     "100 0 0.015 10 0.02 0.0002 6|0 9 0.1;40 12 0.15;60 ?;80 13 0.1;100 16 0.2|20|2 1.2";
-struct Corridor {
+pub(crate) struct Corridor {
     length: f64,
     k0: f64,
     k1: f64,
@@ -61,7 +61,7 @@ struct Corridor {
     survey: Vec<(f64, Option<(f64, f64)>)>,
 }
 impl Corridor {
-    fn parse(design: &str, survey: &str) -> Result<Self, String> {
+    pub(crate) fn parse(design: &str, survey: &str) -> Result<Self, String> {
         let [length, k0, k1, z, g, rate, width] = numbers(design)?;
         if !(0.01..=10000.).contains(&length)
             || width <= 0.
@@ -100,10 +100,10 @@ impl Corridor {
             survey: samples,
         })
     }
-    fn elevation(&self, s: f64) -> f64 {
+    pub(crate) fn elevation(&self, s: f64) -> f64 {
         self.z + self.g * s + 0.5 * self.rate * s * s
     }
-    fn pose(&self, s: f64, offset: f64) -> (f64, f64) {
+    pub(crate) fn pose(&self, s: f64, offset: f64) -> (f64, f64) {
         let heading = |v: f64| self.k0 * v + 0.5 * (self.k1 - self.k0) * v * v / self.length;
         let step = s / 256.;
         let (mut x, mut y) = (0., 0.);
@@ -115,7 +115,7 @@ impl Corridor {
         let (sin, cos) = heading(s).sin_cos();
         (x - offset * sin, y + offset * cos)
     }
-    fn ground(&self, s: f64) -> Option<(f64, f64)> {
+    pub(crate) fn ground(&self, s: f64) -> Option<(f64, f64)> {
         if let Some(p) = self.survey.iter().find(|p| p.0 == s) {
             return p.1;
         }
@@ -125,7 +125,7 @@ impl Corridor {
         let (b, v) = p[1].1?;
         Some((a + (b - a) * t, u + (v - u) * t))
     }
-    fn quantities(&self) -> (f64, f64, f64) {
+    pub(crate) fn quantities(&self) -> (f64, f64, f64) {
         let (mut cut, mut fill, mut known) = (0., 0., 0.);
         for p in self.survey.windows(2) {
             let (Some((a, _)), Some((b, _))) = (p[0].1, p[1].1) else {

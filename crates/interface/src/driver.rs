@@ -145,9 +145,9 @@ pub mod thermal_fidelity;
 pub mod thermistor;
 pub(crate) mod thermoelastic_step;
 pub(crate) mod tissue_relaxation;
+pub mod tour;
 pub mod trace_resistance;
 pub mod water_photons;
-pub mod tour;
 pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).

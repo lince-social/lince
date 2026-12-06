@@ -475,6 +475,11 @@ impl Kinds {
             Field::Behavior(..) => Kinds::BEHAVIOR,
             Field::Unit(_) => Kinds::UNIT,
             Field::Calibration => Kinds::CALIBRATION,
+            // A hidden occurrence and a support (source edits, named selections) change what a
+            // placement shows below it, as an override does; a mount ties it to another
+            // placement, as a frame parent does (stages 076, 013 and 022).
+            Field::Hidden(..) | Field::Support(_) => Kinds::OVERRIDE,
+            Field::Mount(_) => Kinds::PARENT,
         }
     }
 }
@@ -594,6 +599,8 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Link { .. } => readable(Kinds::LINK),
         DocOp::Declare { .. } => readable(Kinds::UNIT),
         DocOp::Calibrate { .. } => readable(Kinds::CALIBRATION),
+        DocOp::Hide { .. } | DocOp::Support { .. } => readable(Kinds::OVERRIDE),
+        DocOp::Mount { .. } => readable(Kinds::PARENT),
     }
 }
 

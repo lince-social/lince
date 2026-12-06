@@ -134,10 +134,13 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx) {
             w.set(status, Arc::from(b.status()));
         });
     }
-    w.bound_label(
+    look::value_label(
+        w,
         parent,
         LayoutStyle::default(),
-        look::text(look::SMALL, look::INK),
+        look::SMALL,
+        look::INK,
+        "Behavior detail status",
         move |w| w.get(status),
     );
 }

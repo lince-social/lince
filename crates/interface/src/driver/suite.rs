@@ -654,6 +654,27 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-047-possess-to-place.case",
         include_str!("../../cases/workspace-047-possess-to-place.case"),
     ),
+    // Stage 045: a sensor wired to a lamp drives one lamp housing while the other keeps its
+    // constant glow; the light sensor reads the lamp's lumens, nothing wakes when idle, the
+    // connection and the controller removed.
+    (
+        "workspace-045-sensor-lamp.case",
+        include_str!("../../cases/workspace-045-sensor-lamp.case"),
+    ),
+    // Stage 046: two timer-backed lamp occurrences, one turned functional during its timer while
+    // the other stays pinned, the same events at 1 s, the mesh simplified apart and the image
+    // demand admitted to its cap.
+    (
+        "workspace-046-behavior-detail.case",
+        include_str!("../../cases/workspace-046-behavior-detail.case"),
+    ),
+    // Stage 054: the Laboratory's lamp trial stepped through two equal-time triggers, each lamp
+    // input naming its trigger and cause, reproduced after reset, played on the clock and
+    // discarded back to its source.
+    (
+        "workspace-054-lamp-trace.case",
+        include_str!("../../cases/workspace-054-lamp-trace.case"),
+    ),
     // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
     // the accepted plan, and the accepted ledger unchanged after discarding it.
     (

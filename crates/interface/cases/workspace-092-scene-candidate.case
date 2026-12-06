@@ -1,0 +1,34 @@
+# Stage 092's showcase (Workspace plan, GEN.T01 to GEN.T04, DWC.4): the Laboratory's "Generate a
+# scene". A Fiote scene worker (scripted: no model provider is contacted) is asked for a quiet
+# village square that keeps its fountain. Its first recipe names a tower the square does not
+# permit, an operation it may not emit and a relation it may not use: each is refused at its line
+# and the worker is asked again with why. The repaired recipe is laid out around the fountain and
+# settled (a lantern on the kiosk), held as a native preview over the held revision, adopted
+# through the square's furnishing delegation with one receipt an object, and one generated bench
+# is moved by hand; the fountain stays where it was. The unit tests of `lince-journal`
+# (model::generation) prove the same.
+case workspace_092_scene_candidate
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Generate a scene"
+click button "Generate a scene"
+wait for label "Laboratory status" value "Generate a scene: 6 objects generated around the Fountain, 1 recipe refused and repaired, bench-2 moved by hand"
+wait for label "Worker · scripted scene worker 1 · prompt only · place · relations at, against, near, on · seed 92"
+wait for label "Target · Square 24 × 8 × 24 m · keeps the Fountain at 12, 0, 12 m"
+wait for label "Refused · attempt 1: line 2: `tower` is not a permitted asset"
+wait for label "Refused · attempt 1: line 3: unsupported operation `explode`"
+wait for label "Refused · attempt 1: line 4: unsupported relation `hanging`"
+wait for label "Candidate · 6 objects · attempt 2 · reproducible from its seed · recipe *"
+wait for label "Kiosk kiosk-1 · at 12, 0, 23 m · 3 × 3 × 2 m · on the floor · generated, estimated · step 2"
+wait for label "Bench bench-2 · at 19, 0, 12 m · 2 × 0.9 × 0.6 m · on the floor · generated, estimated · step 4"
+wait for label "Lantern lantern-1 · at 12, 3, 23 m · 0.4 × 0.8 × 0.4 m · on kiosk-1 · generated, estimated · step 7"
+wait for label "Settled · 5 on the floor · 1 stacked"
+wait for label "Preview · 6 objects over the held revision · the document unchanged · Fountain kept"
+wait for label "Adopted · 6 receipts · entries 1 to 6 · Fiote for Local operator"
+wait for label "Entry 7 · Local operator · moved bench-2 to 19, 0, 14 m by hand"
+wait for label "Fountain kept at 12, 0, 12 m"
+snapshot "scene-candidate"
+tree

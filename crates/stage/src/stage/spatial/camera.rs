@@ -51,8 +51,8 @@ pub const MAX_STEP_NS: Ns = 50_000_000;
 /// The wheel's step: the distance to what lies ahead changes by this factor a step.
 pub const DOLLY_STEP: f64 = WHEEL_STEP;
 /// How far the wheel looks for what lies ahead, and the distance it assumes when nothing does.
-const DOLLY_REACH: f64 = 100_000.0;
-const DOLLY_DEFAULT: f64 = 1_000.0;
+pub(crate) const DOLLY_REACH: f64 = 100_000.0;
+pub(crate) const DOLLY_DEFAULT: f64 = 1_000.0;
 /// Wheel steps one frame takes at most (a flood of steps moves the camera at most this far).
 const DOLLY_MAX_STEPS: f32 = 16.0;
 /// A docked camera shows its face at this share of the view's width or height.
@@ -66,16 +66,16 @@ const fn bit(cmd: u32) -> u16 {
         None => 0,
     }
 }
-const FORWARD: u16 = bit(command::CAMERA_FORWARD);
-const BACK: u16 = bit(command::CAMERA_BACK);
-const LEFT: u16 = bit(command::CAMERA_LEFT);
-const RIGHT: u16 = bit(command::CAMERA_RIGHT);
-const DOWN: u16 = bit(command::CAMERA_DOWN);
-const UP: u16 = bit(command::CAMERA_UP);
-const TURN_LEFT: u16 = bit(command::CAMERA_TURN_LEFT);
-const TURN_RIGHT: u16 = bit(command::CAMERA_TURN_RIGHT);
-const TURN_UP: u16 = bit(command::CAMERA_TURN_UP);
-const TURN_DOWN: u16 = bit(command::CAMERA_TURN_DOWN);
+pub(crate) const FORWARD: u16 = bit(command::CAMERA_FORWARD);
+pub(crate) const BACK: u16 = bit(command::CAMERA_BACK);
+pub(crate) const LEFT: u16 = bit(command::CAMERA_LEFT);
+pub(crate) const RIGHT: u16 = bit(command::CAMERA_RIGHT);
+pub(crate) const DOWN: u16 = bit(command::CAMERA_DOWN);
+pub(crate) const UP: u16 = bit(command::CAMERA_UP);
+pub(crate) const TURN_LEFT: u16 = bit(command::CAMERA_TURN_LEFT);
+pub(crate) const TURN_RIGHT: u16 = bit(command::CAMERA_TURN_RIGHT);
+pub(crate) const TURN_UP: u16 = bit(command::CAMERA_TURN_UP);
+pub(crate) const TURN_DOWN: u16 = bit(command::CAMERA_TURN_DOWN);
 const FLY: u16 = FORWARD | BACK | LEFT | RIGHT | DOWN | UP;
 
 /// A spatial view's camera controller.

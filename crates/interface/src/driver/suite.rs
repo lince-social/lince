@@ -262,6 +262,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032-collision-proxy.case",
         include_str!("../../cases/workspace-032-collision-proxy.case"),
     ),
+    // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
+    (
+        "workspace-033-cave-overhang.case",
+        include_str!("../../cases/workspace-033-cave-overhang.case"),
+    ),
     (
         "workspace-125-materials.case",
         include_str!("../../cases/workspace-125-materials.case"),
@@ -327,6 +332,25 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-006-behavior-choice.case",
         include_str!("../../cases/workspace-006-behavior-choice.case"),
     ),
+    // Stage 010: the bracket assembly hosted for an identified editor and, once allowed, a
+    // restricted visitor; reconnecting to only what changed; delayed requests after revocation.
+    (
+        "workspace-010-invite.case",
+        include_str!("../../cases/workspace-010-invite.case"),
+    ),
+    // Stage 011: the guest editor's cost shown before joining, decided under declared budgets;
+    // the bytes moved agree with it; a move whose receipt is lost is applied once.
+    (
+        "workspace-011-join-cost.case",
+        include_str!("../../cases/workspace-011-join-cost.case"),
+    ),
+    // Stage 015: an editor's pointer and a visitor's avatar, each seen from the other's own
+    // view; a pointer that follows its frame and glides continuously over a lossy link; presence
+    // ended by opting out, disconnecting and a lease, the scene unchanged.
+    (
+        "workspace-015-shared-presence.case",
+        include_str!("../../cases/workspace-015-shared-presence.case"),
+    ),
     // Stage 012: one placement of the bracket assembly delegated to Fiote (a scripted Actor),
     // which edits through the native operations; cancelled, out-of-scope, superseded, absent and
     // revoked requests change nothing, and the operator undoes, edits and reopens by hand.
@@ -352,6 +376,27 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-007-distant-frames.case",
         include_str!("../../cases/workspace-007-distant-frames.case"),
     ),
+    // Stage 008: one microscopic specimen in an orthographic and a perspective view, each with
+    // its root frame's render unit; the same occurrence picked in both; exact sub-nanometre values
+    // through a unit display, a typed edit, a unit change, undo and a reopen.
+    (
+        "workspace-008-flat-and-spatial.case",
+        include_str!("../../cases/workspace-008-flat-and-spatial.case"),
+    ),
+    // Stage 009: one parts board on a surface anchored in the model and on a HUD pinned to the
+    // view, each with its own anchor, layout and focus; an edit on the surface read on the HUD;
+    // closing one, then both, and the leases; a second view of 10,000 occurrences.
+    (
+        "workspace-009-second-presentation.case",
+        include_str!("../../cases/workspace-009-second-presentation.case"),
+    ),
+    // Stage 013: a picked face named by its stable id on a panel's source, the same selection
+    // after a harmless reorder (only that source and its selections recompute), an ambiguous
+    // split kept unresolved with its last pose, a repair chosen from it, and a reopen.
+    (
+        "workspace-013-named-selection.case",
+        include_str!("../../cases/workspace-013-named-selection.case"),
+    ),
     // Stage 135: the Laboratory shelf's Protein study, run, cancelled, reopened and exported.
     (
         "workspace-135-protein-study.case",
@@ -374,6 +419,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-020-offline-package.case",
         include_str!("../../cases/workspace-020-offline-package.case"),
     ),
+    // Stage 022: a Sand mounted on a wall's face, carried by the turned wall, kept on its face
+    // through a re-triangulation and a reopen, and repaired from its retained pose.
+    (
+        "workspace-022-surface-mount.case",
+        include_str!("../../cases/workspace-022-surface-mount.case"),
+    ),
     // Stage 114: the Laboratory's library part update, a pinned part forked locally and
     // refreshed three-way against an upstream revision, accepted and undone.
     (
@@ -391,6 +442,24 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-119-circuit-experiment.case",
         include_str!("../../cases/workspace-119-circuit-experiment.case"),
     ),
+    // Stage 041: Fiote furnishes a bounded room through the native command path, a request is
+    // cancelled, the operator moves a piece by hand and the room reopens with its receipts.
+    (
+        "workspace-041-furnish-a-room.case",
+        include_str!("../../cases/workspace-041-furnish-a-room.case"),
+    ),
+    // Stage 092: a Fiote worker's scene recipe refused, repaired, laid out around a kept
+    // landmark, previewed, adopted through the delegation desk and edited by hand.
+    (
+        "workspace-092-scene-candidate.case",
+        include_str!("../../cases/workspace-092-scene-candidate.case"),
+    ),
+    // Stage 097: Model once over a camera window, an old calibration generation rejected, the
+    // observed layer adopted and reopened with its attribution and no frames.
+    (
+        "workspace-097-model-once.case",
+        include_str!("../../cases/workspace-097-model-once.case"),
+    ),
     // Stage 021: an Area's influence applied to selected objects in the Showoff's playground (an
     // object made immune, the target moved and bound to the camera, all saved), and the Area
     // influence section's measured comparison and idle check.
@@ -402,6 +471,72 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-118-fault-bench.case",
         include_str!("../../cases/workspace-118-fault-bench.case"),
+    ),
+    // Stage 036: one copy of a supplied character takes a declared garment change as a variant,
+    // saved, reopened and compared, with the shared definition unchanged (Supplied character).
+    (
+        "workspace-036-character-appearance.case",
+        include_str!("../../cases/workspace-036-character-appearance.case"),
+    ),
+    // Stage 038: the Laboratory shelf's Rigged arm, a weight edited, the elbow posed, the pair
+    // accepted and reloaded, a stale and an ambiguous bind repaired, the clip's bounds checked.
+    (
+        "workspace-038-rig-bind.case",
+        include_str!("../../cases/workspace-038-rig-bind.case"),
+    ),
+    // Stage 039: the Laboratory shelf's Movement clip, the idle-to-walk transition on two
+    // occurrences at different times, a joint curve, the lower rate far away, retargets.
+    (
+        "workspace-039-movement-clip.case",
+        include_str!("../../cases/workspace-039-movement-clip.case"),
+    ),
+    // Stage 076: the Laboratory's editable import, a supplied model imported in a bounded worker
+    // as a pinned source, placed twice, one copy edited, reopened and inspected apart.
+    (
+        "workspace-076-editable-import.case",
+        include_str!("../../cases/workspace-076-editable-import.case"),
+    ),
+    // Stage 023: Orbit, Fly and Walk switched in a standalone room, the item kept selected, Walk
+    // on the room's support with focus loss, absent support and the previous viewpoint.
+    (
+        "workspace-023-orbit-fly-walk.case",
+        include_str!("../../cases/workspace-023-orbit-fly-walk.case"),
+    ),
+    // Stage 025: the Sand mounted on the wall used as a panel: typed into, its focus given back to
+    // the canvas, resized, carried by the turned wall, reopened with one content identity.
+    (
+        "workspace-025-mounted-panel.case",
+        include_str!("../../cases/workspace-025-mounted-panel.case"),
+    ),
+    // Stage 047: one of two copies of a shared definition possessed, moved and turned as it,
+    // cancelled, committed, undone and reopened.
+    (
+        "workspace-047-possess-to-place.case",
+        include_str!("../../cases/workspace-047-possess-to-place.case"),
+    ),
+    // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
+    // the accepted plan, and the accepted ledger unchanged after discarding it.
+    (
+        "workspace-105-delay-preview.case",
+        include_str!("../../cases/workspace-105-delay-preview.case"),
+    ),
+    // Stage 108: a corridor issue from source evidence to a reviewed proposal, the reviewer's
+    // view beside a visitor's, the accepted quantities unchanged.
+    (
+        "workspace-108-site-issue.case",
+        include_str!("../../cases/workspace-108-site-issue.case"),
+    ),
+    // Stage 040: a structure of an anatomical reference generated in code found in two views,
+    // annotated, hidden, reopened and recovered; the uncovered hand shown as missing.
+    (
+        "workspace-040-anatomy-reference.case",
+        include_str!("../../cases/workspace-040-anatomy-reference.case"),
+    ),
+    // Stage 042: a low-detail walker while another viewer inspects its anatomy, the detailed
+    // view closed and its release measured, the edited pose and annotation recovered.
+    (
+        "workspace-042-character-detail.case",
+        include_str!("../../cases/workspace-042-character-detail.case"),
     ),
 ];
 

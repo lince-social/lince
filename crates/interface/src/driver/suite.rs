@@ -311,6 +311,34 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-143-capture.case"),
     ),
     (
+        "workspace-069-fabrication.case",
+        include_str!("../../cases/workspace-069-fabrication.case"),
+    ),
+    (
+        "workspace-070-movement_module.case",
+        include_str!("../../cases/workspace-070-movement_module.case"),
+    ),
+    (
+        "workspace-072-powered_lamp.case",
+        include_str!("../../cases/workspace-072-powered_lamp.case"),
+    ),
+    (
+        "workspace-073-lamp_equivalent.case",
+        include_str!("../../cases/workspace-073-lamp_equivalent.case"),
+    ),
+    (
+        "workspace-075-adaptation.case",
+        include_str!("../../cases/workspace-075-adaptation.case"),
+    ),
+    (
+        "workspace-116-wiring.case",
+        include_str!("../../cases/workspace-116-wiring.case"),
+    ),
+    (
+        "workspace-145-elasticity.case",
+        include_str!("../../cases/workspace-145-elasticity.case"),
+    ),
+    (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),
     ),

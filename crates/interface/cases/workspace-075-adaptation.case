@@ -1,0 +1,15 @@
+case workspace_075_adaptation
+tags workspace
+output 1920x1200
+timeout 30
+emit "open-laboratory"
+click button "Simulation cost"
+click button "High pressure"
+click button "Step 5 ms"
+click button "Threshold band"
+click button "Observe only"
+click button "Save offline package"
+click button "Reopen offline"
+click button "Peak budget one"
+click button "Require detailed steps"
+click button "Peak budget five"

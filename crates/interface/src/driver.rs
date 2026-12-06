@@ -48,12 +48,16 @@
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
 //! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 
+pub(crate) mod action_binding;
 pub mod anatomy_reference;
 mod behavior_detail;
+pub mod bound_hatch;
+pub mod bracket_editor;
 pub mod case;
 pub mod cave;
 pub mod character_detail;
 pub mod clay;
+pub(crate) mod compare_behaviors;
 pub mod corridor;
 pub mod crystal_cell;
 pub mod crystal_tensor;
@@ -63,7 +67,9 @@ pub mod editable_import;
 pub mod events;
 pub mod experiment;
 pub mod fault;
+pub(crate) mod filter_bench;
 pub mod find;
+pub(crate) mod firmware_mcu;
 pub mod furnish_room;
 pub mod garment;
 pub mod garden;
@@ -74,7 +80,9 @@ pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;
 pub mod motion;
+pub(crate) mod motor_bench;
 pub mod mounted_panel;
+pub(crate) mod object_hatch;
 pub mod observed_layer;
 pub mod panel;
 pub mod part_update;
@@ -87,6 +95,8 @@ pub mod run;
 pub mod scenario_scene;
 pub mod scene_candidate;
 pub mod scope;
+pub(crate) mod sensor_lamp;
+pub mod sheet_pattern;
 pub mod shop_drawing;
 pub mod showoff;
 pub mod specimen_root;

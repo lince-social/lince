@@ -5,8 +5,11 @@ use lince_worker::{
     Requirement, SealedBlob,
 };
 pub fn import(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    run_method(METHOD, bytes)
+}
+pub(crate) fn run_method(method: &str, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if bytes.len() > 1024 * 1024 {
-        return Err("material input exceeds 1 MiB".into());
+        return Err("method input exceeds 1 MiB".into());
     }
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let launcher = Launcher::this_program(scratch.path()).map_err(|e| e.to_string())?;
@@ -15,14 +18,14 @@ pub fn import(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         .reserve(&limits)
         .map_err(|e| e.to_string())?;
     let request = Request {
-        name: "offline-materials".into(),
+        name: method.into(),
         job: Job::Method {
-            name: METHOD.into(),
+            name: method.into(),
             input: 0,
             parameters: vec![],
         },
         inputs: vec![Input::Sealed(
-            SealedBlob::from_bytes("material-pack", &bytes).map_err(|e| e.to_string())?,
+            SealedBlob::from_bytes("method-input", &bytes).map_err(|e| e.to_string())?,
         )],
         limits,
         readable: vec![],

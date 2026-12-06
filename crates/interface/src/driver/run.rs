@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use lince_content::jobs::Poster;
 use lince_content::reactive::RtExt;
-use lince_content::rows::Role;
+use lince_content::rows::{NodeIdx, Role};
 use lince_content::world::World;
 use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::{PointerCtl, StageStatus};
@@ -61,6 +61,19 @@ fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
         (a[1] + a[3]).min(b[1] + b[3]),
     );
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+}
+
+/// Of every control the target names, the one on the output: the last of several unless `#N`
+/// chose.
+fn pick(t: &Target, all: &[Seen]) -> Result<Seen, String> {
+    if let Some(s) = all.iter().rev().find(|s| s.at.is_some()) {
+        return Ok(s.clone());
+    }
+    Err(match all.last() {
+        None => format!("no {t}"),
+        Some(s) if s.hidden => format!("{t} is hidden"),
+        Some(_) => format!("{t} is not on the output"),
+    })
 }
 
 fn boxed(b: [f32; 4]) -> String {
@@ -172,14 +185,25 @@ impl Run<'_> {
     /// The control the target names, on the output: the last of several unless `#N` chose.
     fn one(&mut self, t: &Target) -> Result<Seen, String> {
         let all = self.see(t)?;
-        if let Some(s) = all.iter().rev().find(|s| s.at.is_some()) {
-            return Ok(s.clone());
+        pick(t, &all)
+    }
+
+    /// Scrolls the containers that hold control `node` until it shows, as a person scrolls to a
+    /// control before pressing it (`World::scroll_into_view`: nothing moves when it shows
+    /// already), then has the Stage draw a frame with the move: a control below a panel's fold is
+    /// otherwise pressed where the panel clips it, on nothing.
+    fn reveal(&mut self, node: NodeIdx) -> Result<(), String> {
+        find::ask(self.poster()?, move |w: &mut World| {
+            w.scroll_into_view(node, 0.0)
+        })?;
+        // A turn later, the transaction that carries the move has gone to the Stage.
+        find::ask(self.poster()?, |_: &mut World| ())?;
+        let (before, t) = (self.frames(), Instant::now());
+        self.send(StageCtl::Redraw { output: 0 });
+        while self.frames() == before && t.elapsed() < Duration::from_secs(1) {
+            thread::sleep(Duration::from_millis(2));
         }
-        Err(match all.last() {
-            None => format!("no {t}"),
-            Some(s) if s.hidden => format!("{t} is hidden"),
-            Some(_) => format!("{t} is not on the output"),
-        })
+        Ok(())
     }
 
     /// The middle of what shows of a control, device px.
@@ -206,6 +230,20 @@ impl Run<'_> {
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         for _ in 0..4 {
+            let seen = self.until(|r| {
+                let all = r.see(t)?;
+                match pick(t, &all) {
+                    Err(e) => {
+                        // Present but off the output: it may be scrolled away in its panel.
+                        if let Some(s) = all.last().filter(|s| !s.hidden) {
+                            r.reveal(s.found.node)?;
+                        }
+                        Err(e)
+                    }
+                    found => found,
+                }
+            })?;
+            self.reveal(seen.found.node)?;
             let seen = self.until(|r| r.one(t))?;
             let p = self.middle(&seen);
             self.pointer(p, PointerCtl::Motion);

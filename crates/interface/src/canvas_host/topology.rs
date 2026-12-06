@@ -324,8 +324,8 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
     let mut ops = Vec::new();
     match op {
         Op::Read => (),
-        Op::MeshCopies { .. } => return Err("Editing a model requires its source package.".into()),
         Op::Doorway { wall, target, .. } => return doorway::edit(s, item(wall)?, target),
+        Op::MeshCopies { .. } => return Err("Editing a model requires its source package.".into()),
         Op::View(working_plane, selection_depth) => {
             if !working_plane.is_finite() || !(1.0..=100000.).contains(&selection_depth) {
                 return Err(

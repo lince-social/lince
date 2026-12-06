@@ -99,6 +99,7 @@ pub mod mesh;
 pub mod mesh_variants;
 pub mod model;
 pub mod motion;
+pub mod navigate;
 pub mod package;
 pub mod population;
 pub mod possession;

@@ -1,0 +1,25 @@
+# Stage 035's showcase (Character starter 05.T14, D05.6, DEX.2): the supplied starter character
+# (stage 036's copies) in the starter room. Ana selects the first copy and walks it through the
+# doorway and over the step, a capsule against the room's distance field with no solver island;
+# Ben observes through bounded presence updates and may not move it. Ana's camera follows in
+# third person, switches to first person and flies free without moving the body or Ben's camera;
+# a third-person camera behind the wall is pulled in front of it; a copy placed off the floor is
+# shown unsupported. The unit tests of `lince-world` (src/navigate/tests.rs) prove each check.
+case workspace_035_character_walk
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Walk the supplied character"
+click button "Walk the supplied character"
+wait for label "Laboratory status" value "Walk the supplied character: walked through the room while Ben observed; the camera, the movement owner and the presence stayed apart"
+wait for label "Selected the first copy of the Starter character*"
+wait for label "Ben asked to move it · refused: participant 1 moves it"
+wait for label "Walked through the doorway and over the 0.2 m step*"
+wait for label "Ben observed through 40 presence updates of 49 bytes*"
+wait for label "Ana switched to first person*"
+wait for label "Camera obstruction*"
+wait for label "Ben selected the second copy, placed off the floor · no support under its feet · it does not move"
+snapshot "character-walk"
+tree

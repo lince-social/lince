@@ -557,6 +557,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-036-character-appearance.case",
         include_str!("../../cases/workspace-036-character-appearance.case"),
     ),
+    // Stage 035: the supplied character walked through the starter room by its owner while a
+    // second participant observes; camera, movement owner and presence stay apart.
+    (
+        "workspace-035-character-walk.case",
+        include_str!("../../cases/workspace-035-character-walk.case"),
+    ),
     // Stage 038: the Laboratory shelf's Rigged arm, a weight edited, the elbow posed, the pair
     // accepted and reloaded, a stale and an ambiguous bind repaired, the clip's bounds checked.
     (

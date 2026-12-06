@@ -46,6 +46,8 @@
 //! | [`mounted_panel`] | The Laboratory's mounted panel: a Sand mounted on a wall typed into, its focus given back to the canvas, resized, carried by the turned wall, reopened, unmounted and mounted again with one content identity (stage 025) |
 //! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
+//! | [`camera_feeds`] | The Laboratory's camera feeds: two providers attached to a room, a 1080p feed on shared surfaces, the frustum following the room, format change, stall, revocation and a save with no frame (stage 094) |
+//! | [`frame_inspection`] | The Laboratory's frame inspection: Fiote and the native control inspect the doorway camera through one expiring frame reference, compared with the fixture; a revoked request refused and its frame released (stage 095) |
 //! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 
 pub(crate) mod action_binding;
@@ -53,6 +55,7 @@ pub mod anatomy_reference;
 mod behavior_detail;
 pub mod bound_hatch;
 pub mod bracket_editor;
+pub mod camera_feeds;
 pub mod case;
 pub mod cave;
 pub mod character_detail;
@@ -70,6 +73,7 @@ pub mod fault;
 pub(crate) mod filter_bench;
 pub mod find;
 pub(crate) mod firmware_mcu;
+pub mod frame_inspection;
 pub mod furnish_room;
 pub mod garden;
 pub mod heat_history;

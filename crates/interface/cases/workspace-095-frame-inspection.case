@@ -1,0 +1,24 @@
+# Stage 095's showcase (Vision tasks VSN.T01, DCV.6, DCV.8): the fixture's doorway camera (stage
+# 094's ESP wire, a synthetic device over an in-memory connection) inspected by Fiote (a scripted
+# Actor: no model provider is called) and by the native control through the same permitted,
+# expiring frame reference. The operator reads the decoded picture on the CPU; as the visible input
+# changes (the light off, on, dim; the object moving) each observation is compared with the
+# fixture's own answer. The visitor's access is revoked between the ask and the run: refused, the
+# frame released, nothing inferred; an inspection over the budget holds no frame. The unit tests of
+# `lince-av` (src/feed/vision/tests.rs) prove each check on its own.
+case workspace_095_frame_inspection
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Inspect a frame"
+click button "Inspect a frame"
+wait for label "Laboratory status" value "Inspect a frame: Fiote and the native control saw the light go off, on and dim and the object move, as the fixture says; a revoked request was refused and its frame released"
+wait for label "Frame 1 · Fiote · light off*"
+wait for label "Frame 31 · native control · light on*"
+wait for label "Frame 61 · Fiote · light dim*"
+wait for label "Revoked the visitor before inference · access was revoked before the frame was used; it was released*"
+wait for label "The owner answered, then a second inspection at once · over the inspection budget*"
+snapshot "frame-inspection"
+tree

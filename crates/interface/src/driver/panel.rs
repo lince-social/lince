@@ -30,9 +30,10 @@
 //!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
 //!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
-//!   [`super::mounted_panel`]); "Quantities" (stage 030a: counts by definition and
-//!   mesh-measured quantities); "Show in scene" with its slider and controls (stage 105a,
-//!   [`super::scenario_scene`]); the status line; the lines, scrolling.
+//!   [`super::mounted_panel`]), "Camera feeds" (stage 094, [`super::camera_feeds`]) and "Inspect
+//!   a frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
+//!   definition and mesh-measured quantities); "Show in scene" with its slider and controls (stage
+//!   105a, [`super::scenario_scene`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1630,6 +1631,53 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 });
             if started.is_err() {
                 say(w, &l, super::mounted_panel::NO_THREAD);
+            }
+        });
+        // The camera feeds (stage 094): two providers attached to a room through one interface,
+        // a 1080p feed on shared surfaces, the frustum following the room, a format change, a
+        // stall, revocations and a save with no frame, in a thread of its own.
+        let l = lab.clone();
+        look::button(w, panel_row, super::camera_feeds::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::camera_feeds::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-camera-feeds".into())
+                .spawn(move || {
+                    let (text, out) = super::camera_feeds::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::camera_feeds::NO_THREAD);
+            }
+        });
+        // Beside it, the frame inspection (stage 095): Fiote and the native control inspect the
+        // doorway camera through one expiring frame reference; a revoked request is refused.
+        let l = lab.clone();
+        look::button(w, panel_row, super::frame_inspection::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::frame_inspection::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-frame-inspection".into())
+                .spawn(move || {
+                    let (text, out) = super::frame_inspection::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::frame_inspection::NO_THREAD);
             }
         });
         // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of

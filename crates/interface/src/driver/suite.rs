@@ -581,6 +581,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-042-character-detail.case",
         include_str!("../../cases/workspace-042-character-detail.case"),
     ),
+    // Stage 094: two camera providers attached to a room, a 1080p feed on shared surfaces, the
+    // frustum following the moved room, a format change, a stall, revocations and a frameless save.
+    (
+        "workspace-094-camera-feeds.case",
+        include_str!("../../cases/workspace-094-camera-feeds.case"),
+    ),
+    // Stage 095: Fiote and the native control inspect a live frame through one expiring
+    // reference, compared with the fixture; a request revoked before inference is refused.
+    (
+        "workspace-095-frame-inspection.case",
+        include_str!("../../cases/workspace-095-frame-inspection.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (

@@ -416,6 +416,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-059-dimensioned-solid.case",
         include_str!("../../cases/workspace-059-dimensioned-solid.case"),
     ),
+    // Stage 061: a hatch's travel and detector driven from its CAD width, operated repeatedly, a
+    // deleted parameter diagnosed and undone.
+    (
+        "workspace-061-bound-hatch.case",
+        include_str!("../../cases/workspace-061-bound-hatch.case"),
+    ),
     // Stage 077: a model with wrong axes registered to measured points, a withheld check, missing
     // scale and collinear controls.
     (

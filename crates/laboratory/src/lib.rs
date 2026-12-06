@@ -62,6 +62,7 @@ pub mod soil_settlement;
 pub mod thermal_expansion;
 pub mod thermoelastic_step;
 pub mod laminar_channel;
+pub mod acoustic_duct;
 
 
 pub const METHODS: &[lince_worker::Method] = &[
@@ -150,6 +151,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <laminar_channel::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<laminar_channel::Method>,
+    },
+    lince_worker::Method {
+        name: <acoustic_duct::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<acoustic_duct::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

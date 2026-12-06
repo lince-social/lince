@@ -488,6 +488,9 @@ impl Kinds {
             Field::Support(_) => Kinds::SUPPORT,
             // A mount says where the placement stands: a pose, like a move.
             Field::Mount(_) => Kinds::POSE,
+            // Relations to the frame parent (stage 034) hold the part in its parent's frame: the
+            // frame structure, read and written with the parent.
+            Field::Relations(_) => Kinds::PARENT,
         }
     }
 }
@@ -611,6 +614,8 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Support { .. } => readable(Kinds::SUPPORT),
         // Mounting moves the placement onto its support's face: sent where moves are.
         DocOp::Mount { .. } => readable(Kinds::POSE),
+        // Relating a part to its frame parent (stage 034): sent where reparenting is.
+        DocOp::Relate { .. } => readable(Kinds::PARENT),
     }
 }
 

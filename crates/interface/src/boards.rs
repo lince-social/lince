@@ -76,11 +76,10 @@ const HIDE_MS: u32 = 1_000;
 /// The bell's pin: the bottom-left, 6 px after the toolbar's last control, its button level with
 /// the toolbar's controls (4 px above the bottom).
 pub fn bell_pin() -> Pin {
-    use lince_workspace::toolbar::{CONTROLS, EDIT_W, GAP, PAD};
-    let after = PAD + EDIT_W + CONTROLS.iter().map(|(_, w)| GAP + w).sum::<f32>() + GAP;
+    use lince_workspace::toolbar::{GAP, PAD, SIZE};
     Pin {
         anchor: [0.0, 1.0],
-        offset: [after, -PAD],
+        offset: [SIZE[0] - PAD + GAP, -PAD],
         scale: 1.0,
     }
 }

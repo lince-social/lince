@@ -218,6 +218,8 @@ pub struct AnchoredCard {
     pub at: [f32; 2],
     pub size: [f32; 2],
     pub side: Option<[f32; 2]>,
+    /// Where a settled card has been carried by its anchor. Keep that place when it is clear.
+    pub carried: Option<[f32; 2]>,
 }
 
 /// The owner's disc and the distances of an anchored arrangement, in the owner's space.
@@ -233,9 +235,9 @@ pub struct AnchoredRule {
     pub gap: f32,
 }
 
-/// The centres of anchored cards, in their input order (the product's rule, without its per-frame
-/// simulation): each card rests on its side of its point, `reach` from it, pushed away from the
-/// owner's centre until its box is `clearance` beyond the disc; then, in order, a card that comes
+/// The centres of anchored cards, in their input order. Start at each card's carried centre or
+/// `reach` from its point on its chosen side. Push it away from the owner's centre until its box
+/// is `clearance` beyond the disc. In order, a card that comes
 /// within `gap` of one placed before it steps away along the axis of least overlap, and one that
 /// finds no place in 32 steps takes the first free place on a spiral around it. The same input
 /// gives the same places. O(n²) box tests for n cards (a few dozen).
@@ -294,10 +296,10 @@ pub fn anchored(rule: &AnchoredRule, cards: &[AnchoredCard]) -> Vec<[f32; 2]> {
             .or_else(|| norm([card.at[0] - rule.centre[0], card.at[1] - rule.centre[1]]))
             .unwrap_or([0.0, 1.0]);
         let along = h[0] * side[0].abs() + h[1] * side[1].abs() + rule.reach;
-        let mut c = off_disc(
-            [card.at[0] + side[0] * along, card.at[1] + side[1] * along],
-            h,
-        );
+        let rest = card
+            .carried
+            .unwrap_or([card.at[0] + side[0] * along, card.at[1] + side[1] * along]);
+        let mut c = off_disc(rest, h);
         let mut free = false;
         for _ in 0..32 {
             match step_off(&placed, c, h) {
@@ -358,6 +360,7 @@ mod anchored_tests {
             at: [350.0, 200.0],
             size: [200.0, 60.0],
             side: None,
+            carried: None,
         };
         assert_eq!(
             anchored(&RULE, &[card]),
@@ -367,6 +370,7 @@ mod anchored_tests {
             at: [230.0, 200.0],
             size: [200.0, 60.0],
             side: None,
+            carried: None,
         };
         let c = anchored(&RULE, &[inner])[0];
         assert!(
@@ -377,6 +381,7 @@ mod anchored_tests {
             at: [200.0, 420.0],
             size: [200.0, 60.0],
             side: None,
+            carried: None,
         };
         assert_eq!(
             anchored(&RULE, &[under]),
@@ -394,6 +399,7 @@ mod anchored_tests {
             at: [200.0, 200.0],
             size: [100.0, 40.0],
             side: None,
+            carried: None,
         };
         assert!(anchored(&RULE, &[middle])[0][1] > 200.0 + 150.0);
     }
@@ -404,6 +410,7 @@ mod anchored_tests {
             at: [350.0, 200.0],
             size: [200.0, 60.0],
             side: None,
+            carried: None,
         };
         let two = anchored(&RULE, &[card, card]);
         assert!(
@@ -417,6 +424,7 @@ mod anchored_tests {
                     at: [200.0 + 140.0 * a.cos(), 200.0 + 140.0 * a.sin()],
                     size: [180.0 + (k % 3) as f32 * 20.0, 44.0 + (k % 4) as f32 * 12.0],
                     side: None,
+                    carried: None,
                 }
             })
             .collect();

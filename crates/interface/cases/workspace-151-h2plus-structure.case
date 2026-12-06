@@ -6,7 +6,8 @@
 # imported energy with its source and method lineage, gives the generalized eigenpair's residual,
 # the model total −0.55377 hartree and its basis error 0.04886 hartree, inside the pinned
 # 0.06 hartree minimal-basis budget. A helium nucleus, a 3 bohr separation and an unconverged
-# import are each refused with the reason, and the retained result stays.
+# import are each refused with the reason; a run stopped before its answer leaves the retained
+# result as it was.
 case workspace_151_h2plus_structure
 tags workspace
 output 1920x1200
@@ -46,3 +47,16 @@ click button "Run bounded study"
 wait for label "Study status" value "laboratory.h2plus-lcao/1: Supply a converged calculation with source, method and negative total energy in hartree"
 expect label "Independent comparison and retained report" value "*\"source\": \"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",*\"withinBasisBudget\": true,*"
 snapshot "h2plus-structure-refused"
+
+# Cancellation: a run stopped before its answer (the keyboard reaches Stop within the same frame)
+# leaves the retained result as it was, and its late answer is fenced off.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"nuclei\":[\"H\",\"H\"],\"charge\":1,\"separation_bohr\":2.0,\"computed\":{\"source\":\"a second import\",\"method\":\"published Born–Oppenheimer solution\",\"units\":\"hartree\",\"total_energy\":-0.602634,\"converged\":true}}"
+click button "Run bounded study"
+key Tab
+key Enter
+wait for label "Study status" value "Stopped; previous result retained."
+sleep 2
+expect label "Study status" value "Stopped; previous result retained."
+expect label "Independent comparison and retained report" value "*\"source\": \"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",*"

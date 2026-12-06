@@ -7,7 +7,7 @@
 # eight-block standard errors and the reference within three of them. The same run replays to the
 # same means and errors; changing only the represented moles changes the bulk amount and nothing
 # else; an unregistered element and a cube shorter than two cutoff radii are refused, each with
-# its reason, and the retained result stays.
+# its reason, and a run stopped before its answer leaves the retained result as it was.
 case workspace_150_argon_motion
 tags workspace
 output 1920x1200
@@ -55,8 +55,16 @@ click button "Run bounded study"
 wait for label "Study status" value "laboratory.argon-langevin/1: The periodic cube must span at least two cutoff radii"
 expect label "Independent comparison and retained report" value "*\"particles\": 125,*"
 
-# Stop: the retained result stays.
-click button "Stop study"
+# Cancellation: a run stopped before its answer (the keyboard reaches Stop within the same frame)
+# leaves the retained result as it was, and its late answer is fenced off.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"element\":\"Ar\",\"sites_per_side\":4,\"density\":0.25,\"temperature\":1.0,\"gamma\":1,\"dt\":0.005,\"steps\":800,\"seed\":317,\"represented_moles\":7}"
+click button "Run bounded study"
+key Tab
+key Enter
 wait for label "Study status" value "Stopped; previous result retained."
-expect label "Independent comparison and retained report" value "*\"particles\": 125,*"
+sleep 2
+expect label "Study status" value "Stopped; previous result retained."
+expect label "Independent comparison and retained report" value "*\"particles\": 125,*\"representedMoles\": 40.0,*"
 snapshot "argon-motion-refused"

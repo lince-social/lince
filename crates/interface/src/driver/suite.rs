@@ -751,6 +751,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-162-circuit-heat.case",
         include_str!("../../cases/workspace-162-circuit-heat.case"),
     ),
+    // Stage 163: the B44 load's temperature fed back into its circuit in one M6 group, against
+    // the exponential and the quadratic root; a changed input, a cancel and a refused step.
+    (
+        "workspace-163-thermistor-feedback.case",
+        include_str!("../../cases/workspace-163-thermistor-feedback.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (

@@ -7,7 +7,7 @@
 # shows the method's version, its validity, the coordinates, the energy, the residual force and
 # both errors within budget. A helium site has no registered parameters and is refused while the
 # argon result is kept; an iteration quota of one stops short and says the minimum is unverified;
-# a stop leaves the retained result as it was.
+# a run stopped before its answer leaves the retained result as it was.
 case workspace_149_argon_minimum
 tags workspace
 output 1920x1200
@@ -43,8 +43,16 @@ wait for label "Study status" value "Retained study result"
 expect label "Independent comparison and retained report" value "*\"summary\": \"Iteration cap reached; minimum unverified\",*\"iterations\": 1,*\"withinBudget\": false*"
 snapshot "argon-minimum-quota"
 
-# Stop: the retained result stays as it was. (The bounded fixture answers before a second click
-# can reach the worker, so this replays the stop's fence on the retained report.)
-click button "Stop study"
+# Cancellation: a run stopped before its answer (the keyboard reaches Stop within the same frame)
+# leaves the retained result as it was, and its late answer is fenced off.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"elements\":[\"Ar\",\"Ar\"],\"positions_sigma\":[[0,0,0],[1.5,0,0]],\"force_tolerance\":1e-8,\"iterations\":4000}"
+click button "Run bounded study"
+key Tab
+key Enter
 wait for label "Study status" value "Stopped; previous result retained."
+sleep 2
+expect label "Study status" value "Stopped; previous result retained."
 expect label "Independent comparison and retained report" value "*\"summary\": \"Iteration cap reached; minimum unverified\",*"
+snapshot "argon-minimum-stopped"

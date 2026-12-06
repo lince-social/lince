@@ -5,8 +5,8 @@
 # 5/12 of the solvent coordinate, with a 1e-9 eV numerical budget. The input uncertainty
 # (λ ± 0.06, ΔG ± 0.02 eV) bounds the barrier between (1.14 − 0.22)² / 4.56 = 0.185614 eV and
 # (1.26 − 0.18)² / 5.04 = 0.231429 eV. Two identical states, no reorganization energy and an
-# uncertainty reaching past the normal region are each refused with the reason, and the retained
-# result stays.
+# uncertainty reaching past the normal region are each refused with the reason; a run stopped
+# before its answer leaves the retained result as it was.
 case workspace_152_reaction_crossing
 tags workspace
 output 1920x1200
@@ -45,3 +45,16 @@ click button "Run bounded study"
 wait for label "Study status" value "laboratory.diabatic-crossing/1: The full input interval must have positive reorganization energy and stay in the normal region |ΔG| < λ"
 expect label "Independent comparison and retained report" value "*\"barrierEv\": 0.2083333333*,*\"withinNumericalBudget\": true,*"
 snapshot "reaction-crossing-refused"
+
+# Cancellation: a run stopped before its answer (the keyboard reaches Stop within the same frame)
+# leaves the retained result as it was, and its late answer is fenced off.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"states\":[\"donor-localized\",\"acceptor-localized\"],\"lambda_ev\":1.0,\"delta_g_ev\":-0.2,\"lambda_halfwidth_ev\":0.06,\"delta_g_halfwidth_ev\":0.02,\"model\":\"equal-curvature\"}"
+click button "Run bounded study"
+key Tab
+key Enter
+wait for label "Study status" value "Stopped; previous result retained."
+sleep 2
+expect label "Study status" value "Stopped; previous result retained."
+expect label "Independent comparison and retained report" value "*\"barrierEv\": 0.2083333333*,*"

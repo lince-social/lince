@@ -286,6 +286,51 @@ impl Room {
     }
 }
 
+/// What [`walk`] says when a column along the way has no floor flat enough within a step.
+const NO_FLOOR: &str = "no walkable floor within a step";
+
+/// A vertical face lower than a step (a kerb, the step of the starter's room) leaves the column
+/// at its edge without a floor flat enough, so [`walk`] stops there: the span voxelisation finds
+/// only the face's slope. The figure steps over that one column when a column just past it, along
+/// the way to `toward`, has a floor within a step up or a fall of `from`; it is lowered onto it.
+/// The reach stays under the capsule's diameter, so no wall is stepped through: a resting capsule
+/// stands at least its radius before any face, and must stand at least its radius past it.
+fn step_over(room: &Room, figure: &Figure, from: Vec3, toward: [f32; 2]) -> Option<Vec3> {
+    let (dx, dy) = (toward[0] - from.x, toward[1] - from.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-6 {
+        return None;
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    let sample = room.field.sample();
+    let most = (len + sample * 0.5).min(sample * 1.5);
+    for k in 1..=6u8 {
+        let reach = sample * 0.25 * f32::from(k);
+        if reach > most {
+            break;
+        }
+        let (x, y) = (from.x + ux * reach, from.y + uy * reach);
+        let floor = room
+            .field
+            .walkable(x, y, figure)
+            .iter()
+            .any(|s| (from.z - FALL..=from.z + figure.step).contains(&s.floor));
+        if !floor {
+            continue;
+        }
+        if let Some(rest) = drop_figure(
+            &room.field,
+            &room.products,
+            figure,
+            Vec3::new(x, y, from.z + figure.step),
+            figure.step + FALL,
+        ) {
+            return Some(rest.feet);
+        }
+    }
+    None
+}
+
 /// The place's movement owners and their bodies: what the owner's process holds.
 #[derive(Debug)]
 pub struct Navigation {
@@ -446,7 +491,14 @@ impl Navigation {
         if let Some(rest) = w.path.last() {
             body.feet = rest.feet;
         }
-        body.support = match w.blocked {
+        let mut blocked = w.blocked;
+        if blocked == Some(NO_FLOOR)
+            && let Some(feet) = step_over(room, &figure, body.feet, to)
+        {
+            body.feet = feet;
+            blocked = None;
+        }
+        body.support = match blocked {
             Some(why) => {
                 body.velocity = [0.0; 2];
                 Support::Blocked(why)

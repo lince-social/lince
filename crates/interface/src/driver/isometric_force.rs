@@ -1,0 +1,43 @@
+use crate::store::{ComponentKinds, Entry};
+use lince_content::{vocab::ItemId, world::World};
+use lince_laboratory::{isometric_force::Method, scalar_study::Study};
+use lince_scene::{Pid, Text, Value};
+use lince_workspace::model::StoreGroup;
+pub(crate) const ENTRY: Entry = Entry {
+    kind: Method::METHOD,
+    name: Method::TITLE,
+    description: "Isometric cable force in a bounded numerical study",
+    size: [680., 400.],
+    group: StoreGroup::Castles,
+};
+pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
+    is_kind: |k| k == Method::METHOD,
+    is_default: |_| false,
+    declare,
+    forget: |_, _| {},
+    starting: |_| Vec::new(),
+    seeded: "isometric_force.seed",
+    seed_ops: |_, _| Vec::new(),
+};
+fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    _: u8,
+) -> bool {
+    if kind != Method::METHOD {
+        return false;
+    }
+    super::specialist_study::open_with_projection::<Method>(
+        w,
+        item,
+        title,
+        settings,
+        pid,
+        Some(lince_laboratory::isometric_force::observer_projection),
+    );
+    true
+}

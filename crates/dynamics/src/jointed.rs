@@ -247,6 +247,12 @@ fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
         world
             .colliders
             .insert_with_parent(collider, handle, &mut world.bodies);
+        // Rapier derives a body's effective mass, inertia and world centre of mass only at the
+        // next step or on request: without this, the fixture's load at tick zero (an impulse
+        // before any step) would meet a zero inverse mass and turn nothing.
+        if let Some(body) = world.bodies.get_mut(handle) {
+            body.recompute_mass_properties_from_colliders(&world.colliders);
+        }
         handles.push(handle);
     }
     for h in &fixture.hinges {

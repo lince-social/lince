@@ -12,49 +12,31 @@ tags workspace
 output 1920x1200
 timeout 60
 
-# The shared allowance: every specialist study of this kind shares one bounded CPU worker (one job,
-# 128 MiB). A Robertson time course at the tightest admitted tolerance and smallest steps (about
-# 20,000 implicit steps, the longest run the method admits, some tens of milliseconds) is placed
-# first and started from the keyboard; this study's run follows a few milliseconds later, while the
-# first still holds the worker. The second is refused with its reason; the first finishes. Then the
-# view moves to the study, the first placement left off the output, and the study goes on alone.
-camera 0 0
-place "Inspect a chemical time course"
-wait for button "Run bounded study"
-camera 2000 0
+# The worker allowance: one local CPU core and 128 MiB, so one run at a time for every study of
+# this kind together. The Laboratory's allowance bench holds it, as a long run would; a second is
+# refused, and so is this study's run, with the reason. Released, the study runs.
+emit "open-laboratory"
+wait for button "Hold a specialist study worker"
+camera 700 0
 place "Inspect chemical equilibrium"
-wait for button "Run bounded study" in "Inspect chemical equilibrium"
-camera 1000 0 zoom 0.5
+wait for button "Run bounded study"
+camera 350 0
 settle 1
 expect label "Ideal gas O₂/O, 1000–3500 K, 0.1–10 atm. Fixed T and p. NASA7 coefficients from GRI-Mech 3.0, Cantera 3.0.0." shown
 expect field "Study conditions (JSON)" value "{\"temperature_k\":3000,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"O\"]}"
 expect label "Study status" value "Ready to run the selected specimen."
 
-click field "Study conditions (JSON)" in "Inspect a chemical time course"
-key Ctrl+A
-type "{\"problem\":\"Robertson\",\"initial_fractions\":[1,0,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.006,\"relative_tolerance\":0.000000002}"
-click field "Optional local JSON file" in "Inspect a chemical time course"
-key Tab
-expect button "Run bounded study" in "Inspect a chemical time course" focused
-key Enter
-sleep 0.004
-key Tab
-sleep 0.004
-key Tab
-sleep 0.004
-key Tab
-sleep 0.004
-key Tab
-sleep 0.004
-expect button "Run bounded study" in "Inspect chemical equilibrium" focused
-key Enter
-wait for label "Study status" in "Inspect chemical equilibrium" value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
-wait for label "Study status" in "Inspect a chemical time course" value "Retained study result"
-expect label "Independent comparison and retained report" in "Inspect a chemical time course" value "*\"coarseAcceptedRejected\": [\n      6908,\n      5\n    ],\n    \"fineAcceptedRejected\": [\n      13540,\n      5\n    ],*"
-expect label "Study status" in "Inspect chemical equilibrium" value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
-expect label "Independent comparison and retained report" in "Inspect chemical equilibrium" value ""
-snapshot "quota"
-camera 2000 0 zoom 1
+click button "Hold a specialist study worker"
+wait for label "Held study workers" value "Holding 0 science, 1 specialist and 0 scalar study workers"
+click button "Hold a specialist study worker"
+wait for label "Held study workers" value "No specialist study worker held: the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+click button "Run bounded study"
+wait for label "Study status" value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+expect label "Independent comparison and retained report" value ""
+snapshot "allowance-full"
+click button "Release held study workers"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 0 scalar study workers"
+camera 700 0
 settle 1
 
 # The 3000 K, 1 atm oxygen vessel.

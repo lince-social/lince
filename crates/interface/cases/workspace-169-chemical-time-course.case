@@ -13,49 +13,31 @@ tags workspace
 output 1920x1200
 timeout 60
 
-# The shared allowance: every specialist study of this kind shares one bounded CPU worker (one job,
-# 128 MiB). A Robertson time course at the tightest admitted tolerance and smallest steps (about
-# 20,000 implicit steps, the longest run the method admits, some tens of milliseconds) is placed
-# first and started from the keyboard; this study's run follows a few milliseconds later, while the
-# first still holds the worker. The second is refused with its reason; the first finishes. Then the
-# view moves to the study, the first placement left off the output, and the study goes on alone.
-camera 0 0
+# The worker allowance: one local CPU core and 128 MiB, so one run at a time for every study of
+# this kind together. The Laboratory's allowance bench holds it, as a long run would; a second is
+# refused, and so is this study's run, with the reason. Released, the study runs.
+emit "open-laboratory"
+wait for button "Hold a specialist study worker"
+camera 700 0
 place "Inspect a chemical time course"
 wait for button "Run bounded study"
-camera 2000 0
-place "Inspect a chemical time course"
-wait for button "Run bounded study" #2
-camera 1000 0 zoom 0.5
+camera 350 0
 settle 1
 expect label "Zero-dimensional Robertson benchmark with fixed rate constants, closed material balance, dimensionless fractions, seconds. Reference times 0.4, 4 and 40 s." shown
 expect field "Study conditions (JSON)" value "{\"problem\":\"Robertson\",\"initial_fractions\":[1,0,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.5,\"relative_tolerance\":0.00001}"
 expect label "Study status" value "Ready to run the selected specimen."
 
-click field "Study conditions (JSON)" #1
-key Ctrl+A
-type "{\"problem\":\"Robertson\",\"initial_fractions\":[1,0,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.006,\"relative_tolerance\":0.000000002}"
-click field "Optional local JSON file" #1
-key Tab
-expect button "Run bounded study" #1 focused
-key Enter
-sleep 0.004
-key Tab
-sleep 0.004
-key Tab
-sleep 0.004
-key Tab
-sleep 0.004
-key Tab
-sleep 0.004
-expect button "Run bounded study" #2 focused
-key Enter
-wait for label "Study status" #2 value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
-wait for label "Study status" #1 value "Retained study result"
-expect label "Independent comparison and retained report" #1 value "*\"coarseAcceptedRejected\": [\n      6908,\n      5\n    ],\n    \"fineAcceptedRejected\": [\n      13540,\n      5\n    ],*"
-expect label "Study status" #2 value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
-expect label "Independent comparison and retained report" #2 value ""
-snapshot "quota"
-camera 2000 0 zoom 1
+click button "Hold a specialist study worker"
+wait for label "Held study workers" value "Holding 0 science, 1 specialist and 0 scalar study workers"
+click button "Hold a specialist study worker"
+wait for label "Held study workers" value "No specialist study worker held: the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+click button "Run bounded study"
+wait for label "Study status" value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+expect label "Independent comparison and retained report" value ""
+snapshot "allowance-full"
+click button "Release held study workers"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 0 scalar study workers"
+camera 700 0
 settle 1
 
 # The canonical Robertson experiment against CVODE.
@@ -119,3 +101,17 @@ expect label "Independent comparison and retained report" value "*\"fineAccepted
 expect field "Study conditions (JSON)" value "{\"problem\":\"Robertson\",\"initial_fractions\":[0.9,0.1,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.5,\"relative_tolerance\":0.00001}"
 snapshot "reopened"
 
+# Run, then Run again at once: the second supersedes the first, which is cancelled and shows
+# nothing; the second starts as soon as the first gives back the one worker, without another
+# press, and its result appears (the canonical run's steps, not the refined report's).
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"problem\":\"Robertson\",\"initial_fractions\":[1,0,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.5,\"relative_tolerance\":0.00001}"
+click field "Optional local JSON file"
+key Tab
+expect button "Run bounded study" focused
+key Enter
+key Enter
+wait for label "Independent comparison and retained report" value "*\"coarseAcceptedRejected\": [\n      149,\n      6\n    ],\n    \"fineAcceptedRejected\": [\n      237,\n      5\n    ],*"
+expect label "Study status" value "Retained study result"
+snapshot "superseded"

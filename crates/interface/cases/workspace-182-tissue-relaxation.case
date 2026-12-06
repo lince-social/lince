@@ -13,12 +13,34 @@ tags workspace
 output 1920x1200
 timeout 60
 
+# The worker allowance: the two-job allowance every study of this kind shares. The Laboratory's
+# allowance bench holds both jobs, as two long runs would; a third is refused, and so is this
+# study's run, with the reason. Released, the study runs.
+emit "open-laboratory"
+wait for button "Hold a scalar study worker"
+camera 700 0
 place "Synthetic tissue relaxation"
 wait for button "Run study"
+camera 350 0
+settle 1
 expect field "Source and revision" value "synthetic-phantom@1"
 expect field "traction_Pa  length_mm  time_s  modulus_uncertainty" value "51.25 10 1 0.05"
 expect field "Subdivisions (4–128)" value "32"
 expect label "Study result" value "Ready"
+
+click button "Hold a scalar study worker"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 1 scalar study workers"
+click button "Hold a scalar study worker"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 2 scalar study workers"
+click button "Hold a scalar study worker"
+wait for label "Held study workers" value "No scalar study worker held: the worker pool is full: 256 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+click button "Run study"
+wait for label "Study result" value "the worker pool is full: 256 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+snapshot "allowance-full"
+click button "Release held study workers"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 0 scalar study workers"
+camera 700 0
+settle 1
 
 # 51.25 Pa on the 10 mm bar for 1 s, 32 time steps refined to 64.
 click button "Run study"
@@ -54,6 +76,8 @@ snapshot "refused"
 # Deleted, then brought back by undo: the result reopens with its fixture revision, provenance and
 # parameters.
 edit on
+wait for group "Edit panel"
+settle 2
 click group "Synthetic tissue relaxation"
 key Delete
 wait for window "Delete canvas items"

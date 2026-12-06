@@ -45,6 +45,13 @@ pub(super) fn buttons<S: Study>(
             S::LABELS,
             specimen.parameters
         );
+        let lease = match super::specialist_study::hold() {
+            Ok(lease) => lease,
+            Err(e) => {
+                w.set(status, e.into());
+                return;
+            }
+        };
         let stop = match Cancel::new() {
             Ok(stop) => Arc::new(stop),
             Err(e) => {
@@ -58,9 +65,11 @@ pub(super) fn buttons<S: Study>(
         let saved = saved.clone();
         let worker_stop = stop.clone();
         w.set(status, "Running study on accepted geometry…".into());
-        w.job(
-            move || super::specialist_study::run::<S>(&specimen, &worker_stop),
-            move |w, result| {
+        let ended = start.clone();
+        let waiting = crate::study_waiter::spawn(
+            w,
+            move || super::specialist_study::run::<S>(&specimen, lease, &worker_stop),
+            move |w, result: Result<String, String>| {
                 let Some(active) = live.upgrade() else { return };
                 let cancelled = stop.is_cancelled();
                 active.borrow_mut().take();
@@ -84,6 +93,10 @@ pub(super) fn buttons<S: Study>(
                 }
             },
         );
+        if let Err(e) = waiting {
+            ended.borrow_mut().take();
+            w.set(status, e.into());
+        }
     });
     look::button(w, body, "Cancel linked study", move |_| {
         if let Some(active) = active.borrow().as_ref() {

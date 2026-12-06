@@ -187,7 +187,7 @@ fn the_inspector_gives_closed_forms() {
     assert!(near(forms.resistance, track(0.002) + track(0.008) + via));
     assert!((forms.resistance - 0.017696).abs() < 1e-6);
     // IPC-2221, external: 0.048 · 10^0.44 · (16.28 mil²)^0.725 ≈ 0.999 A for the tracks.
-    let mil2 = 25.4e-6 * 25.4e-6;
+    let mil2: f64 = 25.4e-6 * 25.4e-6;
     let tracks = 0.048 * 10f64.powf(0.44) * (0.3e-3 * 35e-6 / mil2).powf(0.725);
     assert!(forms.capacity.is_some_and(|c| near(c, tracks)));
     assert!((tracks - 0.99907).abs() < 1e-4);

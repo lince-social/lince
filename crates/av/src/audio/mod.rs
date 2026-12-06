@@ -24,6 +24,7 @@
 //! Tests and measurements use [`device::Null`] and never open a real device; the system's devices
 //! are [`system::System`], behind the `device` feature.
 
+pub mod circuit;
 pub mod device;
 pub mod mixer;
 pub mod service;

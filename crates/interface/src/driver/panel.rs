@@ -46,6 +46,7 @@ mod mechanism;
 mod motion_replay;
 mod opamp;
 mod ports;
+mod live_circuit;
 mod prototype;
 mod shared_area;
 
@@ -421,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     BoardRules,
+    LiveCircuit,
     Prototype,
     Results,
     Resources,
@@ -1285,6 +1287,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        look::button(w, line, "Live audio circuit", move |w| w.set(page, Page::LiveCircuit));
+        let live_circuit_state = Rc::new(RefCell::new(live_circuit::Bench::default()));
+        let live_circuit_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1420,6 +1425,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::LiveCircuit => {
+                    w.get(live_circuit_revision);
+                    w.untrack(|w| live_circuit::show(w, body, &live_circuit_state, live_circuit_revision));
                     return;
                 }
                 Page::Prototype => {

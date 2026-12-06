@@ -1857,6 +1857,33 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The place package writer (stages 089 and 093): the workspace packages the place
+        // castles open by their path, written from the supplied scene into the folder named here.
+        let packages_row = look::row(w, shelf, 6.0);
+        look::label(
+            w,
+            packages_row,
+            look::BODY,
+            look::INK,
+            super::place_packages::FOLDER,
+        );
+        let packages_folder = look::input(
+            w,
+            packages_row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            super::place_packages::FOLDER,
+            "",
+            4096,
+        );
+        let l = lab.clone();
+        look::button(w, packages_row, super::place_packages::TITLE, move |w| {
+            let folder = look::field_text(w, packages_folder);
+            let (status, lines) = super::place_packages::write(&folder);
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
         // The deferred study methods each get a line of their own, kept inside the panel's 616 px.
         // The circuit heat bench (stage 162): the B44 device's losses on its thermal ladder in
         // the circuit's own group, against the exact piecewise-exponential reference.

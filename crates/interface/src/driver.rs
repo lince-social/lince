@@ -120,6 +120,7 @@ pub mod orbit;
 pub mod panel;
 pub mod part_update;
 pub mod parts;
+pub mod place_packages;
 pub mod planet_position;
 pub mod possess;
 pub(crate) mod relaxation_cycle;

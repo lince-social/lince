@@ -739,6 +739,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-087-city-revisit.case",
         include_str!("../../cases/workspace-087-city-revisit.case"),
     ),
+    // Stage 089: a public visitor copy published from the host's authorized package and reopened
+    // offline without its private documents, a denied payload and a missing chunk refused.
+    (
+        "workspace-089-visitor-copy.case",
+        include_str!("../../cases/workspace-089-visitor-copy.case"),
+    ),
     // Stage 090: the supplied photographs reconstructed in the bounded worker, reviewed, accepted,
     // reopened, cancelled, and a pair without parallax refused with its evidence.
     (
@@ -750,6 +756,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-091-terrain-drape.case",
         include_str!("../../cases/workspace-091-terrain-drape.case"),
+    ),
+    // Stage 093: a regenerated scene reviewed against the hand-edited one, its pose conflict
+    // resolved, adopted, opened offline and undone.
+    (
+        "workspace-093-regenerated-scene.case",
+        include_str!("../../cases/workspace-093-regenerated-scene.case"),
     ),
     // Stage 099: the replayed depth windows, the static one adding no brick and two changes
     // recovered, accepted and reopened, a misaligned window rejected, a stopped run released.

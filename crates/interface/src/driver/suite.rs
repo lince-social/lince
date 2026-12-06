@@ -564,7 +564,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-078-model-refresh.case",
         include_str!("../../cases/workspace-078-model-refresh.case"),
     ),
-    // Stage 078, reopened: the adopted revision after a restart on the same Cell and scene.
+    // Stage 078's reopen: the adopted revision on a canvas kept in the scratch HOME, then
+    // reopened by a new process with the arch bound and the post fixed.
+    (
+        "workspace-078-model-refresh-saved.case",
+        include_str!("../../cases/workspace-078-model-refresh-saved.case"),
+    ),
     (
         "workspace-078-model-refresh-reopened.case",
         include_str!("../../cases/workspace-078-model-refresh-reopened.case"),
@@ -586,7 +591,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-081-curated-revision.case",
         include_str!("../../cases/workspace-081-curated-revision.case"),
     ),
-    // Stage 081, reopened: revision C after a restart, undone offline to A, B adopted.
+    // Stage 081's reopen: revision B adopted and a refresh to C left pending on a canvas kept in
+    // the scratch HOME, then reopened by a new process, C adopted offline and undone.
+    (
+        "workspace-081-curated-revision-saved.case",
+        include_str!("../../cases/workspace-081-curated-revision-saved.case"),
+    ),
     (
         "workspace-081-curated-revision-reopened.case",
         include_str!("../../cases/workspace-081-curated-revision-reopened.case"),
@@ -1535,10 +1545,6 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
     }
-    if case.reopens {
-        // A restart: the Cell and the scene are the previous case's, as its process left them.
-        return Ok(());
-    }
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
@@ -1632,6 +1638,16 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
             )
         }
     })
+}
+
+/// For `drive --one` on a case with `data "…"`: the Cell in that folder of HOME, the one
+/// [`data_config`] gives. The process sets its data directory override from its configuration
+/// before the case runs, and a Cell opened later must use the same directory.
+pub fn data_cell(o: &Options) -> Option<PathBuf> {
+    o.one.as_ref()?;
+    let case = case::read(o.cases.first()?).ok()?;
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    Some(home.join(case.data?).join("cell"))
 }
 
 /// The configuration the case's program runs on: its own directory's, or for `data "…"` that
@@ -1918,7 +1934,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let started = Instant::now();
     let mut results = Vec::new();
     let mut stopped = false;
-    let mut previous: Option<PathBuf> = None;
     for (i, (file, case)) in cases.iter().enumerate() {
         if o.stopped() {
             stopped = true;
@@ -1930,23 +1945,11 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             cases.len(),
             case.name
         );
-        // A `reopen` case starts again on the previous case's directory; its result is its own.
-        let dir = match (case.reopens, &previous) {
-            (true, Some(dir)) => {
-                let _ = std::fs::remove_file(dir.join("result.json"));
-                dir.clone()
-            }
-            (true, None) => {
-                results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": "a reopen case runs after the case whose Cell and scene it opens" } }));
-                continue;
-            }
-            (false, _) => root.join(format!("case-{i}")),
-        };
+        let dir = root.join(format!("case-{i}"));
         if let Err(e) = std::fs::create_dir_all(&dir) {
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
-        previous = Some(dir.clone());
         let mut result = spawn(file, &dir, &case.name, o);
         if o.stopped() {
             stopped = true;

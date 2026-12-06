@@ -1,14 +1,14 @@
-# Stage 078, second half: the program started again on the Cell and scene that
-# `workspace-078-model-refresh.case` left (`reopen`: a new process, nothing made first). The
-# adopted revision survived the restart: the previous import is now the arch, the author's paint
-# and record stay bound to it, the post is a fixed placement at its last pose with no repair
-# pending, and the last review is shown. Reviewing again from the reopened state finds the arch
-# matched to itself.
+# Stage 078's reopen, second half: the canvas `workspace-078-model-refresh-saved.case` left in the
+# run's scratch HOME, opened by a new process. The adopted revision survived the restart: the
+# previous import is now the arch, the author's paint and record stay bound to it, the post is a
+# fixed placement at its last pose with no repair pending, and the last review is shown. Reviewing
+# again from the reopened state finds the arch matched to itself. Runs after that case in the same
+# run (`--suite workspace`, or both files given to one `lince drive`).
 case workspace_078_model_refresh_reopened
 tags workspace
 output 1920x1200
 timeout 30
-reopen
+data "places/model-refresh"
 
 wait for group "Review model refresh"
 expect field "Previous elements" value "[{\"id\":\"arch\",\"shape\":[2,1,1],\"at\":[0,0,0],\"normal\":[0,0,1]}]"

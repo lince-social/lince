@@ -2026,9 +2026,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
                 Page::BoardRouting => {
                     w.get(routing_revision);
-                    w.untrack(|w| {
-                        board_routing::show(w, body, &routing_state, routing_revision)
-                    });
+                    w.untrack(|w| board_routing::show(w, body, &routing_state, routing_revision));
                     return;
                 }
                 Page::DraftWork => {

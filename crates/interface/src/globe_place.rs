@@ -7,7 +7,7 @@ use lince_content::{
 };
 use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
-use lince_world::{math::DVec3 as V, site::sun::sun_direction};
+use lince_world::{math::DVec3 as V, site::sun_direction};
 use serde::Deserialize;
 use std::{
     cell::{Cell, RefCell},

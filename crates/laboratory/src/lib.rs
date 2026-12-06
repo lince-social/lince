@@ -42,6 +42,7 @@ pub mod reaction_crossing;
 pub mod conformation_score;
 pub mod oxygen_equilibrium;
 pub mod robertson;
+pub mod phase_exchange;
 pub mod specialist;
 pub mod opamp;
 
@@ -81,6 +82,7 @@ pub const METHODS: &[lince_worker::Method] = &[
     },
     oxygen_equilibrium::PROFILE.worker,
     robertson::PROFILE.worker,
+    phase_exchange::PROFILE.worker,
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

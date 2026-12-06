@@ -8622,6 +8622,8 @@ dependencies = [
 name = "lince-ecad"
 version = "0.1.0"
 dependencies = [
+ "lince-kernel",
+ "lince-network-solver",
  "rstar 0.12.2",
  "serde",
  "serde_json",
@@ -8857,6 +8859,7 @@ dependencies = [
  "accesskit_unix",
  "async-io",
  "base64 0.23.1",
+ "blake3",
  "cc",
  "chrono",
  "engine",
@@ -8994,8 +8997,10 @@ name = "lince-laboratory"
 version = "0.8.0"
 dependencies = [
  "blake3",
+ "lince-mixed-signal",
  "lince-specimen",
  "lince-worker",
+ "lince-world",
  "serde",
  "serde_json",
  "tempfile",
@@ -9033,6 +9038,7 @@ name = "lince-map"
 version = "0.8.0"
 dependencies = [
  "async-trait",
+ "blake3",
  "bytes",
  "flate2",
  "futures",
@@ -9435,6 +9441,8 @@ dependencies = [
  "memmap2",
  "naga",
  "nalgebra 0.32.6",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

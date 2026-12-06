@@ -12,6 +12,8 @@ use lince_ecad::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+mod wiring;
+
 enum Tool {
     Inspect,
     Seat(Id),
@@ -21,6 +23,7 @@ enum Tool {
 }
 
 pub(super) struct Bench {
+    compare: bool,
     source: Document,
     prototype: Prototype,
     tool: Tool,
@@ -36,6 +39,7 @@ impl Bench {
         Ok(Self {
             prototype: Prototype::new(115, &source),
             source,
+            compare: false,
             tool: Tool::Inspect,
             turns: 0,
             pending: None,
@@ -172,6 +176,7 @@ fn action(
 }
 
 pub(super) fn show(w: &mut World, body: NodeIdx, state: &State, tick: Signal<u64>) {
+    wiring::show(w, body, state, tick);
     let bench = state.borrow();
     look::label(w, body, look::TITLE, look::INK, "Physical prototype");
     look::paragraph(w, body, look::BODY, look::INK, &bench.status);

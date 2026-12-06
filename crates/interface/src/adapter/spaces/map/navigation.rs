@@ -155,7 +155,7 @@ impl Maps {
                             let mut tick = tokio::time::interval(Duration::from_millis(150));
                             loop {
                                 tokio::select! {
-                                    result=&mut job=>{let manifest=result?;break Ok(Answer::Region(format!("Prepared {name} · {} files · {}",manifest.files.len(),manifest.credits)));},
+                                    result=&mut job=>{let manifest=result?;break Ok(Answer::Region(format!("Prepared and pinned {name} · {} files · {} · {}",manifest.files.len(),manifest.credits,lince_map::region_cover::cost_card(&manifest))));},
                                     _=tick.tick()=>{let done=progress.completed.load(Ordering::Relaxed);let total=progress.total.load(Ordering::Relaxed);let bytes=progress.bytes.load(Ordering::Relaxed);ctx.progress(Progress{done,total,note:Some(format!("Preparing region · {done}/{total} tiles · {bytes} bytes").into()),partial:None});}
                                 }
                             }

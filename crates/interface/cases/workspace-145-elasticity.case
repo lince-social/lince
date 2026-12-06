@@ -1,0 +1,13 @@
+case workspace_145_elasticity
+tags workspace
+output 1920x1200
+timeout 120
+emit "open-laboratory"
+click button "Elastic part"
+click button "Axial patch"
+click button "Compare both tiers"
+wait for label "Within 1% reference tolerance"
+click button "Next source section"
+click button "Toggle root clamp"
+click button "Solve pinned mesh"
+wait for label "Underconstrained part · clamp root-x0"

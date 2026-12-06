@@ -52,13 +52,19 @@ mod bus_trace;
 mod capture;
 mod clocks;
 mod device_ports;
-mod material_file;
+mod elasticity;
+mod fabrication;
+mod lamp_equivalent;
+pub(super) mod material_file;
+mod material_run;
 mod materials;
 mod mechanism;
 mod motion_replay;
+mod movement_module;
 mod opamp;
 mod physical_rig;
 mod ports;
+mod powered_lamp;
 mod prototype;
 mod quantities;
 mod shared_area;
@@ -429,6 +435,7 @@ enum Page {
     Materials,
     BusTrace,
     MotionReplay,
+    MaterialRun,
     Ports,
     Clocks,
     DevicePorts,
@@ -437,7 +444,12 @@ enum Page {
     PhysicalRig,
     Capture,
     BoardRules,
+    Fabrication,
+    MovementModule,
+    PoweredLamp,
+    LampEquivalent,
     Adaptation,
+    Elasticity,
     Prototype,
     Quantities,
     Results,
@@ -1388,13 +1400,6 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
-        // Stage 075's adaptive timer shares the mechanism line: on the benches' line it ran past
-        // the panel's 616 px.
-        look::button(w, mechanism_row, "Simulation cost", move |w| {
-            w.set(page, Page::Adaptation)
-        });
-        let adaptation_state = Rc::new(RefCell::new(adaptation::Bench::default()));
-        let adaptation_revision = w.signal(0u64);
         // Physical joints driving the B41 mechanism rig (stage 142), on a row of its own.
         let physical_rig_row = look::row(w, frame, 6.0);
         look::button(w, physical_rig_row, physical_rig::TITLE, move |w| {
@@ -1414,6 +1419,47 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        // The board revision's and the powered lamp's benches (stages 069-073) on a line of their
+        // own, under the panel's 616 px: the benches' line above is already full.
+        let line = look::row(w, frame, 6.0);
+        look::button(w, line, "Board fabrication", move |w| {
+            w.set(page, Page::Fabrication)
+        });
+        let fabrication_state = Rc::new(RefCell::new(fabrication::Bench::default()));
+        let fabrication_revision = w.signal(0u64);
+        look::button(w, line, "Movement module", move |w| {
+            w.set(page, Page::MovementModule)
+        });
+        let movement_module_state = Rc::new(RefCell::new(movement_module::Bench::default()));
+        let movement_module_revision = w.signal(0u64);
+        look::button(w, line, "Powered lamp", move |w| {
+            w.set(page, Page::PoweredLamp)
+        });
+        let powered_lamp_state = Rc::new(RefCell::new(powered_lamp::Bench::default()));
+        let powered_lamp_revision = w.signal(0u64);
+        look::button(w, line, "Lamp equivalent", move |w| {
+            w.set(page, Page::LampEquivalent)
+        });
+        let lamp_equivalent_state = Rc::new(RefCell::new(lamp_equivalent::Bench::default()));
+        let lamp_equivalent_revision = w.signal(0u64);
+        // A second line for the simulation-cost, running-material and elastic-part benches
+        // (stages 075, 139, 145), so neither line passes the panel's 616 px.
+        let line = look::row(w, frame, 6.0);
+        look::button(w, line, "Simulation cost", move |w| {
+            w.set(page, Page::Adaptation)
+        });
+        let adaptation_state = Rc::new(RefCell::new(adaptation::Bench::default()));
+        let adaptation_revision = w.signal(0u64);
+        look::button(w, line, "Running material", move |w| {
+            w.set(page, Page::MaterialRun)
+        });
+        let material_run = Rc::new(RefCell::new(material_run::Run::default()));
+        let material_signal = w.signal(0u64);
+        look::button(w, line, "Elastic part", move |w| {
+            w.set(page, Page::Elasticity)
+        });
+        let elasticity_state = Rc::new(RefCell::new(elasticity::Bench::default()));
+        let elasticity_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1634,6 +1680,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| bus_trace::show(w, body, &bus_trace_state, bus_trace_revision));
                     return;
                 }
+                Page::MaterialRun => {
+                    w.get(material_signal);
+                    w.untrack(|w| material_run::show(w, body, &material_run, material_signal));
+                    return;
+                }
                 Page::MotionReplay => {
                     w.get(motion_replay_revision);
                     w.untrack(|w| {
@@ -1708,10 +1759,55 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
                     return;
                 }
+                Page::Fabrication => {
+                    w.get(fabrication_revision);
+                    w.untrack(|w| {
+                        fabrication::show(w, body, &fabrication_state, fabrication_revision)
+                    });
+                    return;
+                }
+                Page::MovementModule => {
+                    w.get(movement_module_revision);
+                    w.untrack(|w| {
+                        movement_module::show(
+                            w,
+                            body,
+                            &movement_module_state,
+                            movement_module_revision,
+                        )
+                    });
+                    return;
+                }
+                Page::PoweredLamp => {
+                    w.get(powered_lamp_revision);
+                    w.untrack(|w| {
+                        powered_lamp::show(w, body, &powered_lamp_state, powered_lamp_revision)
+                    });
+                    return;
+                }
+                Page::LampEquivalent => {
+                    w.get(lamp_equivalent_revision);
+                    w.untrack(|w| {
+                        lamp_equivalent::show(
+                            w,
+                            body,
+                            &lamp_equivalent_state,
+                            lamp_equivalent_revision,
+                        )
+                    });
+                    return;
+                }
                 Page::Adaptation => {
                     w.get(adaptation_revision);
                     w.untrack(|w| {
                         adaptation::show(w, body, &adaptation_state, adaptation_revision)
+                    });
+                    return;
+                }
+                Page::Elasticity => {
+                    w.get(elasticity_revision);
+                    w.untrack(|w| {
+                        elasticity::show(w, body, &elasticity_state, elasticity_revision)
                     });
                     return;
                 }

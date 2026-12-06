@@ -26,6 +26,7 @@ pub mod trace_resistance;
 pub mod coax_field;
 pub mod led_curve;
 pub mod film_growth;
+pub mod water_photons;
 
 /// The bundled specimen: an authored 36-residue helix-loop-helix whose B-factors are authored by
 /// a stated rule, not measured (the file says so). A real deposited entry is opened by path.
@@ -85,6 +86,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     robertson::PROFILE.worker,
     phase_exchange::PROFILE.worker,
     spruce_growth::PROFILE.worker,
+    lince_worker::Method {
+        name: water_photons::METHOD,
+        run: water_photons::run,
+    },
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

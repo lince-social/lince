@@ -63,12 +63,19 @@ async fn run_script(e: &Engine) {
     )
     .await;
 
-    e.heartbeat(at("2026-07-05T10:00:00Z")).await.unwrap();
+    beat(e, at("2026-07-05T10:00:00Z")).await;
     user_delta(e, "apples.stock", -3.0, at("2026-07-05T12:00:00Z")).await;
-    e.heartbeat(at("2026-07-06T08:00:00Z")).await.unwrap();
+    beat(e, at("2026-07-06T08:00:00Z")).await;
     user_delta(e, "apples.stock", -3.0, at("2026-07-06T09:00:00Z")).await;
-    e.heartbeat(at("2026-07-07T07:30:00Z")).await.unwrap();
+    beat(e, at("2026-07-07T07:30:00Z")).await;
     user_delta(e, "exercise", 1.0, at("2026-07-07T08:00:00Z")).await;
+}
+
+/// One beat on the virtual clock. Since adf9d2e31 the heartbeat no longer fires
+/// due rules: Karma's deadline director does, so the script steps it too.
+async fn beat(e: &Engine, t: DateTime<Utc>) {
+    e.heartbeat(t).await.unwrap();
+    e.advance_karma_time(t).await.unwrap();
 }
 
 async fn user_delta(e: &Engine, slug: &str, delta: f64, t: DateTime<Utc>) {
@@ -189,13 +196,19 @@ async fn quantities(e: &Engine) -> Vec<(String, f64)> {
         .unwrap()
         .into_iter()
         .map(|r| {
-            (
-                r.slug.clone().unwrap_or_else(|| r.uid.clone()),
-                r.quantity_f64(),
-            )
+            // An unnamed Record's uid is minted per run; compare it by its kind
+            // of uid alone.
+            let name = r
+                .slug
+                .clone()
+                .unwrap_or_else(|| match r.uid.split_once('_') {
+                    Some((prefix, _)) => format!("{prefix}#"),
+                    None => r.uid.clone(),
+                });
+            (name, r.quantity_f64())
         })
         .collect();
-    all.sort_by(|x, y| x.0.cmp(&y.0));
+    all.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
     all
 }
 

@@ -138,6 +138,7 @@ mod lj_motion;
 mod hydrogen_orbital;
 mod reaction_crossing;
 mod conformation_score;
+mod oxygen_equilibrium;
 mod saving;
 mod scale_route;
 mod scene_doc;

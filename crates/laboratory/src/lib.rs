@@ -40,6 +40,7 @@ pub mod lj_motion;
 pub mod hydrogen_orbital;
 pub mod reaction_crossing;
 pub mod conformation_score;
+pub mod oxygen_equilibrium;
 pub mod specialist;
 pub mod opamp;
 
@@ -77,6 +78,7 @@ pub const METHODS: &[lince_worker::Method] = &[
         name: film_growth::METHOD,
         run: film_growth::run,
     },
+    oxygen_equilibrium::PROFILE.worker,
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

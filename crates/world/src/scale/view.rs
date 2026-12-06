@@ -9,13 +9,19 @@
 //! is visible: empty extent costs nothing, however wide. An ellipsoid is drawn from its formula
 //! as cube-face patches refined to one pixel of projected error ([`crate::cull::TOLERANCE_PX`],
 //! D05.13), its own small representation tree.
+//!
+//! A view projects in perspective (the scene's [`Camera`]) or orthographically (the flat view's
+//! [`OrthoCamera`], stage 008): [`Lens::projection`]. Both share the walk and the draw list; an
+//! orthographic view's pixel size does not fall with distance, and its depth is a slab around
+//! the camera's plane. Two views rooted at the same frame draw the same entries bit for bit —
+//! one instance list — and differ only in their origin and projection (D03.3).
 
 use super::frame::{ElementKey, FrameId, Frames, Rel, Shape};
 use super::unit::{NEAR_UNITS, RenderUnit, far_factor};
-use crate::camera::Camera;
+use crate::camera::{Camera, OrthoCamera};
 use crate::coords;
 use crate::cull::TOLERANCE_PX;
-use crate::math::{DVec3, Quat, Vec3};
+use crate::math::{DVec3, Quat, Vec3, mat4_mul_vec4};
 use std::collections::HashMap;
 
 /// Segments on each side of an ellipsoid patch.
@@ -31,12 +37,25 @@ pub const NOT_A_PATCH: u64 = u64::MAX;
 /// reach, so the root does not flicker at a boundary.
 pub const ENTER: f64 = 0.9;
 
+/// How a view projects its picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Projection {
+    /// The scene's perspective camera, [`Lens::fov_y`] high.
+    #[default]
+    Perspective,
+    /// Orthographic: `half_height` units of the camera's frame from the view's centre to its top
+    /// edge, and everything within `depth` of those units in front of or behind the camera's
+    /// plane.
+    Orthographic { half_height: f64, depth: f64 },
+}
+
 /// The view's lens and target.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     pub fov_y: f32,
     pub aspect: f32,
     pub height_px: f32,
+    pub projection: Projection,
 }
 
 impl Default for Lens {
@@ -45,6 +64,7 @@ impl Default for Lens {
             fov_y: 1.0,
             aspect: 16.0 / 9.0,
             height_px: 1080.0,
+            projection: Projection::Perspective,
         }
     }
 }
@@ -110,8 +130,11 @@ impl FrameStats {
 pub struct Picture {
     pub root: FrameId,
     pub unit: RenderUnit,
-    /// The camera in the root's units (its position relative to the root's origin).
+    /// The camera in the root's units (its position relative to the root's origin). An
+    /// orthographic view keeps its centre and orientation here too.
     pub camera: Camera,
+    /// An orthographic view's camera, in the root's units; `None` in perspective.
+    pub ortho: Option<OrthoCamera>,
     /// The camera as (cell, offset): the origin of every entry's `rel`.
     pub view: ([i32; 3], [f32; 3]),
     pub drawn: Vec<Drawn>,
@@ -126,6 +149,7 @@ impl Picture {
             root,
             unit: RenderUnit::FIXED,
             camera: Camera::from_yaw_pitch(DVec3::ZERO, 0.0, 0.0, 1.0, NEAR_UNITS, 1.0),
+            ortho: None,
             view: ([0; 3], [0.0; 3]),
             drawn: Vec::new(),
             stats: FrameStats::default(),
@@ -136,8 +160,22 @@ impl Picture {
     /// Where an entry's centre lands on the target, pixels from its centre; `None` behind the
     /// near plane.
     pub fn pixel(&self, d: &Drawn, lens: Lens) -> Option<[f32; 2]> {
-        let rel = coords::rel(d.cell, d.off, self.view.0, self.view.1);
-        let ndc = self.camera.project(rel)?;
+        self.project(coords::rel(d.cell, d.off, self.view.0, self.view.1), lens)
+    }
+
+    /// Where a point `rel` render units from the view's origin lands on the target, pixels from
+    /// its centre, through the view's projection; `None` behind a perspective view's near plane.
+    pub fn project(&self, rel: Vec3, lens: Lens) -> Option<[f32; 2]> {
+        let ndc = match &self.ortho {
+            Some(o) => {
+                let c = mat4_mul_vec4(&o.rel_to_clip(), [rel.x, rel.y, rel.z, 1.0]);
+                [c[0], c[1]]
+            }
+            None => {
+                let p = self.camera.project(rel)?;
+                [p[0], p[1]]
+            }
+        };
         Some([
             ndc[0] * 0.5 * lens.height_px * lens.aspect,
             ndc[1] * 0.5 * lens.height_px,
@@ -250,6 +288,8 @@ struct Ctx {
     pos: DVec3,
     frustum: crate::camera::Frustum,
     focal_px: f64,
+    /// An orthographic view's pixels per root unit, whatever the distance.
+    ortho_px: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -260,6 +300,14 @@ enum Vis {
 }
 
 impl Ctx {
+    /// Pixels a length `size` (root units) covers `dist` root units from the camera.
+    fn px(&self, size: f64, dist: f64) -> f64 {
+        match self.ortho_px {
+            Some(k) => size * k,
+            None => size * self.focal_px / dist,
+        }
+    }
+
     /// A sphere (root units) against the frustum and the pixel.
     fn sphere(&self, centre: DVec3, r: f64) -> Vis {
         let v = centre - self.pos;
@@ -270,7 +318,7 @@ impl Ctx {
         if !self.frustum.sphere(v.as_vec3(), r as f32) {
             return Vis::Outside;
         }
-        if r * self.focal_px / d < TOLERANCE_PX as f64 {
+        if self.px(r, d) < TOLERANCE_PX as f64 {
             Vis::Small
         } else {
             Vis::Shown
@@ -289,7 +337,9 @@ impl Ctx {
     ) {
         let v = p - self.pos;
         let k = far_factor(v.length());
-        let q = self.pos + v * k;
+        // Near content keeps its own place, independent of the camera: views rooted at the same
+        // frame draw it bit for bit the same (D03.3).
+        let q = if k < 1.0 { self.pos + v * k } else { p };
         let (cell, off) = coords::split3(q);
         out.drawn.push(Drawn {
             element,
@@ -319,6 +369,7 @@ pub fn draw(
 ) {
     out.drawn.clear();
     out.stats = FrameStats::default();
+    out.ortho = None;
     out.root = root;
     out.unit = RenderUnit::of(frames.get(root));
     let Ok(to_root) = frames.rel(cam.frame, root) else {
@@ -337,10 +388,32 @@ pub fn draw(
         aspect: lens.aspect,
     };
     out.view = out.camera.split();
-    let ctx = Ctx {
-        pos,
-        frustum: out.camera.frustum(),
-        focal_px: out.camera.focal_px(lens.height_px) as f64,
+    let focal_px = out.camera.focal_px(lens.height_px) as f64;
+    let ctx = match lens.projection {
+        Projection::Perspective => Ctx {
+            pos,
+            frustum: out.camera.frustum(),
+            focal_px,
+            ortho_px: None,
+        },
+        Projection::Orthographic { half_height, depth } => {
+            // The camera frame's units into the root's.
+            let half = half_height * to_root.scale;
+            let depth = depth * to_root.scale;
+            let ortho = OrthoCamera {
+                centre: pos,
+                orient: out.camera.orient,
+                half: [(half * lens.aspect as f64) as f32, half as f32],
+                depth: [(-depth) as f32, depth as f32],
+            };
+            out.ortho = Some(ortho);
+            Ctx {
+                pos,
+                frustum: ortho.frustum(),
+                focal_px,
+                ortho_px: Some(lens.height_px as f64 / (2.0 * half)),
+            }
+        }
     };
     scratch.stack.clear();
     scratch.stack.push((root, Rel::IDENTITY));
@@ -539,7 +612,7 @@ fn ellipsoid(
         }
         let (face, level, i, j) = patch_parts(code);
         let dist = (d - r).max(floor);
-        if level < MAX_LEVEL && e * ctx.focal_px / dist > TOLERANCE_PX as f64 {
+        if level < MAX_LEVEL && ctx.px(e, dist) > TOLERANCE_PX as f64 {
             for (di, dj) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 stack.push(patch_code(face, level + 1, 2 * i + di, 2 * j + dj));
             }

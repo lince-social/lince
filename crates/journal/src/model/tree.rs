@@ -13,12 +13,12 @@
 //! document's [`Revision`]. An edit rewrites the chunks on the path to what it changed: one leaf
 //! and its branches.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
-    NO_ROTATION, Override, Placement, Pose, Selection,
+    Mount, NO_ROTATION, Override, Placement, Pose, Selection, Support,
 };
 use lince_scene::ids::{DocumentId, OccurrenceId, RecordId, RevisionId, SlotId};
 use lince_scene::model::WorldPos;
@@ -257,11 +257,27 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 
 /// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
 /// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
-/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them), and
-/// 11 behavior selections (stage 006's), written only by a leaf one of whose placements selects
-/// a behavior, so a leaf that selects none keeps the bytes and the digest it had, and 12 the
-/// units frames declare (stage 007's), written only by a leaf one of whose placements declares
-/// one.
+/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them).
+///
+/// Optional fields keep one column each, by id, never one column of flags: a column is written
+/// only by a leaf one of whose placements holds that field, so a leaf none of whose placements
+/// holds any keeps the ten columns, the bytes and the digest of stage 005c, and adding a field
+/// never changes the revision of a document that does not use it. The count before the columns
+/// is how many there are, not the highest id: every column carries its id and is read by it, so
+/// any optional column may be absent, and a missing one reads as the field's default. The
+/// columns follow the placement record's flag bits (the registry in `super::codec`):
+///
+/// | column | field                  | flag bit | stage | here          |
+/// |--------|------------------------|----------|-------|---------------|
+/// | 11     | behavior selections    | 0        | 006   | written, read |
+/// | 12     | the unit a frame takes | 1        | 007   | written, read |
+/// | 13     | mount                  | 2        | 022   | written, read |
+/// | 15     | hidden paths           | 3        | 076   | written, read |
+/// | 17     | support                | 4        | 013   | written, read |
+///
+/// Columns 14 and 16 are free; a new field takes the next free column from 18. A stage that
+/// brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
+/// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
@@ -271,9 +287,14 @@ impl Rows for Placement {
         let placed = rows(keys, table);
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
+        let mounting = placed.clone().any(|p| p.mount.is_some());
+        let hiding = placed.clone().any(|p| !p.hidden.is_empty());
+        let supporting = placed.clone().any(|p| p.support.is_some());
+        // The optional columns this leaf writes, in column order.
+        let optional = [selecting, declaring, mounting, hiding, supporting];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
-        w.var(10 + u64::from(selecting) + u64::from(declaring));
+        w.var(10 + optional.iter().filter(|written| **written).count() as u64);
         put_keys(out, keys);
         let (definitions, index) = dictionary(placed.clone().map(|p| Some(p.definition.0)));
         column(out, 2, 1, |w| put_dictionary(w, &definitions, &index));
@@ -313,7 +334,18 @@ impl Rows for Placement {
             });
         }
         if declaring {
-            column(out, 12, 1, |w| placed.for_each(|p| w.put(&p.unit)));
+            column(out, 12, 1, |w| placed.clone().for_each(|p| w.put(&p.unit)));
+        }
+        if mounting {
+            column(out, 13, 1, |w| placed.clone().for_each(|p| w.put(&p.mount)));
+        }
+        if hiding {
+            column(out, 15, 1, |w| {
+                placed.clone().for_each(|p| w.put(&p.hidden))
+            });
+        }
+        if supporting {
+            column(out, 17, 1, |w| placed.for_each(|p| w.put(&p.support)));
         }
     }
 
@@ -367,33 +399,44 @@ impl Rows for Placement {
         let overrides = each_or(&fields, 10, n, Vec::new(), <Vec<Override> as Codec>::get)?;
         let behaviors = each_or(&fields, 11, n, Vec::new(), <Vec<Selection> as Codec>::get)?;
         let units = each_or(&fields, 12, n, None, <Option<FrameUnit> as Codec>::get)?;
+        let mounts = each_or(&fields, 13, n, None, <Option<Mount> as Codec>::get)?;
+        let hidden = each_or(&fields, 15, n, Vec::new(), <Vec<Vec<SlotId>> as Codec>::get)?;
+        let supports = each_or(&fields, 17, n, None, <Option<Support> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
             .zip(units)
+            .zip(mounts)
+            .zip(hidden)
+            .zip(supports)
             .enumerate()
-            .map(|(i, ((overrides, behaviors), unit))| {
-                (
-                    SlotId(keys[i]),
-                    Placement {
-                        definition: RevisionId(definitions[i].unwrap_or_default()),
-                        pose: Pose {
-                            at: WorldPos {
-                                cell: cells[i],
-                                offset: offsets[i],
+            .map(
+                |(i, (((((overrides, behaviors), unit), mount), hidden), support))| {
+                    (
+                        SlotId(keys[i]),
+                        Placement {
+                            definition: RevisionId(definitions[i].unwrap_or_default()),
+                            pose: Pose {
+                                at: WorldPos {
+                                    cell: cells[i],
+                                    offset: offsets[i],
+                                },
+                                typed: typed[i],
+                                rotation: rotations[i],
+                                scale: scales[i],
                             },
-                            typed: typed[i],
-                            rotation: rotations[i],
-                            scale: scales[i],
+                            parent: parents[i].map(SlotId),
+                            record: records[i].map(RecordId),
+                            overrides,
+                            behaviors,
+                            unit,
+                            mount,
+                            hidden,
+                            support,
                         },
-                        parent: parents[i].map(SlotId),
-                        record: records[i].map(RecordId),
-                        overrides,
-                        behaviors,
-                        unit,
-                    },
-                )
-            })
+                    )
+                },
+            )
             .collect())
     }
 }
@@ -725,8 +768,11 @@ impl Tree {
             | DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
+            | DocOp::Hide { slot, .. }
             | DocOp::Declare { slot, .. }
-            | DocOp::Bind { slot, .. } => self.placements.touch(slot.0),
+            | DocOp::Support { slot, .. }
+            | DocOp::Bind { slot, .. }
+            | DocOp::Mount { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }
     }
@@ -931,4 +977,122 @@ pub fn load(
         return Err(LoadError::NotCanonical);
     }
     Ok((doc, tree))
+}
+
+/// What a chunk refers to: the two table roots of a header, the children of a branch, nothing
+/// for a leaf.
+enum Links {
+    Header([Hash; 2]),
+    Branch(Vec<Option<Hash>>),
+    Leaf,
+}
+
+fn links(bytes: &[u8]) -> Decoded<Links> {
+    let mut r = Reader::new(bytes);
+    match r.u8()? {
+        HEADER => {
+            let version = r.u8()?;
+            if version != HEADER_VERSION && version != HEADER_CALIBRATED {
+                return Err(DecodeError::Tag {
+                    what: "header",
+                    tag: version,
+                });
+            }
+            r.pid()?;
+            r.pid()?;
+            let _canvas: Option<CanvasLink> = r.get()?;
+            if version == HEADER_CALIBRATED {
+                let _calibration: Calibration = r.get()?;
+            }
+            r.var()?;
+            let definitions = get_hash(&mut r)?;
+            r.var()?;
+            let placements = get_hash(&mut r)?;
+            r.finish()?;
+            Ok(Links::Header([definitions, placements]))
+        }
+        BRANCH => {
+            r.var()?;
+            let mut children = Vec::with_capacity(FANOUT);
+            for _ in 0..FANOUT {
+                let len = r.var()?;
+                children.push(if len > 0 {
+                    Some(get_hash(&mut r)?)
+                } else {
+                    None
+                });
+            }
+            r.finish()?;
+            Ok(Links::Branch(children))
+        }
+        PLACEMENTS | DEFINITIONS => Ok(Links::Leaf),
+        tag => Err(DecodeError::Tag {
+            what: "chunk kind",
+            tag,
+        }),
+    }
+}
+
+/// The chunks of revision `to` that a holder of revision `from` lacks (every chunk of `to`
+/// when `from` is `None`), each parent before its children (M1.R5, SH.R1, stage 010).
+///
+/// The walk descends both trees together and only where their digests differ: a subtree whose
+/// digest `from` has at the same place is shared whole and never read. Its cost follows the
+/// difference between the two revisions, not the size of the document. Every chunk read is
+/// checked against its digest.
+pub fn missing(
+    get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
+    from: Option<&Revision>,
+    to: &Revision,
+) -> Result<Vec<Hash>, LoadError> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    walk(get, from.map(|r| r.0), to.0, 0, &mut out, &mut seen)?;
+    Ok(out)
+}
+
+fn walk(
+    get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
+    from: Option<Hash>,
+    to: Hash,
+    depth: usize,
+    out: &mut Vec<Hash>,
+    seen: &mut HashSet<Hash>,
+) -> Result<(), LoadError> {
+    if from == Some(to) || !seen.insert(to) {
+        return Ok(());
+    }
+    if depth > MAX_DEPTH + 1 {
+        return Err(LoadError::NotCanonical);
+    }
+    out.push(to);
+    let new = links(&read_chunk(get, &to)?).map_err(|e| LoadError::Decode(to, e))?;
+    let old = match from {
+        Some(h) => Some(links(&read_chunk(get, &h)?).map_err(|e| LoadError::Decode(h, e))?),
+        None => None,
+    };
+    match new {
+        Links::Leaf => {}
+        Links::Header(roots) => {
+            let old = match old {
+                Some(Links::Header(o)) => [Some(o[0]), Some(o[1])],
+                _ => [None, None],
+            };
+            for (child, was) in roots.into_iter().zip(old) {
+                walk(get, was, child, depth + 1, out, seen)?;
+            }
+        }
+        Links::Branch(children) => {
+            let old = match old {
+                Some(Links::Branch(o)) => o,
+                _ => vec![None; FANOUT],
+            };
+            for (child, was) in children.into_iter().zip(old) {
+                if let Some(child) = child {
+                    walk(get, was, child, depth + 1, out, seen)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }

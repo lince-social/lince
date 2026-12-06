@@ -1293,6 +1293,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        // The board revision's and the powered lamp's benches (stages 069-073) on a line of their
+        // own, under the panel's 616 px: the benches' line above is already full.
+        let line = look::row(w, frame, 6.0);
         look::button(w, line, "Board fabrication", move |w| {
             w.set(page, Page::Fabrication)
         });

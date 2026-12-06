@@ -65,6 +65,7 @@ pub mod experiment;
 pub mod fault;
 pub mod find;
 pub mod furnish_room;
+pub mod garment;
 pub mod garden;
 pub mod heat_history;
 pub mod input;

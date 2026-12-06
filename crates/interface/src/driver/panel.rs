@@ -46,6 +46,7 @@
 
 mod board_rules;
 mod bus_trace;
+mod capture;
 mod clocks;
 mod device_ports;
 mod material_file;
@@ -53,6 +54,7 @@ mod materials;
 mod mechanism;
 mod motion_replay;
 mod opamp;
+mod physical_rig;
 mod ports;
 mod prototype;
 mod quantities;
@@ -429,6 +431,8 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    PhysicalRig,
+    Capture,
     BoardRules,
     Prototype,
     Quantities,
@@ -1369,6 +1373,20 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        // Physical joints driving the B41 mechanism rig (stage 142), on a row of its own.
+        let physical_rig_row = look::row(w, frame, 6.0);
+        look::button(w, physical_rig_row, physical_rig::TITLE, move |w| {
+            w.set(page, Page::PhysicalRig)
+        });
+        let physical_rig_state = Rc::new(RefCell::new(physical_rig::Bench::default()));
+        let physical_rig_revision = w.signal(0u64);
+        // Beside it, a selected interval of that mechanism captured, reopened and replayed (stage
+        // 143).
+        look::button(w, physical_rig_row, capture::TITLE, move |w| {
+            w.set(page, Page::Capture)
+        });
+        let capture_state = Rc::new(RefCell::new(capture::Bench::default()));
+        let capture_revision = w.signal(0u64);
         look::button(w, line, "Board rules", move |w| {
             w.set(page, Page::BoardRules)
         });
@@ -1636,6 +1654,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(quantities_revision);
                     w.untrack(|w| {
                         quantities::show(w, body, &quantities_state, quantities_revision)
+                    });
+                    return;
+                }
+                Page::Capture => {
+                    w.get(capture_revision);
+                    w.untrack(|w| capture::show(w, body, &capture_state, capture_revision));
+                    return;
+                }
+                Page::PhysicalRig => {
+                    w.get(physical_rig_revision);
+                    w.untrack(|w| {
+                        physical_rig::show(w, body, &physical_rig_state, physical_rig_revision)
                     });
                     return;
                 }

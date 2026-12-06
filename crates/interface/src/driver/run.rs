@@ -11,7 +11,8 @@
 //! - **no progress**: nothing in the program changed for the case's `patience` (5 s by default):
 //!   not the accessible tree (its controls, names, values, states and boxes), not the jobs (none
 //!   in flight, none started or landed), not the Stage's transactions from Content, not where the
-//!   Stage places the awaited control, and the Stage's layout is not awake.
+//!   Stage places the awaited control; and the program is not busy elsewhere: no child process
+//!   (a bounded worker), less than half a core spent ([`COMPUTING`]), the Stage's layout asleep.
 //!
 //! The expectations themselves are as strict as ever: a rule only stops a poll whose last look
 //! failed, with that look's reason. Waits on a state that is still changing keep their whole
@@ -72,6 +73,32 @@ const OFF_TRIES: u32 = 3;
 const OFF_FOR: Duration = Duration::from_millis(500);
 /// How often the no-progress rule looks at the program.
 const SAMPLE: Duration = Duration::from_millis(250);
+/// The share of one core the program spends, between two looks of the no-progress rule, from
+/// which it counts as computing (a change): a solve on a thread of its own that shows nothing
+/// until it ends.
+const COMPUTING: f64 = 0.5;
+
+/// Whether this process has a child process (a bounded worker, a converter): the program waits
+/// on work done elsewhere, which counts as a change for the no-progress rule.
+fn children_running() -> bool {
+    std::fs::read_dir("/proc/self/task").is_ok_and(|tasks| {
+        tasks.flatten().any(|task| {
+            std::fs::read_to_string(task.path().join("children"))
+                .is_ok_and(|children| !children.trim().is_empty())
+        })
+    })
+}
+
+/// Whether the program spent at least [`COMPUTING`] of a core since the last look (`last`: when,
+/// and its CPU time then, ms), which this look replaces.
+fn computing(last: &mut Option<(Instant, f64)>, now: Instant, cpu_ms: f64) -> bool {
+    let busy = last.is_some_and(|(then, cpu)| {
+        let wall = now.duration_since(then).as_secs_f64() * 1e3;
+        wall > 0.0 && (cpu_ms - cpu) / wall >= COMPUTING
+    });
+    *last = Some((now, cpu_ms));
+    busy
+}
 
 /// The off-output rule: a control that is there, off the output, and stays at the same place
 /// through the tries to scroll it into view.
@@ -149,6 +176,8 @@ struct Run<'a> {
     awaited: String,
     /// The off-output rule's count in the poll under way.
     off: OffOutput,
+    /// The no-progress rule's last look at the program's CPU time: when, and the time then (ms).
+    cpu_seen: Option<(Instant, f64)>,
     /// Why the poll under way gives up now (the off-output rule), set by [`Run::sought`].
     give_up: Option<String>,
     /// The usable rectangle the case set, logical px.
@@ -282,6 +311,7 @@ impl Run<'_> {
         let mut next_look = start;
         self.off = OffOutput::default();
         self.give_up = None;
+        self.cpu_seen = None;
         loop {
             let tried = f(self);
             let give_up = self.give_up.take();
@@ -326,10 +356,12 @@ impl Run<'_> {
     /// What the program shows now, as one number, for the no-progress rule: the accessible tree
     /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions and
     /// where it places the controls `t` names. `None` when the program is busy (a job in flight,
-    /// the Stage's layout awake) or the Content thread did not answer: each counts as a change.
+    /// a child process, half a core or more spent since the last look, the Stage's layout awake)
+    /// or the Content thread did not answer: each counts as a change.
     fn sample(&mut self, t: &Target) -> Option<u64> {
         use std::hash::{Hash, Hasher};
-        if self.r.status.dyn_awake.load(Ordering::Relaxed) {
+        let busy = computing(&mut self.cpu_seen, Instant::now(), cpu_ms());
+        if busy || children_running() || self.r.status.dyn_awake.load(Ordering::Relaxed) {
             return None;
         }
         let txns = self.r.status.txns.load(Ordering::Relaxed);
@@ -1237,7 +1269,6 @@ impl Run<'_> {
 
 /// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
 /// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
-#[cfg(feature = "measure")]
 fn cpu_ms() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
     let fields: Vec<&str> = stat
@@ -1262,6 +1293,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         patience: (case.patience > 0.0).then(|| Duration::from_secs_f64(case.patience)),
         awaited: String::new(),
         off: OffOutput::default(),
+        cpu_seen: None,
         give_up: None,
         usable: None,
     };
@@ -1426,6 +1458,36 @@ mod tests {
         for (i, ms) in (0..60_000).step_by(1_000).enumerate() {
             assert!(!ticking.still(Some(i as u64 % 2), at(ms)));
         }
+    }
+
+    #[test]
+    fn a_program_that_computes_or_waits_on_a_child_is_busy() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut last = None;
+        assert!(
+            !computing(&mut last, at(0), 1_000.0),
+            "the first look has nothing to compare"
+        );
+        assert!(
+            !computing(&mut last, at(250), 1_020.0),
+            "8 % of a core is idle"
+        );
+        assert!(
+            computing(&mut last, at(500), 1_270.0),
+            "a whole core is computing"
+        );
+        assert!(
+            computing(&mut last, at(750), 1_395.0),
+            "half a core is computing"
+        );
+        assert!(!computing(&mut last, at(1_000), 1_405.0));
+        assert!(!computing(&mut last, at(1_000), 1_505.0), "no time passed");
+        assert_eq!(
+            last,
+            Some((at(1_000), 1_505.0)),
+            "each look replaces the last"
+        );
     }
 
     #[test]

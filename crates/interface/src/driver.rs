@@ -85,6 +85,7 @@ pub(crate) mod coupon_press;
 pub(crate) mod soil_settlement;
 pub(crate) mod thermal_expansion;
 pub(crate) mod thermoelastic_step;
+pub(crate) mod laminar_channel;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

@@ -61,6 +61,7 @@ pub mod coupon_press;
 pub mod soil_settlement;
 pub mod thermal_expansion;
 pub mod thermoelastic_step;
+pub mod laminar_channel;
 
 
 pub const METHODS: &[lince_worker::Method] = &[
@@ -145,6 +146,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <thermoelastic_step::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<thermoelastic_step::Method>,
+    },
+    lince_worker::Method {
+        name: <laminar_channel::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<laminar_channel::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

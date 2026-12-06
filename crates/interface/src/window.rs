@@ -1279,6 +1279,7 @@ pub fn run_on(
                 crate::scale_route::install(&mut c.w);
                 crate::offline_package::install(&mut c.w, &lesson_dir);
                 crate::area_influence::install(&mut c.w);
+                crate::orbit_fly_walk::install(&mut c.w);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
                 crate::sync::install(

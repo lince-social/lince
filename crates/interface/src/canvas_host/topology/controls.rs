@@ -580,59 +580,6 @@ fn terrain(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
     }
 }
 
-fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
-    let editor = p.editor;
-    let picked = d
-        .selected
-        .iter()
-        .copied()
-        .filter(|id| *id != editor)
-        .collect::<Vec<_>>();
-    if picked.is_empty() || picked.iter().any(|id| !d.model_sources.contains_key(id)) {
-        return;
-    }
-    let sources: BTreeSet<_> = picked
-        .iter()
-        .filter_map(|id| d.model_sources.get(id))
-        .collect();
-    let shared = d
-        .model_sources
-        .iter()
-        .filter(|(_, source)| sources.contains(source))
-        .map(|(id, _)| *id)
-        .collect::<Vec<_>>();
-    let version = d.version;
-    let factor = field(w, parent, "Shape size in thousandths of source", "1000");
-    let source_names = sources
-        .into_iter()
-        .map(|s| s.as_ref())
-        .collect::<Vec<_>>()
-        .join(", ");
-    look::label(
-        w,
-        parent,
-        look::SMALL,
-        look::MUTED,
-        &format!("Source {source_names}"),
-    );
-    for (scope, ids) in [
-        ("Selected objects", picked),
-        ("Edit shared definition", shared),
-    ] {
-        let label = format!("{scope} · {} models", ids.len());
-        p.button(w, parent, &label, move |w| {
-            let permille = value(w, factor)
-                .parse::<u32>()
-                .map_err(|_| "Enter an integer scale in thousandths.")?;
-            Ok(Op::MeshCopies {
-                version,
-                targets: ids.clone(),
-                permille,
-            })
-        });
-    }
-}
-
 fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
     use lince_controls::slider::{SliderDef, slider};
     use nucleus::canvas::room::opening::Opening;
@@ -694,4 +641,57 @@ fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
             target,
         })
     });
+}
+
+fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
+    let editor = p.editor;
+    let picked = d
+        .selected
+        .iter()
+        .copied()
+        .filter(|id| *id != editor)
+        .collect::<Vec<_>>();
+    if picked.is_empty() || picked.iter().any(|id| !d.model_sources.contains_key(id)) {
+        return;
+    }
+    let sources: BTreeSet<_> = picked
+        .iter()
+        .filter_map(|id| d.model_sources.get(id))
+        .collect();
+    let shared = d
+        .model_sources
+        .iter()
+        .filter(|(_, source)| sources.contains(source))
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>();
+    let version = d.version;
+    let factor = field(w, parent, "Shape size in thousandths of source", "1000");
+    let source_names = sources
+        .into_iter()
+        .map(|s| s.as_ref())
+        .collect::<Vec<_>>()
+        .join(", ");
+    look::label(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        &format!("Source {source_names}"),
+    );
+    for (scope, ids) in [
+        ("Selected objects", picked),
+        ("Edit shared definition", shared),
+    ] {
+        let label = format!("{scope} · {} models", ids.len());
+        p.button(w, parent, &label, move |w| {
+            let permille = value(w, factor)
+                .parse::<u32>()
+                .map_err(|_| "Enter an integer scale in thousandths.")?;
+            Ok(Op::MeshCopies {
+                version,
+                targets: ids.clone(),
+                permille,
+            })
+        });
+    }
 }

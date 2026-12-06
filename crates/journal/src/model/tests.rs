@@ -1347,7 +1347,11 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
     let revision = store.revision();
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
-    let (mut store, opened) = reopen(survived, &chunks);
+    // The reopened store writes to a disk of its own: the snapshot below is taken there, so the
+    // second crash must be of that disk, not of the first one.
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
     assert!(opened.notices.is_empty(), "{:?}", opened.notices);
     assert_eq!(store.document(), &posed);
     assert_eq!(store.revision(), revision);
@@ -1523,4 +1527,177 @@ fn an_end_effector_posed_refused_and_undone_reopens_in_the_previous_configuratio
     assert!(opened.notices.is_empty(), "{:?}", opened.notices);
     assert_eq!(store.document(), &example);
     assert_eq!(store.revision(), first);
+}
+
+/// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
+/// back from the log, then from a snapshot (leaf column 15).
+#[test]
+fn hidden_occurrences_read_back_from_the_log_and_from_a_snapshot() {
+    let (example, ids) = doc::bracket_assembly();
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    store
+        .accept(&edit(
+            "hide",
+            vec![DocOp::Hide {
+                slot: ids.first,
+                path: vec![ids.bolt],
+                from: false,
+                to: true,
+            }],
+        ))
+        .expect("hidden");
+    let copy = SlotId::generate();
+    let placement = store.document().placements[&ids.first].clone();
+    store
+        .accept(&edit(
+            "copy",
+            vec![DocOp::Place {
+                slot: copy,
+                placement,
+            }],
+        ))
+        .expect("placed");
+    let expected = store.document().clone();
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(opened.replayed, 2);
+    assert_eq!(store.document(), &expected);
+    assert_eq!(store.revision(), revision);
+    assert!(store.document().hidden(&Occurrence {
+        placement: copy,
+        path: vec![ids.bolt],
+    }));
+    assert!(!store.document().hidden(&Occurrence {
+        placement: ids.second,
+        path: vec![ids.bolt],
+    }));
+
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(store.document(), &expected);
+    assert_eq!(store.revision(), revision);
+}
+
+/// Completion check 1 of stage 022, on the store: a Sand mounted on a wall's face, the wall
+/// turned, then the store reopened after a crash and again from a snapshot: the mount is the
+/// same local attachment and the Sand stands where the turned wall carries it. The wall removed
+/// (the mount detached first, keeping its last pose) and the store reopened: the Sand stands at
+/// that pose, its mount waiting for repair.
+#[test]
+fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable() {
+    use lince_scene::doc::mount::{wall_and_sand, wall_surface};
+    use lince_scene::doc::surface::FRONT;
+
+    let (example, ids) = wall_and_sand();
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let document = store.document();
+    let pose = document.frame(ids.sand).expect("placed");
+    let mount =
+        doc::mount_at(document, &pose, ids.wall, &wall_surface(1), FRONT).expect("on the front");
+    let mounted = store
+        .accept(&edit(
+            "mount",
+            vec![DocOp::Mount {
+                slot: ids.sand,
+                from: None,
+                to: Some(mount),
+            }],
+        ))
+        .expect("mounted");
+    assert!(
+        mounted.bytes < 400,
+        "a mount is one small record: {}",
+        mounted.bytes
+    );
+    let from = store.document().placements[&ids.wall].pose;
+    store
+        .accept(&edit(
+            "turn",
+            vec![DocOp::Move {
+                slot: ids.wall,
+                from,
+                to: from.turned_to(from_degrees([0.0, 90.0, 0.0])),
+            }],
+        ))
+        .expect("turned");
+    let carried = store.document().frame(ids.sand).expect("framed");
+    assert!(
+        close(carried.metres(), [0.06, 1.2, -2.3]),
+        "{:?}",
+        carried.metres()
+    );
+
+    // Reopened from the log after a crash.
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document().placements[&ids.sand].mount, Some(mount));
+    assert_eq!(store.document().frame(ids.sand).expect("framed"), carried);
+
+    // Reopened from a snapshot: the mount column reads back.
+    store.snapshot().expect("snapshot");
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(store.revision(), revision);
+    assert_eq!(store.document().placements[&ids.sand].mount, Some(mount));
+    assert_eq!(store.document().frame(ids.sand).expect("framed"), carried);
+
+    // The wall removed: the mount detached with its last pose in the same edit.
+    let wall = store.document().placements[&ids.wall].clone();
+    store
+        .accept(&edit(
+            "remove",
+            vec![
+                DocOp::Mount {
+                    slot: ids.sand,
+                    from: Some(mount),
+                    to: Some(mount.detached(carried)),
+                },
+                DocOp::Remove {
+                    slot: ids.wall,
+                    was: wall,
+                },
+            ],
+        ))
+        .expect("removed");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, _) = reopen(survived, &chunks);
+    let held = store.document().placements[&ids.sand]
+        .mount
+        .expect("still mounted");
+    assert!(!held.attached, "waits for repair");
+    assert_eq!(held.last, carried);
+    assert_eq!(held.face, FRONT);
+    assert!(close(
+        store.document().frame(ids.sand).expect("framed").metres(),
+        carried.metres()
+    ));
+    assert!(!store.document().placements.contains_key(&ids.wall));
+    assert!(store.document().validate().is_ok());
 }

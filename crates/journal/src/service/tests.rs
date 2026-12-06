@@ -434,7 +434,9 @@ fn child_history(start: &Scene, seed: u64, count: usize) -> Vec<Scene> {
         .collect()
 }
 
-/// Not a test on its own: the body of the child process of the kill test.
+/// Not a test on its own: the body of the child process of the kill test. It pushes batches as
+/// fast as it can and keeps one flush in flight: each time the journal acknowledges one, it says
+/// which batch that flush covered and asks for the next.
 #[test]
 fn kill_child() {
     let Ok(spec) = std::env::var(CHILD_ENV) else {
@@ -450,21 +452,40 @@ fn kill_child() {
         queue: 4_096,
         senders: 1,
     };
-    let (_journal, recovered, mut senders) = Journal::open(Path::new(dir), options).expect("open");
+    let (journal, recovered, mut senders) = Journal::open(Path::new(dir), options).expect("open");
     let mut rng = Rng::new(seed);
     let mut live = recovered.scene;
     let mut out = std::io::stdout().lock();
     writeln!(out, "READY").expect("stdout");
     out.flush().expect("stdout");
+    let mut last_pushed: Option<u64> = None;
+    let mut flushing: Option<(FlushToken, u64)> = None;
     let mut i = 0u64;
     loop {
         let batch = random_batch(&mut rng, &mut live, i + 1);
         if !batch.ops.is_empty() {
             senders[0].push(batch);
+            last_pushed = Some(i);
             writeln!(out, "PUSHED {i} {}", mono_ns()).expect("stdout");
             out.flush().expect("stdout");
         }
         senders[0].pump();
+        if let Some((token, covered)) = flushing
+            && senders[0].is_flushed(token)
+        {
+            flushing = None;
+            if journal.has_failed() {
+                writeln!(out, "FAILED").expect("stdout");
+            } else {
+                writeln!(out, "DURABLE {covered} {}", mono_ns()).expect("stdout");
+            }
+            out.flush().expect("stdout");
+        }
+        if flushing.is_none()
+            && let Some(covered) = last_pushed
+        {
+            flushing = Some((senders[0].flush(), covered));
+        }
         if i.is_multiple_of(7) {
             std::thread::sleep(Duration::from_micros(500 + i % 1_500));
         }
@@ -472,17 +493,43 @@ fn kill_child() {
     }
 }
 
+/// What the kill test's child said before it was killed.
+#[derive(Default)]
+struct ChildLog {
+    /// Batches pushed, with the time of the push.
+    pushed: Vec<(usize, u64)>,
+    /// The batch each acknowledged flush covered, with the time the child saw the acknowledgement.
+    durable: Vec<(usize, u64)>,
+    /// Whether the journal reported a failed write or sync.
+    failed: bool,
+}
+
+fn index_and_time(rest: &str) -> Option<(usize, u64)> {
+    let mut parts = rest.split(' ');
+    let i = parts.next()?.parse().ok()?;
+    let t = parts.next()?.parse().ok()?;
+    Some((i, t))
+}
+
 /// Kills a process that is saving, at random moments, nine times over three directories; each
-/// time, recovery must return a prefix of what it pushed, with everything pushed at least 50 ms
-/// before the kill, and no notice.
+/// time, recovery must return a prefix of what it pushed, with no notice, and must hold every
+/// batch covered by a flush the journal acknowledged before the kill.
+///
+/// The bound is causal, not a wall-clock one: a debug build on a loaded runner can leave the
+/// child's journal thread without the CPU (or blocked in a write) for longer than 50 ms, so "pushed
+/// 50 ms before the kill" does not mean the journal ever had that batch. The 50 ms cadence itself
+/// is checked in simulated time, against crashes of the machine, by
+/// `core::tests::a_crash_loses_at_most_50ms_and_recovers_a_prefix`; here a flush is acknowledged
+/// only after its batches are written and synced, so losing one is a real loss. The wall-clock age
+/// of the oldest lost batch is printed for the record.
 #[test]
-fn a_killed_process_loses_at_most_50ms() {
+fn a_killed_process_loses_nothing_acknowledged() {
     if std::env::var(CHILD_ENV).is_ok() {
         return;
     }
     let exe = std::env::current_exe().expect("test binary");
     let mut rng = Rng::new(0xDEAD);
-    let mut worst_ms = 0.0f64;
+    let (mut worst_lost_ms, mut worst_ack_ms) = (0.0f64, 0.0f64);
     let mut kills = 0;
     for _ in 0..3 {
         let dir = tempfile::tempdir().expect("temp dir");
@@ -503,36 +550,45 @@ fn a_killed_process_loses_at_most_50ms() {
                 .expect("spawn child");
             let stdout = child.stdout.take().expect("child stdout");
             let (ready_tx, ready_rx) = mpsc::channel();
+            let (durable_tx, durable_rx) = mpsc::channel();
             let reader = std::thread::spawn(move || {
-                let mut pushed = Vec::new();
+                let mut log = ChildLog::default();
                 for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                     if line.ends_with("READY") {
                         let _ = ready_tx.send(());
+                    } else if line.ends_with("FAILED") {
+                        log.failed = true;
                     } else if let Some(rest) = line.strip_prefix("PUSHED ") {
-                        let mut parts = rest.split(' ');
-                        if let (Some(Ok(i)), Some(Ok(t))) = (
-                            parts.next().map(str::parse::<usize>),
-                            parts.next().map(str::parse::<u64>),
-                        ) {
-                            pushed.push((i, t));
+                        log.pushed.extend(index_and_time(rest));
+                    } else if let Some(rest) = line.strip_prefix("DURABLE ")
+                        && let Some(acked) = index_and_time(rest)
+                    {
+                        if log.durable.is_empty() {
+                            let _ = durable_tx.send(());
                         }
+                        log.durable.push(acked);
                     }
                 }
-                pushed
+                log
             });
             ready_rx
                 .recv_timeout(Duration::from_secs(20))
                 .expect("child ready");
+            durable_rx
+                .recv_timeout(Duration::from_secs(20))
+                .expect("the child's journal acknowledged a flush");
             std::thread::sleep(Duration::from_millis(150 + rng.below(450)));
             let crash_ns = mono_ns();
             child.kill().expect("kill");
             child.wait().expect("wait");
-            let pushed = reader.join().expect("reader");
+            let log = reader.join().expect("reader");
+            assert!(!log.failed, "the journal reported a failed write or sync");
             assert!(
-                pushed.len() > 50,
+                log.pushed.len() > 50,
                 "the child pushed only {} batches",
-                pushed.len()
+                log.pushed.len()
             );
+            let (acked, acked_ns) = *log.durable.last().expect("an acknowledged flush");
             kills += 1;
 
             let recovered = recover_dir(dir.path());
@@ -541,7 +597,7 @@ fn a_killed_process_loses_at_most_50ms() {
                 "a kill raised {:?}",
                 recovered.notices
             );
-            let last = pushed.last().map_or(0, |(i, _)| *i);
+            let last = log.pushed.last().map_or(0, |(i, _)| *i);
             let history = child_history(&start, seed, last + 64);
             let k = std::iter::once(&start)
                 .chain(&history)
@@ -549,19 +605,26 @@ fn a_killed_process_loses_at_most_50ms() {
                 .iter()
                 .rposition(|s| **s == recovered.scene)
                 .expect("the recovered scene is a prefix of what the child pushed");
-            for (i, t) in &pushed {
-                if i + 1 > k {
-                    worst_ms = worst_ms.max(crash_ns.saturating_sub(*t) as f64 / 1e6);
-                    assert!(
-                        *t + 50_000_000 > crash_ns,
-                        "batch {i}, pushed {:.1} ms before the kill, was lost",
-                        (crash_ns - t) as f64 / 1e6
-                    );
-                }
-            }
+            let lost_ms = log
+                .pushed
+                .iter()
+                .find(|(i, _)| i + 1 > k)
+                .map_or(0.0, |(_, t)| crash_ns.saturating_sub(*t) as f64 / 1e6);
+            let ack_ms = crash_ns.saturating_sub(acked_ns) as f64 / 1e6;
+            worst_lost_ms = worst_lost_ms.max(lost_ms);
+            worst_ack_ms = worst_ack_ms.max(ack_ms);
+            assert!(
+                acked < k,
+                "batch {acked}, covered by a flush acknowledged {ack_ms:.1} ms before the kill, \
+                 was lost: recovery holds {k} batches (the oldest lost one was pushed \
+                 {lost_ms:.1} ms before the kill)"
+            );
             start = recovered.scene;
         }
     }
     assert_eq!(kills, 9);
-    println!("worst loss on a kill: {worst_ms:.2} ms");
+    println!(
+        "a kill lost batches pushed at most {worst_lost_ms:.2} ms before it; the newest \
+         acknowledgement was at most {worst_ack_ms:.2} ms old"
+    );
 }

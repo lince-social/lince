@@ -29,6 +29,7 @@ pub mod facts;
 pub mod file_sync_baselines;
 pub mod frequency;
 pub mod identity_roots;
+pub mod inventory;
 pub mod invites;
 pub mod karma;
 pub mod karma_bindings;

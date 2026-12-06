@@ -16,6 +16,9 @@ use crate::world::{Material, Object, ObjectId, ObjectKind, Pose, World};
 use std::path::Path;
 use std::sync::Arc;
 
+/// The importer that keeps every element (stage 076, D09.1): nodes, primitives and textures.
+pub mod elements;
+
 /// Largest model file accepted (the product's limit), and with its resources.
 pub const MAX_FILE_BYTES: u64 = 128 << 20;
 pub const MAX_PACKAGE_BYTES: u64 = 256 << 20;

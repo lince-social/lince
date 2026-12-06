@@ -1768,6 +1768,25 @@ impl Engine {
         }
     }
 
+    /// Persistent islands holding an awake body, a lone sleeper's stand-in excluded (`None` on the
+    /// planar engine: its sleep islands are found again at each step, not kept).
+    pub fn active_islands(&self) -> Option<usize> {
+        match self {
+            Engine::Planar(_) => None,
+            Engine::Rapier(e) => {
+                let mut ids: Vec<u32> = e
+                    .islands
+                    .active_bodies()
+                    .filter(|h| !Rapier::is_lone_asleep(&e.bodies[*h]))
+                    .filter_map(|h| e.islands.persistent_island_of(&e.bodies, h))
+                    .collect();
+                ids.sort_unstable();
+                ids.dedup();
+                Some(ids.len())
+            }
+        }
+    }
+
     /// Bodies sleeping on their own (D-49; the planar engine: none).
     pub fn lone_asleep(&self) -> usize {
         match self {

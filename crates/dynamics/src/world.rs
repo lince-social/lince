@@ -1007,6 +1007,19 @@ impl World {
         v
     }
 
+    /// How many bodies the solver is moving (a card sleeping on its own excluded).
+    pub fn active_bodies(&self) -> usize {
+        self.eng.num_active()
+    }
+
+    /// How many solver islands hold a body the solver is moving: rapier's persistent islands
+    /// (connected parts of the contact and joint graph) with an awake member. `None` on the
+    /// planar engine, which keeps no islands between steps. Workspace stage 023 checks that a
+    /// walking camera changes neither this nor [`World::active_bodies`].
+    pub fn active_islands(&self) -> Option<usize> {
+        self.eng.active_islands()
+    }
+
     /// The drawn shapes that contain the body's centre.
     pub fn inside(&self, row: Row) -> Option<&[AreaId]> {
         self.body(row).map(|b| b.inside.as_slice())
@@ -3092,6 +3105,11 @@ impl World {
             }
             let t = self.eng.translation(h);
             let acc = self.areas.area_acc(&b.who(), &b.reach, [t[0], t[1]], false);
+            let field = self.areas.physical_acc(&b.who(), &b.inside);
+            if field != [0.0; 2] {
+                self.eng.add_acc(h, field, false);
+                self.forced.push(h);
+            }
             if acc != [0.0, 0.0] {
                 let v = self.eng.vel(h).lin;
                 let acc = limit_layout_acc(
@@ -3228,6 +3246,10 @@ impl World {
             let acc =
                 self.areas
                     .area_acc(&b.who(), std::slice::from_ref(&area), [t[0], t[1]], false);
+            let field = self
+                .areas
+                .physical_acc(&b.who(), std::slice::from_ref(&area));
+            let acc = [acc[0] + field[0], acc[1] + field[1]];
             if acc != [0.0, 0.0] && acc.iter().all(|v| v.is_finite()) {
                 out.push((row, [acc[0] as f32, acc[1] as f32]));
             }

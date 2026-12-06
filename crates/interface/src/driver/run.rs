@@ -1382,6 +1382,15 @@ impl Failures {
     }
 }
 
+/// A failure's record without its tree: what the journal keeps (a line each, small).
+fn without_tree(failure: &serde_json::Value) -> serde_json::Value {
+    let mut lean = failure.clone();
+    if let Some(record) = lean.as_object_mut() {
+        record.remove("tree");
+    }
+    lean
+}
+
 /// Carries out every step of a case in order. A failed step is recorded (its line, its reason,
 /// the tree and the picture then, how it stands to the first failure) and the next step runs:
 /// a case reports every failure it meets, and fails when any step failed. Once `deadline` (the
@@ -1408,7 +1417,7 @@ fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> se
                 look.tree.as_deref(),
                 look.picture.as_deref(),
             );
-            c.note(&failed);
+            c.note(&without_tree(&failed));
             first.get_or_insert_with(|| json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": look.tree }));
             for rest in &case.steps[i..] {
                 steps.push(json!({ "line": rest.line, "step": rest.text, "skipped": "the case's time limit passed" }));
@@ -1434,7 +1443,7 @@ fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> se
                     look.picture.as_deref(),
                 );
                 record["after_failure"] = failed["after_failure"].clone();
-                c.note(&failed);
+                c.note(&without_tree(&failed));
                 first.get_or_insert_with(|| json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": look.tree }));
             }
         }
@@ -1507,16 +1516,12 @@ impl Carrier for Run<'_> {
         let Some(path) = &self.r.journal else {
             return;
         };
-        let mut lean = failure.clone();
-        if let Some(record) = lean.as_object_mut() {
-            record.remove("tree");
-        }
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(path)
         {
-            let _ = writeln!(file, "{lean}");
+            let _ = writeln!(file, "{failure}");
         }
     }
 }

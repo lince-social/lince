@@ -30,7 +30,9 @@
 //!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
 //!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
-//!   [`super::mounted_panel`]); the status line; the lines, scrolling.
+//!   [`super::mounted_panel`]); "Quantities" (stage 030a: counts by definition and
+//!   mesh-measured quantities); "Show in scene" with its slider and controls (stage 105a,
+//!   [`super::scenario_scene`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -45,6 +47,7 @@
 
 mod board_rules;
 mod bus_trace;
+mod capture;
 mod clocks;
 mod device_ports;
 mod material_file;
@@ -52,8 +55,10 @@ mod materials;
 mod mechanism;
 mod motion_replay;
 mod opamp;
+mod physical_rig;
 mod ports;
 mod prototype;
+mod quantities;
 mod shared_area;
 
 use std::cell::{Cell, RefCell};
@@ -427,8 +432,11 @@ enum Page {
     DevicePorts,
     SharedArea,
     Mechanism,
+    PhysicalRig,
+    Capture,
     BoardRules,
     Prototype,
+    Quantities,
     Results,
     Resources,
     Workers,
@@ -1286,6 +1294,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             },
         );
+        // Beside it, the scenario shown in the scene (stage 105a): a shed planned on the plot,
+        // its parts ghosted on their delivery dates, one part kept and the rest discarded.
+        let l = lab.clone();
+        let show: super::scenario_scene::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::scenario_scene::controls(w, operations_row, frame, show);
         // Possession for placement (stage 047): one of two copies of a shared definition moved
         // and turned as it, cancelled, committed, undone and reopened.
         let l = lab.clone();
@@ -1366,6 +1385,20 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        // Physical joints driving the B41 mechanism rig (stage 142), on a row of its own.
+        let physical_rig_row = look::row(w, frame, 6.0);
+        look::button(w, physical_rig_row, physical_rig::TITLE, move |w| {
+            w.set(page, Page::PhysicalRig)
+        });
+        let physical_rig_state = Rc::new(RefCell::new(physical_rig::Bench::default()));
+        let physical_rig_revision = w.signal(0u64);
+        // Beside it, a selected interval of that mechanism captured, reopened and replayed (stage
+        // 143).
+        look::button(w, physical_rig_row, capture::TITLE, move |w| {
+            w.set(page, Page::Capture)
+        });
+        let capture_state = Rc::new(RefCell::new(capture::Bench::default()));
+        let capture_revision = w.signal(0u64);
         look::button(w, line, "Board rules", move |w| {
             w.set(page, Page::BoardRules)
         });
@@ -1544,6 +1577,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::mounted_panel::NO_THREAD);
             }
         });
+        // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of
+        // lamp housings on the incremental engine, on a row of its own.
+        let quantities_row = look::row(w, frame, 6.0);
+        look::button(w, quantities_row, quantities::TITLE, move |w| {
+            w.set(page, Page::Quantities)
+        });
+        let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
+        let quantities_revision = w.signal(0u64);
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1618,6 +1659,25 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(shared_area_revision);
                     w.untrack(|w| {
                         shared_area::show(w, body, &shared_area_state, shared_area_revision)
+                    });
+                    return;
+                }
+                Page::Quantities => {
+                    w.get(quantities_revision);
+                    w.untrack(|w| {
+                        quantities::show(w, body, &quantities_state, quantities_revision)
+                    });
+                    return;
+                }
+                Page::Capture => {
+                    w.get(capture_revision);
+                    w.untrack(|w| capture::show(w, body, &capture_state, capture_revision));
+                    return;
+                }
+                Page::PhysicalRig => {
+                    w.get(physical_rig_revision);
+                    w.untrack(|w| {
+                        physical_rig::show(w, body, &physical_rig_state, physical_rig_revision)
                     });
                     return;
                 }

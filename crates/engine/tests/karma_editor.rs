@@ -37,6 +37,21 @@ async fn fields(engine: &Engine, rule: &str) -> Vec<store::karma_fields::Field> 
         .unwrap()
 }
 
+/// Hides a local Record from one Person. A local Record without a narrowing
+/// visibility rule is readable by every Role holding `record:read`.
+async fn hide(engine: &Engine, person: &str, target: &str) {
+    store::sqlx::query(
+        "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
+         VALUES (?, 'actor', ?, ?, 'hidden')",
+    )
+    .bind(nucleus::new_uid("v"))
+    .bind(person)
+    .bind(target)
+    .execute(&engine.store.pool)
+    .await
+    .unwrap();
+}
+
 async fn change(
     engine: &Engine,
     field: &store::karma_fields::Field,
@@ -668,6 +683,7 @@ async fn private_dependencies_cannot_be_revealed_through_a_derived_hover() {
         .execute(&engine.store.pool)
         .await
         .unwrap();
+    hide(&engine, &person.uid, &secret).await;
     store::visibility::grant(&engine.store.pool, "actor", Some(&person.uid), &public)
         .await
         .unwrap();
@@ -799,6 +815,7 @@ async fn rule_deletion_requires_permission_and_a_readable_target() {
     let target = support::plain(&engine, "private-target", 0.0).await;
     let uid = create(&engine, text("@private-target"), "private-target").await;
     let person = support::person(&engine, "rule-deleter").await;
+    hide(&engine, &person.uid, &target).await;
     let role = store::auth::ensure_role(&engine.store.pool, "rule-deleter")
         .await
         .unwrap();
@@ -840,6 +857,11 @@ async fn rule_deletion_requires_permission_and_a_readable_target() {
             .unwrap()
             .is_some()
     );
+    store::sqlx::query("DELETE FROM visibility_rule WHERE target_uid = ?")
+        .bind(&target)
+        .execute(&engine.store.pool)
+        .await
+        .unwrap();
     store::visibility::grant(&engine.store.pool, "actor", Some(&person.uid), &target)
         .await
         .unwrap();

@@ -23,26 +23,29 @@ impl Engine {
                 "private Transfer state is only shared with this Organ's Cells".into(),
             ));
         }
-        let signer = self.organ_signer.lock().await.clone().ok_or_else(|| {
-            EngineError::Consequence("Transfer sync requires the Cell signing key".into())
-        })?;
-        let mut tx = store::write_tx(&self.store.pool).await?;
-        let (mut sequence, mut previous) = replication::head(&mut tx, organ, &cell.uid).await?;
-        for (end, mut transaction) in
-            replication::pending(&mut tx, organ, &cell.uid, limit.min(128)).await?
-        {
-            sequence += 1;
-            transaction.sequence = sequence;
-            transaction.previous = previous;
-            let signature = signer.sign_bytes(&Message::signing_bytes(&transaction)?);
-            let message = Message {
-                transaction,
-                signature,
-            };
-            previous = message.hash()?;
-            replication::save(&mut tx, &message, Some(end)).await?;
+        // Without this Cell's signing key its pending transactions stay queued
+        // until a later pass; the general feed and already signed messages
+        // must still reach its siblings.
+        let signer = self.organ_signer.lock().await.clone();
+        if let Some(signer) = signer {
+            let mut tx = store::write_tx(&self.store.pool).await?;
+            let (mut sequence, mut previous) = replication::head(&mut tx, organ, &cell.uid).await?;
+            for (end, mut transaction) in
+                replication::pending(&mut tx, organ, &cell.uid, limit.min(128)).await?
+            {
+                sequence += 1;
+                transaction.sequence = sequence;
+                transaction.previous = previous;
+                let signature = signer.sign_bytes(&Message::signing_bytes(&transaction)?);
+                let message = Message {
+                    transaction,
+                    signature,
+                };
+                previous = message.hash()?;
+                replication::save(&mut tx, &message, Some(end)).await?;
+            }
+            tx.commit().await?;
         }
-        tx.commit().await?;
         let messages =
             replication::missing(&self.store.pool, organ, vector, limit.min(128)).await?;
         let mut result = Vec::new();

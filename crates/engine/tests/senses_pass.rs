@@ -105,6 +105,10 @@ async fn demand_token_samples_the_hourly_histogram() {
     )
     .await
     .unwrap();
+    // The rule's CaptureEntry is a queued effect (92818ae67), and since adf9d2e31
+    // the heartbeat no longer runs effects, so run them here.
+    let outcomes = e.run_due_effects().await.unwrap();
+    assert!(outcomes.iter().all(|outcome| outcome.ok), "{outcomes:?}");
     let mirror = store::records::resolve(&e.store.pool, "mirror")
         .await
         .unwrap()

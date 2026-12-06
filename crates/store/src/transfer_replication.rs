@@ -112,8 +112,11 @@ pub async fn install(pool: &SqlitePool) -> Result<(), StoreError> {
             } else {
                 String::new()
             };
+            // SQLite may evaluate the right operand of AND first when the left one holds a
+            // subquery, so the row comparison would run even while capture is paused and fail
+            // on values `json_object` cannot hold. CASE decides the pause before anything else.
             let condition = format!(
-                "(SELECT importing FROM transfer_sync_control WHERE id = 1) = 0 AND {local} IS NOT NULL{promise}{changed}{}",
+                "CASE WHEN (SELECT importing FROM transfer_sync_control WHERE id = 1) = 0 AND {local} IS NOT NULL THEN (1{promise}{changed}{}) ELSE 0 END",
                 policy::capture_condition(&name, operation, &key)
             );
             sqlx::query(sqlx::AssertSqlSafe(format!(

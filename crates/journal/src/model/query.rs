@@ -804,7 +804,7 @@ impl Server {
             (None, None) if needle.is_some() => p
                 .by_definition
                 .iter()
-                .filter(|(d, _)| named(*d))
+                .filter(|(d, _)| named(d))
                 .flat_map(|(_, set)| set.iter().cloned())
                 .collect(),
             (None, None) => p.entries.keys().cloned().collect(),

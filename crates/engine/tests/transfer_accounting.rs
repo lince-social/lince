@@ -276,7 +276,7 @@ fn private_conversion_is_exact_and_rejects_incompatible_units() {
                 person: owner.uid.clone(),
                 effects: vec![nucleus::transfer::application::PrivateEffect {
                     record: stock.clone(),
-                    formula: "-incoming () / 2".into(),
+                    formula: "-incoming() / 2".into(),
                     mode: Default::default(),
                 }],
                 expected_version: 0,

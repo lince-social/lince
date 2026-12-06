@@ -33,7 +33,7 @@ pub fn declare(
     if kind != ENTRY.kind {
         return false;
     }
-    lab_form::open(w, item, title, settings, pid, &FORM);
+    lab_form::open(w, item, title, settings, pid, &SoilForm);
     true
 }
 // A local engineering frame in metres. The vertical parabola has constant grade change.
@@ -204,5 +204,62 @@ mod tests {
         assert_eq!(r.quantities(), (480., 0., 40.));
         assert_eq!(r.pose(20., 2.), (20., 2.));
         assert_eq!(r.ground(45.), None);
+    }
+}
+
+struct SoilForm;
+impl lab_form::FormSource for SoilForm {
+    fn parts(&self) -> (&lab_form::Form, Option<lab_form::FileExchange>) {
+        (&FORM, None)
+    }
+    fn extra(
+        &self,
+        w: &mut World,
+        body: lince_content::rows::NodeIdx,
+        doc: std::rc::Rc<std::cell::RefCell<String>>,
+        status: lince_content::reactive::Signal<std::sync::Arc<str>>,
+        saved: lab_form::StudyReport,
+    ) {
+        use lince_content::style::LayoutStyle;
+        use lince_controls::look;
+        let soil = look::input(
+            w,
+            body,
+            LayoutStyle::default(),
+            "Soil layer m, load kPa, mv/MPa, Tv, relative uncertainty",
+            "2 50 0.5 0.2 0.1",
+            120,
+        );
+        super::linked_study::buttons::<lince_laboratory::soil_settlement::Method>(
+            w,
+            body,
+            "Study accepted corridor section",
+            doc,
+            status,
+            saved,
+            move |w, document| {
+                let p: Vec<_> = document.split('|').collect();
+                let [design, survey, station, _utility] = p.as_slice() else {
+                    return Err("Invalid corridor document".into());
+                };
+                let [st] = numbers::<1>(station)?;
+                let corridor = Corridor::parse(design, survey)?;
+                let (g, u) = corridor
+                    .ground(st)
+                    .ok_or("Section has no interpolable survey observation")?;
+                let fingerprint = document.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+                    (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+                });
+                let params = look::field_text(w, soil);
+                Ok((
+                    lince_laboratory::scalar_study::Specimen {
+                        source: format!("corridor-section@{fingerprint:016x}"),
+                        parameters: format!("{st} {params}"),
+                        resolution: 32,
+                    },
+                    format!("Survey elevation {g:.3} ± {u:.3} m"),
+                ))
+            },
+        );
     }
 }

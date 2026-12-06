@@ -82,6 +82,7 @@ pub(crate) mod relaxation_cycle;
 pub(crate) mod cohesive_opening;
 mod linked_study;
 pub(crate) mod coupon_press;
+pub(crate) mod soil_settlement;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

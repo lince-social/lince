@@ -58,6 +58,8 @@ pub mod synthetic_viscoelastic;
 pub mod cohesive_opening;
 
 pub mod coupon_press;
+pub mod soil_settlement;
+
 
 pub const METHODS: &[lince_worker::Method] = &[
     lj_minimum::PROFILE.worker,
@@ -129,6 +131,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: <coupon_press::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<coupon_press::Method>,
+    },
+    lince_worker::Method {
+        name: <soil_settlement::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<soil_settlement::Method>,
     },
     lince_worker::Method {
         name: study::METHOD,

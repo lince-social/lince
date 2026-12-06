@@ -59,6 +59,7 @@ mod physical_rig;
 mod ports;
 mod ac_sweep;
 mod noise_band;
+mod capture_fft;
 mod prototype;
 mod quantities;
 mod shared_area;
@@ -439,6 +440,7 @@ enum Page {
     BoardRules,
     AcSweep,
     NoiseBand,
+    CaptureFft,
     Prototype,
     Quantities,
     Results,
@@ -1414,6 +1416,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Thermal noise", move |w| w.set(page, Page::NoiseBand));
         let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
         let noise_band_revision = w.signal(0u64);
+        look::button(w, line, "Capture spectrum", move |w| w.set(page, Page::CaptureFft));
+        let capture_fft_state = Rc::new(RefCell::new(capture_fft::Bench::default()));
+        let capture_fft_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1704,6 +1709,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::NoiseBand => {
                     w.get(noise_band_revision);
                     w.untrack(|w| noise_band::show(w, body, &noise_band_state, noise_band_revision));
+                    return;
+                }
+                Page::CaptureFft => {
+                    w.get(capture_fft_revision);
+                    w.untrack(|w| capture_fft::show(w, body, &capture_fft_state, capture_fft_revision));
                     return;
                 }
                 Page::Prototype => {

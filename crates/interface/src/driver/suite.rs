@@ -739,6 +739,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-090-photo-mesh.case",
         include_str!("../../cases/workspace-090-photo-mesh.case"),
     ),
+    // Stage 091: a registered orthophoto draped on a height grid with holes, previewed, saved,
+    // reopened, and registered again from control ties.
+    (
+        "workspace-091-terrain-drape.case",
+        include_str!("../../cases/workspace-091-terrain-drape.case"),
+    ),
     // Stage 100: the sheet-metal strip unfolded to its 125.07964 mm blank, refolded to its flanges,
     // a hem refused with the accepted pattern kept.
     (

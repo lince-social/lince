@@ -25,40 +25,70 @@
 //! | [`showoff`] | The Showoff workspace inside the running program |
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 //! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
+//! | [`cave`] | The Laboratory's Cave overhang: a cave walked under its overhang and through a protected passage, edited, reopened and simplified (stage 033) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
+//! | [`rig`] | The Laboratory shelf's Rigged arm: weights, a corrective, an attachment and the bind's repair after a topology change (stage 038) |
+//! | [`motion`] | The Laboratory shelf's Movement clip: two occurrences walking from idle at different times, a joint curve, rates by distance, retargets (stage 039) |
 //! | [`study`] | The Laboratory shelf's Protein study: a specimen as its own root, normal modes against its B-factors in a bounded worker (stage 135) |
 //! | [`parts`] | The Laboratory's parts catalogue: a typed search, a part placed and its closure reopened offline |
 //! | [`scope`] | The scope bench: an ideal probe, a meter and a triggered capture on the native network solver |
 //! | [`part_update`] | The Laboratory's library part update: a part pinned, forked and refreshed three-way, accepted and undone |
+//! | [`editable_import`] | The Laboratory's editable import: a supplied model imported in a bounded worker, placed twice, one copy edited, reopened and inspected apart (stage 076) |
 //! | [`experiment`] | The circuit experiment: an RC's resistor swept against assertions, one value adopted, the experiment reopened and reproduced |
 //! | [`fault`] | The fault bench: wiring, model, solver and rating faults told apart, a fuse's dwell, pause, reset, power cycle and restart |
+//! | [`anatomy_reference`] | The Laboratory's anatomical reference: a named structure of a pack generated in code found in two views of the rigged arm, annotated, hidden, reopened and recovered (stage 040) |
+//! | [`character_detail`] | The Laboratory's character detail: a low-detail walker while its anatomy is inspected, the detailed view closed and its release measured, pose and annotation recovered (stage 042) |
+//! | [`furnish_room`] | The Laboratory's furnished room: Fiote furnishes a bounded room through the native command path, a request is cancelled, the operator moves a piece by hand and the room reopens (stage 041) |
+//! | [`scene_candidate`] | The Laboratory's generated scene: a Fiote worker's recipe validated, repaired, laid out around a kept landmark, previewed, adopted and edited by hand (stage 092) |
+//! | [`observed_layer`] | The Laboratory's observed layer: Model once over a camera window, an old calibration generation rejected, the layer adopted and reopened with its attribution and no frames (stage 097) |
+//! | [`mounted_panel`] | The Laboratory's mounted panel: a Sand mounted on a wall typed into, its focus given back to the canvas, resized, carried by the turned wall, reopened, unmounted and mounted again with one content identity (stage 025) |
+//! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
+//! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
+//! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 //! | [`character_walk`] | The Laboratory's character walk: the supplied character walked through a room by its owner while another participant observes through presence; camera, owner and presence apart (stage 035) |
 
+pub mod anatomy_reference;
 mod behavior_detail;
 pub mod case;
+pub mod cave;
+pub mod character_detail;
 pub mod character_walk;
 pub mod clay;
 pub mod corridor;
+pub mod crystal_cell;
+pub mod crystal_tensor;
+pub mod delay;
 pub mod domains;
+pub mod editable_import;
 pub mod events;
 pub mod experiment;
 pub mod fault;
 pub mod find;
+pub mod furnish_room;
 pub mod garden;
 pub mod heat_history;
 pub mod input;
+pub mod kamalie;
 pub mod laboratory;
 pub mod laminate;
 mod lamp_trace;
+pub mod motion;
+pub mod mounted_panel;
+pub mod observed_layer;
 pub mod panel;
 pub mod part_update;
 pub mod parts;
+pub mod possess;
 pub mod requirements;
 pub mod resources;
+pub mod rig;
 pub mod run;
+pub mod scenario_scene;
+pub mod scene_candidate;
 pub mod scope;
+pub mod shop_drawing;
 pub mod showoff;
 pub mod specimen_root;
 pub mod steady_heat;

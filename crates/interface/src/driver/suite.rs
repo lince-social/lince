@@ -14,7 +14,19 @@
 //! **The suite** (`--suite all|protein|edit|input`): the bundled interface cases, the mandatory
 //! Protein case first in every selection, after the requirements of `Lince.lingua` were tied to
 //! their cases ([`super::requirements`]); any other word selects the bundled cases with that tag
-//! (`components`, `showoff`, `stress`, `resources`).
+//! (`components`, `showoff`, `stress`, `resources`, `workspace`).
+//!
+//! **Shards** (`--shard I/N`): the I-th of N groups of the selected cases, for runs side by side
+//! (CI's `cases.yml`). A stage's cases (the names that share `workspace_NNN` and its letter,
+//! [`stage_of`]) always go together, since a later case of a stage may open what an earlier one
+//! saved in the run's scratch HOME; the stages are spread so that the shards' step counts are as
+//! even as they can be ([`shards`]). A shard runs its cases in the suite's order, in a run of its
+//! own (its own temporary directory and scratch HOME). `--list` names each case's shard.
+//!
+//! **Waits that cannot succeed end early** (`super::run`'s doc): a case's `patience` (5 s by
+//! default) without any change in the program, or a control that scrolling leaves off the output,
+//! ends a wait at once with the reason it would have given at its timeout. `--patient` turns that
+//! off for every case of the run: each wait polls its whole timeout.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -71,6 +83,10 @@ pub struct Options {
     /// temporary `report/` (which is removed when it passes); `{case}` in DIR stands for the
     /// case's name, and then no `<case>` is added (`DIR=new/{case}/before`). Absolute once read.
     pub pictures: Option<PathBuf>,
+    /// `--shard I/N`: only the I-th (from 1) of N groups of the selected cases ([`shards`]).
+    pub shard: Option<(usize, usize)>,
+    /// `--patient`: every wait of every case polls its whole timeout (as `patience 0`).
+    pub patient: bool,
 }
 
 /// The prefix of every directory the command makes.
@@ -125,6 +141,8 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         root: fresh_root(),
         stop: None,
         pictures: None,
+        shard: None,
+        patient: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -144,6 +162,13 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             }
             "--keep" => o.keep = true,
             "--list" => o.list = true,
+            "--patient" => o.patient = true,
+            "--shard" => {
+                let text = args.next().unwrap_or_default();
+                o.shard = Some(shard_of(&text).ok_or_else(|| {
+                    format!("drive: --shard needs I/N, 1 ≤ I ≤ N ≤ 1000 (not “{text}”)")
+                })?);
+            }
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
             "--one" => {
                 let dir = PathBuf::from(args.next().ok_or("--one needs the case's directory")?);
@@ -163,6 +188,72 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         return Err("drive --one runs exactly one case file".into());
     }
     Ok(o)
+}
+
+/// `I/N` of `--shard`: I from 1 to N, N from 1 to 1000.
+fn shard_of(text: &str) -> Option<(usize, usize)> {
+    let (i, n) = text.split_once('/')?;
+    let i: usize = i.trim().parse().ok()?;
+    let n: usize = n.trim().parse().ok()?;
+    ((1..=n).contains(&i) && n <= 1_000).then_some((i, n))
+}
+
+/// The stage a case belongs to, for `--shard`: `workspace_` with the stage's number and its
+/// letter (`workspace_005b_one_store`: `workspace_005b`; `workspace_003_004_bracket_example`:
+/// `workspace_003`). A case named otherwise is a stage of its own.
+pub fn stage_of(name: &str) -> &str {
+    const WORKSPACE: &str = "workspace_";
+    let Some(rest) = name.strip_prefix(WORKSPACE) else {
+        return name;
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return name;
+    }
+    let mut end = WORKSPACE.len() + digits;
+    let bytes = name.as_bytes();
+    if bytes.get(end).is_some_and(u8::is_ascii_lowercase)
+        && bytes.get(end + 1).is_none_or(|&b| b == b'_')
+    {
+        end += 1;
+    }
+    &name[..end]
+}
+
+/// `--shard`'s groups: for cases given by name and step count, in the suite's order, the shard
+/// (from 0) of each, out of `n`. Every case of a stage ([`stage_of`]) is in the same shard; the
+/// stages, heaviest first (the sum of their cases' steps, a case at least 1; of two as heavy, the
+/// one first in the suite), each go to the shard with the fewest steps so far (of two, the first).
+/// The same cases always give the same shards.
+pub fn shards(cases: &[(&str, usize)], n: usize) -> Vec<usize> {
+    // Each stage: its name, its steps, its first case.
+    let mut stages: Vec<(&str, usize, usize)> = Vec::new();
+    let mut stage_of_case = Vec::with_capacity(cases.len());
+    for (i, (name, steps)) in cases.iter().enumerate() {
+        let stage = stage_of(name);
+        let at = match stages.iter().position(|s| s.0 == stage) {
+            Some(at) => at,
+            None => {
+                stages.push((stage, 0, i));
+                stages.len() - 1
+            }
+        };
+        stages[at].1 += (*steps).max(1);
+        stage_of_case.push(at);
+    }
+    let mut order: Vec<usize> = (0..stages.len()).collect();
+    order.sort_by_key(|&s| (std::cmp::Reverse(stages[s].1), stages[s].2));
+    let mut load = vec![0usize; n.max(1)];
+    let mut shard_of_stage = vec![0usize; stages.len()];
+    for s in order {
+        let lightest = (0..load.len()).min_by_key(|&k| (load[k], k)).unwrap_or(0);
+        load[lightest] += stages[s].1;
+        shard_of_stage[s] = lightest;
+    }
+    stage_of_case
+        .into_iter()
+        .map(|s| shard_of_stage[s])
+        .collect()
 }
 
 /// The cases that come with the program.
@@ -1028,7 +1119,10 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         .cases
         .first()
         .ok_or("drive --one runs exactly one case file")?;
-    let case = case::read(file)?;
+    let mut case = case::read(file)?;
+    if o.patient {
+        case.patience = 0.0;
+    }
     prepare(config, &case)?;
     let picture = o.host == DriveHost::Headless;
     let out_dir = o.pictures.as_deref().map_or_else(
@@ -1039,6 +1133,8 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         case: case.clone(),
         picture,
         out_dir,
+        journal: Some(config.data_dir.join(JOURNAL)),
+        limit: Some(case_limit(o.limit)),
     };
     let options = WindowOptions {
         #[cfg(feature = "measure")]
@@ -1062,6 +1158,41 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     std::fs::write(config.data_dir.join("result.json"), format!("{result:#}"))
         .map_err(|e| format!("cannot write the case's result: {e}"))?;
     Ok((result, passed))
+}
+
+/// The file in a case's directory where its run writes each failure as it happens, a JSON line.
+const JOURNAL: &str = "journal.jsonl";
+
+/// The time a case's steps may take, of the `limit` seconds its process may: what the program's
+/// start and end need is left over, so the case records that it ran out of time (and every
+/// failure before) before its process is stopped.
+fn case_limit(limit: u64) -> Duration {
+    Duration::from_secs(limit.saturating_sub(20).max(10))
+}
+
+/// The record of a case whose process left none (it crashed, or was stopped at its limit): the
+/// failures its journal holds, then `reason`, marked as coming after the first of them when
+/// there was one.
+fn without_result(name: &str, file: &Path, journal: &str, reason: String) -> serde_json::Value {
+    let mut failures: Vec<serde_json::Value> = journal
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let first_line = failures.first().and_then(|f| f.get("line").cloned());
+    let mut last = json!({ "step": serde_json::Value::Null, "reason": reason, "after_failure": first_line.is_some() });
+    if let Some(line) = &first_line {
+        last["first_failure_line"] = line.clone();
+    }
+    failures.push(last);
+    let first = failures.first().cloned().unwrap_or_default();
+    json!({
+        "case": name,
+        "file": file,
+        "passed": false,
+        "failed_steps": failures.len(),
+        "failure": { "file": file, "line": first.get("line"), "step": first.get("step"), "reason": first.get("reason") },
+        "failures": failures,
+    })
 }
 
 /// Where a case's pictures go under `--pictures DIR`: `{case}` in DIR replaced by its name, else
@@ -1110,6 +1241,10 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     if let Some(pictures) = &o.pictures {
         command.arg("--pictures").arg(pictures);
     }
+    if o.patient {
+        command.arg("--patient");
+    }
+    command.arg("--limit").arg(o.limit.to_string());
     command.arg(file).stdout(std::process::Stdio::null());
     for (name, value) in profile(&o.root) {
         command.env(name, value);
@@ -1140,15 +1275,21 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     let result = std::fs::read_to_string(dir.join("result.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    let journal = std::fs::read_to_string(dir.join(JOURNAL)).unwrap_or_default();
     match (result, status) {
         (Some(result), _) => result,
-        (None, None) => failed(format!(
-            "the case took longer than {} s and was stopped",
-            o.limit
-        )),
-        (None, Some(status)) => failed(format!(
-            "the case's process ended without a result ({status})"
-        )),
+        (None, None) => without_result(
+            name,
+            file,
+            &journal,
+            format!("the case took longer than {} s and was stopped", o.limit),
+        ),
+        (None, Some(status)) => without_result(
+            name,
+            file,
+            &journal,
+            format!("the case's process ended without a result ({status})"),
+        ),
     }
 }
 
@@ -1204,10 +1345,33 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let case = case::read(&file)?;
         cases.push((file, case));
     }
+    let shard_of_case = o.shard.map(|(_, n)| {
+        let named: Vec<(&str, usize)> = cases
+            .iter()
+            .map(|(_, c)| (c.name.as_str(), c.steps.len()))
+            .collect();
+        shards(&named, n)
+    });
     if o.list {
-        let listed: Vec<serde_json::Value> = cases.iter().map(|(_, c)| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name) })).collect();
+        let listed: Vec<serde_json::Value> = cases.iter().enumerate().map(|(i, (_, c))| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name), "stage": stage_of(&c.name), "shard": shard_of_case.as_ref().map(|s| s[i] + 1) })).collect();
         let _ = std::fs::remove_dir_all(root);
-        return Ok((json!({ "cases": listed }), true));
+        let mut listing = json!({ "cases": listed });
+        if let (Some((_, n)), Some(of)) = (o.shard, &shard_of_case) {
+            listing["shards"] = (0..n)
+                .map(|k| {
+                    let members = || cases.iter().enumerate().filter(|(i, _)| of[*i] == k);
+                    json!({ "shard": k + 1, "cases": members().count(), "steps": members().map(|(_, (_, c))| c.steps.len()).sum::<usize>() })
+                })
+                .collect();
+        }
+        return Ok((listing, true));
+    }
+    if let (Some((i, _)), Some(of)) = (o.shard, &shard_of_case) {
+        let mut k = 0;
+        cases.retain(|_| {
+            k += 1;
+            of[k - 1] == i - 1
+        });
     }
     let started = Instant::now();
     let mut results = Vec::new();
@@ -1250,6 +1414,37 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 file.display()
             );
         }
+        // The case's other failures (the first is said above, as the Laboratory reads it).
+        for later in result
+            .get("failures")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .skip(1)
+        {
+            let line = later
+                .get("line")
+                .and_then(serde_json::Value::as_u64)
+                .map(|l| format!(":{l}"))
+                .unwrap_or_default();
+            let mark = match later
+                .get("screen_changed")
+                .and_then(serde_json::Value::as_bool)
+            {
+                Some(false) => " (after the first failure, the screen unchanged)",
+                Some(true) => " (after the first failure, the screen changed)",
+                None => " (after the first failure)",
+            };
+            eprintln!(
+                "lince-interface: {} also at {}{line}: {}{mark}",
+                case.name,
+                file.display(),
+                later
+                    .get("reason")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+            );
+        }
         results.push(result);
     }
     let failed = results
@@ -1259,6 +1454,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let keep = o.keep || failed > 0;
     let report = json!({
         "suite": o.suite,
+        "shard": o.shard.map(|(i, n)| format!("{i}/{n}")),
+        "patient": o.patient,
         "host": o.host.word(),
         "passed": results.len() - failed,
         "failed": failed,
@@ -1317,6 +1514,161 @@ mod tests {
             pictures_dir(Path::new("/p/new"), "todo"),
             Path::new("/p/new/todo")
         );
+        let o = args(&["--suite", "workspace", "--shard", "3/8", "--patient"]).expect("a shard");
+        assert_eq!((o.shard, o.patient), (Some((3, 8)), true));
+        for wrong in ["0/8", "9/8", "8", "a/b", "1/0", "1/1001", ""] {
+            assert!(
+                args(&["--suite", "workspace", "--shard", wrong]).is_err(),
+                "{wrong}"
+            );
+        }
+        assert!(args(&["--suite", "workspace", "--shard"]).is_err());
+    }
+
+    #[test]
+    fn a_case_without_a_result_keeps_the_failures_of_its_journal() {
+        let file = Path::new("/tmp/x.case");
+        let journal = "{\"line\":4,\"step\":\"click button “A”\",\"reason\":\"no button “A”\",\"after_failure\":false}\n{\"line\":9,\"step\":\"wait for label “B”\",\"reason\":\"no label “B”\",\"after_failure\":true,\"first_failure_line\":4}\n";
+        let r = without_result(
+            "x",
+            file,
+            journal,
+            "the case's process ended without a result (signal 11)".into(),
+        );
+        assert_eq!(r["passed"], json!(false));
+        let failures = r["failures"].as_array().expect("the failures");
+        assert_eq!(failures.len(), 3);
+        assert_eq!(failures[2]["after_failure"], json!(true));
+        assert_eq!(failures[2]["first_failure_line"], json!(4));
+        assert_eq!(r["failure"]["line"], json!(4));
+        assert_eq!(r["failure"]["reason"], json!("no button “A”"));
+        // A crash before any failure is the case's one failure.
+        let r = without_result("x", file, "", "stopped".into());
+        assert_eq!(r["failures"].as_array().map(Vec::len), Some(1));
+        assert_eq!(r["failures"][0]["after_failure"], json!(false));
+        assert_eq!(r["failure"]["reason"], json!("stopped"));
+        assert!(
+            case_limit(300) < Duration::from_secs(300) && case_limit(5) >= Duration::from_secs(10)
+        );
+    }
+
+    #[test]
+    fn a_stage_is_the_workspace_number_and_its_letter() {
+        assert_eq!(stage_of("workspace_002_scene_saved"), "workspace_002");
+        assert_eq!(stage_of("workspace_002_scene_reopened"), "workspace_002");
+        assert_eq!(stage_of("workspace_005b_one_store"), "workspace_005b");
+        assert_eq!(
+            stage_of("workspace_005b_one_store_reopened"),
+            "workspace_005b"
+        );
+        assert_eq!(stage_of("workspace_005_definition_import"), "workspace_005");
+        assert_eq!(
+            stage_of("workspace_003_004_bracket_example"),
+            "workspace_003"
+        );
+        assert_eq!(
+            stage_of("workspace_105a_scenario_in_the_scene"),
+            "workspace_105a"
+        );
+        assert_eq!(stage_of("workspace_131_bus_trace"), "workspace_131");
+        assert_eq!(stage_of("workspace_7"), "workspace_7");
+        assert_eq!(stage_of("workspace_showoff"), "workspace_showoff");
+        assert_eq!(stage_of("showoff"), "showoff");
+        assert_eq!(
+            stage_of("protein_area_filter_visible_and_selectable"),
+            "protein_area_filter_visible_and_selectable"
+        );
+    }
+
+    #[test]
+    fn shards_keep_each_stage_together_in_the_suite_order_and_even_out_the_steps() {
+        let all = bundled().expect("every bundled case reads");
+        let (workspace, _) = select(&all, "workspace").expect("the workspace suite");
+        let named: Vec<(&str, usize)> = workspace
+            .iter()
+            .map(|c| (c.name.as_str(), c.steps.len()))
+            .collect();
+        assert!(named.len() > 50, "the workspace suite has its cases");
+        for n in [1, 2, 3, 8, 16, 200] {
+            let of = shards(&named, n);
+            assert_eq!(of.len(), named.len(), "every case is in a shard");
+            assert!(of.iter().all(|&k| k < n), "shards are 0 to N-1");
+            assert_eq!(of, shards(&named, n), "the same cases give the same shards");
+            for (i, (name, _)) in named.iter().enumerate() {
+                for (j, (other, _)) in named.iter().enumerate() {
+                    if stage_of(name) == stage_of(other) {
+                        assert_eq!(of[i], of[j], "{name} and {other} are one stage");
+                    }
+                }
+            }
+            // Each case in exactly one shard: the shards' cases, together, are the suite once,
+            // and each shard keeps the suite's order.
+            let mut seen = Vec::new();
+            for k in 0..n {
+                let members: Vec<usize> = (0..named.len()).filter(|&i| of[i] == k).collect();
+                assert!(members.windows(2).all(|w| w[0] < w[1]));
+                seen.extend(members);
+            }
+            seen.sort_unstable();
+            assert_eq!(seen, (0..named.len()).collect::<Vec<_>>());
+            // As even as the stages allow: no shard is heavier than the lightest one by more than
+            // the heaviest stage.
+            let mut stage_steps: std::collections::BTreeMap<&str, usize> = Default::default();
+            for (name, steps) in &named {
+                *stage_steps.entry(stage_of(name)).or_default() += (*steps).max(1);
+            }
+            let heaviest = stage_steps.values().copied().max().unwrap_or(0);
+            let load: Vec<usize> = (0..n)
+                .map(|k| {
+                    named
+                        .iter()
+                        .zip(&of)
+                        .filter(|(_, s)| **s == k)
+                        .map(|((_, steps), _)| (*steps).max(1))
+                        .sum()
+                })
+                .collect();
+            if n <= stage_steps.len() {
+                let (lo, hi) = (load.iter().min().copied(), load.iter().max().copied());
+                assert!(
+                    hi.unwrap_or(0) - lo.unwrap_or(0) <= heaviest,
+                    "{n} shards: {load:?}"
+                );
+            }
+        }
+        // The stages that hand a folder on stay together, in their order.
+        let of = shards(&named, 8);
+        let at = |name: &str| {
+            named
+                .iter()
+                .position(|(n, _)| *n == name)
+                .unwrap_or_else(|| panic!("{name} is a workspace case"))
+        };
+        for (first, then) in [
+            ("workspace_002_scene_saved", "workspace_002_scene_reopened"),
+            (
+                "workspace_005b_one_store",
+                "workspace_005b_one_store_reopened",
+            ),
+        ] {
+            assert_eq!(of[at(first)], of[at(then)]);
+            assert!(at(first) < at(then));
+        }
+        // Small hand-made suites.
+        assert_eq!(shards(&[], 4), Vec::<usize>::new());
+        assert_eq!(
+            shards(
+                &[
+                    ("workspace_001_a", 10),
+                    ("workspace_001_b", 10),
+                    ("workspace_002_a", 15),
+                    ("x", 5)
+                ],
+                2
+            ),
+            [0, 0, 1, 1]
+        );
+        assert_eq!(shards(&[("a", 1), ("b", 1), ("c", 1)], 5), [0, 1, 2]);
     }
 
     #[test]

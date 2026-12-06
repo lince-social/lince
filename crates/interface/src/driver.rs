@@ -169,4 +169,8 @@ pub struct Drive {
     pub picture: bool,
     /// Where pictures and crops are written.
     pub out_dir: std::path::PathBuf,
+    /// Where each failure is written as it happens ([`run::Reach::journal`]).
+    pub journal: Option<std::path::PathBuf>,
+    /// The case's time limit from its first step ([`run::Reach::limit`]).
+    pub limit: Option<std::time::Duration>,
 }

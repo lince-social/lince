@@ -167,7 +167,9 @@ fn run() -> Result<(String, Vec<String>), String> {
     let mount_at = source_points[mount];
     let mut fields = vec![
         source.to_string_lossy().into_owned(),
-        "0.25".to_owned(),
+        // Half the faces: the 68 locked boundary vertices and the mount need at least 68
+        // triangles, so a quarter (64) cannot be reached and the form would keep the full mesh.
+        "0.5".to_owned(),
         TOLERANCE.to_string(),
         format!("[[0,{mount}]]"),
         baked.to_string_lossy().into_owned(),
@@ -183,7 +185,7 @@ fn run() -> Result<(String, Vec<String>), String> {
     let (next, report) = apply("Preview simplification", &fields)?;
     fields = next;
     lines.push(format!(
-        "Preview at a quarter of the faces within {TOLERANCE} m · {report}"
+        "Preview at half of the faces within {TOLERANCE} m · {report}"
     ));
     let bound: f32 = report
         .rsplit_once("certified ")

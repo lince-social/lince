@@ -88,6 +88,7 @@ pub mod finish;
 pub(crate) mod firmware_mcu;
 pub mod frame_inspection;
 pub mod furnish_room;
+pub mod garment;
 pub mod garden;
 pub mod heat_history;
 pub mod input;

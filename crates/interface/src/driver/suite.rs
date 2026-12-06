@@ -689,6 +689,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-179-joint-loads.case",
         include_str!("../../cases/workspace-179-joint-loads.case"),
     ),
+    // Stage 177: the attached garment, a knit panel on the mechanism's upper link, interactive
+    // then validated, against the closed-form drape.
+    (
+        "workspace-177-attached-garment.case",
+        include_str!("../../cases/workspace-177-attached-garment.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

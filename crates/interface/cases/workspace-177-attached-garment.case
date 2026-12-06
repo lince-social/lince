@@ -1,0 +1,33 @@
+# Stage 177's showcase (Cloth 21.T09, contract 21's W05 subset, D21.9 Cloth and strands, D18.6 An
+# interactive deformable tier): an attached garment. A 0.32 m × 0.4 m knit panel of 5 × 11 nodes
+# (0.2 kg/m², 10 N/m warp and weft, damping 10 1/s) hangs from the whole length of the B41
+# mechanism's upper link, mapped through stage 142's articulation. It runs first on the
+# interactive XPBD tier at 40 substeps a 60 Hz frame, inside its projection budget, then on the
+# validated implicit Newton tier. Both are compared with the closed-form drape
+# ρg(Hy − y²/2)/Y. The bench also sweeps the substeps, compares the tiers with shear, drops the
+# panel on a floor, swings the link 20°, reopens the saved garment and replays it, cancels a run
+# and refuses a frame over its budget. The unit tests of `lince-dynamics`
+# (src/garment/tests.rs) prove the bounds, the contacts, the map's refusals and the replay.
+case workspace_177_attached_garment
+tags workspace
+output 1920x1200
+timeout 60
+
+emit "open-laboratory"
+wait for button "Attached garment"
+click button "Attached garment"
+wait for label "Laboratory status" value "Attached garment: interactive tier within the reference *"
+wait for label "Method garment-warp-weft/1 *"
+wait for label "Panel · 5 × 11 nodes on the mechanism's upper link *"
+wait for label "Interactive · 40 substeps · bottom drop *"
+wait for label "Interactive budget · 3760 projections a frame (limit 16384) *"
+wait for label "Validated · bottom drop *"
+wait for label "Time step · 20, 40, 80 substeps: *"
+wait for label "Shear 10 N/m · the tiers *"
+wait for label "Floor 5 mm under · penetration *"
+wait for label "Swinging the link 20° · attachment error *"
+wait for label "Reopened · the same garment, the same drape"
+wait for label "Cancelled · at frame 10 · the reached state is kept"
+wait for label "Quota · 1000 projections a frame refused: *"
+snapshot "attached-garment"
+tree

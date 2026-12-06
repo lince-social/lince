@@ -9,8 +9,6 @@
 //! and both surfaces are sampled against each other at four times the review's rate, every point
 //! within the reported bound.
 
-use std::path::Path;
-
 use lince_world::bvh::TriBvh;
 use lince_world::math::Vec3;
 use lince_world::model::{ModelAsset, import_file};

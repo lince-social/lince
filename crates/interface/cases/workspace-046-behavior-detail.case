@@ -1,0 +1,46 @@
+# Stage 046 (behavior detail of one occurrence): the Laboratory's two timer-backed lamp
+# occurrences, each with a policy of its own, on one event kernel. Lamp A starts on Automatic (full
+# only while an image is wanted), Lamp B is pinned to Full. With both timers armed, Lamp A is
+# turned to Functional: only Lamp A is resolved again and both timers still fire at 1 s with the
+# same state. Lamp A's mesh is simplified with its behavior untouched; back on Automatic with no
+# image consumer it renders nothing, and an image demand admits it up to its cap.
+case workspace_046_behavior_detail
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Lamp A policy"
+expect label "Behavior detail status" value "Lamp A · requested Automatic · effective functional · required timer output [Int(0)] · clock 0 ns · image 0 px/s · full mesh · resolved 1×\nLamp B · requested Full · effective full · required timer output [Int(0)] · clock 0 ns · image 0 px/s · full mesh · resolved 1×"
+
+# The start instant: both timers armed for 1 s.
+click button "Step lamp timers"
+wait for label "Behavior detail status" value "Lamp A · requested Automatic · effective functional · required timer output [Int(0)] · clock 0 ns · image 0 px/s · full mesh · resolved 1×\nLamp B · requested Full · effective full · required timer output [Int(0)] · clock 0 ns · image 0 px/s · full mesh · resolved 1×"
+
+# During the timer, Lamp A to Full and then to its functional alternative: only Lamp A resolves.
+click button "Lamp A policy"
+wait for label "Behavior detail status" value "Lamp A · requested Full · effective full · * · resolved 2×\nLamp B · requested Full · effective full · * · resolved 1×"
+click button "Lamp A policy"
+wait for label "Behavior detail status" value "Lamp A · requested Functional · effective functional · required timer output [Int(0)] · clock 0 ns · image 0 px/s · full mesh · resolved 3×\nLamp B · requested Full · effective full · required timer output [Int(0)] · clock 0 ns · image 0 px/s · full mesh · resolved 1×"
+
+# The timers fire at 1 s for both occurrences alike: the same event sequence and state.
+click button "Step lamp timers"
+wait for label "Behavior detail status" value "Lamp A · requested Functional · effective functional · required timer output [Int(1)] · clock 1000000000 ns · image 0 px/s · full mesh · resolved 3×\nLamp B · requested Full · effective full · required timer output [Int(1)] · clock 1000000000 ns · image 0 px/s · full mesh · resolved 1×"
+
+# The mesh detail is independent of the behavior: no resolution, no event.
+click button "Lamp A mesh"
+wait for label "Behavior detail status" value "Lamp A · requested Functional · effective functional · required timer output [Int(1)] · clock 1000000000 ns · image 0 px/s · coarse mesh · resolved 3×\nLamp B · requested Full · effective full · required timer output [Int(1)] · clock 1000000000 ns · image 0 px/s · full mesh · resolved 1×"
+
+# Back to Automatic with no image consumer: functional, nothing rendered.
+click button "Lamp A policy"
+wait for label "Behavior detail status" value "Lamp A · requested Automatic · effective functional · required timer output [Int(1)] · clock 1000000000 ns · image 0 px/s · coarse mesh · resolved 4×\n*resolved 1×"
+# An image is wanted: full, admitted at the cap of 320 × 240 at 15 frames a second.
+click button "Toggle image demand"
+wait for label "Behavior detail status" value "Lamp A · requested Automatic · effective full · required timer output [Int(1)] · clock 1000000000 ns · image 1152000 px/s · coarse mesh · resolved 5×\n*resolved 1×"
+click button "Toggle image demand"
+wait for label "Behavior detail status" value "Lamp A · requested Automatic · effective functional · * · image 0 px/s · coarse mesh · resolved 6×\n*resolved 1×"
+
+# The periodic timers go on together, whatever each occurrence's policy.
+click button "Step lamp timers"
+wait for label "Behavior detail status" value "Lamp A · * · required timer output [Int(2)] · clock 2000000000 ns · * · resolved 6×\nLamp B · requested Full · effective full · required timer output [Int(2)] · clock 2000000000 ns · image 0 px/s · full mesh · resolved 1×"
+tree

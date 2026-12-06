@@ -1,0 +1,24 @@
+# Stage 049 (edit a molecule as a structure): the Laboratory's molecule bench on the bounded MDL
+# V2000 fixture of `lince-specimen` (C bonded to O and to N-15, one opaque SDF property). The C–O
+# bond is edited from single to double and exported: only that field changes. The export is
+# reopened with its atom rows swapped (and its bond rows renumbered), and the selected atoms C1 and
+# O2 are found again by graph matching, with the edited order and the isotope kept. A symmetric
+# N–C–N record needs a repair; a wedge is retained and reported for review; a query bond and a
+# V3000 table are refused. (The impostor drawing of check 2 has no renderer yet.)
+case workspace_049_molecule_structure
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Molecule structure"
+click button "Molecule structure"
+wait for label "Laboratory status" value "Molecule structure: bond edited and exported, reopened and matched after reordering; stereo reported for review"
+wait for label "Opened conformer “example” · atoms C1, O2, N3 · 2 bonds · N3 isotope 15"
+wait for label "Bond C1–O2 order 1 → 2 · the export differs from the source in that field alone"
+wait for label "Reopened with atom rows 1 and 2 swapped: selected C1 → row 2, O2 → row 1 · bond order 2 · N3 isotope 15 · SDF property kept"
+wait for label "N–C–N record: graph-equivalent or unresolved atoms; selection requires repair"
+wait for label "Wedge on C1–O2: Bond stereo retained as source data; stereo editing and correspondence require review · exported unchanged"
+wait for label "Query bond order 8: refused · query bond order unsupported"
+wait for label "V3000 table: refused · only V2000 connection tables are supported"
+tree

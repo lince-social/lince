@@ -68,7 +68,7 @@ fn preview(crystal: &Crystal<'_>, copies: [u16; 3]) -> Result<String, String> {
     let images = crystal.supercell(copies, 4096)?;
     let basis = crystal.lattice_vectors();
     let mut out = format!(
-        "{} source sites · {} symmetry operators · {} images\nLattice vectors in Å: {:?}",
+        "{} source sites · {} symmetry operators · {} images\nLattice vectors in Å: {:?}\n",
         crystal.sites().len(),
         crystal.operators().len(),
         images.len(),
@@ -77,7 +77,7 @@ fn preview(crystal: &Crystal<'_>, copies: [u16; 3]) -> Result<String, String> {
     for site in crystal.sites() {
         writeln!(
             out,
-            "\n{} · fractional {:?} · occupancy {}",
+            "{} · fractional {:?} · occupancy {}",
             site.label,
             site.fractional.map(|p| p.value),
             site.occupancy.value

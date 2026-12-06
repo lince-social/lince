@@ -26,7 +26,11 @@
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
 //!   (stage 118, [`super::fault`]); "Trail effect", "Face references", "Building exchange",
 //!   "Named nets", "Small circuit" and "Fidelity handoff" (stages 056, 060, 065, 066, 071 and
-//!   074, [`super::trail_effect`] and its neighbours); "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
+//!   074, [`super::trail_effect`] and its neighbours); "Molecule structure" (stage 049,
+//!   [`super::molecule`]); "Enter and return" (stage 044, [`super::scale_entry`]); "Trial as an
+//!   object" (stage 048, [`super::object_trial`]); "What recomputed" (stage 012a,
+//!   [`super::recompute`]); "Bake a doorway room" (stage 031, [`super::doorway_bake`]);
+//!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
 //!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
@@ -1321,6 +1325,57 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             });
         }
+        // The molecule bench (stage 049): a bond of the V2000 fixture edited and exported, the
+        // export reopened with its rows reordered and the selected atoms matched again, stereo
+        // reported for review and what the subset does not take refused.
+        let l = lab.clone();
+        look::button(w, stage_row, super::molecule::BENCH, move |w| {
+            let (status, lines) = super::molecule::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The scale entry bench (stage 044): Enter, Surroundings and Back over the Showoff room's
+        // declared views, a subject with no interior, refusals and a revoked source recovered.
+        let l = lab.clone();
+        look::button(w, stage_row, super::scale_entry::BENCH, move |w| {
+            let (status, lines) = super::scale_entry::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The object trial bench (stage 048): a placement driven in a temporary trial, discarded
+        // with nothing written, kept as one guarded move and undone, revoked mid-trial.
+        let l = lab.clone();
+        look::button(w, stage_row, super::object_trial::BENCH, move |w| {
+            let (status, lines) = super::object_trial::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The incremental engine's bench (stage 012a): what recomputed when one of 10,000
+        // placements moved and moved back, a closed inspector, and selections carried by maps.
+        let l = lab.clone();
+        look::button(w, stage_row, super::recompute::BENCH, move |w| {
+            let (status, lines) = super::recompute::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The doorway bake bench (stage 031): the "Bake protected mesh detail" form's operations
+        // on a room wall with a doorway made in code, reviewed, cancelled, baked and sampled.
+        let l = lab.clone();
+        look::button(w, stage_row, super::doorway_bake::BENCH, move |w| {
+            let (status, lines) = super::doorway_bake::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
         // The anatomical reference (stage 040): a structure of a pack generated in code found in
         // two views of the rigged arm, annotated, the detail hidden, reopened and recovered.
         let anatomy_row = look::wrap_row(w, shelf);

@@ -985,6 +985,110 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-047-possess-to-place.case",
         include_str!("../../cases/workspace-047-possess-to-place.case"),
     ),
+    // Stage 012a: the Laboratory's What recomputed bench: one of 10,000 placements moved (3
+    // queries ran) and moved back (recalled), a closed inspector marking nothing, a named
+    // selection following a reorder and a split.
+    (
+        "workspace-012a-what-recomputed.case",
+        include_str!("../../cases/workspace-012a-what-recomputed.case"),
+    ),
+    // Stage 027: two Kamalie Castles, one board focused and played through its seeded room to the
+    // exit, restarted and released while the other keeps its own actor and focus; one dragged, the
+    // other closed.
+    (
+        "workspace-027-kamalie-room.case",
+        include_str!("../../cases/workspace-027-kamalie-room.case"),
+    ),
+    // Stage 029: the Topology Castle's doorway on a new room wall: jambs and lintel dragged
+    // through intermediate previews, refused past the wall's edge, cancelled, set and committed as
+    // one edit; a stale commit refused, undo and redo.
+    (
+        "workspace-029-opening-preview.case",
+        include_str!("../../cases/workspace-029-opening-preview.case"),
+    ),
+    // Stage 031: the Laboratory's doorway bake bench: the Bake protected mesh detail form's
+    // operations on a room wall made in code, previewed, cancelled, refused unreviewed, baked,
+    // reopened, its doorway, edge and mount kept within the certified bound.
+    (
+        "workspace-031-doorway-bake.case",
+        include_str!("../../cases/workspace-031-doorway-bake.case"),
+    ),
+    // Stage 044: the Laboratory's scale entry bench: Enter and Back through the Showoff room's
+    // assembly and screw with their framing, a subject with no interior, private, offline and
+    // editing refusals, prefetch, a revoked source recovered.
+    (
+        "workspace-044-enter-and-return.case",
+        include_str!("../../cases/workspace-044-enter-and-return.case"),
+    ),
+    // Stage 045: a sensor wired to a lamp drives one lamp housing while the other keeps its
+    // constant glow; the light sensor reads the lamp's lumens, nothing wakes when idle, the
+    // connection and the controller removed.
+    (
+        "workspace-045-sensor-lamp.case",
+        include_str!("../../cases/workspace-045-sensor-lamp.case"),
+    ),
+    // Stage 046: two timer-backed lamp occurrences, one turned functional during its timer while
+    // the other stays pinned, the same events at 1 s, the mesh simplified apart and the image
+    // demand admitted to its cap.
+    (
+        "workspace-046-behavior-detail.case",
+        include_str!("../../cases/workspace-046-behavior-detail.case"),
+    ),
+    // Stage 048: the Laboratory's object trial bench: a placement driven in a temporary trial,
+    // released and discarded with nothing written, another kept as one guarded move and undone, a
+    // trial revoked mid-way.
+    (
+        "workspace-048-object-trial.case",
+        include_str!("../../cases/workspace-048-object-trial.case"),
+    ),
+    // Stage 049: the Laboratory's molecule bench: a bond of the V2000 fixture edited and exported,
+    // reopened with its rows reordered and the selected atoms matched, a symmetric record
+    // repaired, stereo reported, a query bond and V3000 refused.
+    (
+        "workspace-049-molecule-structure.case",
+        include_str!("../../cases/workspace-049-molecule-structure.case"),
+    ),
+    // Stage 050: the nonorthogonal crystal cell fixture expanded with its exact operators to the
+    // stated formula and density, a site edited and a 2 × 3 × 1 supercell of 18 images listed, an
+    // invalid occupancy and an overlap refused, a lattice edit.
+    (
+        "workspace-050-crystal-cell.case",
+        include_str!("../../cases/workspace-050-crystal-cell.case"),
+    ),
+    // Stage 051: the bundled hairpin opened as a Macromolecular specimen, a residue picked from
+    // the sequence with its alternate sites, annotated, the ion picked in the 3D view and the view
+    // turned.
+    (
+        "workspace-051-protein-workspace.case",
+        include_str!("../../cases/workspace-051-protein-workspace.case"),
+    ),
+    // Stage 052: two Editable hatch placements on one template, one published with new dimensions
+    // and the other made unique, a broken parameter and an invalid profile refused with the last
+    // shape kept, the Open/Close action.
+    (
+        "workspace-052-editable-hatch.case",
+        include_str!("../../cases/workspace-052-editable-hatch.case"),
+    ),
+    // Stage 053: the hatch's hold fragment on two occurrences, a retrigger extending the hold,
+    // retrigger off, a hold of its own on the second, and an immediate feedback wire refused with
+    // the loop named.
+    (
+        "workspace-053-hold-fragment.case",
+        include_str!("../../cases/workspace-053-hold-fragment.case"),
+    ),
+    // Stage 054: the Laboratory's lamp trial stepped through two equal-time triggers, each lamp
+    // input naming its trigger and cause, reproduced after reset, played on the clock and
+    // discarded back to its source.
+    (
+        "workspace-054-lamp-trace.case",
+        include_str!("../../cases/workspace-054-lamp-trace.case"),
+    ),
+    // Stage 055: the hatch's visual pulse edited, previewed, cancelled and saved, an invalid value
+    // refused, a captured time replayed in the shader and the animation handed back to the Stage.
+    (
+        "workspace-055-pulse-appearance.case",
+        include_str!("../../cases/workspace-055-pulse-appearance.case"),
+    ),
     // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
     // the accepted plan, and the accepted ledger unchanged after discarding it.
     (

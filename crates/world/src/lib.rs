@@ -24,7 +24,12 @@
 //! | [`instances`] | instance tables: populations without a row each, their hierarchy, one draw per mesh and level |
 //! | [`products`], [`cache`] | products shared by source and purpose with counted demand and fenced release; S3-FIFO admission |
 //! | [`population`] | stage 019's fixture and route: two views, an edit, closing, 100,000 occurrences |
+//! | [`presentation`] | several presentations of one content: own anchor, layout and focus, shared leased draw products, one instance buffer for every view (stage 009) |
 //! | [`scale`] | frames that each declare a unit, a render unit per view from its root frame, stage 019a's thin scale route |
+//! | [`skin`] | a surface bound to a rig: weights, corrective morphs, attachments, stale-bind repair, moving bounds, the skinning shader (stage 038) |
+//! | [`motion`] | authored clips on the shared pose coordinates: sampled within a stated error, retargeted through a validated map, blended per occurrence on the kernel's clock (stage 039) |
+//! | [`anatomy`] | an anatomical reference pack over a rig: detail on demand, two views, correspondence and pose-linked annotations (stage 040) |
+//! | [`character`] | a character's detail policy: coverage, appearance and calculation per view, slab admission and release on last demand, control authority, budgets (stage 042) |
 //! | [`support`] | render and collision products of one source published apart, by generation; obsolete ones refused (stage 032) |
 //! | [`package`] | Workspace packages: a profile's permitted closure, the header-first pack and the directory form, offline reopening, resumable verified transfer |
 
@@ -68,12 +73,14 @@
 //! Samplers: the shadow sampler compares `GREATER_OR_EQUAL` with linear filtering and clamps to
 //! the edge; the texture sampler repeats with trilinear filtering. Formats: [`shaders::formats`].
 
+pub mod anatomy;
 pub mod building;
 pub mod bvh;
 pub mod cache;
 pub mod cad_history;
 pub mod exact_finish;
 pub mod camera;
+pub mod character;
 pub mod collide;
 pub mod coords;
 pub mod cull;
@@ -81,6 +88,8 @@ pub mod effect;
 pub mod field;
 pub mod fixture;
 pub mod gpu;
+/// Imported models as editable layers of a model document (stage 076).
+pub mod imported;
 pub mod instances;
 pub mod interference;
 pub mod laminate;
@@ -88,9 +97,11 @@ pub mod math;
 pub mod mesh;
 pub mod mesh_variants;
 pub mod model;
+pub mod motion;
 pub mod package;
 pub mod population;
 pub mod possession;
+pub mod presentation;
 pub mod products;
 pub mod records;
 pub mod scale;
@@ -98,6 +109,7 @@ pub mod shaders;
 pub mod shadow;
 pub mod simplify;
 pub mod site;
+pub mod skin;
 pub mod splat;
 pub mod steady_heat;
 pub mod support;

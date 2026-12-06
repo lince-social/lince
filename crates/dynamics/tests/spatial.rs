@@ -668,3 +668,23 @@ fn a_card_under_the_ground_is_put_back_on_top() {
         z(&w, 1)
     );
 }
+
+/// Workspace stage 023's counters: the bodies the solver moves and the islands they make. A
+/// falling pile is awake in one island per touching group; at rest both counts are zero.
+#[test]
+fn active_bodies_and_islands_are_counted_and_fall_to_zero_at_rest() {
+    let mut w = spatial(false);
+    flat(&mut w, 1, 0.0, 0.0, 40.0, [200.0, 100.0]);
+    flat(&mut w, 2, 0.0, 0.0, 80.0, [200.0, 100.0]);
+    flat(&mut w, 3, 1_000.0, 0.0, 40.0, [200.0, 100.0]);
+    steps(&mut w, 1);
+    assert_eq!(w.active_bodies(), 3, "three cards falling");
+    let islands = w.active_islands().expect("rapier keeps islands");
+    assert!(
+        (2..=3).contains(&islands),
+        "the far card alone, the other two apart or touching: {islands}"
+    );
+    assert!(settle(&mut w, 1_200) < 1_200, "the world comes to rest");
+    assert_eq!(w.active_bodies(), 0);
+    assert_eq!(w.active_islands(), Some(0));
+}

@@ -427,6 +427,14 @@ pub trait Stepping {
     fn state_hash(&self) -> u64;
 }
 
+/// A domain whose state can be written as bytes and read back, on any machine: what the
+/// snapshots of a recording need (Workspace D20.1, stage 143). The bytes restore the state that
+/// [`Stepping::get_state`] would give, with the same [`Stepping::state_hash`].
+pub trait StateBytes: Stepping {
+    fn state_bytes(&self) -> Vec<u8>;
+    fn set_state_bytes(&mut self, bytes: &[u8]) -> Result<(), StepError>;
+}
+
 /// The hash of a domain's state: FNV-1a over little-endian bytes, the same on every machine.
 #[derive(Clone, Copy, Debug)]
 pub struct StateHasher(u64);

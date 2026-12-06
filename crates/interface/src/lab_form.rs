@@ -31,7 +31,8 @@ pub(crate) trait FormSource {
         _doc: Rc<RefCell<String>>,
         _status: lince_content::reactive::Signal<Arc<str>>,
         _study: StudyReport,
-    ) {}
+    ) {
+    }
 
     fn parts(&self) -> (&Form, Option<FileExchange>);
 }
@@ -65,7 +66,9 @@ pub(crate) fn open(
     let source = Rc::new(RefCell::new(source));
     let saved = source.clone();
     let study: StudyReport = Rc::new(RefCell::new(settings.iter().find_map(|(key, value)| {
-        if key.as_ref() == "linked-study.v1" && let Value::Text(text) = value {
+        if key.as_ref() == "linked-study.v1"
+            && let Value::Text(text) = value
+        {
             serde_json::from_str(text).ok()
         } else {
             None

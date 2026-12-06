@@ -16,22 +16,22 @@
 
 pub mod avr_gpio;
 pub mod bounded;
+pub mod coax_field;
+pub mod decay_inventory;
 pub mod eigen;
 pub mod enm;
+pub mod film_growth;
+pub mod heat_response;
+pub mod led_curve;
+pub mod orbit;
+pub mod planet_position;
 pub mod report;
 pub mod specimen;
 pub mod study;
 pub mod study_input;
 pub mod thermistor;
 pub mod trace_resistance;
-pub mod coax_field;
-pub mod led_curve;
-pub mod film_growth;
 pub mod water_photons;
-pub mod decay_inventory;
-pub mod heat_response;
-pub mod planet_position;
-pub mod orbit;
 
 /// The bundled specimen: an authored 36-residue helix-loop-helix whose B-factors are authored by
 /// a stated rule, not measured (the file says so). A real deposited entry is opened by path.
@@ -39,34 +39,34 @@ pub const FIXTURE: &str = include_str!("../data/hairpin.mmcif");
 /// The bundled specimen's name.
 pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 
-/// The methods a program registers for its workers (`lince_worker::child::main_with`).
-pub mod material_import;
+pub mod cohesive_opening;
+pub mod conformation_score;
+pub mod hydrogen_orbital;
 pub mod lj_minimum;
 pub mod lj_motion;
-pub mod hydrogen_orbital;
-pub mod reaction_crossing;
-pub mod conformation_score;
-pub mod oxygen_equilibrium;
-pub mod robertson;
-pub mod phase_exchange;
-pub mod spruce_growth;
-pub mod specialist;
+/// The methods a program registers for its workers (`lince_worker::child::main_with`).
+pub mod material_import;
 pub mod opamp;
-pub mod scalar_study;
+pub mod oxygen_equilibrium;
+pub mod phase_exchange;
+pub mod reaction_crossing;
 pub mod relaxation_cycle;
+pub mod robertson;
+pub mod scalar_study;
+pub mod specialist;
+pub mod spruce_growth;
 pub mod synthetic_viscoelastic;
-pub mod cohesive_opening;
 
+pub mod acoustic_duct;
 pub mod coupon_press;
+pub mod laminar_channel;
 pub mod soil_settlement;
 pub mod thermal_expansion;
 pub mod thermoelastic_step;
-pub mod laminar_channel;
-pub mod acoustic_duct;
 
-pub mod strand_vibration;
 pub mod forward_hinge;
 pub mod isometric_force;
+pub mod strand_vibration;
 pub mod tissue_relaxation;
 
 pub const METHODS: &[lince_worker::Method] = &[
@@ -127,7 +127,10 @@ pub const METHODS: &[lince_worker::Method] = &[
         name: orbit::METHOD,
         run: orbit::run,
     },
-    lince_worker::Method { name: avr_gpio::METHOD, run: avr_gpio::run },
+    lince_worker::Method {
+        name: avr_gpio::METHOD,
+        run: avr_gpio::run,
+    },
     lince_worker::Method {
         name: <relaxation_cycle::Method as scalar_study::Study>::METHOD,
         run: scalar_study::evaluate::<relaxation_cycle::Method>,

@@ -45,28 +45,28 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod ac_sweep;
+mod avr_gpio;
 mod board_rules;
 mod bus_trace;
 mod capture;
+mod capture_fft;
 mod clocks;
 mod device_ports;
+mod hdl_part;
+mod live_circuit;
 mod material_file;
 mod materials;
 mod mechanism;
 mod motion_replay;
+mod noise_band;
+mod offline_circuit;
 mod opamp;
 mod physical_rig;
 mod ports;
-mod ac_sweep;
-mod noise_band;
-mod capture_fft;
-mod avr_gpio;
-mod hdl_part;
-mod rf_ports;
-mod offline_circuit;
-mod live_circuit;
 mod prototype;
 mod quantities;
+mod rf_ports;
 mod shared_area;
 
 use std::cell::{Cell, RefCell};
@@ -1424,29 +1424,45 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // benches (stages 186 to 189) fill two lines of their own, each kept inside the panel's
         // 616 px: on the benches' line they ran past its right edge.
         let analysis_row = look::row(w, frame, 6.0);
-        look::button(w, analysis_row, "AC response", move |w| w.set(page, Page::AcSweep));
+        look::button(w, analysis_row, "AC response", move |w| {
+            w.set(page, Page::AcSweep)
+        });
         let ac_sweep_state = Rc::new(RefCell::new(ac_sweep::Bench::default()));
         let ac_sweep_revision = w.signal(0u64);
-        look::button(w, analysis_row, "Thermal noise", move |w| w.set(page, Page::NoiseBand));
+        look::button(w, analysis_row, "Thermal noise", move |w| {
+            w.set(page, Page::NoiseBand)
+        });
         let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
         let noise_band_revision = w.signal(0u64);
-        look::button(w, analysis_row, "RF network", move |w| w.set(page, Page::RfPorts));
+        look::button(w, analysis_row, "RF network", move |w| {
+            w.set(page, Page::RfPorts)
+        });
         let rf_ports_state = Rc::new(RefCell::new(rf_ports::Bench::default()));
         let rf_ports_revision = w.signal(0u64);
-        look::button(w, analysis_row, "Capture spectrum", move |w| w.set(page, Page::CaptureFft));
+        look::button(w, analysis_row, "Capture spectrum", move |w| {
+            w.set(page, Page::CaptureFft)
+        });
         let capture_fft_state = Rc::new(RefCell::new(capture_fft::Bench::default()));
         let capture_fft_revision = w.signal(0u64);
         let firmware_row = look::row(w, frame, 6.0);
-        look::button(w, firmware_row, "AVR GPIO", move |w| w.set(page, Page::AvrGpio));
+        look::button(w, firmware_row, "AVR GPIO", move |w| {
+            w.set(page, Page::AvrGpio)
+        });
         let avr_gpio_state = Rc::new(RefCell::new(avr_gpio::Bench::default()));
         let avr_gpio_revision = w.signal(0u64);
-        look::button(w, firmware_row, "HDL part", move |w| w.set(page, Page::HdlPart));
+        look::button(w, firmware_row, "HDL part", move |w| {
+            w.set(page, Page::HdlPart)
+        });
         let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
         let hdl_part_revision = w.signal(0u64);
-        look::button(w, firmware_row, "Saved audio circuit", move |w| w.set(page, Page::OfflineCircuit));
+        look::button(w, firmware_row, "Saved audio circuit", move |w| {
+            w.set(page, Page::OfflineCircuit)
+        });
         let offline_circuit_state = Rc::new(RefCell::new(offline_circuit::Bench::default()));
         let offline_circuit_revision = w.signal(0u64);
-        look::button(w, firmware_row, "Live audio circuit", move |w| w.set(page, Page::LiveCircuit));
+        look::button(w, firmware_row, "Live audio circuit", move |w| {
+            w.set(page, Page::LiveCircuit)
+        });
         let live_circuit_state = Rc::new(RefCell::new(live_circuit::Bench::default()));
         let live_circuit_revision = w.signal(0u64);
         let bench = bench.clone();
@@ -1738,12 +1754,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
                 Page::NoiseBand => {
                     w.get(noise_band_revision);
-                    w.untrack(|w| noise_band::show(w, body, &noise_band_state, noise_band_revision));
+                    w.untrack(|w| {
+                        noise_band::show(w, body, &noise_band_state, noise_band_revision)
+                    });
                     return;
                 }
                 Page::CaptureFft => {
                     w.get(capture_fft_revision);
-                    w.untrack(|w| capture_fft::show(w, body, &capture_fft_state, capture_fft_revision));
+                    w.untrack(|w| {
+                        capture_fft::show(w, body, &capture_fft_state, capture_fft_revision)
+                    });
                     return;
                 }
                 Page::AvrGpio => {
@@ -1763,12 +1783,21 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
                 Page::OfflineCircuit => {
                     w.get(offline_circuit_revision);
-                    w.untrack(|w| offline_circuit::show(w, body, &offline_circuit_state, offline_circuit_revision));
+                    w.untrack(|w| {
+                        offline_circuit::show(
+                            w,
+                            body,
+                            &offline_circuit_state,
+                            offline_circuit_revision,
+                        )
+                    });
                     return;
                 }
                 Page::LiveCircuit => {
                     w.get(live_circuit_revision);
-                    w.untrack(|w| live_circuit::show(w, body, &live_circuit_state, live_circuit_revision));
+                    w.untrack(|w| {
+                        live_circuit::show(w, body, &live_circuit_state, live_circuit_revision)
+                    });
                     return;
                 }
                 Page::Prototype => {

@@ -40,7 +40,11 @@ pub(super) fn buttons<S: Study>(
                 return;
             }
         };
-        let context = format!("{context}\nInputs · {} · {}", S::LABELS, specimen.parameters);
+        let context = format!(
+            "{context}\nInputs · {} · {}",
+            S::LABELS,
+            specimen.parameters
+        );
         let stop = match Cancel::new() {
             Ok(stop) => Arc::new(stop),
             Err(e) => {

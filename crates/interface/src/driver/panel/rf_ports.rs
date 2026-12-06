@@ -141,7 +141,9 @@ fn run(_: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, String>
         .parse()
         .map_err(|_| "Invalid count")?;
     if fields.next().is_some() || !(1e3..=1e8).contains(&first) || !(first..=1e8).contains(&last) {
-        return Err("Admit a 1 kHz–100 MHz lumped series-RL network and equal real Z0 ports".into());
+        return Err(
+            "Admit a 1 kHz–100 MHz lumped series-RL network and equal real Z0 ports".into(),
+        );
     }
     let frequencies =
         ac::frequencies(first, last, count).map_err(|e| format!("Sweep refused: {e:?}"))?;

@@ -96,6 +96,7 @@ pub(crate) mod sensor_lamp;
 pub mod shop_drawing;
 pub mod showoff;
 pub mod specimen_root;
+pub mod sheet_pattern;
 pub mod steady_heat;
 pub mod stone;
 pub mod study;

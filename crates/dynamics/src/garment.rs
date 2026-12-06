@@ -783,8 +783,11 @@ impl Sim {
             if self.held[n].is_some() {
                 continue;
             }
-            self.v[n][1] -= GRAVITY * h;
+            // Damping acts on the velocity the node carried, before this step's gravity: damped
+            // after it, a node at rest would fall only `damp` of g h² a step, and every tier would
+            // settle under gravity scaled by 1/(1 + c h) (1/7 short at c = 10 1/s and h = 1/60 s).
             self.v[n] = scale(self.v[n], damp);
+            self.v[n][1] -= GRAVITY * h;
             predicted[n] = add(self.x[n], scale(self.v[n], h));
         }
         predicted

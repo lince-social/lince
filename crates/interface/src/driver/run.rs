@@ -598,8 +598,13 @@ impl Run<'_> {
     }
 
     fn key(&mut self, chord: &str) -> Told {
+        self.key_edges(chord, &[true, false])
+    }
+
+    /// The key's edges in this order: pressed (`true`), released (`false`).
+    fn key_edges(&mut self, chord: &str, edges: &[bool]) -> Told {
         let key = input::chord(chord)?;
-        for pressed in [true, false] {
+        for &pressed in edges {
             self.send(StageCtl::KeyEvent {
                 keysym: key.keysym,
                 code: key.code,
@@ -1209,6 +1214,7 @@ impl Run<'_> {
                 Ok(Some(json!({ "at": [p[0], p[1]], "steps": steps })))
             }
             Step::Key(chord) => self.key(chord),
+            Step::Hold(chord, pressed) => self.key_edges(chord, &[*pressed]),
             Step::Type(text) => self.type_text(text),
             Step::Choose(t, choice) => {
                 self.click(t, false)?;

@@ -1,0 +1,84 @@
+# Stage 059 (Workspace 10.T01, contract 10): a dimensioned solid from a constrained sketch.
+# "Dimensioned solid" accepts its bracket in a confined M8 worker. The default 80 × 40 × 8 mm
+# bracket with a 10 mm bore matches the independent reference (3200 − 25π) × 8 mm³; a width edit
+# moves the volume, an overconstrained sketch is refused and the last accepted solid stands until
+# the width agrees again. Dragging the extrusion redraws the section without the worker (the
+# accepted properties do not move); accepting replaces them. A feature under the 0.00001 mm
+# tolerance is refused with the tolerance named. Fillet, shell and loft run, and the bundled STEP
+# tetrahedron is healed (one weld, 1000/6 mm³).
+case workspace_059_dimensioned_solid
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Dimensioned solid"
+wait for group "Dimensioned solid"
+wait for label "Solid properties" value "Bracket preview · accept to evaluate in a confined worker"
+
+# The default bracket against the independent reference.
+click button "Accept solid"
+wait for label "Solid properties" value "Fixed origin and axes · 0 free sketch dimensions*Hole Ø10 mm · thickness 8 mm · exact 24971.68147 mm³*"
+snapshot "workspace-059-default"
+
+# A width of 100 mm: (4000 − 25π) × 8 mm³.
+click field "Width"
+key Ctrl+A
+type "100"
+click button "Accept solid"
+wait for label "Solid properties" value "*Hole Ø10 mm · thickness 8 mm · exact 31371.68147 mm³*"
+
+# Overconstrained: a second width of 80 mm conflicts; the accepted solid stands.
+click field "Optional second width constraint"
+type "80"
+click button "Accept solid"
+wait for label "Solid properties" value "overconstrained sketch: conflicting width measurements at 0.00001 mm tolerance"
+click field "Width"
+key Ctrl+A
+type "80"
+click button "Accept solid"
+wait for label "Solid properties" value "*Hole Ø10 mm · thickness 8 mm · exact 24971.68147 mm³*"
+
+# The extrusion dragged: the section follows, the accepted properties stay until accepted.
+drag slider "Extrusion (mm)" to 40 0
+expect slider "Extrusion (mm)" other "8.0 mm"
+expect label "Solid properties" value "*Hole Ø10 mm · thickness 8 mm · exact 24971.68147 mm³*"
+click slider "Extrusion (mm)"
+key End
+expect slider "Extrusion (mm)" value "100.0 mm"
+expect label "Solid properties" value "*thickness 8 mm*"
+click button "Accept solid"
+wait for label "Solid properties" value "*Hole Ø10 mm · thickness 100 mm · exact 312146.01837 mm³*"
+
+# Features under the declared tolerance are refused, named.
+click field "Bore diameter"
+key Ctrl+A
+type "0.00005"
+click button "Accept solid"
+wait for label "Solid properties" value "feature invalid at absolute tolerance 0.00001 mm (minimum 0.0001 mm)"
+click field "Bore diameter"
+key Ctrl+A
+type "10"
+click field "Corner radius"
+key Ctrl+A
+type "0.00005"
+click button "Accept solid"
+wait for label "Solid properties" value "fillet or shell would collapse at 0.00001 mm tolerance"
+
+# Fillet, shell and loft.
+click field "Corner radius"
+key Ctrl+A
+type "5"
+click field "Shell wall/floor"
+key Ctrl+A
+type "2"
+click field "Top scale"
+key Ctrl+A
+type "1.2"
+click button "Accept solid"
+wait for label "Solid properties" value "Fixed origin and axes · 0 free sketch dimensions*Sketch → extrude → bore → corner fillet → pocket shell → scaled loft*Hole Ø10 mm · thickness 100 mm*"
+snapshot "workspace-059-features"
+
+# The bundled STEP tetrahedron, healed in a confined worker.
+click button "Inspect and heal STEP"
+wait for label "STEP healing" value "4 triangles · 1 welded point records · tolerance 0.00001 mm · enclosed volume 166.66666667 mm³"
+tree

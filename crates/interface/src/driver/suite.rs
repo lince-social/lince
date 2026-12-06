@@ -493,6 +493,116 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-075-adaptation.case",
         include_str!("../../cases/workspace-075-adaptation.case"),
     ),
+    // Stage 056: two trail occurrences on one captured sequence, the shared budget exhausted,
+    // every object released after the final expiry; ten trails at capacity inside the frame.
+    (
+        "workspace-056-trail-effect.case",
+        include_str!("../../cases/workspace-056-trail-effect.case"),
+    ),
+    // Stage 057: one lamp action from the inspector, the sensor area, Fiote and a remapped key;
+    // focus lost while the key is held replays nothing.
+    (
+        "workspace-057-action-binding.case",
+        include_str!("../../cases/workspace-057-action-binding.case"),
+    ),
+    // Stage 058: two lamp behaviors on one capture; a trial discarded, a broken link repaired and
+    // one variant adopted.
+    (
+        "workspace-058-compare-behaviors.case",
+        include_str!("../../cases/workspace-058-compare-behaviors.case"),
+    ),
+    // Stage 059: the bracket against its independent volume, overconstrained and recovered, the
+    // extrusion dragged, a sub-tolerance feature refused and the STEP fixture healed.
+    (
+        "workspace-059-dimensioned-solid.case",
+        include_str!("../../cases/workspace-059-dimensioned-solid.case"),
+    ),
+    // Stage 060: a face reference followed through a resize, a split one repaired, the last of
+    // ten features evaluated alone.
+    (
+        "workspace-060-face-references.case",
+        include_str!("../../cases/workspace-060-face-references.case"),
+    ),
+    // Stage 061: a hatch's travel and detector driven from its CAD width, operated repeatedly, a
+    // deleted parameter diagnosed and undone.
+    (
+        "workspace-061-bound-hatch.case",
+        include_str!("../../cases/workspace-061-bound-hatch.case"),
+    ),
+    // Stage 065: a bounded IFC fixture read, compared with a cut list, reopened byte-identical,
+    // its BCF issue located and its unsupported entities named.
+    (
+        "workspace-065-building-exchange.case",
+        include_str!("../../cases/workspace-065-building-exchange.case"),
+    ),
+    // Stage 066: B43's saved net graph against an independent circuit, a crossing without a
+    // junction, a terminal followed through the reopen.
+    (
+        "workspace-066-named-nets.case",
+        include_str!("../../cases/workspace-066-named-nets.case"),
+    ),
+    // Stage 071: the divider and RC references on the native solver, cancel, stale, settled and
+    // restored.
+    (
+        "workspace-071-small-circuit.case",
+        include_str!("../../cases/workspace-071-small-circuit.case"),
+    ),
+    // Stage 074: an RC timer switched detailed → reduced → detailed in its pulse; a PWM drive
+    // averaged.
+    (
+        "workspace-074-fidelity-handoff.case",
+        include_str!("../../cases/workspace-074-fidelity-handoff.case"),
+    ),
+    // Stage 077: a model with wrong axes registered to measured points, a withheld check, missing
+    // scale and collinear controls.
+    (
+        "workspace-077-measured-registration.case",
+        include_str!("../../cases/workspace-077-measured-registration.case"),
+    ),
+    // Stage 078: a renamed and a deleted source element reviewed, repaired and adopted.
+    (
+        "workspace-078-model-refresh.case",
+        include_str!("../../cases/workspace-078-model-refresh.case"),
+    ),
+    // Stage 078, reopened: the adopted revision after a restart on the same Cell and scene.
+    (
+        "workspace-078-model-refresh-reopened.case",
+        include_str!("../../cases/workspace-078-model-refresh-reopened.case"),
+    ),
+    // Stage 079: the bundled yard composed from attributed sources, inspected, accepted to a
+    // fresh glTF and reopened.
+    (
+        "workspace-079-compose-local-place.case",
+        include_str!("../../cases/workspace-079-compose-local-place.case"),
+    ),
+    // Stage 080: a capsule walked under a bridge and through an opening, stopped where only
+    // imagery is, and the stacked spans inspected.
+    (
+        "workspace-080-composed-walk.case",
+        include_str!("../../cases/workspace-080-composed-walk.case"),
+    ),
+    // Stage 081: a curated place's revision compared, adopted, undone, repaired and rejected.
+    (
+        "workspace-081-curated-revision.case",
+        include_str!("../../cases/workspace-081-curated-revision.case"),
+    ),
+    // Stage 081, reopened: revision C after a restart, undone offline to A, B adopted.
+    (
+        "workspace-081-curated-revision-reopened.case",
+        include_str!("../../cases/workspace-081-curated-revision-reopened.case"),
+    ),
+    // Stage 082: a region's replacement previewed, cancelled, committed at both detail levels and
+    // undone.
+    (
+        "workspace-082-region-replace.case",
+        include_str!("../../cases/workspace-082-region-replace.case"),
+    ),
+    // Stage 083: a fragment cut across a source boundary, reopened offline and placed in a
+    // fictional world as a shared instance and an editable copy.
+    (
+        "workspace-083-place-fragment.case",
+        include_str!("../../cases/workspace-083-place-fragment.case"),
+    ),
     (
         "workspace-116-wiring.case",
         include_str!("../../cases/workspace-116-wiring.case"),
@@ -1321,6 +1431,10 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
     }
+    if case.reopens {
+        // A restart: the Cell and the scene are the previous case's, as its process left them.
+        return Ok(());
+    }
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
@@ -1700,6 +1814,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let started = Instant::now();
     let mut results = Vec::new();
     let mut stopped = false;
+    let mut previous: Option<PathBuf> = None;
     for (i, (file, case)) in cases.iter().enumerate() {
         if o.stopped() {
             stopped = true;
@@ -1711,11 +1826,23 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             cases.len(),
             case.name
         );
-        let dir = root.join(format!("case-{i}"));
+        // A `reopen` case starts again on the previous case's directory; its result is its own.
+        let dir = match (case.reopens, &previous) {
+            (true, Some(dir)) => {
+                let _ = std::fs::remove_file(dir.join("result.json"));
+                dir.clone()
+            }
+            (true, None) => {
+                results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": "a reopen case runs after the case whose Cell and scene it opens" } }));
+                continue;
+            }
+            (false, _) => root.join(format!("case-{i}")),
+        };
         if let Err(e) = std::fs::create_dir_all(&dir) {
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
+        previous = Some(dir.clone());
         let mut result = spawn(file, &dir, &case.name, o);
         if o.stopped() {
             stopped = true;

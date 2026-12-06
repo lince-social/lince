@@ -8,6 +8,7 @@ pub mod library;
 pub mod powered;
 pub mod prototype;
 pub mod rules;
+pub mod wiring;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

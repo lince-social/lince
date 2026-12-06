@@ -427,6 +427,23 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-078-model-refresh.case",
         include_str!("../../cases/workspace-078-model-refresh.case"),
     ),
+    // Stage 080: a capsule walked under a bridge and through an opening, stopped where only
+    // imagery is, and the stacked spans inspected.
+    (
+        "workspace-080-composed-walk.case",
+        include_str!("../../cases/workspace-080-composed-walk.case"),
+    ),
+    // Stage 081: a curated place's revision compared, adopted, undone, repaired and rejected.
+    (
+        "workspace-081-curated-revision.case",
+        include_str!("../../cases/workspace-081-curated-revision.case"),
+    ),
+    // Stage 082: a region's replacement previewed, cancelled, committed at both detail levels and
+    // undone.
+    (
+        "workspace-082-region-replace.case",
+        include_str!("../../cases/workspace-082-region-replace.case"),
+    ),
     (
         "workspace-116-wiring.case",
         include_str!("../../cases/workspace-116-wiring.case"),

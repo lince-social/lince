@@ -359,6 +359,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-145-elasticity.case",
         include_str!("../../cases/workspace-145-elasticity.case"),
     ),
+    // Stage 106: draft Needs and tasks derived from the takeoff on the Draft work page.
+    (
+        "workspace-106-draft-work.case",
+        include_str!("../../cases/workspace-106-draft-work.case"),
+    ),
     (
         "workspace-115-prototype.case",
         include_str!("../../cases/workspace-115-prototype.case"),

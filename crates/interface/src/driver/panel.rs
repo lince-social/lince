@@ -37,7 +37,8 @@
 //!   105a, [`super::scenario_scene`]); the observation tour's controls (stage 111,
 //!   [`super::tour`]); "Two devices" (stage 088, `crate::hosted_visit`); "Exact takeoff" (stage
 //!   063: the quantities measured exactly by the kernel, kept by revision); "Board routing" (stage
-//!   067: B43's DRIVE routed through a via from its schematic); the status line; the lines,
+//!   067: B43's DRIVE routed through a via from its schematic); "Draft work" (stage 106: draft
+//!   Needs and tasks derived from that takeoff by a work recipe); the status line; the lines,
 //!   scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -58,6 +59,7 @@ mod bus_trace;
 mod capture;
 mod clocks;
 mod device_ports;
+mod draft_work;
 mod elasticity;
 mod fabrication;
 mod lamp_equivalent;
@@ -461,6 +463,7 @@ enum Page {
     Quantities,
     ExactTakeoff,
     BoardRouting,
+    DraftWork,
     Results,
     Resources,
     Workers,
@@ -1752,6 +1755,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let routing_state = Rc::new(RefCell::new(board_routing::Bench::default()));
         let routing_revision = w.signal(0u64);
+        // Then draft work (stage 106): that takeoff bound to an installation recipe whose items
+        // make draft Needs and tasks, refreshed when the design changes.
+        look::button(w, quantities_row, draft_work::TITLE, move |w| {
+            w.set(page, Page::DraftWork)
+        });
+        let draft_work_state = Rc::new(RefCell::new(draft_work::Bench::default()));
+        let draft_work_revision = w.signal(0u64);
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1857,6 +1867,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(routing_revision);
                     w.untrack(|w| {
                         board_routing::show(w, body, &routing_state, routing_revision)
+                    });
+                    return;
+                }
+                Page::DraftWork => {
+                    w.get(draft_work_revision);
+                    w.untrack(|w| {
+                        draft_work::show(w, body, &draft_work_state, draft_work_revision)
                     });
                     return;
                 }

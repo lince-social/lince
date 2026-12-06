@@ -16,9 +16,9 @@
 
 pub mod avr_gpio;
 pub mod bounded;
+pub mod bracket;
 pub mod coax_field;
 pub mod decay_inventory;
-pub mod bracket;
 pub mod eigen;
 pub mod enm;
 pub mod film_growth;
@@ -42,10 +42,10 @@ pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 
 pub mod cohesive_opening;
 pub mod conformation_score;
+pub mod firmware_mcu;
 pub mod hydrogen_orbital;
 pub mod lj_minimum;
 pub mod lj_motion;
-pub mod firmware_mcu;
 /// The methods a program registers for its workers (`lince_worker::child::main_with`).
 pub mod material_import;
 pub mod opamp;

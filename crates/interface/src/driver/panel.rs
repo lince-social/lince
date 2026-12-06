@@ -46,27 +46,27 @@
 //! (the `components` case places every kind in its own process).
 
 mod ac_sweep;
-mod avr_gpio;
 mod adaptation;
+mod avr_gpio;
 mod board_rules;
 mod bus_trace;
 mod capture;
 mod capture_fft;
 mod clocks;
 mod device_ports;
+mod elasticity;
+mod fabrication;
 mod hdl_part;
+mod lamp_equivalent;
 mod live_circuit;
+pub(super) mod material_file;
+mod material_run;
 mod materials;
 mod mechanism;
 mod motion_replay;
+mod movement_module;
 mod noise_band;
 mod offline_circuit;
-mod elasticity;
-mod fabrication;
-mod lamp_equivalent;
-pub(super) mod material_file;
-mod material_run;
-mod movement_module;
 mod opamp;
 mod physical_rig;
 mod ports;

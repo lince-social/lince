@@ -1,0 +1,50 @@
+# Stage 126 (Workspace 18.T01, D18.1, D18.3, D18.4, D18.8): a rigid body run with a joint. The
+# Laboratory's "Jointed body" builds a bounded Dynamics world from stage 034's arm mechanism on
+# the one store: the base fixed, the arm dynamic on its shoulder, the joint's limits from the
+# stored relation, the arm's mass from its steel's density in an offline evidence pack (stage
+# 125), each body traced to its placement. The fixture load turns the arm toward its limit beside
+# the reference; pause, a single step and reset; two runs from reset give one state hash; the step
+# cost is measured at the fixture's size and at ten times its bodies.
+case workspace_126_jointed_body
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Jointed body"
+wait for group "Jointed body"
+wait for label "Jointed body check" value "Opened the store."
+expect label "Jointed body bodies" value "Base (Fixed) ← placement Base*"
+expect label "Jointed body joint" value "Shoulder: revolute about z, limits -90° to 90°"
+expect label "Jointed body motion" value "Tick 0 · paused · turn 0° · reference 0°"
+snapshot "workspace-126-fixture"
+
+# The fixture load, half a second of run, the reference beside the turn.
+click button "Apply the load"
+wait for label "Jointed body check" value "Applied the load: 1 N·s across the arm at its tip"
+click button "Run"
+wait for label "Jointed body check" value "Ran 60 steps"
+expect label "Jointed body motion" value "Tick 60 · running · turn *"
+click button "Run"
+wait for label "Jointed body check" value "Ran 60 steps"
+click button "Run"
+wait for label "Jointed body check" value "Ran 60 steps"
+snapshot "workspace-126-at-limit"
+
+# Pause, one step, reset to the initial state.
+click button "Pause"
+wait for label "Jointed body check" value "Paused"
+click button "Step"
+wait for label "Jointed body check" value "Stepped once"
+expect label "Jointed body motion" value "Tick 181 · paused*"
+click button "Reset"
+wait for label "Jointed body check" value "Reset: the initial state"
+expect label "Jointed body motion" value "Tick 0 · paused · turn 0° · reference 0°"
+
+# Two runs from reset, one state hash; the step cost at one and ten times the fixture.
+click button "Replay twice"
+wait for label "Jointed body check" value "Replayed twice from reset: the same state hash"
+expect label "Jointed body replay" value "Two runs from reset: *"
+click button "Measure step cost"
+wait for label "Jointed body check" value "Measured the step cost at the fixture's size and at ten times its bodies"
+expect label "Jointed body replay" value "Step cost: 2 bodies *"
+snapshot "workspace-126-replayed"

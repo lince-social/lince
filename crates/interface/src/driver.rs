@@ -31,6 +31,7 @@
 //! | [`finish`] | The Laboratory's Exact finish: a jointed part's fillet edited and reopened, a failed finish named, 200 parts checked by intervals (stage 062) |
 //! | [`articulated`] | The Laboratory's Articulated pose: a character's arm and a crane posed forward or by their end effectors, refused and undone (stage 037) |
 //! | [`structure`] | The Laboratory's Structure: walls, a slab and openings from shared definitions, a door moved in plan and section, reopened (stage 064) |
+//! | [`rigid`] | The Laboratory's Jointed body: a rigid arm on a limited joint run, paused, stepped, reset and replayed in a bounded Dynamics world (stage 126) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -106,6 +107,7 @@ pub mod possess;
 pub mod requirements;
 pub mod resources;
 pub mod rig;
+pub mod rigid;
 pub mod run;
 pub mod scenario_scene;
 pub mod scene_candidate;

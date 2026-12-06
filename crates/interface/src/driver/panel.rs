@@ -1302,6 +1302,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
             super::structure::TITLE,
             super::structure::place,
         );
+        // Stage 126: a rigid body run with a joint, on a row of its own: the assembly row is
+        // full at the panel's 616 px.
+        let jointed_row = look::row(w, frame, 6.0);
+        look::button(w, jointed_row, super::rigid::TITLE, super::rigid::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let l = lab.clone();

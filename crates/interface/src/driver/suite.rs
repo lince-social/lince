@@ -283,6 +283,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-064-structure.case",
         include_str!("../../cases/workspace-064-structure.case"),
     ),
+    // Stage 126: a rigid arm on a limited joint run, stepped, reset and replayed.
+    (
+        "workspace-126-jointed-body.case",
+        include_str!("../../cases/workspace-126-jointed-body.case"),
+    ),
     // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
     (
         "workspace-033-cave-overhang.case",

@@ -49,6 +49,7 @@
 //! | [`camera_feeds`] | The Laboratory's camera feeds: two providers attached to a room, a 1080p feed on shared surfaces, the frustum following the room, format change, stall, revocation and a save with no frame (stage 094) |
 //! | [`frame_inspection`] | The Laboratory's frame inspection: Fiote and the native control inspect the doorway camera through one expiring frame reference, compared with the fixture; a revoked request refused and its frame released (stage 095) |
 //! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
+//! | [`tour`] | The observation tour: opt in, interrupt a scale transition, resume only on request, return and release demand (stage 111) |
 
 pub(crate) mod action_binding;
 pub mod anatomy_reference;
@@ -109,6 +110,7 @@ pub mod study;
 mod study_observer;
 pub mod suite;
 pub mod thermal_fidelity;
+pub mod tour;
 pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).

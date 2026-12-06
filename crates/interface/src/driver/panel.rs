@@ -31,10 +31,11 @@
 //!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
 //!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
-//!   [`super::mounted_panel`]), "Camera feeds" (stage 094, [`super::camera_feeds`]) and "Inspect
-//!   a frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
+//!   [`super::mounted_panel`]), "Camera feeds" (stage 094, [`super::camera_feeds`]) and "Inspect a
+//!   frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
 //!   definition and mesh-measured quantities); "Show in scene" with its slider and controls (stage
-//!   105a, [`super::scenario_scene`]); the status line; the lines, scrolling.
+//!   105a, [`super::scenario_scene`]); the observation tour's controls (stage 111,
+//!   [`super::tour`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1337,6 +1338,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, status);
             });
         super::scenario_scene::controls(w, operations_row, frame, show);
+        // The observation tour (stage 111): opt in, interrupt a transition, return to the start.
+        let l = lab.clone();
+        let show: super::tour::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::tour::controls(w, frame, show);
         // Possession for placement (stage 047): one of two copies of a shared definition moved
         // and turned as it, cancelled, committed, undone and reopened.
         let l = lab.clone();

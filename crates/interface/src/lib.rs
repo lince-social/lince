@@ -148,6 +148,7 @@ mod sync;
 mod terminal;
 mod terrain_drape;
 mod theme;
+mod tour;
 mod trash;
 mod tray;
 mod trust;

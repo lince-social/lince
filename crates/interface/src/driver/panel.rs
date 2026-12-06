@@ -35,7 +35,8 @@
 //!   frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
 //!   definition and mesh-measured quantities); "Show in scene" with its slider and controls (stage
 //!   105a, [`super::scenario_scene`]); the observation tour's controls (stage 111,
-//!   [`super::tour`]); the status line; the lines, scrolling.
+//!   [`super::tour`]); "Two devices" (stage 088, `crate::hosted_visit`); the status line; the
+//!   lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1707,6 +1708,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
             if started.is_err() {
                 say(w, &l, super::frame_inspection::NO_THREAD);
             }
+        });
+        // Two devices on one hosted place (stage 088): the editor's desktop and the visitor's
+        // phone walk the street, the ball is edited, the visitor revoked, the desktop reconnects.
+        let l = lab.clone();
+        look::button(w, panel_row, crate::hosted_visit::BENCH, move |w| {
+            let (status, lines) = crate::hosted_visit::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
         });
         // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of
         // lamp housings on the incremental engine, on a row of its own.

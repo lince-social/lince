@@ -612,6 +612,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-111-tour-and-takeover.case",
         include_str!("../../cases/workspace-111-tour-and-takeover.case"),
     ),
+    // Stage 088: the street, house and ball hosted for an editor's desktop and a visitor's phone,
+    // an edit, a revoked grant and a reconnect.
+    (
+        "workspace-088-two-devices.case",
+        include_str!("../../cases/workspace-088-two-devices.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

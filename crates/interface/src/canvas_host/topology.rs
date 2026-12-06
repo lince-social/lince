@@ -443,7 +443,15 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
                     room: data,
                     settings: vec![],
                 });
-                ops.push(add(p, vec![]));
+                // Beneath the elements already there: a room holds them, and on top its card took
+                // the pointer from whatever stood at its home (the Topology Castle placed at the
+                // centre of a new workspace, whose controls then answered no click).
+                ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+                    placement: p,
+                    area: None,
+                    settings: vec![],
+                    at: ZAt::Bottom,
+                })));
             }
             let meta = api::room::Room {
                 name,
@@ -653,4 +661,53 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
         }
     }
     Ok(ops)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_room_goes_beneath_the_elements_already_there() {
+        let mut s = Scene::new();
+        let ws = Pid::generate();
+        s.workspaces
+            .insert(ws, lince_scene::Workspace::new(ws, "Workspace 1", 0));
+        let castle = Pid::generate();
+        let p = Placement::new(
+            castle,
+            ws,
+            Content::Native {
+                kind: ENTRY.kind.into(),
+            },
+            WorldPos::ORIGIN,
+            [720., 760.],
+        );
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: p,
+            area: None,
+            settings: vec![],
+            at: ZAt::Top,
+        })))
+        .expect("the castle");
+        let ops = edit(
+            &s,
+            ws,
+            Op::Room {
+                id: None,
+                name: "Room".into(),
+                at: [0.; 3],
+                rotation: lince_scene::IDENTITY,
+                ambient: [1.; 4],
+            },
+        )
+        .expect("a room");
+        for op in &ops {
+            s.apply(op).expect("valid scene operation");
+        }
+        let room = *s.rooms.keys().next().expect("the room");
+        let order = &s.workspaces[&ws].z_order;
+        assert_eq!(order.first(), Some(&room), "the room's card at the bottom");
+        assert_eq!(order.last(), Some(&castle), "the castle still on top");
+    }
 }

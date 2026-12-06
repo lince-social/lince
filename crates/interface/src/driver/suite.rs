@@ -679,6 +679,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-029-opening-preview.case",
         include_str!("../../cases/workspace-029-opening-preview.case"),
     ),
+    // Stage 029 in a new workspace: the Topology Castle at its centre makes a room whose card goes
+    // beneath it, so its controls answer the pointer; a wall added, its opening previewed and
+    // committed.
+    (
+        "workspace-029-room-in-a-new-workspace.case",
+        include_str!("../../cases/workspace-029-room-in-a-new-workspace.case"),
+    ),
     // Stage 031: the Laboratory's doorway bake bench: the Bake protected mesh detail form's
     // operations on a room wall made in code, previewed, cancelled, refused unreviewed, baked,
     // reopened, its doorway, edge and mount kept within the certified bound.

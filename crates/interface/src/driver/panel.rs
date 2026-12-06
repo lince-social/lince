@@ -64,6 +64,7 @@ mod avr_gpio;
 mod hdl_part;
 mod rf_ports;
 mod offline_circuit;
+mod live_circuit;
 mod prototype;
 mod quantities;
 mod shared_area;
@@ -449,6 +450,7 @@ enum Page {
     HdlPart,
     RfPorts,
     OfflineCircuit,
+    LiveCircuit,
     Prototype,
     Quantities,
     Results,
@@ -1439,6 +1441,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "Saved audio circuit", move |w| w.set(page, Page::OfflineCircuit));
         let offline_circuit_state = Rc::new(RefCell::new(offline_circuit::Bench::default()));
         let offline_circuit_revision = w.signal(0u64);
+        look::button(w, line, "Live audio circuit", move |w| w.set(page, Page::LiveCircuit));
+        let live_circuit_state = Rc::new(RefCell::new(live_circuit::Bench::default()));
+        let live_circuit_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1754,6 +1759,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::OfflineCircuit => {
                     w.get(offline_circuit_revision);
                     w.untrack(|w| offline_circuit::show(w, body, &offline_circuit_state, offline_circuit_revision));
+                    return;
+                }
+                Page::LiveCircuit => {
+                    w.get(live_circuit_revision);
+                    w.untrack(|w| live_circuit::show(w, body, &live_circuit_state, live_circuit_revision));
                     return;
                 }
                 Page::Prototype => {

@@ -615,6 +615,9 @@ impl Content {
             UiEvent::Area { item, change } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::AreaCrossing { item, change }),
+            UiEvent::AreaMembership { item, change } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::AreaMembership { item, change }),
             UiEvent::CardPlaneGone { item, area } => self.w.card_plane_gone(item, area),
             UiEvent::AreaOf {
                 item,

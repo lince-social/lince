@@ -44,13 +44,12 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
     let area = e.item;
     let spec = e.spec;
     let a = areas.clone();
-    // A member: an element the Area holds, by the dynamics' crossings or added to it (the
-    // crossings never report what was inside from the start), and not immune to it.
+    // A member: an element the Dynamics reports inside the Area's drawn shape. Membership is
+    // kept by the Area's physics id, not by the item that draws it.
     let member = move |w: &World, id: ItemId| {
         w.items.contains_key(&id)
-            && w.peek(spec).is_some_and(|s| {
-                !s.immune.contains(&id) && (s.members.contains(&id) || a.inside(id).contains(&area))
-            })
+            && w.area_id(area, 0)
+                .is_some_and(|physics| a.inside(id).contains(&physics))
     };
     let board = w.bound_label(
         parent,

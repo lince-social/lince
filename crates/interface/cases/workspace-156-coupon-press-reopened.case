@@ -1,9 +1,10 @@
 # Stage 156's reopen, second half: the canvas `workspace-156-coupon-press-saved.case` left in the
 # run's scratch HOME, opened by a new process. The drawing comes back from its saved settings
 # alone, with the pressed result on its originating part revision: the accepted edge
-# plate-edge@2, the inputs, the method and the release beside its independent reference.
-# Runs after that case in the same run (`--suite workspace`, or both files given to one
-# `lince drive`).
+# plate-edge@2, the inputs, the method and the release beside its independent reference. Its
+# fields show what was accepted, not the form's defaults: the edge plate-edge@2 and the 8 mm
+# blank's press inputs. Runs after that case in the same run (`--suite workspace`, or both files
+# given to one `lince drive`).
 case workspace_156_coupon_press_reopened
 tags workspace
 output 1920x1200
@@ -12,10 +13,25 @@ data "studies/coupon-press"
 
 wait for group "Manufacturing drawing"
 wait for label "Accepted drawing edge plate-edge@2 · endpoints [10.0, 10.0, 40.0, 50.0] mm"
-expect label "Inputs · thickness_mm  width_mm  length_mm  shortening_fraction  hold_s [| prior viscous strain] · 10 20 50 0.05 1 | 0"
+expect label "Inputs · thickness_mm  width_mm  length_mm  shortening_fraction  hold_s [| prior viscous strain] · 8 20 50 0.05 1 | 0"
 expect label "science.coupon_press/1 · drawing/plate-edge@2 · 32 subdivisions"
-expect label "Blank drawing/plate-edge@2 · 50.000 × 20.000 × 10.000 mm · prior viscous strain 0"
-expect label "Independent release 9.909750 mm · |error| 8.0923e-4 mm · exported viscous strain -0.0313223"
+expect label "Blank drawing/plate-edge@2 · 50.000 × 20.000 × 8.000 mm · prior viscous strain 0"
+expect label "Press height 7.600000 mm · end load 0.058721 N · release height 7.928447 mm"
+expect label "Independent release 7.927800 mm · |error| 6.4739e-4 mm · exported viscous strain -0.0313223"
 expect label "Worker * s · * input bytes · peak memory *"
+expect field "Feature@revision, endpoints x1 y1 x2 y2 and deviations − + (mm)" value "plate-edge@2 10 10 40 50 0.2 0.3"
+expect field "SVG exchange" value ""
+expect field "Thickness mm, width mm, shortening, hold s, prior viscous strain" value "8 20 0.05 1 0"
 expect group "Manufacturing drawing" count 1
 snapshot "coupon-press-reopened"
+
+# Accepted and pressed again from the reopened fields: the same revision, the same result (with
+# the defaults in the fields this would accept plate-edge@1 and a 10 mm blank).
+click button "Accept geometry and tolerance"
+wait for label "Source edge plate-edge@2 · endpoints [10.0, 10.0, 40.0, 50.0] mm"
+expect label "Nominal 50 mm · limits [49.8, 50.3] mm"
+expect label "Independent release *" absent
+click button "Press coupon along accepted edge"
+wait for label "Independent release 7.927800 mm · |error| 6.4739e-4 mm · exported viscous strain -0.0313223"
+expect label "science.coupon_press/1 · drawing/plate-edge@2 · 32 subdivisions"
+expect label "Blank drawing/plate-edge@2 · 50.000 × 20.000 × 8.000 mm · prior viscous strain 0"

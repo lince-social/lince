@@ -96,4 +96,5 @@ const FORM: lab_form::Form = lab_form::Form {
         let r = describe(&doc)?;
         Ok((doc, r))
     },
+    fields_of: |d| lab_form::joined::<5>(d, '|'),
 };

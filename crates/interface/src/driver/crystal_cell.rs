@@ -131,6 +131,21 @@ fn describe(text: &str) -> Result<String, String> {
     let s = Saved::load(text)?;
     preview(&read_cif(&s.cif)?, s.copies)
 }
+/// The accepted cell and supercell; the site fields name an edit to make, not the document.
+fn fields_of(text: &str) -> Vec<Option<String>> {
+    let Ok(s) = Saved::load(text) else {
+        return Vec::new();
+    };
+    let cell = read_cif(&s.cif).ok().map(|c| {
+        c.cell()
+            .iter()
+            .map(|n| n.value.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    let [x, y, z] = s.copies;
+    vec![None, None, None, cell, Some(format!("{x} {y} {z}"))]
+}
 fn edit(text: &str, action: &str, v: &[String]) -> Result<(String, String), String> {
     let mut s = Saved::load(text)?;
     let mut c = read_cif(&s.cif)?;
@@ -170,6 +185,7 @@ const FORM: (lab_form::Form, lab_form::FileExchange) = (
         actions: &["Apply site edit", "Apply cell", "Preview supercell"],
         describe,
         edit,
+        fields_of,
     },
     lab_form::FileExchange {
         read: |text| {

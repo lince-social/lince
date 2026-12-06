@@ -147,6 +147,13 @@ fn describe(s: &str) -> Result<String, String> {
     }
     Ok(text)
 }
+/// The accepted opening width; the sensor position is a probe, not part of the document.
+fn fields_of(doc: &str) -> Vec<Option<String>> {
+    Document::read(doc).map_or_else(
+        |_| Vec::new(),
+        |d| vec![Some(format!("{} mm", d.accepted.width_mm))],
+    )
+}
 const FORM: lab_form::Form = lab_form::Form {
     initial: INITIAL,
     fields: &[
@@ -209,4 +216,5 @@ const FORM: lab_form::Form = lab_form::Form {
         let shown = describe(&source)? + &note;
         Ok((source, shown))
     },
+    fields_of,
 };

@@ -103,6 +103,11 @@ fn describe(s: &str) -> Result<String, String> {
     }
     Ok(text)
 }
+/// The accepted strip without its flat or folded state.
+fn fields_of(doc: &str) -> Vec<Option<String>> {
+    doc.rsplit_once('|')
+        .map_or_else(Vec::new, |(fields, _)| lab_form::joined::<4>(fields, '|'))
+}
 const FORM: lab_form::Form = lab_form::Form {
     initial: INITIAL,
     fields: &[
@@ -126,4 +131,5 @@ const FORM: lab_form::Form = lab_form::Form {
         let shown = describe(&doc)?;
         Ok((doc, shown))
     },
+    fields_of,
 };

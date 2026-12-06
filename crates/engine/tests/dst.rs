@@ -31,7 +31,25 @@ async fn plain(e: &Engine, slug: &str, quantity: f64) -> String {
     .uid
 }
 
+/// Runs the script on a seeded virtual clock: Karma's deadline director skips a
+/// rule revised after the occurrence it observes, so the rules must be declared
+/// at the script's time rather than the wall clock's.
 async fn run_script(e: &Engine) {
+    nucleus::execution::Execution::new([7; 32], at("2026-07-05T00:00:00Z").timestamp_millis())
+        .unwrap()
+        .scope(script(e))
+        .await;
+}
+
+/// Moves the script's virtual clock.
+fn advance_clock(t: DateTime<Utc>) {
+    nucleus::execution::current()
+        .expect("the script runs on a virtual clock")
+        .set_time(t.timestamp_millis())
+        .unwrap();
+}
+
+async fn script(e: &Engine) {
     plain(e, "apples.stock", 8.0).await;
     plain(e, "exercise", 0.0).await;
     plain(e, "alerts.low-apples", 0.0).await;
@@ -74,11 +92,13 @@ async fn run_script(e: &Engine) {
 /// One beat on the virtual clock. Since adf9d2e31 the heartbeat no longer fires
 /// due rules: Karma's deadline director does, so the script steps it too.
 async fn beat(e: &Engine, t: DateTime<Utc>) {
+    advance_clock(t);
     e.heartbeat(t).await.unwrap();
     e.advance_karma_time(t).await.unwrap();
 }
 
 async fn user_delta(e: &Engine, slug: &str, delta: f64, t: DateTime<Utc>) {
+    advance_clock(t);
     let uid = store::records::resolve(&e.store.pool, slug)
         .await
         .unwrap()

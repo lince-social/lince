@@ -115,6 +115,7 @@ pub mod motion;
 pub(crate) mod motor_bench;
 pub mod mounted_panel;
 pub(crate) mod object_hatch;
+pub mod observed_captures;
 pub mod observed_layer;
 pub mod orbit;
 pub mod panel;

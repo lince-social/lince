@@ -775,6 +775,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-096-named-feed-event.case",
         include_str!("../../cases/workspace-096-named-feed-event.case"),
     ),
+    // Stage 098: an observed layer on a one-second schedule over captures that change twice and
+    // lose a view, manual cells kept, stopped, pinned, restarted, a day compacted.
+    (
+        "workspace-098-observed-layer-refresh.case",
+        include_str!("../../cases/workspace-098-observed-layer-refresh.case"),
+    ),
     // Stage 099: the replayed depth windows, the static one adding no brick and two changes
     // recovered, accepted and reopened, a misaligned window rejected, a stopped run released.
     (

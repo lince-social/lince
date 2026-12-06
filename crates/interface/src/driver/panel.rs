@@ -1907,6 +1907,52 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The observed captures (stage 098): the registered views "Refresh an observed layer"
+        // reads on its schedule, written, changed and lost in the folder named here, and a day of
+        // minute updates through the layer's history.
+        let captures_row = look::row(w, shelf, 6.0);
+        look::label(
+            w,
+            captures_row,
+            look::BODY,
+            look::INK,
+            super::observed_captures::FOLDER,
+        );
+        let captures_folder = look::input(
+            w,
+            captures_row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            super::observed_captures::FOLDER,
+            "",
+            4096,
+        );
+        let captures_buttons = look::wrap_row(w, shelf);
+        for button in [
+            super::observed_captures::WRITE,
+            super::observed_captures::CHANGE_FRONT,
+            super::observed_captures::CHANGE_SIDE,
+            super::observed_captures::LOSE_SIDE,
+        ] {
+            let l = lab.clone();
+            look::button(w, captures_buttons, button, move |w| {
+                let folder = look::field_text(w, captures_folder);
+                let status = super::observed_captures::write(&folder, button);
+                say(w, &l, &status);
+            });
+        }
+        let l = lab.clone();
+        look::button(
+            w,
+            captures_buttons,
+            super::observed_captures::DAY,
+            move |w| {
+                let line: Arc<str> =
+                    Arc::from(crate::periodic_observation::day_of_minute_updates());
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(vec![line.clone()]));
+                say(w, &l, &line);
+            },
+        );
         // The deferred study methods each get a line of their own, kept inside the panel's 616 px.
         // The circuit heat bench (stage 162): the B44 device's losses on its thermal ladder in
         // the circuit's own group, against the exact piecewise-exponential reference.

@@ -25,7 +25,7 @@
 use std::collections::HashMap;
 
 use lince_content::world::World;
-use lince_scene::{Pid, SceneOp};
+use lince_scene::{Pid, SceneOp, ZAt};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::ContentRef;
 use lince_stage::stage::Stage;
@@ -104,6 +104,15 @@ pub fn replay<H: Host>(
                 .first()
                 {
                     Some(Some(item)) => {
+                        // The additions' path puts it on top: an addition (a removal undone, a
+                        // room's card beneath what is there) asked elsewhere goes where it said.
+                        if np.at != ZAt::Top {
+                            again.push(SceneOp::Stack {
+                                pid: np.placement.pid,
+                                workspace: np.placement.workspace,
+                                at: np.at.clone(),
+                            });
+                        }
                         out.placed.push((n, canvas, *item));
                         if !out.workspaces.contains(&canvas) {
                             out.workspaces.push(canvas);

@@ -18,6 +18,10 @@ struct Panel {
     object: Signal<Option<Pid>>,
     effect: Signal<Option<Pid>>,
     light: Signal<Option<Pid>>,
+    /// The models the mesh-copy scope edits: the last selection of models seen. A press on this
+    /// Castle in normal mode clears the canvas selection, so it is kept here, and a new selection
+    /// replaces it.
+    models: Signal<Vec<Pid>>,
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
@@ -148,6 +152,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         object: w.signal(None),
         effect: w.signal(None),
         light: w.signal(None),
+        models: w.signal(Vec::new()),
     };
     let body = w.node(
         parent,
@@ -196,6 +201,8 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         ShellEvent::FileRefused { item: i, reason } if *i == item && pick.replace(false) => {
             w.set(p.status, reason.to_string().into())
         }
+        // A new selection is read at once: a click on Refresh would clear it first.
+        ShellEvent::Selection { items, .. } if !items.is_empty() => p.send(w, Op::Read),
         _ => (),
     }));
     look::status(w, body, "Topology edit", move |w| w.get(p.status));
@@ -642,14 +649,26 @@ fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
 
 fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
     let editor = p.editor;
-    let picked = d
+    let selected = d
         .selected
         .iter()
         .copied()
         .filter(|id| *id != editor)
         .collect::<Vec<_>>();
+    let picked = if selected.is_empty() {
+        w.peek(p.models)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| d.model_sources.contains_key(id))
+            .collect::<Vec<_>>()
+    } else {
+        selected
+    };
     if picked.is_empty() || picked.iter().any(|id| !d.model_sources.contains_key(id)) {
         return;
+    }
+    if w.peek(p.models).as_ref() != Some(&picked) {
+        w.set(p.models, picked.clone());
     }
     let sources: BTreeSet<_> = picked
         .iter()

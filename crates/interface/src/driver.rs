@@ -46,6 +46,7 @@
 //! | [`mounted_panel`] | The Laboratory's mounted panel: a Sand mounted on a wall typed into, its focus given back to the canvas, resized, carried by the turned wall, reopened, unmounted and mounted again with one content identity (stage 025) |
 //! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
+//! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 
 pub(crate) mod action_binding;
 pub mod anatomy_reference;
@@ -90,6 +91,7 @@ pub mod requirements;
 pub mod resources;
 pub mod rig;
 pub mod run;
+pub mod scenario_scene;
 pub mod scene_candidate;
 pub mod scope;
 pub(crate) mod sensor_lamp;

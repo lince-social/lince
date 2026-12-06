@@ -295,6 +295,21 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-144-motion_replay.case",
         include_str!("../../cases/workspace-144-motion_replay.case"),
     ),
+    // Stage 030a: counts by definition and mesh-measured quantities on the Quantities page.
+    (
+        "workspace-030a-quantities.case",
+        include_str!("../../cases/workspace-030a-quantities.case"),
+    ),
+    // Stage 142: physical joints driving the B41 mechanism rig, switched between controllers.
+    (
+        "workspace-142-physical-rig.case",
+        include_str!("../../cases/workspace-142-physical-rig.case"),
+    ),
+    // Stage 143: a selected interval captured, interrupted, reopened and replayed.
+    (
+        "workspace-143-capture.case",
+        include_str!("../../cases/workspace-143-capture.case"),
+    ),
     (
         "workspace-069-fabrication.case",
         include_str!("../../cases/workspace-069-fabrication.case"),
@@ -565,6 +580,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-042-character-detail.case",
         include_str!("../../cases/workspace-042-character-detail.case"),
+    ),
+    // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
+    // visitor without the grant, one part kept with one receipt and the rest discarded.
+    (
+        "workspace-105a-scenario-in-the-scene.case",
+        include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
     ),
 ];
 

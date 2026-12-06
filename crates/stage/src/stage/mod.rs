@@ -2400,6 +2400,19 @@ impl<H: Host> Stage<H> {
                         self.links.ui_tx.send(UiEvent::Area { item, change });
                     }
                 }
+                DynEvent::Membership(change) => {
+                    if let Some(ContentRef::Native(item)) = self
+                        .shell
+                        .placements
+                        .content
+                        .get(change.row as usize)
+                        .copied()
+                    {
+                        self.links
+                            .ui_tx
+                            .send(UiEvent::AreaMembership { item, change });
+                    }
+                }
                 DynEvent::Scale { row, scale } => self.set_area_scale(row, scale),
                 DynEvent::Removed { rows } => self.bodies_removed(&rows),
                 DynEvent::Placed { batch, rows } => {

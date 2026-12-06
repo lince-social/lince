@@ -1,10 +1,11 @@
 # Stage 112 on the engine (04 · D04.6 Areas, Possession trials): a bounded Kamalie run played inside
-# the Showoff's physics playground Area (edit panel → Areas of influence → Kamalie trial). A
-# pebble is added to the Area as a member. The run enters on the shared seeded room (seed 27);
+# the Showoff's physics playground Area (edit panel → Areas of influence → Kamalie trial). Its
+# members are the pebbles the Dynamics reports inside it from the start (membership without a
+# crossing). The run enters on the shared seeded room (seed 27);
 # arrow keys move the actor. The member is bound as an obstacle at the actor's cell: walking back
 # into it is a bump that keeps the actor where it was; pinned as the HUD its title shows under the
-# room. Escape releases the run. The trial wrote nothing to the Area: its added objects and the
-# pebble's own Area settings are as before, and the room can be entered again from the start.
+# room. Escape releases the run. The trial wrote nothing to the Area (still no objects added),
+# and the room can be entered again from the start.
 case workspace_112_area_trial
 tags workspace
 output 1920x2000
@@ -14,7 +15,6 @@ emit "open-laboratory"
 wait for button "Showoff workspace"
 click button "Showoff workspace"
 wait for group "Bracket"
-wait rest
 edit on
 wait for group "Edit panel"
 sleep 1
@@ -22,12 +22,8 @@ click button "Areas of influence"
 wait for combo "Selected Area"
 choose combo "Selected Area" "showoff · physics playground"
 
-# A pebble added to the Area.
 click button "Matching Sands"
 wait for label "Area objects" value "No objects added*"
-click group "Physics 1"
-click button "Add selected objects"
-wait for label "Area objects" value "1 object added*"
 
 # The run, entered and moved by the arrow keys.
 click button "Kamalie trial"
@@ -39,7 +35,7 @@ expect button "Focus Area run" focused
 
 # The member bound as an obstacle at the actor's cell: walking back into it is a bump.
 click button "Choose next Area member"
-wait for label "Trial member" value "Physics 1"
+wait for label "Trial member" value "Physics *"
 click button "Place obstacle at actor"
 key Right
 wait for button "Focus Area run" value "■■■■■■■■■\n■▣●···■·■\n■■■■■·■·■\n■···■···■\n■·■■■■■·■\n■·······■\n■·■■■■■■■\n■······◇■\n■■■■■■■■■"
@@ -48,7 +44,7 @@ wait for button "Focus Area run" value "■■■■■■■■■\n■▣●·
 
 # Pinned as the HUD.
 click button "Pin member as HUD"
-wait for button "Focus Area run" value "■■■■■■■■■\n■▣●···■·■\n*\nBumped obstacle #*.\nHUD · Physics 1"
+wait for button "Focus Area run" value "■■■■■■■■■\n■▣●···■·■\n*\nBumped obstacle #*.\nHUD · Physics *"
 snapshot "area-trial"
 
 # Escape releases the run; the Area is as the trial found it.
@@ -59,4 +55,4 @@ wait for button "Focus Area run" value "■■■■■■■■■\n■●··�
 click button "Discard Area run"
 wait for button "Focus Area run" value "Enter the Area trial to play."
 click button "Matching Sands"
-wait for label "Area objects" value "1 object added*"
+wait for label "Area objects" value "No objects added*"

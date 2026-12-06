@@ -101,9 +101,17 @@ fn appearing_inside_or_drawing_an_area_over_cards_is_not_a_crossing() {
         s.record = Some(7);
         apply(&mut w, WorldCmd::AddBody { row: 10, spec: s })
     };
+    // Not a crossing and nothing written: only its membership, for what keeps membership.
     assert!(
-        out.is_empty(),
+        area_changes(&out).is_empty() && out.content.is_empty(),
         "a card appearing inside an Area does not enter it: {out:?}"
+    );
+    assert!(
+        out.stage.iter().all(|e| matches!(
+            e,
+            DynEvent::Membership(c) if c.row == 10 && c.left.is_empty() && *c.entered == [1]
+        )) && out.stage.len() == 1,
+        "{out:?}"
     );
     let out = apply(
         &mut w,
@@ -656,4 +664,74 @@ fn physical_field_rotates_scales_and_wakes_selected_members_only() {
     steps(&mut w, 12);
     assert!(pos(&w, 1)[1] > 0.1);
     assert_eq!(pos(&w, 2)[1], 0.);
+}
+
+/// Membership set without a crossing (a body added inside an Area, an Area drawn over a body)
+/// reaches the Stage once as `DynEvent::Membership`, never as a crossing: nothing that counts
+/// crossings (triggers, sounds, Kanban moves) sees it, and a settled world reports nothing more.
+#[test]
+fn membership_without_a_crossing_is_reported_once_and_never_as_a_crossing() {
+    fn quiet(out: &Outbox) -> Vec<(u32, Vec<u32>, Vec<u32>, bool)> {
+        out.stage
+            .iter()
+            .filter_map(|e| match e {
+                DynEvent::Membership(c) => {
+                    Some((c.row, c.entered.to_vec(), c.left.to_vec(), c.held))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+    fn crossings(out: &Outbox) -> usize {
+        out.stage
+            .iter()
+            .filter(|e| matches!(e, DynEvent::Area(_)))
+            .count()
+    }
+    let mut w = world();
+    let mut out = Outbox::default();
+    w.apply(
+        WorldCmd::SetArea {
+            area: 9,
+            spec: Box::new(AreaSpec::rect([0.0, 0.0], [300.0, 300.0])),
+        },
+        &mut out,
+    );
+    w.apply(
+        WorldCmd::AddBody {
+            row: 1,
+            spec: BodySpec::card(0.0, 0.0, 280.0, 112.0),
+        },
+        &mut out,
+    );
+    w.apply(
+        WorldCmd::AddBody {
+            row: 2,
+            spec: BodySpec::card(1_000.0, 0.0, 280.0, 112.0),
+        },
+        &mut out,
+    );
+    assert_eq!(quiet(&out), vec![(1, vec![9], vec![], false)]);
+    assert_eq!(crossings(&out), 0);
+
+    let mut out = Outbox::default();
+    w.apply(
+        WorldCmd::SetArea {
+            area: 10,
+            spec: Box::new(AreaSpec::rect([1_000.0, 0.0], [300.0, 300.0])),
+        },
+        &mut out,
+    );
+    assert_eq!(quiet(&out), vec![(2, vec![10], vec![], false)]);
+    assert_eq!(crossings(&out), 0);
+
+    let mut out = Outbox::default();
+    w.apply(WorldCmd::RemoveArea { area: 9 }, &mut out);
+    assert_eq!(quiet(&out), vec![(1, vec![], vec![9], false)]);
+    assert_eq!(crossings(&out), 0);
+
+    let mut out = Outbox::default();
+    settle(&mut w, 400, &mut out);
+    assert!(quiet(&out).is_empty());
+    assert_eq!(crossings(&out), 0);
 }

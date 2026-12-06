@@ -1232,10 +1232,15 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-107-design-reconciliation.case"),
     ),
     // Stage 110: the desktop as one workspace, editor and visitor, the scale route, the room's
-    // mounted panel and the offline package in one session.
+    // mounted panel, the offline package and one model edited and saved in one session; then
+    // reopened in a new process from the local folder with the edit kept (the pair runs in order).
     (
-        "workspace-110-one-workspace.case",
-        include_str!("../../cases/workspace-110-one-workspace.case"),
+        "workspace-110-one-workspace-saved.case",
+        include_str!("../../cases/workspace-110-one-workspace-saved.case"),
+    ),
+    (
+        "workspace-110-one-workspace-reopened.case",
+        include_str!("../../cases/workspace-110-one-workspace-reopened.case"),
     ),
     // Stage 111: an opt-in tour interrupted during a scale transition, resumed on request and
     // returned to its start with its demand released.

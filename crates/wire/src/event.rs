@@ -240,6 +240,8 @@ pub enum UiEvent {
     },
     /// A placement crossed Areas of Influence (from Dynamics, translated to the item).
     Area { item: ItemId, change: AreaChange },
+    /// A placement's Areas changed without a crossing (`DynEvent::Membership`): membership only.
+    AreaMembership { item: ItemId, change: AreaChange },
     /// What the views ask of an item's content: the maximum level over all views. `moving`: the
     /// change comes from motion in the frame that produced it — the view's camera moved (a pan, a
     /// zoom, a glide) or the item's placement did (a layout, physics). False for a reveal or a

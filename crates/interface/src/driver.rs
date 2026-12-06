@@ -44,12 +44,9 @@ pub mod bench_castle;
 pub mod case;
 pub mod clay;
 pub mod corridor;
-<<<<<<< HEAD
 pub mod crystal_cell;
 pub mod crystal_tensor;
-=======
 pub mod delay;
->>>>>>> origin/stage-105
 pub mod domains;
 pub mod events;
 pub mod experiment;

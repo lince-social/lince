@@ -1,0 +1,85 @@
+# Stage 155 (Continuum 19.T06, D19.8): failure inspected under a selected material model, on the
+# store's "Cohesive opening" study. The selected model, science.cohesive_opening/1, is the
+# irreversible bilinear mode-I cohesive law CZ-155/1 on a planar interface (interface@1):
+# strength 1000 Pa at a 1 mm peak opening, full separation at 4 mm, so the fracture energy is the
+# triangle's 2 J/m², 0.02 J over the default 0.01 m². The worker integrates the opening work and
+# compares it with the envelope integral. At 32 subdivisions the grid holds the peak and the work
+# is exact; at 15 and 30 the peak falls between grid points and the error, 8.9e-5 J and then
+# 3.0e-5 J, shrinks with refinement. Opened to 2 mm the interface keeps its maximum opening as
+# history: reloaded from it to 1 mm the secant branch carries 333.333 Pa and the earlier
+# dissipation stays 0.0066667 J. A transfer with the history discarded (null) is refused, and so
+# are an opening past full separation and 200 subdivisions; a run cancelled before its answer
+# publishes nothing.
+case workspace_155_cohesive_opening
+tags workspace
+output 1920x1200
+timeout 30
+
+place "Cohesive opening"
+wait for group "Cohesive opening"
+wait for label "Study result" value "Ready"
+
+# Complete separation at 32 subdivisions: the fracture energy.
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1 · interface@1 · 32 subdivisions\nPeak opening 0.004000 m · end traction 0.000 Pa · half-opening unloading traction 0.000 Pa\nWork 0.0200000 J vs reference 0.0200000 J · |error| * J · dissipated 0.0200000 J\nHistory maximum retained: 0.004 m\nWorker * s · * input bytes · peak memory *"
+snapshot "cohesive-opening-32"
+
+# The peak between grid points: 15, then 30 subdivisions.
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "15"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1 · interface@1 · 15 subdivisions\n*\nWork 0.0199111 J vs reference 0.0200000 J · |error| 8.8889e-5 J · dissipated 0.0199111 J\n*"
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "30"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1 · interface@1 · 30 subdivisions\n*\nWork 0.0199704 J vs reference 0.0200000 J · |error| 2.9630e-5 J · dissipated 0.0199704 J\n*"
+
+# Opened to 2 mm, then reloaded to 1 mm from the retained maximum opening.
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "32"
+click field "opening_mm  area_m2 [| prior maximum in m]"
+key Ctrl+A
+type "2 0.01"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1 · interface@1 · 32 subdivisions\nPeak opening 0.002000 m · end traction 666.667 Pa · half-opening unloading traction 333.333 Pa\nWork 0.0133333 J vs reference 0.0133333 J · |error| * J · dissipated 0.0066667 J\nHistory maximum retained: 0.002 m*"
+click field "opening_mm  area_m2 [| prior maximum in m]"
+key Ctrl+A
+type "1 0.01 | 0.002"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1 · interface@1 · 32 subdivisions\nPeak opening 0.002000 m · end traction 333.333 Pa · half-opening unloading traction 166.667 Pa\nWork 0.0016667 J vs reference 0.0016667 J · |error| * J · dissipated 0.0066667 J\nHistory maximum retained: 0.002 m*"
+snapshot "cohesive-opening-reloaded"
+
+# A transfer that discards the history is refused; so are full separation exceeded and the quota.
+click field "opening_mm  area_m2 [| prior maximum in m]"
+key Ctrl+A
+type "1 0.01 | null"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1: transfer requires maximum opening"
+click field "opening_mm  area_m2 [| prior maximum in m]"
+key Ctrl+A
+type "5 0.01"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1: 5 outside 0.01..4"
+click field "opening_mm  area_m2 [| prior maximum in m]"
+key Ctrl+A
+type "4 0.01"
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "200"
+click button "Run study"
+wait for label "Study result" value "science.cohesive_opening/1: unsupported source revision, parameters longer than 800 bytes, or subdivisions outside 4–128"
+
+# Cancelled before the worker answers (the keyboard reaches Cancel within the same frame).
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "32"
+click button "Run study"
+key Tab
+key Enter
+wait for label "Study result" value "Cancelled"
+sleep 2
+expect label "Study result" value "Cancelled"
+snapshot "cohesive-opening-cancelled"

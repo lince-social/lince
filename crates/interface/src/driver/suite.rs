@@ -454,6 +454,54 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-153-conformation-score.case",
         include_str!("../../cases/workspace-153-conformation-score.case"),
     ),
+    // Stage 154: the NSM-154/1 law held and unloaded against its analytic hold at three
+    // steps, restarted from its printed history; out-of-law, quota and a cancel.
+    (
+        "workspace-154-relaxation-cycle.case",
+        include_str!("../../cases/workspace-154-relaxation-cycle.case"),
+    ),
+    // Stage 155: the bilinear cohesive law opened to separation against the fracture energy
+    // under refinement, reloaded from its history; a discarded history refused.
+    (
+        "workspace-155-cohesive-opening.case",
+        include_str!("../../cases/workspace-155-cohesive-opening.case"),
+    ),
+    // Stage 156: a blank pressed and released against PRESS-156/1, then pressed along the
+    // drawing's accepted edge under two revisions; a feature without a revision refused.
+    (
+        "workspace-156-coupon-press.case",
+        include_str!("../../cases/workspace-156-coupon-press.case"),
+    ),
+    // Stage 157: consolidation settlement against the series solution, then the
+    // accepted corridor section with its survey; the survey gap and unknown soil refused.
+    (
+        "workspace-157-corridor-settlement.case",
+        include_str!("../../cases/workspace-157-corridor-settlement.case"),
+    ),
+    // Stage 158: stage 146's temperature field expanding a bar against α L ΔT at three
+    // meshes; an incompatible structural extent refused before solving.
+    (
+        "workspace-158-thermal-expansion.case",
+        include_str!("../../cases/workspace-158-thermal-expansion.case"),
+    ),
+    // Stage 159: the two-way thermoelastic ramp against the adiabatic strain, a forced
+    // failed step retried from both solvers' last state; a terminal failure.
+    (
+        "workspace-159-thermoelastic-bar.case",
+        include_str!("../../cases/workspace-159-thermoelastic-bar.case"),
+    ),
+    // Stage 160: channel flow against Poiseuille on two grids with its mass balance; a
+    // failed convergence, a slip wall and the laminar range refused.
+    (
+        "workspace-160-laminar-channel.case",
+        include_str!("../../cases/workspace-160-laminar-channel.case"),
+    ),
+    // Stage 161: the duct's receiver pressure against the standing mode at three
+    // resolutions with its cost, and elsewhere in the duct; a receiver outside refused.
+    (
+        "workspace-161-acoustic-duct.case",
+        include_str!("../../cases/workspace-161-acoustic-duct.case"),
+    ),
     // Stage 106: draft Needs and tasks derived from the takeoff on the Draft work page.
     (
         "workspace-106-draft-work.case",

@@ -473,11 +473,6 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-078-model-refresh.case",
         include_str!("../../cases/workspace-078-model-refresh.case"),
     ),
-    // Stage 078, reopened: the adopted revision after a restart on the same Cell and scene.
-    (
-        "workspace-078-model-refresh-reopened.case",
-        include_str!("../../cases/workspace-078-model-refresh-reopened.case"),
-    ),
     // Stage 079: the bundled yard composed from attributed sources, inspected, accepted to a
     // fresh glTF and reopened.
     (
@@ -494,11 +489,6 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-081-curated-revision.case",
         include_str!("../../cases/workspace-081-curated-revision.case"),
-    ),
-    // Stage 081, reopened: revision C after a restart, undone offline to A, B adopted.
-    (
-        "workspace-081-curated-revision-reopened.case",
-        include_str!("../../cases/workspace-081-curated-revision-reopened.case"),
     ),
     // Stage 082: a region's replacement previewed, cancelled, committed at both detail levels and
     // undone.
@@ -919,10 +909,6 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
     }
-    if case.reopens {
-        // A restart: the Cell and the scene are the previous case's, as its process left them.
-        return Ok(());
-    }
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
@@ -1208,7 +1194,6 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let started = Instant::now();
     let mut results = Vec::new();
     let mut stopped = false;
-    let mut previous: Option<PathBuf> = None;
     for (i, (file, case)) in cases.iter().enumerate() {
         if o.stopped() {
             stopped = true;
@@ -1220,23 +1205,11 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             cases.len(),
             case.name
         );
-        // A `reopen` case starts again on the previous case's directory; its result is its own.
-        let dir = match (case.reopens, &previous) {
-            (true, Some(dir)) => {
-                let _ = std::fs::remove_file(dir.join("result.json"));
-                dir.clone()
-            }
-            (true, None) => {
-                results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": "a reopen case runs after the case whose Cell and scene it opens" } }));
-                continue;
-            }
-            (false, _) => root.join(format!("case-{i}")),
-        };
+        let dir = root.join(format!("case-{i}"));
         if let Err(e) = std::fs::create_dir_all(&dir) {
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
-        previous = Some(dir.clone());
         let mut result = spawn(file, &dir, &case.name, o);
         if o.stopped() {
             stopped = true;

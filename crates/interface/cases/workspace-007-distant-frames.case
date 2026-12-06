@@ -9,7 +9,7 @@
 # limit. Reopening the store finds every unit and the calibration.
 case workspace_007_distant_frames
 tags workspace
-output 1920x2000
+output 1920x2600
 timeout 20
 
 emit "open-laboratory"

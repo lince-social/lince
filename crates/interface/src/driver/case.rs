@@ -22,9 +22,11 @@
 //! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
 //! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
 //! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
-//! scratch HOME before the program starts, where a case saves what the next one opens) and
+//! scratch HOME before the program starts, where a case saves what the next one opens),
 //! `continue` (a failed step
-//! skips to after the next `snapshot` instead of ending the case: capture cases).
+//! skips to after the next `snapshot` instead of ending the case: capture cases) and `reopen`
+//! (the case runs on the data directory of the case before it in the run: its Cell and its
+//! scene opened again by a new process, nothing made in them first — a restart).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -291,6 +293,9 @@ pub struct Case {
     /// `snapshot` (that picture is not taken), and the case goes on from there; the case still
     /// fails. For capture cases, where every picture that can be taken should be.
     pub go_on: bool,
+    /// `reopen` in the head: the program starts again on the previous case's data directory (its
+    /// Cell and scene as that process left them); no fixture scene, Record or rule is made.
+    pub reopens: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -510,6 +515,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         steps: Vec::new(),
         folders: Vec::new(),
         go_on: false,
+        reopens: false,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -571,6 +577,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "continue" => {
                 head(&case).map_err(at)?;
                 case.go_on = true;
+                None
+            }
+            "reopen" => {
+                head(&case).map_err(at)?;
+                case.reopens = true;
                 None
             }
             "folder" => {

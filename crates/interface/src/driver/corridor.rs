@@ -190,6 +190,7 @@ const FORM: lab_form::Form = lab_form::Form {
         let report = describe(&source)?;
         Ok((source, report))
     },
+    fields_of: |d| lab_form::joined::<4>(d, '|'),
 };
 #[cfg(test)]
 mod tests {
@@ -222,12 +223,21 @@ impl lab_form::FormSource for SoilForm {
     ) {
         use lince_content::style::LayoutStyle;
         use lince_controls::look;
+        type Settlement = lince_laboratory::soil_settlement::Method;
+        // A reopened corridor shows the soil its saved study ran on: the specimen's inputs
+        // after the section's station.
+        let kept = super::linked_study::saved_inputs::<Settlement>(&saved, &doc.borrow())
+            .and_then(|inputs| {
+                inputs
+                    .split_once(' ')
+                    .map(|(_, soil)| soil.to_owned())
+            });
         let soil = look::input(
             w,
             body,
             LayoutStyle::default(),
             "Soil layer m, load kPa, mv/MPa, Tv, relative uncertainty",
-            "2 50 0.5 0.2 0.1",
+            kept.as_deref().unwrap_or("2 50 0.5 0.2 0.1"),
             120,
         );
         super::linked_study::buttons::<lince_laboratory::soil_settlement::Method>(

@@ -17,6 +17,20 @@ impl Drop for Running {
     }
 }
 
+/// The parameters the saved study ran on, when it was run on the accepted document `doc`: what
+/// its "Inputs" line recorded, for a reopened form to show in its study fields.
+pub(super) fn saved_inputs<S: Study>(saved: &StudyReport, doc: &str) -> Option<String> {
+    let kept = saved.borrow();
+    let (_, output) = kept
+        .as_ref()
+        .filter(|(snapshot, _)| snapshot.as_str() == doc)?;
+    let prefix = format!("Inputs · {} · ", S::LABELS);
+    output
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
+        .map(str::to_owned)
+}
+
 pub(super) fn buttons<S: Study>(
     w: &mut World,
     body: NodeIdx,

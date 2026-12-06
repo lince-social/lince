@@ -134,6 +134,8 @@ const FORM: (lab_form::Form, lab_form::FileExchange) = (
             let report = describe(&s)?;
             Ok((s, report))
         },
+        // The accepted edge is the document; the SVG exchange field starts empty.
+        fields_of: |d| vec![Some(d.to_owned()), Some(String::new())],
     },
     lab_form::FileExchange {
         read: |s| reopen(s.trim()),
@@ -154,12 +156,23 @@ impl lab_form::FormSource for PressForm {
         saved: lab_form::StudyReport,
     ) {
         use lince_controls::look;
+        type Press = lince_laboratory::coupon_press::Method;
+        // A reopened drawing shows the inputs its saved study ran on: the specimen's
+        // "thickness width length shortening hold | prior" without the edge's length.
+        let kept = super::linked_study::saved_inputs::<Press>(&saved, &doc.borrow())
+            .and_then(|inputs| {
+                let words: Vec<&str> = inputs.split_whitespace().collect();
+                let &[thickness, width, _, shortening, hold, "|", prior] = words.as_slice() else {
+                    return None;
+                };
+                Some(format!("{thickness} {width} {shortening} {hold} {prior}"))
+            });
         let params = look::input(
             w,
             body,
             Default::default(),
             "Thickness mm, width mm, shortening, hold s, prior viscous strain",
-            "10 20 0.05 1 0",
+            kept.as_deref().unwrap_or("10 20 0.05 1 0"),
             120,
         );
         super::linked_study::buttons::<lince_laboratory::coupon_press::Method>(

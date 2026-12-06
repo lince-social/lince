@@ -1,9 +1,9 @@
-# Stage 149's reopen, second half: the canvas `workspace-149-argon-minimum-saved.case` left in the
-# run's scratch HOME, opened by a new process. The study comes back from its saved settings
-# alone, nothing placed or run: the last accepted result with its method, validity range, the
-# hash of the input it ran on, the comparison and the worker's limits and measured use, and the
-# authored conditions it was run from. Runs after that case in the same run (`--suite
-# workspace`, or both files given to one `lince drive`).
+# Stage 149's reopen, second half: the same data folder, `studies/argon-minimum`, opened by a new
+# process. The study comes back from its saved settings alone, nothing placed or run: the last
+# accepted result with its method, validity range, the hash of the input it ran on, the
+# comparison and the worker's limits and measured use, and the authored conditions it was run
+# from. Runs after `workspace-149-argon-minimum-saved.case` (`--suite workspace`, or both files
+# given in order to one `lince drive`).
 case workspace_149_argon_minimum_reopened
 tags workspace
 output 1920x1200

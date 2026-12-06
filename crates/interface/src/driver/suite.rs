@@ -723,6 +723,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-157-corridor-settlement.case",
         include_str!("../../cases/workspace-157-corridor-settlement.case"),
     ),
+    // Stage 157's reopen, in this order: the corridor's section at 80 m studied with a 3 m soil
+    // layer and saved, then reopened by a new process with its result and its fields.
+    (
+        "workspace-157-corridor-settlement-saved.case",
+        include_str!("../../cases/workspace-157-corridor-settlement-saved.case"),
+    ),
+    (
+        "workspace-157-corridor-settlement-reopened.case",
+        include_str!("../../cases/workspace-157-corridor-settlement-reopened.case"),
+    ),
     // Stage 158: stage 146's temperature field expanding a bar against α L ΔT at three
     // meshes; an incompatible structural extent refused before solving.
     (

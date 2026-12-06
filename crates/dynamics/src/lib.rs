@@ -23,8 +23,8 @@
 //! `DECISIONS.md`.
 
 pub mod aggregate;
-pub mod articulation;
 pub mod areas;
+pub mod articulation;
 pub mod engine;
 pub mod geom;
 pub mod graph;

@@ -1,6 +1,7 @@
 //! Exact zero-order-hold transfer of a passive first-order RC over one sample.
 //! Input index k is held over [k/Fs,(k+1)/Fs); output k is its end voltage.
 pub const METHOD: &str = "audio-rc-zoh/1";
+#[derive(Debug)]
 pub struct Filter {
     alpha: f64,
     volts: f64,

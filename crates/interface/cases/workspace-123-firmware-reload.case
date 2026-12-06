@@ -1,0 +1,74 @@
+# Stage 123 on the engine (Firmware devices FWD.T04, FWD.T05, Electronics workbench DEB.1): a
+# firmware program edited in the IDE Castle, built by the bounded in-process RV32I assembler and
+# loaded into the simulated ESP32-C3 devices of stage 122. The program writes one byte to UART0
+# and stops at a breakpoint. Before a device admits loads the IDE refuses to load; the devices
+# admit loads from the document that compiled last; the loaded image replaces the pinned one
+# with its digest, and a power cycle shows its byte (0x42) on both devices. A bad build reports
+# its line and leaves nothing to load: the devices keep the last accepted image. The program
+# changed to write 0x43 is built, loaded and observed on the bus.
+case workspace_123_firmware_reload
+tags workspace
+output 2560x1440
+timeout 30
+folder "firmware"
+
+place "Simulated firmware devices"
+wait for button "Power-cycle and run two occurrences"
+right-drag group "Simulated firmware devices" from 10 10 to 910 10
+place "IDE Castle"
+wait for button "Compile RV32I"
+
+# A source file in a granted folder, opened in a tab.
+click button "Choose…"
+wait for field "Location"
+click row "firmware"
+click button "Save" in "File picker"
+wait for row "firmware"
+click button "New file"
+click field "New name or destination"
+type "blink.s"
+click button "New file"
+wait for tab "blink.s"
+
+# Build, and no device to load into yet.
+click group "IDE Castle"
+type "lui x4, 0x60000\naddi x5, x0, 0x42\nsw x5, 0(x4)\nebreak\n"
+click button "Compile RV32I"
+wait for label "IDE status" value "blink.s · lince-rv32i-asm/1 · revision * · 100 ELF bytes · SHA-256 *"
+click button "Load firmware image"
+wait for label "IDE status" value "No admitted emulator image target for this document"
+
+# The devices admit loads from that document; the load replaces the pinned image.
+click button "Admit image loads from the last compiled document"
+wait for label "Firmware device results" value "Admitted image loads from blink.s"
+click button "Load firmware image"
+wait for label "IDE status" value "Loaded blink.s at the device boundary"
+wait for label "Firmware device results" value "Loaded the image of blink.s at the device boundary · BLAKE3 * · power-cycle to run it"
+expect field "ELF32 hex (blank for GPIO fixture)" value "7f454c46*"
+click button "Power-cycle and run two occurrences"
+wait for label "Firmware device results" value "ESP32-C3 RV32 GPIO profile · BLAKE3 *\nGPIO3 0 · PC 000100* · breakpoint · UART [42] · pad [] · *× fixture real time\nGPIO3 1 · PC 000100* · breakpoint · UART [42] · pad [] · *× fixture real time"
+snapshot "firmware-loaded"
+
+# A bad build: its line is reported, nothing new can be loaded, and the devices keep the image.
+click group "IDE Castle"
+key Ctrl+A
+type "lui x4, 0x60000\nmul x5, x0, 3\nsw x5, 0(x4)\nebreak\n"
+click button "Compile RV32I"
+wait for label "IDE status" value "Line 2 · expected addi, lui, sw or ebreak with RV32I registers and in-range immediate"
+click button "Load firmware image"
+wait for label "IDE status" value "Source changed · compile again"
+expect label "Firmware device results" value "ESP32-C3 RV32 GPIO profile · BLAKE3 *\nGPIO3 0 · PC 000100* · breakpoint · UART [42] · *\nGPIO3 1 · PC 000100* · breakpoint · UART [42] · *"
+expect field "ELF32 hex (blank for GPIO fixture)" value "7f454c46*"
+
+# The program changed: built, loaded and observed on the bus.
+click group "IDE Castle"
+key Ctrl+A
+type "lui x4, 0x60000\naddi x5, x0, 0x43\nsw x5, 0(x4)\nebreak\n"
+click button "Compile RV32I"
+wait for label "IDE status" value "blink.s · lince-rv32i-asm/1 · revision * · 100 ELF bytes · SHA-256 *"
+click button "Load firmware image"
+wait for label "IDE status" value "Loaded blink.s at the device boundary"
+wait for label "Firmware device results" value "Loaded the image of blink.s at the device boundary · BLAKE3 * · power-cycle to run it"
+click button "Power-cycle and run two occurrences"
+wait for label "Firmware device results" value "ESP32-C3 RV32 GPIO profile · BLAKE3 *\nGPIO3 0 · PC 000100* · breakpoint · UART [43] · pad [] · *× fixture real time\nGPIO3 1 · PC 000100* · breakpoint · UART [43] · pad [] · *× fixture real time"
+snapshot "firmware-reloaded"

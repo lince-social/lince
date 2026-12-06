@@ -1,0 +1,48 @@
+# Stage 137 on the engine (17 · B18 study inspector): the represented bulk amount scaled apart from
+# the simulated sample in the Protein study. After a first run on the bundled hairpin, the
+# represented amount goes from 1 to 10 specimen equivalents while the sample stays the same: the
+# numerical work the study meters (one 36-residue specimen, two solves, no replicas, budget 4096)
+# does not change. One replica is then requested explicitly and run: the metered work, the worker
+# line and the replica line show it. Undo takes back the replica request, then the amount.
+case workspace_137_represented_amount
+tags workspace
+output 1920x1080
+timeout 60
+
+emit "open-laboratory"
+wait for button "Protein study"
+click button "Protein study"
+wait for label "Protein study specimen" value "hairpin.mmcif · 36 residues in 1 chain (A) · 36 B-factors · source *"
+wait for button "Represented amount" value "Represented: 1 specimen equivalents"
+wait for label "Study numerical work" value "One simulated specimen · 36 modeled residues · one profile image · two control/condition solves · 0 requested replicas (budget 4096)"
+click button "Run study" in "Protein study"
+wait for label "Protein study status" value "Completed in a bounded worker: laboratory.normal-modes *"
+expect label "Protein study control" value "Control (15 Å): 428 contacts · rigid · r = 0.853 with the file's B-factors *"
+expect label "Protein study replicas" value "Replicas: none run"
+expect label "Protein study retained" value "Retained result *"
+
+# Scaling the represented amount keeps the same sample and the same metered work.
+click button "Represented amount"
+wait for button "Represented amount" value "Represented: 10 specimen equivalents"
+expect label "Study numerical work" value "One simulated specimen · 36 modeled residues · one profile image · two control/condition solves · 0 requested replicas (budget 4096)"
+expect label "Protein study specimen" value "hairpin.mmcif · 36 residues in 1 chain (A) · 36 B-factors · source *"
+
+# One replica, requested explicitly and run.
+click button "Request one replica"
+wait for button "Replicas" value "Replicas: 1"
+wait for label "Study numerical work" value "One simulated specimen · 36 modeled residues · one profile image · two control/condition solves · 1 requested replicas (budget 4096)"
+click button "Run study" in "Protein study"
+wait for label "Protein study status" value "Completed in a bounded worker: laboratory.normal-modes *"
+expect label "Protein study replicas" value "Replicas: 1 · r * (95% of replicas in * to *) · coordinates perturbed by σ = √(B/8π²) per axis, seed 135"
+expect label "Protein study worker" value "Worker: laboratory.normal-modes * · confined · *"
+expect label "Protein study control" value "Control (15 Å): 428 contacts · rigid · r = 0.853 with the file's B-factors *"
+expect button "Represented amount" value "Represented: 10 specimen equivalents"
+snapshot "represented-amount"
+
+# Undo: the replica request, then the amount.
+click button "Undo amount or replicas"
+wait for button "Replicas" value "Replicas: none"
+expect button "Represented amount" value "Represented: 10 specimen equivalents"
+wait for label "Study numerical work" value "One simulated specimen · 36 modeled residues · one profile image · two control/condition solves · 0 requested replicas (budget 4096)"
+click button "Undo amount or replicas"
+wait for button "Represented amount" value "Represented: 1 specimen equivalents"

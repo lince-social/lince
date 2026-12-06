@@ -1,0 +1,64 @@
+# Stage 124 on the engine (16 · material property, 16.T01 and 16.T02): a measured physical
+# material assigned directly to one occurrence in Topology, with no microscopic specimen. The
+# occurrence first gets its own visual material (a red colour). The steel coupon (78.5 g in
+# 10 cm³) gives 7850 kg/m³ and is changed to the wood coupon (6.5 g, 650 kg/m³) with the
+# uncertainty propagated from the two readings; Topology refreshed from the store shows the
+# effective density, its units, conditions and source on the same occurrence, and the visual
+# material is still the chosen one and still editable. A second reading equal to the first is
+# compatible; one of 7.5 g is conflicting, with the difference and its 95% interval as the
+# reason; accepting it makes it the chosen evidence.
+case workspace_124_direct_material
+tags workspace
+output 1920x2000
+timeout 10
+
+place "Motor and rigid load"
+place "Topology"
+wait for combo "Choose object"
+choose combo "Choose object" "Motor and rigid load"
+wait for button "Assign measured steel"
+
+# The occurrence's own visual material.
+click field "Colour (RGBA, 0–1)"
+key Ctrl+A
+type "0.8, 0.2, 0.1, 1"
+click button "Apply material"
+wait for field "Colour (RGBA, 0–1)" value "0.8, 0.2, 0.1, 1"
+
+# Steel, then wood, on the same occurrence.
+click button "Assign measured steel"
+wait for label "steel coupon · ρ 7850.000 ± 8.101 kg/m³ (one standard uncertainty, normal) · 293 K, atmospheric · Authored balance and displacement fixture B16 (illustrative measurements)"
+wait for label "Affected occurrence: Motor and rigid load (*) · steel coupon · 7850.00000 kg/m³ · 293 K, atmospheric · source Authored balance and displacement fixture B16 (illustrative measurements) @ *"
+click button "Assign measured wood"
+wait for label "wood coupon · ρ 650.000 ± 2.103 kg/m³ (one standard uncertainty, normal) · 293 K, 12% moisture · Authored balance and displacement fixture B16 (illustrative measurements)"
+expect label "steel coupon · *" absent
+
+# Refreshed from the store: the effective property and its evidence, and the visual material.
+click button "Refresh"
+wait for label "wood coupon · ρ 650.000 ± 2.103 kg/m³ (one standard uncertainty, normal) · 293 K, 12% moisture · Authored balance and displacement fixture B16 (illustrative measurements)"
+wait for label "Affected occurrence: Motor and rigid load (*) · wood coupon · 650.00000 kg/m³ · 293 K, 12% moisture · source Authored balance and displacement fixture B16 (illustrative measurements) @ *"
+wait for field "Conditions" value "293 K, 12% moisture"
+wait for field "Mass g, σ g, volume cm³, σ cm³, correlation" value "6.5, 0.02, 10, 0.01, 0"
+wait for field "Colour (RGBA, 0–1)" value "0.8, 0.2, 0.1, 1"
+click field "Colour (RGBA, 0–1)"
+key Ctrl+A
+type "0.2, 0.6, 0.3, 1"
+click button "Apply material"
+click button "Refresh"
+wait for field "Colour (RGBA, 0–1)" value "0.2, 0.6, 0.3, 1"
+wait for label "wood coupon · ρ 650.000 ± 2.103 kg/m³ *"
+
+# Two candidate values with uncertainties: compatible, then conflicting with the reason shown.
+click button "Compare second measurement"
+wait for label "wood coupon · ρ 650.000 ± 2.103 kg/m³ (one standard uncertainty, normal) · 293 K, 12% moisture · Authored balance and displacement fixture B16 (illustrative measurements) · compatible: |Δρ| 0.000 kg/m³, 95% normal difference interval ±5.829 kg/m³ (independent runs)"
+click field "Mass g, σ g, volume cm³, σ cm³, correlation"
+key Ctrl+A
+type "7.5, 0.02, 10, 0.01, 0"
+click button "Compare second measurement"
+wait for label "wood coupon · ρ 650.000 ± 2.103 kg/m³ (one standard uncertainty, normal) · 293 K, 12% moisture · Authored balance and displacement fixture B16 (illustrative measurements) · conflicting: |Δρ| 100.000 kg/m³, 95% normal difference interval ±5.875 kg/m³ (independent runs)"
+# The compared reading is still the one shown, and accepting it makes it the chosen evidence.
+wait for field "Mass g, σ g, volume cm³, σ cm³, correlation" value "7.5, 0.02, 10, 0.01, 0"
+click button "Accept measurement"
+wait for label "wood coupon · ρ 750.000 ± 2.136 kg/m³ (one standard uncertainty, normal) · 293 K, 12% moisture · Authored balance and displacement fixture B16 (illustrative measurements)"
+wait for label "Affected occurrence: Motor and rigid load (*) · wood coupon · 750.00000 kg/m³ · *"
+snapshot "direct-material"

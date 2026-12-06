@@ -185,7 +185,8 @@ pub enum Step {
     /// `press CHORD`: the key pressed and held (no release); `release CHORD`: released. A held
     /// control whose release comes after other steps (a click elsewhere, focus lost meanwhile).
     Hold(String, bool),
-    /// `type "text"`: typed into whatever has the keyboard.
+    /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
+    /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`).
     Type(String),
     /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
     Choose(Target, String),

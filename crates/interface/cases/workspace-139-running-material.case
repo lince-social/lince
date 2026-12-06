@@ -1,0 +1,57 @@
+# Stage 139 on the engine (18 · rigid and articulated physics): a changed material adopted by a
+# running body at a step boundary, on the Laboratory's Running material bench. A 2 kg body moves
+# at 40 units/s with no drag on the kernel's master clock. Its material is revised to 4 kg: the
+# request stays pending until a policy is chosen. Preserve momentum maps the velocity through the
+# engine's actual mass (80 kg·units/s before and after, now at 20 units/s) and the model epoch
+# moves on. A further revision is answered with the obsolete one: it is rejected as stale and the
+# active revision, mass, velocity and epoch are retained. Restart resets the authored pose and
+# velocity under the new revision; Defer and Keep pinned keep the mass and the epoch.
+case workspace_139_running_material
+tags workspace
+output 1920x1200
+timeout 10
+
+emit "open-laboratory"
+wait for button "Running material"
+click button "Running material"
+wait for label "Running material adoption"
+wait for label "Original 2 kg body"
+wait for label "Master tick 1 · requested 1 · active 1 · model epoch 1 · Restarted\nMass 2.000 kg · x 0.3333 units · velocity 40.0000 units/s"
+click button "Advance one tick"
+wait for label "Master tick 2 · requested 1 · active 1 · model epoch 1 · Restarted\nMass 2.000 kg · x 0.6667 units · velocity 40.0000 units/s"
+
+# The revision is requested; the running body keeps its active material until a policy adopts it.
+click button "Revise material"
+wait for label "Requested mass 4 kg at revision 2"
+wait for label "Master tick 3 · requested 2 · active 1 · model epoch 1 · Pending\nMass 2.000 kg · x 1.0000 units · velocity 40.0000 units/s"
+click button "Preserve momentum"
+wait for label "Submitted revision 2 · PreserveMomentum · pre-step momentum 80.0000 kg·units/s"
+wait for label "Master tick 4 · requested 2 · active 2 · model epoch 2 · Transferred\nMass 4.000 kg · x 1.1667 units · velocity 20.0000 units/s"
+click button "Advance one tick"
+wait for label "Master tick 5 · requested 2 · active 2 · model epoch 2 · Transferred\nMass 4.000 kg · x 1.3333 units · velocity 20.0000 units/s"
+
+# An obsolete replacement after another revision: rejected, the run's epoch and state retained.
+click button "Revise material"
+wait for label "Requested mass 2 kg at revision 3"
+wait for label "Master tick 6 · requested 3 · active 2 · model epoch 2 · Pending\nMass 4.000 kg · x 1.5000 units · velocity 20.0000 units/s"
+click button "Deliver obsolete result"
+wait for label "Submitted revision 2 · PreserveMomentum · pre-step momentum 80.0000 kg·units/s"
+wait for label "Master tick 7 · requested 3 · active 2 · model epoch 2 · Stale\nMass 4.000 kg · x 1.6667 units · velocity 20.0000 units/s"
+
+# Restart adopts revision 3 from the authored pose and velocity.
+click button "Restart"
+wait for label "Submitted revision 3 · Restart · pre-step momentum 80.0000 kg·units/s"
+wait for label "Master tick 8 · requested 3 · active 3 · model epoch 3 · Restarted\nMass 2.000 kg · x 0.0000 units · velocity 0.0000 units/s"
+tree
+
+# Defer and Keep pinned leave the mass and the epoch as they are.
+click button "Revise material"
+wait for label "Requested mass 4 kg at revision 4"
+click button "Defer"
+wait for label "Submitted revision 4 · Defer · pre-step momentum 0.0000 kg·units/s"
+wait for label "Master tick 10 · requested 4 · active 3 · model epoch 3 · Deferred\nMass 2.000 kg · x 0.0000 units · velocity 0.0000 units/s"
+click button "Keep pinned"
+wait for label "Submitted revision 4 · Pin · pre-step momentum 0.0000 kg·units/s"
+wait for label "Master tick 11 · requested 4 · active 3 · model epoch 3 · Pinned\nMass 2.000 kg · x 0.0000 units · velocity 0.0000 units/s"
+tree
+snapshot "running-material"

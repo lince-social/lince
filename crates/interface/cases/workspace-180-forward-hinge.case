@@ -1,0 +1,68 @@
+# Stage 180's showcase (motion predicted for a specified articulated model): the Forward hinge
+# motion study placed from the store. The selected method: one synthetic pin joint
+# (synthetic-hinge@1: inertia 0.05 kg·m², torsional stiffness 2 N·m/rad, released from 0.2 rad at
+# rest, about its local z axis) integrated by velocity Verlet against FW-180/1,
+# θ(t) = θ0 cos(t√(k/I)), with kinetic plus elastic energy; no gravity or contact. At the default
+# quarter period the reference angle is zero and the angular speed about -1.26491 rad/s. At 32 and
+# then 64 subdivisions a cycle the run shows the sampled angles beside the reference, the largest
+# angle and speed errors (a quarter at twice the steps), the terminal speed, the energy change and
+# the two frequency sensitivities, with the worker's time, input bytes and peak memory. A run
+# cancelled and a release angle past 0.5 rad are refused. Deleted and brought back by undo, the
+# placement reopens with its last successful result and inputs.
+case workspace_180_forward_hinge
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Forward hinge motion"
+wait for button "Run study"
+expect field "Source and revision" value "synthetic-hinge@1"
+expect field "inertia_kg_m2  stiffness_Nm_per_rad  angle_rad  phase_cycles" value "0.05 2 0.2 0.25"
+expect field "Subdivisions (4–128)" value "32"
+expect label "Study result" value "Ready"
+
+# The default inputs at 32 subdivisions a cycle: 8 steps to the quarter period.
+click button "Run study"
+wait for label "Study result" value "science.forward_hinge/1 · synthetic-hinge@1 · 32 subdivisions\nHinge about local z · from 0.2 rad and 0 rad/s · rest angle 0 · 8 steps of 0.031046 s\nMax angle error 5.0686e-4 rad · max speed error 6.1146e-3 rad/s · terminal angular speed -1.258796 rad/s · energy change -3.8553e-4 J\nFrequency sensitivity dω/dI = -63.245553 (rad/s)/(kg·m²) · dω/dk = 1.581139 (rad/s)/(N·m/rad)\n0.06209 s · 0.1847274 rad · reference 0.1847759 rad\n0.12418 s · 0.1412420 rad · reference 0.1414214 rad\n0.18627 s · 0.0761853 rad · reference 0.0765367 rad\n0.24836 s · -0.0005069 rad · reference 0.0000000 rad\nWorker * s · * input bytes · peak memory *"
+snapshot "32-subdivisions"
+
+# 64 subdivisions a cycle: the errors fall to a quarter and the speed nears -1.26491 rad/s.
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "64"
+click button "Run study"
+wait for label "Study result" value "science.forward_hinge/1 · synthetic-hinge@1 · 64 subdivisions\nHinge about local z · from 0.2 rad and 0 rad/s · rest angle 0 · 16 steps of 0.015523 s\nMax angle error 1.2630e-4 rad · max speed error 1.5251e-3 rad/s · terminal angular speed -1.263386 rad/s · energy change -9.6383e-5 J\nFrequency sensitivity dω/dI = -63.245553 (rad/s)/(kg·m²) · dω/dk = 1.581139 (rad/s)/(N·m/rad)\n0.06209 s · 0.1847638 rad · reference 0.1847759 rad\n0.12418 s · 0.1413767 rad · reference 0.1414214 rad\n0.18627 s · 0.0764492 rad · reference 0.0765367 rad\n0.24836 s · -0.0001263 rad · reference 0.0000000 rad\nWorker * s · * input bytes · peak memory *"
+snapshot "64-subdivisions"
+
+# A run cancelled from the keyboard before it answers (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands).
+click field "Subdivisions (4–128)"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study result" value "Cancelled"
+
+# Released from 0.6 rad, past the admitted small angle. Refused.
+click field "inertia_kg_m2  stiffness_Nm_per_rad  angle_rad  phase_cycles"
+key Ctrl+A
+type "0.05 2 0.6 0.25"
+click button "Run study"
+wait for label "Study result" value "science.forward_hinge/1: 0.6 outside -0.5..0.5"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the last successful result reopens with its inputs.
+edit on
+click group "Forward hinge motion"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Forward hinge motion"
+edit off
+key Ctrl+Z
+wait for group "Forward hinge motion"
+wait for label "Study result" value "science.forward_hinge/1 · synthetic-hinge@1 · 64 subdivisions\nHinge about local z · from 0.2 rad and 0 rad/s · rest angle 0 · 16 steps of 0.015523 s\nMax angle error 1.2630e-4 rad · *"
+expect field "inertia_kg_m2  stiffness_Nm_per_rad  angle_rad  phase_cycles" value "0.05 2 0.2 0.25"
+expect field "Subdivisions (4–128)" value "64"
+snapshot "reopened"

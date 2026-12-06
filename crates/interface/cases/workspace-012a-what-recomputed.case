@@ -1,0 +1,27 @@
+# Stage 012a (recompute only what a change affects, fixture B47): the Laboratory's "What
+# recomputed" bench on the incremental engine of `lince-incremental`. In a scene of 10,000
+# placements (157 chunks of 64), with the scene's bounds, its count and the Brackets selection
+# open, placement 4321 is moved: only its bounds, its chunk's bounds and the scene's bounds run,
+# within the recorded bound of 3. Moved back, all three are recalled and nothing runs. An inspector
+# left unasked is only marked; closed, an edit marks nothing. A mesh's faces are reordered and one
+# split by operators that return their maps: a named selection follows, and the split face reports
+# the policy its selector declared (follow, or repair keeping the last members). The second
+# process fetching a coarse proxy by key is proved by the crate's unit tests.
+case workspace_012a_what_recomputed
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "What recomputed"
+click button "What recomputed"
+wait for label "Laboratory status" value "What recomputed: one move among 10,000 placements ran 3 queries and its reversal recalled them; a closed inspector rebuilt nothing; the selections followed the operators' maps"
+wait for label "Scene · 10000 placements in 157 chunks of 64 · count 10000 · Brackets 2500 · inspector: placement 4321 colour 1"
+wait for label "Moved placement 4321 to (5000, 0, 0) · Bounds(4321) ran, ChunkBounds(67) ran, SceneBounds ran · 3 ran, 3 marked (bound 3) · count and selection unchanged"
+wait for label "Moved it back · Bounds(4321) recalled, ChunkBounds(67) recalled, SceneBounds recalled · 0 ran, 3 recalled · views as before"
+wait for label "Colour overridden to 7 with the inspector unasked · nothing ran · inspector marked, not run"
+wait for label "Inspector showed 7 and was closed · override removed · nothing ran, 0 marked"
+wait for label "Reordered 32 faces (reversed) · Window rim keeps 3, 17, 30 · Window rim, strict keeps 3, 17, 30"
+wait for label "Split face 17 into 32, 33, 34 · Window rim reports policy follow · now 3, 30, 32, 33, 34"
+wait for label "Window rim, strict reports policy repair · needs repair · keeps 3, 17, 30"
+tree

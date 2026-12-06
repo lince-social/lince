@@ -102,6 +102,34 @@ impl Saved {
         )
     }
 }
+/// A day of updates once a minute through the layer's own history (the first revision pinned,
+/// one manual cell): what the history keeps, as the Laboratory shows it.
+pub(crate) fn day_of_minute_updates() -> String {
+    let mut s = Saved::default();
+    s.edits.insert(4, 177);
+    for n in 0..1440u64 {
+        let t = n * 60;
+        s.publish(
+            t,
+            Revision {
+                time: t,
+                id: n.to_string(),
+                cells: vec![(n % 256) as u8; 64],
+                views: vec!["front".into()],
+            },
+        );
+        if n == 0 {
+            s.pins.insert("0".into());
+        }
+    }
+    let first = s.history.first().map_or("none", |r| r.id.as_str());
+    let last = s.history.last().map_or("none", |r| r.id.as_str());
+    format!(
+        "A day of 1440 minute updates · {} revisions kept (the latest 60, one per hour of the day, the pins) · oldest {first} (pinned) · newest {last} · {} manual cell kept",
+        s.history.len(),
+        s.edits.len()
+    )
+}
 #[derive(Deserialize)]
 struct Capture {
     camera: String,

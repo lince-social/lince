@@ -1,0 +1,115 @@
+# Stage 129 on the engine (15a · D15a.6, Electronics workbench DEB.6): a bounded DC winding drives a
+# rigid load on the Motor and rigid load bench (6 V, 2 Ω, 40 mH, 0.1 N·m/A, rotor 0.001 kg·m²,
+# load 0.002 kg·m², drag 0.002 N·m·s). The expected values are the closed-form motor equations
+# L·di/dt = V − R·i − k·ω and J·dω/dt = k·i − b·ω − T integrated independently (to 0.2 %): after
+# 100 ms from rest 2.69 A and 7.45 rad/s, the same whether the mechanical step is 5, 10 or 20 ms,
+# the rigid world's load turning at the shaft's speed and the energy residual small. A 0.08 N·m
+# load from 100 ms gives 2.21 A and 16.6 rad/s at 300 ms. The restrained shaft draws V/R = 3 A
+# with no speed and no mechanical power. An opposing torque outside ±0.3 N·m is refused.
+case workspace_129_motor_load
+tags workspace
+output 1920x1200
+timeout 20
+
+place "Motor and rigid load"
+wait for button "Reset free flywheel"
+wait for label "Motor and load readout" value "6 V · 2 Ω · 40 mH · rotor 0.001 kg·m² · load 0.002 kg·m²"
+
+# From rest to 100 ms at three mechanical steps: 5, 10 and 20 ms.
+click button "Reset free flywheel"
+wait for label "Motor and load readout" value "Reset free flywheel"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+click button "Advance 5 ms"
+wait for label "Motor and load readout" value "100 ms · winding 2.6* A · back-EMF 0.74* V\nshaft 7.4* rad/s · rigid load 7.4* rad/s · torque 0.26* N·m\nsource 16.1* W · mechanical 2.00* W · cumulative energy residual *e-* J"
+click button "Reset free flywheel"
+wait for label "Motor and load readout" value "Reset free flywheel"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+click button "Advance 10 ms"
+wait for label "Motor and load readout" value "100 ms · winding 2.6* A · back-EMF 0.74* V\nshaft 7.4* rad/s · rigid load 7.4* rad/s · torque 0.26* N·m\nsource 16.1* W · mechanical 2.00* W · cumulative energy residual *e-* J"
+click button "Reset free flywheel"
+wait for label "Motor and load readout" value "Reset free flywheel"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+wait for label "Motor and load readout" value "100 ms · winding 2.6* A · back-EMF 0.74* V\nshaft 7.4* rad/s · rigid load 7.4* rad/s · torque 0.26* N·m\nsource 16.1* W · mechanical 2.00* W · cumulative energy residual *e-* J"
+snapshot "motor-free"
+
+# A load step from 100 ms: the shaft slows and the winding draws more than without load.
+click field "Opposing torque (N·m, −0.3 to 0.3)"
+key Ctrl+A
+type "0.08"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+wait for label "Motor and load readout" value "300 ms · winding 2.20* A · back-EMF 1.66* V\nshaft 16.6* rad/s · rigid load 16.6* rad/s · torque 0.220* N·m\nsource 13.2* W · mechanical 3.6* W · cumulative energy residual *e-* J"
+
+# Outside the declared range: refused, nothing advanced.
+click field "Opposing torque (N·m, −0.3 to 0.3)"
+key Ctrl+A
+type "0.5"
+click button "Advance 20 ms"
+wait for label "Motor and load readout" value "Choose an opposing torque between −0.3 and 0.3 N·m"
+
+# The restrained shaft: the winding current rises to V/R.
+click button "Reset locked shaft"
+wait for label "Motor and load readout" value "Reset locked shaft"
+click field "Opposing torque (N·m, −0.3 to 0.3)"
+key Ctrl+A
+type "0"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+click button "Advance 20 ms"
+wait for label "Motor and load readout" value "400 ms · winding 3.0000 A · back-EMF 0.0000 V\nshaft 0.0000 rad/s · rigid load 0.0000 rad/s · torque 0.3000 N·m\nsource * W · mechanical 0.00000 W · cumulative energy residual *e-* J"
+snapshot "motor-locked"

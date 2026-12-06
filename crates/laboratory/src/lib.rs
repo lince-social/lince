@@ -20,6 +20,8 @@ pub mod enm;
 pub mod report;
 pub mod specimen;
 pub mod study;
+pub mod study_input;
+pub mod thermistor;
 
 /// The bundled specimen: an authored 36-residue helix-loop-helix whose B-factors are authored by
 /// a stated rule, not measured (the file says so). A real deposited entry is opened by path.
@@ -43,6 +45,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     hydrogen_orbital::PROFILE.worker,
     reaction_crossing::PROFILE.worker,
     conformation_score::PROFILE.worker,
+    lince_worker::Method {
+        name: thermistor::METHOD,
+        run: thermistor::run,
+    },
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

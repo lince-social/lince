@@ -1011,6 +1011,8 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         case: case.clone(),
         picture,
         out_dir,
+        journal: Some(config.data_dir.join(JOURNAL)),
+        limit: Some(case_limit(o.limit)),
     };
     let options = WindowOptions {
         #[cfg(feature = "measure")]
@@ -1034,6 +1036,41 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     std::fs::write(config.data_dir.join("result.json"), format!("{result:#}"))
         .map_err(|e| format!("cannot write the case's result: {e}"))?;
     Ok((result, passed))
+}
+
+/// The file in a case's directory where its run writes each failure as it happens, a JSON line.
+const JOURNAL: &str = "journal.jsonl";
+
+/// The time a case's steps may take, of the `limit` seconds its process may: what the program's
+/// start and end need is left over, so the case records that it ran out of time (and every
+/// failure before) before its process is stopped.
+fn case_limit(limit: u64) -> Duration {
+    Duration::from_secs(limit.saturating_sub(20).max(10))
+}
+
+/// The record of a case whose process left none (it crashed, or was stopped at its limit): the
+/// failures its journal holds, then `reason`, marked as coming after the first of them when
+/// there was one.
+fn without_result(name: &str, file: &Path, journal: &str, reason: String) -> serde_json::Value {
+    let mut failures: Vec<serde_json::Value> = journal
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let first_line = failures.first().and_then(|f| f.get("line").cloned());
+    let mut last = json!({ "step": serde_json::Value::Null, "reason": reason, "after_failure": first_line.is_some() });
+    if let Some(line) = &first_line {
+        last["first_failure_line"] = line.clone();
+    }
+    failures.push(last);
+    let first = failures.first().cloned().unwrap_or_default();
+    json!({
+        "case": name,
+        "file": file,
+        "passed": false,
+        "failed_steps": failures.len(),
+        "failure": { "file": file, "line": first.get("line"), "step": first.get("step"), "reason": first.get("reason") },
+        "failures": failures,
+    })
 }
 
 /// Where a case's pictures go under `--pictures DIR`: `{case}` in DIR replaced by its name, else
@@ -1085,6 +1122,7 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     if o.patient {
         command.arg("--patient");
     }
+    command.arg("--limit").arg(o.limit.to_string());
     command.arg(file).stdout(std::process::Stdio::null());
     for (name, value) in profile(&o.root) {
         command.env(name, value);
@@ -1115,15 +1153,21 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     let result = std::fs::read_to_string(dir.join("result.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    let journal = std::fs::read_to_string(dir.join(JOURNAL)).unwrap_or_default();
     match (result, status) {
         (Some(result), _) => result,
-        (None, None) => failed(format!(
-            "the case took longer than {} s and was stopped",
-            o.limit
-        )),
-        (None, Some(status)) => failed(format!(
-            "the case's process ended without a result ({status})"
-        )),
+        (None, None) => without_result(
+            name,
+            file,
+            &journal,
+            format!("the case took longer than {} s and was stopped", o.limit),
+        ),
+        (None, Some(status)) => without_result(
+            name,
+            file,
+            &journal,
+            format!("the case's process ended without a result ({status})"),
+        ),
     }
 }
 
@@ -1248,6 +1292,37 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 file.display()
             );
         }
+        // The case's other failures (the first is said above, as the Laboratory reads it).
+        for later in result
+            .get("failures")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .skip(1)
+        {
+            let line = later
+                .get("line")
+                .and_then(serde_json::Value::as_u64)
+                .map(|l| format!(":{l}"))
+                .unwrap_or_default();
+            let mark = match later
+                .get("screen_changed")
+                .and_then(serde_json::Value::as_bool)
+            {
+                Some(false) => " (after the first failure, the screen unchanged)",
+                Some(true) => " (after the first failure, the screen changed)",
+                None => " (after the first failure)",
+            };
+            eprintln!(
+                "lince-interface: {} also at {}{line}: {}{mark}",
+                case.name,
+                file.display(),
+                later
+                    .get("reason")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+            );
+        }
         results.push(result);
     }
     let failed = results
@@ -1326,6 +1401,33 @@ mod tests {
             );
         }
         assert!(args(&["--suite", "workspace", "--shard"]).is_err());
+    }
+
+    #[test]
+    fn a_case_without_a_result_keeps_the_failures_of_its_journal() {
+        let file = Path::new("/tmp/x.case");
+        let journal = "{\"line\":4,\"step\":\"click button “A”\",\"reason\":\"no button “A”\",\"after_failure\":false}\n{\"line\":9,\"step\":\"wait for label “B”\",\"reason\":\"no label “B”\",\"after_failure\":true,\"first_failure_line\":4}\n";
+        let r = without_result(
+            "x",
+            file,
+            journal,
+            "the case's process ended without a result (signal 11)".into(),
+        );
+        assert_eq!(r["passed"], json!(false));
+        let failures = r["failures"].as_array().expect("the failures");
+        assert_eq!(failures.len(), 3);
+        assert_eq!(failures[2]["after_failure"], json!(true));
+        assert_eq!(failures[2]["first_failure_line"], json!(4));
+        assert_eq!(r["failure"]["line"], json!(4));
+        assert_eq!(r["failure"]["reason"], json!("no button “A”"));
+        // A crash before any failure is the case's one failure.
+        let r = without_result("x", file, "", "stopped".into());
+        assert_eq!(r["failures"].as_array().map(Vec::len), Some(1));
+        assert_eq!(r["failures"][0]["after_failure"], json!(false));
+        assert_eq!(r["failure"]["reason"], json!("stopped"));
+        assert!(
+            case_limit(300) < Duration::from_secs(300) && case_limit(5) >= Duration::from_secs(10)
+        );
     }
 
     #[test]

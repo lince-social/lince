@@ -2816,6 +2816,8 @@ pub fn run_on(
                 output: started.output,
                 picture: d.picture,
                 out_dir: d.out_dir.clone(),
+                journal: d.journal.clone(),
+                limit: d.limit,
             },
         )
     });

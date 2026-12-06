@@ -26,8 +26,8 @@
 //! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
 //! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
 //! scratch HOME before the program starts, where a case saves what the next one opens) and
-//! `continue` (a failed step
-//! skips to after the next `snapshot` instead of ending the case: capture cases).
+//! `continue` (read and kept for the cases that say it: every case now goes on after a failed
+//! step to the next one, and reports every failure, `super::run`).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -290,10 +290,6 @@ pub struct Case {
     pub steps: Vec<Line>,
     /// `folder "…"` lines: folders made in the run's scratch HOME, relative to it.
     pub folders: Vec<String>,
-    /// `continue` in the head: a failed step skips the steps up to and including the next
-    /// `snapshot` (that picture is not taken), and the case goes on from there; the case still
-    /// fails. For capture cases, where every picture that can be taken should be.
-    pub go_on: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -517,7 +513,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         karma: Vec::new(),
         steps: Vec::new(),
         folders: Vec::new(),
-        go_on: false,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -581,9 +576,9 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.patience = r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0);
                 None
             }
+            // Every case goes on after a failed step now; the word stays valid in a head.
             "continue" => {
                 head(&case).map_err(at)?;
-                case.go_on = true;
                 None
             }
             "folder" => {

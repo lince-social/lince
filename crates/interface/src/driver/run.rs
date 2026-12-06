@@ -14,13 +14,22 @@
 //!   Stage places the awaited control; and the program is not busy elsewhere: no child process
 //!   (a bounded worker), less than half a core spent ([`COMPUTING`]), the Stage's layout asleep.
 //!
+//! **A case goes on after a failed step.** Each failure is recorded (its line, step and reason,
+//! the accessible tree, the output's picture on a host that gives one) and the next step runs, so
+//! one run reports every failure a case meets; each later failure is marked as coming after the
+//! first (`after_failure`, `first_failure_line`) and whether the screen changed between the two
+//! (`screen_changed`), to tell root causes from their consequences ([`Failures`]). The case fails
+//! when any step failed. A case-wide time limit ([`Reach::limit`]) ends it, the steps left
+//! counted as a failure; each failure is also written to the case's journal as it happens, so a
+//! crash loses none ([`Reach::journal`]).
+//!
 //! The expectations themselves are as strict as ever: a rule only stops a poll whose last look
 //! failed, with that look's reason. Waits on a state that is still changing keep their whole
 //! timeout: `moving`, `wait rest`, `settle` and the placing of every store kind are not watched,
 //! and anything that moves or computes counts as a change. `patience 0` in a case (or
 //! `drive --patient`) turns both rules off.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -35,7 +44,7 @@ use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::{PointerCtl, StageStatus};
 use serde_json::json;
 
-use super::case::{Case, Payload, State, Step, Target};
+use super::case::{Case, Line, Payload, State, Step, Target};
 use super::find::{self, Found};
 use super::input;
 
@@ -52,6 +61,11 @@ pub struct Reach<'a> {
     pub picture: bool,
     /// Where pictures and crops are written.
     pub out_dir: PathBuf,
+    /// Where each failure is written as it happens, a JSON line (the case's journal): the
+    /// failures known before a crash, for the `drive` command.
+    pub journal: Option<PathBuf>,
+    /// The case's time limit from its first step: the steps left then are not run (a failure).
+    pub limit: Option<Duration>,
 }
 
 /// A control Content has, where the Stage shows it.
@@ -182,6 +196,8 @@ struct Run<'a> {
     give_up: Option<String>,
     /// The usable rectangle the case set, logical px.
     usable: Option<[f32; 4]>,
+    /// The case's time limit: no wait polls past it.
+    case_deadline: Option<Instant>,
 }
 
 fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
@@ -302,7 +318,9 @@ impl Run<'_> {
         mut f: impl FnMut(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
         let start = Instant::now();
-        let deadline = start + self.timeout;
+        let deadline = self
+            .case_deadline
+            .map_or(start + self.timeout, |d| d.min(start + self.timeout));
         let patience = self.patience;
         let watch = watch.filter(|_| patience.is_some());
         let mut still = patience
@@ -1283,10 +1301,233 @@ fn cpu_ms() -> f64 {
     (ticks(11) + ticks(12)) * 10.0
 }
 
-/// Carries out a case's steps in order, stopping at the first that fails; the record names each
-/// step with its line, the frames the Stage drew (with `--features measure`, how long it took and
-/// the process's CPU time meanwhile), and the failure with its file, line and reason.
+/// What a case's run is shown of the program where a step failed: the accessible tree (`None`:
+/// the Content thread did not answer) and the picture of the output it kept (`None`: a host
+/// without pictures).
+#[derive(Clone, Debug, Default)]
+struct Look {
+    tree: Option<String>,
+    picture: Option<PathBuf>,
+}
+
+/// What carries a case's steps out: the running program ([`Run`]), or a test's stand-in.
+trait Carrier {
+    /// Carries out one step: what it told, and its record so far (its line, its text, the
+    /// frames meanwhile).
+    fn carry(&mut self, line: &Line, deadline: Option<Instant>) -> (Told, serde_json::Value);
+    /// The program where step `line` failed.
+    fn look(&mut self, line: usize) -> Look;
+    /// A failure as soon as it is known, kept outside the process (the case's journal): what
+    /// the run leaves when the program crashes before its record is written.
+    fn note(&mut self, failure: &serde_json::Value);
+}
+
+/// Every failure of a case, each marked against the case's first: a later one may only follow
+/// from it (`after_failure`, `first_failure_line`), more likely when the screen did not change
+/// between the two (`screen_changed: false`).
+#[derive(Debug, Default)]
+pub(super) struct Failures {
+    /// The first failure's line and the screen then (a hash of the accessible tree).
+    first: Option<(usize, Option<u64>)>,
+    /// The last failure that carried the tree, and that tree's hash: a later one with the same
+    /// tree names it instead of repeating it.
+    tree_at: Option<(usize, u64)>,
+    pub(super) list: Vec<serde_json::Value>,
+}
+
+impl Failures {
+    /// Records a failure at `line` of step `step`, for `reason`, with the program as it was then;
+    /// returns the record.
+    pub(super) fn add(
+        &mut self,
+        line: usize,
+        step: &str,
+        reason: &str,
+        tree: Option<&str>,
+        picture: Option<&Path>,
+    ) -> serde_json::Value {
+        use std::hash::{Hash, Hasher};
+        let screen = tree.map(|t| {
+            let mut h = std::hash::DefaultHasher::new();
+            t.hash(&mut h);
+            h.finish()
+        });
+        let mut record = json!({ "line": line, "step": step, "reason": reason });
+        match self.first {
+            None => {
+                self.first = Some((line, screen));
+                record["after_failure"] = json!(false);
+            }
+            Some((first, then)) => {
+                record["after_failure"] = json!(true);
+                record["first_failure_line"] = json!(first);
+                record["screen_changed"] = json!(then.zip(screen).map(|(a, b)| a != b));
+            }
+        }
+        match (tree, screen, self.tree_at) {
+            (Some(_), Some(hash), Some((at, same))) if hash == same => {
+                record["tree_same_as_line"] = json!(at);
+            }
+            (Some(tree), Some(hash), _) => {
+                record["tree"] = json!(tree);
+                self.tree_at = Some((line, hash));
+            }
+            _ => {}
+        }
+        if let Some(picture) = picture {
+            record["picture"] = json!(picture);
+        }
+        self.list.push(record.clone());
+        record
+    }
+}
+
+/// Carries out every step of a case in order. A failed step is recorded (its line, its reason,
+/// the tree and the picture then, how it stands to the first failure) and the next step runs:
+/// a case reports every failure it meets, and fails when any step failed. Once `deadline` (the
+/// case's time limit) passes, the steps left are not run and that is a failure too.
+fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> serde_json::Value {
+    let started = Instant::now();
+    let mut steps = Vec::new();
+    let mut failures = Failures::default();
+    let mut first = None;
+    let mut ran = 0usize;
+    for (i, line) in case.steps.iter().enumerate() {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            let left = case.steps.len() - i;
+            let limit = deadline.map_or(0.0, |d| d.duration_since(started).as_secs_f64());
+            let reason = format!(
+                "the case ran past its time limit of {limit:.0} s: this step and the {} after it were not run",
+                left - 1
+            );
+            let look = c.look(line.line);
+            let failed = failures.add(
+                line.line,
+                &line.text,
+                &reason,
+                look.tree.as_deref(),
+                look.picture.as_deref(),
+            );
+            c.note(&failed);
+            first.get_or_insert_with(|| json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": look.tree }));
+            for rest in &case.steps[i..] {
+                steps.push(json!({ "line": rest.line, "step": rest.text, "skipped": "the case's time limit passed" }));
+            }
+            break;
+        }
+        ran += 1;
+        let (told, mut record) = c.carry(line, deadline);
+        match told {
+            Ok(detail) => {
+                if let Some(detail) = detail {
+                    record["detail"] = detail;
+                }
+            }
+            Err(reason) => {
+                record["failed"] = json!(reason);
+                let look = c.look(line.line);
+                let failed = failures.add(
+                    line.line,
+                    &line.text,
+                    &reason,
+                    look.tree.as_deref(),
+                    look.picture.as_deref(),
+                );
+                record["after_failure"] = failed["after_failure"].clone();
+                c.note(&failed);
+                first.get_or_insert_with(|| json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": look.tree }));
+            }
+        }
+        steps.push(record);
+    }
+    json!({
+        "case": case.name,
+        "file": case.path,
+        "covers": case.covers,
+        "passed": failures.list.is_empty(),
+        "failed_steps": failures.list.len(),
+        "failures": failures.list,
+        "ms": started.elapsed().as_secs_f64() * 1e3,
+        "steps_run": ran,
+        "steps_total": case.steps.len(),
+        "steps": steps,
+        "failure": first,
+    })
+}
+
+impl Carrier for Run<'_> {
+    fn carry(&mut self, line: &Line, deadline: Option<Instant>) -> (Told, serde_json::Value) {
+        #[cfg(feature = "measure")]
+        let (t, cpu) = (Instant::now(), cpu_ms());
+        let frames = self.frames();
+        self.awaited.clone_from(&line.text);
+        self.case_deadline = deadline;
+        let told = self.step(&line.step);
+        #[allow(unused_mut)]
+        let mut record = json!({ "line": line.line, "step": line.text, "frames": self.frames().saturating_sub(frames) });
+        #[cfg(feature = "measure")]
+        {
+            record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
+            record["cpu_ms"] = json!(cpu_ms() - cpu);
+        }
+        (told, record)
+    }
+
+    fn look(&mut self, line: usize) -> Look {
+        let tree = self
+            .r
+            .poster
+            .as_ref()
+            .and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
+        let picture = 'picture: {
+            if !self.r.picture {
+                break 'picture None;
+            }
+            let Ok(image) = self.picture() else {
+                break 'picture None;
+            };
+            let rgb: Vec<[u8; 3]> = image
+                .bgra
+                .chunks_exact(4)
+                .map(|px| [px[2], px[1], px[0]])
+                .collect();
+            self.write_png(
+                &format!("failed-line-{line}"),
+                image.width,
+                image.height,
+                &rgb,
+            )
+            .ok()
+        };
+        Look { tree, picture }
+    }
+
+    fn note(&mut self, failure: &serde_json::Value) {
+        use std::io::Write;
+        let Some(path) = &self.r.journal else {
+            return;
+        };
+        let mut lean = failure.clone();
+        if let Some(record) = lean.as_object_mut() {
+            record.remove("tree");
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(file, "{lean}");
+        }
+    }
+}
+
+/// Carries out a case's steps in order, every one of them whatever failed before it (until the
+/// case's time limit, [`Reach::limit`]); the record names each step with its line, the frames the
+/// Stage drew (with `--features measure`, how long it took and the process's CPU time meanwhile),
+/// every failure with its line, reason and tree and how it stands to the first failure
+/// ([`Failures`]), and the first failure (`failure`) with its file.
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
+    let deadline = reach.limit.map(|limit| Instant::now() + limit);
     let mut run = Run {
         r: reach,
         timeout: Duration::from_secs_f64(case.timeout),
@@ -1296,71 +1537,9 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         cpu_seen: None,
         give_up: None,
         usable: None,
+        case_deadline: None,
     };
-    let mut steps = Vec::new();
-    let mut failure = None;
-    let mut failures = Vec::new();
-    let mut skipping = false;
-    let started = Instant::now();
-    for line in &case.steps {
-        if skipping {
-            if matches!(line.step, Step::Snapshot(_)) {
-                skipping = false;
-            }
-            steps.push(json!({ "line": line.line, "step": line.text, "skipped": "an earlier step failed" }));
-            continue;
-        }
-        #[cfg(feature = "measure")]
-        let (t, cpu) = (Instant::now(), cpu_ms());
-        let frames = run.frames();
-        run.awaited.clone_from(&line.text);
-        let told = run.step(&line.step);
-        let mut record = json!({ "line": line.line, "step": line.text, "frames": run.frames().saturating_sub(frames) });
-        #[cfg(feature = "measure")]
-        {
-            record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
-            record["cpu_ms"] = json!(cpu_ms() - cpu);
-        }
-        match told {
-            Ok(detail) => {
-                if let Some(detail) = detail {
-                    record["detail"] = detail;
-                }
-                steps.push(record);
-            }
-            Err(reason) => {
-                record["failed"] = json!(reason);
-                steps.push(record);
-                let tree = run
-                    .r
-                    .poster
-                    .as_ref()
-                    .and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
-                let failed = json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": tree });
-                if case.go_on {
-                    failures
-                        .push(json!({ "line": line.line, "step": line.text, "reason": reason }));
-                    failure.get_or_insert(failed);
-                    skipping = !matches!(line.step, Step::Snapshot(_));
-                    continue;
-                }
-                failure = Some(failed);
-                break;
-            }
-        }
-    }
-    json!({
-        "case": case.name,
-        "file": case.path,
-        "covers": case.covers,
-        "failures": failures,
-        "passed": failure.is_none(),
-        "ms": started.elapsed().as_secs_f64() * 1e3,
-        "steps_run": steps.len(),
-        "steps_total": case.steps.len(),
-        "steps": steps,
-        "failure": failure,
-    })
+    carry_out(case, deadline, &mut run)
 }
 
 #[cfg(test)]
@@ -1488,6 +1667,164 @@ mod tests {
             Some((at(1_000), 1_505.0)),
             "each look replaces the last"
         );
+    }
+
+    /// A stand-in for the running program: steps that fail at given lines, and the screen (the
+    /// tree) as it is from given lines on.
+    struct Fake {
+        fail: Vec<(usize, &'static str)>,
+        screens: Vec<(usize, &'static str)>,
+        carried: Vec<usize>,
+        noted: Vec<serde_json::Value>,
+    }
+
+    impl Fake {
+        fn new(fail: &[(usize, &'static str)], screens: &[(usize, &'static str)]) -> Self {
+            Fake {
+                fail: fail.to_vec(),
+                screens: screens.to_vec(),
+                carried: Vec::new(),
+                noted: Vec::new(),
+            }
+        }
+    }
+
+    impl Carrier for Fake {
+        fn carry(&mut self, line: &Line, _: Option<Instant>) -> (Told, serde_json::Value) {
+            self.carried.push(line.line);
+            let told = match self.fail.iter().find(|(l, _)| *l == line.line) {
+                Some((_, reason)) => Err(reason.to_string()),
+                None => Ok(None),
+            };
+            (told, json!({ "line": line.line, "step": line.text }))
+        }
+
+        fn look(&mut self, line: usize) -> Look {
+            let tree = self
+                .screens
+                .iter()
+                .rev()
+                .find(|(from, _)| *from <= line)
+                .map(|(_, tree)| tree.to_string());
+            Look {
+                tree,
+                picture: None,
+            }
+        }
+
+        fn note(&mut self, failure: &serde_json::Value) {
+            self.noted.push(failure.clone());
+        }
+    }
+
+    fn six_steps() -> Case {
+        super::super::case::parse(
+            "x.case",
+            "key Tab\nkey Tab\nkey Tab\nkey Tab\nkey Tab\nkey Tab\n",
+        )
+        .expect("a case")
+    }
+
+    #[test]
+    fn a_case_with_several_independent_failures_reports_every_one() {
+        let case = six_steps();
+        let mut fake = Fake::new(
+            &[
+                (2, "no button “A”"),
+                (4, "no field “B”"),
+                (5, "label “C” shows “x”, not “y”"),
+            ],
+            &[(1, "tree one"), (5, "tree two")],
+        );
+        let record = carry_out(&case, None, &mut fake);
+        assert_eq!(fake.carried, [1, 2, 3, 4, 5, 6], "every step ran");
+        assert_eq!(record["passed"], json!(false));
+        assert_eq!(record["failed_steps"], json!(3));
+        assert_eq!(record["steps_run"], json!(6));
+        let failures = record["failures"].as_array().expect("the failures");
+        let lines: Vec<u64> = failures.iter().filter_map(|f| f["line"].as_u64()).collect();
+        assert_eq!(lines, [2, 4, 5]);
+        assert_eq!(failures[1]["reason"], json!("no field “B”"));
+        // The first failure, kept as before, names its file and carries the tree.
+        assert_eq!(record["failure"]["line"], json!(2));
+        assert_eq!(record["failure"]["file"], json!("x.case"));
+        assert_eq!(record["failure"]["tree"], json!("tree one"));
+        // The steps that failed say so in their own records; the others do not.
+        let steps = record["steps"].as_array().expect("the steps");
+        assert_eq!(steps.len(), 6);
+        assert!(steps[1].get("failed").is_some() && steps[2].get("failed").is_none());
+        // Each failure was written to the journal as it happened, without the tree.
+        assert_eq!(fake.noted.len(), 3);
+        assert!(fake.noted.iter().all(|f| f.get("tree").is_none()));
+        assert_eq!(fake.noted[2]["line"], json!(5));
+    }
+
+    #[test]
+    fn a_failure_after_the_first_is_marked_with_whether_the_screen_changed() {
+        let case = six_steps();
+        let mut fake = Fake::new(
+            &[(2, "first"), (4, "same screen"), (5, "new screen")],
+            &[(1, "tree one"), (5, "tree two")],
+        );
+        let record = carry_out(&case, None, &mut fake);
+        let f = record["failures"].as_array().expect("the failures");
+        assert_eq!(f[0]["after_failure"], json!(false));
+        assert!(f[0].get("first_failure_line").is_none() && f[0].get("screen_changed").is_none());
+        assert_eq!(f[0]["tree"], json!("tree one"));
+        assert_eq!(f[1]["after_failure"], json!(true));
+        assert_eq!(f[1]["first_failure_line"], json!(2));
+        assert_eq!(
+            f[1]["screen_changed"],
+            json!(false),
+            "the screen as at the first"
+        );
+        assert_eq!(
+            f[1]["tree_same_as_line"],
+            json!(2),
+            "the same tree is not repeated"
+        );
+        assert!(f[1].get("tree").is_none());
+        assert_eq!(f[2]["after_failure"], json!(true));
+        assert_eq!(f[2]["first_failure_line"], json!(2));
+        assert_eq!(f[2]["screen_changed"], json!(true));
+        assert_eq!(f[2]["tree"], json!("tree two"));
+        let steps = record["steps"].as_array().expect("the steps");
+        assert_eq!(steps[1]["after_failure"], json!(false));
+        assert_eq!(steps[3]["after_failure"], json!(true));
+        // A screen that could not be read says nothing about a change.
+        let mut unread = Failures::default();
+        unread.add(3, "wait for button “A”", "no button “A”", None, None);
+        let later = unread.add(7, "click button “B”", "no button “B”", Some("tree"), None);
+        assert_eq!(later["screen_changed"], json!(null));
+        assert_eq!(later["first_failure_line"], json!(3));
+    }
+
+    #[test]
+    fn a_case_that_passes_reports_no_failure_and_one_past_its_limit_stops() {
+        let case = six_steps();
+        let mut fake = Fake::new(&[], &[(1, "tree")]);
+        let record = carry_out(
+            &case,
+            Some(Instant::now() + Duration::from_secs(3_600)),
+            &mut fake,
+        );
+        assert_eq!(record["passed"], json!(true));
+        assert_eq!(record["failures"], json!([]));
+        assert_eq!(record["failure"], json!(null));
+        assert!(fake.noted.is_empty());
+        // Past its limit, the steps left are not run, and that is a failure.
+        let mut late = Fake::new(&[], &[(1, "tree")]);
+        let record = carry_out(&case, Some(Instant::now()), &mut late);
+        assert!(late.carried.is_empty());
+        assert_eq!(record["passed"], json!(false));
+        assert_eq!(record["steps_run"], json!(0));
+        let reason = record["failures"][0]["reason"].as_str().unwrap_or("");
+        assert!(
+            reason.contains("time limit") && reason.contains("the 5 after it"),
+            "{reason}"
+        );
+        assert_eq!(record["steps"].as_array().map(Vec::len), Some(6));
+        assert_eq!(late.noted.len(), 1);
     }
 
     #[test]

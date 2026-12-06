@@ -101,7 +101,9 @@ jobs:
     name: Cases (shard ${{ matrix.shard }}/8, ${{ inputs.host || 'null' }} host)
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # A case may use its whole --limit (300 s) when its steps keep failing; the shard goes on to
+    # its next case either way.
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
@@ -212,31 +214,51 @@ jobs:
               report = json.loads(path.read_text())
               timing.append((k, report.get("ms", 0) / 1000, report.get("total", 0)))
               for case in report.get("cases", []):
-                  failure = case.get("failure") or {}
-                  reason = " ".join(str(failure.get("reason", "")).split())
-                  if len(reason) > 400:
-                      reason = reason[:400] + "…"
-                  line = failure.get("line")
-                  step = " ".join(str(failure.get("step", "")).split())
+                  # Every failure of the case; the driver's own record of a case that did not
+                  # start has only its first.
+                  failures = case.get("failures") or ([case["failure"]] if case.get("failure") else [])
+                  listed = []
+                  for f in failures:
+                      reason = " ".join(str(f.get("reason", "")).split())
+                      if len(reason) > 300:
+                          reason = reason[:300] + "…"
+                      step = " ".join(str(f.get("step") or "").split())
+                      first = f.get("first_failure_line")
+                      if not f.get("after_failure"):
+                          mark = "root"
+                      elif f.get("screen_changed") is True:
+                          mark = f"after line {first}, screen changed"
+                      elif f.get("screen_changed") is False:
+                          mark = f"after line {first}, screen unchanged: likely knock-on"
+                      else:
+                          mark = f"after line {first}"
+                      listed.append({"line": f.get("line"), "step": step, "reason": reason, "mark": mark})
                   rows.append({
                       "shard": k,
                       "case": case.get("case", "?"),
                       "passed": case.get("passed") is True,
                       "seconds": case.get("ms", 0) / 1000,
-                      "where": f"line {line}: `{step}`" if line else "",
-                      "reason": reason,
+                      "failures": listed,
                   })
 
           def cell(text):
               return str(text).replace("|", "\\|").replace("\n", " ")
 
+          def told(f):
+              where = f"line {f['line']} `{f['step']}`" if f["line"] else "the case"
+              flag = "**root cause**" if f["mark"] == "root" else f"({f['mark']})"
+              return cell(f"{flag} {where}: {f['reason']}")
+
           failed = [r for r in rows if not r["passed"]]
+          every = [f for r in failed for f in r["failures"]]
+          roots = [f for f in every if f["mark"] == "root"]
           out = []
           out.append(f'## Workspace cases ({os.environ.get("HOST", "null")} host'
                      + (", every wait its whole timeout" if os.environ.get("PATIENT") == "true" else "")
                      + ")")
           out.append("")
-          out.append(f"**{len(rows) - len(failed)} passed, {len(failed)} failed** of {len(rows)} cases"
+          out.append(f"**{len(rows) - len(failed)} passed, {len(failed)} failed** of {len(rows)} cases;"
+                     f" {len(every)} failed steps, {len(roots)} of them first in their case (root causes)"
                      + (f"; shards without a report: {', '.join(map(str, missing))}" if missing else "")
                      + ".")
           out.append("")
@@ -245,12 +267,16 @@ jobs:
           for k, seconds, total in timing:
               out.append(f"| {k} | {total} | {seconds:.0f} s |")
           out.append("")
-          out.append("| Result | Case | Shard | Time | Failure |")
+          out.append("| Result | Case | Shard | Time | Failures |")
           out.append("|---|---|---|---|---|")
           for r in sorted(rows, key=lambda r: (r["passed"], r["case"])):
-              result = "PASS" if r["passed"] else "**FAIL**"
-              failure = "" if r["passed"] else cell(f'{r["where"]} {r["reason"]}'.strip())
-              out.append(f'| {result} | `{r["case"]}` | {r["shard"]} | {r["seconds"]:.1f} s | {failure} |')
+              if r["passed"]:
+                  out.append(f'| PASS | `{r["case"]}` | {r["shard"]} | {r["seconds"]:.1f} s | |')
+                  continue
+              shown = [told(f) for f in r["failures"][:40]]
+              if len(r["failures"]) > 40:
+                  shown.append(f"… and {len(r['failures']) - 40} more (in the shard's report.json)")
+              out.append(f'| **FAIL** ({len(r["failures"])}) | `{r["case"]}` | {r["shard"]} | {r["seconds"]:.1f} s | {"<br>".join(shown)} |')
           text = "\n".join(out) + "\n"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write(text)

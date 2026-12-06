@@ -1,0 +1,55 @@
+# Stage 024 on the engine: the Showoff's Content inside the room section (edit panel →
+# Workspaces). In stage 023's room a small panel is mounted on the dividing wall and a large one on
+# the second room's north wall. The walker presses the wall panel's control from afar (a marker:
+# the press only names it), walks up to it, presses again (the content takes the press and the
+# keys), types into it while the walk keys move nothing, has the keys given back when a partition
+# hides the panel (no frames drawn while hidden), presses it again, leaves it with Escape, walks
+# away and presses from afar once more. The north panel, behind the dividing wall, draws nothing.
+case workspace_024_room_content
+tags workspace
+output 1920x2000
+timeout 60
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Content inside the room"
+click button "Content inside the room"
+wait for button "Open the room with its panels"
+click button "Open the room with its panels"
+wait for label "Content status" value "Opened the room: Walk 4.8*"
+wait for label "Content readout" value "Keys: navigation · Wall panel: a marker*"
+wait for label "Content budget" value "Wall panel: 0 frames drawn*"
+click button "Press the panel's control"
+wait for label "Content status" value "Pressed the wall panel from 4.8*"
+wait for label "Content readout" value "Keys: navigation*"
+click button "Walk up to the wall panel"
+wait for label "Content status" value "Walked up to the wall panel in*"
+wait for label "Content readout" value "Keys: navigation · Wall panel: readable*"
+click button "Press the panel's control"
+wait for label "Content status" value "Pressed the wall panel's control from*"
+wait for label "Content readout" value "Keys: the wall panel*"
+click button "Type into the panel"
+wait for label "Content status" value "Typed*"
+wait for label "Content readout" value "Keys: the wall panel*"
+click button "Carry a partition in front of the panel"
+wait for label "Content status" value "Carried a partition in front of the panel: the wall panel is occluded; over 30 frames it drew 0 and 30 were withheld*"
+wait for label "Content readout" value "Keys: navigation · Wall panel: occluded*"
+click button "Take the partition away"
+wait for label "Content status" value "Took the partition away: the wall panel is readable; over 30 frames it drew 30*"
+click button "Press the panel's control"
+wait for label "Content status" value "Pressed the wall panel's control from*"
+click button "Leave the panel"
+wait for label "Content status" value "Left the panel with Escape: navigation has the keys again.*"
+wait for label "Content readout" value "Keys: navigation*"
+click button "Walk away from the panel"
+wait for label "Content status" value "Walked away in*"
+wait for label "Content readout" value "Keys: navigation · Wall panel: a marker*"
+click button "Press the panel's control"
+wait for label "Content status" value "Pressed the wall panel from*"
+wait for label "Content budget" value "Wall panel:*"
+tree

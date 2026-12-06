@@ -1282,6 +1282,8 @@ pub fn run_on(
                 crate::offline_package::install(&mut c.w, &lesson_dir);
                 crate::area_influence::install(&mut c.w);
                 crate::orbit_fly_walk::install(&mut c.w);
+                crate::room_content::install(&mut c.w);
+                crate::observe_follow::install(&mut c.w, &lesson_dir);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
                 crate::sync::install(

@@ -581,6 +581,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-023-orbit-fly-walk.case",
         include_str!("../../cases/workspace-023-orbit-fly-walk.case"),
     ),
+    // Stage 024: the Showoff's Content inside the room section, a wall panel pressed from afar
+    // and near, typed into, hidden by a partition and walked away from.
+    (
+        "workspace-024-room-content.case",
+        include_str!("../../cases/workspace-024-room-content.case"),
+    ),
+    // Stage 043: the Showoff's Observe and Follow section, a moving box followed and released
+    // with its source unchanged, a lamp and the box observed, and the subject or access lost.
+    (
+        "workspace-043-observe-follow.case",
+        include_str!("../../cases/workspace-043-observe-follow.case"),
+    ),
     // Stage 025: the Sand mounted on the wall used as a panel: typed into, its focus given back to
     // the canvas, resized, carried by the turned wall, reopened with one content identity.
     (

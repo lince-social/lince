@@ -1,0 +1,71 @@
+# Stage 173's showcase (a reference inventory through time): the Decay inventory study placed from
+# the store. The selected method: an I-131 parent inventory with the EPA's archived 8.02 d
+# half-life, the single-parent Bateman solution with every decayed atom counted as daughter
+# inventory, compared with nested half-life checkpoints and an independent Padé matrix exponential;
+# counts are expectations, their binomial spread stated apart. At 8.02 days the 100,000 parent
+# atoms are halved, with the closure, the Padé errors at 128 and 256 intervals and the checkpoint
+# table. At 16.04 days a quarter remain; a run cancelled and 100 days (past ten half-lives) are
+# refused. Deleted and brought back by undo, the placement reopens with its last accepted receipt.
+case workspace_173_decay_inventory
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Decay inventory"
+wait for button "Run study"
+expect label "I-131 parent inventory, EPA 2021 archived half-life table" shown
+expect field "Initial parent atoms" value "100000"
+expect field "Elapsed days" value "8.02"
+expect field "Numerical intervals" value "128"
+
+# The default conditions.
+click button "Run study"
+wait for label "Study status" value "Study finished"
+expect label "Accepted study" value "study.decay_inventory/1 · I-131 parent inventory, EPA 2021 archived half-life table\nI-131 · parent plus cumulative decays · t=8.02 d\nBateman parent 50000.0000000 atoms · cumulative daughters 50000.0000000 · population σ 158.113883 atoms\nClosure 0.000e0 atoms · Padé errors at 128 and 256 intervals: -8.469e-2 / -2.117e-2 atoms\n0.00 d · 100000.000000 parent atoms (half-life reference 100000.000000)\n8.02 d · 50000.000000 parent atoms (half-life reference 50000.000000)\n16.04 d · 25000.000000 parent atoms (half-life reference 25000.000000)\n24.06 d · 12500.000000 parent atoms (half-life reference 12500.000000)\n* ms · peak worker bytes * · source b779d655817b7a495262826415c41015b930fb5d4da9d1f1f55d1eb79811156b"
+snapshot "default"
+
+# One input changed: two half-lives.
+click field "Elapsed days"
+key Ctrl+A
+type "16.04"
+click button "Run study"
+wait for label "Accepted study" value "study.decay_inventory/1 · I-131 parent inventory, EPA 2021 archived half-life table\nI-131 · parent plus cumulative decays · t=16.04 d\nBateman parent 25000.0000000 atoms · cumulative daughters 75000.0000000 · population σ 136.930639 atoms\nClosure 0.000e0 atoms · Padé errors at 128 and 256 intervals: -3.388e-1 / -8.469e-2 atoms\n0.00 d · 100000.000000 parent atoms (half-life reference 100000.000000)\n8.02 d · 50000.000000 parent atoms (half-life reference 50000.000000)\n16.04 d · 25000.000000 parent atoms (half-life reference 25000.000000)\n24.06 d · 12500.000000 parent atoms (half-life reference 12500.000000)\n* ms · peak worker bytes * · source b779d655817b7a495262826415c41015b930fb5d4da9d1f1f55d1eb79811156b"
+expect label "Study status" value "Study finished"
+snapshot "changed"
+
+# A run cancelled before it answers, from the keyboard (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands): the accepted receipt stays.
+click field "Numerical intervals"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Study canceled"
+expect label "Accepted study" value "study.decay_inventory/1 · I-131 parent inventory, EPA 2021 archived half-life table\nI-131 · parent plus cumulative decays · t=16.04 d\nBateman parent 25000.0000000 atoms · cumulative daughters 75000.0000000 · population σ 136.930639 atoms\nClosure 0.000e0 atoms · Padé errors at 128 and 256 intervals: -3.388e-1 / -8.469e-2 atoms\n0.00 d · 100000.000000 parent atoms (half-life reference 100000.000000)\n8.02 d · 50000.000000 parent atoms (half-life reference 50000.000000)\n16.04 d · 25000.000000 parent atoms (half-life reference 25000.000000)\n24.06 d · 12500.000000 parent atoms (half-life reference 12500.000000)\n* ms · peak worker bytes * · source b779d655817b7a495262826415c41015b930fb5d4da9d1f1f55d1eb79811156b"
+
+# Outside the covered interval: 100 days. Refused.
+click field "Elapsed days"
+key Ctrl+A
+type "100"
+click button "Run study"
+wait for label "Study status" value "study.decay_inventory/1: elapsed days must be within 0.0..=80.2"
+expect label "Accepted study" value "study.decay_inventory/1 · I-131 parent inventory, EPA 2021 archived half-life table\nI-131 · parent plus cumulative decays · t=16.04 d\nBateman parent 25000.0000000 atoms · cumulative daughters 75000.0000000 · population σ 136.930639 atoms\nClosure 0.000e0 atoms · Padé errors at 128 and 256 intervals: -3.388e-1 / -8.469e-2 atoms\n0.00 d · 100000.000000 parent atoms (half-life reference 100000.000000)\n8.02 d · 50000.000000 parent atoms (half-life reference 50000.000000)\n16.04 d · 25000.000000 parent atoms (half-life reference 25000.000000)\n24.06 d · 12500.000000 parent atoms (half-life reference 12500.000000)\n* ms · peak worker bytes * · source b779d655817b7a495262826415c41015b930fb5d4da9d1f1f55d1eb79811156b"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the placement reopens with its last accepted receipt and the
+# inputs that produced it, not the refused ones.
+edit on
+click group "Decay inventory"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Decay inventory"
+edit off
+key Ctrl+Z
+wait for group "Decay inventory"
+wait for label "Accepted study" value "study.decay_inventory/1 · I-131 parent inventory, EPA 2021 archived half-life table\nI-131 · parent plus cumulative decays · t=16.04 d\nBateman parent 25000.0000000 atoms · cumulative daughters 75000.0000000 · population σ 136.930639 atoms\nClosure 0.000e0 atoms · Padé errors at 128 and 256 intervals: -3.388e-1 / -8.469e-2 atoms\n0.00 d · 100000.000000 parent atoms (half-life reference 100000.000000)\n8.02 d · 50000.000000 parent atoms (half-life reference 50000.000000)\n16.04 d · 25000.000000 parent atoms (half-life reference 25000.000000)\n24.06 d · 12500.000000 parent atoms (half-life reference 12500.000000)\n* ms · peak worker bytes * · source b779d655817b7a495262826415c41015b930fb5d4da9d1f1f55d1eb79811156b"
+expect field "Initial parent atoms" value "100000"
+expect field "Elapsed days" value "16.04"
+expect field "Numerical intervals" value "128"
+snapshot "reopened"

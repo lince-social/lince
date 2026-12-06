@@ -1,0 +1,81 @@
+# Stage 181's showcase (a supported muscle force): the Isometric cable force study placed from the
+# store. The selected method: one synthetic fixed-angle hinge (synthetic-hinge@1, IF-181/1: 10 N at
+# 0.2 m, flexor arm 0.04 m, extensor arm 0.03 m, capacities 150 N and 80 N) with two antagonistic
+# actuators at optimal isometric length; torque balance cannot identify one force from the net
+# torque, so the run returns the feasible interval: a 2 N·m external moment, flexor 50–110 N,
+# extensor 0–80 N, 50 N with a silent extensor or 80 N against 40 N, and the balance residual. A
+# result not yet run cannot be shared; a run cancelled and a 100 N load (past the capacities) are
+# refused. Deleted and brought back by undo, the placement reopens with its retained result, and
+# its restricted projection is shared on loopback: read with the displayed grant, the feed carries
+# only the run, its state, the force ranges, the placement and its payer (no inputs, retained text
+# or grant). Revoking the observation closes it: the same grant is refused.
+case workspace_181_isometric_force
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Isometric cable force"
+wait for button "Run study"
+expect field "Source and revision" value "synthetic-hinge@1"
+expect field "external_N  lever_m  flexor_arm_m  extensor_arm_m  flexor_max_N  extensor_max_N" value "10 0.2 0.04 0.03 150 80"
+expect field "Subdivisions (4–128)" value "32"
+expect label "Study result" value "Ready"
+
+# Nothing run yet: nothing to share, nothing to read.
+click button "Share retained force ranges"
+wait for label "Study result" value "Run this study before sharing a result."
+click button "Read shared force ranges"
+wait for label "Shared force ranges" value "No observation has been shared."
+
+# The default fixture: the feasible force intervals against the torque balance.
+click button "Run study"
+wait for label "Study result" value "science.isometric_force/1 · synthetic-hinge@1 · 32 subdivisions\nSynthetic force-gauge and geometry inputs · external moment 2.0000 N·m\nIsometric flexor force 50.0000–110.0000 N · extensor 0–80.0000 N · linear force–activation at optimum length\nSilent antagonist: 50.000 N; alternative at 40.00 N antagonist: 80.000 N · residual 4.441e-16 N·m\nProjected report contains synthetic forces and ranges only.\nWorker * s · * input bytes · peak memory *"
+snapshot "ranges"
+
+# A run cancelled from the keyboard before it answers (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands).
+click field "Subdivisions (4–128)"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study result" value "Cancelled"
+
+# A 100 N load needs a flexor force past its 150 N capacity. Refused.
+click field "external_N  lever_m  flexor_arm_m  extensor_arm_m  flexor_max_N  extensor_max_N"
+key Ctrl+A
+type "100 0.2 0.04 0.03 150 80"
+click button "Run study"
+wait for label "Study result" value "science.isometric_force/1: External torque exceeds allowable actuator capacities"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the retained result reopens with its inputs.
+edit on
+click group "Isometric cable force"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Isometric cable force"
+edit off
+key Ctrl+Z
+wait for group "Isometric cable force"
+wait for label "Study result" value "science.isometric_force/1 · synthetic-hinge@1 · 32 subdivisions\nSynthetic force-gauge and geometry inputs · external moment 2.0000 N·m\nIsometric flexor force 50.0000–110.0000 N · extensor 0–80.0000 N · *"
+expect field "external_N  lever_m  flexor_arm_m  extensor_arm_m  flexor_max_N  extensor_max_N" value "10 0.2 0.04 0.03 150 80"
+expect label "Shared force ranges" value ""
+snapshot "reopened"
+
+# The reopened result's restricted projection, shared on loopback and read with the displayed
+# grant.
+click button "Share retained force ranges"
+wait for label "Study result" value "Observe on 127.0.0.1:* · grant *"
+click button "Read shared force ranges"
+wait for label "Shared force ranges" value "Run 1 · retained · Synthetic isometric force ranges: flexor 50.0000–110.0000 N, extensor 0–80.0000 N\nAuthority placement-* · payer local-worker-* · fields authority, payer, result, run, state"
+snapshot "shared"
+
+# Revoked: the same grant is refused.
+click button "Revoke observation"
+wait for label "Study result" value "Observation revoked."
+click button "Read shared force ranges"
+wait for label "Shared force ranges" value "Observation refused: *"
+snapshot "revoked"

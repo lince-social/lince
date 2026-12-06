@@ -1,0 +1,70 @@
+# Stage 166's showcase (a semiconductor device characteristic): the LED characteristic study placed
+# from the store. The selected method: stage 113's authored LED_RED SPICE model (saturation
+# current, ideality factor and series resistance at 300 K), its implicit current bracketed at a
+# terminal voltage and a current sweep compared with the closed-form forward voltage; breakdown,
+# self-heating and junction capacitance are outside it. The run reopens the B43 board and resolves
+# D1's anode and cathode through the design selection (pin, pad, net, position), shows the current
+# at 1.8 V and each checkpoint's recovered current and error. At 2 V the current rises; a run
+# cancelled and a temperature other than 300 K are refused. Deleted and brought back by undo, the
+# placement reopens with its last accepted receipt, board and model revisions.
+case workspace_166_led_characteristic
+tags workspace
+output 1920x1200
+timeout 60
+
+place "LED characteristic"
+wait for button "Run study"
+expect label "LED_RED stage 113 authored SPICE model" shown
+expect field "Terminal voltage (V)" value "1.8"
+expect field "Temperature (K)" value "300"
+
+# The default conditions.
+click button "Run study"
+wait for label "Study status" value "Study finished"
+expect label "Accepted study" value "study.led_curve/1 · LED_RED stage 113 authored SPICE model\nB43 D1 · board rev 1 · fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930\nanode · pin 1 → pad 11 · DRIVE · position [20000000, 10000000] nm\ncathode · pin 2 → pad 12 · GND · position [20000000, 4000000] nm\nLED_RED model · forward DC\n1.800000 V · 6.134925055e-4 A · temperature 300 K\nReference current sweep (requested and recovered amperes)\n1.000000e-6 · 1.50006802 V · 1.000000e-6 · error 1.906e-21 A\n1.000000e-4 · 1.71456116 V · 1.000000e-4 · error 6.912e-19 A\n1.000000e-3 · 1.82350874 V · 1.000000e-3 · error 4.337e-18 A\n5.000000e-3 · 1.90640168 V · 5.000000e-3 · error 8.674e-19 A\n1.000000e-2 · 1.94865631 V · 1.000000e-2 · error 1.908e-17 A\n* ms · peak worker bytes * · source c9ecdd50df7f2ab7212b5818d9775f0c2327ddcedc2a0d5cae89cffba1289bf4"
+snapshot "default"
+
+# One input changed: 2 V across the diode.
+click field "Terminal voltage (V)"
+key Ctrl+A
+type "2"
+click button "Run study"
+wait for label "Accepted study" value "study.led_curve/1 · LED_RED stage 113 authored SPICE model\nB43 D1 · board rev 1 · fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930\nanode · pin 1 → pad 11 · DRIVE · position [20000000, 10000000] nm\ncathode · pin 2 → pad 12 · GND · position [20000000, 4000000] nm\nLED_RED model · forward DC\n2.000000 V · 1.979005569e-2 A · temperature 300 K\nReference current sweep (requested and recovered amperes)\n1.000000e-6 · 1.50006802 V · 1.000000e-6 · error 1.906e-21 A\n1.000000e-4 · 1.71456116 V · 1.000000e-4 · error 6.912e-19 A\n1.000000e-3 · 1.82350874 V · 1.000000e-3 · error 4.337e-18 A\n5.000000e-3 · 1.90640168 V · 5.000000e-3 · error 8.674e-19 A\n1.000000e-2 · 1.94865631 V · 1.000000e-2 · error 1.908e-17 A\n* ms · peak worker bytes * · source c9ecdd50df7f2ab7212b5818d9775f0c2327ddcedc2a0d5cae89cffba1289bf4"
+expect label "Study status" value "Study finished"
+snapshot "changed"
+
+# A run cancelled before it answers, from the keyboard (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands): the accepted receipt stays.
+click field "Temperature (K)"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Study canceled"
+expect label "Accepted study" value "study.led_curve/1 · LED_RED stage 113 authored SPICE model\nB43 D1 · board rev 1 · fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930\nanode · pin 1 → pad 11 · DRIVE · position [20000000, 10000000] nm\ncathode · pin 2 → pad 12 · GND · position [20000000, 4000000] nm\nLED_RED model · forward DC\n2.000000 V · 1.979005569e-2 A · temperature 300 K\nReference current sweep (requested and recovered amperes)\n1.000000e-6 · 1.50006802 V · 1.000000e-6 · error 1.906e-21 A\n1.000000e-4 · 1.71456116 V · 1.000000e-4 · error 6.912e-19 A\n1.000000e-3 · 1.82350874 V · 1.000000e-3 · error 4.337e-18 A\n5.000000e-3 · 1.90640168 V · 5.000000e-3 · error 8.674e-19 A\n1.000000e-2 · 1.94865631 V · 1.000000e-2 · error 1.908e-17 A\n* ms · peak worker bytes * · source c9ecdd50df7f2ab7212b5818d9775f0c2327ddcedc2a0d5cae89cffba1289bf4"
+
+# Outside the method: a junction at 350 K. Refused.
+click field "Temperature (K)"
+key Ctrl+A
+type "350"
+click button "Run study"
+wait for label "Study status" value "study.led_curve/1: temperature K must be within 300.0..=300.0"
+expect label "Accepted study" value "study.led_curve/1 · LED_RED stage 113 authored SPICE model\nB43 D1 · board rev 1 · fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930\nanode · pin 1 → pad 11 · DRIVE · position [20000000, 10000000] nm\ncathode · pin 2 → pad 12 · GND · position [20000000, 4000000] nm\nLED_RED model · forward DC\n2.000000 V · 1.979005569e-2 A · temperature 300 K\nReference current sweep (requested and recovered amperes)\n1.000000e-6 · 1.50006802 V · 1.000000e-6 · error 1.906e-21 A\n1.000000e-4 · 1.71456116 V · 1.000000e-4 · error 6.912e-19 A\n1.000000e-3 · 1.82350874 V · 1.000000e-3 · error 4.337e-18 A\n5.000000e-3 · 1.90640168 V · 5.000000e-3 · error 8.674e-19 A\n1.000000e-2 · 1.94865631 V · 1.000000e-2 · error 1.908e-17 A\n* ms · peak worker bytes * · source c9ecdd50df7f2ab7212b5818d9775f0c2327ddcedc2a0d5cae89cffba1289bf4"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the placement reopens with its last accepted receipt and the
+# inputs that produced it, not the refused ones.
+edit on
+click group "LED characteristic"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "LED characteristic"
+edit off
+key Ctrl+Z
+wait for group "LED characteristic"
+wait for label "Accepted study" value "study.led_curve/1 · LED_RED stage 113 authored SPICE model\nB43 D1 · board rev 1 · fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930\nanode · pin 1 → pad 11 · DRIVE · position [20000000, 10000000] nm\ncathode · pin 2 → pad 12 · GND · position [20000000, 4000000] nm\nLED_RED model · forward DC\n2.000000 V · 1.979005569e-2 A · temperature 300 K\nReference current sweep (requested and recovered amperes)\n1.000000e-6 · 1.50006802 V · 1.000000e-6 · error 1.906e-21 A\n1.000000e-4 · 1.71456116 V · 1.000000e-4 · error 6.912e-19 A\n1.000000e-3 · 1.82350874 V · 1.000000e-3 · error 4.337e-18 A\n5.000000e-3 · 1.90640168 V · 5.000000e-3 · error 8.674e-19 A\n1.000000e-2 · 1.94865631 V · 1.000000e-2 · error 1.908e-17 A\n* ms · peak worker bytes * · source c9ecdd50df7f2ab7212b5818d9775f0c2327ddcedc2a0d5cae89cffba1289bf4"
+expect field "Terminal voltage (V)" value "2"
+expect field "Temperature (K)" value "300"
+snapshot "reopened"

@@ -1,0 +1,72 @@
+# Stage 174's showcase (a coupled power and heat reference): the Power and heat response study
+# placed from the store. The selected method: the normalized stable thermal-response fixture
+# revision 1, source-driven subcritical one-mode point kinetics and a single heat capacity in one
+# M6 group, against an independent convolution of two exponentials and an energy integral; no
+# reactor-specific constants, fixed ambient. The default 1 W step over 5 s shows the power and the
+# temperature rise beside their analytic values, the deposited, stored and lost energy with the
+# quadrature balance, and the rejected invalid coupling that preserved both states. Over 10 s both
+# approach their limits; a run cancelled and a 20 W step are refused. Deleted and brought back by
+# undo, the placement reopens with its last accepted receipt.
+case workspace_174_power_heat
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Power and heat response"
+wait for button "Run study"
+expect label "Normalized stable thermal-response fixture revision 1" shown
+expect field "Normalized power step (W)" value "1"
+expect field "Duration (s)" value "5"
+expect field "Output intervals" value "32"
+
+# The default conditions.
+click button "Run study"
+wait for label "Study status" value "Study finished"
+expect label "Accepted study" value "study.heat_response/1 · Normalized stable thermal-response fixture revision 1\nNormalized civilian point-kinetics heat benchmark · both rows at 5000000000 ns\nPower 0.99326384 W (analytic 0.99326205) · rise 0.84257160 K (analytic 0.84256795)\nDeposited 4.00474610 J · stored 1.68514320 J · lost 2.32175353 J · quadrature balance -2.151e-3 J\nRejected invalid coupling preserved both states. Single stable synthetic mode and constant heat capacity.\n* ms · peak worker bytes * · source ce47028c278a619c35203d3aec06b9ffcad25adffafafdac092e3edeabe843be"
+snapshot "default"
+
+# One input changed: twice the duration.
+click field "Duration (s)"
+key Ctrl+A
+type "10"
+click button "Run study"
+wait for label "Accepted study" value "study.heat_response/1 · Normalized stable thermal-response fixture revision 1\nNormalized civilian point-kinetics heat benchmark · both rows at 10000000000 ns\nPower 0.99995463 W (analytic 0.99995460) · rise 0.98657062 K (analytic 0.98656951)\nDeposited 8.99195412 J · stored 1.97314124 J · lost 7.02696154 J · quadrature balance -8.149e-3 J\nRejected invalid coupling preserved both states. Single stable synthetic mode and constant heat capacity.\n* ms · peak worker bytes * · source ce47028c278a619c35203d3aec06b9ffcad25adffafafdac092e3edeabe843be"
+expect label "Study status" value "Study finished"
+snapshot "changed"
+
+# A run cancelled before it answers, from the keyboard (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands): the accepted receipt stays.
+click field "Output intervals"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Study canceled"
+expect label "Accepted study" value "study.heat_response/1 · Normalized stable thermal-response fixture revision 1\nNormalized civilian point-kinetics heat benchmark · both rows at 10000000000 ns\nPower 0.99995463 W (analytic 0.99995460) · rise 0.98657062 K (analytic 0.98656951)\nDeposited 8.99195412 J · stored 1.97314124 J · lost 7.02696154 J · quadrature balance -8.149e-3 J\nRejected invalid coupling preserved both states. Single stable synthetic mode and constant heat capacity.\n* ms · peak worker bytes * · source ce47028c278a619c35203d3aec06b9ffcad25adffafafdac092e3edeabe843be"
+
+# Outside the fixture: a 20 W step. Refused.
+click field "Normalized power step (W)"
+key Ctrl+A
+type "20"
+click button "Run study"
+wait for label "Study status" value "study.heat_response/1: source power W must be within 0.0..=10.0"
+expect label "Accepted study" value "study.heat_response/1 · Normalized stable thermal-response fixture revision 1\nNormalized civilian point-kinetics heat benchmark · both rows at 10000000000 ns\nPower 0.99995463 W (analytic 0.99995460) · rise 0.98657062 K (analytic 0.98656951)\nDeposited 8.99195412 J · stored 1.97314124 J · lost 7.02696154 J · quadrature balance -8.149e-3 J\nRejected invalid coupling preserved both states. Single stable synthetic mode and constant heat capacity.\n* ms · peak worker bytes * · source ce47028c278a619c35203d3aec06b9ffcad25adffafafdac092e3edeabe843be"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the placement reopens with its last accepted receipt and the
+# inputs that produced it, not the refused ones.
+edit on
+click group "Power and heat response"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Power and heat response"
+edit off
+key Ctrl+Z
+wait for group "Power and heat response"
+wait for label "Accepted study" value "study.heat_response/1 · Normalized stable thermal-response fixture revision 1\nNormalized civilian point-kinetics heat benchmark · both rows at 10000000000 ns\nPower 0.99995463 W (analytic 0.99995460) · rise 0.98657062 K (analytic 0.98656951)\nDeposited 8.99195412 J · stored 1.97314124 J · lost 7.02696154 J · quadrature balance -8.149e-3 J\nRejected invalid coupling preserved both states. Single stable synthetic mode and constant heat capacity.\n* ms · peak worker bytes * · source ce47028c278a619c35203d3aec06b9ffcad25adffafafdac092e3edeabe843be"
+expect field "Normalized power step (W)" value "1"
+expect field "Duration (s)" value "10"
+expect field "Output intervals" value "32"
+snapshot "reopened"

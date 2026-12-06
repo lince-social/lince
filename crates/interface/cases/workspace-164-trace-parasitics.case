@@ -1,0 +1,81 @@
+# Stage 164's showcase (a circuit's layout parasitics): the Routed trace resistance study placed
+# from the store. The selected method is a uniform rectangular top-copper track of B43 copper
+# route revision 1 at DC and 20 °C, 35 µm thick, resistivity 1.724e-8 Ω·m, against the
+# independent drawing dimensions of track 4 (the 5 mm × 0.30 mm TIMER segment, about 0.00821 Ω);
+# vias, AC effects and bottom tracks are outside it. The default run shows the resistance, the
+# reference and the residual, and the load voltage with and without the trace; a thicker track
+# halves the resistance; a run cancelled, a via (track 6) and a thickness out of range are refused
+# and the accepted receipt stays. Deleted and brought back by undo, the placement reopens with its
+# last accepted receipt: method, source hash, inputs and resource measurements.
+case workspace_164_trace_parasitics
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Routed trace resistance"
+wait for button "Run study"
+expect label "B43 copper route revision 1" shown
+expect field "Copper ID" value "4"
+expect field "Thickness (µm)" value "35"
+
+# The default conditions: track 4 against its drawing.
+click button "Run study"
+wait for label "Study status" value "Study finished"
+expect label "Accepted study" value "study.trace_resistance/1 · B43 copper route revision 1\nB43 rev 1 · TIMER · top track 4 · [10000000, 8000000] → [15000000, 8000000] nm\n20 °C · DC · 5000000 nm · 0.008209524 Ω\nDrawing 5 mm × 0.30 mm · reference 0.008209524 Ω · residual 0.000e0 Ω\nIdeal load 5.00000000 V · with trace 4.99589861 V · drop 0.00410139 V · current 0.49958986 A\n* ms · peak worker bytes * · source fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930"
+snapshot "default"
+
+# One input changed: twice the copper thickness, half the resistance.
+click field "Thickness (µm)"
+key Ctrl+A
+type "70"
+click button "Run study"
+wait for label "Accepted study" value "study.trace_resistance/1 · B43 copper route revision 1\nB43 rev 1 · TIMER · top track 4 · [10000000, 8000000] → [15000000, 8000000] nm\n20 °C · DC · 5000000 nm · 0.004104762 Ω\nDrawing 5 mm × 0.30 mm · reference 0.004104762 Ω · residual 0.000e0 Ω\nIdeal load 5.00000000 V · with trace 4.99794846 V · drop 0.00205154 V · current 0.49979485 A\n* ms · peak worker bytes * · source fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930"
+expect label "Study status" value "Study finished"
+snapshot "thicker"
+
+# A run cancelled before it answers, from the keyboard (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands): the accepted receipt stays.
+click field "Supply (V)"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Study canceled"
+expect label "Accepted study" value "*20 °C · DC · 5000000 nm · 0.004104762 Ω*"
+
+# Outside the accepted range: a via, then a thickness under 10 µm. Each is refused.
+click field "Copper ID"
+key Ctrl+A
+type "6"
+click button "Run study"
+wait for label "Study status" value "study.trace_resistance/1: Copper 6 is a via; unsupported geometry"
+expect label "Accepted study" value "*20 °C · DC · 5000000 nm · 0.004104762 Ω*"
+click field "Copper ID"
+key Ctrl+A
+type "4"
+click field "Thickness (µm)"
+key Ctrl+A
+type "5"
+click button "Run study"
+wait for label "Study status" value "study.trace_resistance/1: thickness µm must be within 10.0..=100.0"
+expect label "Accepted study" value "*20 °C · DC · 5000000 nm · 0.004104762 Ω*"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the placement reopens with its last accepted receipt and
+# the inputs that produced it, not the refused ones.
+edit on
+click group "Routed trace resistance"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Routed trace resistance"
+edit off
+key Ctrl+Z
+wait for group "Routed trace resistance"
+wait for label "Accepted study" value "study.trace_resistance/1 · B43 copper route revision 1\nB43 rev 1 · TIMER · top track 4 · [10000000, 8000000] → [15000000, 8000000] nm\n20 °C · DC · 5000000 nm · 0.004104762 Ω\nDrawing 5 mm × 0.30 mm · reference 0.004104762 Ω · residual 0.000e0 Ω\nIdeal load 5.00000000 V · with trace 4.99794846 V · drop 0.00205154 V · current 0.49979485 A\n* ms · peak worker bytes * · source fb27684bb72fe9084def011657ab2bdd8e097acbd4b601430149ab01be2b4930"
+expect field "Copper ID" value "4"
+expect field "Thickness (µm)" value "70"
+expect field "Load (Ω)" value "10"
+expect field "Supply (V)" value "5"
+snapshot "reopened"

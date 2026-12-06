@@ -47,6 +47,7 @@
 //! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
 //! | [`camera_feeds`] | The Laboratory's camera feeds: two providers attached to a room, a 1080p feed on shared surfaces, the frustum following the room, format change, stall, revocation and a save with no frame (stage 094) |
+//! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 
 pub mod anatomy_reference;
 mod behavior_detail;
@@ -84,6 +85,7 @@ pub mod requirements;
 pub mod resources;
 pub mod rig;
 pub mod run;
+pub mod scenario_scene;
 pub mod scene_candidate;
 pub mod scope;
 pub mod shop_drawing;

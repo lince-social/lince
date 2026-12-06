@@ -141,6 +141,7 @@ mod conformation_score;
 mod oxygen_equilibrium;
 mod robertson;
 mod phase_exchange;
+mod spruce_growth;
 mod saving;
 mod scale_route;
 mod scene_doc;

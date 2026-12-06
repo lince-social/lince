@@ -8,10 +8,9 @@
 //! not lose it. A subject whose rows are not built (too small on the screen to be Live) has no
 //! box to stand against, and the bar waits for the next change of the selection.
 //!
-//! The buttons are short words; each one's full name is its accessible name and its tooltip.
-//! What a button asks is a Stage command on the selection (`World::stage_command`), so a
-//! refusal comes back with its reason: the group commands' on the panel's General page and in
-//! Item controls, the others' in the notice.
+//! Each icon button has an accessible name and tooltip. Buttons open a page for the subject
+//! or run a Stage command on the selection (`World::stage_command`). Group command refusals
+//! appear on the General page and in Item controls, and other refusals appear in the notice.
 
 use super::{ItemControls, Subject, controls};
 use crate::areas::Areas;
@@ -49,10 +48,11 @@ pub const DELETE: (&str, &str, u32) = ("Delete", "Delete", command::DELETE_SELEC
 pub const GROUP: (&str, &str, u32) = ("Group", "Group selected Sands", command::GROUP);
 pub const UNGROUP: (&str, &str, u32) = ("Ungroup", "Ungroup Sands", command::UNGROUP);
 pub const DETACH: (&str, &str, u32) = ("Detach", "Ungroup this component", command::DETACH);
-/// The buttons that open the panel's pages and the edit panel's Areas tab.
+/// The buttons that open Item controls and the edit panel's pages.
 pub const LAYOUT: (&str, &str) = ("Layout", "Layout: size, growth, scrolling and parent");
 pub const AREA: (&str, &str) = ("Area", "Configure this area and its behaviors");
 pub const RECORD: (&str, &str) = ("Record", "Record properties");
+pub const CUSTOMIZE: &str = "Customize this Sand";
 
 /// What the bar keeps apart from its rows.
 pub struct BarState {
@@ -311,6 +311,12 @@ fn buttons(
     button(w, card, Icon::Grow, LAYOUT.1, move |w| {
         controls::open_page(w, &item_controls, controls::Page::Controls)
     });
+    if let Placed::Item(item) = target {
+        let panel = t.panel.clone();
+        button(w, card, Icon::Palette, CUSTOMIZE, move |w| {
+            panel.customize_sand(w, item)
+        });
+    }
     let area = match target {
         Placed::Item(i) => w.ext::<Areas>().is_some_and(|a| a.entry(i).is_some()),
         Placed::Window(_) => false,

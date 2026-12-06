@@ -131,6 +131,7 @@ impl Rig {
             rate,
             epoch,
             radius,
+            step_px: 0.5,
             upright: false,
         }]);
     }
@@ -439,6 +440,7 @@ fn a_rate_of_zero_rests_and_a_later_transform_turn_or_removal_replaces_a_turn() 
         rate: 0.0,
         epoch: t0,
         radius: 100.0,
+        step_px: 0.5,
         upright: false,
     }]);
     assert_eq!(r.spinning(), 0);
@@ -504,6 +506,7 @@ fn an_upright_node_goes_round_without_turning_and_is_written_in_its_dials_turn()
             rate: 0.01,
             epoch: t0,
             radius: 100.0,
+            step_px: 0.5,
             upright: false,
         },
         PropPatch::Spin {
@@ -513,6 +516,7 @@ fn an_upright_node_goes_round_without_turning_and_is_written_in_its_dials_turn()
             rate: 0.01,
             epoch: t0,
             radius: 100.0,
+            step_px: 0.5,
             upright: true,
         },
     ]);
@@ -630,6 +634,7 @@ fn hit_regions_and_cards_beside_the_nodes_points_follow_each_write() {
         owner: dial,
         points: vec![CardPoint {
             key: 1,
+            node: None,
             at: [180.0, 100.0],
             colour: 0x7340_4040,
         }],
@@ -710,6 +715,7 @@ fn measure_a_look_and_a_write_of_a_node_the_stage_turns() {
                 let a = key as f32 / cards as f32 * std::f32::consts::TAU;
                 CardPoint {
                     key,
+                    node: None,
                     at: [100.0 + 80.0 * a.cos(), 100.0 + 80.0 * a.sin()],
                     colour: 0x7340_4040,
                 }

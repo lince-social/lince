@@ -8992,6 +8992,7 @@ dependencies = [
  "blake3",
  "lince-specimen",
  "lince-worker",
+ "lince-world",
  "serde",
  "serde_json",
  "tempfile",

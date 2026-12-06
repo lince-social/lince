@@ -11,8 +11,8 @@
 use lince_content::vocab::{CoverRect, ScreenPin, Visible};
 use lince_content::world::World;
 use lince_scene::{
-    Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Summary, Text,
-    Value, Visibility, WorldPos, ZAt,
+    Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, PlacementValue, Scene, SceneOp,
+    Summary, Text, Value, Visibility, WorldPos, ZAt,
 };
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -74,6 +74,61 @@ fn screen_pin(p: Pin) -> ScreenPin {
         offset: p.offset,
         scale: p.scale,
     }
+}
+
+/// Updates the saved geometry of the toolbar and bell where it still matches an old default.
+pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
+    use lince_workspace::toolbar::SIZE;
+
+    // The default toolbar width and bell x-offset were saved together when a workspace was seeded.
+    const OLD_DEFAULTS: [(f32, f32); 3] = [(760.0, 746.0), (505.0, 507.0), (551.0, 553.0)];
+    let toolbar_kind = kind_name(Kind::Toolbar);
+    let toolbar_pin = Some(scene_pin(lince_workspace::BOTTOM_LEFT));
+    let bell_pin = crate::boards::bell_pin();
+    let mut ops = Vec::new();
+    for workspace in scene.workspaces_in_order() {
+        let Some(bell) = crate::boards::bell_pid(scene, workspace.pid)
+            .and_then(|pid| scene.placements.get(&pid))
+        else {
+            continue;
+        };
+        let Some(toolbar) = workspace
+            .z_order
+            .iter()
+            .filter_map(|pid| scene.placements.get(pid))
+            .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == toolbar_kind))
+        else {
+            continue;
+        };
+        if toolbar.pin != toolbar_pin
+            || toolbar.flags != PlacementFlags::default()
+            || bell.natural != crate::boards::BELL_SIZE
+            || bell.flags != PlacementFlags::default()
+        {
+            continue;
+        }
+        let old_default = OLD_DEFAULTS.iter().any(|&(width, x)| {
+            (toolbar.natural == [width, SIZE[1]] || toolbar.natural == SIZE)
+                && bell.pin
+                    == Some(Pin {
+                        offset: [x, bell_pin.offset[1]],
+                        ..bell_pin
+                    })
+        });
+        if old_default {
+            if toolbar.natural != SIZE {
+                ops.push(SceneOp::SetPlacement {
+                    pid: toolbar.pid,
+                    value: PlacementValue::Natural(SIZE),
+                });
+            }
+            ops.push(SceneOp::SetPlacement {
+                pid: bell.pid,
+                value: PlacementValue::Pin(Some(bell_pin)),
+            });
+        }
+    }
+    ops
 }
 
 /// The ops that give `workspace` its default elements, or `None` when it has had them (or does
@@ -494,6 +549,63 @@ mod tests {
         let e = &saved(&s, ws)[0];
         assert_eq!(e.pin, Some(screen_pin(moved)));
         assert_eq!(e.layer, 3);
+    }
+
+    #[test]
+    fn old_corner_controls_upgrade_without_moving_customized_placements() {
+        use lince_workspace::toolbar::SIZE;
+
+        let (mut scene, ws) = scene_with_workspace();
+        apply(&mut scene, &seed_ops(ws));
+        let toolbar = saved(&scene, ws)
+            .into_iter()
+            .find(|e| e.kind == Kind::Toolbar)
+            .unwrap()
+            .pid;
+        let bell = crate::boards::bell_pid(&scene, ws).unwrap();
+        let pin = crate::boards::bell_pin();
+
+        for (width, x, upgrades) in [
+            (760.0, 746.0, true),
+            (505.0, 507.0, true),
+            (551.0, 553.0, true),
+            (SIZE[0], 746.0, true),
+            (760.0, 720.0, false),
+            (700.0, 746.0, false),
+        ] {
+            let mut saved = scene.clone();
+            let old_size = [width, SIZE[1]];
+            let old_pin = Pin {
+                offset: [x, pin.offset[1]],
+                ..pin
+            };
+            apply(
+                &mut saved,
+                &[
+                    SceneOp::SetPlacement {
+                        pid: toolbar,
+                        value: PlacementValue::Natural(old_size),
+                    },
+                    SceneOp::SetPlacement {
+                        pid: bell,
+                        value: PlacementValue::Pin(Some(old_pin)),
+                    },
+                ],
+            );
+            let ops = upgrade_corner_controls(&saved);
+            apply(&mut saved, &ops);
+            assert_eq!(
+                saved.placements[&toolbar].natural,
+                if upgrades { SIZE } else { old_size }
+            );
+            assert_eq!(
+                saved.placements[&bell].pin,
+                Some(if upgrades { pin } else { old_pin })
+            );
+            assert!(upgrade_corner_controls(&saved).is_empty());
+        }
+        apply(&mut scene, &[SceneOp::RemovePlacement(bell)]);
+        assert!(upgrade_corner_controls(&scene).is_empty());
     }
 
     #[test]

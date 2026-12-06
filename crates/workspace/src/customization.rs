@@ -313,6 +313,23 @@ fn now(
     apply(w, scope, token, value);
 }
 
+fn set_scope(w: &mut World, st: &Customization, scope: Scope) {
+    let pending = st.pending.borrow_mut().take();
+    if let Some(p) = pending {
+        w.cancel_timer(p.timer);
+        apply(w, p.scope, p.token, Some(p.value));
+    }
+    w.set(st.scope, scope);
+}
+
+pub(crate) fn select_sand(w: &mut World, item: ItemId) {
+    let st = state(w);
+    set_scope(w, &st, Scope::Item(item));
+    let mut sections = w.peek(st.open).unwrap_or_default();
+    sections[0] = true;
+    w.set(st.open, sections);
+}
+
 /// Applies a dragged value once it has rested ([`APPLY_AFTER_NS`]).
 fn later(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, value: TokenValue) {
     let due = st.pending.borrow_mut().take();
@@ -537,12 +554,7 @@ fn overrides(
         move |w, i| {
             let chosen = w.untrack(|w| levels(w, &m3).get(i).map(|(l, _)| *l));
             if let Some(l) = chosen {
-                let due = s.pending.borrow_mut().take();
-                if let Some(p) = due {
-                    w.cancel_timer(p.timer);
-                    apply(w, p.scope, p.token, Some(p.value));
-                }
-                w.set(scope, l);
+                set_scope(w, &s, l);
             }
         },
     );
@@ -670,9 +682,20 @@ fn level(
                         return;
                     }
                     w.untrack(|w| {
-                        for d in TOKENS
+                        let definitions = TOKENS
                             .iter()
-                            .filter(|d| shown(scope, d.token) && section_of(d.token) == k)
+                            .filter(|d| shown(scope, d.token) && section_of(d.token) == k);
+                        let sand_color = |d: &&TokenDefinition| {
+                            matches!(scope, Scope::Item(_))
+                                && matches!(
+                                    d.token,
+                                    Token::SandBackground | Token::SandBorder | Token::SandInk
+                                )
+                        };
+                        for d in definitions
+                            .clone()
+                            .filter(sand_color)
+                            .chain(definitions.filter(|d| !sand_color(d)))
                         {
                             token_row(w, body, &s, &t, scope, d);
                         }

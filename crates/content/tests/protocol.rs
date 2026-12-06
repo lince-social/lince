@@ -4762,6 +4762,7 @@ fn a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_
         rate: 0.25,
         epoch: 1_000,
         radius: 50.0,
+        step_px: 0.5,
         upright: false,
     };
     d.w().spin(dial, Some(turn));
@@ -4809,6 +4810,7 @@ fn a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_
     assert_eq!(node(&d), (moved, None, 4));
     let points = vec![CardPoint {
         key: 7,
+        node: None,
         at: [80.0, 0.0],
         colour: 0xFF10_2030,
     }];

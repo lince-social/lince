@@ -103,7 +103,7 @@ fn start(w: &mut World, s: &Shared, show: &Show, reduced: bool) {
 /// The tour controls, in a row of their own in `frame`.
 pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     let session: Shared = Rc::new(RefCell::new(None));
-    let row = look::row(w, frame, 6.0);
+    let row = look::wrap_row(w, frame);
     for (name, reduced) in [(START, false), ("Start tour, reduced motion", true)] {
         let (s, sh) = (session.clone(), show.clone());
         look::button(w, row, name, move |w| start(w, &s, &sh, reduced));

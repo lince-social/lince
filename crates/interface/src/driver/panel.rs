@@ -26,13 +26,20 @@
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
 //!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
-//!   and "Site issue" (stage 108, `crate::operations::civic`); "Possess Bracket assembly 1" and
+//!   and "Site issue" (stage 108, `crate::operations::civic`) and "Two sources" (stage 109,
+//!   `crate::operations::federation`); "Possess Bracket assembly 1" and
 //!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
 //!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
-//!   [`super::mounted_panel`]); "Quantities" (stage 030a: counts by definition and
-//!   mesh-measured quantities); "Show in scene" with its slider and controls (stage 105a,
-//!   [`super::scenario_scene`]); the status line; the lines, scrolling.
+//!   [`super::mounted_panel`]), "Camera feeds" (stage 094, [`super::camera_feeds`]) and "Inspect a
+//!   frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
+//!   definition and mesh-measured quantities); "Show in scene" with its slider and controls (stage
+//!   105a, [`super::scenario_scene`]); the observation tour's controls (stage 111,
+//!   [`super::tour`]); "Two devices" (stage 088, `crate::hosted_visit`); "Exact takeoff" (stage
+//!   063: the quantities measured exactly by the kernel, kept by revision); "Board routing" (stage
+//!   067: B43's DRIVE routed through a via from its schematic); "Draft work" (stage 106: draft
+//!   Needs and tasks derived from that takeoff by a work recipe); "Walk the supplied character"
+//!   (stage 035, [`super::character_walk`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -46,11 +53,13 @@
 //! (the `components` case places every kind in its own process).
 
 mod adaptation;
+mod board_routing;
 mod board_rules;
 mod bus_trace;
 mod capture;
 mod clocks;
 mod device_ports;
+mod draft_work;
 mod elasticity;
 mod fabrication;
 mod lamp_equivalent;
@@ -67,6 +76,7 @@ mod powered_lamp;
 mod prototype;
 mod quantities;
 mod shared_area;
+mod takeoff;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -451,6 +461,9 @@ enum Page {
     Elasticity,
     Prototype,
     Quantities,
+    ExactTakeoff,
+    BoardRouting,
+    DraftWork,
     Results,
     Resources,
     Workers,
@@ -1270,6 +1283,25 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, experiment_row, super::stone::TITLE, super::stone::place);
         // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
         look::button(w, experiment_row, super::cave::TITLE, super::cave::place);
+        // The assemblies on the one store, a row of their own: stage 034's constrained joint.
+        let assembly_row = look::row(w, frame, 6.0);
+        look::button(w, assembly_row, super::joint::TITLE, super::joint::place);
+        // Stage 062: an exact part's finish inside its assembly.
+        look::button(w, assembly_row, super::finish::TITLE, super::finish::place);
+        // Stage 037: an articulated model posed forward or by its end effector.
+        look::button(
+            w,
+            assembly_row,
+            super::articulated::TITLE,
+            super::articulated::place,
+        );
+        // Stage 064: a structure from reusable parts, with its drawings.
+        look::button(
+            w,
+            assembly_row,
+            super::structure::TITLE,
+            super::structure::place,
+        );
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let l = lab.clone();
@@ -1308,6 +1340,22 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, &status);
             },
         );
+        // Two sources (stage 109): the home Organ and the city's Roads Organ in one desktop,
+        // furnishing and a repair through the same path, a disconnection, a revoked grant, a late
+        // event and pages that show their cut.
+        let l = lab.clone();
+        look::button(
+            w,
+            operations_row,
+            crate::operations::federation::BENCH,
+            move |w| {
+                let (status, lines) = crate::operations::federation::bench();
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, &status);
+            },
+        );
         // Beside it, the scenario shown in the scene (stage 105a): a shed planned on the plot,
         // its parts ghosted on their delivery dates, one part kept and the rest discarded.
         let l = lab.clone();
@@ -1319,6 +1367,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, status);
             });
         super::scenario_scene::controls(w, operations_row, frame, show);
+        // The observation tour (stage 111): opt in, interrupt a transition, return to the start.
+        let l = lab.clone();
+        let show: super::tour::Show =
+            Rc::new(move |w: &mut World, status: &str, lines: Vec<String>| {
+                let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+                say(w, &l, status);
+            });
+        super::tour::controls(w, frame, show);
         // Possession for placement (stage 047): one of two copies of a shared definition moved
         // and turned as it, cancelled, committed, undone and reopened.
         let l = lab.clone();
@@ -1632,6 +1690,63 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::mounted_panel::NO_THREAD);
             }
         });
+        // The camera feeds (stage 094): two providers attached to a room through one interface,
+        // a 1080p feed on shared surfaces, the frustum following the room, a format change, a
+        // stall, revocations and a save with no frame, in a thread of its own.
+        let l = lab.clone();
+        look::button(w, panel_row, super::camera_feeds::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::camera_feeds::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-camera-feeds".into())
+                .spawn(move || {
+                    let (text, out) = super::camera_feeds::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::camera_feeds::NO_THREAD);
+            }
+        });
+        // Beside it, the frame inspection (stage 095): Fiote and the native control inspect the
+        // doorway camera through one expiring frame reference; a revoked request is refused.
+        let l = lab.clone();
+        look::button(w, panel_row, super::frame_inspection::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::frame_inspection::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-frame-inspection".into())
+                .spawn(move || {
+                    let (text, out) = super::frame_inspection::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::frame_inspection::NO_THREAD);
+            }
+        });
+        // Two devices on one hosted place (stage 088): the editor's desktop and the visitor's
+        // phone walk the street, the ball is edited, the visitor revoked, the desktop reconnects.
+        let l = lab.clone();
+        look::button(w, panel_row, crate::hosted_visit::BENCH, move |w| {
+            let (status, lines) = crate::hosted_visit::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
         // Counts by definition and mesh-measured quantities (stage 030a): fixture B49's room of
         // lamp housings on the incremental engine, on a row of its own.
         let quantities_row = look::row(w, frame, 6.0);
@@ -1640,6 +1755,51 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
         let quantities_revision = w.signal(0u64);
+        // Beside it, the exact takeoff (stage 063): fixture B50's door set measured by stage
+        // 062's kernel through the same rows, each takeoff kept by its revision.
+        look::button(w, quantities_row, takeoff::TITLE, move |w| {
+            w.set(page, Page::ExactTakeoff)
+        });
+        let takeoff_state = Rc::new(RefCell::new(takeoff::Bench::default()));
+        let takeoff_revision = w.signal(0u64);
+        // Then board routing (stage 067): B43's output net routed from its schematic through a
+        // via, cross-selected in every view, with its closed forms.
+        look::button(w, quantities_row, board_routing::TITLE, move |w| {
+            w.set(page, Page::BoardRouting)
+        });
+        let routing_state = Rc::new(RefCell::new(board_routing::Bench::default()));
+        let routing_revision = w.signal(0u64);
+        // Then draft work (stage 106): that takeoff bound to an installation recipe whose items
+        // make draft Needs and tasks, refreshed when the design changes.
+        look::button(w, quantities_row, draft_work::TITLE, move |w| {
+            w.set(page, Page::DraftWork)
+        });
+        let draft_work_state = Rc::new(RefCell::new(draft_work::Bench::default()));
+        let draft_work_revision = w.signal(0u64);
+        // The character walk (stage 035): the supplied character walked through the starter room
+        // while another participant observes, in a thread of its own.
+        let walk_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, walk_row, super::character_walk::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::character_walk::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-character-walk".into())
+                .spawn(move || {
+                    let (text, out) = super::character_walk::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::character_walk::NO_THREAD);
+            }
+        });
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1739,6 +1899,25 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         physical_rig::show(w, body, &physical_rig_state, physical_rig_revision)
                     });
+                    return;
+                }
+                Page::BoardRouting => {
+                    w.get(routing_revision);
+                    w.untrack(|w| {
+                        board_routing::show(w, body, &routing_state, routing_revision)
+                    });
+                    return;
+                }
+                Page::DraftWork => {
+                    w.get(draft_work_revision);
+                    w.untrack(|w| {
+                        draft_work::show(w, body, &draft_work_state, draft_work_revision)
+                    });
+                    return;
+                }
+                Page::ExactTakeoff => {
+                    w.get(takeoff_revision);
+                    w.untrack(|w| takeoff::show(w, body, &takeoff_state, takeoff_revision));
                     return;
                 }
                 Page::Mechanism => {

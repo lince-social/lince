@@ -74,9 +74,11 @@
 //! the edge; the texture sampler repeats with trilinear filtering. Formats: [`shaders::formats`].
 
 pub mod anatomy;
+pub mod building;
 pub mod bvh;
 pub mod cache;
 pub mod cad_history;
+pub mod exact_finish;
 pub mod camera;
 pub mod character;
 pub mod collide;
@@ -90,12 +92,14 @@ pub mod gpu;
 /// Imported models as editable layers of a model document (stage 076).
 pub mod imported;
 pub mod instances;
+pub mod interference;
 pub mod laminate;
 pub mod math;
 pub mod mesh;
 pub mod mesh_variants;
 pub mod model;
 pub mod motion;
+pub mod navigate;
 pub mod package;
 pub mod population;
 pub mod possession;

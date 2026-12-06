@@ -38,6 +38,10 @@ pub enum Field {
     Support(SlotId),
     /// A placement's mount on a face of another (stage 022).
     Mount(SlotId),
+    /// A placement's relations to its frame parent: its joints and mates (stage 034).
+    Relations(SlotId),
+    /// A placement's exact part history (stage 062).
+    Shape(SlotId),
 }
 
 impl Field {
@@ -53,7 +57,9 @@ impl Field {
             | Field::Unit(s)
             | Field::Hidden(s, _)
             | Field::Support(s)
-            | Field::Mount(s) => Some(*s),
+            | Field::Mount(s)
+            | Field::Relations(s)
+            | Field::Shape(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
     }
@@ -92,6 +98,12 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     if placement.mount.is_some() {
         out.push(Field::Mount(slot));
     }
+    if !placement.relations.is_empty() {
+        out.push(Field::Relations(slot));
+    }
+    if placement.shape.is_some() {
+        out.push(Field::Shape(slot));
+    }
 }
 
 /// The support an attached mount stands on: a placement it refers to.
@@ -128,6 +140,8 @@ impl DocOp {
             DocOp::Hide { slot, path, .. } => out.push(Field::Hidden(*slot, path.clone())),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
             DocOp::Support { slot, .. } => out.push(Field::Support(*slot)),
+            DocOp::Relate { slot, .. } => out.push(Field::Relations(*slot)),
+            DocOp::Shape { slot, .. } => out.push(Field::Shape(*slot)),
         }
         tidy(out)
     }
@@ -195,6 +209,19 @@ impl DocOp {
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
             DocOp::Support { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Support(*slot)]);
+            }
+            DocOp::Relate { slot, to, .. } => {
+                // The relations, the frame parent they name and the pose they are checked at.
+                out.extend([
+                    Field::Placed(*slot),
+                    Field::Relations(*slot),
+                    Field::Parent(*slot),
+                    Field::Pose(*slot),
+                ]);
+                out.extend(to.iter().map(|r| Field::Placed(r.with)));
+            }
+            DocOp::Shape { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Shape(*slot)]);
             }
         }
         tidy(out)

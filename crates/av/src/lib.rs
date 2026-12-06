@@ -18,6 +18,8 @@
 //! source it plays, so pictures follow what is heard; cues and recordings are clips; a
 //! microphone is acquired once and shared by everything that listens. Cameras ([`camera`]): one
 //! acquisition per camera, shared by its previews and recognisers, released with the last.
+//! Camera feeds attached to places ([`feed`], Workspace stage 094): descriptors saved without
+//! frames, network and plugin providers, decoding into shared surfaces by lease.
 
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
@@ -26,6 +28,7 @@ pub mod audio;
 pub mod camera;
 pub mod error;
 pub mod exchange;
+pub mod feed;
 pub mod ffmpeg;
 pub mod gif;
 pub mod player;

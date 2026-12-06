@@ -24,6 +24,7 @@
 
 pub mod doc;
 pub mod ids;
+pub mod lsq;
 pub mod model;
 pub mod op;
 pub mod pid;

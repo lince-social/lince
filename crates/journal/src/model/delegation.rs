@@ -1031,6 +1031,13 @@ impl Desk {
                     unit: from.unit,
                     hidden: from.hidden.clone(),
                     support: from.support.clone(),
+                    // A copy stands where it is put: it holds no joint to its parent, so its
+                    // shape keeps no anchor.
+                    relations: Vec::new(),
+                    shape: from.shape.clone().map(|s| lince_scene::doc::finish::Shape {
+                        anchors: Vec::new(),
+                        ..s
+                    }),
                 };
                 let edit = Edit {
                     request,

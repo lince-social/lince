@@ -8,7 +8,8 @@
 //!   parameters, stored as content and served by key under their own grant ([`products`]).
 //! - Counts are multiplicity propagated over a document's definition graph, and areas and
 //!   volumes are measured from closed meshes, as queries of the same engine ([`counts`], stage
-//!   030a).
+//!   030a); exact lengths, areas and volumes join the same rows from the kernel, and takeoffs are
+//!   kept by revision ([`counts::exact`], stage 063).
 //! - Geometry operators return the map from old elements to new ones; named selections are
 //!   bitmaps of stable ids carried through it ([`mesh`], [`correspond`], [`bitmap`]).
 //!

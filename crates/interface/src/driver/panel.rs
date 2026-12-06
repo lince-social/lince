@@ -1313,7 +1313,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
             ),
             (super::named_nets::BENCH, super::named_nets::bench),
             (super::small_circuit::BENCH, super::small_circuit::bench),
-            (super::fidelity_handoff::BENCH, super::fidelity_handoff::bench),
+            (
+                super::fidelity_handoff::BENCH,
+                super::fidelity_handoff::bench,
+            ),
         ];
         for (name, run) in benches {
             let l = lab.clone();

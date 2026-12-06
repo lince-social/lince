@@ -19,6 +19,7 @@ path = "src/bin/lince-laboratory-worker.rs"
 lince-network-solver = { path = "../network-solver" }
 lince-ecad = { path = "../ecad" }
 sha2.workspace = true
+lince-world = { path = "../world" }
 # PDBx/mmCIF through stage 049's reader.
 lince-specimen = { path = "../specimen" }
 # The bounded worker the studies run in (Workspace M8, stage 058a).

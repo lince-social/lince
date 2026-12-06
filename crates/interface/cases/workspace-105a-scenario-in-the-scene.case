@@ -1,0 +1,63 @@
+# Stage 105a's showcase (Scenario views SCV.T01, SCV.T02, D13.12, D13.4; fixture B56): beside the
+# delay preview, "Show in scene" makes an accepted scene on the one store (a plot, a water tank, an
+# old fence) and a scenario over it, an overlay of kind Scenario that plans a shed of five parts on
+# three delivery dates, moves the tank and removes the fence. "Later" moves Scenario time through
+# the dates: the parts appear ghosted on theirs, the tank at both places, the fence marked. A
+# visitor without the grant sees the accepted scene alone. Keeping the foundation gives one
+# proposal and one receipt and makes it an ordinary occurrence; discarding the rest leaves the
+# accepted revision equal. The unit tests of `crate::operations::scene` prove the same on the
+# store, and that an accepted edit naming a ghost is refused.
+case workspace_105a_scenario_in_the_scene
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Show in scene"
+click button "Show in scene"
+wait for label "Laboratory status" value "Show in scene: Shed on the plot planned in a scenario, 5 parts on 3 delivery dates; drag Scenario time"
+wait for label "Accepted · Water tank at (6, 0, 2) m"
+expect slider "Scenario time" shown
+
+click button "Later"
+wait for label "Laboratory status" value "Scenario time Mon 14 Dec: 2 ghosted, 1 moved, 1 removed beside 1 accepted"
+wait for label "Ghost · Shed foundation at (0, 0, 0) m"
+wait for label "Ghost · Shed floor at (0, 0.3, 0) m"
+wait for label "Moved · Water tank from (6, 0, 2) m to (6, 0, 6) m"
+wait for label "Removed · Old fence at (-4, 0, 0) m"
+expect label "Ghost · Shed roof at (0, 3, 0) m" absent
+
+click button "Later"
+wait for label "Laboratory status" value "Scenario time Wed 16 Dec: 4 ghosted, 1 moved, 1 removed beside 1 accepted"
+wait for label "Ghost · Shed wall north at (0, 1.5, -1.5) m"
+wait for label "Ghost · Shed wall south at (0, 1.5, 1.5) m"
+
+click button "Later"
+wait for label "Laboratory status" value "Scenario time Fri 18 Dec: 5 ghosted, 1 moved, 1 removed beside 1 accepted"
+wait for label "Ghost · Shed roof at (0, 3, 0) m"
+wait for label "Scenario occurrences carrying no Record: 5 of 5"
+wait for label "An accepted edit naming a ghost is refused: it is not in the accepted scene"
+wait for label "Accepted scene · receipts 0 · revision *"
+snapshot "scenario-in-scene"
+
+# A visitor without the scenario's grant sees the accepted scene alone.
+click button "As visitor"
+wait for label "Laboratory status" value "The visitor sees no scenario: 3 accepted occurrences"
+expect label "Ghost · Shed roof at (0, 3, 0) m" absent
+click button "As planner"
+wait for label "Ghost · Shed roof at (0, 3, 0) m"
+
+# Keep one part: one proposal, one receipt, an ordinary occurrence.
+click button "Keep Shed foundation"
+wait for label "Laboratory status" value "Kept Shed foundation: 1 proposal, 1 receipt (b56-place-shed-foundation); now an ordinary occurrence"
+wait for label "Accepted · Shed foundation at (0, 0, 0) m"
+wait for label "Accepted scene · receipts 1 · revision *"
+expect label "Ghost · Shed foundation at (0, 0, 0) m" absent
+
+# Discard the rest: the accepted revision is the same before and after.
+click button "Discard the rest"
+wait for label "Laboratory status" value "Discarded the rest of Shed on the plot: 6 scenario edits dropped; the accepted revision is equal before and after · *"
+expect label "Ghost · Shed roof at (0, 3, 0) m" absent
+wait for label "Accepted · Shed foundation at (0, 0, 0) m"
+snapshot "scenario-kept-and-discarded"
+tree

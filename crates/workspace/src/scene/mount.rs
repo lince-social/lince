@@ -325,7 +325,12 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
             let degrees = look::field_text(w, degrees);
             turn.send(w, Command::Mount(Action::TurnWall { degrees }));
         });
-        cx.button(w, page, RETRIANGULATE, Command::Mount(Action::Retriangulate));
+        cx.button(
+            w,
+            page,
+            RETRIANGULATE,
+            Command::Mount(Action::Retriangulate),
+        );
         cx.button(w, page, REMOVE, Command::Mount(Action::Remove));
         if v.mount.as_ref().is_some_and(|m| !m.attached) {
             cx.button(w, page, REPAIR, Command::Mount(Action::Repair));

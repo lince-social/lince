@@ -40,6 +40,28 @@
 //! the metres one canvas unit stands for and the magnification it is shown at, apart from every
 //! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
 //!
+//! **Appearance variants** (D07.4, stage 036): [`character`] holds the supplied starter
+//! character and the variants a copy of it takes when one of its declared parameters changes,
+//! all as ordinary ops, never an edit of the shared definition.
+//!
+//! **Exact units** (D02.5, 03.T04, stage 008): a typed coordinate is shown in any unit by exact
+//! decimal conversion ([`convert`]), and a frame's unit changes with its children staying where
+//! they are as one edit ([`reexpress`]). The specimen ([`specimen()`]) holds a point fixture one
+//! nanometre across and two probes whose authored coordinates differ by 20 fm.
+//!
+//! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
+//! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
+//! imported base hidden in one copy stays shown in the shared definition and in every other copy.
+//!
+//! **Supports and named selections** (D04.3, 04.T01, 04.T04, stage 013): a placement may carry a
+//! source with stable face ids, kept as its edits, and named selections on it by stable face id,
+//! each with its cardinality, the revision it resolved at and its last pose ([`support`],
+//! [`DocOp::Support`]).
+//!
+//! **Mounted panels** (07.T03, D07.9, stage 025): a mounted Sand or Record view used as a panel:
+//! clicks mapped to its pixels, keyboard focus, editing, resize, unmount and remount with one
+//! content identity ([`panel`]).
+//!
 //! **Walls** (D07.1, stage 028): a placement may hold an analytic wall ([`Wall`],
 //! [`DocOp::Shape`]): a plane frame (the placement's), a profile with rectangular openings and a
 //! thickness, in exact micrometres. The display surface is derived from it ([`wall`]); the
@@ -47,14 +69,18 @@
 //! element from the operation that made it ([`radial`], D07.2).
 
 pub mod behavior;
+pub mod character;
 mod closeups;
 mod example;
 pub mod field;
 pub mod mount;
 pub mod nest;
+pub mod panel;
 mod pose;
 pub mod radial;
 mod sensor;
+mod specimen;
+pub mod support;
 pub mod surface;
 pub mod unit;
 pub mod wall;
@@ -82,6 +108,13 @@ pub use pose::{
     rotate, to_degrees,
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
+pub use specimen::{
+    DISPLAY_UNITS, POINT, PROBE_A, PROBE_B, SPECIMEN_PARTS, Specimen, convert, display_unit,
+    exact_metres, reexpress, same_value, specimen,
+};
+pub use support::{
+    Cardinality, MAX_NAMED, MAX_NAMED_FACES, MAX_SOURCE_EDITS, NamedSelection, SourceEdit, Support,
+};
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 pub use wall::Wall;
 
@@ -262,6 +295,11 @@ pub struct Placement {
     /// The unit of its frame, which its frame children's poses are written in; `None`: one
     /// metre (stage 007).
     pub unit: Option<FrameUnit>,
+    /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
+    /// hidden occurrence hides the occurrences below it too.
+    pub hidden: Vec<SlotPath>,
+    /// Its source with stable face ids and the named selections on it (stage 013).
+    pub support: Option<Support>,
     /// The analytic wall it is, in its own frame (stage 028).
     pub wall: Option<Wall>,
 }
@@ -279,6 +317,8 @@ impl Placement {
             mount: None,
             behaviors: Vec::new(),
             unit: None,
+            hidden: Vec::new(),
+            support: None,
             wall: None,
         }
     }
@@ -638,6 +678,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(unit) = &placement.unit {
         check_unit(unit)?;
     }
+    if let Some(support) = &placement.support {
+        support::check_support(support)?;
+    }
     if let Some(parent) = placement.parent {
         check_parent(doc, slot, parent)?;
     }
@@ -664,6 +707,20 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
             ));
         }
         check_pose(&o.pose)?;
+    }
+    if placement.hidden.len() > MAX_OVERRIDES || placement.hidden.windows(2).any(|w| w[0] >= w[1]) {
+        return Err(DocError::Invalid(
+            "a placement hides at most 64 occurrences, in path order",
+        ));
+    }
+    if placement
+        .hidden
+        .iter()
+        .any(|path| slot_at(doc, placement.definition, path).is_none())
+    {
+        return Err(DocError::Invalid(
+            "a hidden occurrence is one below its placement",
+        ));
     }
     behavior::check_selections(doc, placement)
 }
@@ -749,6 +806,14 @@ pub enum DocOp {
         from: Option<Behavior>,
         to: Option<Behavior>,
     },
+    /// Hides (`to` true) or shows again (`to` false) the occurrence at `path` below placement
+    /// `slot`, in that placement only (stage 076); `from` is whether it was hidden.
+    Hide {
+        slot: SlotId,
+        path: SlotPath,
+        from: bool,
+        to: bool,
+    },
     /// Binds a Record to a placement (`to`), or unbinds it (`None`).
     Bind {
         slot: SlotId,
@@ -776,6 +841,13 @@ pub enum DocOp {
     },
     /// Changes the document's canvas calibration (stage 007).
     Calibrate { from: Calibration, to: Calibration },
+    /// Gives placement `slot` a support (`to`), replaces it, or removes it (`None`): its source
+    /// edits and its named selections, written whole (stage 013).
+    Support {
+        slot: SlotId,
+        from: Option<Support>,
+        to: Option<Support>,
+    },
     /// Gives placement `slot` an analytic wall (`to`), changes it (an opening, a length, a look),
     /// or takes it away (`None`) (stage 028).
     Shape {
@@ -796,6 +868,8 @@ impl DocOp {
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
             | DocOp::Declare { slot, .. }
+            | DocOp::Hide { slot, .. }
+            | DocOp::Support { slot, .. }
             | DocOp::Bind { slot, .. }
             | DocOp::Mount { slot, .. }
             | DocOp::Shape { slot, .. } => Some(*slot),
@@ -867,6 +941,17 @@ impl DocOp {
                 from: to.clone(),
                 to: from.clone(),
             },
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => DocOp::Hide {
+                slot: *slot,
+                path: path.clone(),
+                from: *to,
+                to: *from,
+            },
             DocOp::Bind { slot, from, to } => DocOp::Bind {
                 slot: *slot,
                 from: *to,
@@ -889,6 +974,11 @@ impl DocOp {
             DocOp::Calibrate { from, to } => DocOp::Calibrate {
                 from: *to,
                 to: *from,
+            },
+            DocOp::Support { slot, from, to } => DocOp::Support {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
             },
             DocOp::Shape { slot, from, to } => DocOp::Shape {
                 slot: *slot,
@@ -1097,6 +1187,48 @@ impl DocOp {
                     to: from.clone(),
                 })
             }
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if slot_at(doc, held.definition, path).is_none() {
+                    return Err(DocError::Invalid(
+                        "a hidden occurrence is one below its placement",
+                    ));
+                }
+                let at = held.hidden.binary_search(path);
+                if at.is_ok() != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if !*from && *to && held.hidden.len() >= MAX_OVERRIDES {
+                    return Err(DocError::Invalid(
+                        "a placement hides at most 64 occurrences",
+                    ));
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                match (at, *to) {
+                    (Err(i), true) => placement.hidden.insert(i, path.clone()),
+                    (Ok(i), false) => {
+                        placement.hidden.remove(i);
+                    }
+                    _ => {}
+                }
+                Ok(DocOp::Hide {
+                    slot: *slot,
+                    path: path.clone(),
+                    from: *to,
+                    to: *from,
+                })
+            }
             DocOp::Bind { slot, from, to } => {
                 if to.is_some_and(RecordId::is_nil) {
                     return Err(DocError::Invalid("a Record binding needs an identity"));
@@ -1175,6 +1307,24 @@ impl DocOp {
                 Ok(DocOp::Calibrate {
                     from: *to,
                     to: *from,
+                })
+            }
+            DocOp::Support { slot, from, to } => {
+                if let Some(support) = to {
+                    support::check_support(support)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.support != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.support = to.clone();
+                Ok(DocOp::Support {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
                 })
             }
             DocOp::Shape { slot, from, to } => {
@@ -1407,6 +1557,48 @@ mod tests {
         inverse.apply(&mut doc).expect("undone");
         assert_eq!(doc.resolve(&a).expect("the first screw"), first);
         assert!(doc.placements[&ids.first].overrides.is_empty());
+    }
+
+    /// Stage 076 on the document: an occurrence hidden in one placement of an assembly stays
+    /// shown in the other; a stale hide is refused; the inverse shows it again.
+    #[test]
+    fn an_occurrence_hidden_in_one_placement_stays_shown_in_the_other() {
+        let (mut doc, ids) = bracket_assembly();
+        let bolt = vec![ids.bolt];
+        let hide = DocOp::Hide {
+            slot: ids.first,
+            path: bolt.clone(),
+            from: false,
+            to: true,
+        };
+        let inverse = hide.apply(&mut doc).expect("hidden");
+        assert_eq!(inverse, hide.inverse());
+        assert!(doc.hidden(&Occurrence {
+            placement: ids.first,
+            path: bolt.clone(),
+        }));
+        assert!(!doc.hidden(&Occurrence {
+            placement: ids.second,
+            path: bolt.clone(),
+        }));
+        assert!(!doc.hidden(&Occurrence::top(ids.first)));
+        assert!(doc.validate().is_ok());
+        assert_eq!(
+            hide.apply(&mut doc),
+            Err(DocError::Changed(ids.first.pid()))
+        );
+        assert!(matches!(
+            DocOp::Hide {
+                slot: ids.first,
+                path: vec![SlotId::generate()],
+                from: false,
+                to: true,
+            }
+            .apply(&mut doc),
+            Err(DocError::Invalid(_))
+        ));
+        inverse.apply(&mut doc).expect("shown again");
+        assert!(doc.placements[&ids.first].hidden.is_empty());
     }
 
     #[test]

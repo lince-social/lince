@@ -535,6 +535,9 @@ fn build_page(
             if let Some(influence) = w.ext::<lince_component_hosts::AreaInfluencePage>() {
                 (influence.0)(w, page);
             }
+            if let Some(character) = w.ext::<lince_component_hosts::CharacterAppearancePage>() {
+                (character.0)(w, page);
+            }
             if let Some(navigation) = w.ext::<lince_component_hosts::OrbitFlyWalkPage>() {
                 (navigation.0)(w, page);
             }

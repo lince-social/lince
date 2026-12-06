@@ -153,7 +153,11 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     while flat_distance(nav.camera().pos, room::DOOR_FRONT) > 8.0 {
         frame(&mut nav, &room, FORWARD, [0.0; 2], &mut t);
         frames += 1;
-        assert!(frames < 400, "it reached the doorway: {:?}", nav.camera().pos);
+        assert!(
+            frames < 400,
+            "it reached the doorway: {:?}",
+            nav.camera().pos
+        );
     }
     let flown = nav.camera();
     assert!(
@@ -161,10 +165,14 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
         "level flight: {:?}",
         flown.pos
     );
-    assert!(flown.pos.y < room::WALL_NEAR as f64 * 100.0, "in front of the wall");
+    assert!(
+        flown.pos.y < room::WALL_NEAR as f64 * 100.0,
+        "in front of the wall"
+    );
 
     // Walk through it.
-    nav.switch(&room, Mode::Walk).expect("walk starts on the floor");
+    nav.switch(&room, Mode::Walk)
+        .expect("walk starts on the floor");
     assert_eq!(nav.previous(), Some((Mode::Fly, flown)));
     let feet = nav.feet().expect("standing");
     assert!(feet.z.abs() < 0.02, "on the floor: {feet:?}");
@@ -208,7 +216,10 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     assert_eq!(nav.mode(), Mode::Walk);
     assert_eq!(nav.camera(), walked);
     let again = nav.feet().expect("standing again");
-    assert!((again - stood).length() < 0.01, "{again:?} against {stood:?}");
+    assert!(
+        (again - stood).length() < 0.01,
+        "{again:?} against {stood:?}"
+    );
     assert_eq!(nav.previous().map(|p| p.0), Some(Mode::Orbit));
 }
 
@@ -281,7 +292,8 @@ fn focus_loss_holds_the_pose_and_back_returns_to_the_previous_viewpoint() {
     nav.select(Some(item));
     let mut t = 0u64;
 
-    nav.switch(&room, Mode::Walk).expect("walk under the camera");
+    nav.switch(&room, Mode::Walk)
+        .expect("walk under the camera");
     let standing = nav.camera();
     assert!(
         (standing.pos.z - 160.0).abs() < 2.0,
@@ -304,7 +316,11 @@ fn focus_loss_holds_the_pose_and_back_returns_to_the_previous_viewpoint() {
 
     nav.back(&room).expect("back to flying");
     assert_eq!(nav.mode(), Mode::Fly);
-    assert_eq!(nav.camera(), flying, "the viewpoint the switch left, exactly");
+    assert_eq!(
+        nav.camera(),
+        flying,
+        "the viewpoint the switch left, exactly"
+    );
     assert_eq!(nav.feet(), None);
     assert_eq!(nav.subject(), Some(item));
     nav.back(&room).expect("and back to walking");
@@ -351,5 +367,8 @@ fn the_rooms_input_settings_are_bounded_and_used() {
         (da - 400.0 / 60.0).abs() < 0.01,
         "the live controller's 400 units/s: {da}"
     );
-    assert!((db - da * 0.5).abs() < 0.01, "half as fast: {db} against {da}");
+    assert!(
+        (db - da * 0.5).abs() < 0.01,
+        "half as fast: {db} against {da}"
+    );
 }

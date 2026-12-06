@@ -482,7 +482,11 @@ impl Exhibit {
         format!(
             "Focus lost and regained: {} of {UNFOCUSED_FRAMES} frames moved without it ({}); then {} went on{} with {} selected.",
             moved,
-            if held { "the pose held" } else { "the pose changed" },
+            if held {
+                "the pose held"
+            } else {
+                "the pose changed"
+            },
             self.nav.mode().name(),
             if again { " moving" } else { "" },
             self.subject_name()
@@ -529,10 +533,7 @@ impl Exhibit {
                 "Restored the walking support: Walk starts again, feet at {} m.",
                 self.nav.feet().map_or_else(String::new, feet_text)
             ),
-            Err(r) => format!(
-                "Restored the walking support; Walk refused: {}",
-                r.reason()
-            ),
+            Err(r) => format!("Restored the walking support; Walk refused: {}", r.reason()),
         }
     }
 }
@@ -733,10 +734,7 @@ mod tests {
         for _ in 0..60 {
             both(&mut e, &mut twin, &mut twin_ticks, 0);
         }
-        e.nav = Navigator::new(looking_at(
-            room::DOOR_FRONT,
-            DVec3::new(0.0, 400.0, 160.0),
-        ));
+        e.nav = Navigator::new(looking_at(room::DOOR_FRONT, DVec3::new(0.0, 400.0, 160.0)));
         e.nav.select(Some(room::item()));
         e.nav.switch(&e.room, Mode::Walk).expect("walk at the door");
         assert_eq!(twin_ticks, e.ticks);

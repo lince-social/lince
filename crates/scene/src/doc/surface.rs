@@ -255,7 +255,10 @@ impl Surface {
             }
         }
         let height = corners.iter().map(|p| dot(*p, n)).sum::<f64>() / corners.len() as f64;
-        if corners.iter().any(|p| (dot(*p, n) - height).abs() > ON_PLANE) {
+        if corners
+            .iter()
+            .any(|p| (dot(*p, n) - height).abs() > ON_PLANE)
+        {
             return Err(Unresolved::NotFlat);
         }
         let origin = scaled(n, height);
@@ -516,7 +519,10 @@ mod tests {
         let fine = wall([2.0, 1.5, 0.1], 4, 2);
         assert_eq!(fine.triangles.len(), 192);
         for face in coarse.faces() {
-            let (a, b) = (coarse.chart(face).expect("flat"), fine.chart(face).expect("flat"));
+            let (a, b) = (
+                coarse.chart(face).expect("flat"),
+                fine.chart(face).expect("flat"),
+            );
             assert!(close(a.origin, b.origin) && close(a.u, b.u) && close(a.v, b.v));
         }
         assert!(

@@ -21,6 +21,11 @@
 //! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
 //! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
 //!
+//! **Mounts** (D04.4, R0149, stage 022): a placement may be mounted on a face of another
+//! ([`Mount`], [`DocOp::Mount`]): its frame is then the support's frame composed with the face's
+//! plane chart and a local offset, so it turns with the support. A support with an attached
+//! mount cannot be removed; the mount is detached first, keeping its last pose for repair
+//! ([`mount`], [`surface`]).
 //! **Fields** (D02.6, stage 005d): an op reads and writes named fields ([`Field`],
 //! [`DocOp::reads`], [`DocOp::writes`]), so the store accepts it when nothing it read changed,
 //! and two edits of different fields both apply.
@@ -34,16 +39,44 @@
 //! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
 //! the metres one canvas unit stands for and the magnification it is shown at, apart from every
 //! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
+//!
+//! **Appearance variants** (D07.4, stage 036): [`character`] holds the supplied starter
+//! character and the variants a copy of it takes when one of its declared parameters changes,
+//! all as ordinary ops, never an edit of the shared definition.
+//!
+//! **Exact units** (D02.5, 03.T04, stage 008): a typed coordinate is shown in any unit by exact
+//! decimal conversion ([`convert`]), and a frame's unit changes with its children staying where
+//! they are as one edit ([`reexpress`]). The specimen ([`specimen()`]) holds a point fixture one
+//! nanometre across and two probes whose authored coordinates differ by 20 fm.
+//!
+//! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
+//! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
+//! imported base hidden in one copy stays shown in the shared definition and in every other copy.
+//!
+//! **Supports and named selections** (D04.3, 04.T01, 04.T04, stage 013): a placement may carry a
+//! source with stable face ids, kept as its edits, and named selections on it by stable face id,
+//! each with its cardinality, the revision it resolved at and its last pose ([`support`],
+//! [`DocOp::Support`]).
+//!
+//! **Mounted panels** (07.T03, D07.9, stage 025): a mounted Sand or Record view used as a panel:
+//! clicks mapped to its pixels, keyboard focus, editing, resize, unmount and remount with one
+//! content identity ([`panel`]).
 
 pub mod behavior;
+pub mod character;
 mod closeups;
 mod example;
 pub mod field;
 pub mod finish;
+pub mod mount;
 pub mod nest;
+pub mod panel;
 mod pose;
 pub mod relation;
 mod sensor;
+mod specimen;
+pub mod support;
+pub mod surface;
 pub mod unit;
 
 use std::collections::BTreeMap;
@@ -62,6 +95,7 @@ pub use closeups::{
 };
 pub use example::{BracketAssembly, SCREW_TURN, bracket_assembly};
 pub use field::Field;
+pub use mount::{Mount, MountError, Side, mount_at, nearest_face, remap};
 pub use nest::{Occurrence, Occurrences, Resolved, SlotPath, slot_at};
 pub use pose::{
     MAX_SCALE_FACTOR, MIN_SCALE, NO_ROTATION, Pose, Rotation, from_degrees, multiply, normalized,
@@ -71,6 +105,13 @@ pub use relation::{
     ArmMechanism, Diagnostic, Limits, MAX_RELATIONS, Motion, Relation, Writer, arm_mechanism,
 };
 pub use sensor::{SensorDevices, sensor_devices, updated_presence};
+pub use specimen::{
+    DISPLAY_UNITS, POINT, PROBE_A, PROBE_B, SPECIMEN_PARTS, Specimen, convert, display_unit,
+    exact_metres, reexpress, same_value, specimen,
+};
+pub use support::{
+    Cardinality, MAX_NAMED, MAX_NAMED_FACES, MAX_SOURCE_EDITS, NamedSelection, SourceEdit, Support,
+};
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 
 /// The most definitions one placement's definition may require.
@@ -241,11 +282,20 @@ pub struct Placement {
     pub record: Option<RecordId>,
     /// Local overrides of occurrences below it, by path, ascending.
     pub overrides: Vec<Override>,
+    /// Its mount on a face of another placement (stage 022). While attached, its frame is the
+    /// mount's and `pose` is kept as written but not used; a mounted placement has no frame
+    /// parent.
+    pub mount: Option<Mount>,
     /// The behavior models occurrences below it (or it) select, by path, ascending.
     pub behaviors: Vec<Selection>,
     /// The unit of its frame, which its frame children's poses are written in; `None`: one
     /// metre (stage 007).
     pub unit: Option<FrameUnit>,
+    /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
+    /// hidden occurrence hides the occurrences below it too.
+    pub hidden: Vec<SlotPath>,
+    /// Its source with stable face ids and the named selections on it (stage 013).
+    pub support: Option<Support>,
     /// Its relations to its frame parent: joints and mates, in the order they were added
     /// (stage 034).
     pub relations: Vec<Relation>,
@@ -254,8 +304,8 @@ pub struct Placement {
 }
 
 impl Placement {
-    /// A placement of `definition` at `pose` in the root frame, with nothing bound or
-    /// overridden.
+    /// A placement of `definition` at `pose` in the root frame, with nothing bound, overridden
+    /// or mounted.
     pub fn new(definition: RevisionId, pose: Pose) -> Placement {
         Placement {
             definition,
@@ -263,8 +313,11 @@ impl Placement {
             parent: None,
             record: None,
             overrides: Vec::new(),
+            mount: None,
             behaviors: Vec::new(),
             unit: None,
+            hidden: Vec::new(),
+            support: None,
             relations: Vec::new(),
             shape: None,
         }
@@ -273,6 +326,15 @@ impl Placement {
     /// The unit of its frame: the one it declares, else one metre.
     pub fn frame_unit(&self) -> FrameUnit {
         self.unit.unwrap_or(FrameUnit::METRE)
+    }
+}
+
+/// The placement whose frame `placement` is posed in: its support while it is mounted and
+/// attached, none while mounted and not (it stands in the root frame), else its frame parent.
+pub(crate) fn frame_link(placement: &Placement) -> Option<SlotId> {
+    match &placement.mount {
+        Some(m) => m.attached.then_some(m.support),
+        None => placement.parent,
     }
 }
 
@@ -554,8 +616,8 @@ fn check_definition(
     expand(doc, key, &definition.slots, 1, &mut 0)
 }
 
-/// Walks the frame parents of placement `slot` from `parent` up: every one placed, no cycle,
-/// at most [`MAX_DEPTH`] levels.
+/// Walks the frames of placement `slot` from `parent` up (frame parents and the supports of
+/// attached mounts): every one placed, no cycle, at most [`MAX_DEPTH`] levels.
 fn check_parent(doc: &Document, slot: SlotId, parent: SlotId) -> Result<(), DocError> {
     let mut at = Some(parent);
     for _ in 0..MAX_DEPTH {
@@ -565,11 +627,7 @@ fn check_parent(doc: &Document, slot: SlotId, parent: SlotId) -> Result<(), DocE
         if p == slot {
             return Err(DocError::Cycle(slot.pid()));
         }
-        at = doc
-            .placements
-            .get(&p)
-            .ok_or(DocError::Missing(p.pid()))?
-            .parent;
+        at = frame_link(doc.placements.get(&p).ok_or(DocError::Missing(p.pid()))?);
     }
     match at {
         None => Ok(()),
@@ -587,6 +645,28 @@ fn check_pose(pose: &Pose) -> Result<(), DocError> {
     }
 }
 
+/// A mount `slot` may hold: valid, on a placement with no frame parent, and when attached on a
+/// placed support that does not stand in `slot`'s frame.
+fn check_mount(
+    doc: &Document,
+    slot: SlotId,
+    parent: Option<SlotId>,
+    mount: &Mount,
+) -> Result<(), DocError> {
+    if !mount.valid() {
+        return Err(DocError::Invalid(
+            "a mount needs a unit plane chart, finite coordinates and offset within reach, a turn within a full turn and a valid last pose",
+        ));
+    }
+    if parent.is_some() {
+        return Err(DocError::Invalid("a mounted placement has no frame parent"));
+    }
+    if mount.attached {
+        check_parent(doc, slot, mount.support)?;
+    }
+    Ok(())
+}
+
 fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Result<(), DocError> {
     if slot.is_nil() || placement.record.is_some_and(RecordId::is_nil) {
         return Err(DocError::Invalid("a placement needs an identity"));
@@ -598,8 +678,14 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(unit) = &placement.unit {
         check_unit(unit)?;
     }
+    if let Some(support) = &placement.support {
+        support::check_support(support)?;
+    }
     if let Some(parent) = placement.parent {
         check_parent(doc, slot, parent)?;
+    }
+    if let Some(mount) = &placement.mount {
+        check_mount(doc, slot, placement.parent, mount)?;
     }
     if placement.overrides.len() > MAX_OVERRIDES
         || placement
@@ -618,6 +704,20 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
             ));
         }
         check_pose(&o.pose)?;
+    }
+    if placement.hidden.len() > MAX_OVERRIDES || placement.hidden.windows(2).any(|w| w[0] >= w[1]) {
+        return Err(DocError::Invalid(
+            "a placement hides at most 64 occurrences, in path order",
+        ));
+    }
+    if placement
+        .hidden
+        .iter()
+        .any(|path| slot_at(doc, placement.definition, path).is_none())
+    {
+        return Err(DocError::Invalid(
+            "a hidden occurrence is one below its placement",
+        ));
     }
     behavior::check_selections(doc, placement)?;
     if let Some(shape) = &placement.shape {
@@ -699,6 +799,14 @@ pub enum DocOp {
         from: Option<Behavior>,
         to: Option<Behavior>,
     },
+    /// Hides (`to` true) or shows again (`to` false) the occurrence at `path` below placement
+    /// `slot`, in that placement only (stage 076); `from` is whether it was hidden.
+    Hide {
+        slot: SlotId,
+        path: SlotPath,
+        from: bool,
+        to: bool,
+    },
     /// Binds a Record to a placement (`to`), or unbinds it (`None`).
     Bind {
         slot: SlotId,
@@ -710,6 +818,13 @@ pub enum DocOp {
         from: Option<CanvasLink>,
         to: Option<CanvasLink>,
     },
+    /// Mounts placement `slot` on a face of another (`to`), changes its mount, or unmounts it
+    /// (`None`) (stage 022).
+    Mount {
+        slot: SlotId,
+        from: Option<Mount>,
+        to: Option<Mount>,
+    },
     /// Declares (`to`) or clears (`None`: one metre) the unit of placement `slot`'s frame. Its
     /// frame children's poses are kept as written, now read in the new unit (stage 007).
     Declare {
@@ -719,6 +834,13 @@ pub enum DocOp {
     },
     /// Changes the document's canvas calibration (stage 007).
     Calibrate { from: Calibration, to: Calibration },
+    /// Gives placement `slot` a support (`to`), replaces it, or removes it (`None`): its source
+    /// edits and its named selections, written whole (stage 013).
+    Support {
+        slot: SlotId,
+        from: Option<Support>,
+        to: Option<Support>,
+    },
     /// Replaces placement `slot`'s relations to its frame parent, `from` as it holds them, with
     /// `to` (stage 034). Its pose is another op's: the native path sends the pose the relations
     /// solve to beside it.
@@ -749,7 +871,10 @@ impl DocOp {
             | DocOp::Declare { slot, .. }
             | DocOp::Relate { slot, .. }
             | DocOp::Shape { slot, .. }
-            | DocOp::Bind { slot, .. } => Some(*slot),
+            | DocOp::Hide { slot, .. }
+            | DocOp::Support { slot, .. }
+            | DocOp::Bind { slot, .. }
+            | DocOp::Mount { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
             | DocOp::Link { .. }
@@ -818,12 +943,28 @@ impl DocOp {
                 from: to.clone(),
                 to: from.clone(),
             },
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => DocOp::Hide {
+                slot: *slot,
+                path: path.clone(),
+                from: *to,
+                to: *from,
+            },
             DocOp::Bind { slot, from, to } => DocOp::Bind {
                 slot: *slot,
                 from: *to,
                 to: *from,
             },
             DocOp::Link { from, to } => DocOp::Link {
+                from: *to,
+                to: *from,
+            },
+            DocOp::Mount { slot, from, to } => DocOp::Mount {
+                slot: *slot,
                 from: *to,
                 to: *from,
             },
@@ -835,6 +976,11 @@ impl DocOp {
             DocOp::Calibrate { from, to } => DocOp::Calibrate {
                 from: *to,
                 to: *from,
+            },
+            DocOp::Support { slot, from, to } => DocOp::Support {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
             },
             DocOp::Relate { slot, from, to } => DocOp::Relate {
                 slot: *slot,
@@ -893,7 +1039,10 @@ impl DocOp {
                     Some(held) if held != was => return Err(DocError::Changed(slot.pid())),
                     Some(_)
                         if doc.canvas.is_some_and(|l| l.slot == *slot)
-                            || doc.placements.values().any(|p| p.parent == Some(*slot)) =>
+                            || doc.placements.values().any(|p| {
+                                p.parent == Some(*slot)
+                                    || p.mount.is_some_and(|m| m.attached && m.support == *slot)
+                            }) =>
                     {
                         return Err(DocError::InUse(slot.pid()));
                     }
@@ -933,6 +1082,9 @@ impl DocOp {
                     return Err(DocError::Invalid(
                         "a part held by relations keeps its frame parent",
                     ));
+                }
+                if held.mount.is_some() && to.is_some() {
+                    return Err(DocError::Invalid("a mounted placement has no frame parent"));
                 }
                 if let Some(parent) = to {
                     check_parent(doc, *slot, *parent)?;
@@ -1047,6 +1199,48 @@ impl DocOp {
                     to: from.clone(),
                 })
             }
+            DocOp::Hide {
+                slot,
+                path,
+                from,
+                to,
+            } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if slot_at(doc, held.definition, path).is_none() {
+                    return Err(DocError::Invalid(
+                        "a hidden occurrence is one below its placement",
+                    ));
+                }
+                let at = held.hidden.binary_search(path);
+                if at.is_ok() != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if !*from && *to && held.hidden.len() >= MAX_OVERRIDES {
+                    return Err(DocError::Invalid(
+                        "a placement hides at most 64 occurrences",
+                    ));
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                match (at, *to) {
+                    (Err(i), true) => placement.hidden.insert(i, path.clone()),
+                    (Ok(i), false) => {
+                        placement.hidden.remove(i);
+                    }
+                    _ => {}
+                }
+                Ok(DocOp::Hide {
+                    slot: *slot,
+                    path: path.clone(),
+                    from: *to,
+                    to: *from,
+                })
+            }
             DocOp::Bind { slot, from, to } => {
                 if to.is_some_and(RecordId::is_nil) {
                     return Err(DocError::Invalid("a Record binding needs an identity"));
@@ -1078,6 +1272,26 @@ impl DocOp {
                     to: *from,
                 })
             }
+            DocOp::Mount { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.mount != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if let Some(mount) = to {
+                    check_mount(doc, *slot, held.parent, mount)?;
+                }
+                if let Some(placement) = doc.placements.get_mut(slot) {
+                    placement.mount = *to;
+                }
+                Ok(DocOp::Mount {
+                    slot: *slot,
+                    from: *to,
+                    to: *from,
+                })
+            }
             DocOp::Declare { slot, from, to } => {
                 if let Some(unit) = to {
                     check_unit(unit)?;
@@ -1105,6 +1319,24 @@ impl DocOp {
                 Ok(DocOp::Calibrate {
                     from: *to,
                     to: *from,
+                })
+            }
+            DocOp::Support { slot, from, to } => {
+                if let Some(support) = to {
+                    support::check_support(support)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.support != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.support = to.clone();
+                Ok(DocOp::Support {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
                 })
             }
             DocOp::Relate { slot, from, to } => {
@@ -1355,6 +1587,48 @@ mod tests {
         inverse.apply(&mut doc).expect("undone");
         assert_eq!(doc.resolve(&a).expect("the first screw"), first);
         assert!(doc.placements[&ids.first].overrides.is_empty());
+    }
+
+    /// Stage 076 on the document: an occurrence hidden in one placement of an assembly stays
+    /// shown in the other; a stale hide is refused; the inverse shows it again.
+    #[test]
+    fn an_occurrence_hidden_in_one_placement_stays_shown_in_the_other() {
+        let (mut doc, ids) = bracket_assembly();
+        let bolt = vec![ids.bolt];
+        let hide = DocOp::Hide {
+            slot: ids.first,
+            path: bolt.clone(),
+            from: false,
+            to: true,
+        };
+        let inverse = hide.apply(&mut doc).expect("hidden");
+        assert_eq!(inverse, hide.inverse());
+        assert!(doc.hidden(&Occurrence {
+            placement: ids.first,
+            path: bolt.clone(),
+        }));
+        assert!(!doc.hidden(&Occurrence {
+            placement: ids.second,
+            path: bolt.clone(),
+        }));
+        assert!(!doc.hidden(&Occurrence::top(ids.first)));
+        assert!(doc.validate().is_ok());
+        assert_eq!(
+            hide.apply(&mut doc),
+            Err(DocError::Changed(ids.first.pid()))
+        );
+        assert!(matches!(
+            DocOp::Hide {
+                slot: ids.first,
+                path: vec![SlotId::generate()],
+                from: false,
+                to: true,
+            }
+            .apply(&mut doc),
+            Err(DocError::Invalid(_))
+        ));
+        inverse.apply(&mut doc).expect("shown again");
+        assert!(doc.placements[&ids.first].hidden.is_empty());
     }
 
     #[test]

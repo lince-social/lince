@@ -39,7 +39,11 @@
 //! writers' drafts publish moves of that assembly through the one store's field-level
 //! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
-//! choosing one of two inert behavior models through the same edit path. Its "Authorized
+//! choosing one of two inert behavior models through the same edit path. Its "Invite someone"
+//! section ([`invite`], stage 010) hosts the bracket assembly for an identified editor and a
+//! restricted visitor, loopback peers in this process. Its "Share pointers" section
+//! ([`presence`], stage 015) hosts another one for an editor and a visitor who show each other
+//! a pointer or an avatar as datagrams beside that stream, each from its own view. Its "Authorized
 //! query" section ([`authorized`], stage 016) keeps a room of three overlapping sources on the
 //! one store, in the Program's data directory, and answers the host, an editor and a visitor
 //! from what each one's grant lets it see. Its "Delegated edit" section ([`delegation`], stage
@@ -50,7 +54,19 @@
 //! unit, read from two cameras. Its "Fiote context" section ([`fiote_context`], stage 017) keeps
 //! the Authorized query's room on another store and gives the context of a selection of it, as
 //! the host or the visitor: bounded, revisioned, continued by handles, answered with deltas, and
-//! carried by a delegated request for Fiote.
+//! carried by a delegated request for Fiote. Its "Flat and spatial views" section ([`views`],
+//! stage 008) keeps a microscopic specimen on the one store, seen in an orthographic and a
+//! perspective view rooted at its nanometre frame; a pick in either selects the same
+//! occurrence, and lengths show in any unit by exact conversion. Its "Second presentation"
+//! section ([`presentations`], stage 009) keeps a parts board on the one store, presented on a
+//! surface anchored in the model and on a HUD pinned to the view, each with its own anchor,
+//! layout and focus, both leasing one draw product of the accepted revision.
+//! Its "Named selection" section ([`named_selection`], stage 013) keeps two panels on the one
+//! store, each with a source of faces with stable ids: a picked face is named by its id, outlasts
+//! a reorder of the source, stays unresolved after an ambiguous split and is repaired from its
+//! last pose.
+//! Its "Surface mount" section ([`mount`], stage 022) keeps a wall and a Sand mounted on its
+//! face on the one store, in the Program's data directory beside the assembly.
 //!
 //! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
 //! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
@@ -68,9 +84,15 @@ pub(crate) mod canvas;
 mod delegation;
 mod fiote_context;
 mod frames;
+mod invite;
 mod library;
+mod mount;
+mod named_selection;
 mod one_store;
+mod presence;
+mod presentations;
 mod second_writer;
+mod views;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -117,18 +139,30 @@ pub(crate) struct Session {
     one_store: one_store::State,
     /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
     assembly: assembly::State,
+    /// The Showoff's surface mount on the one store: it outlasts New and Open.
+    mount: mount::State,
     /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
+    /// The Showoff's panels and their named selections: they outlast New and Open.
+    named_selection: named_selection::State,
     /// The Showoff's two writers of the bracket assembly: they outlast New and Open.
     second_writer: second_writer::State,
     /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
     behavior: behavior::State,
+    /// The Showoff's hosted bracket assembly and its two peers: they outlast New and Open.
+    invite: invite::State,
+    /// The Showoff's shared pointers on a hosted bracket assembly: they outlast New and Open.
+    presence: presence::State,
     /// The Showoff's delegated edit: it outlasts New and Open.
     delegation: delegation::State,
     /// The Showoff's distant close-ups: they outlast New and Open.
     frames: frames::State,
     /// The Showoff's context of a selection for Fiote: it outlasts New and Open.
     fiote_context: fiote_context::State,
+    /// The Showoff's specimen in its two views: it outlasts New and Open.
+    views: views::State,
+    /// The Showoff's parts board in two presentations: it outlasts New and Open.
+    presentations: presentations::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
     /// The revision the folder holds of it, once saved or opened.
@@ -161,11 +195,34 @@ struct Showcase {
     parts: PathBuf,
     assembly: PathBuf,
     authorized: PathBuf,
+    named_selection: PathBuf,
     second_writer: PathBuf,
     behavior: PathBuf,
     delegation: PathBuf,
     frames: PathBuf,
     fiote_context: PathBuf,
+    views: PathBuf,
+    presentations: PathBuf,
+}
+
+impl Showcase {
+    /// The store of the Showoff's hosted bracket assembly, beside the others in the Program's
+    /// data directory.
+    fn invite(&self) -> PathBuf {
+        self.behavior.with_file_name(INVITE)
+    }
+
+    /// The store of the Showoff's shared pointers, beside the others.
+    fn presence(&self) -> PathBuf {
+        self.behavior.with_file_name(PRESENCE)
+    }
+}
+
+impl Showcase {
+    /// The surface mount's store: beside the bracket assembly's, in the same directory.
+    fn mount_dir(&self) -> PathBuf {
+        self.assembly.with_file_name(MOUNT)
+    }
 }
 
 /// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
@@ -369,12 +426,20 @@ impl Session {
                     fx,
                 )
             }
+            Command::Mount(action) => {
+                let showcase = showcase.ok_or(ui::mount::SHOWOFF_ONLY)?;
+                mount::run(&mut self.mount, action, &showcase.mount_dir())
+            }
             Command::Library(action) => {
                 library::run(self, action, folder, showcase.map(|s| s.parts.as_path()))
             }
             Command::Authorized(action) => {
                 let showcase = showcase.ok_or(ui::authorized::SHOWOFF_ONLY)?;
                 authorized::run(&mut self.authorized, action, &showcase.authorized)
+            }
+            Command::NamedSelection(action) => {
+                let showcase = showcase.ok_or(ui::named_selection::SHOWOFF_ONLY)?;
+                named_selection::run(&mut self.named_selection, action, &showcase.named_selection)
             }
             Command::FioteContext(action) => {
                 let showcase = showcase.ok_or(ui::fiote_context::SHOWOFF_ONLY)?;
@@ -393,6 +458,14 @@ impl Session {
                 let showcase = showcase.ok_or(ui::behavior::SHOWOFF_ONLY)?;
                 behavior::run(&mut self.behavior, action, &showcase.behavior)
             }
+            Command::Invite(action) => {
+                let showcase = showcase.ok_or(ui::invite::SHOWOFF_ONLY)?;
+                invite::run(&mut self.invite, action, &showcase.invite())
+            }
+            Command::Presence(action) => {
+                let showcase = showcase.ok_or(ui::presence::SHOWOFF_ONLY)?;
+                presence::run(&mut self.presence, action, &showcase.presence())
+            }
             Command::Delegation(action) => {
                 let showcase = showcase.ok_or(ui::delegation::SHOWOFF_ONLY)?;
                 delegation::run(&mut self.delegation, action, &showcase.delegation)
@@ -400,6 +473,14 @@ impl Session {
             Command::Frames(action) => {
                 let showcase = showcase.ok_or(ui::frames::SHOWOFF_ONLY)?;
                 frames::run(&mut self.frames, action, &showcase.frames)
+            }
+            Command::Views(action) => {
+                let showcase = showcase.ok_or(ui::views::SHOWOFF_ONLY)?;
+                views::run(&mut self.views, action, &showcase.views)
+            }
+            Command::Presentations(action) => {
+                let showcase = showcase.ok_or(ui::presentations::SHOWOFF_ONLY)?;
+                presentations::run(&mut self.presentations, action, &showcase.presentations)
             }
             Command::Example => {
                 let assembly_dir = showcase.ok_or(ui::NO_EXAMPLE)?.assembly.clone();
@@ -427,12 +508,18 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
+                    views: std::mem::take(&mut self.views),
+                    presentations: std::mem::take(&mut self.presentations),
                     selected: Some(second),
                     scene: Some(scene),
                     dirty: true,
@@ -447,12 +534,18 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
+                    views: std::mem::take(&mut self.views),
+                    presentations: std::mem::take(&mut self.presentations),
                     scene: Some(Scene::default()),
                     dirty: true,
                     ..Session::default()
@@ -482,12 +575,18 @@ impl Session {
                 *self = Session {
                     one_store: std::mem::take(&mut self.one_store),
                     assembly: std::mem::take(&mut self.assembly),
+                    mount: std::mem::take(&mut self.mount),
                     authorized: std::mem::take(&mut self.authorized),
+                    named_selection: std::mem::take(&mut self.named_selection),
                     second_writer: std::mem::take(&mut self.second_writer),
                     behavior: std::mem::take(&mut self.behavior),
+                    invite: std::mem::take(&mut self.invite),
+                    presence: std::mem::take(&mut self.presence),
                     delegation: std::mem::take(&mut self.delegation),
                     frames: std::mem::take(&mut self.frames),
                     fiote_context: std::mem::take(&mut self.fiote_context),
+                    views: std::mem::take(&mut self.views),
+                    presentations: std::mem::take(&mut self.presentations),
                     accepted,
                     directory: (!imported).then_some(folder),
                     scene: Some(scene),
@@ -624,22 +723,34 @@ impl Session {
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
+        let mount = mount::view(&self.mount);
         let authorized = authorized::view(&self.authorized);
+        let named_selection = named_selection::view(&self.named_selection);
         let second_writer = second_writer::view(&self.second_writer);
         let behavior = behavior::view(&self.behavior);
+        let invite = invite::view(&self.invite);
+        let presence = presence::view(&self.presence);
         let delegation = delegation::view(&self.delegation);
         let frames = frames::view(&self.frames);
         let fiote_context = fiote_context::view(&self.fiote_context);
+        let views = views::view(&self.views);
+        let presentations = presentations::view(&self.presentations);
         let Some(scene) = &self.scene else {
             return ui::View {
                 one_store,
                 assembly,
+                mount,
                 authorized,
+                named_selection,
                 second_writer,
                 behavior,
+                invite,
+                presence,
                 delegation,
                 frames,
                 fiote_context,
+                views,
+                presentations,
                 ..ui::View::default()
             };
         };
@@ -709,12 +820,18 @@ impl Session {
             library: library::view(self),
             one_store,
             assembly,
+            mount,
             authorized,
+            named_selection,
             second_writer,
             behavior,
+            invite,
+            presence,
             delegation,
             frames,
             fiote_context,
+            views,
+            presentations,
             showcase: false,
         }
     }
@@ -736,6 +853,9 @@ fn selects(command: &Command) -> bool {
             | Command::Assembly(ui::assembly::Action::Select { .. })
             | Command::Behavior(ui::behavior::Action::Select { .. })
             | Command::Frames(ui::frames::Action::Select { .. })
+            | Command::Views(ui::views::Action::Pick { .. })
+            | Command::Presentations(ui::presentations::Action::Select { .. })
+            | Command::NamedSelection(ui::named_selection::Action::Select { .. })
     )
 }
 
@@ -838,11 +958,14 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
             parts: d.data.join(PARTS_LIBRARY),
             assembly: d.data.join(ASSEMBLY),
             authorized: d.data.join(AUTHORIZED),
+            named_selection: d.data.join(NAMED_SELECTION),
             second_writer: d.data.join(SECOND_WRITER),
             behavior: d.data.join(BEHAVIOR),
             delegation: d.data.join(DELEGATION),
             frames: d.data.join(FRAMES),
             fiote_context: d.data.join(FIOTE_CONTEXT),
+            views: d.data.join(VIEWS),
+            presentations: d.data.join(PRESENTATIONS),
         })
 }
 
@@ -850,18 +973,33 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
 /// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
+/// The Showoff's surface mount's store, beside it.
+const MOUNT: &str = "showoff-mount";
 /// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
+/// The Showoff's two panels and their named selections: their store, in the Program's data
+/// directory.
+const NAMED_SELECTION: &str = "showoff-panels";
 /// The Showoff's two writers' store and drafts, in the Program's data directory.
 const SECOND_WRITER: &str = "showoff-second-writer";
 /// The Showoff's sensor devices' store, in the Program's data directory.
 const BEHAVIOR: &str = "showoff-behavior";
+/// The Showoff's hosted bracket assembly's store, in the Program's data directory.
+const INVITE: &str = "showoff-invite";
+/// The Showoff's shared pointers' store, in the Program's data directory.
+const PRESENCE: &str = "showoff-presence";
 /// The Showoff's delegated edit's store and delegations, in the Program's data directory.
 const DELEGATION: &str = "showoff-delegation";
 /// The Showoff's distant close-ups' store, in the Program's data directory.
 const FRAMES: &str = "showoff-frames";
 /// The Showoff's room for Fiote's context: its store, in the Program's data directory.
 const FIOTE_CONTEXT: &str = "showoff-fiote-context";
+/// The Showoff's specimen's store, in the Program's data directory; its views' selection and
+/// display unit are kept beside it, apart from the model.
+const VIEWS: &str = "showoff-specimen";
+/// The Showoff's parts board's store, in the Program's data directory; what its presentations
+/// chose is kept beside it, apart from the content.
+const PRESENTATIONS: &str = "showoff-board";
 
 /// Installs the documents and the inspector's host; `grants` is set when the backend is open,
 /// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
@@ -1597,6 +1735,9 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let browse = |s: &mut Session| {
             s.run(
@@ -1638,11 +1779,14 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                named_selection: PathBuf::from("/nonexistent/named-selection"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
                 frames: PathBuf::from("/nonexistent/frames"),
                 fiote_context: PathBuf::from("/nonexistent/fiote-context"),
+                views: PathBuf::from("/nonexistent/views"),
+                presentations: PathBuf::from("/nonexistent/presentations"),
             }),
         };
         assert_eq!(
@@ -1657,11 +1801,14 @@ mod tests {
                 parts: PathBuf::from("/nonexistent/parts"),
                 assembly: PathBuf::from("/nonexistent/assembly"),
                 authorized: PathBuf::from("/nonexistent/authorized"),
+                named_selection: PathBuf::from("/nonexistent/named-selection"),
                 second_writer: PathBuf::from("/nonexistent/second-writer"),
                 behavior: PathBuf::from("/nonexistent/behavior"),
                 delegation: PathBuf::from("/nonexistent/delegation"),
                 frames: PathBuf::from("/nonexistent/frames"),
                 fiote_context: PathBuf::from("/nonexistent/fiote-context"),
+                views: PathBuf::from("/nonexistent/views"),
+                presentations: PathBuf::from("/nonexistent/presentations"),
             }),
         };
         assert_eq!(
@@ -1708,6 +1855,9 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let chosen = Folder {
             path: dir.join("one-store"),
@@ -1790,6 +1940,9 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(
@@ -1942,6 +2095,9 @@ mod tests {
             delegation: dir.join(DELEGATION),
             frames: dir.join(FRAMES),
             fiote_context: dir.join(FIOTE_CONTEXT),
+            views: dir.join(VIEWS),
+            presentations: dir.join(PRESENTATIONS),
+            named_selection: dir.join(NAMED_SELECTION),
         };
         let run = |s: &mut Session, action: Action| {
             s.run(

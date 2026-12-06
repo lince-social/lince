@@ -1,12 +1,13 @@
-# Stage 055's reopen, second half: the program started again on the Cell and scene
-# `workspace-055-pulse-appearance-saved.case` left (`reopen`: a new process, nothing made first).
-# The hatch's pulse comes back from its saved settings alone: the saved origin, radius and period,
-# not the cancelled 0.9 nor the defaults; a captured time replays it. Runs right after that case.
+# Stage 055's reopen, second half: the canvas `workspace-055-pulse-appearance-saved.case` left in
+# the run's scratch HOME, opened by a new process. The hatch's pulse comes back from its saved
+# settings alone: the saved origin, radius and period, not the cancelled 0.9 nor the defaults; a
+# captured time replays it. Runs after that case in the same run (`--suite workspace`, or both
+# files given to one `lince drive`).
 case workspace_055_pulse_appearance_reopened
 tags workspace
 output 1920x1400
 timeout 20
-reopen
+data "studies/pulse-appearance"
 
 wait for button "Preview pulse"
 expect group "Editable hatch" count 1

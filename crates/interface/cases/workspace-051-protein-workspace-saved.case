@@ -1,10 +1,11 @@
-# Stage 051's reopen, first half: the "Macromolecular specimen" placed on a canvas, residue 9
-# picked from the sequence and annotated. `workspace-051-protein-workspace-reopened.case` reopens
-# it offline: a new process started on this case's Cell and scene (`reopen`).
+# Stage 051's reopen, first half: the "Macromolecular specimen" placed on a canvas kept in the
+# run's scratch HOME (`data`), residue 9 picked from the sequence and annotated.
+# `workspace-051-protein-workspace-reopened.case` reopens it offline in a new process.
 case workspace_051_protein_workspace_saved
 tags workspace
 output 1920x1600
 timeout 20
+data "studies/protein-workspace"
 
 place "Macromolecular specimen"
 wait for button "Rotate structure"

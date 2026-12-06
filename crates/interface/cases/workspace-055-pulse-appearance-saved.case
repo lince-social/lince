@@ -1,0 +1,31 @@
+# Stage 055's reopen, first half: an "Editable hatch" on a canvas kept in the run's scratch HOME
+# (`data`); one pulse edit is cancelled, another (origin 0.3, 0.5, radius 0.6, period 1.5 s) saved.
+# `workspace-055-pulse-appearance-reopened.case` reopens it in a new process.
+case workspace_055_pulse_appearance_saved
+tags workspace
+output 1920x1400
+timeout 20
+data "studies/pulse-appearance"
+
+place "Editable hatch"
+wait for button "Preview pulse"
+click field "Pulse origin X"
+key Ctrl+A
+type "0.9"
+click button "Preview pulse"
+wait for label "Pulse status" value "Preview only."
+click button "Cancel pulse"
+wait for label "Pulse status" value "Showing saved curve."
+click field "Pulse origin X"
+key Ctrl+A
+type "0.3"
+click field "Falloff radius"
+key Ctrl+A
+type "0.6"
+click field "Pulse period (s)"
+key Ctrl+A
+type "1.5"
+click button "Save pulse"
+wait for label "Pulse status" value "Curve saved."
+sleep 1
+tree

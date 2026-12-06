@@ -966,12 +966,36 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-051-protein-workspace.case",
         include_str!("../../cases/workspace-051-protein-workspace.case"),
     ),
+    // Stage 051's reopen, first half: the specimen on a canvas kept in the run's HOME, residue 9
+    // picked and annotated.
+    (
+        "workspace-051-protein-workspace-saved.case",
+        include_str!("../../cases/workspace-051-protein-workspace-saved.case"),
+    ),
+    // Stage 051's reopen, second half: opened offline by a new process, the note and the selected
+    // residue with its alternates are back.
+    (
+        "workspace-051-protein-workspace-reopened.case",
+        include_str!("../../cases/workspace-051-protein-workspace-reopened.case"),
+    ),
     // Stage 052: two Editable hatch placements on one template, one published with new dimensions
     // and the other made unique, a broken parameter and an invalid profile refused with the last
     // shape kept, the Open/Close action.
     (
         "workspace-052-editable-hatch.case",
         include_str!("../../cases/workspace-052-editable-hatch.case"),
+    ),
+    // Stage 052's reopen, first half: two hatches of one template, one published, the other made
+    // unique, on a kept canvas.
+    (
+        "workspace-052-editable-hatch-saved.case",
+        include_str!("../../cases/workspace-052-editable-hatch-saved.case"),
+    ),
+    // Stage 052's reopen, second half: each hatch back with its own source and dimensions; a
+    // broken parameter keeps the last shape.
+    (
+        "workspace-052-editable-hatch-reopened.case",
+        include_str!("../../cases/workspace-052-editable-hatch-reopened.case"),
     ),
     // Stage 053: the hatch's hold fragment on two occurrences, a retrigger extending the hold,
     // retrigger off, a hold of its own on the second, and an immediate feedback wire refused with
@@ -992,6 +1016,17 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-055-pulse-appearance.case",
         include_str!("../../cases/workspace-055-pulse-appearance.case"),
+    ),
+    // Stage 055's reopen, first half: a pulse edit cancelled and another saved on a kept canvas.
+    (
+        "workspace-055-pulse-appearance-saved.case",
+        include_str!("../../cases/workspace-055-pulse-appearance-saved.case"),
+    ),
+    // Stage 055's reopen, second half: the saved pulse back in a new process, replayed at a
+    // captured time.
+    (
+        "workspace-055-pulse-appearance-reopened.case",
+        include_str!("../../cases/workspace-055-pulse-appearance-reopened.case"),
     ),
     // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
     // the accepted plan, and the accepted ledger unchanged after discarding it.

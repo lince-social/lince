@@ -52,6 +52,9 @@ pub mod phase_exchange;
 pub mod spruce_growth;
 pub mod specialist;
 pub mod opamp;
+pub mod scalar_study;
+pub mod relaxation_cycle;
+pub mod synthetic_viscoelastic;
 
 pub const METHODS: &[lince_worker::Method] = &[
     lj_minimum::PROFILE.worker,
@@ -112,6 +115,10 @@ pub const METHODS: &[lince_worker::Method] = &[
         run: orbit::run,
     },
     lince_worker::Method { name: avr_gpio::METHOD, run: avr_gpio::run },
+    lince_worker::Method {
+        name: <relaxation_cycle::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<relaxation_cycle::Method>,
+    },
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

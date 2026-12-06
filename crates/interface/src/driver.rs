@@ -77,6 +77,8 @@ pub mod fault;
 pub mod find;
 pub mod furnish_room;
 pub mod garden;
+pub(crate) mod specialist_study;
+pub(crate) mod relaxation_cycle;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

@@ -709,6 +709,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-105a-scenario-in-the-scene.case",
         include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
     ),
+    // Stage 107: a design revised after its work was accepted, the delta reviewed and one
+    // whole occurrence's cancellation proposed with a stable retry identity.
+    (
+        "workspace-107-design-reconciliation.case",
+        include_str!("../../cases/workspace-107-design-reconciliation.case"),
+    ),
+    // Stage 110: the desktop as one workspace, editor and visitor, the scale route, the room's
+    // mounted panel and the offline package in one session.
+    (
+        "workspace-110-one-workspace.case",
+        include_str!("../../cases/workspace-110-one-workspace.case"),
+    ),
     // Stage 111: an opt-in tour interrupted during a scale transition, resumed on request and
     // returned to its start with its demand released.
     (

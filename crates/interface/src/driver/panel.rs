@@ -88,6 +88,7 @@ mod ports;
 mod powered_lamp;
 mod prototype;
 mod quantities;
+mod reconcile;
 mod rf_ports;
 mod shared_area;
 mod takeoff;
@@ -464,6 +465,7 @@ enum Page {
     MaterialRun,
     AreaField,
     MixedLine,
+    Reconcile,
     Ports,
     Clocks,
     DevicePorts,
@@ -1615,6 +1617,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let mixed_line = Rc::new(RefCell::new(mixed_line::Bench::default()));
         let mixed_line_revision = w.signal(0u64);
+        // Stage 107: a design change reviewed against accepted work.
+        look::button(w, line, "Design reconciliation", move |w| {
+            w.set(page, Page::Reconcile)
+        });
+        let reconcile = Rc::new(RefCell::new(reconcile::Bench::default()));
+        let reconcile_revision = w.signal(0u64);
         look::button(w, line, "Elastic part", move |w| {
             w.set(page, Page::Elasticity)
         });
@@ -1979,6 +1987,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::MixedLine => {
                     w.get(mixed_line_revision);
                     w.untrack(|w| mixed_line::show(w, body, &mixed_line, mixed_line_revision));
+                    return;
+                }
+                Page::Reconcile => {
+                    w.get(reconcile_revision);
+                    w.untrack(|w| reconcile::show(w, body, &reconcile, reconcile_revision));
                     return;
                 }
                 Page::MotionReplay => {

@@ -249,6 +249,7 @@ pub fn to_scene(doc: &Document) -> std::io::Result<Scene> {
             || !p.overrides.is_empty()
             || !p.behaviors.is_empty()
             || p.unit.is_some()
+            || p.support.is_some()
         {
             return Err(invalid(
                 "This model document has turned or nested placements, which the Scene document inspector does not edit.",
@@ -393,6 +394,7 @@ pub fn diff(held: &Document, next: &Document) -> std::io::Result<Vec<DocOp>> {
                 || h.overrides != n.overrides
                 || h.behaviors != n.behaviors
                 || h.unit != n.unit
+                || h.support != n.support
         }
         (Some(_), None) => true,
         _ => false,

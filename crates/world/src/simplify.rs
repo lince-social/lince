@@ -86,6 +86,22 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
     protected_chain(positions, indices, targets, max_error, &[], false, None)
 }
 
+/// [`chain`] with vertices that must stay where they are: `pinned[i]` true keeps vertex `i` (a
+/// field brick's border, shared with its neighbours; the rim of a protected opening). A vertex
+/// past the end of `pinned` is free. Collapses onto a pinned vertex are still allowed.
+pub fn chain_locked(
+    positions: &[Vec3],
+    indices: &[u32],
+    pinned: &[bool],
+    targets: &[usize],
+    max_error: f32,
+) -> Vec<Level> {
+    let pins: Vec<u32> = (0..pinned.len() as u32)
+        .filter(|&i| pinned[i as usize])
+        .collect();
+    protected_chain(positions, indices, targets, max_error, &pins, false, None)
+}
+
 /// Adds exact vertex locks (for mounts and landmarks), optionally freezes every open border,
 /// and tracks the original triangle IDs of surviving faces in every snapshot.
 pub fn protected_chain(

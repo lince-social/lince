@@ -277,6 +277,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
     crate::driver::stone::ENTRY,
+    crate::driver::cave::ENTRY,
     crate::driver::garden::ENTRY,
     crate::driver::kamalie::ENTRY,
     crate::driver::object_hatch::ENTRY,
@@ -286,6 +287,8 @@ pub const KINDS: &[Entry] = &[
     crate::driver::sensor_lamp::ENTRY,
     crate::driver::sensor_lamp::HOUSING,
     crate::driver::study::ENTRY,
+    crate::driver::rig::ENTRY,
+    crate::driver::motion::ENTRY,
 ];
 
 /// The composition's store entry: what the Organ library's Add places too.
@@ -350,6 +353,7 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::panel::COMPONENTS,
     crate::driver::clay::COMPONENTS,
     crate::driver::stone::COMPONENTS,
+    crate::driver::cave::COMPONENTS,
     crate::driver::garden::COMPONENTS,
     crate::driver::kamalie::COMPONENTS,
     crate::driver::object_hatch::COMPONENTS,
@@ -358,6 +362,8 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::filter_bench::COMPONENTS,
     crate::driver::sensor_lamp::COMPONENTS,
     crate::driver::study::COMPONENTS,
+    crate::driver::rig::COMPONENTS,
+    crate::driver::motion::COMPONENTS,
     crate::sync::COMPONENTS,
     crate::sands::COMPONENTS,
     crate::fiote::COMPONENTS,

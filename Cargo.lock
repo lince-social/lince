@@ -8960,6 +8960,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "crc",
+ "lince-incremental",
  "lince-scene",
  "rtrb",
  "rustix 1.1.6",
@@ -9427,6 +9428,7 @@ dependencies = [
  "gltf",
  "lince-journal",
  "lince-scene",
+ "lince-wire",
  "memmap2",
  "naga",
  "nalgebra 0.32.6",

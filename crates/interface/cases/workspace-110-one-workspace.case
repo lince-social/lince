@@ -1,0 +1,67 @@
+# Stage 110 on the engine (15 · core acceptance, 15.T01–T11): the refactored desktop used as one
+# workspace, its contributing workflows run one after another through their ordinary entry points
+# in a single session. The street, house and ball are hosted for an editor's desktop and a
+# restricted visitor's phone: the editor moves the ball while the visitor navigates with less
+# detail, the visitor's input is refused, its grant revoked, the desktop reconnects. Then in the
+# Showoff: the view goes from the ball out to the orbit and back, the room is entered and its
+# mounted panel used, and the scene package is opened with the network off. Each workflow's own
+# thresholds stay in its stage's case; the capability matrix and its evidence freshness are
+# checked by `cargo xtask workspace acceptance`, outside the program.
+case workspace_110_one_workspace
+tags workspace
+output 1920x2000
+timeout 60
+
+# Editor and restricted visitor, revoke and reconnect.
+emit "open-laboratory"
+wait for button "Two devices"
+click button "Two devices"
+wait for label "Laboratory status" value "Two devices: the editor and the visitor walked the street; the ball moved twice, the visitor revoked, the desktop reconnected; within the declaration"
+wait for label "At the house · the desktop shows 4 interior rooms, the phone 0"
+wait for label "Editor moved the ball · heard by editor, visitor · refetched: Desktop 1, Phone 1"
+wait for label "Visitor input · refused: the visitor's input does not edit the place"
+wait for label "Visitor revoked · refused: no grant is held · the phone holds 0 items, 0 B"
+wait for label "Desktop reconnected · fetched 1 changed item(s) · presences after 3 missed heartbeats: 0"
+
+# The same session: the Showoff's place.
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+
+# From the ball out to the orbit and back.
+wait for button "Scale route"
+click button "Scale route"
+wait for button "Travel inward to the ball"
+click button "Travel inward to the ball"
+wait for label "Scale route status" value "Travelled inward to the ball*"
+click button "Travel outward to the orbit"
+wait for label "Scale route status" value "Travelled outward to the orbit*"
+wait for label "Scale route render unit" value "Render unit: space frame*"
+click button "Travel inward to the ball"
+wait for label "Scale route status" value "Travelled inward to the ball*"
+wait for label "Scale route render unit" value "Render unit: ball frame*"
+
+# Into the room, and its mounted panel used.
+click button "Content inside the room"
+wait for button "Open the room with its panels"
+click button "Open the room with its panels"
+wait for label "Content status" value "Opened the room: Walk 4.8*"
+click button "Walk up to the wall panel"
+wait for label "Content readout" value "Keys: navigation · Wall panel: readable*"
+click button "Press the panel's control"
+wait for label "Content readout" value "Keys: the wall panel*"
+click button "Type into the panel"
+wait for label "Content status" value "Typed*"
+click button "Leave the panel"
+wait for label "Content readout" value "Keys: navigation*"
+
+# The place kept offline.
+click button "Offline package"
+wait for button "Export the scene package"
+click button "Export the scene package"
+wait for label "Offline package status" value "Exported the scene package*"
+click button "Open it with the network off"
+wait for label "Offline package status" value "Opened the package offline*"
+snapshot "one-workspace"

@@ -493,6 +493,116 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-075-adaptation.case",
         include_str!("../../cases/workspace-075-adaptation.case"),
     ),
+    // Stage 056: two trail occurrences on one captured sequence, the shared budget exhausted,
+    // every object released after the final expiry; ten trails at capacity inside the frame.
+    (
+        "workspace-056-trail-effect.case",
+        include_str!("../../cases/workspace-056-trail-effect.case"),
+    ),
+    // Stage 057: one lamp action from the inspector, the sensor area, Fiote and a remapped key;
+    // focus lost while the key is held replays nothing.
+    (
+        "workspace-057-action-binding.case",
+        include_str!("../../cases/workspace-057-action-binding.case"),
+    ),
+    // Stage 058: two lamp behaviors on one capture; a trial discarded, a broken link repaired and
+    // one variant adopted.
+    (
+        "workspace-058-compare-behaviors.case",
+        include_str!("../../cases/workspace-058-compare-behaviors.case"),
+    ),
+    // Stage 059: the bracket against its independent volume, overconstrained and recovered, the
+    // extrusion dragged, a sub-tolerance feature refused and the STEP fixture healed.
+    (
+        "workspace-059-dimensioned-solid.case",
+        include_str!("../../cases/workspace-059-dimensioned-solid.case"),
+    ),
+    // Stage 060: a face reference followed through a resize, a split one repaired, the last of
+    // ten features evaluated alone.
+    (
+        "workspace-060-face-references.case",
+        include_str!("../../cases/workspace-060-face-references.case"),
+    ),
+    // Stage 061: a hatch's travel and detector driven from its CAD width, operated repeatedly, a
+    // deleted parameter diagnosed and undone.
+    (
+        "workspace-061-bound-hatch.case",
+        include_str!("../../cases/workspace-061-bound-hatch.case"),
+    ),
+    // Stage 065: a bounded IFC fixture read, compared with a cut list, reopened byte-identical,
+    // its BCF issue located and its unsupported entities named.
+    (
+        "workspace-065-building-exchange.case",
+        include_str!("../../cases/workspace-065-building-exchange.case"),
+    ),
+    // Stage 066: B43's saved net graph against an independent circuit, a crossing without a
+    // junction, a terminal followed through the reopen.
+    (
+        "workspace-066-named-nets.case",
+        include_str!("../../cases/workspace-066-named-nets.case"),
+    ),
+    // Stage 071: the divider and RC references on the native solver, cancel, stale, settled and
+    // restored.
+    (
+        "workspace-071-small-circuit.case",
+        include_str!("../../cases/workspace-071-small-circuit.case"),
+    ),
+    // Stage 074: an RC timer switched detailed → reduced → detailed in its pulse; a PWM drive
+    // averaged.
+    (
+        "workspace-074-fidelity-handoff.case",
+        include_str!("../../cases/workspace-074-fidelity-handoff.case"),
+    ),
+    // Stage 077: a model with wrong axes registered to measured points, a withheld check, missing
+    // scale and collinear controls.
+    (
+        "workspace-077-measured-registration.case",
+        include_str!("../../cases/workspace-077-measured-registration.case"),
+    ),
+    // Stage 078: a renamed and a deleted source element reviewed, repaired and adopted.
+    (
+        "workspace-078-model-refresh.case",
+        include_str!("../../cases/workspace-078-model-refresh.case"),
+    ),
+    // Stage 078, reopened: the adopted revision after a restart on the same Cell and scene.
+    (
+        "workspace-078-model-refresh-reopened.case",
+        include_str!("../../cases/workspace-078-model-refresh-reopened.case"),
+    ),
+    // Stage 079: the bundled yard composed from attributed sources, inspected, accepted to a
+    // fresh glTF and reopened.
+    (
+        "workspace-079-compose-local-place.case",
+        include_str!("../../cases/workspace-079-compose-local-place.case"),
+    ),
+    // Stage 080: a capsule walked under a bridge and through an opening, stopped where only
+    // imagery is, and the stacked spans inspected.
+    (
+        "workspace-080-composed-walk.case",
+        include_str!("../../cases/workspace-080-composed-walk.case"),
+    ),
+    // Stage 081: a curated place's revision compared, adopted, undone, repaired and rejected.
+    (
+        "workspace-081-curated-revision.case",
+        include_str!("../../cases/workspace-081-curated-revision.case"),
+    ),
+    // Stage 081, reopened: revision C after a restart, undone offline to A, B adopted.
+    (
+        "workspace-081-curated-revision-reopened.case",
+        include_str!("../../cases/workspace-081-curated-revision-reopened.case"),
+    ),
+    // Stage 082: a region's replacement previewed, cancelled, committed at both detail levels and
+    // undone.
+    (
+        "workspace-082-region-replace.case",
+        include_str!("../../cases/workspace-082-region-replace.case"),
+    ),
+    // Stage 083: a fragment cut across a source boundary, reopened offline and placed in a
+    // fictional world as a shared instance and an editable copy.
+    (
+        "workspace-083-place-fragment.case",
+        include_str!("../../cases/workspace-083-place-fragment.case"),
+    ),
     (
         "workspace-116-wiring.case",
         include_str!("../../cases/workspace-116-wiring.case"),
@@ -1083,11 +1193,88 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-163-thermistor-feedback.case",
         include_str!("../../cases/workspace-163-thermistor-feedback.case"),
     ),
+    // Stage 164: a routed trace's resistance against its drawing, refused at a via, reopened.
+    (
+        "workspace-164-trace-parasitics.case",
+        include_str!("../../cases/workspace-164-trace-parasitics.case"),
+    ),
+    // Stage 165: the coaxial field against the logarithmic solution, its cross-section kept.
+    (
+        "workspace-165-coax-field.case",
+        include_str!("../../cases/workspace-165-coax-field.case"),
+    ),
+    // Stage 166: the LED characteristic on D1's resolved terminals against its checkpoints.
+    (
+        "workspace-166-led-characteristic.case",
+        include_str!("../../cases/workspace-166-led-characteristic.case"),
+    ),
+    // Stage 167: Deal-Grove oxide growth against the closed form, its cross-section kept.
+    (
+        "workspace-167-oxide-growth.case",
+        include_str!("../../cases/workspace-167-oxide-growth.case"),
+    ),
+    // Stage 168: oxygen dissociation by Gibbs minimization against mass action.
+    (
+        "workspace-168-chemical-equilibrium.case",
+        include_str!("../../cases/workspace-168-chemical-equilibrium.case"),
+    ),
+    // Stage 169: the Robertson time course against the CVODE reference.
+    (
+        "workspace-169-chemical-time-course.case",
+        include_str!("../../cases/workspace-169-chemical-time-course.case"),
+    ),
+    // Stage 170: two-phase tracer exchange against the exponential solution, reversed.
+    (
+        "workspace-170-multiphase-transport.case",
+        include_str!("../../cases/workspace-170-multiphase-transport.case"),
+    ),
+    // Stage 171: spruce growth on held-out trees against the empirical band.
+    (
+        "workspace-171-spruce-growth.case",
+        include_str!("../../cases/workspace-171-spruce-growth.case"),
+    ),
+    // Stage 172: photon transmission in water against Beer-Lambert.
+    (
+        "workspace-172-photon-transmission.case",
+        include_str!("../../cases/workspace-172-photon-transmission.case"),
+    ),
+    // Stage 173: the I-131 inventory against its half-life checkpoints.
+    (
+        "workspace-173-decay-inventory.case",
+        include_str!("../../cases/workspace-173-decay-inventory.case"),
+    ),
+    // Stage 174: coupled power and heat against the analytic convolution.
+    (
+        "workspace-174-power-heat.case",
+        include_str!("../../cases/workspace-174-power-heat.case"),
+    ),
+    // Stage 175: the ephemeris study's refusals without its external kernel, reopened.
+    (
+        "workspace-175-planetary-ephemeris.case",
+        include_str!("../../cases/workspace-175-planetary-ephemeris.case"),
+    ),
+    // Stage 176: a Kepler orbit's apocentre against the tabulated reference.
+    (
+        "workspace-176-orbital-dynamics.case",
+        include_str!("../../cases/workspace-176-orbital-dynamics.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (
         "workspace-105a-scenario-in-the-scene.case",
         include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
+    ),
+    // Stage 107: a design revised after its work was accepted, the delta reviewed and one
+    // whole occurrence's cancellation proposed with a stable retry identity.
+    (
+        "workspace-107-design-reconciliation.case",
+        include_str!("../../cases/workspace-107-design-reconciliation.case"),
+    ),
+    // Stage 110: the desktop as one workspace, editor and visitor, the scale route, the room's
+    // mounted panel and the offline package in one session.
+    (
+        "workspace-110-one-workspace.case",
+        include_str!("../../cases/workspace-110-one-workspace.case"),
     ),
     // Stage 111: an opt-in tour interrupted during a scale transition, resumed on request and
     // returned to its start with its demand released.
@@ -1095,11 +1282,203 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-111-tour-and-takeover.case",
         include_str!("../../cases/workspace-111-tour-and-takeover.case"),
     ),
+    // Stage 112: a Kamalie run inside the physics playground Area, a member bumped as an
+    // obstacle and pinned as the HUD, released with the Area as it was.
+    (
+        "workspace-112-area-trial.case",
+        include_str!("../../cases/workspace-112-area-trial.case"),
+    ),
+    // Stage 120: an open-drain line, contention and a threshold crossing on one clock against
+    // their references, the crossing and two edges in one order, replayed from a snapshot.
+    (
+        "workspace-120-mixed-signal.case",
+        include_str!("../../cases/workspace-120-mixed-signal.case"),
+    ),
+    // Stage 121: a reusable filter placed twice on one PWM stimulus against the integrated
+    // exponential, warmer and lit, and out-of-range parameters refused before a run.
+    (
+        "workspace-121-reusable-subcircuit.case",
+        include_str!("../../cases/workspace-121-reusable-subcircuit.case"),
+    ),
+    // Stage 122: one pinned RV32I image on two confined ESP32-C3 devices, GPIO edges and UART
+    // bytes, a power cycle, and refused images.
+    (
+        "workspace-122-firmware-devices.case",
+        include_str!("../../cases/workspace-122-firmware-devices.case"),
+    ),
+    // Stage 123: a firmware program edited and built in the IDE, loaded into the simulated
+    // devices and seen on UART, a bad build keeping the last image, and a changed program.
+    (
+        "workspace-123-firmware-reload.case",
+        include_str!("../../cases/workspace-123-firmware-reload.case"),
+    ),
+    // Stage 124: steel then wood assigned to one occurrence in Topology, refreshed from the store
+    // with its visual material kept, and two readings compatible, then conflicting and accepted.
+    (
+        "workspace-124-direct-material.case",
+        include_str!("../../cases/workspace-124-direct-material.case"),
+    ),
+    // Stage 127: an Area's uniform acceleration applied to the body inside and not the one
+    // outside, turned with the Area and unbound.
+    (
+        "workspace-127-area-force-law.case",
+        include_str!("../../cases/workspace-127-area-force-law.case"),
+    ),
+    // Stage 129: a DC winding driving a rigid load against the closed-form motor at three
+    // mechanical steps, a load step and the restrained shaft.
+    (
+        "workspace-129-motor-load.case",
+        include_str!("../../cases/workspace-129-motor-load.case"),
+    ),
+    // Stage 130: the OPA2 model run out of process, its terminals swapped and the discrepancy
+    // shown, then validated against the expected DC outputs.
+    (
+        "workspace-130-imported-model.case",
+        include_str!("../../cases/workspace-130-imported-model.case"),
+    ),
+    // Stage 133: a synthetic crystal cell's density against the analytic value, recomputed with
+    // another occupancy, and an invalid occupancy and cell blocked from publication.
+    (
+        "workspace-133-crystal-density.case",
+        include_str!("../../cases/workspace-133-crystal-density.case"),
+    ),
+    // Stage 134: the isotropic control and silicon rotated 45 degrees, against the closed-form
+    // moduli, and a nonfinite orientation and an unknown unit refused.
+    (
+        "workspace-134-oriented-elastic.case",
+        include_str!("../../cases/workspace-134-oriented-elastic.case"),
+    ),
+    // Stage 136: an edited specimen's density applied to the selected rod, and a pending, an
+    // invalid and an out-of-date candidate kept from superseding it.
+    (
+        "workspace-136-derived-property.case",
+        include_str!("../../cases/workspace-136-derived-property.case"),
+    ),
+    // Stage 137: the represented amount scaled with the same sample and metered work, a replica
+    // requested and run, and both undone.
+    (
+        "workspace-137-represented-amount.case",
+        include_str!("../../cases/workspace-137-represented-amount.case"),
+    ),
+    // Stage 138: a study run observed through a read grant, the observer reconnected, its start
+    // and cancel denied, and the grant revoked.
+    (
+        "workspace-138-observe-experiment.case",
+        include_str!("../../cases/workspace-138-observe-experiment.case"),
+    ),
+    // Stage 139: a running body's material revised and adopted by each policy, and an obsolete
+    // replacement rejected with the run's epoch and state kept.
+    (
+        "workspace-139-running-material.case",
+        include_str!("../../cases/workspace-139-running-material.case"),
+    ),
     // Stage 088: the street, house and ball hosted for an editor's desktop and a visitor's phone,
     // an edit, a revoked grant and a reconnect.
     (
         "workspace-088-two-devices.case",
         include_str!("../../cases/workspace-088-two-devices.case"),
+    ),
+    // Stage 084: the globe to room castle, the 40 mm ball measured, the dateline and pole crossed,
+    // the epoch's day side and the flat and outer views.
+    (
+        "workspace-084-globe-to-room.case",
+        include_str!("../../cases/workspace-084-globe-to-room.case"),
+    ),
+    // Stage 085: the scale route's paired traversal, the globe's die and an invented world's 7 mm
+    // feature with a thousand times wider empty extent and identical draw lists.
+    (
+        "workspace-085-invented-world-route.case",
+        include_str!("../../cases/workspace-085-invented-world-route.case"),
+    ),
+    // Stage 086: the Laboratory's city region download, interrupted, resumed on its verified
+    // checkpoints, published and pinned with its cube cover and cost card.
+    (
+        "workspace-086-city-region-download.case",
+        include_str!("../../cases/workspace-086-city-region-download.case"),
+    ),
+    // Stage 087: the 100 000-feature city index built, searched by name and box, a bookmark
+    // revisited and a moved one reported, the missing fine tile's fallback read offline.
+    (
+        "workspace-087-city-revisit.case",
+        include_str!("../../cases/workspace-087-city-revisit.case"),
+    ),
+    // Stage 089: a public visitor copy published from the host's authorized package and reopened
+    // offline without its private documents, a denied payload and a missing chunk refused.
+    (
+        "workspace-089-visitor-copy.case",
+        include_str!("../../cases/workspace-089-visitor-copy.case"),
+    ),
+    // Stage 090: the supplied photographs reconstructed in the bounded worker, reviewed, accepted,
+    // reopened, cancelled, and a pair without parallax refused with its evidence.
+    (
+        "workspace-090-photo-mesh.case",
+        include_str!("../../cases/workspace-090-photo-mesh.case"),
+    ),
+    // Stage 091: a registered orthophoto draped on a height grid with holes, previewed, saved,
+    // reopened, and registered again from control ties.
+    (
+        "workspace-091-terrain-drape.case",
+        include_str!("../../cases/workspace-091-terrain-drape.case"),
+    ),
+    // Stage 091a: the Laboratory's sun and water bench, a wall's noon shadow, a moved building's
+    // partial recompute, a valley's drainage, the poles and the worker budget.
+    (
+        "workspace-091a-sun-and-water.case",
+        include_str!("../../cases/workspace-091a-sun-and-water.case"),
+    ),
+    // Stage 093: a regenerated scene reviewed against the hand-edited one, its pose conflict
+    // resolved, adopted, opened offline and undone.
+    (
+        "workspace-093-regenerated-scene.case",
+        include_str!("../../cases/workspace-093-regenerated-scene.case"),
+    ),
+    // Stage 096: a recorded loading bay watched for a named event, replayed, confirmed by a
+    // recorded model only on its candidates, a skewed view and another clock told apart.
+    (
+        "workspace-096-named-feed-event.case",
+        include_str!("../../cases/workspace-096-named-feed-event.case"),
+    ),
+    // Stage 098: an observed layer on a one-second schedule over captures that change twice and
+    // lose a view, manual cells kept, stopped, pinned, restarted, a day compacted.
+    (
+        "workspace-098-observed-layer-refresh.case",
+        include_str!("../../cases/workspace-098-observed-layer-refresh.case"),
+    ),
+    // Stage 099: the replayed depth windows, the static one adding no brick and two changes
+    // recovered, accepted and reopened, a misaligned window rejected, a stopped run released.
+    (
+        "workspace-099-changing-geometry.case",
+        include_str!("../../cases/workspace-099-changing-geometry.case"),
+    ),
+    // Stage 100: the sheet-metal strip unfolded to its 125.07964 mm blank, refolded to its flanges,
+    // a hem refused with the accepted pattern kept.
+    (
+        "workspace-100-sheet-metal-pattern.case",
+        include_str!("../../cases/workspace-100-sheet-metal-pattern.case"),
+    ),
+    // Stage 101: the laminate layup regenerated with a thicker core and a third repeat, each ply
+    // keeping its source and material, a malformed ply refused.
+    (
+        "workspace-101-laminate-layup.case",
+        include_str!("../../cases/workspace-101-laminate-layup.case"),
+    ),
+    // Stage 102: the toleranced drawing published as SVG, pasted back and reopened to its source
+    // edge with the same limits, a moved coordinate refused.
+    (
+        "workspace-102-manufacturing-drawing.case",
+        include_str!("../../cases/workspace-102-manufacturing-drawing.case"),
+    ),
+    // Stage 103: the surveyed corridor's alignment edited and its section inspected, the review's
+    // 480 m³ surveyed cut with 40 m of unknown coverage.
+    (
+        "workspace-103-surveyed-corridor.case",
+        include_str!("../../cases/workspace-103-surveyed-corridor.case"),
+    ),
+    // Stage 104: the Laboratory's inventory ledger, racing reservations, a 4/5 yield with its
+    // rounding posting, a retried delivery and an offline Cell's share.
+    (
+        "workspace-104-inventory-ledger.case",
+        include_str!("../../cases/workspace-104-inventory-ledger.case"),
     ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
@@ -1112,6 +1491,26 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-177-attached-garment.case",
         include_str!("../../cases/workspace-177-attached-garment.case"),
+    ),
+    // Stage 178: an attached strand against the string fundamental at 32, 64 and 128 edges.
+    (
+        "workspace-178-strand-vibration.case",
+        include_str!("../../cases/workspace-178-strand-vibration.case"),
+    ),
+    // Stage 180: a forward hinge against its analytic motion at 32 and 64 subdivisions.
+    (
+        "workspace-180-forward-hinge.case",
+        include_str!("../../cases/workspace-180-forward-hinge.case"),
+    ),
+    // Stage 181: feasible isometric forces, reopened and shared as a revocable projection.
+    (
+        "workspace-181-isometric-force.case",
+        include_str!("../../cases/workspace-181-isometric-force.case"),
+    ),
+    // Stage 182: synthetic tissue creep against the independent reference under refinement.
+    (
+        "workspace-182-tissue-relaxation.case",
+        include_str!("../../cases/workspace-182-tissue-relaxation.case"),
     ),
 ];
 
@@ -1184,6 +1583,10 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             let dir = home.join(folder);
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
+    }
+    if case.reopens {
+        // A restart: the Cell and the scene are the previous case's, as its process left them.
+        return Ok(());
     }
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
@@ -1564,6 +1967,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let started = Instant::now();
     let mut results = Vec::new();
     let mut stopped = false;
+    let mut previous: Option<PathBuf> = None;
     for (i, (file, case)) in cases.iter().enumerate() {
         if o.stopped() {
             stopped = true;
@@ -1575,11 +1979,23 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             cases.len(),
             case.name
         );
-        let dir = root.join(format!("case-{i}"));
+        // A `reopen` case starts again on the previous case's directory; its result is its own.
+        let dir = match (case.reopens, &previous) {
+            (true, Some(dir)) => {
+                let _ = std::fs::remove_file(dir.join("result.json"));
+                dir.clone()
+            }
+            (true, None) => {
+                results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": "a reopen case runs after the case whose Cell and scene it opens" } }));
+                continue;
+            }
+            (false, _) => root.join(format!("case-{i}")),
+        };
         if let Err(e) = std::fs::create_dir_all(&dir) {
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
+        previous = Some(dir.clone());
         let mut result = spawn(file, &dir, &case.name, o);
         if o.stopped() {
             stopped = true;

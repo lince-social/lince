@@ -1,0 +1,70 @@
+# Stage 089 (take an authorized copy of a hosted place offline): the store's "Publish a public
+# place copy" castle. The Laboratory's place package writer puts the host's packages of the
+# supplied bracket scene in a folder of the scratch HOME: one whose scene and mandatory payloads
+# the host authorized for the public (its private workshop notes and drilling jig inside), one
+# whose bracket and screw surfaces are still only shared, and the public one with a mandatory
+# chunk taken out. The visitor copy is published from the authorized one (a purpose the source
+# does not carry and a level beyond it are refused) and reopened entirely offline: the scene and
+# the public parts library, no private document, no network request. A denied mandatory payload
+# and an unavailable mandatory chunk each refuse the copy, and an existing copy is not overwritten.
+case workspace_089_visitor_copy
+tags workspace
+output 1920x1200
+timeout 60
+folder "place-089"
+
+emit "open-laboratory"
+wait for button "Write place packages"
+click field "Place package folder"
+type "{home}/place-089"
+click button "Write place packages"
+wait for label "Laboratory status" value "Write place packages: 6 packages written to *place-089"
+wait for label "host-public.workspace · * documents · * mandatory and * optional payloads"
+wait for label "host-missing.workspace · * documents · * mandatory and * optional payloads · the chunk of mandatory * taken out"
+
+place "Publish a public place copy"
+wait for button "Publish public visitor copy"
+click field "Host-authorized source workspace package"
+type "{home}/place-089/host-public.workspace"
+click field "New visitor workspace package"
+type "{home}/place-089/visitor.workspace"
+click button "Publish public visitor copy"
+wait for label "Place result" value "Source does not carry this purpose"
+click field "Purposes (draw, collide)"
+key Ctrl+A
+type "draw"
+click field "Finest level"
+key Ctrl+A
+type "2"
+click button "Publish public visitor copy"
+wait for label "Place result" value "Level exceeds source package coverage"
+click field "Finest level"
+key Ctrl+A
+type "1"
+click button "Publish public visitor copy"
+wait for label "Place result" value "Published * verified public blobs, * encoded bytes. Required payloads *, optional *."
+
+# Disconnected: reopened offline, the private notes and jig left out.
+click button "Reopen visitor copy offline"
+wait for label "Place result" value "Visitor package reopened entirely offline. 2 documents, * payloads, 0 network requests, 0 optional gaps."
+click button "Publish public visitor copy"
+wait for label "Place result" value "*File exists*"
+snapshot "visitor-copy"
+
+# A mandatory payload the public may not have, and a mandatory chunk missing.
+click field "Host-authorized source workspace package"
+key Ctrl+A
+type "{home}/place-089/host-denied.workspace"
+click field "New visitor workspace package"
+key Ctrl+A
+type "{home}/place-089/denied.workspace"
+click button "Publish public visitor copy"
+wait for label "Place result" value "A mandatory payload is unavailable to the public visitor"
+click field "Host-authorized source workspace package"
+key Ctrl+A
+type "{home}/place-089/host-missing.workspace"
+click button "Publish public visitor copy"
+wait for label "Place result" value "Missing required *"
+click button "Reopen visitor copy offline"
+wait for label "Place result" value "*No such file or directory*"
+tree

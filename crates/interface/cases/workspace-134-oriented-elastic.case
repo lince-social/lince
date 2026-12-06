@@ -1,0 +1,66 @@
+# Stage 134 on the engine (16 · material property): oriented effective elastic properties, worked
+# inline from a cubic single-crystal tensor in the Oriented elastic properties Castle. The
+# isotropic control (K 60 GPa, G 30 GPa) gives the same moduli for every estimate and bound. The
+# silicon reference (C11 165.7, C12 63.9, C44 79.6 GPa) rotated 45° about the specimen z gives
+# C11' = (C11+C12)/2 + C44 = 194.4 GPa, C12' = (C11+C12)/2 - C44 = 35.2 GPa, the Voigt bulk
+# (C11+2·C12)/3 = 97.83333 GPa, the Voigt shear (C11-C12+3·C44)/5 = 68.12 GPa and the Reuss shear
+# 5/(4/(C11-C12)+3/C44) = 64.95095 GPa, with the Hill midpoint and the Hashin–Shtrikman bounds
+# between them. A nonfinite orientation and an unsupported unit are refused.
+case workspace_134_oriented_elastic
+tags workspace
+output 1920x1200
+timeout 10
+
+place "Oriented elastic properties"
+wait for button "Isotropic control"
+wait for field "C11 C12 C44 and unit" value "165.7 63.9 79.6 GPa"
+wait for field "Rotation about specimen z (degrees)" value "45"
+
+# The isotropic control: every estimate is the authored K and G.
+click button "Isotropic control"
+wait for label "Elasticity · isotropic-control · authored K=60 GPa, G=30 GPa · *"
+wait for label "   100.0000    40.0000    40.0000     0.0000     0.0000    -0.0000"
+wait for label "Voigt · uniform strain              60.00000     30.00000     77.14286      0.28571"
+wait for label "Reuss · uniform stress              60.00000     30.00000     77.14286      0.28571"
+wait for label "Hill · midpoint                     60.00000     30.00000     77.14286      0.28571"
+wait for label "Hashin–Shtrikman lower              60.00000     30.00000     77.14286      0.28571"
+wait for label "Hashin–Shtrikman upper              60.00000     30.00000     77.14286      0.28571"
+
+# The silicon reference rotated by 45 degrees about specimen z.
+click button "Derive properties"
+wait for label "Elasticity · silicon-reference · Zhang et al. 2014, DOI 10.1107/S1600577514004962 · Active rotation of cubic crystal about positive specimen z by 45 degrees. *"
+wait for label "Oriented Kelvin stiffness [GPa] (xx yy zz yz xz xy)"
+wait for label "   194.4000    35.2000    63.9000     0.0000     0.0000    -0.0000"
+wait for label "    35.2000   194.4000    63.9000     0.0000     0.0000     0.0000"
+wait for label "    63.9000    63.9000   165.7000     0.0000     0.0000     0.0000"
+wait for label "     0.0000     0.0000     0.0000   159.2000     0.0000     0.0000"
+wait for label "    -0.0000     0.0000     0.0000     0.0000     0.0000   101.8000"
+wait for label "Voigt · uniform strain              97.83333     68.12000    165.86378      0.21744"
+wait for label "Reuss · uniform stress              97.83333     64.95095    159.54570      0.22820"
+wait for label "Hill · midpoint                     97.83333     66.53547    162.71864      0.22280"
+wait for label "Hashin–Shtrikman lower              97.83333     66.43183    162.51195      0.22315"
+wait for label "Hashin–Shtrikman upper              97.83333     66.71493    163.07624      0.22219"
+snapshot "oriented-elastic"
+
+# A nonfinite orientation and an unknown unit are refused.
+click field "Rotation about specimen z (degrees)"
+key Ctrl+A
+type "NaN"
+click button "Derive properties"
+wait for label "Edit refused · orientation must be a finite right-handed orthonormal matrix"
+expect label "Voigt · uniform strain *" absent
+click field "Rotation about specimen z (degrees)"
+key Ctrl+A
+type "45"
+click field "C11 C12 C44 and unit"
+key Ctrl+A
+type "165.7 63.9 79.6 psi"
+click button "Derive properties"
+wait for label "Edit refused · expected Pa, MPa or GPa"
+
+# Back to a supported unit: the same derivation as before.
+click field "C11 C12 C44 and unit"
+key Ctrl+A
+type "165.7 63.9 79.6 GPa"
+click button "Derive properties"
+wait for label "Voigt · uniform strain              97.83333     68.12000    165.86378      0.21744"

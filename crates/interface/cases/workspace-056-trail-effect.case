@@ -1,0 +1,29 @@
+# Stage 056 (Workspace VIS.T03/T04, DOA.2, DOA.6): a bounded transient visual effect, on the
+# Laboratory's "Trail effect" bench. Two occurrences of one trail style (a unit box, capacity 4,
+# lifetime 50 ms, a sample every 10 ms) follow one captured sequence of frames sharing one
+# emission budget per frame: a frame too soon emits nothing, a full ring emits nothing, and at
+# 50 ms the budget is exhausted for the second occurrence. After the final sample each row expires
+# on its own deadline down to no object at 100 ms; past the frame fence new rows reuse the released
+# slots. Ten trails held at capacity take their next frame inside the 16.667 ms frame.
+case workspace_056_trail_effect
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+wait for button "Trail effect"
+click button "Trail effect"
+wait for label "Laboratory status" value "Trail effect: two occurrences on one captured sequence, the shared budget exhausted at 50 ms, every object released after the final expiry at 100 ms and its slot reused; ten trails at capacity inside the frame"
+wait for label "0 ms · budget 2 · A emitted · B emitted · rows 1 + 1 · objects 2"
+wait for label "5 ms · budget 2 · A too soon · B too soon · rows 1 + 1 · objects 2"
+wait for label "30 ms · budget 2 · A emitted · B emitted · rows 4 + 4 · objects 8"
+wait for label "40 ms · budget 2 · A full · B full · rows 4 + 4 · objects 8"
+wait for label "50 ms · budget 1 · A emitted · B over budget · rows 4 + 3 · objects 7"
+wait for label "60 ms · budget 0 · A over budget · B over budget · rows 3 + 2 · objects 5"
+wait for label "Expired at 70 ms · rows 2 + 1 · objects 3"
+wait for label "Expired at 80 ms · rows 1 + 0 · objects 1"
+wait for label "Expired at 100 ms · rows 0 + 0 · objects 0"
+wait for label "Released: 9 objects emitted, 0 live after 100 ms; after the frame fence 9 new rows reuse the 9 slots"
+wait for label "Ten trails at capacity 64 · 640 rows · the next frame full for all ten in * µs, inside the 16.667 ms frame"
+snapshot "workspace-056-trail"
+tree

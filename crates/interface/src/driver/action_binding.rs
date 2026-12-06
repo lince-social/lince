@@ -283,10 +283,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, pid: Pid, local: boo
             send(w, 0.);
         }
     });
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Lamp action status",
         move |w| w.get(status),
     );
 }

@@ -738,7 +738,8 @@ fn bulk_controls(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
         });
     }
     if let Some(original) = current {
-        let m = &original.chosen;
+        // The reading last compared stays in the fields, so it can be accepted as it was shown.
+        let m = original.comparison.as_ref().unwrap_or(&original.chosen);
         let label = field(w, body, "Measurement source", &m.source);
         let condition = field(w, body, "Conditions", &m.conditions);
         let measured = field(

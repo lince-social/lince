@@ -1,0 +1,28 @@
+# Stage 086 (download a chosen city region for offline use): the Laboratory's "City region
+# download" bench, the regional acquisition of the map's Navigation panel on the centre of
+# Florianópolis from zoom 0 to 14 (21 tiles), its tiles served from a local map source in a scratch
+# directory so the run is the same every time and no tile server is contacted; three of the finest
+# source tiles hold only buildings, which the map leaves out. The acquisition is interrupted after
+# 6 tiles (6 verified checkpoints kept, nothing published); one checkpoint is damaged on disk and
+# the acquisition retried with the same choices fetches only the 15 tiles without a checkpoint and
+# the damaged one. The completed directory is published under its own name outside the evictable
+# cache with a cost card of bytes per square kilometre for each level and its coverage as ranges of
+# cube-face cells, and opens offline with the 3 unknown tiles absent.
+case workspace_086_city_region_download
+tags workspace
+output 1920x1200
+timeout 60
+
+emit "open-laboratory"
+wait for button "City region download"
+click button "City region download"
+wait for label "Laboratory status" value "City region download: interrupted after 6 of 21 tiles, resumed fetching 16, published and pinned with 3 tiles of unknown detail"
+wait for label "Region · Florianópolis centre · -48.5600, -27.6000 to -48.5300, -27.5800 · zoom 0–14 · 21 tiles · * km²"
+wait for label "Interrupted after 6 of 21 tiles · Regional preparation cancelled · 6 verified checkpoints kept · nothing published: true"
+wait for label "One checkpoint damaged on disk"
+wait for label "Resumed with the same choices · 16 tiles fetched again (15 without a checkpoint, 1 damaged) · 18 files published"
+wait for label "Published and pinned florianopolis-centre outside the cache: true · cost z0: * bytes, * B/km²; *; z14: * bytes, * B/km²"
+wait for label "Coverage · cube-face cells at level 12 in * ranges · 3 source tiles of unknown detail · pinned true"
+wait for label "Opened offline · Florianópolis centre · 18 tiles verified · 3 without a tile, shown as unknown"
+snapshot "city-region-download"
+tree

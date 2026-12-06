@@ -1,0 +1,63 @@
+# Stage 133 on the engine (16 · material property): density derived inline from a crystal cell, in
+# Topology's Derived rod material section. The synthetic nonorthogonal cell (a 5 Å, b 5 Å, c 8 Å,
+# γ 120°: a volume of 100·√3 Å³) holds one C site and two half-occupied O images, so a cell holds
+# 12 + 2·0.5·16 = 28 g/mol and its density is 28 / (0.602214076 · 100·√3) g/cm³ = 268.43955 kg/m³.
+# With the O occupancy at 0.25 the cell holds 20 g/mol: 191.74254 kg/m³. An overfull occupancy
+# and a degenerate cell angle make no candidate, and neither can be published: the accepted density
+# stays.
+case workspace_133_crystal_density
+tags workspace
+output 1920x2000
+timeout 10
+
+place "Motor and rigid load"
+place "Topology"
+wait for combo "Choose object"
+choose combo "Choose object" "Motor and rigid load"
+wait for button "Save specimen draft"
+wait for label "Derived rod material"
+wait for label "Affected occurrence: Motor and rigid load (*) · No accepted material density"
+wait for field "Cell a b c (Å) and angles (deg)" value "5 5 8 90 90 120"
+wait for field "Crystal site" value "O1"
+wait for field "Site occupancy" value "0.5"
+
+# The analytic density of the synthetic cell.
+click button "Recompute candidate"
+wait for label "Ready for review: rod-local crystal · 268.43955 kg/m³ · reference cell, 293 K · source B08 CIF and synthetic C/O molar masses @ *"
+click button "Apply to selected occurrence"
+wait for label "Applied source revision *"
+wait for label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 268.43955 kg/m³ · reference cell, 293 K · source B08 CIF and synthetic C/O molar masses @ *"
+
+# The O occupancy halved: the recomputed value.
+click field "Site occupancy"
+key Ctrl+A
+type "0.25"
+click button "Save specimen draft"
+wait for label "Draft pending; accepted material retained"
+click button "Recompute candidate"
+wait for label "Ready for review: rod-local crystal · 191.74254 kg/m³ · reference cell, 293 K · source B08 CIF and synthetic C/O molar masses @ *"
+
+# An overfull occupancy and a degenerate cell block publication.
+click field "Site occupancy"
+key Ctrl+A
+type "1.5"
+click button "Save specimen draft"
+wait for label "Draft pending; accepted material retained"
+click button "Recompute candidate"
+wait for label "Invalid source: invalid occupancy"
+click button "Apply to selected occurrence"
+wait for label "Topology edit" value "candidate is pending, invalid or already applied"
+click field "Site occupancy"
+key Ctrl+A
+type "0.5"
+click field "Cell a b c (Å) and angles (deg)"
+key Ctrl+A
+type "5 5 8 90 90 0"
+click button "Save specimen draft"
+wait for label "Draft pending; accepted material retained"
+click button "Recompute candidate"
+wait for label "Invalid source: invalid cell edge or angle"
+click button "Apply to selected occurrence"
+wait for label "Topology edit" value "candidate is pending, invalid or already applied"
+expect label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 268.43955 kg/m³ · *" shown
+snapshot "crystal-density"

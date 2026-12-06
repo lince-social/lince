@@ -197,6 +197,8 @@ impl Tour {
         Ok(tour)
     }
 
+    /// Where the tour stands; the bench reads it in words through [`Tour::said`].
+    #[cfg(test)]
     pub fn phase(&self) -> Phase {
         self.phase
     }

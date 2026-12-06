@@ -659,6 +659,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-109-two-sources.case",
         include_str!("../../cases/workspace-109-two-sources.case"),
     ),
+    // Stage 162: the circuit heat bench, the B44 device's losses on its thermal ladder in the
+    // circuit's own group, against the exact piecewise-exponential reference.
+    (
+        "workspace-162-circuit-heat.case",
+        include_str!("../../cases/workspace-162-circuit-heat.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (

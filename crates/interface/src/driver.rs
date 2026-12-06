@@ -70,6 +70,7 @@ pub mod case;
 pub mod cave;
 pub mod character_detail;
 pub mod character_walk;
+pub mod circuit_heat;
 pub mod clay;
 pub(crate) mod compare_behaviors;
 pub mod corridor;

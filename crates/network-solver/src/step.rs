@@ -52,6 +52,22 @@ fn newton(
                 a.add(p.branch, p.b, -across);
                 a.add(p.branch, p.branch, through);
                 a.rhs(p.branch, rhs);
+            } else if let Model::Heat { source } = m {
+                // The source's loss, linearised about its present voltage, injected from a to b.
+                let k = s
+                    .ports
+                    .binary_search_by_key(&source, |q| q.id)
+                    .map_err(|_| Error::UnknownPort)?;
+                let q = s.ports[k];
+                let sensed = q.voltage(&x);
+                let (loss, slope) = s.models[k].loss(sensed).ok_or(Error::InvalidModel)?;
+                let bias = loss - slope * sensed;
+                a.add(p.a, q.a, slope);
+                a.add(p.a, q.b, -slope);
+                a.add(p.b, q.a, -slope);
+                a.add(p.b, q.b, slope);
+                a.rhs(p.a, -bias);
+                a.rhs(p.b, bias);
             } else {
                 let (g, bias) = match m {
                     Model::Resistor { ohms } => (1. / ohms, 0.),
@@ -82,6 +98,16 @@ fn newton(
         let next = a.solve()?;
         let mut fraction = 1_f64;
         let mut converged = true;
+        for &m in &s.models {
+            // A heat element is converged once the voltage it was linearised about holds.
+            if let Model::Heat { source } = m
+                && let Ok(k) = s.ports.binary_search_by_key(&source, |q| q.id)
+            {
+                let q = s.ports[k];
+                let new = q.voltage(&next);
+                converged &= (new - q.voltage(&x)).abs() <= 1e-10 * (1. + new.abs());
+            }
+        }
         for (&p, &m) in s.ports.iter().zip(&s.models) {
             if let Model::Diode { thermal_volts, .. } = m {
                 let v = p.voltage(&x);

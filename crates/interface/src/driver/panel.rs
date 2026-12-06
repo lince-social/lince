@@ -39,8 +39,8 @@
 //!   063: the quantities measured exactly by the kernel, kept by revision); "Board routing" (stage
 //!   067: B43's DRIVE routed through a via from its schematic); "Draft work" (stage 106: draft
 //!   Needs and tasks derived from that takeoff by a work recipe); "Walk the supplied character"
-//!   (stage 035, [`super::character_walk`]); "Joint loads" (stage 179, [`super::joint_loads`]); the
-//!   status line; the lines, scrolling.
+//!   (stage 035, [`super::character_walk`]); "Joint loads" (stage 179, [`super::joint_loads`]);
+//!   "Circuit heat" (stage 162, [`super::circuit_heat`]); the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1747,6 +1747,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, panel_row, crate::hosted_visit::BENCH, move |w| {
             let (status, lines) = crate::hosted_visit::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The deferred study methods each get a line of their own, kept inside the panel's 616 px.
+        // The circuit heat bench (stage 162): the B44 device's losses on its thermal ladder in
+        // the circuit's own group, against the exact piecewise-exponential reference.
+        let study_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, study_row, super::circuit_heat::BENCH, move |w| {
+            let (status, lines) = super::circuit_heat::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

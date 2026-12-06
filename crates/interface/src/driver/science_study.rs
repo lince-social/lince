@@ -1,13 +1,21 @@
 //! Native per-occurrence studies. A result and the conditions that produced it are
 //! saved together. The input file is opened only on an explicit run and is sealed
 //! before dispatch. An obsolete or cancelled worker cannot publish its result.
+//! Every study of this kind shares a two-run worker allowance: a run is admitted on it when asked
+//! for, or refused with the reason; waiting on it holds no Content job thread
+//! ([`crate::study_waiter`]). Asking again on the same placement supersedes the run going.
 use lince_content::{
-    reactive::RtExt, rows::NodeIdx, style::LayoutStyle, vocab::ItemId, world::World,
+    image::ImageKey,
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    style::LayoutStyle,
+    vocab::ItemId,
+    world::World,
 };
 use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use lince_worker::{
-    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, MIB, Outcome, Request,
+    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, MIB, Outcome, Request,
     Requirement, SealedBlob,
 };
 use serde::{Deserialize, Serialize};
@@ -27,6 +35,17 @@ pub(super) struct Setup {
     pub fields: &'static [(&'static str, &'static str)],
 }
 static BUDGET: LazyLock<Budget> = LazyLock::new(|| Budget::new(256 * MIB, 2));
+/// One run's limits: two of them fill the allowance shared by every study of this kind.
+fn limits() -> Limits {
+    let mut limits = Limits::IMPORTER;
+    limits.memory = 128 * MIB;
+    limits
+}
+/// This kind's worker allowance, taken for one run (or held by the Laboratory's allowance bench),
+/// or why not.
+pub(crate) fn hold() -> Result<Lease, String> {
+    BUDGET.reserve(&limits()).map_err(|e| e.to_string())
+}
 const SAVED: &str = "laboratory.study-receipt.v1";
 #[derive(Serialize, Deserialize, Clone)]
 struct Receipt {
@@ -55,28 +74,27 @@ impl Receipt {
         )
     }
 }
-#[derive(Default)]
 struct Run {
     accepted: Option<Receipt>,
-    current: Option<Arc<Cancel>>,
+    /// The inputs and path of a run superseding the one going.
+    runs: crate::study_waiter::Runs<(Vec<String>, String)>,
 }
-impl Drop for Run {
-    fn drop(&mut self) {
-        if let Some(c) = self.current.take() {
-            c.cancel()
-        }
-    }
+/// The panel's signals a landing run writes, when they are still alive.
+#[derive(Clone, Copy)]
+struct Shown {
+    status: Signal<Arc<str>>,
+    receipt: Signal<Arc<str>>,
+    section: Signal<Option<ImageKey>>,
 }
 
 fn solve(
     s: &'static Setup,
     path: String,
     inputs: Vec<String>,
+    lease: Lease,
     cancel: &Cancel,
 ) -> Result<Receipt, String> {
-    let mut limits = Limits::IMPORTER;
-    limits.memory = 128 * MIB;
-    let lease = BUDGET.reserve(&limits).map_err(|e| e.to_string())?;
+    let limits = limits();
     let mut loaded = Vec::new();
     let bytes = if s.file {
         let file = std::fs::File::open(path.trim())
@@ -170,7 +188,7 @@ pub(super) fn open(
     });
     let state = Rc::new(RefCell::new(Run {
         accepted,
-        current: None,
+        runs: crate::study_waiter::Runs::default(),
     }));
     let saved = state.clone();
     crate::saving::watch(
@@ -197,6 +215,73 @@ pub(super) fn open(
             panel(w, p, item, s, &state)
         }),
     );
+}
+/// Admits a run on this kind's worker allowance (or shows why not) and waits for it off the
+/// Content job threads; when it ends, its receipt is accepted unless it was superseded or
+/// cancelled, and a run that superseded it starts.
+fn start(
+    w: &mut World,
+    s: &'static Setup,
+    model: &Rc<RefCell<Run>>,
+    ui: Shown,
+    inputs: Vec<String>,
+    path: String,
+) {
+    let lease = match hold() {
+        Ok(lease) => lease,
+        Err(e) => {
+            w.set(ui.status, e.into());
+            return;
+        }
+    };
+    let cancel = match Cancel::new() {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            w.set(ui.status, e.to_string().into());
+            return;
+        }
+    };
+    model.borrow_mut().runs.started(cancel.clone());
+    w.set(ui.status, "Running in a confined worker".into());
+    let (token, fence) = (cancel.clone(), cancel.clone());
+    let reply = Rc::downgrade(model);
+    let waiting = crate::study_waiter::spawn(
+        w,
+        move || solve(s, path, inputs, lease, &cancel),
+        move |w, result: Result<Receipt, String>| {
+            let Some(reply) = reply.upgrade() else { return };
+            let (show, next) = reply.borrow_mut().runs.stopped(&token);
+            if show {
+                match result {
+                    Ok(r) => {
+                        if w.peek(ui.receipt).is_some() {
+                            let key = (!r.section_png.is_empty()).then(|| {
+                                w.image_from_bytes(Arc::from(r.section_png.as_slice()))
+                            });
+                            w.set(ui.section, key);
+                            w.set(ui.receipt, r.display().into());
+                            w.set(ui.status, "Study finished".into());
+                        }
+                        reply.borrow_mut().accepted = Some(r);
+                    }
+                    Err(e) => {
+                        if w.peek(ui.status).is_some() {
+                            w.set(ui.status, e.into());
+                        }
+                    }
+                }
+            }
+            if let Some((inputs, path)) = next
+                && w.peek(ui.status).is_some()
+            {
+                start(w, s, &reply, ui, inputs, path);
+            }
+        },
+    );
+    if let Err(e) = waiting {
+        let _ = model.borrow_mut().runs.stopped(&fence);
+        w.set(ui.status, e.into());
+    }
 }
 fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<RefCell<Run>>) {
     look::paragraph(w, p, look::BODY, look::INK, s.source_name);
@@ -236,60 +321,23 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
         });
         let model = state.clone();
         let row = look::row(w, p, 4.);
+        let ui = Shown {
+            status,
+            receipt: shown,
+            section,
+        };
         look::button(w, row, "Run study", move |w| {
-            let cancel = match Cancel::new() {
-                Ok(c) => Arc::new(c),
-                Err(e) => {
-                    w.set(status, e.to_string().into());
-                    return;
-                }
-            };
-            if let Some(old) = model.borrow_mut().current.replace(cancel.clone()) {
-                old.cancel()
-            }
             let inputs = fields.iter().map(|&f| look::field_text(w, f)).collect();
             let path = file.map(|f| look::field_text(w, f)).unwrap_or_default();
-            let token = cancel.clone();
-            let reply = Rc::downgrade(&model);
-            w.set(status, "Running in a confined worker".into());
-            w.job(
-                move || solve(s, path, inputs, &cancel),
-                move |w, result| {
-                    let Some(reply) = reply.upgrade() else { return };
-                    let mut model = reply.borrow_mut();
-                    if !model
-                        .current
-                        .as_ref()
-                        .is_some_and(|c| Arc::ptr_eq(c, &token))
-                    {
-                        return;
-                    }
-                    model.current = None;
-                    match result {
-                        Ok(r) => {
-                            if w.peek(shown).is_some() {
-                                let key = (!r.section_png.is_empty()).then(|| {
-                                    w.image_from_bytes(Arc::from(r.section_png.as_slice()))
-                                });
-                                w.set(section, key);
-                                w.set(shown, r.display().into());
-                                w.set(status, "Study finished".into());
-                            }
-                            model.accepted = Some(r);
-                        }
-                        Err(e) => {
-                            if w.peek(status).is_some() {
-                                w.set(status, e.into());
-                            }
-                        }
-                    }
-                },
-            );
+            let now = model.borrow_mut().runs.ask((inputs, path));
+            match now {
+                Some((inputs, path)) => start(w, s, &model, ui, inputs, path),
+                None => w.set(status, "Superseding the running study".into()),
+            }
         });
         let model = state.clone();
         look::button(w, row, "Cancel study", move |w| {
-            if let Some(c) = model.borrow_mut().current.take() {
-                c.cancel();
+            if model.borrow_mut().runs.cancel() {
                 w.set(status, "Study canceled".into());
             }
         });

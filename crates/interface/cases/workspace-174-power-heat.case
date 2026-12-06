@@ -12,12 +12,35 @@ tags workspace
 output 1920x1200
 timeout 60
 
+# The worker allowance: every study of this kind shares one allowance of two runs at once,
+# 128 MiB and one core each. The Laboratory's allowance bench holds both, as two long runs would;
+# a third is refused, and so is this study's run, with the reason. Released, the study runs.
+emit "open-laboratory"
+wait for button "Hold a science study worker"
+camera 700 0
 place "Power and heat response"
 wait for button "Run study"
+camera 350 0
+settle 1
 expect label "Normalized stable thermal-response fixture revision 1" shown
 expect field "Normalized power step (W)" value "1"
 expect field "Duration (s)" value "5"
 expect field "Output intervals" value "32"
+
+click button "Hold a science study worker"
+wait for label "Held study workers" value "Holding 1 science, 0 specialist and 0 scalar study workers"
+click button "Hold a science study worker"
+wait for label "Held study workers" value "Holding 2 science, 0 specialist and 0 scalar study workers"
+click button "Hold a science study worker"
+wait for label "Held study workers" value "No science study worker held: the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+click button "Run study"
+wait for label "Study status" value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+expect label "Accepted study" value ""
+snapshot "allowance-full"
+click button "Release held study workers"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 0 scalar study workers"
+camera 700 0
+settle 1
 
 # The default conditions.
 click button "Run study"
@@ -57,6 +80,8 @@ snapshot "refused"
 # Deleted, then brought back by undo: the placement reopens with its last accepted receipt and the
 # inputs that produced it, not the refused ones.
 edit on
+wait for group "Edit panel"
+settle 2
 click group "Power and heat response"
 key Delete
 wait for window "Delete canvas items"

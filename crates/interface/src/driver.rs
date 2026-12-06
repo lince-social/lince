@@ -157,6 +157,7 @@ pub mod stone;
 pub(crate) mod strand_vibration;
 pub mod structure;
 pub mod study;
+mod study_allowance;
 mod study_observer;
 pub mod suite;
 pub mod sun_water;

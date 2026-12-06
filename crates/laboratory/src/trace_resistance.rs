@@ -62,11 +62,16 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let current = supply / (ohms + load);
     // B43's independent drawing dimensions are in mm. Only its named reference track
     // has a separate measurement, other top tracks still have the ideal-series comparison.
+    // The reference shares neither the routed geometry nor the authored resistivity: the
+    // drawing's 5 mm × 0.30 mm and the International Annealed Copper Standard, a
+    // conductivity of 58.0 MS/m at 20 °C (100 % IACS, IEC 60028). The authored 1.724e-8 Ω·m
+    // is that standard to four figures, so the two must agree within 0.01 %.
     let reference = if id == 4 {
-        let expected = 5. / 0.30 * 0.0004925714285714286 * 35. / t;
+        let expected = 5e-3 / (58.0e6 * 0.30e-3 * t * 1e-6);
+        let residual = ohms - expected;
         format!(
-            "Drawing 5 mm × 0.30 mm · reference {expected:.9} Ω · residual {:.3e} Ω",
-            ohms - expected
+            "Drawing 5 mm × 0.30 mm · IACS 58.0 MS/m reference {expected:.9} Ω · residual {residual:.3e} Ω ({:.4} %, tolerance 0.01 %)",
+            100. * residual / expected
         )
     } else {
         "Independent drawing checkpoint belongs to track 4".into()

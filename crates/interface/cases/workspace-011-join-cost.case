@@ -1,0 +1,76 @@
+# Stage 011's laboratory showcase, in the Showoff's Scene document inspector: "Invite someone"
+# hosts the bracket assembly; the editor binds a Record, so an editor's whole projection is
+# larger than the public one. "Preflight a guest editor's entry" asks the host what entering
+# costs without joining: the entry control shows the published size the host declares, the
+# entry download computed from the chunk manifest, the peak memory (an estimate), a live edit's
+# bytes (measured), the host's cap and what the card does not cover. Under each declared budget
+# the guest decides: ready, the public profile, no live updates, or refusal. Joining compares
+# the cost shown with the bytes moved; the guest's move whose receipt is lost is sent again
+# after a reconnect and applied once.
+#
+# The host and its peers are loopback peers in the Program's process; B33 with caps, lost
+# welcomes and the byte agreement on 10,000 placements are lince_journal::model::share's tests.
+case workspace_011_join_cost
+tags workspace
+output 1920x2600
+timeout 30
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Invite someone"
+click button "Invite someone"
+wait for button "Host the bracket assembly"
+click button "Host the bracket assembly"
+wait for label "Scene document status" value "Hosting the bracket assembly privately. Restricted visitors are off."
+
+# The editor joins and binds a Record: the public projection no longer equals the whole one.
+click button "Invite an editor"
+wait for label "Scene document status" value "The editor joined with an invitation naming them."
+click button "Editor: bind a Record to Bracket assembly 1"
+wait for label "Scene document status" value "The editor bound a Record to Bracket assembly 1. The visitor's projection does not show it."
+
+# The guest editor's cost, before joining: known values, estimates and missing coverage.
+click button "Preflight a guest editor's entry"
+wait for label "Scene document status" value "Preflighted the guest editor's entry. Ready: the full profile with live updates."
+expect label "Published size (declared by the host): full *" shown
+expect label "Entry download (from the chunk manifest): full *" shown
+expect label "Peak memory (estimate): full *" shown
+expect label "Each live edit (measured over *" shown
+expect label "Host's cap (declared): *" shown
+expect label "Not covered: how often the document changes, so continuing traffic is per edit; the decoded replica's memory is an estimate." shown
+expect label "Guest's budget: roomy · Ready: the full profile with live updates." shown
+expect label "Host: 1 entry · 1 session · visitors off · policy epoch 1 · revision *" shown
+
+# Under each declared budget: a lower profile, no live updates, refusal.
+click button "Budget: below the full profile"
+wait for label "Scene document status" value "Guest's budget: below the full profile. Ready with an adjustment: the public profile with live updates, as the full one exceeds the network budget."
+expect label "Guest's budget: below the full profile · Ready with an adjustment: the public profile with live updates, as the full one exceeds the network budget." shown
+click button "Budget: no continuing traffic"
+wait for label "Scene document status" value "Guest's budget: no continuing traffic. Partly ready: the full profile without live updates, as they exceed the continuing budget."
+click button "Budget: tiny"
+wait for label "Scene document status" value "Guest's budget: tiny. Refused: even the smallest profile exceeds the network budget."
+click button "Join the guest within its budget"
+wait for label "Scene document status" value "The guest's budget refuses the entry. Choose another budget."
+expect label "Host: 1 entry · 1 session · visitors off · policy epoch 1 · revision *" shown
+
+# Roomy again: the guest joins, and the bytes moved agree with the cost shown.
+click button "Budget: roomy"
+wait for label "Scene document status" value "Guest's budget: roomy. Ready: the full profile with live updates."
+click button "Join the guest within its budget"
+wait for label "Scene document status" value "The guest joined with the full profile and live updates. Shown and transferred bytes agree within one chunk: *"
+expect label "Guest's account: *" shown
+expect label "Host: 1 entry · 2 sessions · visitors off · policy epoch 2 · revision *" shown
+
+# The guest's move loses its receipt with the connection; sent again after reconnecting, it is
+# answered with the first receipt and applied once.
+click button "Guest: move, lose the receipt, reconnect and retry"
+wait for label "Scene document status" value "The guest's move was applied once: its retry after reconnecting got the first receipt, entry 2."
+expect label "Host: 2 entries · 2 sessions · visitors off · policy epoch 2 · revision *" shown
+expect label "Editor: Bracket assembly 1 at X 0.1 m · Record bound · revision *" shown

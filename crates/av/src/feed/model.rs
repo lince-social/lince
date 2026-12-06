@@ -255,7 +255,7 @@ pub enum Coverage {
 
 fn segment_hits(from: [f64; 3], to: [f64; 3], b: &Box3) -> bool {
     let d = sub(to, from);
-    let (mut lo, mut hi) = (1e-6_f64, 1.0 - 1e-6);
+    let (mut lo, mut hi) = (1e-6_f64, 1.0_f64 - 1e-6);
     for i in 0..3 {
         if d[i].abs() < 1e-12 {
             if from[i] < b.lo[i] || from[i] > b.hi[i] {

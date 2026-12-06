@@ -1,0 +1,48 @@
+# Stage 151 (Molecular 17.T03, D17.4): an electronic-structure result inspected, on the store's
+# "Inspect electronic structure" study. The selected method, laboratory.h2plus-lcao/1, imports a
+# computed clamped-nuclei H₂⁺ result at 2 bohr with its source, method, units and convergence
+# flag, and evaluates the nonorthogonal two-orbital (1s Slater) Hamiltonian beside it. The
+# independent reference is the published total energy, −0.602634 hartree. The report keeps the
+# imported energy with its source and method lineage, gives the generalized eigenpair's residual,
+# the model total −0.55377 hartree and its basis error 0.04886 hartree, inside the pinned
+# 0.06 hartree minimal-basis budget. A helium nucleus, a 3 bohr separation and an unconverged
+# import are each refused with the reason, and the retained result stays.
+case workspace_151_h2plus_structure
+tags workspace
+output 1920x1200
+timeout 40
+
+place "Inspect electronic structure"
+wait for group "Inspect electronic structure"
+wait for label "Study status" value "Ready to run the selected specimen."
+
+# The imported result beside the two-orbital model and the published reference.
+click button "Run bounded study"
+wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.h2plus-lcao/1\",*\"validity\": \"Clamped H₂⁺ at R = 2 bohr,*\"source\": \"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",*\"importedMethod\": \"published Born–Oppenheimer solution\",*\"importedHartree\": -0.602634,*\"nuclearRepulsionHartree\": 0.5,*\"eigenResidualHartree\": 0.0,*"
+expect label "Independent comparison and retained report" value "*\"publishedTotalHartree\": -0.602634,*\"modelTotalHartree\": -0.55377*,*\"importedErrorHartree\": 0.0,*\"basisErrorHartree\": 0.04886*,*\"withinBasisBudget\": true,*\"referencePrecisionHartree\": 1e-6*"
+snapshot "h2plus-structure"
+
+# Outside the declared scope: a helium nucleus, then a 3 bohr separation.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"nuclei\":[\"H\",\"He\"],\"charge\":1,\"separation_bohr\":2.0,\"computed\":{\"source\":\"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",\"method\":\"published Born–Oppenheimer solution\",\"units\":\"hartree\",\"total_energy\":-0.602634,\"converged\":true}}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.h2plus-lcao/1: No pinned matrix elements or benchmark for this element, charge or separation"
+expect label "Independent comparison and retained report" value "*\"withinBasisBudget\": true,*"
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"nuclei\":[\"H\",\"H\"],\"charge\":1,\"separation_bohr\":3.0,\"computed\":{\"source\":\"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",\"method\":\"published Born–Oppenheimer solution\",\"units\":\"hartree\",\"total_energy\":-0.602634,\"converged\":true}}"
+click button "Stop study"
+wait for label "Study status" value "Stopped; previous result retained."
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.h2plus-lcao/1: No pinned matrix elements or benchmark for this element, charge or separation"
+
+# An import without convergence is refused.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"nuclei\":[\"H\",\"H\"],\"charge\":1,\"separation_bohr\":2.0,\"computed\":{\"source\":\"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",\"method\":\"published Born–Oppenheimer solution\",\"units\":\"hartree\",\"total_energy\":-0.602634,\"converged\":false}}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.h2plus-lcao/1: Supply a converged calculation with source, method and negative total energy in hartree"
+expect label "Independent comparison and retained report" value "*\"source\": \"J. Chem. Phys. 130, 024102 (2009), clamped nuclei at 2 bohr\",*\"withinBasisBudget\": true,*"
+snapshot "h2plus-structure-refused"

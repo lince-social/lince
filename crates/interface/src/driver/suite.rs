@@ -430,6 +430,30 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-149-argon-minimum.case",
         include_str!("../../cases/workspace-149-argon-minimum.case"),
     ),
+    // Stage 150: Langevin argon's kinetic temperature at two steps against equipartition, the
+    // represented amount independent of the sample, an unknown element and a small cube refused.
+    (
+        "workspace-150-argon-motion.case",
+        include_str!("../../cases/workspace-150-argon-motion.case"),
+    ),
+    // Stage 151: an imported H₂⁺ result beside the two-orbital model and the published energy,
+    // with its lineage; helium, 3 bohr and an unconverged import refused.
+    (
+        "workspace-151-h2plus-structure.case",
+        include_str!("../../cases/workspace-151-h2plus-structure.case"),
+    ),
+    // Stage 152: the diabatic crossing and its input-uncertainty bounds against the Marcus
+    // barrier; identical states, no reorganization and the inverted region refused.
+    (
+        "workspace-152-reaction-crossing.case",
+        include_str!("../../cases/workspace-152-reaction-crossing.case"),
+    ),
+    // Stage 153: imported C-alpha positions scored on held-out 1UBQ residues, one sample and an
+    // ensemble of two with its spread; an empty ensemble and a mismatched residue refused.
+    (
+        "workspace-153-conformation-score.case",
+        include_str!("../../cases/workspace-153-conformation-score.case"),
+    ),
     // Stage 106: draft Needs and tasks derived from the takeoff on the Draft work page.
     (
         "workspace-106-draft-work.case",

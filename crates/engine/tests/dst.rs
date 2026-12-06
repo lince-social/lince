@@ -31,7 +31,25 @@ async fn plain(e: &Engine, slug: &str, quantity: f64) -> String {
     .uid
 }
 
+/// Runs the script on a seeded virtual clock: Karma's deadline director skips a
+/// rule revised after the occurrence it observes, so the rules must be declared
+/// at the script's time rather than the wall clock's.
 async fn run_script(e: &Engine) {
+    nucleus::execution::Execution::new([7; 32], at("2026-07-05T00:00:00Z").timestamp_millis())
+        .unwrap()
+        .scope(script(e))
+        .await;
+}
+
+/// Moves the script's virtual clock.
+fn advance_clock(t: DateTime<Utc>) {
+    nucleus::execution::current()
+        .expect("the script runs on a virtual clock")
+        .set_time(t.timestamp_millis())
+        .unwrap();
+}
+
+async fn script(e: &Engine) {
     plain(e, "apples.stock", 8.0).await;
     plain(e, "exercise", 0.0).await;
     plain(e, "alerts.low-apples", 0.0).await;
@@ -63,15 +81,24 @@ async fn run_script(e: &Engine) {
     )
     .await;
 
-    e.heartbeat(at("2026-07-05T10:00:00Z")).await.unwrap();
+    beat(e, at("2026-07-05T10:00:00Z")).await;
     user_delta(e, "apples.stock", -3.0, at("2026-07-05T12:00:00Z")).await;
-    e.heartbeat(at("2026-07-06T08:00:00Z")).await.unwrap();
+    beat(e, at("2026-07-06T08:00:00Z")).await;
     user_delta(e, "apples.stock", -3.0, at("2026-07-06T09:00:00Z")).await;
-    e.heartbeat(at("2026-07-07T07:30:00Z")).await.unwrap();
+    beat(e, at("2026-07-07T07:30:00Z")).await;
     user_delta(e, "exercise", 1.0, at("2026-07-07T08:00:00Z")).await;
 }
 
+/// One beat on the virtual clock. Since adf9d2e31 the heartbeat no longer fires
+/// due rules: Karma's deadline director does, so the script steps it too.
+async fn beat(e: &Engine, t: DateTime<Utc>) {
+    advance_clock(t);
+    e.heartbeat(t).await.unwrap();
+    e.advance_karma_time(t).await.unwrap();
+}
+
 async fn user_delta(e: &Engine, slug: &str, delta: f64, t: DateTime<Utc>) {
+    advance_clock(t);
     let uid = store::records::resolve(&e.store.pool, slug)
         .await
         .unwrap()
@@ -124,20 +151,60 @@ async fn full_log(e: &Engine) -> Vec<nucleus::Fact> {
     facts
 }
 
+/// Uids are minted per run (ULIDs embed wall time and randomness), and rule
+/// facts and cadence evidence carry them in their cause and payload, so each
+/// one is renamed by its first appearance in the Ledger.
+#[derive(Default)]
+struct RunUids(std::collections::HashMap<String, String>);
+
+impl RunUids {
+    fn rename_in(&mut self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut token = String::new();
+        for c in text.chars() {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                token.push(c);
+            } else {
+                out.push_str(&self.rename(&token));
+                token.clear();
+                out.push(c);
+            }
+        }
+        out.push_str(&self.rename(&token));
+        out
+    }
+
+    fn rename(&mut self, token: &str) -> String {
+        let Some((prefix, _)) = token.split_once('_') else {
+            return token.to_string();
+        };
+        if !nucleus::valid_uid(token, prefix) {
+            return token.to_string();
+        }
+        let next = self.0.len();
+        self.0
+            .entry(token.to_string())
+            .or_insert_with(|| format!("{prefix}#{next}"))
+            .clone()
+    }
+}
+
 async fn comparable_log(e: &Engine) -> Vec<LogEntry> {
+    let mut uids = RunUids::default();
     let mut out = Vec::new();
     for f in full_log(e).await {
         let cause = match &f.cause.uid {
             Some(uid) => Some(slug_of(e, uid).await),
             None => None,
         };
+        let record = slug_of(e, &f.record_uid).await;
         out.push(LogEntry {
-            record: slug_of(e, &f.record_uid).await,
+            record: uids.rename_in(&record),
             delta: f.delta.to_f64(),
             at: f.at.to_rfc3339(),
             cause_kind: f.cause.kind.as_str().to_string(),
-            cause,
-            payload: f.payload.clone(),
+            cause: cause.map(|cause| uids.rename_in(&cause)),
+            payload: f.payload.as_deref().map(|payload| uids.rename_in(payload)),
         });
     }
     out
@@ -149,13 +216,19 @@ async fn quantities(e: &Engine) -> Vec<(String, f64)> {
         .unwrap()
         .into_iter()
         .map(|r| {
-            (
-                r.slug.clone().unwrap_or_else(|| r.uid.clone()),
-                r.quantity_f64(),
-            )
+            // An unnamed Record's uid is minted per run; compare it by its kind
+            // of uid alone.
+            let name = r
+                .slug
+                .clone()
+                .unwrap_or_else(|| match r.uid.split_once('_') {
+                    Some((prefix, _)) => format!("{prefix}#"),
+                    None => r.uid.clone(),
+                });
+            (name, r.quantity_f64())
         })
         .collect();
-    all.sort_by(|x, y| x.0.cmp(&y.0));
+    all.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
     all
 }
 

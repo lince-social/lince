@@ -86,13 +86,14 @@ async fn prune_range(
            AND NOT (tbl = 'record' AND field = 'property:quantity')
            AND tbl != 'record_assertion'
            AND seq NOT IN (SELECT seq FROM sync_outbox)
-           AND (EXISTS (SELECT 1 FROM sync_op n
+           AND ((sync_op.kind != 'crdt'
+                 AND EXISTS (SELECT 1 FROM sync_op n
                          WHERE n.tbl = sync_op.tbl
                            AND n.uid = sync_op.uid
                            AND n.field = sync_op.field
                            AND n.kind = sync_op.kind
                            AND n.replica_root IS sync_op.replica_root
-                           AND n.seq > sync_op.seq)
+                           AND n.seq > sync_op.seq))
                 OR (sync_op.kind = 'crdt'
                     AND EXISTS (SELECT 1 FROM sync_op s
                                  WHERE s.kind = 'snapshot'

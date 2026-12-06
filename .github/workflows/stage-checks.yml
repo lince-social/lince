@@ -97,7 +97,7 @@ jobs:
           # Test binaries without debug line tables: much smaller to link and to keep on disk.
           CARGO_PROFILE_DEV_DEBUG: "0"
         run: |
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
           args=""
           for p in $PACKAGES; do args="$args -p $p"; done
           # Tolerated test targets, one per line; any other failure, or a failure without cargo's
@@ -105,14 +105,7 @@ jobs:
           # - `-p lince-interface --test children` fails on GitHub's runners whatever the stage:
           #   the runner process holds CAP_SYS_NICE, so children.rs's "the program keeps using it"
           #   assertion cannot hold there.
-          # - The four `-p store` targets fail on main itself as of 2026-12-05 (baseline run
-          #   47519774788, packages=store): pre-existing, not a stage's fault. Drop them from this
-          #   list once main fixes them.
-          allowed='-p lince-interface --test children
-          -p store --test private_contacts
-          -p store --test record_revisions
-          -p store --test seed
-          -p store --test session_access'
+          allowed='-p lince-interface --test children'
           log="$RUNNER_TEMP/test.log"
           set -o pipefail
           status=0

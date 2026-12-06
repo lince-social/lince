@@ -149,6 +149,18 @@ impl Engine {
         }
         targets.sort();
         targets.dedup();
+        // A relation edit changes only its subject. Unattributed, every Record it
+        // links is annotated, as a direct Assertion change annotates its object
+        // too; an actor leaves Facts only on the Records its checkpoint covers
+        // (989f5585b's access_boundaries test).
+        let annotated = if actor.is_some() {
+            targets.clone()
+        } else {
+            let mut all = references.clone();
+            all.sort();
+            all.dedup();
+            all
+        };
         if targets.is_empty() || targets.len() > 128 {
             return Err(denied("Declare between one and 128 Records to edit"));
         }
@@ -161,7 +173,7 @@ impl Engine {
         self.require_permission_on(&mut tx, actor, "record:update")
             .await?;
         let mut checkpoint = self
-            .record_checkpoint_on(&mut tx, actor, targets.clone(), Operation::Update)
+            .record_checkpoint_on(&mut tx, actor, targets, Operation::Update)
             .await?;
         if actor.is_some() {
             let graph = crate::access::policy_graph_on(&mut tx, &references)
@@ -327,7 +339,7 @@ impl Engine {
             checkpoint.finish(&mut tx, properties).await?;
         }
         let mut facts = Vec::new();
-        for uid in targets {
+        for uid in annotated {
             if let Some(fact) = crate::append::append_one_in_transaction(
                 &mut tx,
                 nucleus::NewFact {

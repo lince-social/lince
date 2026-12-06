@@ -105,6 +105,25 @@ async fn generation(connection: &mut sqlx::SqliteConnection, uid: &str) -> i64 {
         .unwrap()
 }
 
+/// Corrupts a row with raw SQL while Transfer replication capture is paused: since 4538a0268
+/// `organ_contact` is replicated, and its capture trigger's `json_object` cannot hold the BLOB
+/// values these corruptions write, so it would abort the write before the code under test runs.
+async fn corrupt(connection: &mut sqlx::SqliteConnection, sql: &'static str, uid: &str) {
+    sqlx::query("UPDATE transfer_sync_control SET importing = 1 WHERE id = 1")
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind(uid)
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE transfer_sync_control SET importing = 0 WHERE id = 1")
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+}
+
 async fn contact_count(connection: &mut sqlx::SqliteConnection, uid: &str) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM organ_contact WHERE CAST(record_uid AS TEXT) = ?")
         .bind(uid)
@@ -674,11 +693,7 @@ async fn private_contacts_blocked_corrupt_or_deleted_current_peer_is_not_mutable
         "DELETE FROM organ_contact WHERE record_uid = ?",
     ] {
         let mut tx = store::write_tx(&f.store.pool).await.unwrap();
-        sqlx::query(mutation)
-            .bind(&f.contact)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
+        corrupt(&mut tx, mutation, &f.contact).await;
         let epoch = generation(&mut tx, &f.contact).await;
         assert!(epoch >= current.peer.generation);
         all_refuse(&mut tx, &f, epoch).await;
@@ -1048,13 +1063,12 @@ async fn private_contacts_malformed_contact_identity_is_not_an_absent_contact() 
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query(
+    corrupt(
+        &mut tx,
         "UPDATE organ_contact SET record_uid = CAST(record_uid AS BLOB) WHERE record_uid = ?",
+        &f.contact,
     )
-    .bind(&f.contact)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
+    .await;
     let epoch = generation(&mut tx, &f.contact).await;
     all_refuse(&mut tx, &f, epoch).await;
     assert!(

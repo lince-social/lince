@@ -25,7 +25,8 @@
 //!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
 //!   (stage 118, [`super::fault`]); "Molecule structure" (stage 049, [`super::molecule`]);
-//!   "Enter and return" (stage 044, [`super::scale_entry`]);
+//!   "Enter and return" (stage 044, [`super::scale_entry`]); "Trial as an object" (stage 048,
+//!   [`super::object_trial`]);
 //!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
@@ -1306,6 +1307,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::scale_entry::BENCH, move |w| {
             let (status, lines) = super::scale_entry::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The object trial bench (stage 048): a placement driven in a temporary trial, discarded
+        // with nothing written, kept as one guarded move and undone, revoked mid-trial.
+        let l = lab.clone();
+        look::button(w, line, super::object_trial::BENCH, move |w| {
+            let (status, lines) = super::object_trial::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

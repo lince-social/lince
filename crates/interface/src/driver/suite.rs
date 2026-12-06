@@ -689,6 +689,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-046-behavior-detail.case",
         include_str!("../../cases/workspace-046-behavior-detail.case"),
     ),
+    // Stage 048: the Laboratory's object trial bench: a placement driven in a temporary trial,
+    // released and discarded with nothing written, another kept as one guarded move and undone, a
+    // trial revoked mid-way.
+    (
+        "workspace-048-object-trial.case",
+        include_str!("../../cases/workspace-048-object-trial.case"),
+    ),
     // Stage 049: the Laboratory's molecule bench: a bond of the V2000 fixture edited and exported,
     // reopened with its rows reordered and the selected atoms matched, a symmetric record
     // repaired, stereo reported, a query bond and V3000 refused.

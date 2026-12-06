@@ -13,11 +13,50 @@ tags workspace
 output 1920x1200
 timeout 60
 
+# The shared allowance: every specialist study of this kind shares one bounded CPU worker (one job,
+# 128 MiB). A Robertson time course at the tightest admitted tolerance and smallest steps (about
+# 20,000 implicit steps, the longest run the method admits, some tens of milliseconds) is placed
+# first and started from the keyboard; this study's run follows a few milliseconds later, while the
+# first still holds the worker. The second is refused with its reason; the first finishes. Then the
+# view moves to the study, the first placement left off the output, and the study goes on alone.
+camera 0 0
 place "Inspect a chemical time course"
 wait for button "Run bounded study"
+camera 2000 0
+place "Inspect a chemical time course"
+wait for button "Run bounded study" #2
+camera 1000 0 zoom 0.5
+settle 1
 expect label "Zero-dimensional Robertson benchmark with fixed rate constants, closed material balance, dimensionless fractions, seconds. Reference times 0.4, 4 and 40 s." shown
 expect field "Study conditions (JSON)" value "{\"problem\":\"Robertson\",\"initial_fractions\":[1,0,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.5,\"relative_tolerance\":0.00001}"
 expect label "Study status" value "Ready to run the selected specimen."
+
+click field "Study conditions (JSON)" #1
+key Ctrl+A
+type "{\"problem\":\"Robertson\",\"initial_fractions\":[1,0,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.006,\"relative_tolerance\":0.000000002}"
+click field "Optional local JSON file" #1
+key Tab
+expect button "Run bounded study" #1 focused
+key Enter
+sleep 0.004
+key Tab
+sleep 0.004
+key Tab
+sleep 0.004
+key Tab
+sleep 0.004
+key Tab
+sleep 0.004
+expect button "Run bounded study" #2 focused
+key Enter
+wait for label "Study status" #2 value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+wait for label "Study status" #1 value "Retained study result"
+expect label "Independent comparison and retained report" #1 value "*\"coarseAcceptedRejected\": [\n      6908,\n      5\n    ],\n    \"fineAcceptedRejected\": [\n      13540,\n      5\n    ],*"
+expect label "Study status" #2 value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+expect label "Independent comparison and retained report" #2 value ""
+snapshot "quota"
+camera 2000 0 zoom 1
+settle 1
 
 # The canonical Robertson experiment against CVODE.
 click button "Run bounded study"
@@ -65,6 +104,8 @@ snapshot "refused"
 
 # Deleted, then brought back by undo: the retained report reopens.
 edit on
+wait for group "Edit panel"
+settle 2
 click group "Inspect a chemical time course"
 key Delete
 wait for window "Delete canvas items"
@@ -77,3 +118,4 @@ wait for label "Study status" value "Saved result available."
 expect label "Independent comparison and retained report" value "*\"fineAcceptedRejected\": [\n      311,\n      6\n    ],*\"maxReferenceDifference\": 0.000025148587461387706,*\"withinBudget\": true,*"
 expect field "Study conditions (JSON)" value "{\"problem\":\"Robertson\",\"initial_fractions\":[0.9,0.1,0],\"initial_step_seconds\":0.0001,\"max_step_seconds\":0.5,\"relative_tolerance\":0.00001}"
 snapshot "reopened"
+

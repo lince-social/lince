@@ -4,7 +4,9 @@
 
 ## Selected method and reference
 
-B43 copper route revision 1. Uniform rectangular top-copper track at DC, 20 °C, authored 35 µm thickness and resistivity 1.724e-8 Ω·m. Independent sheet-resistance comparison using the pinned fixture dimensions. The accepted range excludes vias, AC effects and bottom tracks.
+B43 copper route revision 1. Uniform rectangular top-copper track at DC, 20 °C, authored 35 µm thickness and resistivity 1.724e-8 Ω·m. The accepted range excludes vias, AC effects and bottom tracks.
+
+The independent reference shares neither the routed geometry nor the authored resistivity: track 4's drawing dimensions (5 mm × 0.30 mm) and the International Annealed Copper Standard, a conductivity of 58.0 MS/m at 20 °C (100 % IACS, IEC 60028). The authored resistivity is that standard rounded to four figures, so the receipt shows a real residual, −6.568e-7 Ω (−0.0080 %) at 35 µm, against a stated tolerance of 0.01 %. (The first revision compared with a sheet resistance derived from the same resistivity, which made the residual zero by construction.)
 
 ## Implementation handoff
 

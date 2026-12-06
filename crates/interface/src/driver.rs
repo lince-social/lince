@@ -63,6 +63,7 @@ pub mod water_photons;
 pub mod decay_inventory;
 pub mod heat_response;
 pub mod planet_position;
+pub mod orbit;
 pub(crate) mod science_study;
 pub mod corridor;
 pub mod crystal_cell;

@@ -1,7 +1,35 @@
 //! A case carried out in the running program: each step through the Stage's own input lane, each
 //! wait and expectation polled against what Content and the Stage say.
+//!
+//! **A wait that cannot succeed ends early.** A wait polls up to the case's `timeout`, but a wait
+//! on a control (`wait for`, `expect`, `wait gone`, and the look for the control a press, a hover,
+//! a drag or a wheel acts on) fails at once, with the reason it would have given at the timeout,
+//! when one of two rules says that waiting longer cannot change its outcome:
+//! - **off the output**: the control is there and placed off the output, and scrolling it into
+//!   view ([`Run::reveal`]) leaves it at the same place [`OFF_TRIES`] times over at least
+//!   [`OFF_FOR`];
+//! - **no progress**: nothing in the program changed for the case's `patience` (5 s by default):
+//!   not the accessible tree (its controls, names, values, states and boxes), not the jobs (none
+//!   in flight, none started or landed), not the Stage's transactions from Content, not where the
+//!   Stage places the awaited control; and the program is not busy elsewhere: no child process
+//!   (a bounded worker), less than half a core spent ([`COMPUTING`]), the Stage's layout asleep.
+//!
+//! **A case goes on after a failed step.** Each failure is recorded (its line, step and reason,
+//! the accessible tree, the output's picture on a host that gives one) and the next step runs, so
+//! one run reports every failure a case meets; each later failure is marked as coming after the
+//! first (`after_failure`, `first_failure_line`) and whether the screen changed between the two
+//! (`screen_changed`), to tell root causes from their consequences ([`Failures`]). The case fails
+//! when any step failed. A case-wide time limit ([`Reach::limit`]) ends it, the steps left
+//! counted as a failure; each failure is also written to the case's journal as it happens, so a
+//! crash loses none ([`Reach::journal`]).
+//!
+//! The expectations themselves are as strict as ever: a rule only stops a poll whose last look
+//! failed, with that look's reason. Waits on a state that is still changing keep their whole
+//! timeout: `moving`, `wait rest`, `settle` and the placing of every store kind are not watched,
+//! and anything that moves or computes counts as a change. `patience 0` in a case (or
+//! `drive --patient`) turns both rules off.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -16,7 +44,7 @@ use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::{PointerCtl, StageStatus};
 use serde_json::json;
 
-use super::case::{Case, Payload, State, Step, Target};
+use super::case::{Case, Line, Payload, State, Step, Target};
 use super::find::{self, Found};
 use super::input;
 
@@ -33,6 +61,11 @@ pub struct Reach<'a> {
     pub picture: bool,
     /// Where pictures and crops are written.
     pub out_dir: PathBuf,
+    /// Where each failure is written as it happens, a JSON line (the case's journal): the
+    /// failures known before a crash, for the `drive` command.
+    pub journal: Option<PathBuf>,
+    /// The case's time limit from its first step: the steps left then are not run (a failure).
+    pub limit: Option<Duration>,
 }
 
 /// A control Content has, where the Stage shows it.
@@ -41,7 +74,107 @@ struct Seen {
     found: Found,
     /// Its box on the first output, logical px; `None`: no view shows it there.
     at: Option<[f32; 4]>,
+    /// Where the Stage places it, logical px, on the output or off it; `None`: hidden, or no view
+    /// places it.
+    placed: Option<[f32; 4]>,
     hidden: bool,
+}
+
+/// How many tries to scroll a control into view, at least, before the off-output rule ends its
+/// wait.
+const OFF_TRIES: u32 = 3;
+/// How long, at least, a control stays at one place off the output before that rule ends its wait.
+const OFF_FOR: Duration = Duration::from_millis(500);
+/// How often the no-progress rule looks at the program.
+const SAMPLE: Duration = Duration::from_millis(250);
+/// The share of one core the program spends, between two looks of the no-progress rule, from
+/// which it counts as computing (a change): a solve on a thread of its own that shows nothing
+/// until it ends.
+const COMPUTING: f64 = 0.5;
+
+/// Whether this process has a child process (a bounded worker, a converter): the program waits
+/// on work done elsewhere, which counts as a change for the no-progress rule.
+fn children_running() -> bool {
+    std::fs::read_dir("/proc/self/task").is_ok_and(|tasks| {
+        tasks.flatten().any(|task| {
+            std::fs::read_to_string(task.path().join("children"))
+                .is_ok_and(|children| !children.trim().is_empty())
+        })
+    })
+}
+
+/// Whether the program spent at least [`COMPUTING`] of a core since the last look (`last`: when,
+/// and its CPU time then, ms), which this look replaces.
+fn computing(last: &mut Option<(Instant, f64)>, now: Instant, cpu_ms: f64) -> bool {
+    let busy = last.is_some_and(|(then, cpu)| {
+        let wall = now.duration_since(then).as_secs_f64() * 1e3;
+        wall > 0.0 && (cpu_ms - cpu) / wall >= COMPUTING
+    });
+    *last = Some((now, cpu_ms));
+    busy
+}
+
+/// The off-output rule: a control that is there, off the output, and stays at the same place
+/// through the tries to scroll it into view.
+#[derive(Clone, Copy, Debug, Default)]
+struct OffOutput {
+    node: Option<NodeIdx>,
+    at: [f32; 4],
+    first: Option<Instant>,
+    tries: u32,
+}
+
+impl OffOutput {
+    /// Notes a try at `now` to scroll control `node`, placed at `at` off the output, into view:
+    /// whether it has stayed at that place through [`OFF_TRIES`] tries over [`OFF_FOR`]. Another
+    /// control or another place starts the count again.
+    fn stuck(&mut self, node: NodeIdx, at: [f32; 4], now: Instant) -> bool {
+        let same =
+            self.node == Some(node) && self.at.iter().zip(&at).all(|(a, b)| (a - b).abs() <= 0.5);
+        if !same {
+            *self = OffOutput {
+                node: Some(node),
+                at,
+                first: Some(now),
+                tries: 1,
+            };
+            return false;
+        }
+        self.tries += 1;
+        self.tries >= OFF_TRIES
+            && self
+                .first
+                .is_some_and(|first| now.duration_since(first) >= OFF_FOR)
+    }
+}
+
+/// The no-progress rule: what the program showed at each look, and since when it is the same.
+#[derive(Clone, Copy, Debug)]
+struct Stillness {
+    patience: Duration,
+    last: Option<u64>,
+    since: Instant,
+}
+
+impl Stillness {
+    fn new(patience: Duration, now: Instant) -> Self {
+        Stillness {
+            patience,
+            last: None,
+            since: now,
+        }
+    }
+
+    /// Notes a look at `now` (`None`: the program is busy or could not be asked, which counts as
+    /// a change): whether it has shown the same for the whole patience.
+    fn still(&mut self, sample: Option<u64>, now: Instant) -> bool {
+        if sample.is_none() || sample != self.last {
+            self.last = sample;
+            self.since = now;
+            return false;
+        }
+        now.duration_since(self.since) >= self.patience
+    }
 }
 
 /// What a step says about itself in the record.
@@ -50,8 +183,21 @@ type Told = Result<Option<serde_json::Value>, String>;
 struct Run<'a> {
     r: Reach<'a>,
     timeout: Duration,
+    /// The no-progress rule's patience; `None`: every wait polls its whole timeout (both rules
+    /// off).
+    patience: Option<Duration>,
+    /// The step being carried out, as the case writes it: what a wait that ends early names.
+    awaited: String,
+    /// The off-output rule's count in the poll under way.
+    off: OffOutput,
+    /// The no-progress rule's last look at the program's CPU time: when, and the time then (ms).
+    cpu_seen: Option<(Instant, f64)>,
+    /// Why the poll under way gives up now (the off-output rule), set by [`Run::sought`].
+    give_up: Option<String>,
     /// The usable rectangle the case set, logical px.
     usable: Option<[f32; 4]>,
+    /// The case's time limit: no wait polls past it.
+    case_deadline: Option<Instant>,
 }
 
 fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
@@ -150,18 +296,112 @@ impl Run<'_> {
         ]
     }
 
-    /// Polls `f` until it succeeds or the case's timeout passes; the last reason then.
-    fn until<T>(&mut self, mut f: impl FnMut(&mut Self) -> Result<T, String>) -> Result<T, String> {
-        let deadline = Instant::now() + self.timeout;
+    /// Polls `f` until it succeeds or the case's timeout passes; the last reason then. For a
+    /// state that may still be changing: neither rule of the module's doc ends it early.
+    fn until<T>(&mut self, f: impl FnMut(&mut Self) -> Result<T, String>) -> Result<T, String> {
+        self.poll(None, f)
+    }
+
+    /// [`Run::until`] for a wait on control `t`: it also ends, failed with the last reason, when
+    /// the off-output or the no-progress rule says waiting longer cannot change its outcome.
+    fn watched<T>(
+        &mut self,
+        t: &Target,
+        f: impl FnMut(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.poll(Some(t), f)
+    }
+
+    fn poll<T>(
+        &mut self,
+        watch: Option<&Target>,
+        mut f: impl FnMut(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let start = Instant::now();
+        let deadline = self
+            .case_deadline
+            .map_or(start + self.timeout, |d| d.min(start + self.timeout));
+        let patience = self.patience;
+        let watch = watch.filter(|_| patience.is_some());
+        let mut still = patience
+            .filter(|_| watch.is_some())
+            .map(|patience| Stillness::new(patience, start));
+        let mut next_look = start;
+        self.off = OffOutput::default();
+        self.give_up = None;
+        self.cpu_seen = None;
         loop {
-            match f(self) {
+            let tried = f(self);
+            let give_up = self.give_up.take();
+            let e = match tried {
                 Ok(v) => return Ok(v),
-                Err(e) if Instant::now() >= deadline => {
-                    return Err(format!("{e} (waited {:.1} s)", self.timeout.as_secs_f64()));
-                }
-                Err(_) => thread::sleep(Duration::from_millis(15)),
+                Err(e) => e,
+            };
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(format!("{e} (waited {:.1} s)", self.timeout.as_secs_f64()));
             }
+            let Some(t) = watch else {
+                thread::sleep(Duration::from_millis(15));
+                continue;
+            };
+            if let Some(why) = give_up {
+                return Err(format!(
+                    "{e} ({why}: the wait ended after {:.1} s of its {:.1} s)",
+                    start.elapsed().as_secs_f64(),
+                    self.timeout.as_secs_f64()
+                ));
+            }
+            if let Some(still) = still.as_mut()
+                && now >= next_look
+            {
+                next_look = now + SAMPLE;
+                let sample = self.sample(t);
+                if still.still(sample, Instant::now()) {
+                    return Err(format!(
+                        "{e} (nothing changed for {:.1} s while waiting for {t} at `{}`: the accessible tree, the labels' values, the jobs, the Stage's transactions and where {t} is placed all stayed the same, so the wait ended after {:.1} s of its {:.1} s)",
+                        still.patience.as_secs_f64(),
+                        self.awaited,
+                        start.elapsed().as_secs_f64(),
+                        self.timeout.as_secs_f64()
+                    ));
+                }
+            }
+            thread::sleep(Duration::from_millis(15));
         }
+    }
+
+    /// What the program shows now, as one number, for the no-progress rule: the accessible tree
+    /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions and
+    /// where it places the controls `t` names. `None` when the program is busy (a job in flight,
+    /// a child process, half a core or more spent since the last look, the Stage's layout awake)
+    /// or the Content thread did not answer: each counts as a change.
+    fn sample(&mut self, t: &Target) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        let busy = computing(&mut self.cpu_seen, Instant::now(), cpu_ms());
+        if busy || children_running() || self.r.status.dyn_awake.load(Ordering::Relaxed) {
+            return None;
+        }
+        let txns = self.r.status.txns.load(Ordering::Relaxed);
+        let content = find::ask(self.poster().ok()?, |w: &mut World| {
+            (w.jobs.in_flight() == 0).then(|| {
+                let mut h = std::hash::DefaultHasher::new();
+                find::tree(w).hash(&mut h);
+                let jobs = w.jobs.stats;
+                (jobs.started, jobs.finished, jobs.cancelled).hash(&mut h);
+                h.finish()
+            })
+        })
+        .ok()??;
+        let placed: Vec<Option<[u32; 4]>> = self
+            .see(t)
+            .ok()?
+            .iter()
+            .map(|s| s.placed.map(|b| b.map(f32::to_bits)))
+            .collect();
+        let mut h = std::hash::DefaultHasher::new();
+        (content, txns, placed).hash(&mut h);
+        Some(h.finish())
     }
 
     /// Every control the target names, each with where the Stage shows it.
@@ -174,10 +414,14 @@ impl Run<'_> {
             .map(|found| {
                 let located = self.r.adder.locate(0, found.item, found.slot, found.rect);
                 let hidden = located.is_some_and(|(_, hidden)| hidden);
-                let at = located
-                    .map(|(b, _)| b)
-                    .filter(|b| !hidden && meets(*b, out).is_some());
-                Seen { found, at, hidden }
+                let placed = located.map(|(b, _)| b).filter(|_| !hidden);
+                let at = placed.filter(|b| meets(*b, out).is_some());
+                Seen {
+                    found,
+                    at,
+                    placed,
+                    hidden,
+                }
             })
             .collect())
     }
@@ -192,14 +436,25 @@ impl Run<'_> {
     /// off the output (below a panel's fold, scrolled away in its list) is scrolled to before the
     /// next look ([`Run::reveal`]). The presses and the waits and expectations that a control
     /// shows go through it; the ones that it does not show (`gone`, `showing N`) do not, so they
-    /// never scroll a panel to find what they test is away.
+    /// never scroll a panel to find what they test is away. A control the Stage places off the
+    /// output that the scrolling leaves where it was is the off-output rule's (the module's doc).
     fn sought(&mut self, t: &Target) -> Result<Seen, String> {
         let all = self.see(t)?;
         match pick(t, &all) {
             Err(e) => {
                 // Present but off the output: it may be scrolled away in its panel.
                 if let Some(s) = all.last().filter(|s| !s.hidden) {
-                    self.reveal(s.found.node)?;
+                    let (node, placed) = (s.found.node, s.placed);
+                    self.reveal(node)?;
+                    if let Some(at) = placed
+                        && self.off.stuck(node, at, Instant::now())
+                    {
+                        self.give_up = Some(format!(
+                            "it stays off the output at {} after {} tries to scroll it into view",
+                            boxed(at),
+                            self.off.tries
+                        ));
+                    }
                 }
                 Err(e)
             }
@@ -249,15 +504,15 @@ impl Run<'_> {
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         for _ in 0..4 {
-            let sought = self.until(|r| r.sought(t))?;
+            let sought = self.watched(t, |r| r.sought(t))?;
             self.reveal(sought.found.node)?;
-            let mut seen = self.until(|r| r.one(t))?;
+            let mut seen = self.watched(t, |r| r.one(t))?;
             // A page rebuilt by the step before (a press the Content thread took only now) has
             // the control again as a new row: the old one was revealed, or nothing was when it
             // had gone, and the new one may still sit below its panel's fold. Reveal that one.
             if seen.found.node != sought.found.node {
                 self.reveal(seen.found.node)?;
-                seen = self.until(|r| r.one(t))?;
+                seen = self.watched(t, |r| r.one(t))?;
             }
             let p = self.middle(&seen);
             self.pointer(p, PointerCtl::Motion);
@@ -539,13 +794,13 @@ impl Run<'_> {
     fn expect(&mut self, t: &Target, state: &State) -> Told {
         match state {
             State::Absent => {
-                return self.until(|r| match r.see(t)?.iter().find_map(|s| s.at) {
+                return self.watched(t, |r| match r.see(t)?.iter().find_map(|s| s.at) {
                     Some(at) => Err(format!("{t} is on the output at {}", boxed(at))),
                     None => Ok(None),
                 });
             }
             State::Showing(n) => {
-                return self.until(|r| {
+                return self.watched(t, |r| {
                     let found = r.see(t)?.iter().filter(|s| s.at.is_some()).count();
                     if found == *n {
                         Ok(None)
@@ -581,7 +836,7 @@ impl Run<'_> {
                 });
             }
             State::Count(n) => {
-                return self.until(|r| {
+                return self.watched(t, |r| {
                     let found = r.see(t)?.len();
                     if found == *n {
                         Ok(None)
@@ -591,13 +846,13 @@ impl Run<'_> {
                 });
             }
             State::Painted => {
-                let seen = self.until(|r| r.sought(t))?;
+                let seen = self.watched(t, |r| r.sought(t))?;
                 thread::sleep(Duration::from_millis(60));
                 return self.painted(t, &seen);
             }
             _ => {}
         }
-        self.until(|r| {
+        self.watched(t, |r| {
             let s = r.sought(t)?;
             let at = s.at.unwrap_or([0.0; 4]);
             let is = |ok: bool, otherwise: String| {
@@ -1045,7 +1300,6 @@ impl Run<'_> {
 
 /// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
 /// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
-#[cfg(feature = "measure")]
 fn cpu_ms() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
     let fields: Vec<&str> = stat
@@ -1060,78 +1314,250 @@ fn cpu_ms() -> f64 {
     (ticks(11) + ticks(12)) * 10.0
 }
 
-/// Carries out a case's steps in order, stopping at the first that fails; the record names each
-/// step with its line, the frames the Stage drew (with `--features measure`, how long it took and
-/// the process's CPU time meanwhile), and the failure with its file, line and reason.
-pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
-    let mut run = Run {
-        r: reach,
-        timeout: Duration::from_secs_f64(case.timeout),
-        usable: None,
-    };
-    let mut steps = Vec::new();
-    let mut failure = None;
-    let mut failures = Vec::new();
-    let mut skipping = false;
-    let started = Instant::now();
-    for line in &case.steps {
-        if skipping {
-            if matches!(line.step, Step::Snapshot(_)) {
-                skipping = false;
+/// What a case's run is shown of the program where a step failed: the accessible tree (`None`:
+/// the Content thread did not answer) and the picture of the output it kept (`None`: a host
+/// without pictures).
+#[derive(Clone, Debug, Default)]
+struct Look {
+    tree: Option<String>,
+    picture: Option<PathBuf>,
+}
+
+/// What carries a case's steps out: the running program ([`Run`]), or a test's stand-in.
+trait Carrier {
+    /// Carries out one step: what it told, and its record so far (its line, its text, the
+    /// frames meanwhile).
+    fn carry(&mut self, line: &Line, deadline: Option<Instant>) -> (Told, serde_json::Value);
+    /// The program where step `line` failed.
+    fn look(&mut self, line: usize) -> Look;
+    /// A failure as soon as it is known, kept outside the process (the case's journal): what
+    /// the run leaves when the program crashes before its record is written.
+    fn note(&mut self, failure: &serde_json::Value);
+}
+
+/// Every failure of a case, each marked against the case's first: a later one may only follow
+/// from it (`after_failure`, `first_failure_line`), more likely when the screen did not change
+/// between the two (`screen_changed: false`).
+#[derive(Debug, Default)]
+pub(super) struct Failures {
+    /// The first failure's line and the screen then (a hash of the accessible tree).
+    first: Option<(usize, Option<u64>)>,
+    /// The last failure that carried the tree, and that tree's hash: a later one with the same
+    /// tree names it instead of repeating it.
+    tree_at: Option<(usize, u64)>,
+    pub(super) list: Vec<serde_json::Value>,
+}
+
+impl Failures {
+    /// Records a failure at `line` of step `step`, for `reason`, with the program as it was then;
+    /// returns the record.
+    pub(super) fn add(
+        &mut self,
+        line: usize,
+        step: &str,
+        reason: &str,
+        tree: Option<&str>,
+        picture: Option<&Path>,
+    ) -> serde_json::Value {
+        use std::hash::{Hash, Hasher};
+        let screen = tree.map(|t| {
+            let mut h = std::hash::DefaultHasher::new();
+            t.hash(&mut h);
+            h.finish()
+        });
+        let mut record = json!({ "line": line, "step": step, "reason": reason });
+        match self.first {
+            None => {
+                self.first = Some((line, screen));
+                record["after_failure"] = json!(false);
             }
-            steps.push(json!({ "line": line.line, "step": line.text, "skipped": "an earlier step failed" }));
-            continue;
+            Some((first, then)) => {
+                record["after_failure"] = json!(true);
+                record["first_failure_line"] = json!(first);
+                record["screen_changed"] = json!(then.zip(screen).map(|(a, b)| a != b));
+            }
         }
-        #[cfg(feature = "measure")]
-        let (t, cpu) = (Instant::now(), cpu_ms());
-        let frames = run.frames();
-        let told = run.step(&line.step);
-        let mut record = json!({ "line": line.line, "step": line.text, "frames": run.frames().saturating_sub(frames) });
-        #[cfg(feature = "measure")]
-        {
-            record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
-            record["cpu_ms"] = json!(cpu_ms() - cpu);
+        match (tree, screen, self.tree_at) {
+            (Some(_), Some(hash), Some((at, same))) if hash == same => {
+                record["tree_same_as_line"] = json!(at);
+            }
+            (Some(tree), Some(hash), _) => {
+                record["tree"] = json!(tree);
+                self.tree_at = Some((line, hash));
+            }
+            _ => {}
         }
+        if let Some(picture) = picture {
+            record["picture"] = json!(picture);
+        }
+        self.list.push(record.clone());
+        record
+    }
+}
+
+/// A failure's record without its tree: what the journal keeps (a line each, small).
+fn without_tree(failure: &serde_json::Value) -> serde_json::Value {
+    let mut lean = failure.clone();
+    if let Some(record) = lean.as_object_mut() {
+        record.remove("tree");
+    }
+    lean
+}
+
+/// Carries out every step of a case in order. A failed step is recorded (its line, its reason,
+/// the tree and the picture then, how it stands to the first failure) and the next step runs:
+/// a case reports every failure it meets, and fails when any step failed. Once `deadline` (the
+/// case's time limit) passes, the steps left are not run and that is a failure too.
+fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> serde_json::Value {
+    let started = Instant::now();
+    let mut steps = Vec::new();
+    let mut failures = Failures::default();
+    let mut first = None;
+    let mut ran = 0usize;
+    for (i, line) in case.steps.iter().enumerate() {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            let left = case.steps.len() - i;
+            let limit = deadline.map_or(0.0, |d| d.duration_since(started).as_secs_f64());
+            let reason = format!(
+                "the case ran past its time limit of {limit:.0} s: this step and the {} after it were not run",
+                left - 1
+            );
+            let look = c.look(line.line);
+            let failed = failures.add(
+                line.line,
+                &line.text,
+                &reason,
+                look.tree.as_deref(),
+                look.picture.as_deref(),
+            );
+            c.note(&without_tree(&failed));
+            first.get_or_insert_with(|| json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": look.tree }));
+            for rest in &case.steps[i..] {
+                steps.push(json!({ "line": rest.line, "step": rest.text, "skipped": "the case's time limit passed" }));
+            }
+            break;
+        }
+        ran += 1;
+        let (told, mut record) = c.carry(line, deadline);
         match told {
             Ok(detail) => {
                 if let Some(detail) = detail {
                     record["detail"] = detail;
                 }
-                steps.push(record);
             }
             Err(reason) => {
                 record["failed"] = json!(reason);
-                steps.push(record);
-                let tree = run
-                    .r
-                    .poster
-                    .as_ref()
-                    .and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
-                let failed = json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": tree });
-                if case.go_on {
-                    failures
-                        .push(json!({ "line": line.line, "step": line.text, "reason": reason }));
-                    failure.get_or_insert(failed);
-                    skipping = !matches!(line.step, Step::Snapshot(_));
-                    continue;
-                }
-                failure = Some(failed);
-                break;
+                let look = c.look(line.line);
+                let failed = failures.add(
+                    line.line,
+                    &line.text,
+                    &reason,
+                    look.tree.as_deref(),
+                    look.picture.as_deref(),
+                );
+                record["after_failure"] = failed["after_failure"].clone();
+                c.note(&without_tree(&failed));
+                first.get_or_insert_with(|| json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": look.tree }));
             }
         }
+        steps.push(record);
     }
     json!({
         "case": case.name,
         "file": case.path,
         "covers": case.covers,
-        "failures": failures,
-        "passed": failure.is_none(),
+        "passed": failures.list.is_empty(),
+        "failed_steps": failures.list.len(),
+        "failures": failures.list,
         "ms": started.elapsed().as_secs_f64() * 1e3,
-        "steps_run": steps.len(),
+        "steps_run": ran,
         "steps_total": case.steps.len(),
         "steps": steps,
-        "failure": failure,
+        "failure": first,
     })
+}
+
+impl Carrier for Run<'_> {
+    fn carry(&mut self, line: &Line, deadline: Option<Instant>) -> (Told, serde_json::Value) {
+        #[cfg(feature = "measure")]
+        let (t, cpu) = (Instant::now(), cpu_ms());
+        let frames = self.frames();
+        self.awaited.clone_from(&line.text);
+        self.case_deadline = deadline;
+        let told = self.step(&line.step);
+        #[allow(unused_mut)]
+        let mut record = json!({ "line": line.line, "step": line.text, "frames": self.frames().saturating_sub(frames) });
+        #[cfg(feature = "measure")]
+        {
+            record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
+            record["cpu_ms"] = json!(cpu_ms() - cpu);
+        }
+        (told, record)
+    }
+
+    fn look(&mut self, line: usize) -> Look {
+        let tree = self
+            .r
+            .poster
+            .as_ref()
+            .and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
+        let picture = 'picture: {
+            if !self.r.picture {
+                break 'picture None;
+            }
+            let Ok(image) = self.picture() else {
+                break 'picture None;
+            };
+            let rgb: Vec<[u8; 3]> = image
+                .bgra
+                .chunks_exact(4)
+                .map(|px| [px[2], px[1], px[0]])
+                .collect();
+            self.write_png(
+                &format!("failed-line-{line}"),
+                image.width,
+                image.height,
+                &rgb,
+            )
+            .ok()
+        };
+        Look { tree, picture }
+    }
+
+    fn note(&mut self, failure: &serde_json::Value) {
+        use std::io::Write;
+        let Some(path) = &self.r.journal else {
+            return;
+        };
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(file, "{failure}");
+        }
+    }
+}
+
+/// Carries out a case's steps in order, every one of them whatever failed before it (until the
+/// case's time limit, [`Reach::limit`]); the record names each step with its line, the frames the
+/// Stage drew (with `--features measure`, how long it took and the process's CPU time meanwhile),
+/// every failure with its line, reason and tree and how it stands to the first failure
+/// ([`Failures`]), and the first failure (`failure`) with its file.
+pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
+    let deadline = reach.limit.map(|limit| Instant::now() + limit);
+    let mut run = Run {
+        r: reach,
+        timeout: Duration::from_secs_f64(case.timeout),
+        patience: (case.patience > 0.0).then(|| Duration::from_secs_f64(case.patience)),
+        awaited: String::new(),
+        off: OffOutput::default(),
+        cpu_seen: None,
+        give_up: None,
+        usable: None,
+        case_deadline: None,
+    };
+    carry_out(case, deadline, &mut run)
 }
 
 #[cfg(test)]
@@ -1154,6 +1580,269 @@ mod tests {
         }
         assert_eq!(ink(&faint).1, 0);
         assert_eq!(ink(&[]), ([0, 0, 0], 0));
+    }
+
+    #[test]
+    fn a_control_off_the_output_that_scrolling_leaves_in_place_is_stuck() {
+        let t0 = Instant::now();
+        let at = [10.0, 2_400.0, 80.0, 24.0];
+        let mut off = OffOutput::default();
+        assert!(!off.stuck(7, at, t0), "the first try only starts the count");
+        assert!(!off.stuck(7, at, t0 + OFF_FOR), "two tries are not enough");
+        assert!(
+            off.stuck(7, at, t0 + OFF_FOR),
+            "three tries over OFF_FOR are"
+        );
+        let mut quick = OffOutput::default();
+        for _ in 0..OFF_TRIES * 4 {
+            assert!(
+                !quick.stuck(7, at, t0),
+                "many tries in less than OFF_FOR are not stuck"
+            );
+        }
+        assert!(quick.stuck(7, at, t0 + OFF_FOR));
+        // A control that moves between the tries (a panel sliding in, a list scrolling) starts
+        // the count again, and so does another control.
+        let mut moving = OffOutput::default();
+        for i in 0..10 {
+            let at = [10.0, 2_400.0 - 40.0 * i as f32, 80.0, 24.0];
+            assert!(!moving.stuck(7, at, t0 + OFF_FOR * i));
+        }
+        let mut other = OffOutput::default();
+        assert!(!other.stuck(7, at, t0));
+        assert!(!other.stuck(7, at, t0 + OFF_FOR));
+        assert!(!other.stuck(8, at, t0 + OFF_FOR * 2));
+        assert!(!other.stuck(8, at, t0 + OFF_FOR * 3));
+        assert!(other.stuck(8, at, t0 + OFF_FOR * 3));
+        // Half a pixel is the same place; more is a move.
+        let mut jitter = OffOutput::default();
+        assert!(!jitter.stuck(7, at, t0));
+        assert!(!jitter.stuck(7, [10.4, 2_400.0, 80.0, 24.0], t0 + OFF_FOR));
+        assert!(jitter.stuck(7, [10.0, 2_400.4, 80.0, 24.0], t0 + OFF_FOR));
+        let mut moved = OffOutput::default();
+        assert!(!moved.stuck(7, at, t0));
+        assert!(!moved.stuck(7, at, t0 + OFF_FOR));
+        assert!(!moved.stuck(7, [10.0, 2_401.0, 80.0, 24.0], t0 + OFF_FOR));
+    }
+
+    #[test]
+    fn a_wait_ends_only_after_the_whole_patience_without_a_change() {
+        let t0 = Instant::now();
+        let patience = Duration::from_secs(5);
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut s = Stillness::new(patience, t0);
+        assert!(!s.still(Some(1), at(0)));
+        assert!(!s.still(Some(1), at(4_999)));
+        assert!(s.still(Some(1), at(5_000)), "five seconds the same");
+        // Any change starts the patience again: a new tree, a busy program, no answer.
+        let mut s = Stillness::new(patience, t0);
+        assert!(!s.still(Some(1), at(0)));
+        assert!(!s.still(Some(2), at(4_000)));
+        assert!(!s.still(Some(2), at(8_999)));
+        assert!(s.still(Some(2), at(9_000)));
+        let mut busy = Stillness::new(patience, t0);
+        for ms in (0..60_000).step_by(250) {
+            assert!(
+                !busy.still(None, at(ms)),
+                "a busy program never ends a wait"
+            );
+        }
+        assert!(!busy.still(Some(3), at(60_000)));
+        assert!(!busy.still(Some(3), at(64_999)));
+        assert!(busy.still(Some(3), at(65_000)));
+        // Changing back and forth is changing (a value that ticks, a body that settles).
+        let mut ticking = Stillness::new(patience, t0);
+        for (i, ms) in (0..60_000).step_by(1_000).enumerate() {
+            assert!(!ticking.still(Some(i as u64 % 2), at(ms)));
+        }
+    }
+
+    #[test]
+    fn a_program_that_computes_or_waits_on_a_child_is_busy() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut last = None;
+        assert!(
+            !computing(&mut last, at(0), 1_000.0),
+            "the first look has nothing to compare"
+        );
+        assert!(
+            !computing(&mut last, at(250), 1_020.0),
+            "8 % of a core is idle"
+        );
+        assert!(
+            computing(&mut last, at(500), 1_270.0),
+            "a whole core is computing"
+        );
+        assert!(
+            computing(&mut last, at(750), 1_395.0),
+            "half a core is computing"
+        );
+        assert!(!computing(&mut last, at(1_000), 1_405.0));
+        assert!(!computing(&mut last, at(1_000), 1_505.0), "no time passed");
+        assert_eq!(
+            last,
+            Some((at(1_000), 1_505.0)),
+            "each look replaces the last"
+        );
+    }
+
+    /// A stand-in for the running program: steps that fail at given lines, and the screen (the
+    /// tree) as it is from given lines on.
+    struct Fake {
+        fail: Vec<(usize, &'static str)>,
+        screens: Vec<(usize, &'static str)>,
+        carried: Vec<usize>,
+        noted: Vec<serde_json::Value>,
+    }
+
+    impl Fake {
+        fn new(fail: &[(usize, &'static str)], screens: &[(usize, &'static str)]) -> Self {
+            Fake {
+                fail: fail.to_vec(),
+                screens: screens.to_vec(),
+                carried: Vec::new(),
+                noted: Vec::new(),
+            }
+        }
+    }
+
+    impl Carrier for Fake {
+        fn carry(&mut self, line: &Line, _: Option<Instant>) -> (Told, serde_json::Value) {
+            self.carried.push(line.line);
+            let told = match self.fail.iter().find(|(l, _)| *l == line.line) {
+                Some((_, reason)) => Err(reason.to_string()),
+                None => Ok(None),
+            };
+            (told, json!({ "line": line.line, "step": line.text }))
+        }
+
+        fn look(&mut self, line: usize) -> Look {
+            let tree = self
+                .screens
+                .iter()
+                .rev()
+                .find(|(from, _)| *from <= line)
+                .map(|(_, tree)| tree.to_string());
+            Look {
+                tree,
+                picture: None,
+            }
+        }
+
+        fn note(&mut self, failure: &serde_json::Value) {
+            self.noted.push(failure.clone());
+        }
+    }
+
+    fn six_steps() -> Case {
+        super::super::case::parse(
+            "x.case",
+            "key Tab\nkey Tab\nkey Tab\nkey Tab\nkey Tab\nkey Tab\n",
+        )
+        .expect("a case")
+    }
+
+    #[test]
+    fn a_case_with_several_independent_failures_reports_every_one() {
+        let case = six_steps();
+        let mut fake = Fake::new(
+            &[
+                (2, "no button “A”"),
+                (4, "no field “B”"),
+                (5, "label “C” shows “x”, not “y”"),
+            ],
+            &[(1, "tree one"), (5, "tree two")],
+        );
+        let record = carry_out(&case, None, &mut fake);
+        assert_eq!(fake.carried, [1, 2, 3, 4, 5, 6], "every step ran");
+        assert_eq!(record["passed"], json!(false));
+        assert_eq!(record["failed_steps"], json!(3));
+        assert_eq!(record["steps_run"], json!(6));
+        let failures = record["failures"].as_array().expect("the failures");
+        let lines: Vec<u64> = failures.iter().filter_map(|f| f["line"].as_u64()).collect();
+        assert_eq!(lines, [2, 4, 5]);
+        assert_eq!(failures[1]["reason"], json!("no field “B”"));
+        // The first failure, kept as before, names its file and carries the tree.
+        assert_eq!(record["failure"]["line"], json!(2));
+        assert_eq!(record["failure"]["file"], json!("x.case"));
+        assert_eq!(record["failure"]["tree"], json!("tree one"));
+        // The steps that failed say so in their own records; the others do not.
+        let steps = record["steps"].as_array().expect("the steps");
+        assert_eq!(steps.len(), 6);
+        assert!(steps[1].get("failed").is_some() && steps[2].get("failed").is_none());
+        // Each failure was written to the journal as it happened, without the tree.
+        assert_eq!(fake.noted.len(), 3);
+        assert!(fake.noted.iter().all(|f| f.get("tree").is_none()));
+        assert_eq!(fake.noted[2]["line"], json!(5));
+    }
+
+    #[test]
+    fn a_failure_after_the_first_is_marked_with_whether_the_screen_changed() {
+        let case = six_steps();
+        let mut fake = Fake::new(
+            &[(2, "first"), (4, "same screen"), (5, "new screen")],
+            &[(1, "tree one"), (5, "tree two")],
+        );
+        let record = carry_out(&case, None, &mut fake);
+        let f = record["failures"].as_array().expect("the failures");
+        assert_eq!(f[0]["after_failure"], json!(false));
+        assert!(f[0].get("first_failure_line").is_none() && f[0].get("screen_changed").is_none());
+        assert_eq!(f[0]["tree"], json!("tree one"));
+        assert_eq!(f[1]["after_failure"], json!(true));
+        assert_eq!(f[1]["first_failure_line"], json!(2));
+        assert_eq!(
+            f[1]["screen_changed"],
+            json!(false),
+            "the screen as at the first"
+        );
+        assert_eq!(
+            f[1]["tree_same_as_line"],
+            json!(2),
+            "the same tree is not repeated"
+        );
+        assert!(f[1].get("tree").is_none());
+        assert_eq!(f[2]["after_failure"], json!(true));
+        assert_eq!(f[2]["first_failure_line"], json!(2));
+        assert_eq!(f[2]["screen_changed"], json!(true));
+        assert_eq!(f[2]["tree"], json!("tree two"));
+        let steps = record["steps"].as_array().expect("the steps");
+        assert_eq!(steps[1]["after_failure"], json!(false));
+        assert_eq!(steps[3]["after_failure"], json!(true));
+        // A screen that could not be read says nothing about a change.
+        let mut unread = Failures::default();
+        unread.add(3, "wait for button “A”", "no button “A”", None, None);
+        let later = unread.add(7, "click button “B”", "no button “B”", Some("tree"), None);
+        assert_eq!(later["screen_changed"], json!(null));
+        assert_eq!(later["first_failure_line"], json!(3));
+    }
+
+    #[test]
+    fn a_case_that_passes_reports_no_failure_and_one_past_its_limit_stops() {
+        let case = six_steps();
+        let mut fake = Fake::new(&[], &[(1, "tree")]);
+        let record = carry_out(
+            &case,
+            Some(Instant::now() + Duration::from_secs(3_600)),
+            &mut fake,
+        );
+        assert_eq!(record["passed"], json!(true));
+        assert_eq!(record["failures"], json!([]));
+        assert_eq!(record["failure"], json!(null));
+        assert!(fake.noted.is_empty());
+        // Past its limit, the steps left are not run, and that is a failure.
+        let mut late = Fake::new(&[], &[(1, "tree")]);
+        let record = carry_out(&case, Some(Instant::now()), &mut late);
+        assert!(late.carried.is_empty());
+        assert_eq!(record["passed"], json!(false));
+        assert_eq!(record["steps_run"], json!(0));
+        let reason = record["failures"][0]["reason"].as_str().unwrap_or("");
+        assert!(
+            reason.contains("time limit") && reason.contains("the 5 after it"),
+            "{reason}"
+        );
+        assert_eq!(record["steps"].as_array().map(Vec::len), Some(6));
+        assert_eq!(late.noted.len(), 1);
     }
 
     #[test]

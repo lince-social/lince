@@ -127,8 +127,7 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
 
     // Interrupted after a few tiles.
     let cancel = Arc::new(AtomicBool::new(false));
-    let calls = Arc::new(AtomicU64::new(0));
-    let (stop, count) = (cancel.clone(), calls.clone());
+    let (stop, count) = (cancel.clone(), AtomicU64::new(0));
     let progress = Arc::new(Progress {
         wake: Some(Arc::new(move || {
             // The first wake announces the total; each later one is a tile done.
@@ -139,7 +138,7 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         ..Progress::default()
     });
     let interrupted = prepare(
-        first.clone(),
+        first,
         definition(),
         destination.clone(),
         cancel,

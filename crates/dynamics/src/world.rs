@@ -156,6 +156,16 @@ impl Default for Tuning {
 /// wire's [`lince_wire::DynCmd`] into these.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorldCmd {
+    ReviseMaterial {
+        row: Row,
+        revision: u64,
+    },
+    AdoptMaterial {
+        row: Row,
+        revision: u64,
+        mass: f64,
+        policy: crate::material_transition::Policy,
+    },
     Settings(WorldSettings),
     AddBody {
         row: Row,
@@ -290,6 +300,8 @@ impl WorldCmd {
             WorldCmd::SetStatic { .. } => "set-static",
             WorldCmd::ReviseSupport { .. } => "revise-support",
             WorldCmd::SetSupport { .. } => "set-support",
+            WorldCmd::ReviseMaterial { .. } => "revise-material",
+            WorldCmd::AdoptMaterial { .. } => "adopt-material",
         }
     }
 }
@@ -426,6 +438,9 @@ struct Held {
 
 #[derive(Clone, Debug)]
 struct Body {
+    material: crate::material_transition::Status,
+    authored_pose: Pose,
+    adopted_planar_density: Option<f64>,
     row: Row,
     handle: BodyHandle,
     size: [f64; 2],
@@ -971,6 +986,76 @@ impl World {
         self.rows.contains_key(&row)
     }
 
+    pub fn material_state(&self, row: Row) -> Option<(crate::material_transition::Status, f64)> {
+        let b = self.body(row)?;
+        Some((b.material, self.eng.planar_mass(b.handle)?))
+    }
+    fn adopt_material(
+        &mut self,
+        row: Row,
+        revision: u64,
+        mass: f64,
+        policy: crate::material_transition::Policy,
+    ) {
+        use crate::material_transition::{Decision, Policy};
+        let Some(i) = self.slot_of(row) else { return };
+        let Some(b) = self.slots[i].as_mut() else {
+            return;
+        };
+        if revision != b.material.requested || revision <= b.material.active {
+            b.material.decision = Decision::Stale;
+            return;
+        }
+        if policy == Policy::Pin || policy == Policy::Defer {
+            b.material.decision = if policy == Policy::Pin {
+                Decision::Pinned
+            } else {
+                Decision::Deferred
+            };
+            return;
+        }
+        let Some(old) = self.eng.planar_mass(b.handle) else {
+            b.material.decision = Decision::Unsupported;
+            return;
+        };
+        if !mass.is_finite()
+            || !(1e-9..=1e12).contains(&mass)
+            || b.kind != BodyKind::Dynamic
+            || b.held.is_some()
+            || b.flags & FROZEN != 0
+        {
+            b.material.decision = Decision::Unsupported;
+            return;
+        }
+        let v = self
+            .eng
+            .vel(b.handle)
+            .lin
+            .map(|x| f64::from(x) * old / mass);
+        if v.iter()
+            .any(|v| !v.is_finite() || v.abs() > f32::MAX as f64)
+        {
+            b.material.decision = Decision::Unsupported;
+            return;
+        }
+        self.eng.replace_planar_mass(b.handle, mass);
+        b.adopted_planar_density = Some(mass / (4. * b.grown[0] * b.grown[1]).max(1e-9));
+        match policy {
+            Policy::PreserveMomentum => {
+                self.eng.set_linvel(b.handle, v, true);
+                b.material.decision = Decision::Transferred;
+            }
+            Policy::Restart => {
+                self.eng.set_pose(b.handle, &b.authored_pose, true);
+                self.eng.set_linvel(b.handle, [0.; 3], true);
+                b.material.decision = Decision::Restarted;
+            }
+            _ => unreachable!(),
+        }
+        b.material.active = revision;
+        b.material.epoch += 1;
+        b.changed = true;
+    }
     pub fn body_count(&self) -> usize {
         self.rows.len()
     }
@@ -1214,6 +1299,21 @@ impl World {
             WorldCmd::SetStatic { id, shape } => {
                 self.set_static(id, shape);
             }
+            WorldCmd::ReviseMaterial { row, revision } => {
+                if let Some(i) = self.slot_of(row)
+                    && let Some(b) = self.slots[i].as_mut()
+                    && revision > b.material.requested
+                {
+                    b.material.requested = revision;
+                    b.material.decision = crate::material_transition::Decision::Pending;
+                }
+            }
+            WorldCmd::AdoptMaterial {
+                row,
+                revision,
+                mass,
+                policy,
+            } => self.adopt_material(row, revision, mass, policy),
             WorldCmd::ReviseSupport { id, revision } => {
                 let s = self.supports.entry(id).or_default();
                 s.source = s.source.max(revision);
@@ -1302,6 +1402,9 @@ impl World {
                 b.group,
                 b.flags & FROZEN != 0,
             );
+            if let Some(density) = b.adopted_planar_density {
+                eng.replace_planar_mass(h, density * (4. * b.grown[0] * b.grown[1]).max(1e-9));
+            }
             if motion == Motion::Dynamic {
                 eng.set_linvel(h, vel.lin.map(|v| v as f64), false);
                 if sleeping {
@@ -1540,6 +1643,9 @@ impl World {
             flags & FROZEN != 0,
         );
         let body = Body {
+            material: Default::default(),
+            authored_pose: spec.pose,
+            adopted_planar_density: None,
             row,
             handle,
             size: spec.size,

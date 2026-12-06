@@ -1,7 +1,9 @@
 //! Spatial editing for local workspaces. Every edit shares the scene worker's
 //! version check, journal undo group and existing World record-change path.
+mod bulk_material;
 mod controls;
 mod copies;
+mod derived_density;
 mod doorway;
 use super::*;
 use lince_content::{
@@ -105,8 +107,12 @@ struct Data {
     positions: std::collections::BTreeMap<Pid, [f64; 3]>,
     selected: BTreeSet<Pid>,
     terrain: Vec<(Pid, TerrainEffectSpec)>,
+    bulk: std::collections::BTreeMap<Pid, lince_specimen::properties::bulk::Assignment>,
     materials: Vec<(Pid, MaterialSpec)>,
     model_sources: std::collections::BTreeMap<Pid, Text>,
+    derived: std::collections::BTreeMap<Pid, derived_density::Variant>,
+    effective_density:
+        std::collections::BTreeMap<Pid, lince_specimen::properties::binding::Binding>,
     lights: Vec<(Pid, LightSpec)>,
 }
 pub(super) enum Op {
@@ -143,6 +149,7 @@ pub(super) enum Op {
         uid: String,
         at: [f64; 3],
     },
+    Bulk(Pid, lince_specimen::properties::bulk::Assignment),
     Material {
         item: Pid,
         spec: MaterialSpec,
@@ -157,6 +164,7 @@ pub(super) enum Op {
         effect: TopologyEffect,
         center: [f64; 2],
     },
+    DerivedDensity(Pid, derived_density::Change),
     DeleteTerrain(Pid),
 }
 fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, String> {
@@ -236,7 +244,25 @@ fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, Stri
             .filter(|p| local(&p.pid))
             .filter_map(|p| copies::source(scene, p).map(|id| (p.pid, id)))
             .collect(),
+        bulk: w
+            .z_order
+            .iter()
+            .filter(|id| local(id))
+            .filter_map(|id| bulk_material::get(scene, *id).map(|v| (*id, v)))
+            .collect(),
         materials,
+        derived: w
+            .z_order
+            .iter()
+            .filter(|id| local(id))
+            .filter_map(|id| derived_density::read(scene, *id).map(|v| (*id, v)))
+            .collect(),
+        effective_density: w
+            .z_order
+            .iter()
+            .filter(|id| local(id))
+            .filter_map(|id| derived_density::active(scene, *id).map(|v| (*id, v)))
+            .collect(),
         lights,
     })
 }
@@ -324,8 +350,16 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
     let mut ops = Vec::new();
     match op {
         Op::Read => (),
+        Op::Bulk(id, assignment) => {
+            item(id)?;
+            ops.extend(bulk_material::ops(id, assignment)?);
+        }
         Op::Doorway { wall, target, .. } => return doorway::edit(s, item(wall)?, target),
         Op::MeshCopies { .. } => return Err("Editing a model requires its source package.".into()),
+        Op::DerivedDensity(id, change) => {
+            item(id)?;
+            ops.extend(derived_density::edit(s, id, change)?);
+        }
         Op::View(working_plane, selection_depth) => {
             if !working_plane.is_finite() || !(1.0..=100000.).contains(&selection_depth) {
                 return Err(

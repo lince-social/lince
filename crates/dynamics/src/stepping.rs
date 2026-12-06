@@ -241,11 +241,43 @@ impl Stepping for DynamicsDomain {
         h.u64(self.now);
         h.u64(self.world.tick());
         h.u64(self.pending.len() as u64);
+        for command in &self.pending {
+            match command {
+                WorldCmd::ReviseMaterial { row, revision } => {
+                    h.bytes(b"request-material");
+                    h.u32(*row);
+                    h.u64(*revision);
+                }
+                WorldCmd::AdoptMaterial {
+                    row,
+                    revision,
+                    mass,
+                    policy,
+                } => {
+                    h.bytes(b"adopt-material");
+                    h.u32(*row);
+                    h.u64(*revision);
+                    h.f64(*mass);
+                    h.bytes(&[*policy as u8]);
+                }
+                _ => {}
+            }
+        }
         h.i64(self.awake);
         let mut poses = Vec::new();
         self.world.all_poses(&mut poses);
         for (row, pose, vel) in poses {
             h.u32(row);
+            if let Some((material, mass)) = self.world.material_state(row)
+                && material.requested != 0
+            {
+                h.bytes(b"material/1");
+                h.u64(material.requested);
+                h.u64(material.active);
+                h.u64(material.epoch);
+                h.bytes(&[material.decision as u8]);
+                h.f64(mass);
+            }
             for p in pose.pos {
                 h.f64(p);
             }

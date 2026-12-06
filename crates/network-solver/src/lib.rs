@@ -6,6 +6,8 @@ pub mod domains;
 pub mod kinetics;
 mod linear;
 pub mod noise;
+pub mod motor;
+pub mod policy;
 mod step;
 pub mod thermal_model;
 mod topology;

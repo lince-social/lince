@@ -246,7 +246,15 @@ pub fn drive(arguments: Vec<String>) -> ExitCode {
 /// foreign job start the calling program again with this first argument; the product routes it
 /// here first thing in `main`, while it has one thread.
 pub fn bounded_worker() -> ExitCode {
-    lince_worker::child::main_with(&crate::worker_methods())
+    // The Laboratory's methods (its study, material import, op-amp, bracket and firmware runs),
+    // then the interface's own: the element-keeping glTF importer, photograph reconstruction
+    // (stage 090) and registered depth changes (stage 099). A worker looks a method up by name
+    // and takes the first, so the study listed twice is one.
+    let mut methods = lince_laboratory::METHODS.to_vec();
+    methods.extend_from_slice(crate::WORKER_METHODS);
+    methods.push(crate::photo_reconstruction::METHOD);
+    methods.push(crate::depth_changes::METHOD);
+    lince_worker::child::main_with(&methods)
 }
 
 /// Starts Lince again from `program` with this run's arguments, in this process's place (after

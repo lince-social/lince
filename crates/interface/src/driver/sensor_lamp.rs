@@ -1,0 +1,269 @@
+//! Wire a proximity sensor to a lamp and compare the driven and constant lenses.
+mod housing;
+use crate::store::{ComponentKinds, Entry};
+pub(crate) use housing::ENTRY as HOUSING;
+use lince_content::{
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    style::{LayoutStyle, Sizing},
+    vocab::ItemId,
+    world::World,
+};
+use lince_controls::look;
+use lince_scene::{Pid, Text, Value};
+use lince_workspace::model::StoreGroup;
+use serde::{Deserialize, Serialize};
+use std::{rc::Rc, sync::Arc};
+const KIND: &str = "laboratory.sensor_lamp";
+const KEY: &str = "sensor_lamp.definition.v1";
+pub(crate) const ENTRY: Entry = Entry {
+    kind: KIND,
+    name: "Sensor and lamp",
+    description: "Wire a proximity sensor to a lamp and compare the driven and constant lenses.",
+    size: [720., 480.],
+    group: StoreGroup::Castles,
+};
+pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
+    is_kind: |k| k == KIND || k == housing::KIND,
+    is_default: |_| false,
+    declare,
+    forget: housing::forget,
+    starting: |_| Vec::new(),
+    seeded: "sensor_lamp.seeded",
+    seed_ops: |_, _| Vec::new(),
+};
+fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    ws: u8,
+) -> bool {
+    if kind == housing::KIND {
+        housing::declare(w, item, title, settings, pid, ws);
+        return true;
+    }
+    if kind != KIND {
+        return false;
+    }
+    let data: Config = settings
+        .iter()
+        .find_map(|(k, v)| {
+            if k.as_ref() == KEY
+                && let Value::Text(s) = v
+            {
+                serde_json::from_str(s).ok()
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
+    let emitted = housing::register(w, item, ws, pid);
+    let scope = w.kept_scope(item);
+    let cfg = w.within(scope, |w| w.signal(data));
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        settings,
+        Rc::new(move |w, _| {
+            w.peek(cfg)
+                .and_then(|c| serde_json::to_string(&c).ok())
+                .map(|s| vec![(KEY.into(), Value::Text(s.into()))])
+                .unwrap_or_default()
+        }),
+    );
+    w.add_item(
+        item,
+        title,
+        Rc::new(move |w, item, parent| {
+            let panel = look::column(w, parent, 6.);
+            let row = look::row(w, panel, 5.);
+            let h = w.label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(20., look::INK),
+                "Sensor and lamp",
+            );
+            w.rows.handlers.entry(h).or_default().drag = true;
+            look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            look::label(
+                w,
+                panel,
+                look::SMALL,
+                look::MUTED,
+                &format!("Source placement {}", pid.ulid()),
+            );
+            controls(w, panel, cfg, emitted);
+        }),
+    );
+    true
+}
+
+use lince_kernel::{
+    Activity, Checked, Dim, End, Form, Port, PortId, Stepping, Ty, Value as Reading, check,
+    form::{Effect, Op, Trigger},
+};
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+struct Config {
+    wired: bool,
+    flux: f64,
+    constant: f64,
+}
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            wired: true,
+            flux: 800.,
+            constant: 120.,
+        }
+    }
+}
+fn sensor() -> Result<Checked, String> {
+    let mut f = Form::new("Proximity sensor");
+    let input = f.port(Port::input("occupied", Ty::Bool));
+    let output = f.port(Port::output("trigger", Ty::Bool));
+    let v = f.push(Op::Input(input));
+    f.react(
+        Trigger::Input(input),
+        None,
+        vec![Effect::Emit {
+            port: output,
+            value: v,
+            delay: 0,
+        }],
+    );
+    check(f).map_err(|e| e.to_string())
+}
+fn lamp(flux: f64) -> Result<Checked, String> {
+    if !flux.is_finite() || flux < 0. {
+        return Err("Invalid luminous flux.".into());
+    }
+    let mut f = Form::new("Lamp");
+    let input = f.port(Port::input("switch", Ty::Bool));
+    let ty = Ty::real(Dim::LUMINOUS);
+    let output = f.port(Port::output("luminous flux", ty));
+    let lit = f.slot("lit", Ty::Bool, Reading::Bool(false));
+    let on = f.push(Op::Input(input));
+    let bright = f.push(Op::Const(Reading::Real(flux), ty));
+    let dark = f.push(Op::Const(Reading::Real(0.), ty));
+    let out = f.push(Op::Select(on, bright, dark));
+    f.react(
+        Trigger::Input(input),
+        None,
+        vec![
+            Effect::Set(lit, on),
+            Effect::Emit {
+                port: output,
+                value: out,
+                delay: 0,
+            },
+        ],
+    );
+    check(f).map_err(|e| e.to_string())
+}
+struct Bench {
+    engine: Activity,
+    gate: PortId,
+    flux: End,
+}
+impl Bench {
+    fn new(c: &Config) -> Result<Self, String> {
+        let mut engine = Activity::new("Sensor and lamp", 64);
+        let s = engine
+            .add("Sensor", 1, Arc::new(sensor()?))
+            .map_err(|e| e.to_string())?;
+        let l = engine
+            .add("Driven housing", 2, Arc::new(lamp(c.flux)?))
+            .map_err(|e| e.to_string())?;
+        let ends = |node, p| engine.end(node, p).map_err(|e| e.to_string());
+        let input = ends(s, "occupied")?;
+        let out = ends(s, "trigger")?;
+        let switch = ends(l, "switch")?;
+        let flux = ends(l, "luminous flux")?;
+        if c.wired {
+            engine.connect(out, switch, 0).map_err(|e| e.to_string())?;
+        }
+        let gate = engine
+            .expose(input, "occupied")
+            .map_err(|e| e.to_string())?;
+        engine.run_to(0);
+        Ok(Self { engine, gate, flux })
+    }
+    fn update(&mut self, occupied: bool, constant: f64) -> Result<String, String> {
+        self.engine
+            .set_input(self.gate, Reading::Bool(occupied))
+            .map_err(|e| format!("{e:?}"))?;
+        self.engine.run_to(self.engine.now());
+        let Some(Reading::Real(flux)) = self.engine.value(self.flux) else {
+            return Err("Missing lamp output.".into());
+        };
+        let lux = flux / (4. * std::f64::consts::PI);
+        Ok(format!(
+            "Driven lens {flux:.1} lm · constant lens {constant:.1} lm · light sensor at 1 m {lux:.2} lx (isotropic) · next wake {:?}",
+            self.engine.next_due()
+        ))
+    }
+}
+fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>) {
+    let c = w.get(cfg);
+    let bench = Rc::new(std::cell::RefCell::new(Bench::new(&c)));
+    let status = w.signal(Arc::<str>::from("Trigger or clear the sensor."));
+    let row = look::row(w, p, 5.);
+    for (title, state) in [("Trigger sensor", true), ("Clear sensor", false)] {
+        let bench = bench.clone();
+        look::button(w, row, title, move |w| {
+            let msg = match bench.borrow_mut().as_mut() {
+                Ok(b) => match b.update(state, w.get(cfg).constant) {
+                    Ok(description) => {
+                        if let Some(Reading::Real(lm)) = b.engine.value(b.flux) {
+                            w.set(emitted, lm);
+                        }
+                        description
+                    }
+                    Err(e) => e,
+                },
+                Err(e) => e.to_string(),
+            };
+            w.set(status, msg.into());
+        });
+    }
+    let b = bench.clone();
+    look::button(w, p, "Connect or disconnect sensor", move |w| {
+        let mut c = w.get(cfg);
+        c.wired = !c.wired;
+        *b.borrow_mut() = Bench::new(&c);
+        w.set(emitted, 0.);
+        w.set(
+            status,
+            if c.wired {
+                "Sensor.trigger → Lamp.switch".into()
+            } else {
+                "Sensor disconnected".into()
+            },
+        );
+        w.set(cfg, c);
+    });
+    w.bound_label(
+        p,
+        LayoutStyle::default(),
+        look::text(look::BODY, look::INK),
+        move |w| w.get(status),
+    );
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn trigger_clear_and_quiesce() {
+        let c = Config::default();
+        let mut b = Bench::new(&c).unwrap();
+        b.update(true, c.constant).unwrap();
+        assert_eq!(b.engine.value(b.flux), Some(Reading::Real(800.)));
+        b.update(false, c.constant).unwrap();
+        assert_eq!(b.engine.value(b.flux), Some(Reading::Real(0.)));
+        assert_eq!(b.engine.next_due(), None);
+    }
+}

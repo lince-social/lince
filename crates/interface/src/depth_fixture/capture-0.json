@@ -1,0 +1,1 @@
+{"registered_base":"base.gltf","revision":"bench-plane-1","calibration":"bench-v1","epoch":8,"size":[32,24],"focal":30,"principal":[15.5,11.5],"origin":[0,0,0],"right":[1,0,0],"down":[0,0,-1],"forward":[0,1,0],"tolerance":0.05,"voxel":0.04,"anchors":[[3,3],[27,3],[27,20],[3,20]],"withheld":[[[15,12],4]],"source":{"kind":"depth_window","file":"window-0.json"}}

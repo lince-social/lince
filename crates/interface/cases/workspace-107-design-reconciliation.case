@@ -1,0 +1,40 @@
+# Stage 107 on the engine (13.T06, D13.6 pegging): a design change reconciled with work already
+# accepted, on the Laboratory's Design reconciliation bench. Beam B2 needs 5 pieces, pegged to two
+# accepted occurrences of Transfer T-17 (T-17/1 with 2 pieces, preferred, and T-17/2 with 3). The
+# design is revised to 2 pieces: the review shows the exact delta −3 and releases the whole least
+# preferred occurrence, T-17/2, with nothing unresolved. Cancelling T-17/1 is refused; cancelling
+# T-17/2 is proposed through the Transfer's own cancellation with the Transfer revision it was
+# reviewed at, and a repeat keeps the same retry identity. A revision to 4 pieces leaves part of
+# an occurrence unresolved and proposes nothing; one to 7 pieces is new demand.
+case workspace_107_design_reconciliation
+tags workspace
+output 1920x1600
+timeout 10
+
+emit "open-laboratory"
+wait for button "Design reconciliation"
+click button "Design reconciliation"
+wait for label "Design r1: Beam B2 needs 5 pieces · accepted on Transfer T-17 at revision 4: T-17/1 2 pieces, T-17/2 3 pieces"
+wait for label "Review: accepted 5 · delta +0 · cancel whole occurrences: none · unresolved +0"
+wait for label "Nothing proposed."
+
+# The design changed after the work was accepted: the proposed delta.
+click button "Revise the design to 2 pieces"
+wait for label "Design r2: Beam B2 needs 2 pieces · *"
+wait for label "Review: accepted 5 · delta -3 · cancel whole occurrences: T-17/2 · unresolved +0"
+click button "Propose cancelling T-17/1"
+wait for label "Refused: select a reviewed whole-occurrence cancellation"
+click button "Propose cancelling T-17/2"
+wait for label "Proposed to Transfer T-17: cancel T-17/2 at Transfer revision 4 with 3 pieces remaining · retry identity [\"design-reconciliation-v1\",\"Beam B2\",\"r2\",\"Transfer T-17\",\"T-17/2\",4,3]"
+click button "Propose cancelling T-17/2"
+wait for label "Proposed to Transfer T-17: cancel T-17/2 at Transfer revision 4 with 3 pieces remaining · retry identity [\"design-reconciliation-v1\",\"Beam B2\",\"r2\",\"Transfer T-17\",\"T-17/2\",4,3] · the same retry identity as before"
+snapshot "design-reconciliation"
+
+# Part of an occurrence, and new demand: shown unresolved, nothing to cancel.
+click button "Revise the design to 4 pieces"
+wait for label "Review: accepted 5 · delta -1 · cancel whole occurrences: none · unresolved -1 (part of an occurrence)"
+wait for label "Nothing proposed."
+click button "Propose cancelling T-17/2"
+wait for label "Refused: select a reviewed whole-occurrence cancellation"
+click button "Revise the design to 7 pieces"
+wait for label "Review: accepted 5 · delta +2 · cancel whole occurrences: none · unresolved +2 (new demand)"

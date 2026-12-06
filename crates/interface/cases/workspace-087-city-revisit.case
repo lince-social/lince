@@ -1,0 +1,64 @@
+# Stage 087 (find and revisit a place within a city budget): the store's "Find an offline city
+# place" castle. The deterministic 100 000-feature fixture is indexed into a new file in the
+# scratch HOME (a finite-state name dictionary and a packed R-tree: 2 052 032 bytes, under the
+# 3.2 MB budget) and searched without loading it whole: by name prefix, then by a box. The first
+# result of a name search is bookmarked and revisited; a bookmark whose place moved is reported
+# with its last position. With the one-tile directory pack of crates/interface/src/city_fixture
+# the fine tile is missing offline and its named coarse fallback is read, verified; with another
+# fallback named, both are absent. Building over the published index is refused. Paths are
+# relative to the repository root, where `lince drive` runs.
+case workspace_087_city_revisit
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Find an offline city place"
+wait for button "Build new city index"
+click field "City index path"
+type "{home}/city.index"
+click button "Build new city index"
+wait for label "Place result" value "Indexed 100000 features in 2052032 bytes."
+click button "Build new city index"
+wait for label "Place result" value "*File exists*"
+
+# By name, then by box.
+click button "Find by name"
+wait for label "Place result" value "100000 indexed features. Offline semantic index only. Results (id, coordinate): [[0,[0,0]],[1,[10,0]],[2,[20,0]],[3,[30,0]],[4,[40,0]],[5,[50,0]],[6,[60,0]],[7,[70,0]],[8,[80,0]],[9,[90,0]],[10,[100,0]],[11,[110,0]],[12,[120,0]],[13,[130,0]],[14,[140,0]],[15,[150,0]],[16,[160,0]],[17,[170,0]],[18,[180,0]],[19,[190,0]]]"
+click field "Name prefix"
+key Ctrl+A
+type "Lane 4999"
+click button "Find by name"
+wait for label "Place result" value "100000 indexed features. Offline semantic index only. Results (id, coordinate): [[49990,[4900,990]],[49991,[4910,990]],[49992,[4920,990]],[49993,[4930,990]],[49994,[4940,990]],[49995,[4950,990]],[49996,[4960,990]],[49997,[4970,990]],[49998,[4980,990]],[49999,[4990,990]]]"
+click field "Spatial box (source integers)"
+key Ctrl+A
+type "[[100,100],[110,110]]"
+click button "Find in box"
+wait for label "Place result" value "100000 indexed features. Offline semantic index only. Results (id, coordinate): [[5010,[100,100]],[5011,[110,100]],[5510,[100,110]],[5511,[110,110]]]"
+
+# The first result of the name search bookmarked and revisited; a moved place is said with where
+# it was.
+click button "Bookmark first result"
+wait for field "Bookmarks" value "[[49990,[4900,990]]]"
+click button "Revisit bookmarks"
+wait for label "Place result" value "100000 indexed features. Offline semantic index only. Results (id, coordinate): [[49990,[4900,990]]]"
+click field "Bookmarks"
+key Ctrl+A
+type "[[49990,[500,500]]]"
+click button "Revisit bookmarks"
+wait for label "Place result" value "Bookmark 49990 moved or is absent; last position [500, 500]"
+snapshot "city-revisit"
+
+# The offline tiles: the fine tile is missing, its coarse fallback verified.
+click field "Bookmarks"
+key Ctrl+A
+type "[]"
+click field "Map directory pack"
+type "crates/interface/src/city_fixture/pack"
+click button "Find by name"
+wait for label "Place result" value "100000 indexed features. Fallback tile 8/128/128.pbf, 14 verified bytes. Results (id, coordinate): [*]"
+click field "Fine tile path and fallback path"
+key Ctrl+A
+type "[\"12/2048/2048.pbf\",\"9/256/256.pbf\"]"
+click button "Find by name"
+wait for label "Place result" value "100000 indexed features. Fine and coarse tiles are both absent offline. Results (id, coordinate): [*]"
+tree

@@ -1,0 +1,86 @@
+# Stage 084 (Geography 05.T01 to 05.T03, D05.7): the store's "Travel from globe to room" castle.
+# The supplied WGS84-sized ellipsoid is seen from 14 500 km over 45° N by the dateline, with sky
+# around its horizon; the view travels into the supplied room and the 40 mm ball fills pixels with
+# no sky left. Nearer and farther divide and multiply the height by four. The view crosses the
+# dateline and flies over the north pole without a seam (the coordinates wrap, the picture draws).
+# An epoch is set: at J2000.0 (1 January, 12:00 UTC) the site by the dateline is at night and the
+# Greenwich meridian at 45° N has the noon sun about 22° up. The flat tangent view and an outer
+# sphere are drawn from the same data; outside the room relief is zero, as the status says.
+case workspace_084_globe_to_room
+tags workspace
+output 1920x1200
+timeout 30
+
+place "Travel from globe to room"
+wait for button "Show view"
+expect field "Latitude, longitude (degrees), height (m)" value "45 179.99 14500000"
+click button "Show view"
+wait for label "Geographic view" value "ECEF * m. Ball diameter 40.000 mm, visible in 0 pixels. * sky pixels; zero relief outside the supplied room. Local solar elevation -*°."
+
+# Into the room: the ball is measured, the sky is gone.
+click button "Visit room"
+wait for field "Latitude, longitude (degrees), height (m)" value "45 179.99 0.87*"
+wait for label "Geographic view" value "ECEF * m. Ball diameter 40.000 mm, visible in 4160 pixels. 0 sky pixels; zero relief outside the supplied room*"
+snapshot "globe-room"
+
+# Out again by fours.
+click button "Farther"
+wait for field "Latitude, longitude (degrees), height (m)" value "45 179.99 3.48*"
+click button "Nearer"
+wait for field "Latitude, longitude (degrees), height (m)" value "45 179.99 0.87*"
+
+# Back to orbit, then across the dateline and over the pole: both draw.
+click field "Latitude, longitude (degrees), height (m)"
+key Ctrl+A
+type "45 179.99 14500000"
+click button "Cross dateline"
+wait for field "Latitude, longitude (degrees), height (m)" value "45 -179.9* 14500000"
+wait for label "Geographic view" value "ECEF * m. Ball diameter 40.000 mm, visible in 0 pixels. * sky pixels*"
+click button "Cross north pole"
+wait for field "Latitude, longitude (degrees), height (m)" value "89.9 0.0* 14500000"
+wait for label "Geographic view" value "ECEF * m. Ball diameter 40.000 mm, visible in 0 pixels. * sky pixels; zero relief outside the supplied room. Local solar elevation -22.9*°."
+snapshot "globe-pole"
+
+# The epoch: night by the dateline, the noon sun over Greenwich.
+click field "UTC Julian date"
+key Ctrl+A
+type "2451545.0"
+click field "Latitude, longitude (degrees), height (m)"
+key Ctrl+A
+type "45 179.99 14500000"
+click button "Show view"
+wait for label "Geographic view" value "*Local solar elevation -68.0*°."
+click field "Latitude, longitude (degrees), height (m)"
+key Ctrl+A
+type "45 0 14500000"
+click button "Show view"
+wait for label "Geographic view" value "*Local solar elevation 21.9*°."
+
+# The flat tangent view of the same place.
+click field "Surface mode: curved or flat"
+key Ctrl+A
+type "flat"
+click button "Show view"
+wait for label "Geographic view" value "ECEF * m. Ball diameter 40.000 mm, visible in 0 pixels. 0 sky pixels*Local solar elevation 21.9*°."
+click field "Surface mode: curved or flat"
+key Ctrl+A
+type "sideways"
+click button "Show view"
+wait for label "Geographic view" value "Invalid latitude, longitude or mode"
+
+# An optional outer sphere is data too: one too small is refused, one that fits draws.
+click field "Surface mode: curved or flat"
+key Ctrl+A
+type "curved"
+click field "Ellipsoid and room"
+key Ctrl+A
+type "{\"a\":6378137,\"b\":6356752.314245,\"site\":[45,179.99],\"ball_diameter\":0.04,\"outer\":{\"centre\":[0,0,0],\"radius\":0}}"
+click button "Show view"
+wait for label "Geographic view" value "Invalid scene, height or ellipsoid axes"
+click field "Ellipsoid and room"
+key Ctrl+A
+type "{\"a\":6378137,\"b\":6356752.314245,\"site\":[45,179.99],\"ball_diameter\":0.04,\"outer\":{\"centre\":[0,0,384400000],\"radius\":1737400}}"
+click button "Show view"
+wait for label "Geographic view" value "ECEF * m. Ball diameter 40.000 mm*Local solar elevation 21.9*°."
+snapshot "globe-outer"
+tree

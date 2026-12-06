@@ -252,7 +252,18 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                             .zip(&b.samples)
                             .find(|(a, b)| a != b)
                             .map(|(s, _)| s.0);
-                        w.set(status,format!("First sampled difference at {difference:?} ms; hold A {} ms, B {} ms.",variants[0].hold_ms,variants[1].hold_ms).into());
+                        let difference = difference.map_or_else(
+                            || "No sampled difference".to_string(),
+                            |ms| format!("First sampled difference at {ms} ms"),
+                        );
+                        w.set(
+                            status,
+                            format!(
+                                "{difference}; hold A {} ms, B {} ms.",
+                                variants[0].hold_ms, variants[1].hold_ms
+                            )
+                            .into(),
+                        );
                         w.set(preview, Some([a, b]));
                     }
                     Err(e) => {
@@ -269,16 +280,22 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         w.set(preview, None);
         w.set(status, "Accepted variants restored.".into());
     });
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Behavior comparison status",
         move |w| w.get(status),
     );
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::SMALL, look::MUTED),
+        look::SMALL,
+        look::MUTED,
+        "Behavior comparison histories",
         move |w| {
             w.get(preview)
                 .map(|ts| {

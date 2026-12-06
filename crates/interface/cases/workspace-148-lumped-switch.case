@@ -1,0 +1,78 @@
+# Stage 148 (Continuum 19.T04, D19.4 Heat, D19.5 Lumped heat, Architecture M6): a thermal model
+# switched to a lumped approximation during heating, on the store's "Thermal model transition"
+# castle. The fixture slab (20 mm, k 10 W/m K, a 10 W/m²K film on both faces, 0.1 m², 1000 J/K)
+# heats under 20 W from 293.15 K; its Biot number, 10 × 0.02 / (2 × 10) = 0.01, is stated with
+# the 0.1 limit. After 3 s of spatial conduction the switch maps the field onto M6's one-section
+# R–C ladder with the same mean temperature and stored energy (C × T) and reports the spread it
+# discards; two more seconds on M6 stay within 0.0001 K of the fine spatial reference that keeps
+# running beside it. Refining returns to the spatial model with the energy kept. A mapping
+# tolerance tighter than the field's spread is refused, and so is the lumped model at Bi 0.2
+# (0.2 m, 20 W/m²K), each with its reason.
+case workspace_148_lumped_switch
+tags workspace
+output 1920x1200
+timeout 20
+
+place "Thermal model transition"
+wait for group "Thermal model transition"
+wait for label "Slab@1 · spatial conduction · 0.000 s"
+expect label "Biot 0.01000, limit 0.1 · allowed deviation 2 K"
+expect label "Stored energy 293150.000000 J (zero at 0 K) · discarded spatial spread 0.000000 K"
+
+# Three seconds of heating on the spatial model.
+click button "Advance 1 s"
+wait for label "Slab@1 · spatial conduction · 1.000 s"
+click button "Advance 1 s"
+wait for label "Slab@1 · spatial conduction · 2.000 s"
+click button "Advance 1 s"
+wait for label "Slab@1 · spatial conduction · 3.000 s"
+expect label "Temperature 293.20976 K · fine reference 293.20981 K · difference -0.00005 K"
+expect label "Stored energy 293209.761476 J (zero at 0 K) · discarded spatial spread 0.000000 K"
+
+# The switch during heating: the same mean temperature and stored energy.
+click button "Switch to lumped"
+wait for label "Slab@2 · M6 thermal R–C · 3.000 s"
+expect label "Temperature 293.20976 K · fine reference 293.20981 K · difference -0.00005 K"
+expect label "Stored energy 293209.761476 J (zero at 0 K) · discarded spatial spread 0.000177 K"
+snapshot "lumped-switch-switched"
+
+# Two seconds on M6 against the fine reference.
+click button "Advance 1 s"
+wait for label "Slab@2 · M6 thermal R–C · 4.000 s"
+click button "Advance 1 s"
+wait for label "Slab@2 · M6 thermal R–C · 5.000 s"
+expect label "Temperature 293.24944 K · fine reference 293.24949 K · difference -0.00005 K"
+expect label "Stored energy 293249.443015 J *"
+
+# Refined back to the spatial model, the energy kept.
+click button "Refine to spatial"
+wait for label "Slab@3 · spatial conduction · 5.000 s"
+expect label "Stored energy 293249.443015 J *"
+snapshot "lumped-switch-refined"
+
+# A mapping tolerance tighter than the field's spread: the transition is refused.
+click field "Thickness (m), k (W/m K), h (W/m² K), power (W), tolerance (K)"
+key Ctrl+A
+type "0.02 10 10 20 0.0001"
+click button "Reset slab"
+wait for label "Slab@1 · spatial conduction · 0.000 s"
+expect label "Biot 0.01000, limit 0.1 · allowed deviation 0.0001 K"
+click button "Advance 1 s"
+wait for label "Slab@1 · spatial conduction · 1.000 s"
+click button "Advance 1 s"
+wait for label "Slab@1 · spatial conduction · 2.000 s"
+click button "Advance 1 s"
+wait for label "Slab@1 · spatial conduction · 3.000 s"
+click button "Switch to lumped"
+wait for label "Edit refused · spatial gradient exceeds the declared mapping tolerance"
+
+# Bi 0.2: the lumped model is refused with the reason.
+click field "Thickness (m), k (W/m K), h (W/m² K), power (W), tolerance (K)"
+key Ctrl+A
+type "0.2 10 20 20 2"
+click button "Reset slab"
+wait for label "Slab@1 · spatial conduction · 0.000 s"
+expect label "Biot 0.20000, limit 0.1 · allowed deviation 2 K"
+click button "Switch to lumped"
+wait for label "Edit refused · Biot number must be below 0.1 for this lumped slab"
+snapshot "lumped-switch-refused"

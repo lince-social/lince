@@ -1,0 +1,36 @@
+# Stage 081, second half: the program started again on the Cell and scene that
+# `workspace-081-curated-revision.case` left (`reopen`: a new process, nothing made first, no
+# provider to reach). The adopted revision C survived the restart with the lamp fixed at its
+# retained pose and the rejected candidate gone. Offline, the adoption is undone back to the
+# previous revision A (manifest and placements together, the lamp attached to the deck again),
+# and a valid update B is adopted: the followed survey lifts the lamp 1 cm, the pinned photo and
+# the marker stay.
+case workspace_081_curated_revision_reopened
+tags workspace
+output 1920x1200
+timeout 30
+reopen
+
+wait for group "Review curated place revisions"
+expect field "Accepted manifest" value "{\"revision\":\"C\",\"sources\":{\"survey\":{\"revision\":\"3\"*"
+expect field "Placements" value "[{\"id\":\"marker\",\"pose\":[1,2,5]},{\"id\":\"lamp\",\"pose\":[0,0,2.5]}]"
+expect field "Candidate changes" value "null"
+expect field "Previous adoption for undo" value "{*\"adopted\":{\"revision\":\"C\"*"
+expect label "Place result" value "Candidate discarded. Current sources and placements retained."
+
+# The previous revision reopened offline: the adoption undone after the restart.
+click button "Undo adoption"
+wait for label "Place result" value "Previous local manifest and placements restored."
+expect field "Accepted manifest" value "{\"revision\":\"A\"*"
+expect field "Placements" value "[{\"id\":\"marker\",\"pose\":[1,2,5]},{\"id\":\"lamp\",\"pose\":[0,0,2.5],\"attachment\":{\"source\":\"survey\",\"surface\":\"deck\",\"tolerance\":0.05}}]"
+
+# A valid update adopted on the reopened revision.
+click field "Candidate changes"
+key Ctrl+A
+type "{\"base\":\"A\",\"revision\":\"B\",\"sources\":{\"survey\":{\"revision\":\"2\",\"capture\":\"2026-01\",\"bytes\":460,\"support\":{\"deck\":2.01}},\"photo\":{\"revision\":\"2\",\"capture\":\"2026-03\",\"bytes\":220,\"support\":{}}}}"
+click button "Adopt changes"
+wait for label "Place result" value "survey \"1\" → 2 captured 2026-01; support {\"deck\":2.01}\nphoto pinned at \"1\"\nAccepted 600 bytes; staged 460; peak 1060 bytes."
+expect field "Accepted manifest" value "{\"revision\":\"B\",\"sources\":{\"survey\":{\"revision\":\"2\"*\"photo\":{\"revision\":\"1\"*"
+expect field "Placements" value "[{\"id\":\"marker\",\"pose\":[1,2,5]},{\"id\":\"lamp\",\"pose\":[0.0,0.0,2.5*],\"attachment\":{\"source\":\"survey\",\"surface\":\"deck\",\"tolerance\":0.05}}]"
+snapshot "workspace-081-reopened"
+tree

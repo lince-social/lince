@@ -195,6 +195,8 @@ pub enum Outcome {
 impl Outcome {
     pub fn words(&self) -> String {
         match self {
+            // The worker answered that the job failed: the job failed, it did not complete.
+            Outcome::Completed(JobResult::Failed(why)) => format!("failed: {why}"),
             Outcome::Completed(result) => format!("completed: {}", result.words()),
             Outcome::Stopped(limit) => format!("stopped at its {}", limit.words()),
             Outcome::Cancelled => "cancelled".into(),
@@ -1038,5 +1040,17 @@ mod tests {
             fuel.words(),
             "stopped at its fuel limit after 9 instructions"
         );
+    }
+
+    #[test]
+    fn a_failure_the_worker_answers_reads_as_failed() {
+        let failed = Outcome::Completed(JobResult::Failed("fold: no input".into()));
+        assert_eq!(failed.words(), "failed: fold: no input");
+        let answered = Outcome::Completed(JobResult::Method {
+            name: "fold".into(),
+            answer: vec![1, 2],
+            outputs: Vec::new(),
+        });
+        assert_eq!(answered.words(), "completed: fold answered with 2 bytes");
     }
 }

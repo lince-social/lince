@@ -95,7 +95,8 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let status = w.signal(Arc::<str>::from(
         "trigger → predicate → hold timer → open state → hatch action",
     ));
-    let row = look::row(w, p, 4.);
+    // Six buttons are wider than the hatch: the row wraps, so "Try immediate loop" is not cut off.
+    let row = look::wrap_row(w, p);
     for name in [
         "Save hold fragment",
         "Toggle retrigger",
@@ -169,10 +170,13 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             w.set(status, result.unwrap_or_else(|e| e).into());
         });
     }
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::SMALL, look::INK),
+        look::SMALL,
+        look::INK,
+        "Hold fragment status",
         move |w| w.get(status),
     );
 }

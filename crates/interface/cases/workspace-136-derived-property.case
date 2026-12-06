@@ -1,0 +1,68 @@
+# Stage 136 on the engine (16 · material property): a derived density applied to the selected
+# occurrence from Topology's Derived rod material section. The source specimen is edited (its O
+# occupancy at 0.25), saved as a local draft and recomputed: the candidate names the affected
+# occurrence, its conditions and its source revision, and applying it puts 191.74254 kg/m³ on the
+# selected rod, still there when Topology is refreshed from the store. A pending draft and an
+# invalid one cannot supersede it; a candidate evaluated before the rod's material changed is
+# refused until it is recomputed on the new base; the last accepted value is kept throughout.
+case workspace_136_derived_property
+tags workspace
+output 1920x2000
+timeout 10
+
+place "Motor and rigid load"
+place "Topology"
+wait for combo "Choose object"
+choose combo "Choose object" "Motor and rigid load"
+wait for button "Save specimen draft"
+wait for label "Affected occurrence: Motor and rigid load (*) · No accepted material density"
+
+# Edit the source specimen and leave it with a ready result: applied to the selected rod.
+click field "Site occupancy"
+key Ctrl+A
+type "0.25"
+click button "Save specimen draft"
+wait for label "Draft pending; accepted material retained"
+click button "Apply to selected occurrence"
+wait for label "Topology edit" value "candidate is pending, invalid or already applied"
+expect label "Affected occurrence: Motor and rigid load (*) · No accepted material density" shown
+click button "Recompute candidate"
+wait for label "Ready for review: rod-local crystal · 191.74254 kg/m³ · reference cell, 293 K · source B08 CIF and synthetic C/O molar masses @ *"
+click button "Apply to selected occurrence"
+wait for label "Applied source revision *"
+wait for label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 191.74254 kg/m³ · reference cell, 293 K · source B08 CIF and synthetic C/O molar masses @ *"
+click button "Refresh"
+wait for label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 191.74254 kg/m³ · reference cell, 293 K · source B08 CIF and synthetic C/O molar masses @ *"
+wait for label "Applied source revision *"
+wait for field "Site occupancy" value "0.25"
+
+# An invalid result cannot supersede it.
+click field "Site occupancy"
+key Ctrl+A
+type "1.5"
+click button "Save specimen draft"
+wait for label "Draft pending; accepted material retained"
+click button "Recompute candidate"
+wait for label "Invalid source: invalid occupancy"
+click button "Apply to selected occurrence"
+wait for label "Topology edit" value "candidate is pending, invalid or already applied"
+expect label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 191.74254 kg/m³ · *" shown
+
+# A candidate evaluated before the rod's material changed must be recomputed on the new base.
+click field "Site occupancy"
+key Ctrl+A
+type "0.5"
+click button "Save specimen draft"
+wait for label "Draft pending; accepted material retained"
+click button "Recompute candidate"
+wait for label "Ready for review: rod-local crystal · 268.43955 kg/m³ · *"
+click button "Assign measured steel"
+wait for label "Affected occurrence: Motor and rigid load (*) · steel coupon · 7850.00000 kg/m³ · *"
+click button "Apply to selected occurrence"
+wait for label "Topology edit" value "material changed after evaluation; recompute to review the new base"
+expect label "Affected occurrence: Motor and rigid load (*) · steel coupon · 7850.00000 kg/m³ · *" shown
+click button "Recompute candidate"
+wait for label "Ready for review: rod-local crystal · 268.43955 kg/m³ · *"
+click button "Apply to selected occurrence"
+wait for label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 268.43955 kg/m³ · *"
+snapshot "derived-property"

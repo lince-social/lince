@@ -1,0 +1,69 @@
+# Stage 093 (regenerate a scene while retaining authored changes): the store's "Review a
+# regenerated scene" castle. The Laboratory's place package writer puts three packages of one
+# supplied scene in a folder of the scratch HOME: as the generator made it, as it regenerated it
+# (the first assembly moved to 9 m and the second to 5 m) and as the person edited it (the first
+# assembly moved by hand to 7 m). Adopting before a comparison is refused. The comparison lists
+# the first assembly's pose as the one conflict, the second's pose as generated; resolved with
+# {"<slot>.pose":"local"} the conflict is gone, the reviewed changes are adopted into a new
+# accepted package (the edited head moves to it, the previous one kept for undo), which opens
+# offline with no worker. The adoption is undone back to the previous immutable package, and a
+# comparison made stale by the undo needs a fresh review before another adoption.
+case workspace_093_regenerated_scene
+tags workspace
+output 1920x1200
+timeout 60
+folder "place-093"
+
+emit "open-laboratory"
+wait for button "Write place packages"
+click field "Place package folder"
+type "{home}/place-093"
+click button "Write place packages"
+wait for label "Laboratory status" value "Write place packages: 6 packages written to *place-093"
+wait for label "edited.workspace · * documents · * mandatory and * optional payloads"
+
+place "Review a regenerated scene"
+wait for button "Compare regeneration"
+click field "Previous generator workspace package"
+type "{home}/place-093/generator-previous.workspace"
+click field "Regenerated workspace package"
+type "{home}/place-093/generator-new.workspace"
+click field "Current edited workspace package"
+type "{home}/place-093/edited.workspace"
+click field "New accepted workspace package"
+type "{home}/place-093/accepted.workspace"
+click button "Adopt reviewed changes"
+wait for label "Place result" value "Compare the current input revisions before adoption"
+
+# The comparison: one pose edited on both sides.
+click button "Compare regeneration"
+wait for label "Place result" value "* slots. Conflicts: [\"00000000-0000-7000-8000-000000000091.pose\"]. Inferred and authored field lineage: {*\"00000000-0000-7000-8000-000000000091.pose\": \"unresolved\"*\"00000000-0000-7000-8000-000000000092.pose\": \"generated\"*}"
+expect field "Compared input roots" value "*,*,*"
+click button "Adopt reviewed changes"
+wait for label "Place result" value "* slots. Conflicts: [\"00000000-0000-7000-8000-000000000091.pose\"]*"
+snapshot "regenerated-conflict"
+
+# Resolved for the hand edit, compared again and adopted.
+click field "Conflict choices (field key to local or generated)"
+key Ctrl+A
+type "{\"00000000-0000-7000-8000-000000000091.pose\":\"local\"}"
+click button "Compare regeneration"
+wait for label "Place result" value "* slots. Conflicts: []. Inferred and authored field lineage: {*\"00000000-0000-7000-8000-000000000091.pose\": \"local\"*\"00000000-0000-7000-8000-000000000092.pose\": \"generated\"*}"
+click button "Adopt reviewed changes"
+wait for field "Current edited workspace package" value "*/place-093/accepted.workspace"
+expect field "Undo head" value "*/place-093/edited.workspace"
+expect field "Compared input roots" value ""
+click button "Open accepted offline"
+wait for label "Place result" value "Offline accepted scene: * placements, * payloads."
+snapshot "regenerated-adopted"
+
+# Undone to the previous package; the stale comparison asks for a fresh review.
+click button "Undo adoption"
+wait for label "Place result" value "Restored the previous accepted package."
+expect field "Current edited workspace package" value "*/place-093/edited.workspace"
+expect field "Undo head" value ""
+click button "Undo adoption"
+wait for label "Place result" value "No previous accepted head"
+click button "Adopt reviewed changes"
+wait for label "Place result" value "Compare the current input revisions before adoption"
+tree

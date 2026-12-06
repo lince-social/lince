@@ -1824,6 +1824,29 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::frame_inspection::NO_THREAD);
             }
         });
+        // The inventory ledger (stage 104): a delivery tracked through the store's lot ledger,
+        // racing reservations, a 4/5 yield, a retried delivery and an offline Cell's share.
+        let l = lab.clone();
+        look::button(w, panel_row, super::inventory_ledger::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::inventory_ledger::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-inventory-ledger".into())
+                .spawn(move || {
+                    let (text, out) = super::inventory_ledger::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::inventory_ledger::NO_THREAD);
+            }
+        });
         // Two devices on one hosted place (stage 088): the editor's desktop and the visitor's
         // phone walk the street, the ball is edited, the visitor revoked, the desktop reconnects.
         let l = lab.clone();

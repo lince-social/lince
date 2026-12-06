@@ -100,6 +100,7 @@ pub mod garden;
 pub mod heat_history;
 pub mod heat_response;
 pub mod input;
+pub mod inventory_ledger;
 pub(crate) mod isometric_force;
 pub mod joint;
 pub mod joint_loads;

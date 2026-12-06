@@ -757,6 +757,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-103-surveyed-corridor.case",
         include_str!("../../cases/workspace-103-surveyed-corridor.case"),
     ),
+    // Stage 104: the Laboratory's inventory ledger, racing reservations, a 4/5 yield with its
+    // rounding posting, a retried delivery and an offline Cell's share.
+    (
+        "workspace-104-inventory-ledger.case",
+        include_str!("../../cases/workspace-104-inventory-ledger.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

@@ -1,0 +1,32 @@
+# Stage 076's showcase (Workspace plan): the Laboratory's "Editable import". The bundled kiosk
+# (generated in code, nothing downloaded) is pinned by its digest and imported in a bounded worker
+# started from this program, which answers with every node and primitive, each with its identity
+# and texture. Two copies of the base go to a model document on the one store; the source refuses
+# an edit; copy B hides Sign, raises Roof by 0.25 m and takes an overlay (an Awning above Counter).
+# The store is reopened, the source found again by its pin, and the source, the untouched copy A
+# and the edited copy B are inspected apart. `lince-world`'s imported.rs and model/elements.rs
+# prove the same in unit tests.
+case workspace_076_editable_import
+tags workspace
+output 1920x1200
+timeout 60
+
+emit "open-laboratory"
+wait for button "Editable import"
+click button "Editable import"
+wait for label "Laboratory status" value "Editable import: two copies of one pinned base, one edited, reopened and inspected apart"
+wait for label "Imported kiosk.gltf in a bounded worker *"
+wait for label "Source pinned: 5 nodes, 5 primitives, 3 materials, 2 textures *"
+wait for label "Source element Roof · Tiles: primitive 0 of node 1, texture Tiles *"
+wait for label "Source element Sign · Sign face: primitive 0 of node 3, texture Sign face *"
+wait for label "Placed copy A and copy B of one base: 11 definitions, both pinned to one source"
+wait for label "Edit refused: the source is pinned; choose a copy to edit"
+wait for label "Copy B: hid Sign (edit target: copy B, element Sign)"
+wait for label "Copy B: moved Roof up 0.25 m (edit target: copy B, element Roof)"
+wait for label "Reopened: 2 copies at the revision saved"
+wait for label "Source found by its pin and imported again: every element keeps its identity"
+wait for label "Copy A: 5 of 5 primitives shown · no local edits"
+wait for label "Copy B: 4 of 5 primitives shown · hidden: Sign · moved: Roof · overlay: Awning"
+wait for label "Copy B: Counter shared with copy A, 4 m along as its copy is"
+wait for label "Copy B: Sign · Sign face hidden with Sign; copy A still shows it"
+tree

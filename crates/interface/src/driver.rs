@@ -128,6 +128,7 @@ pub mod resources;
 pub mod rig;
 pub mod rigid;
 pub mod run;
+pub mod scale_entry;
 pub mod scenario_scene;
 pub mod scene_candidate;
 pub(crate) mod science_study;

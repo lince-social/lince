@@ -668,6 +668,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-029-opening-preview.case",
         include_str!("../../cases/workspace-029-opening-preview.case"),
     ),
+    // Stage 044: the Laboratory's scale entry bench: Enter and Back through the Showoff room's
+    // assembly and screw with their framing, a subject with no interior, private, offline and
+    // editing refusals, prefetch, a revoked source recovered.
+    (
+        "workspace-044-enter-and-return.case",
+        include_str!("../../cases/workspace-044-enter-and-return.case"),
+    ),
     // Stage 045: a sensor wired to a lamp drives one lamp housing while the other keeps its
     // constant glow; the light sensor reads the lamp's lumens, nothing wakes when idle, the
     // connection and the controller removed.

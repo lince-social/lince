@@ -25,6 +25,7 @@
 //!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
 //!   (stage 118, [`super::fault`]); "Molecule structure" (stage 049, [`super::molecule`]);
+//!   "Enter and return" (stage 044, [`super::scale_entry`]);
 //!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
@@ -1295,6 +1296,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::molecule::BENCH, move |w| {
             let (status, lines) = super::molecule::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The scale entry bench (stage 044): Enter, Surroundings and Back over the Showoff room's
+        // declared views, a subject with no interior, refusals and a revoked source recovered.
+        let l = lab.clone();
+        look::button(w, line, super::scale_entry::BENCH, move |w| {
+            let (status, lines) = super::scale_entry::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

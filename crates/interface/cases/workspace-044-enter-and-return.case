@@ -1,0 +1,32 @@
+# Stage 044 (enter an object's available scale and return): the Laboratory's scale entry bench
+# over the Showoff room's declared views (the room, the bracket assembly and its screw, a lamp, a
+# private safe, an archive shelf not available offline) on `lince_world::scale::navigation`. The
+# view enters the assembly and its screw and goes back to each prior subject with its framing;
+# the screw has no declared interior; the private safe, the offline shelf and an entry during an
+# edit are refused; reduced motion moves at once; at most two permitted neighbours are prefetched;
+# the screw's source is revoked while shown and the view recovers at the assembly.
+case workspace_044_enter_and_return
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Enter and return"
+click button "Enter and return"
+wait for label "Laboratory status" value "Enter and return: back at Showoff room (view 0) after entering, returning, refusals and a revocation"
+wait for label "Start · at Showoff room (view 0)"
+wait for label "Enter Bracket assembly · moved with a scale transition · at Bracket assembly (view 1)"
+wait for label "Enter Bracket screw · moved with a scale transition · at Bracket screw (view 2)"
+wait for label "Enter Lamp from the screw · refused: no declared interior · at Bracket screw (view 2)"
+wait for label "Back · moved with a scale transition · at Bracket assembly (view 1)"
+wait for label "Back · refused: no history · at Showoff room (view 0)"
+wait for label "Enter the private safe · refused: not available to this viewer · at Showoff room (view 0)"
+wait for label "Enter the archive shelf (offline) · refused: not available to this viewer · at Showoff room (view 0)"
+wait for label "Enter Bracket assembly while editing · refused: an edit is active · at Showoff room (view 0)"
+wait for label "Enter Bracket assembly with reduced motion · moved at once · at Bracket assembly (view 1)"
+wait for label "Surroundings · moved with a scale transition · at Showoff room (view 0)"
+wait for label "Surroundings · refused: no surroundings · at Showoff room (view 0)"
+wait for label "Prefetch from Showoff room (view 0) · Bracket assembly, Lamp (declared, permitted neighbours, at most two)"
+wait for label "Bracket screw revoked while shown · recovered at Bracket assembly (view 1)"
+expect label "Back · moved with a scale transition · at Showoff room (view 0)" count 3
+tree

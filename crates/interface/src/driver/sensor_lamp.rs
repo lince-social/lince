@@ -88,7 +88,12 @@ fn declare(
                 "Sensor and lamp",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            // Removed from its own button, it leaves the housings' sources too (as a removal
+            // through the delete dialog does), so a bound lens reports its source unavailable.
+            look::button(w, row, "Remove", move |w| {
+                w.remove(&[item]);
+                crate::store::forget(w, &[item]);
+            });
             look::label(
                 w,
                 panel,
@@ -246,10 +251,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>
         );
         w.set(cfg, c);
     });
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Sensor and lamp status",
         move |w| w.get(status),
     );
 }

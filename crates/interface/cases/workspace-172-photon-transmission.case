@@ -1,0 +1,74 @@
+# Stage 172's showcase (a reference radiation-transport result): the Photon transmission in water
+# study placed from the store. The selected method: the NIST liquid water attenuation table's
+# 100 keV row, monoenergetic narrow-beam uncollided photons in homogeneous water, survivor
+# histories scored with a fixed generator and compared with Beer-Lambert transmission; the stated
+# uncertainty is sampling uncertainty only. The default run (4 cm, 65,536 histories, seed 17)
+# shows the uncollided count, the estimate against exp(-0.1707 × 4) and the residual beside the
+# expected sampling standard error. At 8 cm the transmission falls to a quarter; a run cancelled
+# and a 200 keV beam are refused. Deleted and brought back by undo, the placement reopens with its
+# last accepted receipt, seed and inputs.
+case workspace_172_photon_transmission
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Photon transmission in water"
+wait for button "Run study"
+expect label "NIST liquid water attenuation table, 100 keV row" shown
+expect field "Energy (keV)" value "100"
+expect field "Thickness (cm)" value "4"
+expect field "Histories" value "65536"
+expect field "Random seed" value "17"
+
+# The default conditions.
+click button "Run study"
+wait for label "Study status" value "Study finished"
+expect label "Accepted study" value "study.water_photons/1 · NIST liquid water attenuation table, 100 keV row\nNIST water · 100 keV · ρ=1 g/cm³ · μ/ρ=0.1707 cm²/g\n33310/65536 uncollided · transmission 0.5082703 · Beer–Lambert 0.5052004\nResidual 0.0030698 · expected sampling standard error 0.0019530\nCollided photons excluded; transmission only.\n* ms · peak worker bytes * · source 7a77c58783a5f764e17f63aac48a391e00b69a11433096eb8f2ee6ba502ce28a"
+snapshot "default"
+
+# One input changed: twice the water.
+click field "Thickness (cm)"
+key Ctrl+A
+type "8"
+click button "Run study"
+wait for label "Accepted study" value "study.water_photons/1 · NIST liquid water attenuation table, 100 keV row\nNIST water · 100 keV · ρ=1 g/cm³ · μ/ρ=0.1707 cm²/g\n16730/65536 uncollided · transmission 0.2552795 · Beer–Lambert 0.2552275\nResidual 0.0000520 · expected sampling standard error 0.0017031\nCollided photons excluded; transmission only.\n* ms · peak worker bytes * · source 7a77c58783a5f764e17f63aac48a391e00b69a11433096eb8f2ee6ba502ce28a"
+expect label "Study status" value "Study finished"
+snapshot "changed"
+
+# A run cancelled before it answers, from the keyboard (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands): the accepted receipt stays.
+click field "Random seed"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Study canceled"
+expect label "Accepted study" value "study.water_photons/1 · NIST liquid water attenuation table, 100 keV row\nNIST water · 100 keV · ρ=1 g/cm³ · μ/ρ=0.1707 cm²/g\n16730/65536 uncollided · transmission 0.2552795 · Beer–Lambert 0.2552275\nResidual 0.0000520 · expected sampling standard error 0.0017031\nCollided photons excluded; transmission only.\n* ms · peak worker bytes * · source 7a77c58783a5f764e17f63aac48a391e00b69a11433096eb8f2ee6ba502ce28a"
+
+# Outside the table: a 200 keV beam. Refused.
+click field "Energy (keV)"
+key Ctrl+A
+type "200"
+click button "Run study"
+wait for label "Study status" value "study.water_photons/1: tabulated energy keV must be within 100.0..=100.0"
+expect label "Accepted study" value "study.water_photons/1 · NIST liquid water attenuation table, 100 keV row\nNIST water · 100 keV · ρ=1 g/cm³ · μ/ρ=0.1707 cm²/g\n16730/65536 uncollided · transmission 0.2552795 · Beer–Lambert 0.2552275\nResidual 0.0000520 · expected sampling standard error 0.0017031\nCollided photons excluded; transmission only.\n* ms · peak worker bytes * · source 7a77c58783a5f764e17f63aac48a391e00b69a11433096eb8f2ee6ba502ce28a"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the placement reopens with its last accepted receipt and the
+# inputs that produced it, not the refused ones.
+edit on
+click group "Photon transmission in water"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Photon transmission in water"
+edit off
+key Ctrl+Z
+wait for group "Photon transmission in water"
+wait for label "Accepted study" value "study.water_photons/1 · NIST liquid water attenuation table, 100 keV row\nNIST water · 100 keV · ρ=1 g/cm³ · μ/ρ=0.1707 cm²/g\n16730/65536 uncollided · transmission 0.2552795 · Beer–Lambert 0.2552275\nResidual 0.0000520 · expected sampling standard error 0.0017031\nCollided photons excluded; transmission only.\n* ms · peak worker bytes * · source 7a77c58783a5f764e17f63aac48a391e00b69a11433096eb8f2ee6ba502ce28a"
+expect field "Energy (keV)" value "100"
+expect field "Thickness (cm)" value "8"
+expect field "Histories" value "65536"
+expect field "Random seed" value "17"
+snapshot "reopened"

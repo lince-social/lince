@@ -11,7 +11,14 @@ use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use lince_workspace::model::StoreGroup;
 use serde::{Deserialize, Serialize};
-use std::{rc::Rc, sync::Arc};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 const KIND: &str = "laboratory.firmware_mcu";
 const KEY: &str = "firmware_mcu.definition.v1";
 pub(crate) const ENTRY: Entry = Entry {
@@ -141,6 +148,9 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         "GPIO3 low/high → GPIO2 · UART0 · 25 ns/instruction fixture timing",
     ));
     let busy = w.signal(false);
+    // The same, for an image load the IDE delivers outside the Content thread's signals.
+    let running = Arc::new(AtomicBool::new(false));
+    let launching = running.clone();
     look::button(w, p, "Power-cycle and run two occurrences", move |w| {
         if w.get(busy) {
             return;
@@ -158,8 +168,10 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         };
         w.set(cfg, c);
         w.set(busy, true);
+        launching.store(true, Ordering::Release);
         w.set(status, "Launching two confined devices…".into());
         let posted = w.poster();
+        let finished = launching.clone();
         std::thread::spawn(move || {
             let run = || -> Result<String, String> {
                 let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -178,16 +190,75 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                 Ok(lines.join("\n"))
             };
             let s = run().unwrap_or_else(|e| e);
+            finished.store(false, Ordering::Release);
             posted.post(move |w| {
                 w.set(status, s.into());
                 w.set(busy, false);
             });
         });
     });
-    w.bound_label(
+    // Stage 123: the device admits image loads from one IDE document, the one that compiled an
+    // image last; a load replaces the pinned image and its digest at an idle boundary, and the
+    // next power cycle runs it.
+    let admitted: Rc<RefCell<Option<Arc<str>>>> = Rc::default();
+    look::button(
+        w,
+        p,
+        "Admit image loads from the last compiled document",
+        move |w| {
+            let Some((source, name)) = w
+                .ext::<lince_ide::firmware::Offers>()
+                .and_then(|o| o.latest())
+            else {
+                w.set(status, "Compile a firmware source in the IDE first".into());
+                return;
+            };
+            if w.ext::<lince_ide::firmware::Targets>().is_none() {
+                w.set_ext(Rc::new(lince_ide::firmware::Targets::default()));
+            }
+            let Some(targets) = w.ext::<lince_ide::firmware::Targets>() else {
+                return;
+            };
+            if let Some(before) = admitted.borrow_mut().replace(source.clone()) {
+                targets.disconnect(&before);
+            }
+            let running = running.clone();
+            let poster = w.poster();
+            let loaded = name.clone();
+            targets.connect(source, move |image| {
+                if running.load(Ordering::Acquire) {
+                    return Err("The devices are running: load at the next idle boundary".into());
+                }
+                let data = image.elf().to_vec();
+                let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+                let digest = m::image_hash(&data);
+                let name = loaded.clone();
+                poster.post(move |w: &mut World| {
+                    if w.peek(status).is_none() {
+                        return;
+                    }
+                    w.set_field_text(elf, &hex);
+                    w.set_field_text(hash, &digest);
+                    w.set(
+                        status,
+                        format!(
+                            "Loaded the image of {name} at the device boundary · BLAKE3 {digest} · power-cycle to run it"
+                        )
+                        .into(),
+                    );
+                });
+                Ok(())
+            });
+            w.set(status, format!("Admitted image loads from {name}").into());
+        },
+    );
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Firmware device results",
         move |w| w.get(status),
     );
 }

@@ -76,10 +76,13 @@ fn declare(
             });
             let board = look::column(w, panel, 0.0);
             for y in 0..SIDE {
-                w.bound_label(
+                look::value_label(
+                    w,
                     board,
                     LayoutStyle::default(),
-                    look::text(22.0, look::INK),
+                    22.0,
+                    look::INK,
+                    &format!("Kamalie row {}", y + 1),
                     move |w| w.get(room).row(y).into(),
                 );
             }
@@ -103,10 +106,13 @@ fn declare(
                 w.set(room, state);
                 true
             });
-            w.bound_label(
+            look::value_label(
+                w,
                 panel,
                 LayoutStyle::default(),
-                look::text(15.0, look::INK),
+                15.0,
+                look::INK,
+                "Kamalie status",
                 move |w| {
                     if w.get(room).actor() == GOAL {
                         "Room finished. Press R to restart."

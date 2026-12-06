@@ -1,0 +1,81 @@
+# Stage 178's showcase (a strand attached to a rig): the Attached strand vibration study placed from
+# the store. The selected method: one taut synthetic strand (rig-strand@1, 0.1 m, 0.1 N,
+# 0.001 kg/m) pinned at both anchors, integrated by XPBD position constraints (four alternating
+# sweeps a step) against STR-178/1, the string fundamental sin(πx/L) cos(πt√(T/μ)/L), and a linear
+# tensioned rod with EI = 1e-4 TL²/π² against its own analytic fundamental. The default quarter
+# period shows the near-zero reference; at 0.125 cycles the middle node's reference is
+# 7.0710678e-5 m, and 32, 64 and 128 edges bring the XPBD ordinate nearer it, each run naming both
+# anchors, the edge count, the time step, the strand's buffer bytes, both errors and the worker's
+# time, input bytes and peak memory. A run cancelled and 200 subdivisions are refused. Deleted and
+# brought back by undo, the placement reopens with its last successful result and inputs.
+case workspace_178_strand_vibration
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Attached strand vibration"
+wait for button "Run study"
+expect field "Source and revision" value "rig-strand@1"
+expect field "length_m  tension_N  mass_per_m  amplitude_m  phase_cycles" value "0.1 0.1 0.001 0.0001 0.25"
+expect field "Subdivisions (4–128)" value "32"
+expect label "Study result" value "Ready"
+
+# The default fixture: a quarter period, where the string reference crosses zero.
+click button "Run study"
+wait for label "Study result" value "science.strand_vibration/1 · rig-strand@1 · 32 subdivisions\nOne strand · anchor A (0,0) m · anchor B (0.1,0) m · 32 edges · 253 steps of 1.97628e-5 s · 1312 strand buffer bytes\nXPBD ordinate 6.2044925e-8 m · string reference 6.1232340e-21 · error 6.204e-8 m\nLinear tensioned rod one-mode ordinate 5.4978471e-8 m · rod reference -7.8537853e-9 · error 6.283e-8 m · EI 1.013e-8 N·m²\nWorker * s · * input bytes · peak memory *"
+snapshot "quarter-period"
+
+# 0.125 phase cycles, a nonzero reference ordinate, at 32 edges.
+click field "length_m  tension_N  mass_per_m  amplitude_m  phase_cycles"
+key Ctrl+A
+type "0.1 0.1 0.001 0.0001 0.125"
+click button "Run study"
+wait for label "Study result" value "science.strand_vibration/1 · rig-strand@1 · 32 subdivisions\nOne strand · anchor A (0,0) m · anchor B (0.1,0) m · 32 edges · 127 steps of 1.96850e-5 s · 1312 strand buffer bytes\nXPBD ordinate 7.0561093e-5 m · string reference 7.0710678e-5 · error 1.496e-7 m\nLinear tensioned rod one-mode ordinate 7.0730114e-5 m · rod reference 7.0707901e-5 · error 2.221e-8 m · EI 1.013e-8 N·m²\nWorker * s · * input bytes · peak memory *"
+
+# 64 edges: half the error.
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "64"
+click button "Run study"
+wait for label "Study result" value "science.strand_vibration/1 · rig-strand@1 · 64 subdivisions\nOne strand · anchor A (0,0) m · anchor B (0.1,0) m · 64 edges · 253 steps of 9.88142e-6 s · 2592 strand buffer bytes\nXPBD ordinate 7.0629531e-5 m · string reference 7.0710678e-5 · error 8.115e-8 m\nLinear tensioned rod one-mode ordinate 7.0713455e-5 m · rod reference 7.0707901e-5 · error 5.554e-9 m · EI 1.013e-8 N·m²\nWorker * s · * input bytes · peak memory *"
+
+# 128 edges: half again.
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "128"
+click button "Run study"
+wait for label "Study result" value "science.strand_vibration/1 · rig-strand@1 · 128 subdivisions\nOne strand · anchor A (0,0) m · anchor B (0.1,0) m · 128 edges · 506 steps of 4.94071e-6 s · 5152 strand buffer bytes\nXPBD ordinate 7.0668367e-5 m · string reference 7.0710678e-5 · error 4.231e-8 m\nLinear tensioned rod one-mode ordinate 7.0709290e-5 m · rod reference 7.0707901e-5 · error 1.389e-9 m · EI 1.013e-8 N·m²\nWorker * s · * input bytes · peak memory *"
+snapshot "128-edges"
+
+# A run cancelled from the keyboard before it answers (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands).
+click field "Subdivisions (4–128)"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study result" value "Cancelled"
+
+# 200 subdivisions are outside the method. Refused.
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "200"
+click button "Run study"
+wait for label "Study result" value "science.strand_vibration/1: unsupported source revision, parameters longer than 800 bytes, or subdivisions outside 4–128"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the last successful result reopens with its inputs.
+edit on
+click group "Attached strand vibration"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Attached strand vibration"
+edit off
+key Ctrl+Z
+wait for group "Attached strand vibration"
+wait for label "Study result" value "science.strand_vibration/1 · rig-strand@1 · 128 subdivisions\nOne strand · anchor A (0,0) m · anchor B (0.1,0) m · 128 edges · 506 steps of 4.94071e-6 s · 5152 strand buffer bytes\nXPBD ordinate 7.0668367e-5 m · string reference 7.0710678e-5 · error 4.231e-8 m\n*"
+expect field "length_m  tension_N  mass_per_m  amplitude_m  phase_cycles" value "0.1 0.1 0.001 0.0001 0.125"
+expect field "Subdivisions (4–128)" value "128"
+snapshot "reopened"

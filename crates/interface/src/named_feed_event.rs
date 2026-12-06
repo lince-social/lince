@@ -54,6 +54,14 @@ fn predicate(s: &str) -> Result<Predicate, String> {
         _ => Err("Expected present, count, cross-x, zone or dwell".into()),
     }
 }
+/// A confidence as the recording or the detector gave it (0.9, not the f32's binary expansion
+/// 0.8999999761581421): its shortest decimal, as a number.
+fn decimal(confidence: f32) -> f64 {
+    confidence
+        .to_string()
+        .parse()
+        .unwrap_or(f64::from(confidence))
+}
 #[derive(Deserialize)]
 struct Record {
     camera: String,
@@ -150,7 +158,7 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             Some(&mut verify as &mut dyn FnMut() -> Result<f32, String>)
         };
         if let Some(e) = watch.push(&row.domain, row.ms, decode, verifier)? {
-            events.push(json!({"name":v[2],"to":v[6],"source":row.camera,"clock":e.domain,"at_ms":e.at_ms,"objects":e.count,"confidence":e.confidence}));
+            events.push(json!({"name":v[2],"to":v[6],"source":row.camera,"clock":e.domain,"at_ms":e.at_ms,"objects":e.count,"confidence":decimal(e.confidence)}));
             if events.len() > 1024 {
                 return Err("Event result limit reached; select a shorter recording".into());
             }
@@ -175,3 +183,13 @@ crate::place_form::declare_form!(
     "Watch for a named event",
     "Replay a typed camera watch with capture times, view coverage and bounded confirmation requests."
 );
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn confidences_keep_their_recorded_decimals() {
+        assert_eq!(json!(decimal(0.9)).to_string(), "0.9");
+        assert_eq!(json!(decimal(1.0)).to_string(), "1.0");
+        assert_eq!(json!(decimal(0.875)).to_string(), "0.875");
+    }
+}

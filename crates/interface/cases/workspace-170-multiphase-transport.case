@@ -1,0 +1,84 @@
+# Stage 170's showcase (a multiphase transport result): the Compare multiphase transport study placed
+# from the store. The selected method: two closed well-mixed liquid phases exchanging a passive
+# tracer across one fixed interface with a linear partition, conservative backward Euler at two
+# step counts against the exact exponential solution, in mol, m³, m², m/s and s, with a 1e-12
+# relative balance budget. The default phases (all tracer in the aqueous litre) show the time
+# series, the transferred amount against the exponential reference, the fine and coarse errors,
+# the balance and the direction (positive: A to B). With the gradient reversed the tracer flows
+# back, a negative transfer. A run stopped before it answers, a phase without its volume and a
+# zero partition coefficient are refused and the retained report stays. Deleted and brought back
+# by undo, the placement reopens with its retained report.
+case workspace_170_multiphase_transport
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Compare multiphase transport"
+wait for button "Run bounded study"
+expect label "Closed, well-mixed phases at fixed volumes. One stationary interface with linear tracer partition; mol, m³, m², m/s and seconds." shown
+expect field "Study conditions (JSON)" value "{\"phases\":[{\"label\":\"aqueous\",\"volume_m3\":0.001,\"initial_moles\":0.002},{\"label\":\"immiscible\",\"volume_m3\":0.002,\"initial_moles\":0}],\"area_m2\":0.01,\"coefficient_m_per_s\":0.0001,\"partition_b_over_a\":2,\"duration_seconds\":600,\"steps\":64}"
+expect label "Study status" value "Ready to run the selected specimen."
+
+# The default closed liquid phases.
+click button "Run bounded study"
+wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "{\n  \"schema\": \"laboratory.specialist-result/v1\",\n  \"method\": \"laboratory.two-phase-film/1\",\n  \"title\": \"Compare multiphase transport\",*"
+expect label "Independent comparison and retained report" value "*\"phaseNames\": [\n      \"aqueous\",\n      \"immiscible\"\n    ],\n    \"boundary\": \"no external flux\",\n    \"timeAndPhaseMoles\": [\n      [\n        0.0,\n        0.002,\n        0.0\n      ],\n      [\n        14.0625,\n        0.001972201399251597,\n        0.000027798600748402847\n      ],*"
+expect label "Independent comparison and retained report" value "*[\n        600.0,\n        0.0011574425010717848,\n        0.000842557498928216\n      ]\n    ],\n    \"positiveTransfer\": \"A to B\",\n    \"comparison\": {\n      \"independentExponentialTransferMol\": 0.0008442135156143764,\n      \"coarseTransferMol\": 0.0008409107145246799,\n      \"fineTransferMol\": 0.000842557498928216,\n      \"fineErrorMol\": 1.6560166861604277e-6,\n      \"stepDifferenceMol\": 1.6467844035360528e-6,\n      \"maxRelativeBalanceResidual\": 6.505213034913027e-16,\n      \"balanceWithinBudget\": true,\n      \"converges\": true\n    }\n  }\n}"
+snapshot "default"
+
+# The initial tracer gradient reversed: all tracer in the immiscible phase flows back to A.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"phases\":[{\"label\":\"aqueous\",\"volume_m3\":0.001,\"initial_moles\":0},{\"label\":\"immiscible\",\"volume_m3\":0.002,\"initial_moles\":0.002}],\"area_m2\":0.01,\"coefficient_m_per_s\":0.0001,\"partition_b_over_a\":2,\"duration_seconds\":600,\"steps\":64}"
+click button "Run bounded study"
+wait for label "Independent comparison and retained report" value "*\"timeAndPhaseMoles\": [\n      [\n        0.0,\n        0.0,\n        0.002\n      ],\n      [\n        14.0625,\n        6.9496501871007135e-6,\n        0.0019930503498128993\n      ],*"
+expect label "Independent comparison and retained report" value "*[\n        600.0,\n        0.00021063937473205386,\n        0.0017893606252679453\n      ]\n    ],\n    \"positiveTransfer\": \"A to B\",\n    \"comparison\": {\n      \"independentExponentialTransferMol\": -0.0002110533789035942,\n      \"coarseTransferMol\": -0.00021022767863116982,\n      \"fineTransferMol\": -0.00021063937473205473,\n      \"fineErrorMol\": 4.140041715394835e-7,\n      \"stepDifferenceMol\": 4.1169610088490766e-7,\n      \"maxRelativeBalanceResidual\": 4.3368086899420177e-16,\n      \"balanceWithinBudget\": true,\n      \"converges\": true\n    }\n  }\n}"
+expect label "Study status" value "Retained study result"
+snapshot "reversed"
+
+# The default phases again, stopped from the keyboard before they answer (the worker answers
+# within a few tens of milliseconds, sooner than a second click lands): the reversed report stays.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"phases\":[{\"label\":\"aqueous\",\"volume_m3\":0.001,\"initial_moles\":0.002},{\"label\":\"immiscible\",\"volume_m3\":0.002,\"initial_moles\":0}],\"area_m2\":0.01,\"coefficient_m_per_s\":0.0001,\"partition_b_over_a\":2,\"duration_seconds\":600,\"steps\":64}"
+click field "Optional local JSON file"
+key Tab
+expect button "Run bounded study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Stopped; previous result retained."
+sleep 1
+expect label "Study status" value "Stopped; previous result retained."
+expect label "Independent comparison and retained report" value "*\"fineTransferMol\": -0.00021063937473205473,*"
+
+# A phase without its volume, then a zero partition coefficient. Each is refused.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"phases\":[{\"label\":\"aqueous\",\"initial_moles\":0.002},{\"label\":\"immiscible\",\"volume_m3\":0.002,\"initial_moles\":0}],\"area_m2\":0.01,\"coefficient_m_per_s\":0.0001,\"partition_b_over_a\":2,\"duration_seconds\":600,\"steps\":64}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.two-phase-film/1: Invalid study conditions: missing field `volume_m3` at line 1 column 52"
+expect label "Independent comparison and retained report" value "*\"fineTransferMol\": -0.00021063937473205473,*"
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"phases\":[{\"label\":\"aqueous\",\"volume_m3\":0.001,\"initial_moles\":0.002},{\"label\":\"immiscible\",\"volume_m3\":0.002,\"initial_moles\":0}],\"area_m2\":0.01,\"coefficient_m_per_s\":0.0001,\"partition_b_over_a\":0,\"duration_seconds\":600,\"steps\":64}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.two-phase-film/1: Missing or unsupported partition, interface coefficient, duration or refinement"
+expect label "Independent comparison and retained report" value "*\"fineTransferMol\": -0.00021063937473205473,*"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the retained report reopens.
+edit on
+click group "Compare multiphase transport"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Compare multiphase transport"
+edit off
+key Ctrl+Z
+wait for group "Compare multiphase transport"
+wait for label "Study status" value "Saved result available."
+expect label "Independent comparison and retained report" value "*\"independentExponentialTransferMol\": -0.0002110533789035942,*\"fineTransferMol\": -0.00021063937473205473,*\"balanceWithinBudget\": true,*"
+expect field "Study conditions (JSON)" value "*\"partition_b_over_a\":0,*"
+snapshot "reopened"

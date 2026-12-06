@@ -1,15 +1,15 @@
-# Stage 156's reopen, second half: the canvas `workspace-156-coupon-press-saved.case` left in the
-# run's scratch HOME, opened by a new process. The drawing comes back from its saved settings
-# alone, with the pressed result on its originating part revision: the accepted edge
-# plate-edge@2, the inputs, the method and the release beside its independent reference. Its
-# fields show what was accepted, not the form's defaults: the edge plate-edge@2 and the 8 mm
-# blank's press inputs. Runs after that case in the same run (`--suite workspace`, or both files
-# given to one `lince drive`).
+# Stage 156's reopen, second half: the program started again on the Cell and scene that
+# `workspace-156-coupon-press-saved.case` left (`reopen`: a new process, nothing made first). The
+# drawing comes back from its saved settings alone, with the pressed result on its originating
+# part revision: the accepted edge plate-edge@2, the inputs, the method and the release beside
+# its independent reference. Its fields show what was accepted, not the form's defaults: the edge
+# plate-edge@2 and the 8 mm blank's press inputs. Runs right after that case (`--suite
+# workspace`, or both files given in order to one `lince drive`).
 case workspace_156_coupon_press_reopened
 tags workspace
 output 1920x1200
 timeout 30
-data "studies/coupon-press"
+reopen
 
 wait for group "Manufacturing drawing"
 wait for label "Accepted drawing edge plate-edge@2 · endpoints [10.0, 10.0, 40.0, 50.0] mm"

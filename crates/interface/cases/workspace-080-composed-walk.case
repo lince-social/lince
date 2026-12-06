@@ -1,0 +1,35 @@
+# Stage 080 (Workspace WC, walkable place): support generated for a composed place.
+# "Walk a composed place" builds collision and support from authored layers: a ground slab (top
+# at 0 m, ending at x = 5 m), a bridge 0.4 m deep whose underside is at 2.4 m, a wall with a
+# protected opening, a 0.2 m step, and imagery beyond the ground that is appearance only. A
+# 1.7 m capsule walks from x = −4 m under the bridge and through the opening onto the step. Under
+# the bridge the spans are inspected apart (floor 0 m, ceiling about 2.4 m; floor about 2.8 m on
+# the bridge). Walking on to the imagery stops at the last supported sample, on the ground.
+case workspace_080_composed_walk
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Walk a composed place"
+wait for group "Walk a composed place"
+
+# Under the bridge, through the opening, onto the step.
+click button "Walk to destination"
+wait for label "Place result" value "Supported layers [\"ground\", \"bridge\", \"wall\", \"step\"]; appearance only [\"imagery\"]. *Destination reached. Final feet [4.0,0.0,0.2*]"
+expect field "Feet XYZ (m)" value "[4.0,0.0,0.2*]"
+
+# The imagery past the ground's end gives no support: the feet stay on the last supported sample.
+click field "Destination XY (m)"
+key Ctrl+A
+type "[6,0]"
+click button "Walk to destination"
+wait for label "Place result" value "*no walkable floor within a step. Final feet [4.8*,0.0,*]"
+snapshot "workspace-080-gap"
+
+# The spans under the bridge: the clearance is checked against the fixture's 2.4 m underside.
+click field "Feet XYZ (m)"
+key Ctrl+A
+type "[0,0,0]"
+click button "Inspect support at feet"
+wait for label "Place result" value "*Walkable spans at feet [Span { floor: 0.0, ceiling: 2.* }, Span { floor: 2.*, ceiling: inf }]. Static support triangles *."
+tree

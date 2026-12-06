@@ -1,0 +1,69 @@
+# Stage 045 (wire a functional sensor to a lamp, fixture B42): the store's "Sensor and lamp" with
+# two "Lamp housing" placements. One housing keeps a constant lens brightness (set to 250 lm), the
+# other is bound to the controller (a blank ID picks the only one in the workspace). Triggering the
+# sensor drives the lamp to its 800 lm flux: the bound lens follows, the constant lens keeps its
+# authored value, a light sensor at 1 m reads 800 / 4π lx, and with the event handled nothing is
+# due (no wake-up). Clearing returns the driven lens to 0 lm. Disconnecting the typed connection
+# stops the lamp following the sensor. Removing the controller leaves the bound lens unavailable.
+case workspace_045_sensor_lamp
+tags workspace
+output 1920x1200
+timeout 20
+
+camera 500 0
+place "Sensor and lamp"
+wait for button "Trigger sensor"
+camera -500 -300
+place "Lamp housing"
+wait for button "Bind driver"
+camera -500 300
+place "Lamp housing"
+wait for button "Bind driver" #2
+camera 0 0
+wait rest
+
+# The first housing on a constant; an invalid value is refused and names the range.
+click field "Constant flux in lumens" #1
+key Ctrl+A
+type "-5"
+click button "Set constant" #1
+wait for label "Binding status" #1 value "Enter 0 to 1 billion lumens."
+expect label "Lens brightness" #1 value "Constant · 120.0 lm"
+click field "Constant flux in lumens" #1
+key Ctrl+A
+type "250"
+click button "Set constant" #1
+wait for label "Lens brightness" #1 value "Constant · 250.0 lm"
+
+# The second housing bound to the only controller here.
+click button "Bind driver" #2
+wait for label "Lens brightness" #2 value "Lamp * · 0.0 lm"
+
+# Trigger: the driven lens follows the lamp's flux, the constant one keeps its glow.
+click button "Trigger sensor"
+wait for label "Sensor and lamp status" value "Driven lens 800.0 lm · constant lens 120.0 lm · light sensor at 1 m 63.66 lx (isotropic) · next wake None"
+wait for label "Lens brightness" #2 value "Lamp * · 800.0 lm"
+expect label "Lens brightness" #1 value "Constant · 250.0 lm"
+
+# Clear: back to dark, nothing due.
+click button "Clear sensor"
+wait for label "Sensor and lamp status" value "Driven lens 0.0 lm · constant lens 120.0 lm · light sensor at 1 m 0.00 lx (isotropic) · next wake None"
+wait for label "Lens brightness" #2 value "Lamp * · 0.0 lm"
+expect label "Lens brightness" #1 value "Constant · 250.0 lm"
+
+# The typed connection removed: the sensor no longer switches the lamp; restored, it does again.
+click button "Connect or disconnect sensor"
+wait for label "Sensor and lamp status" value "Sensor disconnected"
+click button "Trigger sensor"
+wait for label "Sensor and lamp status" value "Driven lens 0.0 lm · constant lens 120.0 lm · light sensor at 1 m 0.00 lx (isotropic) · next wake None"
+expect label "Lens brightness" #2 value "Lamp * · 0.0 lm"
+click button "Connect or disconnect sensor"
+wait for label "Sensor and lamp status" value "Sensor.trigger → Lamp.switch"
+click button "Trigger sensor"
+wait for label "Lens brightness" #2 value "Lamp * · 800.0 lm"
+
+# The controller removed: the bound lens has no reading; the constant one is unchanged.
+click button "Remove" in "Sensor and lamp"
+wait for label "Lens brightness" #2 value "Lamp * · source unavailable"
+expect label "Lens brightness" #1 value "Constant · 250.0 lm"
+tree

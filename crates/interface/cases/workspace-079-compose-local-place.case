@@ -1,0 +1,43 @@
+# Stage 079 (Workspace WC.F02): a local place built from several attributed data sources.
+# "Compose a local place" composes the bundled fictional workshop yard (left blank, the recipe is
+# the stage's replay input): a 4 × 3 terrain whose eastern column has no survey, a home with 2.6 m
+# eaves under a 3.8 m pyramid ridge, and an unmeasured footprint without a height. The preview
+# names the revisioned candidate; the home's contributing inputs, the four sources with their
+# capture dates and credits, and the unknown coverage are shown. Acceptance waits for the reviewed
+# revision, writes a fresh glTF in the home folder and that layered scene is reopened.
+case workspace_079_compose_local_place
+tags workspace
+output 1920x1200
+timeout 30
+folder "places"
+
+place "Compose a local place"
+wait for group "Compose a local place"
+
+# Nothing reviewed yet: acceptance is refused.
+click field "New candidate glTF path"
+type "~/places/yard.glb"
+click button "Accept place"
+wait for label "Place result" value "Review the changed inputs before acceptance"
+
+# The preview: the home's inputs, its eaves and ridge, the sources' age and the unknown coverage.
+click button "Preview place"
+wait for label "Place result" value "20 faces. Missing terrain cells 2. Building home: {\"first_face\":8,\"face_count\":12,\"sources\":[\"terrain\",\"footprints\",\"heights\"],\"appearance\":\"appearance source\",\"eave_m\":2.6,\"ridge_m\":3.8*}. Contributions {*\"heights\":{\"revision\":\"eaves-1\",\"captured\":\"2026-01-03\",\"credit\":\"Synthetic height observations\"}*\"terrain\":{\"revision\":\"ground-1\",\"captured\":\"2026-01-01\",\"credit\":\"Synthetic yard survey\"}}."
+expect field "Reviewed revision" other ""
+
+# The footprint nobody measured stays unknown.
+click field "Inspect building ID"
+key Ctrl+A
+type "unmeasured"
+click button "Inspect contributions"
+wait for label "Place result" value "20 faces. Missing terrain cells 2. Building unmeasured: {\"unknown\":\"missing height\"}. *"
+
+# Accepted to a fresh glTF and reopened by the ordinary loader.
+click button "Accept place"
+wait for label "Place result" value "20 faces. Missing terrain cells 2. Building unmeasured: *"
+click button "Reopen accepted place"
+wait for label "Place result" value "Reopened local place: 20 triangles."
+# The written candidate is not overwritten by a second acceptance.
+click button "Accept place"
+wait for label "Place result" value "*exists*"
+tree

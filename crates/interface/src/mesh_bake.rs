@@ -62,7 +62,7 @@ fn certify(
     }
     Ok(max)
 }
-fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
+pub(crate) fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     let mut next = v.to_vec();
     if action == "Cancel preview" {
         next[5].clear();

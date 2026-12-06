@@ -1,11 +1,10 @@
-# Stage 149's reopen, first half: the "Minimize a molecular specimen" study placed on a canvas kept
-# in the run's scratch HOME (`data`), its default argon dimer run and the retained report left for
-# the placement to save. `workspace-149-argon-minimum-reopened.case` reopens it in a new process.
+# Stage 149's reopen, first half: the "Minimize a molecular specimen" study placed, its default
+# argon dimer run and the retained report left for the placement to save.
+# `workspace-149-argon-minimum-reopened.case` reopens it in a new process.
 case workspace_149_argon_minimum_saved
 tags workspace
 output 1920x1200
 timeout 40
-data "studies/argon-minimum"
 
 place "Minimize a molecular specimen"
 wait for group "Minimize a molecular specimen"

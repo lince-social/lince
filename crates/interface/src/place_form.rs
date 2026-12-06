@@ -5,6 +5,19 @@ use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
+/// A file path typed into a form: trimmed, and a leading `~` is the home folder (`~/places/a.glb`).
+pub(crate) fn path(text: &str) -> std::path::PathBuf {
+    let text = text.trim();
+    let rest = match text.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => rest.trim_start_matches('/'),
+        _ => return std::path::PathBuf::from(text),
+    };
+    match std::env::var_os("HOME") {
+        Some(home) => std::path::Path::new(&home).join(rest),
+        None => std::path::PathBuf::from(text),
+    }
+}
+
 pub(crate) struct Form {
     pub fields: &'static [(&'static str, &'static str)],
     pub actions: &'static [&'static str],

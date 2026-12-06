@@ -1,0 +1,294 @@
+name: Workspace cases
+
+# The Workspace driver cases (`lince drive --suite workspace`) on every push to a stage branch and
+# to main, so a stage gets its case results without anyone downloading a binary. One job builds
+# `lince` as stage-checks and build.yml do (same toolchain, RUSTFLAGS and compiler wrapper, from
+# ./.github/actions/linux-build), the release profile without link-time optimisation; eight jobs
+# each run one shard of the suite (`--shard I/8`: a stage's cases stay together, in the suite's
+# order, in a run of their own) on the null host; the last job merges their reports into the run's
+# summary. The run fails when any case fails.
+#
+# The null host, not the headless one: the Stage needs a Vulkan 1.3 device with exportable
+# SYNC_FD fences (VK_KHR_external_fence_fd), which the runners' only device, Mesa's lavapipe
+# (llvmpipe), lacks; every case then fails with "the Stage did not start" (run 47685540869). On
+# the null host every wait and expectation is checked but `painted`, and `snapshot` takes no
+# picture (both say "skipped" in the report). The `host` input runs headless by hand.
+on:
+  push:
+    branches:
+      - 'stage-*'
+      - main
+  workflow_dispatch:
+    inputs:
+      patient:
+        description: Every wait polls its whole timeout (drive --patient), to compare with the early failures
+        type: boolean
+        default: false
+      host:
+        description: The Stage's host for the cases (headless needs a Vulkan device the runners lack)
+        type: choice
+        options:
+          - 'null'
+          - headless
+        default: 'null'
+
+permissions:
+  contents: read
+
+# Every push gets its own complete run: nothing cancels or queues another.
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RUSTFLAGS: "-D warnings"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+
+jobs:
+  build:
+    name: Build lince (release, no LTO)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      # The release profile without its link-time optimisation: the same optimised code the cases
+      # are written against, built in a fraction of the release build's time.
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: workspace-cases
+      - name: Build lince
+        env:
+          LINCE_REVISION: ${{ github.sha }}
+          RUST_MIN_STACK: "33554432"
+        run: cargo build --release --locked -p lince --features instinct,park
+      - name: Save compiled inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
+      # The program and the libraries it links from /usr/local (libdisplay-info, built from source
+      # by linux-build), which the case runners do not have.
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p dist/lib
+          install -m755 target/release/lince dist/lince
+          ldd target/release/lince | awk '$3 ~ /^\/usr\/local\// { print $3 }' | while read -r lib; do
+            cp -L "$lib" dist/lib/
+          done
+          ls -la dist dist/lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lince-cases-binary
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  cases:
+    name: Cases (shard ${{ matrix.shard }}/8, ${{ inputs.host || 'null' }} host)
+    needs: build
+    runs-on: ubuntu-24.04
+    # A case may use its whole --limit (300 s) when its steps keep failing; the shard goes on to
+    # its next case either way.
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      # The program finds its bundled assets (fonts) in the repository it was built from, at the
+      # same path on every runner.
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lince-cases-binary
+          path: dist
+      - name: Install the program's libraries and lavapipe
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # The development packages linux-build compiles against bring the shared libraries the
+          # program links; mesa-vulkan-drivers is the software Vulkan the headless host draws on.
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers \
+            libfontconfig-dev libpipewire-0.3-dev libdbus-1-dev libglib2.0-dev libpulse-dev \
+            libspeechd-dev libva-dev libssl-dev libsqlite3-dev libasound2-dev libwayland-dev \
+            libxkbcommon-dev libx11-dev libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libgl1-mesa-dev libvulkan-dev libegl1-mesa-dev libgbm-dev libdrm-dev libudev-dev \
+            libinput-dev libseat-dev
+          chmod +x dist/lince
+          export LD_LIBRARY_PATH="$PWD/dist/lib"
+          if ldd dist/lince | grep 'not found'; then
+            echo "::error::the program links libraries this runner does not have"
+            exit 1
+          fi
+      - name: Run shard ${{ matrix.shard }} of 8
+        env:
+          WGPU_BACKEND: vulkan
+          SHARD: ${{ matrix.shard }}
+          PATIENT: ${{ inputs.patient && '--patient' || '' }}
+          HOST: ${{ inputs.host || 'null' }}
+        run: |
+          # Not -e (the default shell's): the shard's time and drive's status are said either way.
+          set +e -uo pipefail
+          export LD_LIBRARY_PATH="$PWD/dist/lib"
+          dist/lince drive --suite workspace --host "$HOST" --shard "$SHARD/8" --list > shard-list.json
+          jq -r --argjson s "$SHARD" '.cases[] | select(.shard == $s) | "\(.case) (\(.steps) steps)"' shard-list.json
+          start=$(date +%s)
+          # The report goes to report.json; the run's lines (each case as it starts, each failure)
+          # to the log and here.
+          { dist/lince drive --suite workspace --host "$HOST" --shard "$SHARD/8" --report report.json $PATIENT 2>&1 >/dev/null; } | tee drive.log
+          status=${PIPESTATUS[0]}
+          echo "Shard $SHARD took $(( $(date +%s) - start )) s; drive exited with $status"
+          exit "$status"
+      # A failed case's directory is kept: its crops and pictures are in its report/ folder.
+      - name: Collect failure crops
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          mkdir -p crops
+          [ -f report.json ] || exit 0
+          jq -r '.cases[] | select(.passed != true) | [.case, (.directory // "")] | @tsv' report.json |
+            while IFS=$'\t' read -r name dir; do
+              if [ -n "$dir" ] && [ -d "$dir/report" ]; then
+                mkdir -p "crops/$name"
+                cp -r "$dir/report/." "crops/$name/"
+              fi
+            done
+          find crops -type f | head -n 200
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: cases-shard-${{ matrix.shard }}
+          path: |
+            report.json
+            drive.log
+            shard-list.json
+            crops/
+          if-no-files-found: warn
+          retention-days: 14
+
+  summary:
+    name: Case summary
+    needs: cases
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cases-shard-*
+          path: shards
+      - name: Merge the shards' reports
+        env:
+          HOST: ${{ inputs.host || 'null' }}
+          PATIENT: ${{ inputs.patient || false }}
+        run: |
+          python3 -I -B - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          shards = 8
+          rows = []
+          missing = []
+          timing = []
+          for k in range(1, shards + 1):
+              path = Path("shards") / f"cases-shard-{k}" / "report.json"
+              if not path.is_file():
+                  missing.append(k)
+                  continue
+              report = json.loads(path.read_text())
+              timing.append((k, report.get("ms", 0) / 1000, report.get("total", 0)))
+              for case in report.get("cases", []):
+                  # Every failure of the case; the driver's own record of a case that did not
+                  # start has only its first.
+                  failures = case.get("failures") or ([case["failure"]] if case.get("failure") else [])
+                  listed = []
+                  for f in failures:
+                      reason = " ".join(str(f.get("reason", "")).split())
+                      if len(reason) > 300:
+                          reason = reason[:300] + "…"
+                      step = " ".join(str(f.get("step") or "").split())
+                      first = f.get("first_failure_line")
+                      if not f.get("after_failure"):
+                          mark = "root"
+                      elif f.get("screen_changed") is True:
+                          mark = f"after line {first}, screen changed"
+                      elif f.get("screen_changed") is False:
+                          mark = f"after line {first}, screen unchanged: likely knock-on"
+                      else:
+                          mark = f"after line {first}"
+                      listed.append({"line": f.get("line"), "step": step, "reason": reason, "mark": mark})
+                  rows.append({
+                      "shard": k,
+                      "case": case.get("case", "?"),
+                      "passed": case.get("passed") is True,
+                      "seconds": case.get("ms", 0) / 1000,
+                      "failures": listed,
+                  })
+
+          def cell(text):
+              return str(text).replace("|", "\\|").replace("\n", " ")
+
+          def told(f):
+              where = f"line {f['line']} `{f['step']}`" if f["line"] else "the case"
+              flag = "**root cause**" if f["mark"] == "root" else f"({f['mark']})"
+              return cell(f"{flag} {where}: {f['reason']}")
+
+          failed = [r for r in rows if not r["passed"]]
+          every = [f for r in failed for f in r["failures"]]
+          roots = [f for f in every if f["mark"] == "root"]
+          out = []
+          out.append(f'## Workspace cases ({os.environ.get("HOST", "null")} host'
+                     + (", every wait its whole timeout" if os.environ.get("PATIENT") == "true" else "")
+                     + ")")
+          out.append("")
+          out.append(f"**{len(rows) - len(failed)} passed, {len(failed)} failed** of {len(rows)} cases;"
+                     f" {len(every)} failed steps, {len(roots)} of them first in their case (root causes)"
+                     + (f"; shards without a report: {', '.join(map(str, missing))}" if missing else "")
+                     + ".")
+          out.append("")
+          out.append("| Shard | Cases | Time |")
+          out.append("|---|---|---|")
+          for k, seconds, total in timing:
+              out.append(f"| {k} | {total} | {seconds:.0f} s |")
+          out.append("")
+          out.append("| Result | Case | Shard | Time | Failures |")
+          out.append("|---|---|---|---|---|")
+          for r in sorted(rows, key=lambda r: (r["passed"], r["case"])):
+              if r["passed"]:
+                  out.append(f'| PASS | `{r["case"]}` | {r["shard"]} | {r["seconds"]:.1f} s | |')
+                  continue
+              shown = [told(f) for f in r["failures"][:40]]
+              if len(r["failures"]) > 40:
+                  shown.append(f"… and {len(r['failures']) - 40} more (in the shard's report.json)")
+              out.append(f'| **FAIL** ({len(r["failures"])}) | `{r["case"]}` | {r["shard"]} | {r["seconds"]:.1f} s | {"<br>".join(shown)} |')
+          text = "\n".join(out) + "\n"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(text)
+          print(text)
+          Path("summary.md").write_text(text, encoding="utf-8")
+          if missing or failed:
+              raise SystemExit(f"{len(failed)} case(s) failed; shards without a report: {missing}")
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: cases-summary
+          path: summary.md
+          if-no-files-found: warn
+          retention-days: 14

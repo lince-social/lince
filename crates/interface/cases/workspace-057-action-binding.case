@@ -2,9 +2,9 @@
 # "Lamp action binding" maps a normalized level (0–1) to the lamp's luminous output through the
 # kernel's control map (800 lm at full by default). The same action is invoked from the inspector's
 # numeric field, from the proximity sensor area (entered: full, left: off), through the Fiote
-# delegation (refused here: the case's Cell holds no conversation), and from a remapped key on the
-# focused controller. An out-of-range level and an out-of-range mapping are refused; the key
-# released after focus is lost replays nothing held.
+# delegation (sent to the Cell's Fiote host, which has no enabled Fiote to answer here), and from
+# a remapped key on the focused controller. An out-of-range level and an out-of-range mapping are
+# refused; the key released after focus is lost replays nothing held.
 case workspace_057_action_binding
 tags workspace
 output 1920x1200
@@ -32,11 +32,21 @@ wait for label "Lamp action status" value "Lamp action · 800.00 lm"
 hover button "Save control mapping"
 wait for label "Lamp action status" value "Lamp action · 0.00 lm"
 
-# Fiote: a request needs a local conversation and an adjustment.
+# Fiote: a request needs a local conversation and an adjustment. A well-formed conversation the
+# Cell's Fiote host does not hold reaches the host, and its answer comes back on the status line:
+# no enabled Fiote answers in that thread (the case's Cell has no assistant connection, so no
+# level can come back). A cancelled delegation stays cancelled whenever its reply arrives.
 click button "Delegate lamp action to Fiote"
 wait for label "Lamp action status" value "Choose a local conversation and a lamp adjustment."
+click field "Fiote conversation UID"
+type "r_01JZZZZZZZZZZZZZZZZZZZZZZZ"
+click button "Delegate lamp action to Fiote"
+wait for label "Lamp action status" value "The selected thread has no enabled Fiote."
+click button "Delegate lamp action to Fiote"
 click button "Cancel delegated lamp action"
 wait for label "Lamp action status" value "Delegated action canceled."
+sleep 2
+expect label "Lamp action status" value "Delegated action canceled."
 
 # The remapped control: an out-of-range flux is refused, then key "k" at 400 lm is saved.
 click field "Maximum luminous flux (lm)"

@@ -57,6 +57,7 @@ pub mod clay;
 pub mod thermistor;
 pub mod trace_resistance;
 pub mod coax_field;
+pub mod led_curve;
 pub(crate) mod science_study;
 pub mod corridor;
 pub mod crystal_cell;

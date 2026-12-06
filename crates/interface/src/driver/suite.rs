@@ -668,12 +668,32 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-046-behavior-detail.case",
         include_str!("../../cases/workspace-046-behavior-detail.case"),
     ),
+    // Stage 052: two Editable hatch placements on one template, one published with new dimensions
+    // and the other made unique, a broken parameter and an invalid profile refused with the last
+    // shape kept, the Open/Close action.
+    (
+        "workspace-052-editable-hatch.case",
+        include_str!("../../cases/workspace-052-editable-hatch.case"),
+    ),
+    // Stage 053: the hatch's hold fragment on two occurrences, a retrigger extending the hold,
+    // retrigger off, a hold of its own on the second, and an immediate feedback wire refused with
+    // the loop named.
+    (
+        "workspace-053-hold-fragment.case",
+        include_str!("../../cases/workspace-053-hold-fragment.case"),
+    ),
     // Stage 054: the Laboratory's lamp trial stepped through two equal-time triggers, each lamp
     // input naming its trigger and cause, reproduced after reset, played on the clock and
     // discarded back to its source.
     (
         "workspace-054-lamp-trace.case",
         include_str!("../../cases/workspace-054-lamp-trace.case"),
+    ),
+    // Stage 055: the hatch's visual pulse edited, previewed, cancelled and saved, an invalid value
+    // refused, a captured time replayed in the shader and the animation handed back to the Stage.
+    (
+        "workspace-055-pulse-appearance.case",
+        include_str!("../../cases/workspace-055-pulse-appearance.case"),
     ),
     // Stage 105: a shipment delayed in an isolated operational scenario, its consequences beside
     // the accepted plan, and the accepted ledger unchanged after discarding it.

@@ -438,6 +438,9 @@ fn number<T: std::str::FromStr>(flag: &str, value: Option<String>) -> Result<T, 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
     let mut args = args.into_iter();
     let mut data_dir = std::env::var_os(DATA_ENV).map(PathBuf::from);
+    // A drive case with `data "…"` keeps its Cell in that folder: known before the process sets
+    // its data directory override, which a later Cell may not change.
+    let mut cell: Option<PathBuf> = None;
     let mut backend_threads = 2;
     let mut command = None;
     while let Some(arg) = args.next() {
@@ -611,6 +614,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
             "drive" => {
                 let o = crate::driver::suite::parse_options(&mut args)?;
                 data_dir = Some(o.data_dir());
+                cell = crate::driver::suite::data_cell(&o);
                 command = Some(Command::Drive(o));
             }
             "help" | "--help" | "-h" => command = Some(Command::Help),
@@ -622,7 +626,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
         .ok_or("no data directory: pass --data DIR")?;
     Ok(Config {
         data_dir,
-        cell: None,
+        cell,
         backend_threads: backend_threads.max(1),
         command: command.unwrap_or(Command::Help),
     })

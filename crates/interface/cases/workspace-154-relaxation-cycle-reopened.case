@@ -1,14 +1,14 @@
-# Stage 154's reopen, second half: the program started again on the Cell and scene that
-# `workspace-154-relaxation-cycle-saved.case` left (`reopen`: a new process, nothing made first).
-# The placement comes back from its saved settings alone with its last accepted result, the
-# 64-subdivision run on source revision coupon@1 (not the cancelled 16-subdivision request), its
-# inputs and the worker's measured use. Runs right after that case (`--suite workspace`, or both
-# files given in order to one `lince drive`).
+# Stage 154's reopen, second half: the same data folder, `studies/relaxation-cycle`, opened by a
+# new process. The placement comes back from its saved settings alone with its last accepted
+# result, the 64-subdivision run on source revision coupon@1 (not the cancelled 16-subdivision
+# request), its inputs and the worker's measured use. Runs after
+# `workspace-154-relaxation-cycle-saved.case` (`--suite workspace`, or both files given in order
+# to one `lince drive`).
 case workspace_154_relaxation_cycle_reopened
 tags workspace
 output 1920x1200
 timeout 30
-reopen
+data "studies/relaxation-cycle"
 
 wait for group "Relaxation cycle"
 wait for label "Study result" value "science.relaxation_cycle/1 · coupon@1 · 64 subdivisions\nStep 71.25000 Pa · hold 58.66470 Pa · reference 58.60759 Pa · error 5.711e-2 Pa\nUnload -12.58530 Pa · final -4.66581 Pa · hold energy loss 0.431278 J/m³ (exact 0.432332)\nRestart NSM-154/1 * · restored hold history difference 0.000e0, energy difference 0.000e0 J/m³\nWorker * s · * input bytes · peak memory *"

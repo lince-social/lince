@@ -1,11 +1,13 @@
-# Stage 156's reopen, first half: a "Manufacturing drawing" placed, its edge accepted as revision
-# plate-edge@2 (50 mm) and an 8 mm blank pressed along it through the linked coupon study, and
-# the linked result left for the placement to save. `workspace-156-coupon-press-reopened.case`
-# reopens it in a new process.
+# Stage 156's reopen, first half: a "Manufacturing drawing" placed on a canvas kept in the run's
+# data folder `studies/coupon-press` (`data`), its edge accepted as revision plate-edge@2 (50 mm)
+# and an 8 mm blank pressed along it through the linked coupon study, and the linked result left
+# for the placement to save. `workspace-156-coupon-press-reopened.case` reopens it in a new
+# process.
 case workspace_156_coupon_press_saved
 tags workspace
 output 1920x1200
 timeout 30
+data "studies/coupon-press"
 
 place "Manufacturing drawing"
 wait for group "Manufacturing drawing"

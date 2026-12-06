@@ -1,14 +1,14 @@
-# Stage 149's reopen, second half: the program started again on the Cell and scene that
-# `workspace-149-argon-minimum-saved.case` left (`reopen`: a new process, nothing made first). The
-# study comes back from its saved settings alone, nothing placed or run: the last accepted result
-# with its method, validity range, the hash of the input it ran on, the comparison and the
-# worker's limits and measured use, and the authored conditions it was run from. Runs right
-# after that case (`--suite workspace`, or both files given in order to one `lince drive`).
+# Stage 149's reopen, second half: the same data folder, `studies/argon-minimum`, opened by a new
+# process. The study comes back from its saved settings alone, nothing placed or run: the last
+# accepted result with its method, validity range, the hash of the input it ran on, the
+# comparison and the worker's limits and measured use, and the authored conditions it was run
+# from. Runs after `workspace-149-argon-minimum-saved.case` (`--suite workspace`, or both files
+# given in order to one `lince drive`).
 case workspace_149_argon_minimum_reopened
 tags workspace
 output 1920x1200
 timeout 30
-reopen
+data "studies/argon-minimum"
 
 wait for group "Minimize a molecular specimen"
 wait for label "Study status" value "Saved result available."

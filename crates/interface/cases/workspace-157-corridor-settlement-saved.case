@@ -1,11 +1,13 @@
-# Stage 157's reopen, first half: a "Surveyed corridor" placed, its section moved to station 80 m
-# and accepted, and a 3 m soil layer under 40 kPa (mv 0.4 /MPa, Tv 0.3, 15 % uncertainty) studied
-# there through the linked settlement study, the linked result left for the placement to save.
+# Stage 157's reopen, first half: a "Surveyed corridor" placed on a canvas kept in the run's data
+# folder `studies/corridor-settlement` (`data`), its section moved to station 80 m and accepted,
+# and a 3 m soil layer under 40 kPa (mv 0.4 /MPa, Tv 0.3, 15 % uncertainty) studied there
+# through the linked settlement study, the linked result left for the placement to save.
 # `workspace-157-corridor-settlement-reopened.case` reopens it in a new process.
 case workspace_157_corridor_settlement_saved
 tags workspace
 output 1920x1200
 timeout 30
+data "studies/corridor-settlement"
 
 place "Surveyed corridor"
 wait for group "Surveyed corridor"

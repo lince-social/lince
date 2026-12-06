@@ -1,0 +1,22 @@
+# Stage 081's reopen, first half: the "Review curated place revisions" Castle placed on a canvas
+# kept in the run's scratch HOME (`data`). Revision B is adopted (the followed survey lifts the
+# attached lamp 1 cm), then a refresh to C is compared and left pending: the program ends with
+# the candidate unadopted. `workspace-081-curated-revision-reopened.case` opens it in a new process.
+case workspace_081_curated_revision_saved
+tags workspace
+output 1920x1200
+timeout 30
+data "places/curated-revision"
+
+place "Review curated place revisions"
+wait for group "Review curated place revisions"
+click button "Adopt changes"
+wait for label "Place result" value "survey \"1\" → 2 captured 2026-01; support {\"deck\":2.01}\nphoto pinned at \"1\"\nAccepted 600 bytes; staged 460; peak 1060 bytes."
+expect field "Accepted manifest" value "{\"revision\":\"B\"*"
+
+# The refresh to C, compared and interrupted before adoption.
+click field "Candidate changes"
+key Ctrl+A
+type "{\"base\":\"B\",\"revision\":\"C\",\"sources\":{\"survey\":{\"revision\":\"3\",\"capture\":\"2026-06\",\"bytes\":500,\"support\":{\"deck\":2.02}}}}"
+click button "Compare revisions"
+wait for label "Place result" value "survey \"2\" → 3 captured 2026-06; support {\"deck\":2.02}\nAccepted 640 bytes; staged 500; peak 1140 bytes."

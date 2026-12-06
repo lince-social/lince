@@ -1,16 +1,16 @@
-# Stage 157's reopen, second half: the program started again on the Cell and scene that
-# `workspace-157-corridor-settlement-saved.case` left (`reopen`: a new process, nothing made
-# first). The corridor comes back from its saved settings alone with the linked settlement on its
-# accepted section: the survey elevation and uncertainty, the inputs, the source fingerprint and
-# the settlement beside its series reference. Its fields show what was accepted, not the form's
-# defaults: station 80 m and the 3 m layer's soil inputs. Accepting and studying again from them
-# gives the same result. Runs right after that case (`--suite workspace`, or both files given in
+# Stage 157's reopen, second half: the same data folder, `studies/corridor-settlement`, opened by
+# a new process. The corridor comes back from its saved settings alone with the linked
+# settlement on its accepted section: the survey elevation and uncertainty, the inputs, the
+# source fingerprint and the settlement beside its series reference. Its fields show what was
+# accepted, not the form's defaults: station 80 m and the 3 m layer's soil inputs. Accepting and
+# studying again from them gives the same result. Runs after
+# `workspace-157-corridor-settlement-saved.case` (`--suite workspace`, or both files given in
 # order to one `lince drive`).
 case workspace_157_corridor_settlement_reopened
 tags workspace
 output 1920x1200
 timeout 30
-reopen
+data "studies/corridor-settlement"
 
 wait for group "Surveyed corridor"
 wait for label "Survey elevation 13.000 ± 0.100 m"

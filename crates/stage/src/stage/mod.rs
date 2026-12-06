@@ -2371,6 +2371,27 @@ impl<H: Host> Stage<H> {
             .map(|s| s.at(t))
     }
 
+    /// Dynamics came to rest (`DynEvent::Settled`). A workspace a view shows and that is awake
+    /// keeps its outputs drawing (`continuous`): the frame that samples the settled snapshot draws
+    /// its last poses and settles it. A workspace no view shows is sampled by no frame, so it is
+    /// settled here; when none awake is shown, the program's "awake" state clears now, with no
+    /// frame and no timer (before this, it stayed set until that workspace was shown again).
+    fn dynamics_settled(&mut self) {
+        let mut shown_awake = false;
+        for ws in self.shell.workspaces.iter_mut() {
+            if ws.dynamics == DynState::Awake {
+                if ws.shown_by.is_empty() {
+                    ws.dynamics = DynState::Settled;
+                } else {
+                    shown_awake = true;
+                }
+            }
+        }
+        if !shown_awake {
+            self.status.set_dyn_awake(false);
+        }
+    }
+
     /// Applies everything that arrived. Also called at the head of `compose` (C4 step 1).
     pub(crate) fn on_mail(&mut self) {
         let mut any = false;
@@ -2392,6 +2413,7 @@ impl<H: Host> Stage<H> {
                     }
                     self.status.set_dyn_awake(true);
                 }
+                DynEvent::Settled => self.dynamics_settled(),
                 DynEvent::Area(change) => {
                     if let Some(ContentRef::Native(item)) = self
                         .shell

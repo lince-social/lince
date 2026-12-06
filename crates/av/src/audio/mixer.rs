@@ -1020,10 +1020,14 @@ mod tests {
             VOICE_FRAMES,
             "the ring's length and no more"
         );
+        // The first frame played starts the clock, which wakes the writer too (`take_started`):
+        // that wake comes first, so the ones counted below are the room's alone.
+        buffer(&mut r, 1, 0);
+        assert!(voice.take_started());
         assert!(!voice.wait_room());
         wake.arm();
         let before = wake.wakes_sent();
-        buffer(&mut r, ROOM_FRAMES - 1, 0);
+        buffer(&mut r, ROOM_FRAMES - 2, 0);
         assert_eq!(wake.wakes_sent(), before, "not yet half");
         buffer(&mut r, 1, 0);
         assert_eq!(wake.wakes_sent(), before + 1);

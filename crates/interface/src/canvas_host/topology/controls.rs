@@ -591,7 +591,6 @@ fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
     else {
         return;
     };
-    let base = data.version;
     let start = boundary.target;
     let left = w.signal(start.left);
     let right = w.signal(start.right);
@@ -637,11 +636,7 @@ fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
         target
             .surface(boundary.width, boundary.height)
             .ok_or("Opening does not fit the wall.")?;
-        Ok(Op::Doorway {
-            wall,
-            version: base,
-            target,
-        })
+        Ok(Op::Doorway { wall, target })
     });
 }
 
@@ -666,7 +661,6 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
         .filter(|(_, source)| sources.contains(source))
         .map(|(id, _)| *id)
         .collect::<Vec<_>>();
-    let version = d.version;
     let factor = field(w, parent, "Shape size in thousandths of source", "1000");
     let source_names = sources
         .into_iter()
@@ -714,7 +708,6 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
                 .parse::<u32>()
                 .map_err(|_| "Enter an integer scale in thousandths.")?;
             Ok(Op::MeshCopies {
-                version,
                 targets: ids.clone(),
                 permille,
             })

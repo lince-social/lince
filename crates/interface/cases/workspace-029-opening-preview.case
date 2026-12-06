@@ -57,7 +57,10 @@ wait for label "Opening preview" value "The doorway must fit inside the wall."
 key PageDown
 wait for label "Opening preview" value "Opening · 480.0 wide × 234.0 high · jambs at 160.0 and 640.0"
 
-# Committed as one edit: the wall's boundary is the final opening.
+# Committed as one edit: the wall's boundary is the final opening. Meanwhile the Showoff's physics
+# bodies have saved where they came to rest; that does not make the edit stale (it writes only the
+# wall and its members).
+sleep 3
 click button "Commit wall opening"
 wait for label "Left jamb value" value "160.0"
 expect label "Opening preview" value "Opening · 480.0 wide × 234.0 high · jambs at 160.0 and 640.0"
@@ -66,7 +69,7 @@ expect label "Topology edit" value ""
 # Undone in one step; the commit captured before the undo is stale and refused.
 click button "Undo scene edit"
 click button "Commit wall opening"
-wait for label "Topology edit" value "The scene changed. Refresh Topology before applying this edit."
+wait for label "Topology edit" value "The wall changed. Refresh before applying this opening."
 click button "Refresh"
 wait for label "Opening preview" value "Opening · 240.0 wide × 195.0 high · jambs at 280.0 and 520.0"
 # Redo brings the committed opening back.

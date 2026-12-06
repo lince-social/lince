@@ -119,14 +119,12 @@ struct Data {
 }
 pub(super) enum Op {
     MeshCopies {
-        version: u64,
         targets: Vec<Pid>,
         permille: u32,
     },
     Read,
     Doorway {
         wall: Pid,
-        version: u64,
         target: nucleus::canvas::room::opening::Opening,
     },
     View(f64, f64),
@@ -275,6 +273,47 @@ fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, Stri
     })
 }
 
+/// The entity an edit's operation writes, when it writes one this editor makes.
+fn written(op: &SceneOp) -> Option<Pid> {
+    Some(match op {
+        SceneOp::AddPlacement(n) => n.placement.pid,
+        SceneOp::SetPlacement { pid, .. }
+        | SceneOp::RemovePlacement(pid)
+        | SceneOp::Setting { pid, .. }
+        | SceneOp::RemoveRoom(pid)
+        | SceneOp::SetSpatial { pid, .. }
+        | SceneOp::SetWorkspace { pid, .. } => *pid,
+        SceneOp::AddRoom { room, .. } => room.pid,
+        SceneOp::SetRoom(room) => room.pid,
+        SceneOp::SetMaterial(spec) => spec.pid,
+        _ => return None,
+    })
+}
+
+/// Whether everything `ops` write reads the same in `then` (the scene the editor showed) as in
+/// `now`: each entity's workspace, placement, room, material, 3D record and settings. Another
+/// change in the meantime — a physics body in the same workspace saving where it came to rest —
+/// does not make the edit stale.
+fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
+    let settings = |s: &Scene, pid: Pid| -> Vec<(Text, Value)> {
+        s.settings
+            .iter()
+            .filter(|((owner, _), _)| *owner == pid)
+            .map(|((_, key), value)| (key.clone(), value.clone()))
+            .collect()
+    };
+    ops.iter().all(|op| {
+        written(op).is_some_and(|pid| {
+            then.workspaces.get(&pid) == now.workspaces.get(&pid)
+                && then.placements.get(&pid) == now.placements.get(&pid)
+                && then.rooms.get(&pid) == now.rooms.get(&pid)
+                && then.materials.get(&pid) == now.materials.get(&pid)
+                && then.spatial.get(&pid) == now.spatial.get(&pid)
+                && settings(then, pid) == settings(now, pid)
+        })
+    })
+}
+
 pub(super) fn handle(host: &mut Host, req: Request) {
     let result = (|| {
         let (view, version, scene) = host.read()?;
@@ -289,33 +328,37 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         {
             return Err("Choose a local workspace.".to_owned());
         }
-        if req.version.is_some_and(|v| v != version) {
-            return Err(
-                "The scene changed. Refresh Topology before applying this edit.".to_owned(),
-            );
-        }
-        if let Op::Doorway { version: base, .. } = &req.op
-            && *base != version
-        {
-            return Err("The wall changed. Refresh before applying this opening.".into());
-        }
+        let doorway = matches!(req.op, Op::Doorway { .. });
         let ops = match req.op {
             Op::MeshCopies {
-                version: base,
-                targets,
-                permille,
-            } if base == version => copies::edit(&scene, ws, &targets, permille, &host.assets)?,
-            Op::MeshCopies { .. } => {
-                return Err("The captured model selection changed. Refresh before editing.".into());
-            }
+                targets, permille, ..
+            } => copies::edit(&scene, ws, &targets, permille, &host.assets)?,
             op => edit(&scene, ws, op)?,
         };
-        if !ops.is_empty() {
-            host.commit(version, ops, Vec::new(), &scene, Box::new(|| true))?;
-            let (view, version, scene) = host.read()?;
-            return model(&scene, &view, ws, version);
+        // Made from an older view: refused only when what it writes changed since that view.
+        if let Some(seen) = req.version.filter(|v| *v != version) {
+            let fresh = host
+                .topology_seen
+                .get(&req.editor)
+                .filter(|(v, _)| *v == seen)
+                .is_some_and(|(_, then)| untouched(then, &scene, &ops));
+            if !fresh {
+                return Err(if doorway {
+                    "The wall changed. Refresh before applying this opening.".to_owned()
+                } else {
+                    "The scene changed. Refresh Topology before applying this edit.".to_owned()
+                });
+            }
         }
-        model(&scene, &view, ws, version)
+        let (view, version, scene) = if ops.is_empty() {
+            (view, version, scene)
+        } else {
+            host.commit(version, ops, Vec::new(), &scene, Box::new(|| true))?;
+            host.read()?
+        };
+        let data = model(&scene, &view, ws, version)?;
+        host.topology_seen.insert(req.editor, (version, scene));
+        Ok(data)
     })();
     req.poster.post(move |w| {
         if !w.rt.signal_alive(req.data.id) {
@@ -717,5 +760,43 @@ mod tests {
         let order = &s.workspaces[&ws].z_order;
         assert_eq!(order.first(), Some(&room), "the room's card at the bottom");
         assert_eq!(order.last(), Some(&castle), "the castle still on top");
+    }
+
+    #[test]
+    fn an_edit_from_an_older_view_is_stale_only_when_what_it_writes_changed() {
+        let mut then = Scene::new();
+        let ws = Pid::generate();
+        then.workspaces
+            .insert(ws, lince_scene::Workspace::new(ws, "Showoff", 0));
+        let [body, wall] = [Pid::generate(), Pid::generate()];
+        for pid in [body, wall] {
+            then.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: Placement::new(pid, ws, Content::Empty, WorldPos::ORIGIN, [80., 80.]),
+                area: None,
+                settings: vec![],
+                at: ZAt::Top,
+            })))
+            .expect("a placement");
+        }
+        let edit = [SceneOp::SetPlacement {
+            pid: wall,
+            value: P::Pos(WorldPos::from_units([1., 0., 0.])),
+        }];
+        // A physics body saved where it came to rest: the wall's edit still applies.
+        let mut now = then.clone();
+        now.apply(&SceneOp::SetPlacement {
+            pid: body,
+            value: P::Pos(WorldPos::from_units([0., 3., 0.])),
+        })
+        .expect("the body moved");
+        assert!(untouched(&then, &now, &edit));
+        // The wall itself changed meanwhile: stale.
+        now.apply(&SceneOp::Setting {
+            pid: wall,
+            key: "note".into(),
+            value: Some(Value::Int(1)),
+        })
+        .expect("the wall changed");
+        assert!(!untouched(&then, &now, &edit));
     }
 }

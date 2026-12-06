@@ -686,6 +686,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-029-room-in-a-new-workspace.case",
         include_str!("../../cases/workspace-029-room-in-a-new-workspace.case"),
     ),
+    // Stage 030: three copies of one model package, two resized through the Topology Castle's
+    // Selected objects scope while the third keeps the source, the same edit on the third sharing
+    // one variant, an undo and a restore.
+    (
+        "workspace-030-mesh-copies.case",
+        include_str!("../../cases/workspace-030-mesh-copies.case"),
+    ),
     // Stage 031: the Laboratory's doorway bake bench: the Bake protected mesh detail form's
     // operations on a room wall made in code, previewed, cancelled, refused unreviewed, baked,
     // reopened, its doorway, edge and mount kept within the certified bound.

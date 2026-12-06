@@ -110,6 +110,8 @@ struct Data {
     bulk: std::collections::BTreeMap<Pid, lince_specimen::properties::bulk::Assignment>,
     materials: Vec<(Pid, MaterialSpec)>,
     model_sources: std::collections::BTreeMap<Pid, Text>,
+    /// Each model's package shown now (a variant once resized) and its size in thousandths.
+    model_shown: std::collections::BTreeMap<Pid, (Text, u32)>,
     derived: std::collections::BTreeMap<Pid, derived_density::Variant>,
     effective_density:
         std::collections::BTreeMap<Pid, lince_specimen::properties::binding::Binding>,
@@ -243,6 +245,12 @@ fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, Stri
             .values()
             .filter(|p| local(&p.pid))
             .filter_map(|p| copies::source(scene, p).map(|id| (p.pid, id)))
+            .collect(),
+        model_shown: scene
+            .placements
+            .values()
+            .filter(|p| local(&p.pid))
+            .filter_map(|p| copies::shown(scene, p).map(|shown| (p.pid, shown)))
             .collect(),
         bulk: w
             .z_order

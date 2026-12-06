@@ -111,6 +111,7 @@ pub mod laminate;
 mod lamp_trace;
 pub mod led_curve;
 mod linked_study;
+pub mod model_copies;
 pub mod molecule;
 pub mod motion;
 pub(crate) mod motor_bench;

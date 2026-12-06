@@ -680,6 +680,30 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
         look::MUTED,
         &format!("Source {source_names}"),
     );
+    // What the selected models show now: their sizes and how many packages they share, so a
+    // resize can be read back (the source above stays the original's).
+    let shown: Vec<&(Text, u32)> = picked
+        .iter()
+        .filter_map(|id| d.model_shown.get(id))
+        .collect();
+    let sizes: BTreeSet<u32> = shown.iter().map(|(_, k)| *k).collect();
+    let packages: BTreeSet<&Text> = shown.iter().map(|(p, _)| p).collect();
+    look::label(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        &format!(
+            "Selected size {} thousandths · {} package{}",
+            sizes
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            packages.len(),
+            if packages.len() == 1 { "" } else { "s" }
+        ),
+    );
     for (scope, ids) in [
         ("Selected objects", picked),
         ("Edit shared definition", shared),

@@ -1,0 +1,81 @@
+# Stage 030 (edit a chosen group of mesh copies, fixture B40): three copies of one model package
+# placed from the Laboratory, and the Topology Castle's mesh-copy scope. With two of the three
+# selected, "Selected objects" names 2 models and "Edit shared definition" all 3. The pair is
+# resized to 1500 thousandths: it now shows one resized package while the unselected copy keeps
+# the source at 1000. The same edit applied to the third gives the same package: all three share
+# one variant. One undo takes the third back; resizing the pair to 1000 restores the source.
+case workspace_030_mesh_copies
+tags workspace
+output 2800x2200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Place three model copies"
+click button "Place three model copies"
+wait for group "Model copy A"
+wait for group "Model copy B"
+wait for group "Model copy C"
+camera 1000 0
+place "Topology"
+wait for button "Create room"
+camera 0 0
+wait rest
+
+# Two of the three selected: the scope names the pair, and the shared definition all three.
+click button "Select copies A and B"
+wait for label "Laboratory status" value "Selected Model copy A, Model copy B"
+click button "Refresh"
+wait for button "Selected objects · 2 models"
+expect button "Edit shared definition · 3 models"
+expect label "Selected size 1000 thousandths · 1 package"
+
+# The pair resized: one resized package; the third keeps the source.
+click field "Shape size in thousandths of source"
+key Ctrl+A
+type "1500"
+click button "Selected objects · 2 models"
+wait for label "Selected size 1500 thousandths · 1 package"
+expect label "Topology edit" value ""
+click button "Select copy C"
+click button "Refresh"
+wait for button "Selected objects · 1 models"
+expect label "Selected size 1000 thousandths · 1 package"
+expect button "Edit shared definition · 3 models"
+click button "Select all three copies"
+click button "Refresh"
+wait for button "Selected objects · 3 models"
+expect label "Selected size 1000, 1500 thousandths · 2 packages"
+
+# The same edit on the third: the same package, one shared variant for all three.
+click button "Select copy C"
+click button "Refresh"
+wait for button "Selected objects · 1 models"
+click field "Shape size in thousandths of source"
+key Ctrl+A
+type "1500"
+click button "Selected objects · 1 models"
+wait for label "Selected size 1500 thousandths · 1 package"
+click button "Select all three copies"
+click button "Refresh"
+wait for button "Selected objects · 3 models"
+expect label "Selected size 1500 thousandths · 1 package"
+
+# One undo takes the third back to the source.
+click button "Undo scene edit"
+click button "Refresh"
+wait for label "Selected size 1000, 1500 thousandths · 2 packages"
+
+# The pair at 1000 again: the source restored, one package for all three.
+click button "Select copies A and B"
+click button "Refresh"
+wait for button "Selected objects · 2 models"
+click field "Shape size in thousandths of source"
+key Ctrl+A
+type "1000"
+click button "Selected objects · 2 models"
+wait for label "Selected size 1000 thousandths · 1 package"
+click button "Select all three copies"
+click button "Refresh"
+wait for button "Selected objects · 3 models"
+expect label "Selected size 1000 thousandths · 1 package"
+tree

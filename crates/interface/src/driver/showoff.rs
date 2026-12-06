@@ -81,7 +81,7 @@ const KIND_TEXT: &str = "kind: showoff-physics";
 const NO_ROOM: &str = "The Showoff workspace could not be made: no more workspaces can be kept.";
 
 /// The old sculpture (`fixtures/showoff.glb` at 51684cbe), placed as a dropped model is.
-const MODEL: &[u8] = include_bytes!("../../fixtures/showoff.glb");
+pub(crate) const MODEL: &[u8] = include_bytes!("../../fixtures/showoff.glb");
 
 /// The playground: its centre and side, its pull, its colour and opacity (the old Area's).
 const AREA_AT: [f64; 2] = [620.0, 350.0];

@@ -26,6 +26,11 @@
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 //! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
 //! | [`cave`] | The Laboratory's Cave overhang: a cave walked under its overhang and through a protected passage, edited, reopened and simplified (stage 033) |
+//! | [`bench_castle`] | A Laboratory Castle over a bench on the one store: fields, buttons and status lines, its store in the data directory |
+//! | [`joint`] | The Laboratory's Constrained joint: two parts around a joint posed to its limit, reopened, and refused relations named (stage 034) |
+//! | [`finish`] | The Laboratory's Exact finish: a jointed part's fillet edited and reopened, a failed finish named, 200 parts checked by intervals (stage 062) |
+//! | [`articulated`] | The Laboratory's Articulated pose: a character's arm and a crane posed forward or by their end effectors, refused and undone (stage 037) |
+//! | [`structure`] | The Laboratory's Structure: walls, a slab and openings from shared definitions, a door moved in plan and section, reopened (stage 064) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -46,17 +51,25 @@
 //! | [`mounted_panel`] | The Laboratory's mounted panel: a Sand mounted on a wall typed into, its focus given back to the canvas, resized, carried by the turned wall, reopened, unmounted and mounted again with one content identity (stage 025) |
 //! | [`possess`] | Possession for placement: one of two copies of a shared definition moved and turned as it, cancelled, committed, undone and reopened (stage 047) |
 //! | [`delay`] | The delay preview: a shipment delayed in an isolated operational scenario, its consequences, and the accepted ledger after discarding it (stage 105) |
+//! | [`camera_feeds`] | The Laboratory's camera feeds: two providers attached to a room, a 1080p feed on shared surfaces, the frustum following the room, format change, stall, revocation and a save with no frame (stage 094) |
+//! | [`frame_inspection`] | The Laboratory's frame inspection: Fiote and the native control inspect the doorway camera through one expiring frame reference, compared with the fixture; a revoked request refused and its frame released (stage 095) |
 //! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
+//! | [`tour`] | The observation tour: opt in, interrupt a scale transition, resume only on request, return and release demand (stage 111) |
+//! | [`character_walk`] | The Laboratory's character walk: the supplied character walked through a room by its owner while another participant observes through presence; camera, owner and presence apart (stage 035) |
 
 pub(crate) mod acoustic_duct;
 pub(crate) mod action_binding;
 pub mod anatomy_reference;
+pub mod articulated;
 mod behavior_detail;
+pub mod bench_castle;
 pub mod bound_hatch;
 pub mod bracket_editor;
+pub mod camera_feeds;
 pub mod case;
 pub mod cave;
 pub mod character_detail;
+pub mod character_walk;
 pub mod clay;
 pub mod coax_field;
 pub(crate) mod cohesive_opening;
@@ -75,14 +88,17 @@ pub mod fault;
 pub mod film_growth;
 pub(crate) mod filter_bench;
 pub mod find;
+pub mod finish;
 pub(crate) mod firmware_mcu;
 pub(crate) mod forward_hinge;
+pub mod frame_inspection;
 pub mod furnish_room;
 pub mod garden;
 pub mod heat_history;
 pub mod heat_response;
 pub mod input;
 pub(crate) mod isometric_force;
+pub mod joint;
 pub mod kamalie;
 pub mod laboratory;
 pub(crate) mod laminar_channel;
@@ -120,6 +136,7 @@ pub mod specimen_root;
 pub mod steady_heat;
 pub mod stone;
 pub(crate) mod strand_vibration;
+pub mod structure;
 pub mod study;
 mod study_observer;
 pub mod suite;
@@ -130,6 +147,7 @@ pub(crate) mod thermoelastic_step;
 pub(crate) mod tissue_relaxation;
 pub mod trace_resistance;
 pub mod water_photons;
+pub mod tour;
 pub mod workers;
 
 /// What a driven window run is given (`WindowOptions::drive`).

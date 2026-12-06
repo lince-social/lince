@@ -262,6 +262,27 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-032-collision-proxy.case",
         include_str!("../../cases/workspace-032-collision-proxy.case"),
     ),
+    // Stage 034: two parts assembled around a constrained joint on the one store.
+    (
+        "workspace-034-constrained-joint.case",
+        include_str!("../../cases/workspace-034-constrained-joint.case"),
+    ),
+    // Stage 062: a jointed part's finish edited and reopened, a failed finish named, and the
+    // 200-part interference check by intervals.
+    (
+        "workspace-062-exact-finish.case",
+        include_str!("../../cases/workspace-062-exact-finish.case"),
+    ),
+    // Stage 037: a character's arm and a crane posed by their end effectors, refused and undone.
+    (
+        "workspace-037-articulated-pose.case",
+        include_str!("../../cases/workspace-037-articulated-pose.case"),
+    ),
+    // Stage 064: a structure from reusable parts; a door moved in plan and section, reopened.
+    (
+        "workspace-064-structure.case",
+        include_str!("../../cases/workspace-064-structure.case"),
+    ),
     // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
     (
         "workspace-033-cave-overhang.case",
@@ -309,6 +330,16 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-143-capture.case",
         include_str!("../../cases/workspace-143-capture.case"),
+    ),
+    // Stage 063: a revisioned takeoff measured exactly by the kernel on the Exact takeoff page.
+    (
+        "workspace-063-exact-takeoff.case",
+        include_str!("../../cases/workspace-063-exact-takeoff.case"),
+    ),
+    // Stage 067: B43's output net routed through a via from its schematic on Board routing.
+    (
+        "workspace-067-board-routing.case",
+        include_str!("../../cases/workspace-067-board-routing.case"),
     ),
     (
         "workspace-183-ac_sweep.case",
@@ -369,6 +400,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-145-elasticity.case",
         include_str!("../../cases/workspace-145-elasticity.case"),
+    ),
+    // Stage 106: draft Needs and tasks derived from the takeoff on the Draft work page.
+    (
+        "workspace-106-draft-work.case",
+        include_str!("../../cases/workspace-106-draft-work.case"),
     ),
     (
         "workspace-115-prototype.case",
@@ -553,6 +589,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-036-character-appearance.case",
         include_str!("../../cases/workspace-036-character-appearance.case"),
     ),
+    // Stage 035: the supplied character walked through the starter room by its owner while a
+    // second participant observes; camera, movement owner and presence stay apart.
+    (
+        "workspace-035-character-walk.case",
+        include_str!("../../cases/workspace-035-character-walk.case"),
+    ),
     // Stage 038: the Laboratory shelf's Rigged arm, a weight edited, the elbow posed, the pair
     // accepted and reloaded, a stale and an ambiguous bind repaired, the clip's bounds checked.
     (
@@ -576,6 +618,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-023-orbit-fly-walk.case",
         include_str!("../../cases/workspace-023-orbit-fly-walk.case"),
+    ),
+    // Stage 024: the Showoff's Content inside the room section, a wall panel pressed from afar
+    // and near, typed into, hidden by a partition and walked away from.
+    (
+        "workspace-024-room-content.case",
+        include_str!("../../cases/workspace-024-room-content.case"),
+    ),
+    // Stage 043: the Showoff's Observe and Follow section, a moving box followed and released
+    // with its source unchanged, a lamp and the box observed, and the subject or access lost.
+    (
+        "workspace-043-observe-follow.case",
+        include_str!("../../cases/workspace-043-observe-follow.case"),
     ),
     // Stage 025: the Sand mounted on the wall used as a panel: typed into, its focus given back to
     // the canvas, resized, carried by the turned wall, reopened with one content identity.
@@ -613,11 +667,42 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-042-character-detail.case",
         include_str!("../../cases/workspace-042-character-detail.case"),
     ),
+    // Stage 094: two camera providers attached to a room, a 1080p feed on shared surfaces, the
+    // frustum following the moved room, a format change, a stall, revocations and a frameless save.
+    (
+        "workspace-094-camera-feeds.case",
+        include_str!("../../cases/workspace-094-camera-feeds.case"),
+    ),
+    // Stage 095: Fiote and the native control inspect a live frame through one expiring
+    // reference, compared with the fixture; a request revoked before inference is refused.
+    (
+        "workspace-095-frame-inspection.case",
+        include_str!("../../cases/workspace-095-frame-inspection.case"),
+    ),
+    // Stage 109: two independently governed sources in one desktop: furnishing and a repair
+    // through one path, a source disconnected, a grant revoked, a late event merged once, pages
+    // with their version vector.
+    (
+        "workspace-109-two-sources.case",
+        include_str!("../../cases/workspace-109-two-sources.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (
         "workspace-105a-scenario-in-the-scene.case",
         include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
+    ),
+    // Stage 111: an opt-in tour interrupted during a scale transition, resumed on request and
+    // returned to its start with its demand released.
+    (
+        "workspace-111-tour-and-takeover.case",
+        include_str!("../../cases/workspace-111-tour-and-takeover.case"),
+    ),
+    // Stage 088: the street, house and ball hosted for an editor's desktop and a visitor's phone,
+    // an edit, a revoked grant and a reconnect.
+    (
+        "workspace-088-two-devices.case",
+        include_str!("../../cases/workspace-088-two-devices.case"),
     ),
 ];
 

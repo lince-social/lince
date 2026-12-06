@@ -1,0 +1,50 @@
+# Stage 037 (Workspace 11.T06, D11.2, D11.4, D10.5): an articulated model posed. The
+# Laboratory's "Articulated pose" keeps, on the one store, stage 036's supplied character with a
+# two-bone arm (Shoulder, Elbow) and a crane of four joints (Slew, Luff, Knuckle, Telescope). On
+# each fixture the end effector moves through a supported pose, meets an unreachable one (nothing
+# is written) and the pose is undone to the previous configuration. The arm reaches in one
+# closed-form step; the crane by damped least squares, every step within its joint limits.
+case workspace_037_articulated_pose
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Articulated pose"
+wait for group "Articulated pose"
+wait for label "Articulated pose check" value "Opened the store."
+expect label "Articulated pose character" value "Character arm: Shoulder 0° · Elbow 0° · end effector at (0.55, 0.2, 1.4) m · written by the author"
+expect label "Articulated pose mechanism" value "Crane: Slew 0° · Luff 0° · Knuckle 0° · Telescope 0 m · end effector at (3.1, 0, 0.8) m · written by the author"
+snapshot "workspace-037-reference"
+
+# The character's hand: one closed-form step, then an unreachable target, then undo.
+click button "Hand to a supported pose"
+wait for label "Articulated pose check" value "Hand reached its target in one closed-form step"
+expect label "Articulated pose character" value "Character arm: Shoulder -28.648° · Elbow 68.755°*"
+snapshot "workspace-037-hand"
+click button "Hand to an unreachable pose"
+wait for label "Articulated pose check" value "Unreachable: the hand stays 1 m from its target · every joint within its limits · the accepted pose is kept"
+expect label "Articulated pose character" value "Character arm: Shoulder -28.648° · Elbow 68.755°*"
+click button "Undo pose"
+wait for label "Articulated pose check" value "Undone: the previous configuration is back."
+expect label "Articulated pose character" value "Character arm: Shoulder 0° · Elbow 0° · end effector at (0.55, 0.2, 1.4) m · written by the author"
+
+# The crane's tip: damped least squares within its limits, an unreachable target, then undo.
+click button "Crane tip to a supported pose"
+wait for label "Articulated pose check" value "Crane tip reached its target in *"
+snapshot "workspace-037-crane"
+click button "Crane tip to an unreachable pose"
+wait for label "Articulated pose check" value "Unreachable: the crane tip stays *"
+click button "Undo pose"
+wait for label "Articulated pose check" value "Undone: the previous configuration is back."
+expect label "Articulated pose mechanism" value "Crane: Slew 0° · Luff 0° · Knuckle 0° · Telescope 0 m · end effector at (3.1, 0, 0.8) m · written by the author"
+
+# Forward posing of one joint, kept through a reopen.
+click field "Elbow angle (degrees)"
+key Ctrl+A
+type "30"
+click button "Pose elbow"
+wait for label "Articulated pose check" value "Posed Elbow to 30°"
+click button "Reopen poses"
+wait for label "Articulated pose check" value "Reopened: both models in the pose last accepted."
+expect label "Articulated pose character" value "Character arm: Shoulder 0° · Elbow 30°*"
+snapshot "workspace-037-reopened"

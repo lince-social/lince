@@ -654,6 +654,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-047-possess-to-place.case",
         include_str!("../../cases/workspace-047-possess-to-place.case"),
     ),
+    // Stage 027: two Kamalie Castles, one board focused and played through its seeded room to the
+    // exit, restarted and released while the other keeps its own actor and focus; one dragged, the
+    // other closed.
+    (
+        "workspace-027-kamalie-room.case",
+        include_str!("../../cases/workspace-027-kamalie-room.case"),
+    ),
     // Stage 045: a sensor wired to a lamp drives one lamp housing while the other keeps its
     // constant glow; the light sensor reads the lamp's lumens, nothing wakes when idle, the
     // connection and the controller removed.

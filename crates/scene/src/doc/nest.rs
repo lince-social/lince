@@ -74,6 +74,16 @@ impl Placement {
             .ok()
             .map(|i| &self.overrides[i].pose)
     }
+
+    /// Whether this placement hides the occurrence at `path` below it, by a hide of that path or
+    /// of one above it (stage 076).
+    pub fn hides(&self, path: &[SlotId]) -> bool {
+        (1..=path.len()).any(|n| {
+            self.hidden
+                .binary_search_by(|h| h.as_slice().cmp(&path[..n]))
+                .is_ok()
+        })
+    }
 }
 
 /// The slot at `path` below definition `definition`: each slot of the path is one of the
@@ -128,9 +138,10 @@ fn local(
 
 impl Document {
     /// The pose of placement `slot` in the document's root frame, in metres, through its frame
-    /// parents (at most [`MAX_DEPTH`] of them); each pose is read in its parent's unit. A
-    /// measurement far from the root goes through the nearest common ancestor instead
-    /// (`lince-world`'s `scale::document`).
+    /// parents and the supports it is mounted on (at most [`MAX_DEPTH`] of them); each pose is
+    /// read in its parent's (or its support's) unit. An attached mount places it on its support's
+    /// face; an unattached one at its last pose, in the root frame. A measurement far from the
+    /// root goes through the nearest common ancestor instead (`lince-world`'s `scale::document`).
     pub fn frame(&self, slot: SlotId) -> Result<Pose, DocError> {
         let mut chain = Vec::new();
         let mut at = Some(slot);
@@ -139,15 +150,27 @@ impl Document {
                 return Err(DocError::Invalid("frame parents nest at most 16 levels"));
             }
             let p = self.placements.get(&s).ok_or(DocError::Missing(s.pid()))?;
-            let unit = p.parent.map_or(1.0, |parent| self.unit_metres(parent));
-            chain.push(p.pose.in_metres_of(unit));
-            at = p.parent;
+            let link = super::frame_link(p);
+            let unit = link.map_or(1.0, |parent| self.unit_metres(parent));
+            chain.push(match &p.mount {
+                Some(m) if m.attached => m.local().in_metres_of(unit),
+                Some(m) => m.last,
+                None => p.pose.in_metres_of(unit),
+            });
+            at = link;
         }
         let mut pose = Pose::IDENTITY;
         for link in chain.iter().rev() {
             pose = pose.compose(link);
         }
         Ok(pose)
+    }
+
+    /// Whether `occurrence` is hidden by its placement (stage 076).
+    pub fn hidden(&self, occurrence: &Occurrence) -> bool {
+        self.placements
+            .get(&occurrence.placement)
+            .is_some_and(|p| p.hides(&occurrence.path))
     }
 
     /// What `occurrence` resolves to, by its slot path.

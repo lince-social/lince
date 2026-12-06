@@ -4,10 +4,9 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
+/// The replay input of the stage (a fictional workshop yard), composed when no recipe is named.
+const BUNDLED: &str = include_str!("../fixtures/local-place-079.json");
 #[derive(Clone, Serialize, Deserialize)]
 struct Source {
     revision: String,
@@ -43,7 +42,7 @@ struct Scene {
 }
 const FORM: Form = Form {
     fields: &[
-        ("Local composition JSON", ""),
+        ("Local composition JSON (blank for the bundled yard)", ""),
         ("New candidate glTF path", ""),
         ("Inspect building ID", "home"),
         ("Reviewed revision", ""),
@@ -257,17 +256,23 @@ fn build(scene: &Scene) -> Result<(Surface, Value), String> {
 }
 fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     if action == "Reopen accepted place" {
-        let m = lince_world::model::import_file(Path::new(&v[1])).map_err(|e| e.to_string())?;
+        let m = lince_world::model::import_file(&crate::place_form::path(&v[1]))
+            .map_err(|e| e.to_string())?;
         return Ok((
             v.to_vec(),
             format!("Reopened local place: {} triangles.", m.triangles),
         ));
     }
-    if std::fs::metadata(&v[0]).map_err(|e| e.to_string())?.len() > 16 << 20 {
-        return Err("Local recipe exceeds 16 MiB".into());
-    }
-    let s: Scene = serde_json::from_reader(std::fs::File::open(&v[0]).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let s: Scene = if v[0].trim().is_empty() {
+        serde_json::from_str(BUNDLED).map_err(|e| e.to_string())?
+    } else {
+        let recipe = crate::place_form::path(&v[0]);
+        if std::fs::metadata(&recipe).map_err(|e| e.to_string())?.len() > 16 << 20 {
+            return Err("Local recipe exceeds 16 MiB".into());
+        }
+        serde_json::from_reader(std::fs::File::open(&recipe).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?
+    };
     let (m, metadata) = build(&s)?;
     let bytes = encode(&m, metadata.clone())?;
     let hash = lince_world::package::hex(&lince_world::package::digest(&bytes));
@@ -276,7 +281,7 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         if hash != v[3] {
             return Err("Review the changed inputs before acceptance".into());
         }
-        publish(Path::new(&v[1]), &bytes)?
+        publish(&crate::place_form::path(&v[1]), &bytes)?
     }
     next[3] = hash;
     Ok((

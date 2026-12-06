@@ -433,6 +433,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-078-model-refresh.case",
         include_str!("../../cases/workspace-078-model-refresh.case"),
     ),
+    // Stage 079: the bundled yard composed from attributed sources, inspected, accepted to a
+    // fresh glTF and reopened.
+    (
+        "workspace-079-compose-local-place.case",
+        include_str!("../../cases/workspace-079-compose-local-place.case"),
+    ),
     // Stage 080: a capsule walked under a bridge and through an opening, stopped where only
     // imagery is, and the stacked spans inspected.
     (

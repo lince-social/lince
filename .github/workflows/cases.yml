@@ -135,6 +135,25 @@ jobs:
             echo "::error::the program links libraries this runner does not have"
             exit 1
           fi
+      # Confined workers (the elasticity study of 145, the AVR firmware of 188) run only under a
+      # process limit the kernel holds: a cgroup v2 leaf with pids.max (crates/worker/src/cgroup.rs).
+      # The runner's user owns no cgroup, so every such worker was refused ("confinement is
+      # required and these limits are not held: processes"). A folder delegated to this user hands
+      # out the pids, memory and cpu controllers; the shard runs in a leaf of it (`drive`), so a
+      # worker moves between two cgroups this user owns, and LINCE_WORKER_CGROUP points the
+      # launcher at it.
+      - name: Delegate a cgroup to the workers
+        run: |
+          set -euo pipefail
+          base=/sys/fs/cgroup/lince-cases
+          cat /sys/fs/cgroup/cgroup.subtree_control
+          for c in pids memory cpu; do
+            echo "+$c" | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null || true
+          done
+          sudo mkdir -p "$base/drive"
+          echo "+pids +memory +cpu" | sudo tee "$base/cgroup.subtree_control" >/dev/null
+          sudo chown -R "$(id -u):$(id -g)" "$base"
+          cat "$base/cgroup.subtree_control"
       - name: Run shard ${{ matrix.shard }} of 8
         env:
           WGPU_BACKEND: vulkan
@@ -145,6 +164,9 @@ jobs:
           # Not -e (the default shell's): the shard's time and drive's status are said either way.
           set +e -uo pipefail
           export LD_LIBRARY_PATH="$PWD/dist/lib"
+          # This shell, and so drive and its workers, start in the delegated folder's leaf.
+          echo $$ | sudo tee /sys/fs/cgroup/lince-cases/drive/cgroup.procs >/dev/null
+          export LINCE_WORKER_CGROUP=/sys/fs/cgroup/lince-cases
           dist/lince drive --suite workspace --host "$HOST" --shard "$SHARD/8" --list > shard-list.json
           jq -r --argjson s "$SHARD" '.cases[] | select(.shard == $s) | "\(.case) (\(.steps) steps)"' shard-list.json
           start=$(date +%s)

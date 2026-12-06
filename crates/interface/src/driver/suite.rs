@@ -703,6 +703,71 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-162-circuit-heat.case",
         include_str!("../../cases/workspace-162-circuit-heat.case"),
     ),
+    // Stage 164: a routed trace's resistance against its drawing, refused at a via, reopened.
+    (
+        "workspace-164-trace-parasitics.case",
+        include_str!("../../cases/workspace-164-trace-parasitics.case"),
+    ),
+    // Stage 165: the coaxial field against the logarithmic solution, its cross-section kept.
+    (
+        "workspace-165-coax-field.case",
+        include_str!("../../cases/workspace-165-coax-field.case"),
+    ),
+    // Stage 166: the LED characteristic on D1's resolved terminals against its checkpoints.
+    (
+        "workspace-166-led-characteristic.case",
+        include_str!("../../cases/workspace-166-led-characteristic.case"),
+    ),
+    // Stage 167: Deal-Grove oxide growth against the closed form, its cross-section kept.
+    (
+        "workspace-167-oxide-growth.case",
+        include_str!("../../cases/workspace-167-oxide-growth.case"),
+    ),
+    // Stage 168: oxygen dissociation by Gibbs minimization against mass action.
+    (
+        "workspace-168-chemical-equilibrium.case",
+        include_str!("../../cases/workspace-168-chemical-equilibrium.case"),
+    ),
+    // Stage 169: the Robertson time course against the CVODE reference.
+    (
+        "workspace-169-chemical-time-course.case",
+        include_str!("../../cases/workspace-169-chemical-time-course.case"),
+    ),
+    // Stage 170: two-phase tracer exchange against the exponential solution, reversed.
+    (
+        "workspace-170-multiphase-transport.case",
+        include_str!("../../cases/workspace-170-multiphase-transport.case"),
+    ),
+    // Stage 171: spruce growth on held-out trees against the empirical band.
+    (
+        "workspace-171-spruce-growth.case",
+        include_str!("../../cases/workspace-171-spruce-growth.case"),
+    ),
+    // Stage 172: photon transmission in water against Beer-Lambert.
+    (
+        "workspace-172-photon-transmission.case",
+        include_str!("../../cases/workspace-172-photon-transmission.case"),
+    ),
+    // Stage 173: the I-131 inventory against its half-life checkpoints.
+    (
+        "workspace-173-decay-inventory.case",
+        include_str!("../../cases/workspace-173-decay-inventory.case"),
+    ),
+    // Stage 174: coupled power and heat against the analytic convolution.
+    (
+        "workspace-174-power-heat.case",
+        include_str!("../../cases/workspace-174-power-heat.case"),
+    ),
+    // Stage 175: the ephemeris study's refusals without its external kernel, reopened.
+    (
+        "workspace-175-planetary-ephemeris.case",
+        include_str!("../../cases/workspace-175-planetary-ephemeris.case"),
+    ),
+    // Stage 176: a Kepler orbit's apocentre against the tabulated reference.
+    (
+        "workspace-176-orbital-dynamics.case",
+        include_str!("../../cases/workspace-176-orbital-dynamics.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (
@@ -732,6 +797,26 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "workspace-177-attached-garment.case",
         include_str!("../../cases/workspace-177-attached-garment.case"),
+    ),
+    // Stage 178: an attached strand against the string fundamental at 32, 64 and 128 edges.
+    (
+        "workspace-178-strand-vibration.case",
+        include_str!("../../cases/workspace-178-strand-vibration.case"),
+    ),
+    // Stage 180: a forward hinge against its analytic motion at 32 and 64 subdivisions.
+    (
+        "workspace-180-forward-hinge.case",
+        include_str!("../../cases/workspace-180-forward-hinge.case"),
+    ),
+    // Stage 181: feasible isometric forces, reopened and shared as a revocable projection.
+    (
+        "workspace-181-isometric-force.case",
+        include_str!("../../cases/workspace-181-isometric-force.case"),
+    ),
+    // Stage 182: synthetic tissue creep against the independent reference under refinement.
+    (
+        "workspace-182-tissue-relaxation.case",
+        include_str!("../../cases/workspace-182-tissue-relaxation.case"),
     ),
 ];
 

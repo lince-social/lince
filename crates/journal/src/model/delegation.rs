@@ -35,6 +35,13 @@
 //! store's own. A request still waiting when the process ends is gone: its late answer is
 //! refused as expired.
 //!
+//! **Furnishing** (stage 041; 07.T08): a delegation may cover a room ([`Desk::furnish`]): its
+//! Actor then sees the supplied [`Asset`]s it may place and places them in the room's frame,
+//! inside its box, with [`Operation::Place`], the operation the native controls place with. A
+//! request may carry a brief of what is asked, and [`Desk::queue`] captures requests that wait
+//! side by side instead of superseding each other (D02.7: commands queue; none is refused
+//! because another is running), each with its own offer, context and receipt.
+//!
 //! Nothing here contacts a model provider. A provider is an [`Actor`]; tests use [`Scripted`].
 
 use std::collections::VecDeque;
@@ -44,8 +51,10 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use lince_scene::doc::{self, Coordinate, DocOp, MAX_DEPTH, Occurrence, Placement};
-use lince_scene::ids::{ObjectId, SlotId};
+use lince_scene::doc::{
+    self, Coordinate, DefinitionKind, DocOp, MAX_DEPTH, Occurrence, Placement, Pose,
+};
+use lince_scene::ids::{DocumentId, ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 
@@ -75,8 +84,19 @@ pub const MAX_DESK_BYTES: usize = 4 << 20;
 /// Retired requests remembered, so a late answer says why it no longer applies.
 const KEEP_RETIRED: usize = 64;
 
+/// The requests that wait side by side for one delegation ([`Desk::queue`]).
+pub const MAX_WAITING: usize = 8;
+/// The longest brief of a request, in bytes.
+pub const MAX_BRIEF: usize = 512;
+
 const MAGIC: [u8; 8] = *b"LINCEDLG";
-const FORMAT: u8 = 1;
+/// Format 2 adds the rooms of furnishing delegations; a format 1 file has none.
+const FORMAT: u8 = 2;
+const FORMAT_1: u8 = 1;
+
+pub mod room;
+
+pub use room::{Furnishing, Room, RoomFixture, furnished_room};
 
 /// A grant to an Actor to edit part of a document.
 #[derive(Clone, Debug, PartialEq)]
@@ -161,15 +181,23 @@ pub enum Operation {
     Move { target: SlotId, to: [Coordinate; 3] },
     /// The recorded edit `request` undone, as a new edit.
     Undo { request: Text },
+    /// A new placement of the definition `asset`, in the frame of `parent` (the root's when
+    /// `None`), standing at `at` (stage 041).
+    Place {
+        asset: RevisionId,
+        parent: Option<SlotId>,
+        at: [Coordinate; 3],
+    },
 }
 
 impl Operation {
-    /// The placement it names, if it names one.
+    /// The placement it names, if it names one: for a new placement, the frame it goes in.
     pub fn target(&self) -> Option<SlotId> {
         match self {
             Operation::PlaceCopy { source, .. } => Some(*source),
             Operation::Move { target, .. } => Some(*target),
             Operation::Undo { .. } => None,
+            Operation::Place { parent, .. } => *parent,
         }
     }
 }
@@ -177,9 +205,19 @@ impl Operation {
 /// An operation a client may submit now, without its inputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Available {
-    PlaceCopy { source: SlotId },
-    Move { target: SlotId },
-    Undo { request: Text },
+    PlaceCopy {
+        source: SlotId,
+    },
+    Move {
+        target: SlotId,
+    },
+    Undo {
+        request: Text,
+    },
+    Place {
+        asset: RevisionId,
+        parent: Option<SlotId>,
+    },
 }
 
 impl Available {
@@ -190,6 +228,10 @@ impl Available {
             Operation::Move { target, .. } => Available::Move { target: *target },
             Operation::Undo { request } => Available::Undo {
                 request: request.clone(),
+            },
+            Operation::Place { asset, parent, .. } => Available::Place {
+                asset: *asset,
+                parent: *parent,
             },
         }
     }
@@ -205,6 +247,17 @@ pub struct Target {
     pub parent: Option<SlotId>,
     /// Where it stands in its parent's frame, in metres.
     pub metres: [f64; 3],
+}
+
+/// A definition a client may place: a supplied asset (stage 041).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asset {
+    pub key: RevisionId,
+    /// The object it is a revision of, its name, and the document that supplies it (`None`:
+    /// this document).
+    pub object: ObjectId,
+    pub name: Text,
+    pub source: Option<DocumentId>,
 }
 
 /// An edit made through the command path, as both clients read its result.
@@ -264,6 +317,8 @@ pub struct Offer {
     pub available: Vec<Available>,
     /// The done edits the client may read, oldest first.
     pub receipts: Vec<Done>,
+    /// The definitions the client may place, in the order granted (stage 041).
+    pub assets: Vec<Asset>,
 }
 
 /// A request captured for an Actor: what it is asked from, under which delegation.
@@ -280,6 +335,17 @@ pub struct Ask {
     /// The context of the selection the Actor is asked about, read under the delegator's grant
     /// (stage 017; [`Desk::ask_in_context`]); `None` when it is asked without one.
     pub context: Option<Served>,
+    /// What is asked, in words (stage 041; [`Desk::queue`]); `None`: the offer alone.
+    pub brief: Option<Text>,
+}
+
+/// The context a request is asked with (stage 017): read through `session`, which serves the
+/// delegator, under the delegator's grant on `server`, of `selection`, in at most `cap` bytes.
+pub struct Reading<'a> {
+    pub server: &'a Server,
+    pub session: &'a mut Session,
+    pub selection: &'a [Occurrence],
+    pub cap: usize,
 }
 
 /// A model provider: given a captured request, an operation from its offer, or why it gives
@@ -341,6 +407,10 @@ pub enum Refused {
     Store(Refusal),
     /// The selection's context could not be given.
     Context(ContextRefused),
+    /// The position is outside the room the delegation furnishes (stage 041).
+    OutsideRoom,
+    /// The delegation has as many requests waiting as it may (stage 041).
+    Busy,
 }
 
 impl fmt::Display for Refused {
@@ -361,6 +431,8 @@ impl fmt::Display for Refused {
             Refused::Provider(why) => write!(f, "the provider gave no operation: {why}"),
             Refused::Store(refusal) => fmt::Display::fmt(refusal, f),
             Refused::Context(why) => write!(f, "no context could be given: {why}"),
+            Refused::OutsideRoom => f.write_str("the position is outside the room it furnishes"),
+            Refused::Busy => write!(f, "{MAX_WAITING} requests already wait for the delegation"),
         }
     }
 }
@@ -384,6 +456,51 @@ fn undoable<S: Storage, C: Chunks>(store: &ModelStore<S, C>, done: &Done) -> boo
     store.check(&guard).is_ok()
 }
 
+/// Whether a definition of this kind is placed as furniture: a part or a device.
+fn placeable(kind: &DefinitionKind) -> bool {
+    matches!(kind, DefinitionKind::Part | DefinitionKind::Device { .. })
+}
+
+/// The context of `reading`'s selection for the Actor of `d`, under its delegator's grant:
+/// selected occurrences outside the scope are counted as unavailable; a delta from the
+/// session's last revision when one applies.
+fn read_context(
+    doc: &doc::Document,
+    d: &Delegation,
+    reading: Reading<'_>,
+) -> Result<Served, Refused> {
+    let Reading {
+        server,
+        session,
+        selection,
+        cap,
+    } = reading;
+    if session.principal() != &*d.delegator {
+        return Err(Refused::Invalid(
+            "a delegated Actor reads its context under its delegator's grant",
+        ));
+    }
+    let scoped: Vec<Occurrence> = selection
+        .iter()
+        .filter(|o| d.covers(doc, o.placement))
+        .cloned()
+        .collect();
+    let outside = u64::try_from(selection.len().saturating_sub(scoped.len())).unwrap_or(u64::MAX);
+    let since = session.latest();
+    session
+        .serve(
+            server,
+            doc,
+            &Request {
+                selection: &scoped,
+                outside,
+                cap,
+                since,
+            },
+        )
+        .map_err(Refused::Context)
+}
+
 /// The delegations of one document, the requests waiting for their Actors and the history of
 /// edits made through the command path.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -392,6 +509,8 @@ pub struct Desk {
     history: Vec<Done>,
     pending: Vec<Ask>,
     retired: VecDeque<(Text, Retired)>,
+    /// The rooms furnishing delegations cover (stage 041).
+    rooms: Vec<Furnishing>,
 }
 
 impl Desk {
@@ -415,9 +534,62 @@ impl Desk {
         &self.history
     }
 
-    /// The requests waiting for an answer, at most one a delegation.
+    /// The requests waiting for an answer: one a delegation from [`Desk::ask`], up to
+    /// [`MAX_WAITING`] from [`Desk::queue`].
     pub fn pending(&self) -> &[Ask] {
         &self.pending
+    }
+
+    /// The rooms furnishing delegations cover, oldest first.
+    pub fn rooms(&self) -> &[Furnishing] {
+        &self.rooms
+    }
+
+    /// The room delegation `id` furnishes, if it furnishes one.
+    pub fn room_of(&self, id: &str) -> Option<&Room> {
+        self.rooms
+            .iter()
+            .find(|f| &*f.delegation == id)
+            .map(|f| &f.room)
+    }
+
+    /// Grants `agent` up to `budget` edits furnishing `room`, in `delegator`'s name (stage
+    /// 041): a delegation whose scope is the room's frame, whose Actor may place the room's
+    /// assets in it and copy and move what stands in it, inside its box, and never edit the
+    /// room's own placement.
+    pub fn furnish<S: Storage, C: Chunks>(
+        &mut self,
+        store: &ModelStore<S, C>,
+        delegator: &str,
+        agent: &str,
+        room: Room,
+        budget: u32,
+    ) -> Result<Delegation, Refused> {
+        let doc = store.document();
+        if !room.valid() {
+            return Err(Refused::Invalid("a room's box is finite and not empty"));
+        }
+        let permitted =
+            |key: &RevisionId| doc.definitions.get(key).is_some_and(|d| placeable(&d.kind));
+        if room.assets.is_empty()
+            || room.assets.len() > room::MAX_ASSETS
+            || !room.assets.iter().all(permitted)
+            || room
+                .assets
+                .iter()
+                .enumerate()
+                .any(|(i, a)| room.assets[..i].contains(a))
+        {
+            return Err(Refused::Invalid(
+                "a room permits 1 to 32 distinct part definitions of the document",
+            ));
+        }
+        let delegation = self.delegate(store, delegator, agent, vec![room.frame], budget)?;
+        self.rooms.push(Furnishing {
+            delegation: delegation.id.clone(),
+            room,
+        });
+        Ok(delegation)
     }
 
     /// Grants `agent` up to `budget` edits of the placements `scope` (and those posed in their
@@ -524,6 +696,15 @@ impl Desk {
         let doc = store.document();
         let mut targets = Vec::new();
         let mut available = Vec::new();
+        // The rooms the client furnishes: every room for the native controls, its own for an
+        // Actor. Their frames are readable to an Actor and not editable by it.
+        let rooms: Vec<&Room> = self
+            .rooms
+            .iter()
+            .filter(|f| scope.is_none_or(|d| f.delegation == d.id))
+            .map(|f| &f.room)
+            .filter(|r| doc.placements.contains_key(&r.frame))
+            .collect();
         for (slot, placement) in &doc.placements {
             if scope.is_some_and(|d| !d.covers(doc, *slot)) {
                 continue;
@@ -538,8 +719,47 @@ impl Desk {
                 parent: placement.parent,
                 metres: placement.pose.metres(),
             });
+            if scope.is_some() && rooms.iter().any(|r| r.frame == *slot) {
+                continue;
+            }
             available.push(Available::PlaceCopy { source: *slot });
             available.push(Available::Move { target: *slot });
+        }
+        // New placements: an Actor places its room's assets in its room; the native controls
+        // place any part definition in any furnished room.
+        let mut assets: Vec<Asset> = Vec::new();
+        let mut frames: Vec<SlotId> = Vec::new();
+        for room in &rooms {
+            if frames.contains(&room.frame) {
+                continue;
+            }
+            frames.push(room.frame);
+            let keys: Vec<RevisionId> = match scope {
+                Some(_) => room.assets.clone(),
+                None => doc
+                    .definitions
+                    .iter()
+                    .filter(|(_, d)| placeable(&d.kind))
+                    .map(|(key, _)| *key)
+                    .collect(),
+            };
+            for key in keys {
+                let Some(definition) = doc.definitions.get(&key) else {
+                    continue;
+                };
+                available.push(Available::Place {
+                    asset: key,
+                    parent: Some(room.frame),
+                });
+                if !assets.iter().any(|a| a.key == key) {
+                    assets.push(Asset {
+                        key,
+                        object: definition.part,
+                        name: definition.name.clone(),
+                        source: definition.source,
+                    });
+                }
+            }
         }
         let mut receipts = Vec::new();
         for done in &self.history {
@@ -563,6 +783,7 @@ impl Desk {
             targets,
             available,
             receipts,
+            assets,
         }
     }
 
@@ -584,35 +805,7 @@ impl Desk {
         store: &ModelStore<S, C>,
         id: &str,
     ) -> Result<Ask, Refused> {
-        let d = self.delegation(id).ok_or(Refused::NoDelegation)?;
-        if d.revoked {
-            return Err(Refused::Revoked);
-        }
-        if d.left() == 0 {
-            return Err(Refused::Spent);
-        }
-        let ask = Ask {
-            request: new_request(),
-            delegation: d.id.clone(),
-            delegator: d.delegator.clone(),
-            agent: d.agent.clone(),
-            actor: d.actor,
-            source: d.source,
-            offer: self.offer(store, Some(d)),
-            context: None,
-        };
-        let superseded: Vec<Text> = self
-            .pending
-            .iter()
-            .filter(|a| a.delegation == ask.delegation)
-            .map(|a| a.request.clone())
-            .collect();
-        self.pending.retain(|a| a.delegation != ask.delegation);
-        for request in superseded {
-            self.retire(request, Retired::Superseded);
-        }
-        self.pending.push(ask.clone());
-        Ok(ask)
+        self.capture(store, id, None, None, true)
     }
 
     /// Captures a request as [`Desk::ask`] does, carrying Fiote's context of `selection`
@@ -629,6 +822,44 @@ impl Desk {
         selection: &[Occurrence],
         cap: usize,
     ) -> Result<Ask, Refused> {
+        let reading = Reading {
+            server,
+            session,
+            selection,
+            cap,
+        };
+        self.capture(store, id, None, Some(reading), true)
+    }
+
+    /// Captures a request for the Actor of delegation `id` asking for `brief`, from the
+    /// document as it is now, with the context of `reading` when one is given (stage 041). It
+    /// waits beside the delegation's other requests instead of superseding them, each with its
+    /// own offer, context and receipt, up to [`MAX_WAITING`]; each is answered or cancelled on
+    /// its own.
+    pub fn queue<S: Storage, C: Chunks>(
+        &mut self,
+        store: &ModelStore<S, C>,
+        id: &str,
+        brief: &str,
+        reading: Option<Reading<'_>>,
+    ) -> Result<Ask, Refused> {
+        if brief.is_empty() || brief.len() > MAX_BRIEF || brief.chars().any(char::is_control) {
+            return Err(Refused::Invalid("a brief is 1 to 512 bytes of plain text"));
+        }
+        self.capture(store, id, Some(Text::from(brief)), reading, false)
+    }
+
+    /// The one capture of a request: checks the delegation stands, reads the context if one is
+    /// asked for, and keeps the request waiting, superseding the delegation's others or beside
+    /// them.
+    fn capture<S: Storage, C: Chunks>(
+        &mut self,
+        store: &ModelStore<S, C>,
+        id: &str,
+        brief: Option<Text>,
+        reading: Option<Reading<'_>>,
+        supersede: bool,
+    ) -> Result<Ask, Refused> {
         let d = self.delegation(id).ok_or(Refused::NoDelegation)?;
         if d.revoked {
             return Err(Refused::Revoked);
@@ -636,37 +867,38 @@ impl Desk {
         if d.left() == 0 {
             return Err(Refused::Spent);
         }
-        if session.principal() != &*d.delegator {
-            return Err(Refused::Invalid(
-                "a delegated Actor reads its context under its delegator's grant",
-            ));
+        let waiting = self.pending.iter().filter(|a| a.delegation == d.id).count();
+        if !supersede && waiting >= MAX_WAITING {
+            return Err(Refused::Busy);
         }
-        let doc = store.document();
-        let scoped: Vec<Occurrence> = selection
-            .iter()
-            .filter(|o| d.covers(doc, o.placement))
-            .cloned()
-            .collect();
-        let outside =
-            u64::try_from(selection.len().saturating_sub(scoped.len())).unwrap_or(u64::MAX);
-        let since = session.latest();
-        let served = session
-            .serve(
-                server,
-                doc,
-                &Request {
-                    selection: &scoped,
-                    outside,
-                    cap,
-                    since,
-                },
-            )
-            .map_err(Refused::Context)?;
-        let mut ask = self.ask(store, id)?;
-        ask.context = Some(served);
-        if let Some(waiting) = self.pending.iter_mut().find(|a| a.request == ask.request) {
-            waiting.context = ask.context.clone();
+        let context = match reading {
+            Some(reading) => Some(read_context(store.document(), d, reading)?),
+            None => None,
+        };
+        let ask = Ask {
+            request: new_request(),
+            delegation: d.id.clone(),
+            delegator: d.delegator.clone(),
+            agent: d.agent.clone(),
+            actor: d.actor,
+            source: d.source,
+            offer: self.offer(store, Some(d)),
+            context,
+            brief,
+        };
+        if supersede {
+            let superseded: Vec<Text> = self
+                .pending
+                .iter()
+                .filter(|a| a.delegation == ask.delegation)
+                .map(|a| a.request.clone())
+                .collect();
+            self.pending.retain(|a| a.delegation != ask.delegation);
+            for request in superseded {
+                self.retire(request, Retired::Superseded);
+            }
         }
+        self.pending.push(ask.clone());
         Ok(ask)
     }
 
@@ -771,6 +1003,11 @@ impl Desk {
         {
             return Err(Refused::Unavailable);
         }
+        if let Some(d) = scope
+            && !self.inside(store.document(), &d.id, operation)
+        {
+            return Err(Refused::OutsideRoom);
+        }
         let actor = scope.map(|d| d.actor);
         let delegation = scope.map(|d| d.id.clone());
         let doc = store.document();
@@ -789,7 +1026,11 @@ impl Desk {
                     record: None,
                     overrides: from.overrides.clone(),
                     behaviors: from.behaviors.clone(),
+                    // A copy stands where it is put, not on the source's support.
+                    mount: None,
                     unit: from.unit,
+                    hidden: from.hidden.clone(),
+                    support: from.support.clone(),
                 };
                 let edit = Edit {
                     request,
@@ -838,6 +1079,22 @@ impl Desk {
                 let guard = Guard::of(&edit, done.receipt.seq);
                 (edit, guard)
             }
+            Operation::Place { asset, parent, at } => {
+                if !doc.definitions.contains_key(asset) {
+                    return Err(Refused::Unavailable);
+                }
+                let slot = SlotId::generate();
+                created.push(slot);
+                let mut placement = Placement::new(*asset, Pose::at(*at));
+                placement.parent = *parent;
+                let edit = Edit {
+                    request,
+                    actor,
+                    ops: vec![DocOp::Place { slot, placement }],
+                };
+                let guard = Guard::of(&edit, seen);
+                (edit, guard)
+            }
         };
         let started = Instant::now();
         let accepted = store
@@ -878,12 +1135,34 @@ impl Desk {
         Ok(done)
     }
 
+    /// Whether what `operation` places or moves stands inside every room delegation `id`
+    /// furnishes in the frame it goes in (stage 041); an operation outside its rooms' frames is
+    /// not bounded here.
+    fn inside(&self, doc: &doc::Document, id: &Text, operation: &Operation) -> bool {
+        let (parent, at) = match operation {
+            Operation::Place { parent, at, .. } => (*parent, at),
+            Operation::PlaceCopy { source, at } => {
+                (doc.placements.get(source).and_then(|p| p.parent), at)
+            }
+            Operation::Move { target, to } => {
+                (doc.placements.get(target).and_then(|p| p.parent), to)
+            }
+            Operation::Undo { .. } => return true,
+        };
+        let Some(parent) = parent else { return true };
+        self.rooms
+            .iter()
+            .filter(|f| &f.delegation == id && f.room.frame == parent)
+            .all(|f| f.room.contains(at))
+    }
+
     fn encode(&self) -> Vec<u8> {
         let mut bytes = MAGIC.to_vec();
         bytes.push(FORMAT);
         let mut w = Writer { buf: &mut bytes };
         w.put(&self.delegations);
         w.put(&self.history);
+        w.put(&self.rooms);
         let crc = frame::crc32c(&[&bytes]);
         bytes.extend_from_slice(&crc.to_le_bytes());
         bytes
@@ -901,17 +1180,24 @@ impl Desk {
         if frame::crc32c(&[body]) != crc {
             return Err("its checksum does not match".into());
         }
-        if body[MAGIC.len()] != FORMAT {
-            return Err(format!("its format {} is unknown", body[MAGIC.len()]));
+        let format = body[MAGIC.len()];
+        if format != FORMAT && format != FORMAT_1 {
+            return Err(format!("its format {format} is unknown"));
         }
         let mut r = Reader::new(&body[MAGIC.len() + 1..]);
         let read = (|| -> Decoded<Desk> {
             let delegations = r.get()?;
             let history = r.get()?;
+            let rooms = if format == FORMAT {
+                r.get()?
+            } else {
+                Vec::new()
+            };
             r.finish()?;
             Ok(Desk {
                 delegations,
                 history,
+                rooms,
                 ..Desk::default()
             })
         })();

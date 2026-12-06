@@ -15,6 +15,7 @@
 //! | [`extract`] | per-brick render meshes and collision products by Surface Nets, the collider swaps |
 //! | [`query`] | distance and gradient, sphere and capsule support, the ray march, spans for walking |
 //! | [`stencil`] | typed bricks with two buffers and the one stencil kernel |
+//! | [`cave`] | stage 033's cave: an overhang and a protected passage, simplified, walked, reopened |
 //!
 //! **Exactness.** Every edit is a pointwise minimum (add) or maximum (subtract, opening) of the
 //! quantised samples with the quantised distance of a shape. Quantising is monotone and
@@ -25,6 +26,7 @@
 //!
 //! Coordinates are the field's own, in metres, z up; [`Frame`] places them in the world.
 
+pub mod cave;
 pub mod extract;
 pub mod log;
 pub mod query;

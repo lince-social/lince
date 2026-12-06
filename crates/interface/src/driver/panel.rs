@@ -43,6 +43,7 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
+mod adaptation;
 mod board_rules;
 mod bus_trace;
 mod clocks;
@@ -428,6 +429,7 @@ enum Page {
     SharedArea,
     Mechanism,
     BoardRules,
+    Adaptation,
     Prototype,
     Results,
     Resources,
@@ -1366,6 +1368,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let motion_replay_state = Rc::new(RefCell::new(motion_replay::Bench::default()));
         let motion_replay_revision = w.signal(0u64);
+        // Stage 075's adaptive timer shares the mechanism line: on the benches' line it ran past
+        // the panel's 616 px.
+        look::button(w, mechanism_row, "Simulation cost", move |w| {
+            w.set(page, Page::Adaptation)
+        });
+        let adaptation_state = Rc::new(RefCell::new(adaptation::Bench::default()));
+        let adaptation_revision = w.signal(0u64);
         look::button(w, line, "Board rules", move |w| {
             w.set(page, Page::BoardRules)
         });
@@ -1624,6 +1633,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::Adaptation => {
+                    w.get(adaptation_revision);
+                    w.untrack(|w| {
+                        adaptation::show(w, body, &adaptation_state, adaptation_revision)
+                    });
                     return;
                 }
                 Page::Prototype => {

@@ -721,6 +721,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-112-area-trial.case",
         include_str!("../../cases/workspace-112-area-trial.case"),
     ),
+    // Stage 120: an open-drain line, contention and a threshold crossing on one clock against
+    // their references, the crossing and two edges in one order, replayed from a snapshot.
+    (
+        "workspace-120-mixed-signal.case",
+        include_str!("../../cases/workspace-120-mixed-signal.case"),
+    ),
     // Stage 121: a reusable filter placed twice on one PWM stimulus against the integrated
     // exponential, warmer and lit, and out-of-range parameters refused before a run.
     (

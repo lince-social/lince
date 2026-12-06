@@ -77,6 +77,7 @@ pub(super) mod material_file;
 mod material_run;
 mod materials;
 mod mechanism;
+mod mixed_line;
 mod motion_replay;
 mod movement_module;
 mod noise_band;
@@ -462,6 +463,7 @@ enum Page {
     MotionReplay,
     MaterialRun,
     AreaField,
+    MixedLine,
     Ports,
     Clocks,
     DevicePorts,
@@ -1607,6 +1609,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let area_field = Rc::new(RefCell::new(area_field::Bench::default()));
         let area_field_revision = w.signal(0u64);
+        // Stage 120: analog and digital parts of one line on one clock.
+        look::button(w, line, "Mixed-signal line", move |w| {
+            w.set(page, Page::MixedLine)
+        });
+        let mixed_line = Rc::new(RefCell::new(mixed_line::Bench::default()));
+        let mixed_line_revision = w.signal(0u64);
         look::button(w, line, "Elastic part", move |w| {
             w.set(page, Page::Elasticity)
         });
@@ -1966,6 +1974,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::AreaField => {
                     w.get(area_field_revision);
                     w.untrack(|w| area_field::show(w, body, &area_field, area_field_revision));
+                    return;
+                }
+                Page::MixedLine => {
+                    w.get(mixed_line_revision);
+                    w.untrack(|w| mixed_line::show(w, body, &mixed_line, mixed_line_revision));
                     return;
                 }
                 Page::MotionReplay => {

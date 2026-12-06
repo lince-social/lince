@@ -1540,6 +1540,66 @@ fn a_garment_changed_on_one_copy_saves_and_reopens_with_the_shared_definition_un
     assert!(character::shared_unchanged(store.document()));
 }
 
+/// Stage 037, completion check 1 on the one store: each fixture's end effector moved through a
+/// supported pose (one edit of the joints, written by the rig), an unreachable target refused with
+/// nothing written, then the pose undone as a new edit; reopened, both models are in their
+/// previous configuration and the store's revision is the first one again.
+#[test]
+fn an_end_effector_posed_refused_and_undone_reopens_in_the_previous_configuration() {
+    use lince_scene::doc::relation::Writer as JointWriter;
+    use lince_scene::doc::rig::{self, HAND, TIP};
+    let (example, ids) = rig::posable_models();
+    let (mut store, disk, chunks) = create(example.clone());
+    let first = store.revision();
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let mut undo = Vec::new();
+    for (end, effector, goal) in [
+        (ids.forearm, HAND, vec![0.4, 0.9]),
+        (ids.extension, TIP, vec![0.2, -0.3, 0.5, 0.15]),
+    ] {
+        let doc = store.document();
+        let chain = rig::chain(doc, end, effector).expect("a chain");
+        let target = rig::effector(doc, &chain, &goal);
+        let solve = if chain.links.len() == 2 {
+            rig::two_bone(doc, &chain, target).expect("two bones")
+        } else {
+            rig::reach(doc, &chain, target)
+        };
+        assert!(solve.reached && solve.within_limits, "{solve:?}");
+        let ops = rig::ops(doc, &chain, &solve.values, JointWriter::Rig);
+        undo.push(doc::inverses(&ops));
+        let seq = store.next_seq();
+        store
+            .accept(&edit(&format!("pose-{seq}"), ops))
+            .expect("posed");
+        let doc = store.document();
+        let chain = rig::chain(doc, end, effector).expect("a chain");
+        let far = [target[0] + 9.0, target[1], target[2]];
+        let refused = if chain.links.len() == 2 {
+            rig::two_bone(doc, &chain, far).expect("two bones")
+        } else {
+            rig::reach(doc, &chain, far)
+        };
+        assert!(!refused.reached);
+        assert_eq!(store.next_seq(), seq + 1, "nothing written for the unreachable target");
+    }
+    for (i, ops) in undo.into_iter().rev().enumerate() {
+        store
+            .accept(&edit(&format!("undo-{i}"), ops))
+            .expect("undone");
+    }
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &example);
+    assert_eq!(store.revision(), first);
+}
+
 /// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
 /// back from the log, then from a snapshot (leaf column 15).
 #[test]

@@ -1288,6 +1288,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, assembly_row, super::joint::TITLE, super::joint::place);
         // Stage 062: an exact part's finish inside its assembly.
         look::button(w, assembly_row, super::finish::TITLE, super::finish::place);
+        // Stage 037: an articulated model posed forward or by its end effector.
+        look::button(
+            w,
+            assembly_row,
+            super::articulated::TITLE,
+            super::articulated::place,
+        );
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let l = lab.clone();

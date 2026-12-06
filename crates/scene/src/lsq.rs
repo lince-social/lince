@@ -277,10 +277,23 @@ fn clamp(x: &mut [f64], bounds: &[(f64, f64)]) {
 /// (one `(lower, upper)` per variable; fewer leave the rest free) and is taken only when it
 /// lowers the squared residual, else the damping grows tenfold.
 pub fn solve(p: &impl Residuals, x: Vec<f64>, bounds: &[(f64, f64)], o: &Options) -> Solved {
+    solve_traced(p, x, bounds, o, &mut |_| {})
+}
+
+/// [`solve`], handing `visit` the start and every accepted iterate: what a caller checks "on the
+/// way" (stage 037's chains stay within their joint limits at every step).
+pub fn solve_traced(
+    p: &impl Residuals,
+    x: Vec<f64>,
+    bounds: &[(f64, f64)],
+    o: &Options,
+    visit: &mut dyn FnMut(&[f64]),
+) -> Solved {
     let (m, n) = (p.equations(), p.variables());
     let mut x = x;
     x.resize(n, 0.0);
     clamp(&mut x, bounds);
+    visit(&x);
     let mut r = vec![0.0; m];
     p.residuals(&x, &mut r);
     let mut cost = squared(&r);
@@ -325,6 +338,7 @@ pub fn solve(p: &impl Residuals, x: Vec<f64>, bounds: &[(f64, f64)], o: &Options
                     .collect::<Vec<_>>(),
             );
             x = next;
+            visit(&x);
             r = rn;
             cost = next_cost;
             lambda = (lambda / 10.0).max(1e-12);

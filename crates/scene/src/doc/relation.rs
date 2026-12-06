@@ -28,8 +28,8 @@ use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 
 use super::{
-    Coordinate, Definition, DefinitionKind, DocError, DocOp, Document, MAX_DEPTH, Placement,
-    Pose, Rotation, from_degrees, multiply, normalized, rotate, valid_text,
+    Coordinate, Definition, DefinitionKind, DocError, DocOp, Document, MAX_DEPTH, NO_ROTATION,
+    Placement, Pose, Rotation, from_degrees, multiply, normalized, rotate, valid_text,
 };
 use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::lsq::{self, Options, Residuals};
@@ -386,6 +386,35 @@ fn log(q: Rotation) -> [f64; 3] {
     }
     let scale = 2.0 * s.atan2(q[3]) / s;
     [q[0] * scale, q[1] * scale, q[2] * scale]
+}
+
+/// The pose of a part held by the joint `relation` alone at `value`, in its parent's frame: the
+/// parent's port, the joint's motion along or about its z axis, then back from the part's port
+/// (stage 037's forward kinematics). A relation that is not a joint gives its ports alone.
+pub fn joint_pose(relation: &Relation, value: f64) -> Pose {
+    let motion = match relation.motion {
+        Motion::Revolute => Rigid {
+            r: exp([0.0, 0.0, value]),
+            t: [0.0; 3],
+        },
+        Motion::Prismatic => Rigid {
+            r: NO_ROTATION,
+            t: [0.0, 0.0, value],
+        },
+        _ => Rigid {
+            r: NO_ROTATION,
+            t: [0.0; 3],
+        },
+    };
+    to_pose(compose(
+        compose(rigid(&relation.base), motion),
+        inverse(rigid(&relation.port)),
+    ))
+}
+
+/// The rigid inverse of `pose` (its scale is not inverted: poses here keep scale one).
+pub fn inverted(pose: &Pose) -> Pose {
+    to_pose(inverse(rigid(pose)))
 }
 
 /// `angle` within (−π, π].

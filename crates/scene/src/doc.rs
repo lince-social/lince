@@ -73,6 +73,7 @@ pub mod nest;
 pub mod panel;
 mod pose;
 pub mod relation;
+pub mod rig;
 mod sensor;
 mod specimen;
 pub mod support;

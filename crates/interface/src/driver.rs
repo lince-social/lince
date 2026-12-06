@@ -29,6 +29,7 @@
 //! | [`bench_castle`] | A Laboratory Castle over a bench on the one store: fields, buttons and status lines, its store in the data directory |
 //! | [`joint`] | The Laboratory's Constrained joint: two parts around a joint posed to its limit, reopened, and refused relations named (stage 034) |
 //! | [`finish`] | The Laboratory's Exact finish: a jointed part's fillet edited and reopened, a failed finish named, 200 parts checked by intervals (stage 062) |
+//! | [`articulated`] | The Laboratory's Articulated pose: a character's arm and a crane posed forward or by their end effectors, refused and undone (stage 037) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -56,6 +57,7 @@
 
 pub(crate) mod action_binding;
 pub mod anatomy_reference;
+pub mod articulated;
 mod behavior_detail;
 pub mod bench_castle;
 pub mod bound_hatch;

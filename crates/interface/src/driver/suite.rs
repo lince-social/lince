@@ -273,6 +273,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-062-exact-finish.case",
         include_str!("../../cases/workspace-062-exact-finish.case"),
     ),
+    // Stage 037: a character's arm and a crane posed by their end effectors, refused and undone.
+    (
+        "workspace-037-articulated-pose.case",
+        include_str!("../../cases/workspace-037-articulated-pose.case"),
+    ),
     // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
     (
         "workspace-033-cave-overhang.case",

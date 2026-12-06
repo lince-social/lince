@@ -181,7 +181,11 @@ fn lines() -> Result<(String, Vec<String>), String> {
         end.kelvin,
         end.reference_kelvin,
         verdict(holds),
-        if same { "; replayed" } else { "; replay differs" }
+        if same {
+            "; replayed"
+        } else {
+            "; replay differs"
+        }
     );
     Ok((status, out))
 }
@@ -206,7 +210,9 @@ mod tests {
             "{status}"
         );
         assert!(
-            status.ends_with("; one group; balances within the bound; the glow adds no heat; replayed"),
+            status.ends_with(
+                "; one group; balances within the bound; the glow adds no heat; replayed"
+            ),
             "{status}"
         );
         let begins = |prefix: &str| lines.iter().any(|l| l.starts_with(prefix));
@@ -216,13 +222,22 @@ mod tests {
         assert!(begins("12 Ω · at 40 s · "));
         assert!(begins("Electrical · "));
         assert!(begins("Thermal · "));
-        assert!(lines.iter().any(|l| l.starts_with("Largest temperature error ")
-            && l.ends_with("within the bound")));
+        assert!(lines.iter().any(
+            |l| l.starts_with("Largest temperature error ") && l.ends_with("within the bound")
+        ));
         assert!(begins("Glow · 800 lm authored · adds 0 W · "));
-        assert!(lines.iter().any(|l| l.starts_with("Cancelled · at ")
-            && l.ends_with("balances within the bound")));
-        assert!(lines.iter().any(|l| l.starts_with("Quota of 30 steps · stopped at ")
-            && l.ends_with("balances within the bound")));
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("Cancelled · at ")
+                    && l.ends_with("balances within the bound"))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("Quota of 30 steps · stopped at ")
+                    && l.ends_with("balances within the bound"))
+        );
         assert!(begins("Rated limit · a 100 K/W, 0.1 J/K device passes "));
         assert!(lines.contains(&"Lumped validity · Bi 0.2 is refused (limit 0.1)".to_string()));
         assert!(begins("Replay · the same checkpoint "));

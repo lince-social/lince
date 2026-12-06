@@ -71,10 +71,17 @@ fn a_heat_element_needs_a_lossy_source_in_its_group() {
     // The source cannot leave while its heat element stays, and a heat element is not retargeted.
     let mut g = device.group(0, true, 24., 0., 0.).unwrap();
     let before = g.get_state();
-    assert_eq!(g.remove(g.revision(), ids.load).err(), Some(Error::UnknownPort));
     assert_eq!(
-        g.edit(g.revision(), ids.heat[1], Model::Heat { source: ids.switch })
-            .err(),
+        g.remove(g.revision(), ids.load).err(),
+        Some(Error::UnknownPort)
+    );
+    assert_eq!(
+        g.edit(
+            g.revision(),
+            ids.heat[1],
+            Model::Heat { source: ids.switch }
+        )
+        .err(),
         Some(Error::InvalidModel)
     );
     assert_eq!(g.get_state(), before);
@@ -111,9 +118,7 @@ fn a_diode_maps_its_forward_loss() {
             model: Model::Resistor { ohms: 50. },
         },
     ];
-    let g = groups(AUTHORITY, 1, &elements, &[0])
-        .unwrap()
-        .remove(0);
+    let g = groups(AUTHORITY, 1, &elements, &[0]).unwrap().remove(0);
     let v = g.volts(1).unwrap();
     let loss = v * g.amps(2).unwrap();
     assert!((g.amps(3).unwrap() - loss).abs() < 1e-12);
@@ -320,7 +325,10 @@ fn another_occurrence_is_untouched() {
     let mut alone = device.group(100, true, 24., 0., 0.).unwrap();
     alone.advance_to(2_000_000_000).unwrap();
     assert_eq!(pair[1].get_state(), alone.get_state());
-    assert_ne!(pair[0].get_state().fingerprint(), alone.get_state().fingerprint());
+    assert_ne!(
+        pair[0].get_state().fingerprint(),
+        alone.get_state().fingerprint()
+    );
 }
 
 #[test]
@@ -339,7 +347,11 @@ fn the_reduction_maps_state_both_ways() {
     let back = device.group(0, true, 24., vc, excess).unwrap();
     assert!((back.volts(ids.timer_node).unwrap() - vc).abs() < 1e-12);
     assert!((back.volts(ids.device_node).unwrap() - excess).abs() < 1e-12);
-    let heat = ids.heat.iter().map(|&id| back.amps(id).unwrap()).sum::<f64>();
+    let heat = ids
+        .heat
+        .iter()
+        .map(|&id| back.amps(id).unwrap())
+        .sum::<f64>();
     assert!((heat - reduced.heat_w(0.)).abs() < 1e-9 * heat);
     // The reduction's energy accounts close on themselves: supply = timer change + heat.
     let s = 2.;

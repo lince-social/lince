@@ -25,11 +25,7 @@
 //! is the electrical ground and the thermal datum at once. Nothing flows between the two domains
 //! through it: a heat element reads its source's terminals and draws nothing from them.
 
-use crate::{
-    Element, ElementId, Error, Group, Model, Node,
-    domains::fixtures::Reading,
-    groups,
-};
+use crate::{Element, ElementId, Error, Group, Model, Node, domains::fixtures::Reading, groups};
 
 /// A method's published card: version, covered inputs and conditions, the independent
 /// reference, and the error and resource bounds it was validated within.
@@ -255,7 +251,12 @@ impl Device {
             ),
             // Ambient is the datum: the source holds the ambient node at zero excess, and its
             // through value is the heat the device loses.
-            element(ids.ambient, n(11)?, ids.reference, Model::Voltage { volts: 0. }),
+            element(
+                ids.ambient,
+                n(11)?,
+                ids.reference,
+                Model::Voltage { volts: 0. },
+            ),
         ])
     }
 
@@ -356,10 +357,16 @@ impl Default for Quota {
 /// Why a run ended before its protocol did. The evidence up to that time is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    Cancelled { at_ns: u64 },
-    Quota { at_ns: u64 },
+    Cancelled {
+        at_ns: u64,
+    },
+    Quota {
+        at_ns: u64,
+    },
     /// The device passed its rated limit: outside the method's validity.
-    OutOfRange { at_ns: u64 },
+    OutOfRange {
+        at_ns: u64,
+    },
 }
 
 /// The energy accounts of a run (J).
@@ -511,7 +518,13 @@ impl Reduction {
             }
             *pk = ak * device.film_k_per_w / denominator;
         }
-        if ![tau_e, c, d].iter().chain(&a).chain(&e).chain(&p).all(|v| v.is_finite()) {
+        if ![tau_e, c, d]
+            .iter()
+            .chain(&a)
+            .chain(&e)
+            .chain(&p)
+            .all(|v| v.is_finite())
+        {
             return Err(Error::NonConverged);
         }
         Ok(Self {
@@ -711,7 +724,8 @@ pub fn run(
     if samples.last().is_none_or(|s| s.time_ns != end) {
         samples.push(last);
     }
-    balance.reference_heat_j = reference_before + reference.heat_j(seconds(end.saturating_sub(piece_ns)));
+    balance.reference_heat_j =
+        reference_before + reference.heat_j(seconds(end.saturating_sub(piece_ns)));
     balance.electrical_stored_j =
         0.5 * device.timer_farads * g.volts(ids.timer_node)?.powi(2) - start_stored;
     balance.heat_stored_j = device.capacity_j_per_k * g.volts(ids.device_node)? - start_heat;

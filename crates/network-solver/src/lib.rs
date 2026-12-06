@@ -158,8 +158,11 @@ pub fn groups(
     }
     // A heat element joins the group of the element whose loss it carries, and that element
     // joins the heat element's group: one group solves the circuit and its thermal ladder.
-    let index: BTreeMap<ElementId, usize> =
-        elements.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
+    let index: BTreeMap<ElementId, usize> = elements
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.id, i))
+        .collect();
     let mut linked = BTreeMap::<usize, Vec<usize>>::new();
     for (i, e) in elements.iter().enumerate() {
         if let Model::Heat { source } = e.model {

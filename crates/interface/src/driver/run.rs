@@ -604,8 +604,13 @@ impl Run<'_> {
     }
 
     fn key(&mut self, chord: &str) -> Told {
+        self.key_edges(chord, &[true, false])
+    }
+
+    /// The key's edges in this order: pressed (`true`), released (`false`).
+    fn key_edges(&mut self, chord: &str, edges: &[bool]) -> Told {
         let key = input::chord(chord)?;
-        for pressed in [true, false] {
+        for &pressed in edges {
             self.send(StageCtl::KeyEvent {
                 keysym: key.keysym,
                 code: key.code,
@@ -620,7 +625,7 @@ impl Run<'_> {
     }
 
     fn type_text(&mut self, text: &str) -> Told {
-        for ch in text.chars() {
+        for ch in home_typed(text).chars() {
             match input::typed(ch) {
                 Some(key) => {
                     for pressed in [true, false] {
@@ -1236,6 +1241,7 @@ impl Run<'_> {
                 Ok(Some(json!({ "at": [p[0], p[1]], "steps": steps })))
             }
             Step::Key(chord) => self.key(chord),
+            Step::Hold(chord, pressed) => self.key_edges(chord, &[*pressed]),
             Step::Type(text) => self.type_text(text),
             Step::Choose(t, choice) => {
                 self.click(t, false)?;
@@ -1579,6 +1585,15 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         case_deadline: None,
     };
     carry_out(case, deadline, &mut run)
+}
+
+/// What a `type` step types: each `{home}` in the text is the case's scratch HOME (the folder a
+/// person would type the path of), so a case can name a new file there.
+fn home_typed(text: &str) -> std::borrow::Cow<'_, str> {
+    match std::env::var("HOME") {
+        Ok(home) if text.contains("{home}") => text.replace("{home}", &home).into(),
+        _ => text.into(),
+    }
 }
 
 #[cfg(test)]

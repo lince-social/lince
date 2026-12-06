@@ -15,6 +15,9 @@
 //!   "Cancel", "Reopen retained result" and "Export results"; the B-factor profile as one
 //!   picture; the status lines: the run, the specimen, the measurement, the control, the
 //!   condition, the comparison, the modes, the replicas, the worker and the retained result.
+//!   "Share observation" and "Revoke observation" (stage 138's read grant), and a participant on
+//!   the same host that holds only that grant: "Connect observer", "Disconnect observer", its
+//!   denied requests to start or cancel, and what it reads ("Study observer").
 //! - **Its handlers**: a run starts a bounded worker from this program on a thread of its own
 //!   (`lince_laboratory::bounded`), one at a time per study; "Cancel" ends it, and the retained
 //!   result stays as it was. Opening and exporting run as jobs off the Content thread.
@@ -58,6 +61,8 @@ pub const MODES: &str = "Protein study modes";
 pub const REPLICAS: &str = "Protein study replicas";
 pub const WORKER: &str = "Protein study worker";
 pub const RETAINED: &str = "Protein study retained";
+pub const OBSERVER: &str = "Study observer";
+pub const OBSERVER_REQUESTS: &str = "Study observer requests";
 /// The picture's group.
 pub const PROFILE: &str = "B-factor profile";
 pub const SOURCE_FIELD: &str = "Specimen file";
@@ -145,6 +150,11 @@ struct Study {
     placement: Pid,
     feed: super::study_observer::Feed,
     sharing: RefCell<Option<super::study_observer::Sharing>>,
+    /// The participant on the same host polling the shared endpoint, while connected.
+    observer: RefCell<Option<super::study_observer::Participant>>,
+    observed: Signal<Arc<str>>,
+    /// The answer to the participant's last request to start or cancel.
+    requests: Signal<Arc<str>>,
     item: ItemId,
     inert: bool,
     gone: Cell<bool>,
@@ -276,6 +286,9 @@ pub fn declare(
             placement: pid,
             feed: super::study_observer::Feed::new(),
             sharing: RefCell::default(),
+            observer: RefCell::default(),
+            observed: w.signal(Arc::<str>::from("No observer connected.")),
+            requests: w.signal(Arc::<str>::from("The observer has asked for nothing.")),
             item,
             inert,
             gone: Cell::new(false),
@@ -343,6 +356,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
             let gone = items.contains(&study.item);
             if gone {
                 study.gone.set(true);
+                study.observer.borrow_mut().take();
                 study.sharing.borrow_mut().take();
                 if let Some(cancel) = study.cancel.borrow().as_ref() {
                     cancel.cancel();
@@ -1003,6 +1017,80 @@ fn builder(study: Rc<Study>) -> Builder {
             s.sharing.borrow_mut().take();
             w.set(s.status, Arc::from("Observation revoked."));
         });
+        // A participant on the same host, as `observe_study` is: it holds only the grant.
+        let line = look::wrap_row(w, frame);
+        let s = study.clone();
+        look::button(w, line, "Connect observer", move |w| {
+            if s.inert {
+                return;
+            }
+            let Some((address, grant)) = s
+                .sharing
+                .borrow()
+                .as_ref()
+                .map(|v| (v.address, v.token.clone()))
+            else {
+                w.set(
+                    s.observed,
+                    Arc::from("Share observation first: the observer has no grant."),
+                );
+                return;
+            };
+            s.observer.borrow_mut().take();
+            let poster = w.poster();
+            match super::study_observer::Participant::connect(address, grant, poster, s.observed) {
+                Ok(p) => {
+                    *s.observer.borrow_mut() = Some(p);
+                    w.set(s.observed, Arc::from("Observer connecting…"));
+                }
+                Err(e) => w.set(s.observed, Arc::from(format!("Observer not started: {e}"))),
+            }
+        });
+        let s = study.clone();
+        look::button(w, line, "Disconnect observer", move |w| {
+            if s.observer.borrow_mut().take().is_some() {
+                w.set(s.observed, Arc::from("Observer disconnected."));
+            }
+        });
+        for (label, verb) in [
+            ("Observer asks to start", "start"),
+            ("Observer asks to cancel", "cancel"),
+        ] {
+            let s = study.clone();
+            look::button(w, line, label, move |w| {
+                let Some((address, grant)) = s
+                    .sharing
+                    .borrow()
+                    .as_ref()
+                    .map(|v| (v.address, v.token.clone()))
+                else {
+                    w.set(
+                        s.requests,
+                        Arc::from("Share observation first: the observer has no grant."),
+                    );
+                    return;
+                };
+                let poster = w.poster();
+                let shown = s.requests;
+                std::thread::spawn(move || {
+                    let reply = super::study_observer::ask(address, &format!("{verb} {grant}"))
+                        .map(|r| super::study_observer::describe(&r))
+                        .unwrap_or_else(|e| format!("not answered ({e})"));
+                    poster.post(move |w: &mut World| {
+                        if w.peek(shown).is_some() {
+                            w.set(
+                                shown,
+                                Arc::from(format!("Observer asked to {verb}: {reply}")),
+                            );
+                        }
+                    });
+                });
+            });
+        }
+        let observed = study.observed;
+        look::status(w, frame, OBSERVER, move |w| w.get(observed));
+        let requests = study.requests;
+        look::status(w, frame, OBSERVER_REQUESTS, move |w| w.get(requests));
         // The run.
         let line = look::row(w, frame, 6.0);
         let s = study.clone();

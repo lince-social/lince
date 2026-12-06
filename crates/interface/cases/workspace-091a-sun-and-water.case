@@ -1,0 +1,28 @@
+# Stage 091a (read sun and water on a plot, DWC.8, D05.12): the Laboratory's "Sun and water"
+# bench, on the plot operators of `lince_world::site` (fixture B55, one-metre cells). A 20 m wall
+# on a plane rising 10% to the north, at noon UTC of 20 March 2024 (45° N, 1.8° E, the sun 45° up):
+# the shaded strip is within one cell of the analytic 18.2 m. A day of 48 samples on 512 × 512
+# cells: a building placed and moved recomputes only the receivers whose shadow changes, equals a
+# fresh computation, and moving it to the same bounds changes nothing; removed, the clear day is
+# back. A synthetic valley drains along its line, every cell to one outlet; a pit fills to its
+# 3 m spill. A month at the poles from 8 June: 720 h at the north, none at the south. A request
+# past the worker's budget is refused. The unit tests of `lince-world` (tests/site_b55.rs) prove
+# the same at the API.
+case workspace_091a_sun_and_water
+tags workspace
+output 1920x1200
+timeout 120
+
+emit "open-laboratory"
+wait for button "Sun and water"
+click button "Sun and water"
+wait for label "Laboratory status" value "Sun and water: the noon shadow within a cell of the analytic one, a moved building recomputed * of 262144 cells, the valley drains along its line"
+wait for label "Noon wall · 20 m on a 10% north-rising plane · sun 4*° up · shaded strip 1* cells · analytic 18.* m · within one cell"
+wait for label "Day · 48 samples on 262144 cells · building placed: * cells recomputed · moved: * cells recomputed · equal to a fresh computation: yes · moved to the same bounds: 0 cells"
+wait for label "Building removed · the clear day back: yes"
+wait for label "Valley · the valley line drains to its southern neighbours: yes · 262144 of 262144 cells reach the outlet · channel cells at full area [256] · filled depressions 0"
+wait for label "Depression · the pit filled 3 m and its neighbour 1 m to the 3 m spill · outlets drain 25 of 25 cells"
+wait for label "Polar month from 8 June 2024 · 90° N 720 h of sun · 90° S 0 h"
+wait for label "A season of 65535 × 65535 samples · refused: sun interval exceeds worker budget; reduce time samples or plot size"
+snapshot "sun-and-water"
+tree

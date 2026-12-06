@@ -1,0 +1,87 @@
+# Stage 168's showcase (a chemical equilibrium result): the Inspect chemical equilibrium study
+# placed from the store. The selected method: ideal-gas Gibbs minimization by reaction extent for
+# O2 ⇌ 2 O with NASA7 data from GRI-Mech 3.0, in a fixed-pressure isothermal vessel, compared with
+# an independent mass-action solution and the oxygen-atom balance; 1000–3500 K, 0.1–10 atm and a
+# 1e-7 mole-fraction budget. The 3000 K, 1 atm vessel shows the amounts, the O mole fraction, the
+# Gibbs gradient and the bracket, against the mass-action fraction with its error and the atom
+# balance. At 2500 K far less oxygen dissociates. A run stopped before it answers, 999 K and an
+# unregistered neutral species are refused and the retained report stays. Deleted and brought back
+# by undo, the placement reopens with its retained report.
+case workspace_168_chemical_equilibrium
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Inspect chemical equilibrium"
+wait for button "Run bounded study"
+expect label "Ideal gas O₂/O, 1000–3500 K, 0.1–10 atm. Fixed T and p. NASA7 coefficients from GRI-Mech 3.0, Cantera 3.0.0." shown
+expect field "Study conditions (JSON)" value "{\"temperature_k\":3000,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"O\"]}"
+expect label "Study status" value "Ready to run the selected specimen."
+
+# The 3000 K, 1 atm oxygen vessel.
+click button "Run bounded study"
+wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "{\n  \"schema\": \"laboratory.specialist-result/v1\",\n  \"method\": \"laboratory.oxygen-gibbs/1\",\n  \"title\": \"Inspect chemical equilibrium\",*"
+expect label "Independent comparison and retained report" value "*\"temperatureK\": 3000.0,\n    \"pressurePa\": 101325.0,\n    \"O_mol\": 0.11296044985901449,\n    \"O2_mol\": 0.9435197750704928,\n    \"O_moleFraction\": 0.10692149951652116,\n    \"reactionExtentMol\": 0.05648022492950722,\n    \"affinityResidualOverRT\": -1.249000902703301e-16,\n    \"bracketWidthMol\": 6.938893903907228e-18,*"
+expect label "Independent comparison and retained report" value "*\"comparison\": {\n      \"massActionOxygenAtomFraction\": 0.10692149951652112,\n      \"absoluteMoleFractionError\": 4.163336342344337e-17,\n      \"atomBalanceMol\": 0.0,\n      \"referenceSpecies\": \"Cantera GRI-Mech 3.0 O and O2 only\",\n      \"withinBudget\": true\n    }\n  }\n}"
+snapshot "3000-k"
+
+# One condition changed: 2500 K.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"temperature_k\":2500,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"O\"]}"
+click button "Run bounded study"
+wait for label "Independent comparison and retained report" value "*\"temperatureK\": 2500.0,\n    \"pressurePa\": 101325.0,\n    \"O_mol\": 0.014478981476925345,\n    \"O2_mol\": 0.9927605092615374,\n    \"O_moleFraction\": 0.014374914417136292,*"
+expect label "Independent comparison and retained report" value "*\"massActionOxygenAtomFraction\": 0.014374914417136292,\n      \"absoluteMoleFractionError\": 0.0,\n      \"atomBalanceMol\": 0.0,*\"withinBudget\": true*"
+expect label "Study status" value "Retained study result"
+snapshot "2500-k"
+
+# A run at 3500 K stopped from the keyboard before it answers (the worker answers within a few
+# tens of milliseconds, sooner than a second click lands): the 2500 K report stays.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"temperature_k\":3500,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"O\"]}"
+click field "Optional local JSON file"
+key Tab
+expect button "Run bounded study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Stopped; previous result retained."
+sleep 1
+expect label "Study status" value "Stopped; previous result retained."
+expect label "Independent comparison and retained report" value "*\"temperatureK\": 2500.0,*\"O_moleFraction\": 0.014374914417136292,*"
+
+# Outside the profile: 999 K, then an unregistered neutral species. Each is refused.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"temperature_k\":999,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"O\"]}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.oxygen-gibbs/1: Missing NASA7 species coverage or temperature/pressure outside this profile"
+expect label "Independent comparison and retained report" value "*\"temperatureK\": 2500.0,*\"O_moleFraction\": 0.014374914417136292,*"
+# (Stop study on an idle study only clears that line, so the next refusal is seen anew.)
+click button "Stop study"
+wait for label "Study status" value "Stopped; previous result retained."
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"temperature_k\":3000,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"N\"]}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.oxygen-gibbs/1: Missing NASA7 species coverage or temperature/pressure outside this profile"
+expect label "Independent comparison and retained report" value "*\"temperatureK\": 2500.0,*\"O_moleFraction\": 0.014374914417136292,*"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the retained report reopens with the conditions last
+# authored, kept as a separate setting.
+edit on
+click group "Inspect chemical equilibrium"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Inspect chemical equilibrium"
+edit off
+key Ctrl+Z
+wait for group "Inspect chemical equilibrium"
+wait for label "Study status" value "Saved result available."
+expect label "Independent comparison and retained report" value "*\"temperatureK\": 2500.0,*\"O_moleFraction\": 0.014374914417136292,*\"withinBudget\": true*"
+expect field "Study conditions (JSON)" value "{\"temperature_k\":3000,\"pressure_pa\":101325,\"initial_o2_mol\":1,\"initial_o_mol\":0,\"species\":[\"O2\",\"N\"]}"
+snapshot "reopened"

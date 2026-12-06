@@ -20,7 +20,8 @@ pub(crate) const ENTRY: Entry = Entry {
     kind: KIND,
     name: "Editable hatch",
     description: "Place a reusable hatch with editable dimensions, a source link and typed actions.",
-    size: [640., 580.],
+    // Tall enough for every control, both previews and the status lines under them.
+    size: [640., 1000.],
     group: StoreGroup::Castles,
 };
 pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
@@ -209,10 +210,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         c.open = !c.open;
         w.set(cfg, c);
     });
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Hatch source",
         move |w| {
             let c = w.get(cfg);
             format!(
@@ -247,10 +251,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             )
         },
     );
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::SMALL, look::MUTED),
+        look::SMALL,
+        look::MUTED,
+        "Hatch status",
         move |w| w.get(status),
     );
 }

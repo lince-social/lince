@@ -1,0 +1,72 @@
+# Stage 176's showcase (a bounded astronomical dynamics study): the Orbital dynamics study placed
+# from the store. The selected method: a planar bound Kepler orbit in canonical units (GM = a = 1),
+# the exact elliptic Kepler drift of an unperturbed Wisdom-Holman split beside an adaptive
+# Richardson-extrapolated RK4 integration, compared with the tabulated apsidal reference: at half
+# a period the apocentre is (-1 - e, 0). Close encounters, relativity and cosmology are outside it.
+# The default run (e = 0.3) shows both states, the coarse and fine position errors, the energy and
+# angular momentum against their exact values and the apocentre against -1.3. At e = 0.6 the
+# apocentre is -1.6; a run cancelled and e = 0.9 are refused. Deleted and brought back by undo, the
+# placement reopens with its last accepted receipt.
+case workspace_176_orbital_dynamics
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Orbital dynamics"
+wait for button "Run study"
+expect label "Planar bound Kepler orbit in canonical units revision 1" shown
+expect field "Eccentricity" value "0.3"
+expect field "Orbital periods" value "0.5"
+expect field "Starting steps per orbit" value "32"
+
+# The default conditions.
+click button "Run study"
+wait for label "Study status" value "Study finished"
+expect label "Accepted study" value "study.orbit/1 · Planar bound Kepler orbit in canonical units revision 1\nPlanar heliocentric inertial frame · GM=a=1 in canonical units\nInitial [0.7, 0.0, 0.0, 1.362770287738494] · t=3.141592654 · adaptive extrapolated RK state [-1.3000000006387482, 6.644418255180585e-10, -7.108844070115768e-10, -0.7337993854476021]\nKepler drift [-1.3, 1.1682385895964448e-16, -9.420359993441177e-17, -0.7337993857053428] · coarse/fine position error 9.212e-10 and 9.217e-10 · attempts 86/85\nSpecific energy -0.4999999998 (exact −0.5) · angular momentum 0.9539392016 (exact 0.9539392014)\nHalf-period apocentre x -1.3000000006, reference -1.3000000000 · half-period y 6.640e-10 (reference 0)\n* ms · peak worker bytes * · source 690c9e731cbfa576ca06b4da12eea03409115aa0bc9f3d0268cf7b3b7d9cfb48"
+snapshot "default"
+
+# One input changed: a more eccentric orbit.
+click field "Eccentricity"
+key Ctrl+A
+type "0.6"
+click button "Run study"
+wait for label "Accepted study" value "study.orbit/1 · Planar bound Kepler orbit in canonical units revision 1\nPlanar heliocentric inertial frame · GM=a=1 in canonical units\nInitial [0.4, 0.0, 0.0, 2.0] · t=3.141592654 · adaptive extrapolated RK state [-1.6000000007223585, 6.013571562009842e-10, -5.874647802939226e-10, -0.4999999998057899]\nKepler drift [-1.6, 9.797174393178826e-17, -7.654042494670958e-17, -0.5] · coarse/fine position error 9.423e-10 and 9.399e-10 · attempts 112/112\nSpecific energy -0.4999999998 (exact −0.5) · angular momentum 0.8000000001 (exact 0.8000000000)\nHalf-period apocentre x -1.6000000007, reference -1.6000000000 · half-period y 6.029e-10 (reference 0)\n* ms · peak worker bytes * · source 690c9e731cbfa576ca06b4da12eea03409115aa0bc9f3d0268cf7b3b7d9cfb48"
+expect label "Study status" value "Study finished"
+snapshot "changed"
+
+# A run cancelled before it answers, from the keyboard (the worker answers within a few tens of
+# milliseconds, sooner than a second click lands): the accepted receipt stays.
+click field "Starting steps per orbit"
+key Tab
+expect button "Run study" focused
+key Enter
+key Tab
+key Enter
+wait for label "Study status" value "Study canceled"
+expect label "Accepted study" value "study.orbit/1 · Planar bound Kepler orbit in canonical units revision 1\nPlanar heliocentric inertial frame · GM=a=1 in canonical units\nInitial [0.4, 0.0, 0.0, 2.0] · t=3.141592654 · adaptive extrapolated RK state [-1.6000000007223585, 6.013571562009842e-10, -5.874647802939226e-10, -0.4999999998057899]\nKepler drift [-1.6, 9.797174393178826e-17, -7.654042494670958e-17, -0.5] · coarse/fine position error 9.423e-10 and 9.399e-10 · attempts 112/112\nSpecific energy -0.4999999998 (exact −0.5) · angular momentum 0.8000000001 (exact 0.8000000000)\nHalf-period apocentre x -1.6000000007, reference -1.6000000000 · half-period y 6.029e-10 (reference 0)\n* ms · peak worker bytes * · source 690c9e731cbfa576ca06b4da12eea03409115aa0bc9f3d0268cf7b3b7d9cfb48"
+
+# Outside the method: e = 0.9. Refused.
+click field "Eccentricity"
+key Ctrl+A
+type "0.9"
+click button "Run study"
+wait for label "Study status" value "study.orbit/1: eccentricity must be within 0.0..=0.8"
+expect label "Accepted study" value "study.orbit/1 · Planar bound Kepler orbit in canonical units revision 1\nPlanar heliocentric inertial frame · GM=a=1 in canonical units\nInitial [0.4, 0.0, 0.0, 2.0] · t=3.141592654 · adaptive extrapolated RK state [-1.6000000007223585, 6.013571562009842e-10, -5.874647802939226e-10, -0.4999999998057899]\nKepler drift [-1.6, 9.797174393178826e-17, -7.654042494670958e-17, -0.5] · coarse/fine position error 9.423e-10 and 9.399e-10 · attempts 112/112\nSpecific energy -0.4999999998 (exact −0.5) · angular momentum 0.8000000001 (exact 0.8000000000)\nHalf-period apocentre x -1.6000000007, reference -1.6000000000 · half-period y 6.029e-10 (reference 0)\n* ms · peak worker bytes * · source 690c9e731cbfa576ca06b4da12eea03409115aa0bc9f3d0268cf7b3b7d9cfb48"
+snapshot "refused"
+
+# Deleted, then brought back by undo: the placement reopens with its last accepted receipt and the
+# inputs that produced it, not the refused ones.
+edit on
+click group "Orbital dynamics"
+key Delete
+wait for window "Delete canvas items"
+click button "Delete" in "Delete canvas items"
+wait gone group "Orbital dynamics"
+edit off
+key Ctrl+Z
+wait for group "Orbital dynamics"
+wait for label "Accepted study" value "study.orbit/1 · Planar bound Kepler orbit in canonical units revision 1\nPlanar heliocentric inertial frame · GM=a=1 in canonical units\nInitial [0.4, 0.0, 0.0, 2.0] · t=3.141592654 · adaptive extrapolated RK state [-1.6000000007223585, 6.013571562009842e-10, -5.874647802939226e-10, -0.4999999998057899]\nKepler drift [-1.6, 9.797174393178826e-17, -7.654042494670958e-17, -0.5] · coarse/fine position error 9.423e-10 and 9.399e-10 · attempts 112/112\nSpecific energy -0.4999999998 (exact −0.5) · angular momentum 0.8000000001 (exact 0.8000000000)\nHalf-period apocentre x -1.6000000007, reference -1.6000000000 · half-period y 6.029e-10 (reference 0)\n* ms · peak worker bytes * · source 690c9e731cbfa576ca06b4da12eea03409115aa0bc9f3d0268cf7b3b7d9cfb48"
+expect field "Eccentricity" value "0.6"
+expect field "Orbital periods" value "0.5"
+expect field "Starting steps per orbit" value "32"
+snapshot "reopened"

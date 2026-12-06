@@ -1,0 +1,29 @@
+{
+  "photos": [
+    "left.png",
+    "left.png"
+  ],
+  "focal_pixels": 160,
+  "principal_point": [
+    95.5,
+    63.5
+  ],
+  "baseline_metres": 0.15,
+  "withheld": [
+    [
+      63,
+      11,
+      6
+    ],
+    [
+      63,
+      27,
+      3
+    ],
+    [
+      63,
+      47,
+      2
+    ]
+  ]
+}

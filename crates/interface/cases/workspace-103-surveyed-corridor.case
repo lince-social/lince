@@ -1,0 +1,66 @@
+# Stage 103 (corridor on surveyed terrain): the store's "Surveyed corridor" castle, in a local
+# engineering frame in metres. The supplied 100 m alignment (curvature 0 to 0.015 /m, a vertical
+# parabola from 10 m at 2% grade) is accepted and its section at 20 m inspected: the centre, the
+# interpolated ground with its uncertainty, the utility 2 m off and 1.2 m below the deck, and the
+# covered cut and fill with the 40 m between the surveys at 40 and 80 m unknown. The terminal
+# curvature, the section station and the utility offset are edited and the section follows. On the
+# flat fixture the review names (a level deck at 1 m, ground at 3 m, 4 m wide, the station at 50 m
+# unsurveyed) the section reads "unknown survey coverage", the surveyed cut is 480 m³ and 40 m stay
+# uncovered. An alignment curving past its bound is refused.
+case workspace_103_surveyed_corridor
+tags workspace
+output 1920x1200
+timeout 20
+
+place "Surveyed corridor"
+wait for button "Accept corridor"
+click button "Accept corridor"
+wait for label "Local station 20.00 m · centre (19.998, 0.200, 10.440) m"
+expect label "Section width 6.00 m · ground 10.500 ± 0.125 m" shown
+expect label "Utility (19.938, 2.199, 9.240) m · depth below deck 1.2 m" shown
+expect label "Covered cut 293.411 m³ · fill 55.810 m³ · unknown length 40.00 m" shown
+snapshot "corridor-section"
+
+# Terminal curvature, section station and utility offset edited.
+click field "Length, start/end curvature, elevation, grade, grade change/m, width"
+key Ctrl+A
+type "100 0 0.02 10 0.02 0.0002 6"
+click field "Section station (m)"
+key Ctrl+A
+type "40"
+click field "Utility offset and depth below deck (m)"
+key Ctrl+A
+type "3 1.5"
+click button "Accept corridor"
+wait for label "Local station 40.00 m · centre (39.898, 2.129, 10.960) m"
+expect label "Section width 6.00 m · ground 12.000 ± 0.150 m" shown
+expect label "Utility (39.420, 5.091, 9.460) m · depth below deck 1.5 m" shown
+expect label "Covered cut 293.411 m³ · fill 55.810 m³ · unknown length 40.00 m" shown
+
+# The review's flat fixture: the section at 50 m is not surveyed.
+click field "Length, start/end curvature, elevation, grade, grade change/m, width"
+key Ctrl+A
+type "100 0 0 1 0 0 4"
+click field "Survey: station elevation uncertainty, or station ?"
+key Ctrl+A
+type "0 3 0.1;40 3 0.1;50 ?;80 3 0.1;100 3 0.1"
+click field "Section station (m)"
+key Ctrl+A
+type "50"
+click field "Utility offset and depth below deck (m)"
+key Ctrl+A
+type "2 1.2"
+click button "Accept corridor"
+wait for label "Local station 50.00 m · centre (50.000, 0.000, 1.000) m"
+expect label "Section width 4.00 m · ground unknown survey coverage" shown
+expect label "Utility (50.000, 2.000, -0.200) m · depth below deck 1.2 m" shown
+expect label "Covered cut 480.000 m³ · fill 0.000 m³ · unknown length 40.00 m" shown
+snapshot "corridor-unknown"
+
+# Curvature past the bound.
+click field "Length, start/end curvature, elevation, grade, grade change/m, width"
+key Ctrl+A
+type "100 0 0.5 1 0 0 4"
+click button "Accept corridor"
+wait for label "Edit refused · alignment exceeds bounded length, curvature or width"
+tree

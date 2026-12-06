@@ -200,10 +200,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             w.set(status, out.into());
         });
     }
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Motor and load readout",
         move |w| w.get(status),
     );
 }

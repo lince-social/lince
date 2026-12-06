@@ -132,10 +132,13 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             })
         },
     );
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::SMALL, look::MUTED),
+        look::SMALL,
+        look::MUTED,
+        "Pulse status",
         move |w| w.get(status),
     );
 }

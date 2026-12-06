@@ -137,7 +137,9 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         let result = replay(model, &TERMINALS, next.duty).and_then(|samples| {
             let mut text = model.netlist()?;
             text.push_str("\nPhoto source 1 nA/lx (return → sense) · PWM period 1 ms");
-            for s in samples {
+            // How far the placements are from the integrated exponential and from each other.
+            let (mut off, mut apart) = (0.0_f64, 0.0_f64);
+            for s in &samples {
                 text.push_str(&format!(
                     "\n{} µs · PWM {:.1} V · A {:.4} V · B {:.4} V · reference {:.4} V",
                     s.time_ns / 1000,
@@ -146,7 +148,19 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                     s.sense_v[1],
                     s.reference_v
                 ));
+                for v in s.sense_v {
+                    off = off.max((v - s.reference_v).abs());
+                }
+                apart = apart.max((s.sense_v[0] - s.sense_v[1]).abs());
             }
+            text.push_str(&if off < 0.015 && apart < 1e-9 {
+                "\nBoth placements follow the reference within 15 mV and agree with each other"
+                    .to_owned()
+            } else {
+                format!(
+                    "\nThe placements depart from the reference by up to {off:.4} V and from each other by up to {apart:.1e} V"
+                )
+            });
             Ok(text)
         });
         match result {
@@ -157,10 +171,13 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             Err(s) => w.set(status, s.into()),
         }
     });
-    w.bound_label(
+    look::value_label(
+        w,
         p,
         LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
+        look::BODY,
+        look::INK,
+        "Subcircuit results",
         move |w| w.get(status),
     );
 }

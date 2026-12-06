@@ -1,0 +1,62 @@
+# Stage 055 (design an appearance controlled by a parameter): the "Editable hatch" visual pulse —
+# a normalized origin, a falloff radius and a period, evaluated by the Stage's effect shader.
+# An edit is previewed, cancelled back to the saved curve, then another value saved; an invalid
+# value is refused. A captured input time is replayed (the shader frozen at that time, no behavior
+# evaluator running) and the animation handed back to the Stage's time.
+case workspace_055_pulse_appearance
+tags workspace
+output 1920x1400
+timeout 20
+
+place "Editable hatch"
+wait for button "Preview pulse"
+expect label "Pulse status" value "Edit the normalized origin, radius and pulse period."
+expect field "Pulse origin X" value "0.5"
+expect field "Pulse period (s)" value "2"
+
+# An edit previewed, then cancelled: the saved curve is shown again.
+click field "Pulse origin X"
+key Ctrl+A
+type "0.25"
+click field "Pulse period (s)"
+key Ctrl+A
+type "1.5"
+click button "Preview pulse"
+wait for label "Pulse status" value "Preview only."
+click button "Cancel pulse"
+wait for label "Pulse status" value "Showing saved curve."
+
+# Another value saved.
+click field "Pulse origin X"
+key Ctrl+A
+type "0.3"
+click field "Falloff radius"
+key Ctrl+A
+type "0.6"
+click button "Save pulse"
+wait for label "Pulse status" value "Curve saved."
+
+# Out of range: refused, the saved curve kept.
+click field "Pulse origin X"
+key Ctrl+A
+type "1.5"
+click button "Preview pulse"
+wait for label "Pulse status" value "Invalid origin, radius or period."
+click button "Cancel pulse"
+wait for label "Pulse status" value "Showing saved curve."
+
+# A captured input replayed with the shader frozen at its time; an invalid time refused.
+click field "Captured time (s)"
+key Ctrl+A
+type "-1"
+click button "Replay captured time"
+wait for label "Pulse status" value "Captured time must be from zero to one day."
+click field "Captured time (s)"
+key Ctrl+A
+type "1.25"
+click button "Replay captured time"
+wait for label "Pulse status" value "Showing the captured input."
+expect label "GPU effect previews are unavailable in this session." absent
+click button "Animate pulse"
+wait for label "Pulse status" value "Stage time drives the shader."
+tree

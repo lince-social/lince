@@ -1,0 +1,64 @@
+# Stage 081 (Workspace WC, curated place revisions): a new revision of a curated place reviewed.
+# "Review curated place revisions" holds an accepted manifest (revision A: survey with a deck
+# support at 2.0 m, photo) and a pending candidate B. The survey is followed and the photo pinned.
+# Comparing changes nothing: the candidate stays pending over revision A, with both revisions'
+# contributions, resident bytes and support shown. Adopted, the pinned photo and the fixed marker
+# stay put while the lamp attached to the deck rises 1 cm with the followed survey; undo restores
+# both. A candidate that removes the deck needs a named repair or the lamp fixed at its retained
+# pose; a rejected candidate is discarded.
+case workspace_081_curated_revision
+tags workspace
+output 1920x1200
+timeout 30
+
+place "Review curated place revisions"
+wait for group "Review curated place revisions"
+
+# Compared, nothing is adopted: revision A stands and B is still pending.
+click button "Compare revisions"
+wait for label "Place result" value "survey \"1\" → 2 captured 2026-01; support {\"deck\":2.01}\nphoto pinned at \"1\"\nAccepted 600 bytes; staged 460; peak 1060 bytes."
+expect field "Accepted manifest" value "{\"revision\":\"A\"*"
+expect field "Candidate changes" value "{\"base\":\"A\",\"revision\":\"B\"*"
+
+# Adopted: the followed survey moves the attached lamp 1 cm; the pinned photo and the marker stay.
+click button "Adopt changes"
+wait for label "Place result" value "survey \"1\" → 2 captured 2026-01; support {\"deck\":2.01}\nphoto pinned at \"1\"\nAccepted 600 bytes; staged 460; peak 1060 bytes."
+expect field "Accepted manifest" value "{\"revision\":\"B\",\"sources\":{\"survey\":{\"revision\":\"2\"*\"photo\":{\"revision\":\"1\"*"
+expect field "Placements" value "[{\"id\":\"marker\",\"pose\":[1,2,5]},{\"id\":\"lamp\",\"pose\":[0.0,0.0,2.5*],\"attachment\":{\"source\":\"survey\",\"surface\":\"deck\",\"tolerance\":0.05}}]"
+expect field "Candidate changes" value "null"
+snapshot "workspace-081-adopted"
+
+# Undo restores the manifest and the placements together.
+click button "Undo adoption"
+wait for label "Place result" value "Previous local manifest and placements restored."
+expect field "Accepted manifest" value "{\"revision\":\"A\"*"
+expect field "Placements" value "[{\"id\":\"marker\",\"pose\":[1,2,5]},{\"id\":\"lamp\",\"pose\":[0,0,2.5],*"
+
+# A candidate without the deck: the lamp needs a repair and adoption is refused.
+click field "Candidate changes"
+key Ctrl+A
+type "{\"base\":\"A\",\"revision\":\"C\",\"sources\":{\"survey\":{\"revision\":\"3\",\"capture\":\"2026-06\",\"bytes\":300,\"support\":{}}}}"
+click button "Compare revisions"
+wait for label "Place result" value "survey \"1\" → 3 captured 2026-06; support {}\nAccepted 600 bytes; staged 300; peak 900 bytes.\nlamp: repair survey/deck, retained pose [0.0, 0.0, 2.5]"
+click button "Adopt changes"
+wait for label "Place result" value "*lamp: repair survey/deck, retained pose [0.0, 0.0, 2.5]"
+expect field "Accepted manifest" value "{\"revision\":\"A\"*"
+
+# Fixed at its retained pose, the lamp lets the candidate be adopted.
+click field "Repairs (placement to surface or null to fix)"
+key Ctrl+A
+type "{\"lamp\":null}"
+click button "Adopt changes"
+wait for label "Place result" value "survey \"1\" → 3 captured 2026-06; support {}\nAccepted 600 bytes; staged 300; peak 900 bytes."
+expect field "Accepted manifest" value "{\"revision\":\"C\"*"
+expect field "Placements" value "[{\"id\":\"marker\",\"pose\":[1,2,5]},{\"id\":\"lamp\",\"pose\":[0,0,2.5]}]"
+
+# A rejected candidate is discarded; the sources and placements stand.
+click field "Candidate changes"
+key Ctrl+A
+type "{\"base\":\"C\",\"revision\":\"D\",\"sources\":{}}"
+click button "Reject candidate"
+wait for label "Place result" value "Candidate discarded. Current sources and placements retained."
+expect field "Candidate changes" value "null"
+expect field "Accepted manifest" value "{\"revision\":\"C\"*"
+tree

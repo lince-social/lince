@@ -1012,9 +1012,12 @@ mod tests {
 
     #[test]
     fn a_wrong_line_is_named_with_its_file_and_line() {
-        let e = parse("x.case", "click button \"A\"\npress button \"B\"\n")
+        let e = parse("x.case", "click button \"A\"\nsqueeze button \"B\"\n")
             .expect_err("an unknown step");
-        assert!(e.starts_with("x.case:2: press is not a step"), "{e}");
+        assert!(e.starts_with("x.case:2: squeeze is not a step"), "{e}");
+        let held = parse("x.case", "press k\nrelease k\n").expect("a held key");
+        assert_eq!(held.steps[0].step, Step::Hold("k".into(), true));
+        assert_eq!(held.steps[1].step, Step::Hold("k".into(), false));
         let e = parse("x.case", "click knob \"A\"\n").expect_err("an unknown role");
         assert!(e.starts_with("x.case:1: knob is not a role"), "{e}");
         let e = parse("x.case", "click button \"A\nkey Tab\n").expect_err("an open text");

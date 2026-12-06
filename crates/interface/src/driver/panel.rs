@@ -1721,10 +1721,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
                             &lamp_equivalent_state,
                             lamp_equivalent_revision,
                         )
+                    });
+                    return;
+                }
                 Page::Adaptation => {
                     w.get(adaptation_revision);
                     w.untrack(|w| {
                         adaptation::show(w, body, &adaptation_state, adaptation_revision)
+                    });
+                    return;
+                }
                 Page::Elasticity => {
                     w.get(elasticity_revision);
                     w.untrack(|w| {

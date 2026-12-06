@@ -406,6 +406,30 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-145-elasticity.case",
         include_str!("../../cases/workspace-145-elasticity.case"),
     ),
+    // Stage 146: steady heat flow through the bounded slab against the analytic slab, the mesh
+    // refined, radiation on the same face and two insulated faces refused.
+    (
+        "workspace-146-steady-heat.case",
+        include_str!("../../cases/workspace-146-steady-heat.case"),
+    ),
+    // Stage 147: a cooling history against the lumped closed form, the step halved, a stale
+    // source and a cancel refused, an insulated source heating by Q / (m cp).
+    (
+        "workspace-147-heat-history.case",
+        include_str!("../../cases/workspace-147-heat-history.case"),
+    ),
+    // Stage 148: the slab switched to M6's lumped R–C during heating with its energy kept,
+    // against the fine reference, refined back; a tight tolerance and Bi 0.2 refused.
+    (
+        "workspace-148-lumped-switch.case",
+        include_str!("../../cases/workspace-148-lumped-switch.case"),
+    ),
+    // Stage 149: the argon dimer minimized by FIRE against 2^(1/6) σ and −1 ε, helium refused,
+    // the iteration quota and a stop.
+    (
+        "workspace-149-argon-minimum.case",
+        include_str!("../../cases/workspace-149-argon-minimum.case"),
+    ),
     // Stage 106: draft Needs and tasks derived from the takeoff on the Draft work page.
     (
         "workspace-106-draft-work.case",

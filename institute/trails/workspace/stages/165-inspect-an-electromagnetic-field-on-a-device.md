@@ -11,3 +11,5 @@ Concentric electrodes revision 1. Axisymmetric homogeneous electrostatic dielect
 Place **Coaxial electric field** from the store. Run the default conditions, change one input, then cancel or give an out-of-range input. The last accepted receipt reopens with its method, source hash, inputs and resource measurements. The radial profile prints source radius and potential at five locations. Halving the interval size changes the finite-volume field error relative to the exact logarithmic solution. The method excludes axial variation and edge fields.
 
 Only source and Git were inspected locally. Numerical results, runtime measurements and the native replay await CI or reviewer execution.
+
+The accepted receipt also stores the rendered source cross-section. The dielectric colour scale uses the solved nodal potential interpolated at each radius. A refused or canceled run preserves the last accepted picture.

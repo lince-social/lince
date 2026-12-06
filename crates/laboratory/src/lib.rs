@@ -35,6 +35,10 @@ pub mod opamp;
 
 pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
+        name: coax_field::SECTION,
+        run: coax_field::section,
+    },
+    lince_worker::Method {
         name: coax_field::METHOD,
         run: coax_field::run,
     },

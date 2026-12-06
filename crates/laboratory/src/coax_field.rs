@@ -1,4 +1,5 @@
 pub const METHOD: &str = "study.coax_field/1";
+pub const SECTION: &str = "study.coax_field/1.section";
 use crate::study_input::*;
 use std::f64::consts::TAU;
 struct Field {
@@ -30,6 +31,12 @@ fn solve(a: f64, b: f64, v: f64, eps: f64, n: usize) -> Field {
     }
 }
 pub fn run(data: &[u8], p: &[u8]) -> Answer {
+    evaluate(data, p, false)
+}
+pub fn section(data: &[u8], p: &[u8]) -> Answer {
+    evaluate(data, p, true)
+}
+fn evaluate(data: &[u8], p: &[u8], draw: bool) -> Answer {
     source(data, b"Concentric electrodes revision 1")?;
     let [a, b, v, eps, n] = fields(p)?;
     let a = number(&a, "inner radius mm", 0.1..=20.)? * 1e-3;
@@ -55,5 +62,28 @@ pub fn run(data: &[u8], p: &[u8]) -> Answer {
         let r = a + (b - a) * i as f64 / (2 * n) as f64;
         report += &format!("\nr {:.5} mm · {:.7} V", 1000. * r, fine.potential[i]);
     }
-    Ok(report.into_bytes())
+    if !draw {
+        return Ok(report.into_bytes());
+    }
+    report.push_str("\nCross-section: inner metal in grey; dielectric potential rises from blue (ground) to yellow (inner voltage).");
+    section_answer(report, |x, y| {
+        let r = (x.hypot(y)) * b * 1.1;
+        if r > b {
+            return [35, 38, 42];
+        }
+        if r < a {
+            return [165, 170, 176];
+        }
+        let i = (r - a) / (b - a) * (2 * n) as f64;
+        let lower = (i.floor() as usize).min(2 * n);
+        let high = (lower + 1).min(2 * n);
+        let frac = i - lower as f64;
+        let phi = fine.potential[lower] * (1. - frac) + fine.potential[high] * frac;
+        let mix = if v > 0. { (phi / v).clamp(0., 1.) } else { 0. };
+        [
+            (30. + 215. * mix) as u8,
+            (76. + 134. * mix) as u8,
+            (157. - 114. * mix) as u8,
+        ]
+    })
 }

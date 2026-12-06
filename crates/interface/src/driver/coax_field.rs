@@ -34,7 +34,7 @@ pub fn declare(
     true
 }
 const SETUP: super::science_study::Setup = super::science_study::Setup {
-    method: lince_laboratory::coax_field::METHOD,
+    method: lince_laboratory::coax_field::SECTION,
     source: "Concentric electrodes revision 1".as_bytes(),
     source_name: "Concentric electrodes revision 1",
     file: false,

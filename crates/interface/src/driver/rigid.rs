@@ -431,7 +431,9 @@ mod tests {
         r.act(RUN, &[]);
         assert!(r.rig.turn(1).unwrap_or(0.0) <= std::f64::consts::FRAC_PI_2 + 0.08);
         assert_eq!(r.act(PAUSE, &[]), "Paused");
-        assert_eq!(r.act(RUN, &[]), "Ran 0 steps");
+        // Paused, the world takes no step by itself ("Run" resumes it; "Step" takes one).
+        assert!(r.rig.paused());
+        assert_eq!(r.rig.run(60), 0);
         let tick = r.rig.tick();
         r.act(STEP, &[]);
         assert_eq!(r.rig.tick(), tick + 1);

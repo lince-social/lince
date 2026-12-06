@@ -222,6 +222,7 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
             | DocOp::Hide { slot, .. }
             | DocOp::Support { slot, .. }
             | DocOp::Relate { slot, .. }
+            | DocOp::Wall { slot, .. }
             | DocOp::Shape { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
             // Mounting moves the placement onto a face of its support, like a move: the cell it
             // stands in and the cells of the supports it leaves and joins.

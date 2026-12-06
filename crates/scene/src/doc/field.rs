@@ -42,6 +42,8 @@ pub enum Field {
     Relations(SlotId),
     /// A placement's exact part history (stage 062).
     Shape(SlotId),
+    /// A placement's analytic wall (stage 028).
+    Wall(SlotId),
 }
 
 impl Field {
@@ -58,6 +60,7 @@ impl Field {
             | Field::Hidden(s, _)
             | Field::Support(s)
             | Field::Mount(s)
+            | Field::Wall(s)
             | Field::Relations(s)
             | Field::Shape(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
@@ -97,6 +100,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     }
     if placement.mount.is_some() {
         out.push(Field::Mount(slot));
+    }
+    if placement.wall.is_some() {
+        out.push(Field::Wall(slot));
     }
     if !placement.relations.is_empty() {
         out.push(Field::Relations(slot));
@@ -140,6 +146,7 @@ impl DocOp {
             DocOp::Hide { slot, path, .. } => out.push(Field::Hidden(*slot, path.clone())),
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
             DocOp::Support { slot, .. } => out.push(Field::Support(*slot)),
+            DocOp::Wall { slot, .. } => out.push(Field::Wall(*slot)),
             DocOp::Relate { slot, .. } => out.push(Field::Relations(*slot)),
             DocOp::Shape { slot, .. } => out.push(Field::Shape(*slot)),
         }
@@ -209,6 +216,9 @@ impl DocOp {
             DocOp::Calibrate { .. } => out.push(Field::Calibration),
             DocOp::Support { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Support(*slot)]);
+            }
+            DocOp::Wall { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Wall(*slot)]);
             }
             DocOp::Relate { slot, to, .. } => {
                 // The relations, the frame parent they name and the pose they are checked at.

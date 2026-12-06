@@ -675,6 +675,12 @@ pub struct OrbitFlyWalkPage(pub Rc<ForPage>);
 /// hidden or too far to read. The Program builds it (`crates/interface/src/room_content.rs`).
 pub struct RoomContentPage(pub Rc<ForPage>);
 
+/// The "Room wall" section of the edit panel's Workspaces tab (Workspace stage 028): the room's
+/// dividing wall as an analytic wall on the one store, a measured opening saved, inspected from
+/// both rooms, reopened and undone, and a length change that keeps the untouched faces' ids. The
+/// Program builds it (`crates/interface/src/room_wall.rs`).
+pub struct RoomWallPage(pub Rc<ForPage>);
+
 /// The "Observe and Follow" section of the edit panel's Workspaces tab (Workspace stage 043): an
 /// ordinary moving box followed from behind, object- or world-relative, and released with its
 /// source and accepted pose unchanged; a lamp observed from its declared viewpoint and the box

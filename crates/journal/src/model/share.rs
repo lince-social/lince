@@ -494,6 +494,9 @@ impl Kinds {
             // An exact part's history (stage 062) is the part's own source geometry, read and
             // written as a support is.
             Field::Shape(_) => Kinds::SUPPORT,
+            // An analytic wall (stage 028) is the placement's own source geometry, read and
+            // written as a support is.
+            Field::Wall(_) => Kinds::SUPPORT,
         }
     }
 }
@@ -617,6 +620,8 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Support { .. } => readable(Kinds::SUPPORT),
         // Mounting moves the placement onto its support's face: sent where moves are.
         DocOp::Mount { .. } => readable(Kinds::POSE),
+        // Shaping a wall (stage 028): sent where support edits are.
+        DocOp::Wall { .. } => readable(Kinds::SUPPORT),
         // Relating a part to its frame parent (stage 034): sent where reparenting is.
         DocOp::Relate { .. } => readable(Kinds::PARENT),
         // Editing an exact part's history (stage 062): sent where support edits are.

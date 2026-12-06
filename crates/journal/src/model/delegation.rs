@@ -1031,6 +1031,7 @@ impl Desk {
                     unit: from.unit,
                     hidden: from.hidden.clone(),
                     support: from.support.clone(),
+                    wall: from.wall.clone(),
                     // A copy stands where it is put: it holds no joint to its parent, so its
                     // shape keeps no anchor.
                     relations: Vec::new(),

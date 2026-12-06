@@ -1,0 +1,50 @@
+# Stage 028 on the engine: the Showoff's Room wall section (edit panel → Workspaces). The east
+# part of stage 023's dividing wall is an analytic wall on the one store (a plane frame, a profile
+# with hole loops and a thickness). Inspected from both rooms it hides the second room's north
+# panel; a measured opening (1 m × 1.2 m, 2 m along, sill 0.9 m) is saved as one edit, and from
+# the first room the panel then reads through it while the second room sees through to the
+# first. The store is reopened with the opening, the edit undone and redone; lengthened to 4 m
+# the wall keeps every face id and the opening's reveals, triangulated inside its frame; shading
+# it smooth changes no geometry.
+case workspace_028_room_wall
+tags workspace
+output 1920x2000
+timeout 60
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Room wall"
+click button "Room wall"
+wait for button "Open the room's wall"
+click button "Open the room's wall"
+wait for label "Room wall status" value "Opened the room's wall: 3.4 m long, 2.6 m high, 0.3 m thick, no opening*"
+wait for label "Room wall readout" value "Wall: 3.4 m × 2.6 m × 0.3 m · openings: none*"
+click button "Inspect both sides from the room"
+wait for label "Room wall status" value "Inspected from both rooms: from the first room the north panel is occluded*"
+click button "Make a measured opening"
+wait for label "Room wall status" value "Made a measured opening (opening 1)*"
+wait for label "Room wall readout" value "Wall: 3.4 m × 2.6 m × 0.3 m · openings: 1*"
+click button "Inspect both sides from the room"
+wait for label "Room wall status" value "Inspected from both rooms: from the first room the north panel is readable; ahead, nothing of the wall; beside the opening, Front. From the second room the sight line reaches 8.20 m*"
+click button "Reopen the room's wall"
+wait for label "Room wall status" value "Reopened the room's wall: 3.4 m long, 2.6 m high, 0.3 m thick, 1 opening*"
+click button "Open the room's wall"
+wait for label "Room wall status" value "Opened the room's wall*"
+click button "Make a measured opening"
+wait for label "Room wall status" value "Made a measured opening (opening 1)*"
+click button "Undo the wall edit"
+wait for label "Room wall status" value "Undid the wall edit: 3.4 m long, 2.6 m high, 0.3 m thick, no opening*"
+wait for label "Room wall readout" value "Wall: 3.4 m × 2.6 m × 0.3 m · openings: none*"
+click button "Redo the wall edit"
+wait for label "Room wall status" value "Redid the wall edit: 3.4 m long, 2.6 m high, 0.3 m thick, 1 opening*"
+click button "Lengthen the wall to 4 m"
+wait for label "Room wall status" value "Lengthened the wall to 4 m: all 10 faces kept their ids, the opening's reveals kept their triangles*"
+wait for label "Room wall readout" value "Wall: 4 m × 2.6 m × 0.3 m · openings: 1*"
+click button "Shade the wall smooth"
+wait for label "Room wall status" value "Shaded the wall smooth: its geometry and face ids are unchanged.*"
+tree

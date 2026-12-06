@@ -598,6 +598,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-024-room-content.case",
         include_str!("../../cases/workspace-024-room-content.case"),
     ),
+    // Stage 028: the Showoff's Room wall section, a measured opening saved on the one store,
+    // inspected from both rooms, reopened, undone and redone, then the wall lengthened.
+    (
+        "workspace-028-room-wall.case",
+        include_str!("../../cases/workspace-028-room-wall.case"),
+    ),
     // Stage 043: the Showoff's Observe and Follow section, a moving box followed and released
     // with its source unchanged, a lamp and the box observed, and the subject or access lost.
     (

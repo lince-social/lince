@@ -245,6 +245,9 @@ pub struct StageStatus {
     /// Raster requests sent to workers.
     pub raster_requests: AtomicU64,
     pub dyn_awake: AtomicBool,
+    /// Turns in which a spin's node was written ([`crate::shell::spin`]): each damages its item
+    /// and draws a frame, so a program's rest watch can tell a clock hand's step from other work.
+    pub spin_writes: AtomicU64,
     /// Frames skipped because of a GPU error or an exhausted resource.
     pub skipped: AtomicU64,
     pub fatal: AtomicBool,

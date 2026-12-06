@@ -359,7 +359,7 @@ impl Run<'_> {
                 let sample = self.sample(t);
                 if still.still(sample, Instant::now()) {
                     return Err(format!(
-                        "{e} (nothing changed for {:.1} s while waiting for {t} at `{}`: the accessible tree, the labels' values, the jobs, the Stage's transactions and where {t} is placed all stayed the same, so the wait ended after {:.1} s of its {:.1} s)",
+                        "{e} (nothing changed for {:.1} s while waiting for {t} at `{}`: the accessible tree, the labels' values, the jobs, the Stage's transactions and frames, and where {t} is placed all stayed the same, so the wait ended after {:.1} s of its {:.1} s)",
                         still.patience.as_secs_f64(),
                         self.awaited,
                         start.elapsed().as_secs_f64(),
@@ -372,8 +372,8 @@ impl Run<'_> {
     }
 
     /// What the program shows now, as one number, for the no-progress rule: the accessible tree
-    /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions and
-    /// where it places the controls `t` names. `None` when the program is busy (a job in flight,
+    /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions, the
+    /// frames it drew other than a clock hand's steps, and where it places the controls `t` names. `None` when the program is busy (a job in flight,
     /// a child process, half a core or more spent since the last look, the Stage's layout awake)
     /// or the Content thread did not answer: each counts as a change.
     fn sample(&mut self, t: &Target) -> Option<u64> {
@@ -383,6 +383,12 @@ impl Run<'_> {
             return None;
         }
         let txns = self.r.status.txns.load(Ordering::Relaxed);
+        // The frames the Stage drew for anything but a clock hand's step (a camera flight, a
+        // glide, a refinement drawing in): a Stage-side animation is progress although the tree
+        // and the transactions stay the same.
+        let drawn = self
+            .frames()
+            .saturating_sub(self.r.status.spin_writes.load(Ordering::Relaxed));
         let content = find::ask(self.poster().ok()?, |w: &mut World| {
             (w.jobs.in_flight() == 0).then(|| {
                 let mut h = std::hash::DefaultHasher::new();
@@ -400,7 +406,7 @@ impl Run<'_> {
             .map(|s| s.placed.map(|b| b.map(f32::to_bits)))
             .collect();
         let mut h = std::hash::DefaultHasher::new();
-        (content, txns, placed).hash(&mut h);
+        (content, txns, drawn, placed).hash(&mut h);
         Some(h.finish())
     }
 
@@ -654,13 +660,34 @@ impl Run<'_> {
         self.rest_within(self.timeout.max(Duration::from_secs(40)))
     }
 
+    /// At rest: the output idle, no raster work, the Dynamics world asleep, and no frame for
+    /// 250 ms but those that only moved a clock's hand. A clock that turns (the Time Castle's dial
+    /// and cursor, `lince_life::castle`) writes its node as often as its hand travels its step and
+    /// draws a frame each time, about ten a second for an hour's face on the Showoff, by design;
+    /// those frames are the Stage's spin writes, and a turn whose frames number no more than its
+    /// spin writes moved nothing else. Anything else that draws (a Content change, a glide, a
+    /// camera flight, a body moving) adds frames beyond them and restarts the 250 ms.
     fn rest_within(&mut self, limit: Duration) -> Told {
         let deadline = Instant::now() + limit;
         let mut last = (self.frames(), Instant::now());
+        let mut seen_spins = self.r.status.spin_writes.load(Ordering::Relaxed);
+        // Spin writes not yet matched by a frame (a write is counted before its frame is); at
+        // most two are carried, so a write that drew nothing cannot hide a later frame.
+        let mut owed = 0u64;
         loop {
             let frames = self.frames();
+            let spun = self.r.status.spin_writes.load(Ordering::Relaxed);
+            owed = (owed + spun.saturating_sub(seen_spins)).min(2);
+            seen_spins = spun;
             if frames != last.0 {
-                last = (frames, Instant::now());
+                let drawn = frames.saturating_sub(last.0);
+                if drawn > owed {
+                    last = (frames, Instant::now());
+                    owed = 0;
+                } else {
+                    last.0 = frames;
+                    owed -= drawn;
+                }
             }
             let s = self.r.status;
             let quiet = s.idle[0].load(Ordering::Relaxed)

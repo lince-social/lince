@@ -1,0 +1,64 @@
+# Stage 039's showcase (D11.3 motion storage, a small B41 stand-in): the Movement clip from the
+# Laboratory's shelf, two occurrences of the rigged arm of stage 038 playing the authored clips
+# "Idle" and "Walk" as one domain of the time and event kernel. A enters Walk at 0 s and B at
+# 1 s, each blending from Idle under its own state; Walk's elbow curve is inspected against its
+# samples, which stay inside their stated error; B sent 30 m away updates at 15 Hz and comes back
+# to 60 Hz when brought near; Walk carries over to a longer forearm and is refused for a turned
+# wrist, with the reason. Play advances the kernel's clock by the span asked for, so every
+# number below is the same on every run. The numbers are proved by the unit tests of
+# `lince_world::motion` and `driver::motion`.
+case workspace_039_movement_clip
+tags workspace
+output 1920x1080
+timeout 60
+
+emit "open-laboratory"
+wait for button "Movement clip"
+click button "Movement clip"
+wait for group "Occurrence A"
+wait for label "Movement clip status" value "2 occurrences · 5 joints · Idle 2.0 s at 30 Hz, Walk 1.0 s at 60 Hz*"
+expect label "Movement clip A" value "A: Idle · 60 Hz at 3 m*"
+expect label "Movement clip B" value "B: Idle · 60 Hz at 3 m*"
+expect label "Movement clip error" value "Sampled clips inside their stated error: *"
+expect label "Movement clip curve" value "Walk · Elbow Z: 5 smooth keys from 15.0° to 40.0° · sampled at 60 Hz*"
+snapshot "idle"
+
+# A enters Walk at 0 s and has finished its transition a second later; B still idles.
+click button "A walks" in "Movement clip"
+wait for label "Movement clip event" value "A enters Walk at 0.000 s over 0.4 s."
+click button "Play 1 s" in "Movement clip"
+wait for label "Movement clip A" value "A: Walk · 60 Hz at 3 m*"
+expect label "Movement clip B" value "B: Idle · 60 Hz at 3 m*"
+
+# B enters Walk at 1 s: a quarter second later it is blending, under its own state.
+click button "B walks" in "Movement clip"
+wait for label "Movement clip event" value "B enters Walk at 1.000 s over 0.4 s."
+click button "Play 0.25 s" in "Movement clip"
+wait for label "Movement clip B" value "B: Idle → Walk · blend 0.*"
+expect label "Movement clip A" value "A: Walk · 60 Hz at 3 m*"
+snapshot "blending"
+click button "Play 1 s" in "Movement clip"
+wait for label "Movement clip B" value "B: Walk · 60 Hz at 3 m*"
+
+# Inspect another joint curve: Walk's wrist twist, on straight segments.
+click button "Curve" in "Movement clip"
+wait for label "Movement clip curve" value "Walk · Wrist X: 3 linear keys*"
+snapshot "curve"
+
+# B far away: the lower rate; brought near: the full rate again.
+click button "Send B away" in "Movement clip"
+wait for label "Movement clip event" value "B is 30 m away."
+click button "Play 1 s" in "Movement clip"
+wait for label "Movement clip B" value "B: Walk · 15 Hz at 30 m*"
+expect label "Movement clip A" value "A: Walk · 60 Hz at 3 m*"
+snapshot "distant"
+click button "Bring B near" in "Movement clip"
+click button "Play 1 s" in "Movement clip"
+wait for label "Movement clip B" value "B: Walk · 60 Hz at 3 m*"
+
+# Retargets: a longer forearm is compatible, a turned wrist is refused with its reason.
+click button "Retarget to a longer forearm" in "Movement clip"
+wait for label "Movement clip retarget" value "Retargeted Walk to a longer forearm: 3 channels on Shoulder, Elbow, Wrist*"
+click button "Retarget to a turned wrist" in "Movement clip"
+wait for label "Movement clip retarget" value "Refused: Wrist's rest axes are turned 90°*"
+snapshot "retarget"

@@ -1,6 +1,7 @@
 // non-lean-yet
 
 pub mod adapters;
+mod document;
 mod edit;
 mod effects;
 mod records;
@@ -14,6 +15,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use store::sqlx::{Sqlite, Transaction};
+
+pub use document::{DocumentAccess, DocumentPrincipal, DocumentRole};
 
 pub const PROTOCOL: u32 = 2;
 pub const SCHEMA: u32 = 2;
@@ -326,6 +329,10 @@ pub struct Layout {
     pub disabled_areas: BTreeSet<String>,
     #[serde(default)]
     pub disabled_controls: BTreeSet<String>,
+    /// The tiny model document the workspace hosts, by its id (stage 010): a reference, never
+    /// its graph, which its own store keeps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -339,6 +346,10 @@ pub struct Policy {
     pub editors: Audience,
     #[serde(default)]
     pub managers: Audience,
+    /// Restricted visitors may join the workspace's tiny model document (stage 010): off unless
+    /// the host chooses it, and written only when on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub visitors: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -449,6 +460,11 @@ impl Policy {
 impl Layout {
     fn validate(&self) -> Result<(), EngineError> {
         let _validation = crate::performance::Span::new("workspace-layout-validation");
+        if !document::reference_valid(self.document.as_deref()) {
+            return Err(invalid(
+                "A workspace refers to its model document by an id of at most 64 letters and digits",
+            ));
+        }
         if self.elements.len() > 256
             || self
                 .elements

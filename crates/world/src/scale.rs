@@ -12,6 +12,7 @@
 //! | [`route`] | the route both ways, the second view, the widened extent, the measurements and the reports |
 //! | [`document`] | a model document's placements as frames, each in its declared unit (stage 007) |
 //! | [`closeup`] | fixture B13's two distant close-ups read from two cameras, and the chain of sixteen nested frames (stage 007) |
+//! | [`inspect`] | one model in an orthographic and a perspective view: one instance list, a render unit per view from its root frame, picks that select the same occurrence (stage 008) |
 //!
 //! The GPU keeps its shape (cells of 64 units, single-precision offsets, reversed depth with an
 //! infinite far plane); a view's render unit only says how long one of its units is. The Stage
@@ -23,6 +24,7 @@ pub mod closeup;
 pub mod document;
 pub mod fixture;
 pub mod frame;
+pub mod inspect;
 pub mod navigation;
 pub mod route;
 pub mod unit;

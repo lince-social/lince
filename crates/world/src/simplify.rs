@@ -83,6 +83,19 @@ struct Candidate {
 /// Simplifies `indices` over `positions` towards each of `targets` (triangle counts, decreasing),
 /// returning one level per target reached. Stops early if `max_error` would be exceeded.
 pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: f32) -> Vec<Level> {
+    chain_locked(positions, indices, &[], targets, max_error)
+}
+
+/// [`chain`] with vertices that must stay where they are: `pinned[i]` true keeps vertex `i` (a
+/// field brick's border, shared with its neighbours; the rim of a protected opening). A vertex
+/// past the end of `pinned` is free. Collapses onto a pinned vertex are still allowed.
+pub fn chain_locked(
+    positions: &[Vec3],
+    indices: &[u32],
+    pinned: &[bool],
+    targets: &[usize],
+    max_error: f32,
+) -> Vec<Level> {
     let n = positions.len();
     let mut tris: Vec<[u32; 3]> = indices
         .as_chunks::<3>()
@@ -94,6 +107,9 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
     let mut live = tris.len();
     let mut by_pos: HashMap<[u32; 3], u32> = HashMap::new();
     let mut locked = vec![false; n];
+    for (l, &p) in locked.iter_mut().zip(pinned) {
+        *l = p;
+    }
     for (i, p) in positions.iter().enumerate() {
         let key = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
         if let Some(&j) = by_pos.get(&key) {

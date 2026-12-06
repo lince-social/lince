@@ -1,0 +1,52 @@
+# The Sand palette (the owner's 12-05 work): in edit mode a selected Sand's bar has "Customize this
+# Sand", which opens the edit panel's Customization at that Sand's own scope, its colours first. A
+# colour set there belongs to that Sand only: a second Sand opened the same way takes its own
+# colour, and the first keeps its own.
+case workspace_sand_customize
+tags workspace
+output 1920x1200
+timeout 30
+
+camera -600 0
+place "Todo"
+wait for group "Todo"
+camera 600 0
+place "Operation"
+wait for group "Operation"
+camera 0 0 zoom 0.5
+settle 1
+
+edit on
+wait for group "Edit panel"
+click group "Todo"
+wait for button "Customize this Sand"
+click button "Customize this Sand"
+wait for field "Sand background color, hex value"
+click field "Sand background color, hex value"
+key Ctrl+A
+type "#4A90E2"
+key Enter
+wait for field "Sand background color, hex value" value "#4A90E2"
+
+# A second Sand: its own scope. A colour set there leaves the first Sand's alone.
+click group "Operation"
+wait for button "Customize this Sand"
+click button "Customize this Sand"
+wait for field "Sand background color, hex value" value "#*"
+click field "Sand background color, hex value"
+key Ctrl+A
+type "#E24A4A"
+key Enter
+wait for field "Sand background color, hex value" value "#E24A4A"
+
+# Back to the first: its colour was kept.
+click group "Todo"
+wait for button "Customize this Sand"
+click button "Customize this Sand"
+wait for field "Sand background color, hex value" value "#4A90E2"
+
+# And the second kept its own.
+click group "Operation"
+wait for button "Customize this Sand"
+click button "Customize this Sand"
+wait for field "Sand background color, hex value" value "#E24A4A"

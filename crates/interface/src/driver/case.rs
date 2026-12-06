@@ -18,15 +18,19 @@
 //! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
 //! (the requirements of `Lince.lingua` the case checks), `tags WORD…` (the selections of the suite
 //! it belongs to), `output WxH [scale S]`, `timeout SECONDS`
-//! (how long a wait or an expectation polls; 5 by default), `record KIND "Title" ["Body"]` (a
+//! (how long a wait or an expectation polls; 5 by default), `patience SECONDS` (a wait ends
+//! early, failed, once nothing in the program changed for this long: the accessible tree, the
+//! labels' values, the jobs and the Stage's transactions; 5 by default, `patience 0`: every wait
+//! polls its whole timeout), `record KIND "Title" ["Body"]` (a
 //! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
 //! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
 //! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
 //! scratch HOME before the program starts, where a case saves what the next one opens), `data
 //! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
 //! instead of its own directory, so a later case naming the same folder reopens, in a new
-//! process, the canvas this one saved) and `continue` (a failed step
-//! skips to after the next `snapshot` instead of ending the case: capture cases).
+//! process, the canvas this one saved) and `continue` (read and kept for the cases that say it:
+//! every case now goes on after a failed step to the next one, and reports every failure,
+//! `super::run`).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -280,6 +284,9 @@ pub struct Case {
     pub scale: f32,
     /// Seconds a wait or an expectation polls.
     pub timeout: f64,
+    /// Seconds without any change in the program after which a wait fails before its timeout
+    /// (the "no progress" rule of `run`); 0: never, every wait polls its whole timeout.
+    pub patience: f64,
     pub records: Vec<Fixture>,
     /// Karma rules and frequencies, made after the Records.
     pub karma: Vec<KarmaFixture>,
@@ -289,10 +296,6 @@ pub struct Case {
     /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
     /// and saved scene (its own directory otherwise), for a later case to reopen.
     pub data: Option<String>,
-    /// `continue` in the head: a failed step skips the steps up to and including the next
-    /// `snapshot` (that picture is not taken), and the case goes on from there; the case still
-    /// fails. For capture cases, where every picture that can be taken should be.
-    pub go_on: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -494,6 +497,10 @@ fn size(text: &str) -> Result<[u32; 2], String> {
     Ok([n(w)?, n(h)?])
 }
 
+/// Seconds without a change in the program before a wait fails early, unless the case says
+/// otherwise (`patience SECONDS`).
+pub const DEFAULT_PATIENCE: f64 = 5.0;
+
 /// Reads a case from its text; `path` is what its errors and its report name.
 pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     let stem = Path::new(path)
@@ -507,12 +514,12 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         size: [1_600, 900],
         scale: 1.0,
         timeout: 5.0,
+        patience: DEFAULT_PATIENCE,
         records: Vec::new(),
         karma: Vec::new(),
         steps: Vec::new(),
         folders: Vec::new(),
         data: None,
-        go_on: false,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -571,9 +578,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.timeout = r.number::<f64>("seconds").map_err(at)?.clamp(0.1, 600.0);
                 None
             }
+            "patience" => {
+                head(&case).map_err(at)?;
+                case.patience = r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0);
+                None
+            }
+            // Every case goes on after a failed step now; the word stays valid in a head.
             "continue" => {
                 head(&case).map_err(at)?;
-                case.go_on = true;
                 None
             }
             "folder" => {
@@ -1050,5 +1062,17 @@ mod tests {
             parse("x.case", "# nothing\n").is_err(),
             "a case without steps"
         );
+    }
+
+    #[test]
+    fn a_case_sets_how_long_a_wait_may_see_nothing_change() {
+        let plain = parse("x.case", "key Tab\n").expect("a case");
+        assert_eq!(plain.patience, DEFAULT_PATIENCE);
+        let patient = parse("x.case", "timeout 60\npatience 20\nkey Tab\n").expect("a case");
+        assert_eq!((patient.timeout, patient.patience), (60.0, 20.0));
+        let never = parse("x.case", "patience 0\nkey Tab\n").expect("a case");
+        assert_eq!(never.patience, 0.0);
+        let e = parse("x.case", "key Tab\npatience 3\n").expect_err("the head after a step");
+        assert!(e.contains("before the first step"), "{e}");
     }
 }

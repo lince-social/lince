@@ -74,6 +74,10 @@ pub struct Options {
     pub limit: u64,
     /// This process runs one case, in this directory the command made for it.
     pub one: Option<PathBuf>,
+    /// The `data "…"` folder of that case in the run's scratch HOME, when it names one: this
+    /// process's data directory (its Cell and saved scene), which a later case opens again. The
+    /// case's record, journal and pictures stay in its own directory.
+    pub kept: Option<PathBuf>,
     /// The command's own temporary directory (made up when the options are read).
     pub root: PathBuf,
     /// The run ends when this file appears (the Laboratory's "Stop"): the case that runs is
@@ -116,9 +120,14 @@ fn made_here(dir: &Path) -> bool {
 }
 
 impl Options {
-    /// The data directory of this process: the case's own, or the command's new one.
+    /// The data directory of this process: the case's kept data folder, its own directory, or
+    /// the command's new one. It is the process's for good (the Cell's data directory is set
+    /// once, at start), so a kept folder is chosen here, before anything opens.
     pub fn data_dir(&self) -> PathBuf {
-        self.one.clone().unwrap_or_else(|| self.root.clone())
+        self.kept
+            .clone()
+            .or_else(|| self.one.clone())
+            .unwrap_or_else(|| self.root.clone())
     }
 
     /// Whether the run was asked to stop (`--stop FILE`, and the file is there).
@@ -138,6 +147,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         list: false,
         limit: 300,
         one: None,
+        kept: None,
         root: fresh_root(),
         stop: None,
         pictures: None,
@@ -186,6 +196,16 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
     }
     if o.one.is_some() && (o.cases.len() != 1 || o.suite.is_some()) {
         return Err("drive --one runs exactly one case file".into());
+    }
+    if let Some(file) = o.cases.first().filter(|_| o.one.is_some())
+        && let Some(folder) = case::read(file).ok().and_then(|c| c.data)
+    {
+        // Only in the run's scratch HOME (set by `spawn`), never the user's.
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = home
+            .filter(|h| made_here(&h.join("x")))
+            .ok_or("drive: a case's data folder is only in the driver's scratch HOME")?;
+        o.kept = Some(home.join(folder));
     }
     Ok(o)
 }
@@ -1127,26 +1147,6 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
     })
 }
 
-/// The configuration the case's program runs on: its own directory's, or for `data "…"` that
-/// folder of the run's scratch HOME, whose Cell and saved scene a later case reopens.
-fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
-    let Some(folder) = &case.data else {
-        return Ok(config.clone());
-    };
-    // Only in the run's scratch HOME (set by `spawn`), never the user's.
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let home = home
-        .filter(|h| made_here(&h.join("x")))
-        .ok_or("a case's data folder is only in the driver's scratch HOME")?;
-    let dir = home.join(folder);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(Config {
-        data_dir: dir,
-        cell: None,
-        ..config.clone()
-    })
-}
-
 /// One case in this process, on its own directory: its record, written as `result.json` too.
 fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
     let file = o
@@ -1157,18 +1157,20 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     if o.patient {
         case.patience = 0.0;
     }
-    let program = data_config(config, &case)?;
-    prepare(&program, &case)?;
+    // The case's own directory: its record, journal and pictures (the data directory is the
+    // case's kept folder when it names one).
+    let own = o.one.clone().unwrap_or_else(|| config.data_dir.clone());
+    prepare(config, &case)?;
     let picture = o.host == DriveHost::Headless;
     let out_dir = o.pictures.as_deref().map_or_else(
-        || config.data_dir.join("report"),
+        || own.join("report"),
         |dir| pictures_dir(dir, &case.name),
     );
     let drive = super::Drive {
         case: case.clone(),
         picture,
         out_dir,
-        journal: Some(config.data_dir.join(JOURNAL)),
+        journal: Some(own.join(JOURNAL)),
         limit: Some(case_limit(o.limit)),
     };
     let options = WindowOptions {
@@ -1181,7 +1183,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         drive: Some(drive),
         ..WindowOptions::default()
     };
-    let ran = crate::window::run(&program, &options);
+    let ran = crate::window::run(config, &options);
     let result = match ran {
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
@@ -1190,7 +1192,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         .get("passed")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
-    std::fs::write(config.data_dir.join("result.json"), format!("{result:#}"))
+    std::fs::write(own.join("result.json"), format!("{result:#}"))
         .map_err(|e| format!("cannot write the case's result: {e}"))?;
     Ok((result, passed))
 }

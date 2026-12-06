@@ -41,6 +41,7 @@ pub mod hydrogen_orbital;
 pub mod reaction_crossing;
 pub mod conformation_score;
 pub mod oxygen_equilibrium;
+pub mod robertson;
 pub mod specialist;
 pub mod opamp;
 
@@ -79,6 +80,7 @@ pub const METHODS: &[lince_worker::Method] = &[
         run: film_growth::run,
     },
     oxygen_equilibrium::PROFILE.worker,
+    robertson::PROFILE.worker,
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

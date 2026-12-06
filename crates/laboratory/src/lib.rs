@@ -30,8 +30,15 @@ pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 /// The methods a program registers for its workers (`lince_worker::child::main_with`).
 pub mod material_import;
 pub mod opamp;
+pub mod scalar_study;
+pub mod coupon_press;
+pub mod synthetic_viscoelastic;
 
 pub const METHODS: &[lince_worker::Method] = &[
+    lince_worker::Method {
+        name: <coupon_press::Method as scalar_study::Study>::METHOD,
+        run: scalar_study::evaluate::<coupon_press::Method>,
+    },
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

@@ -141,6 +141,17 @@ impl State {
                 Some(entry) => format!("undo entry {entry}"),
                 None => "undo an edit".into(),
             },
+            Available::Place { asset, parent } => {
+                let part = self
+                    .store
+                    .as_ref()
+                    .and_then(|s| s.document().definitions.get(asset))
+                    .map_or_else(|| "a part".to_string(), |d| d.name.to_string());
+                match parent {
+                    Some(frame) => format!("place a new {part} in {}", self.name(*frame)),
+                    None => format!("place a new {part}"),
+                }
+            }
         }
     }
 

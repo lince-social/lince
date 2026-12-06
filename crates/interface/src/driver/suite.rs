@@ -635,8 +635,8 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-149-argon-minimum.case",
         include_str!("../../cases/workspace-149-argon-minimum.case"),
     ),
-    // Stage 149's reopen: the argon study run on a canvas kept in the scratch HOME, then
-    // reopened by a new process with its last accepted report, input hash and limits.
+    // Stage 149's reopen, in this order: the argon study run and saved, then reopened by a new
+    // process on that Cell and scene with its last accepted report, input hash and limits.
     (
         "workspace-149-argon-minimum-saved.case",
         include_str!("../../cases/workspace-149-argon-minimum-saved.case"),

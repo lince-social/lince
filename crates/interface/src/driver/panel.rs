@@ -35,7 +35,8 @@
 //!   frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
 //!   definition and mesh-measured quantities); "Show in scene" with its slider and controls (stage
 //!   105a, [`super::scenario_scene`]); the observation tour's controls (stage 111,
-//!   [`super::tour`]); "Two devices" (stage 088, `crate::hosted_visit`); the status line; the
+//!   [`super::tour`]); "Two devices" (stage 088, `crate::hosted_visit`); "Exact takeoff" (stage
+//!   063: the quantities measured exactly by the kernel, kept by revision); the status line; the
 //!   lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
@@ -71,6 +72,7 @@ mod powered_lamp;
 mod prototype;
 mod quantities;
 mod shared_area;
+mod takeoff;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -455,6 +457,7 @@ enum Page {
     Elasticity,
     Prototype,
     Quantities,
+    ExactTakeoff,
     Results,
     Resources,
     Workers,
@@ -1274,6 +1277,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, experiment_row, super::stone::TITLE, super::stone::place);
         // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
         look::button(w, experiment_row, super::cave::TITLE, super::cave::place);
+        // The assemblies on the one store, a row of their own: stage 034's constrained joint.
+        let assembly_row = look::row(w, frame, 6.0);
+        look::button(w, assembly_row, super::joint::TITLE, super::joint::place);
+        // Stage 062: an exact part's finish inside its assembly.
+        look::button(w, assembly_row, super::finish::TITLE, super::finish::place);
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let l = lab.clone();
@@ -1727,6 +1735,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
         let quantities_revision = w.signal(0u64);
+        // Beside it, the exact takeoff (stage 063): fixture B50's door set measured by stage
+        // 062's kernel through the same rows, each takeoff kept by its revision.
+        look::button(w, quantities_row, takeoff::TITLE, move |w| {
+            w.set(page, Page::ExactTakeoff)
+        });
+        let takeoff_state = Rc::new(RefCell::new(takeoff::Bench::default()));
+        let takeoff_revision = w.signal(0u64);
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
@@ -1826,6 +1841,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         physical_rig::show(w, body, &physical_rig_state, physical_rig_revision)
                     });
+                    return;
+                }
+                Page::ExactTakeoff => {
+                    w.get(takeoff_revision);
+                    w.untrack(|w| takeoff::show(w, body, &takeoff_state, takeoff_revision));
                     return;
                 }
                 Page::Mechanism => {

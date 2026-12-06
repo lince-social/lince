@@ -26,6 +26,9 @@
 //! | [`clay`] | The Laboratory shelf's Block of clay: a sparse field of bricks carved, walked and checked |
 //! | [`stone`] | The Laboratory's Resting stone: a collision proxy replaced under a sleeping stone at a step boundary (stage 032) |
 //! | [`cave`] | The Laboratory's Cave overhang: a cave walked under its overhang and through a protected passage, edited, reopened and simplified (stage 033) |
+//! | [`bench_castle`] | A Laboratory Castle over a bench on the one store: fields, buttons and status lines, its store in the data directory |
+//! | [`joint`] | The Laboratory's Constrained joint: two parts around a joint posed to its limit, reopened, and refused relations named (stage 034) |
+//! | [`finish`] | The Laboratory's Exact finish: a jointed part's fillet edited and reopened, a failed finish named, 200 parts checked by intervals (stage 062) |
 //! | [`workers`] | The Laboratory's "Workers": two of B53's jobs as bounded workers (stage 058a) |
 //! | [`events`] | The events bench: the time and event kernel's trace strip and the loop it refuses |
 //! | [`garden`] | The Laboratory shelf's Cell garden: a cellular automaton run, paused, stepped and reset |
@@ -54,6 +57,7 @@
 pub(crate) mod action_binding;
 pub mod anatomy_reference;
 mod behavior_detail;
+pub mod bench_castle;
 pub mod bound_hatch;
 pub mod bracket_editor;
 pub mod camera_feeds;
@@ -73,12 +77,14 @@ pub mod experiment;
 pub mod fault;
 pub(crate) mod filter_bench;
 pub mod find;
+pub mod finish;
 pub(crate) mod firmware_mcu;
 pub mod frame_inspection;
 pub mod furnish_room;
 pub mod garden;
 pub mod heat_history;
 pub mod input;
+pub mod joint;
 pub mod kamalie;
 pub mod laboratory;
 pub mod laminate;

@@ -1,0 +1,40 @@
+# Stage 062 (Workspace 11.T01b, D10.7, D10.9, D11.6): an exact part finished inside its assembly.
+# The Laboratory's "Exact finish" keeps stage 034's arm mechanism on the one store with the
+# jointed arm as an exact part (a bar with 5 mm rounds, its shoulder on the bottom face). One
+# finish is edited and the assembly reopened: the round, the volume and the mate's face read back.
+# A fillet wider than half the bar fails, named, and changes nothing. In an assembly of 200 parts
+# only the pairs whose interval straddles the clearance reach the kernel.
+case workspace_062_exact_finish
+tags workspace
+output 1920x1200
+timeout 60
+
+place "Exact finish"
+wait for group "Exact finish"
+wait for label "Exact finish check" value "Opened the store."
+expect label "Exact finish part" value "Arm: block 400 × 50 × 30 mm · fillet 5 mm · volume *"
+expect label "Exact finish mates" value "Shoulder: port on the bottom face, exact · the joint holds*"
+snapshot "workspace-062-finish"
+
+# One supported finish edited, then the assembly reopened.
+click field "Fillet radius (mm)"
+key Ctrl+A
+type "8"
+click button "Apply fillet"
+wait for label "Exact finish check" value "Fillet 8 mm accepted · volume *"
+click button "Reopen assembly"
+wait for label "Exact finish check" value "Reopened: fillet 8 mm, its mate and its joint as accepted"
+expect label "Exact finish part" value "Arm: block 400 × 50 × 30 mm · fillet 8 mm · volume *"
+expect label "Exact finish mates" value "Shoulder: port on the bottom face, exact · the joint holds · arm top 130 mm ± 0.3 mm worst case, ± 0.224 mm RSS"
+snapshot "workspace-062-reopened"
+
+# An independently specified invalid case: a round wider than half the 50 mm bar.
+click button "Apply an invalid fillet"
+wait for label "Exact finish check" value "Failed before acceptance · Feature 2 (fillet) failed: 30 mm must be under half the 50 mm section's narrower side, 25 mm · the accepted history stands"
+expect label "Exact finish part" value "Arm: block 400 × 50 × 30 mm · fillet 8 mm · volume *"
+
+# Two hundred parts: only the straddling pairs reach the kernel.
+click button "Check 200 parts"
+wait for label "Exact finish check" value "Checked 200 parts: only the 4 pairs whose interval straddles the clearance reached the kernel"
+expect label "Exact finish interference" value "200 parts · 44 candidate pairs from the BVH · 4 asked the kernel (their intervals straddle 20 mm) · 44 closer than the clearance"
+snapshot "workspace-062-interference"

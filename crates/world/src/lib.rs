@@ -77,6 +77,7 @@ pub mod anatomy;
 pub mod bvh;
 pub mod cache;
 pub mod cad_history;
+pub mod exact_finish;
 pub mod camera;
 pub mod character;
 pub mod collide;
@@ -90,6 +91,7 @@ pub mod gpu;
 /// Imported models as editable layers of a model document (stage 076).
 pub mod imported;
 pub mod instances;
+pub mod interference;
 pub mod laminate;
 pub mod math;
 pub mod mesh;

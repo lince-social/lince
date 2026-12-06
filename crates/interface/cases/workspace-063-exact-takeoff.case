@@ -1,0 +1,34 @@
+# Stage 063 (Workspace 11.T05, D11.7, D10.9): a revisioned quantity read from a design. The
+# Laboratory's "Exact takeoff" takes fixture B50's door set off on the incremental engine: four
+# door panels and eight mounting brackets measured exactly by stage 062's kernel, four handles
+# counted through two handle pairs. One panel is added: the count and the exact measures change
+# and the earlier takeoff stays readable beside the new one. One panel given another history
+# leaves the panel's line listed, its measures ambiguous and named for repair, until repaired.
+case workspace_063_exact_takeoff
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Exact takeoff"
+wait for label "Door panel · 4 ea · length 3.600 m · area 16.080 m² · volume 0.302 m³ · exact"
+wait for label "Mounting bracket · 8 ea · length 0.960 m*"
+wait for label "Handle · 4 ea · length unknown (mesh unloaded)*"
+snapshot "workspace-063-takeoff"
+
+# Add one instance: the exact count changes, both takeoffs read.
+click button "Add a panel"
+wait for label "Door panel · 5 ea · length 4.500 m · area 20.100 m² · volume 0.378 m³ · exact"
+wait for label "Changed since the earlier takeoff: Door panel 4 ea → 5 ea"
+wait for label "Earlier · Door panel · 4 ea*"
+snapshot "workspace-063-added"
+
+# An ambiguous history stays listed for repair.
+click button "Make one panel 45 mm"
+wait for label "Door panel · 5 ea · length unknown (ambiguous history)*"
+wait for label "Repair · Door panel: its 5 placements carry different histories"
+snapshot "workspace-063-repair"
+click button "Repair the panel"
+wait for label "Door panel · 5 ea · length 4.500 m*"
+click button "Undo add"
+wait for label "Door panel · 4 ea · length 3.600 m*"

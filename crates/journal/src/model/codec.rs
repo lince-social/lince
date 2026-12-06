@@ -9,7 +9,7 @@
 //! numbers were written only on unmerged branches and are never assigned; "claimed" ones belong
 //! to an unmerged branch that will bring them.
 //!
-//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 42:
+//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 43:
 //!
 //! | tag    | op                                                      | stage     |
 //! |--------|---------------------------------------------------------|-----------|
@@ -39,12 +39,15 @@
 //! | 37, 38 | retired: stage 023's behaviors-and-mount placement      | 023       |
 //! | 39     | free                                                    |           |
 //! | 40, 41 | place, remove a placement record (below)                | codec     |
+//! | 42     | shape a wall (claimed)                                  | 028       |
+//! | 50     | relate: a placement's joints and mates                  | 034       |
+//! | 51     | shape: a placement's exact part history                 | 062       |
 //!
 //! **Placement record** (ops 40 and 41): the placement as ops 10 and 11 carry it, then a LEB128
 //! flags varint naming the optional fields that follow, then each field whose bit is set, in
 //! ascending bit order. A bit set for a field this version does not know is refused, and so is a
 //! bit naming an empty field. A placement with no optional field is written with ops 10 and 11,
-//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 5:
+//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 8:
 //!
 //! | bit | field                                      | stage | leaf column |
 //! |-----|--------------------------------------------|-------|-------------|
@@ -53,15 +56,18 @@
 //! | 2   | mount (`Mount`)                            | 022   | 13          |
 //! | 3   | hidden paths (`Vec<SlotPath>`)             | 076   | 15          |
 //! | 4   | support (`Support`)                        | 013   | 17          |
+//! | 5   | an analytic wall (claimed)                 | 028   | 18          |
+//! | 6   | relations to the frame parent (`Vec<Relation>`) | 034 | 20        |
+//! | 7   | an exact part's history (`finish::Shape`)  | 062   | 21          |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
 //! (005c); then one column per optional field, as in the table above, written only by a leaf one
-//! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
-//! the next free column from 18. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
-//! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
+//! of whose placements holds that field. Columns 14, 16 and 19 are free; a new optional field takes
+//! the next free column from 19 (18 is claimed by stage 028). **Definition leaf columns**: 1 keys,
+//! 2 parts, 3 names, 4 kinds, 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
 //!
-//! **Field tags** ([`Field`]); a new field takes the next free tag from 17:
+//! **Field tags** ([`Field`]); a new field takes the next free tag from 18:
 //!
 //! | tag | field                        | stage |
 //! |-----|------------------------------|-------|
@@ -79,15 +85,20 @@
 //! | 13  | hidden paths                 | 076   |
 //! | 15  | a support                    | 013   |
 //! | 16  | a mount                      | 022   |
+//! | 17  | a wall (claimed)             | 028   |
+//! | 20  | a placement's relations      | 034   |
+//! | 21  | a placement's exact history  | 062   |
 
 use std::collections::BTreeMap;
 
+use lince_scene::doc::finish::{Anchor, Feature, Shape};
+use lince_scene::doc::relation::Writer as RelationWriter;
 use lince_scene::doc::surface::{Chart, FaceId};
 use lince_scene::doc::{
     Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition,
-    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, MAX_SCALE, Mount, NO_ROTATION,
-    NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose, Provenance,
-    Selection, Side, Slot, SourceEdit, Support,
+    DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, Limits, MAX_SCALE, Motion,
+    Mount, NO_ROTATION, NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose,
+    Provenance, Relation, Selection, Side, Slot, SourceEdit, Support,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -579,6 +590,8 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         mount: None,
         hidden: Vec::new(),
         support: None,
+        relations: Vec::new(),
+        shape: None,
     })
 }
 
@@ -598,6 +611,183 @@ fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
     Ok(placement)
 }
 
+/// A relation's motion (stage 034): tags 1 to 8 in the order of [`Motion::ALL`].
+impl Codec for Motion {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            Motion::Fixed => 1,
+            Motion::Revolute => 2,
+            Motion::Prismatic => 3,
+            Motion::Coincident => 4,
+            Motion::Concentric => 5,
+            Motion::Parallel => 6,
+            Motion::Distance => 7,
+            Motion::Angle => 8,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Motion::Fixed,
+            2 => Motion::Revolute,
+            3 => Motion::Prismatic,
+            4 => Motion::Coincident,
+            5 => Motion::Concentric,
+            6 => Motion::Parallel,
+            7 => Motion::Distance,
+            8 => Motion::Angle,
+            tag => return Err(bad("relation motion", tag)),
+        })
+    }
+}
+
+/// Who wrote a joint's coordinate (stage 034): the author 1, the rig 2, the simulation 3.
+impl Codec for RelationWriter {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            RelationWriter::Author => 1,
+            RelationWriter::Rig => 2,
+            RelationWriter::Dynamics => 3,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => RelationWriter::Author,
+            2 => RelationWriter::Rig,
+            3 => RelationWriter::Dynamics,
+            tag => return Err(bad("joint writer", tag)),
+        })
+    }
+}
+
+/// A joint's limits: the lower, then the upper (stage 034).
+impl Codec for Limits {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.f64(self.lower);
+        w.f64(self.upper);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Limits {
+            lower: r.f64()?,
+            upper: r.f64()?,
+        })
+    }
+}
+
+/// A relation to the frame parent (stage 034): its name, the part it names, the part's port,
+/// the parent's port, the motion, the value, the limits and the writer.
+impl Codec for Relation {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        self.with.put(w);
+        self.port.put(w);
+        self.base.put(w);
+        self.motion.put(w);
+        w.f64(self.value);
+        w.put(&self.limits);
+        self.writer.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Relation {
+            name: r.text()?,
+            with: r.get()?,
+            port: r.get()?,
+            base: r.get()?,
+            motion: r.get()?,
+            value: r.f64()?,
+            limits: r.get()?,
+            writer: r.get()?,
+        })
+    }
+}
+
+/// A feature of an exact part's history (stage 062): tags 1 to 6 (block, sweep, fillet, chamfer,
+/// shell, pattern), then its lengths.
+impl Codec for Feature {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            Feature::Block { size } => {
+                w.u8(1);
+                size.iter().for_each(|v| w.f64(*v));
+            }
+            Feature::Sweep { length } => {
+                w.u8(2);
+                w.f64(*length);
+            }
+            Feature::Fillet { radius } => {
+                w.u8(3);
+                w.f64(*radius);
+            }
+            Feature::Chamfer { distance } => {
+                w.u8(4);
+                w.f64(*distance);
+            }
+            Feature::Shell { thickness } => {
+                w.u8(5);
+                w.f64(*thickness);
+            }
+            Feature::Pattern {
+                count,
+                pitch,
+                diameter,
+            } => {
+                w.u8(6);
+                put_u32(w, *count);
+                w.f64(*pitch);
+                w.f64(*diameter);
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Feature::Block {
+                size: [r.f64()?, r.f64()?, r.f64()?],
+            },
+            2 => Feature::Sweep { length: r.f64()? },
+            3 => Feature::Fillet { radius: r.f64()? },
+            4 => Feature::Chamfer {
+                distance: r.f64()?,
+            },
+            5 => Feature::Shell {
+                thickness: r.f64()?,
+            },
+            6 => Feature::Pattern {
+                count: get_u32(r)?,
+                pitch: r.f64()?,
+                diameter: r.f64()?,
+            },
+            tag => return Err(bad("exact feature", tag)),
+        })
+    }
+}
+
+/// A relation's port tied to a face (stage 062): the relation's name, then the face.
+impl Codec for Anchor {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.relation);
+        w.var(self.face);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Anchor {
+            relation: r.text()?,
+            face: r.var()?,
+        })
+    }
+}
+
+/// An exact part's history (stage 062): its features, then its anchors.
+impl Codec for Shape {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.features);
+        w.put(&self.anchors);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Shape {
+            features: r.get()?,
+            anchors: r.get()?,
+        })
+    }
+}
+
 /// The flag bits of a placement record (see the registry at the top): which optional fields
 /// follow the placement as stage 005c wrote it.
 const WITH_BEHAVIORS: u64 = 1;
@@ -608,8 +798,18 @@ const WITH_MOUNT: u64 = 1 << 2;
 const WITH_HIDDEN: u64 = 1 << 3;
 /// The placement's support: its source edits and named selections (stage 013).
 const WITH_SUPPORT: u64 = 1 << 4;
+/// Bit 6: the placement's relations to its frame parent (stage 034; bit 5 is stage 028's).
+const WITH_RELATIONS: u64 = 1 << 6;
+/// Bit 7: the placement's exact part history (stage 062).
+const WITH_SHAPE: u64 = 1 << 7;
 /// The bits this version reads.
-const KNOWN_FIELDS: u64 = WITH_BEHAVIORS | WITH_UNIT | WITH_MOUNT | WITH_HIDDEN | WITH_SUPPORT;
+const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
+    | WITH_UNIT
+    | WITH_MOUNT
+    | WITH_HIDDEN
+    | WITH_SUPPORT
+    | WITH_RELATIONS
+    | WITH_SHAPE;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -628,6 +828,12 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.support.is_some() {
         flags |= WITH_SUPPORT;
+    }
+    if !p.relations.is_empty() {
+        flags |= WITH_RELATIONS;
+    }
+    if p.shape.is_some() {
+        flags |= WITH_SHAPE;
     }
     flags
 }
@@ -653,6 +859,12 @@ impl Codec for Placement {
         }
         if let Some(support) = &self.support {
             support.put(w);
+        }
+        if flags & WITH_RELATIONS != 0 {
+            w.put(&self.relations);
+        }
+        if let Some(shape) = &self.shape {
+            shape.put(w);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -682,6 +894,15 @@ impl Codec for Placement {
         }
         if flags & WITH_SUPPORT != 0 {
             placement.support = Some(r.get()?);
+        }
+        if flags & WITH_RELATIONS != 0 {
+            placement.relations = r.get()?;
+            if placement.relations.is_empty() {
+                return Err(bad("empty placement field", 6));
+            }
+        }
+        if flags & WITH_SHAPE != 0 {
+            placement.shape = Some(r.get()?);
         }
         Ok(placement)
     }
@@ -961,6 +1182,18 @@ impl Codec for DocOp {
                 w.put(from);
                 w.put(to);
             }
+            DocOp::Relate { slot, from, to } => {
+                w.u8(50);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Shape { slot, from, to } => {
+                w.u8(51);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1082,6 +1315,16 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            50 => DocOp::Relate {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            51 => DocOp::Shape {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -1142,6 +1385,14 @@ impl Codec for Field {
                 w.u8(15);
                 slot.put(w);
             }
+            Field::Relations(slot) => {
+                w.u8(20);
+                slot.put(w);
+            }
+            Field::Shape(slot) => {
+                w.u8(21);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1159,6 +1410,8 @@ impl Codec for Field {
             13 => Field::Hidden(r.get()?, r.get()?),
             15 => Field::Support(r.get()?),
             16 => Field::Mount(r.get()?),
+            20 => Field::Relations(r.get()?),
+            21 => Field::Shape(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -1719,8 +1972,8 @@ mod tests {
             );
         }
 
-        // A bit this version does not know is refused.
-        for bit in [5u32, 63] {
+        // A bit this version does not know is refused: bit 5 (stage 028's wall) among them.
+        for bit in [5u32, 8, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);
@@ -1763,5 +2016,96 @@ mod tests {
             decode::<Field>(&encode(&written[0])),
             Ok(written[0].clone())
         );
+    }
+
+    /// Stage 034: a placement holding relations is a placement record with bit 6; relating is
+    /// tag 50 and the relations field tag 20; every motion and writer reads back.
+    #[test]
+    fn relations_read_back() {
+        let (doc, ids) = lince_scene::doc::arm_mechanism();
+        let carriage = doc.placements[&ids.carriage].clone();
+        assert_eq!(placement_fields(&carriage), WITH_RELATIONS);
+        let place = DocOp::Place {
+            slot: ids.carriage,
+            placement: carriage.clone(),
+        };
+        let bytes = encode(&place);
+        assert_eq!(bytes[0], 40);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(place));
+        let mut all = Vec::new();
+        for (i, motion) in Motion::ALL.into_iter().enumerate() {
+            let writer = [
+                RelationWriter::Author,
+                RelationWriter::Rig,
+                RelationWriter::Dynamics,
+            ][i % 3];
+            all.push(Relation {
+                name: Text::from(format!("R{i}")),
+                motion,
+                writer,
+                value: if motion.has_value() { 0.25 } else { 0.0 },
+                limits: motion.is_joint().then_some(Limits {
+                    lower: -1.0,
+                    upper: 1.0,
+                }),
+                ..carriage.relations[0].clone()
+            });
+        }
+        let relate = DocOp::Relate {
+            slot: ids.carriage,
+            from: carriage.relations.clone(),
+            to: all,
+        };
+        let bytes = encode(&relate);
+        assert_eq!(bytes[0], 50);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(relate));
+        let field = Field::Relations(ids.carriage);
+        assert_eq!(encode(&field)[0], 20);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+        // A shape (bit 7, op 51, field 21) reads back with every feature.
+        let shape = Shape {
+            features: vec![
+                Feature::Block {
+                    size: [0.4, 0.05, 0.03],
+                },
+                Feature::Sweep { length: 0.1 },
+                Feature::Fillet { radius: 0.005 },
+                Feature::Chamfer { distance: 0.002 },
+                Feature::Shell { thickness: 0.003 },
+                Feature::Pattern {
+                    count: 3,
+                    pitch: 0.05,
+                    diameter: 0.01,
+                },
+            ],
+            anchors: vec![Anchor {
+                relation: Text::from("Shoulder"),
+                face: 1,
+            }],
+        };
+        let shaped = Placement {
+            shape: Some(shape.clone()),
+            ..carriage.clone()
+        };
+        assert_eq!(placement_fields(&shaped), WITH_RELATIONS | WITH_SHAPE);
+        assert_eq!(decode::<Placement>(&encode(&shaped)), Ok(shaped));
+        let reshape = DocOp::Shape {
+            slot: ids.carriage,
+            from: None,
+            to: Some(shape),
+        };
+        let bytes = encode(&reshape);
+        assert_eq!(bytes[0], 51);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(reshape));
+        let field = Field::Shape(ids.carriage);
+        assert_eq!(encode(&field)[0], 21);
+        assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
+        // A record with bit 6 and no relation is refused.
+        let mut bytes = Vec::new();
+        let mut w = Writer { buf: &mut bytes };
+        put_placement_v2(&mut w, &carriage);
+        w.var(WITH_RELATIONS);
+        w.put(&Vec::<Relation>::new());
+        assert!(decode::<Placement>(&bytes).is_err());
     }
 }

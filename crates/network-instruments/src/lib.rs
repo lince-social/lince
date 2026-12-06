@@ -21,6 +21,7 @@ pub mod capture;
 pub mod diagnosis;
 pub mod experiment;
 pub mod probe;
+pub mod spectrum;
 pub mod watch;
 
 pub use bench::{Bench, Fault};

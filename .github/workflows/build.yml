@@ -34,11 +34,9 @@ on:
 permissions:
   contents: read
 
-# At most two pushed runs per branch: each new push's run starts with the `trim` job, which
-# cancels every older running or queued run of this workflow on the same branch except the
-# newest two (the new run included). Tags, pull requests and manual runs are never trimmed.
-# The jobs that publish still wait their turn (one at a time per ref, never cancelled while
-# running; a newer run's waiting publish replaces an older one still waiting).
+# Builds never cancel one another: each push's run builds to the end, side by side. Only the
+# jobs that publish wait their turn (one at a time per ref, never cancelled while running; a
+# newer run's waiting publish replaces an older one still waiting).
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -49,28 +47,6 @@ env:
   LINCE_BUILD_ENVIRONMENT: "1"
 
 jobs:
-  trim:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
-    name: Keep the newest two runs of this branch
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Cancel older runs beyond the newest two
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          gh api \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=$BRANCH&event=push&per_page=100" \
-            --jq '.workflow_runs[] | select(.status != "completed") | "\(.created_at) \(.id)"' \
-            | sort -r | tail -n +3 | while read -r _ id; do
-              echo "Cancelling older run $id"
-              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || true
-            done
-
   checks:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' || (github.event_name == 'workflow_dispatch' && !inputs.build_release)
     name: Linux compile checks (${{ matrix.mode }})

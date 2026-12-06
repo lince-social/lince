@@ -342,6 +342,38 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/workspace-067-board-routing.case"),
     ),
     (
+        "workspace-183-ac_sweep.case",
+        include_str!("../../cases/workspace-183-ac_sweep.case"),
+    ),
+    (
+        "workspace-184-noise_band.case",
+        include_str!("../../cases/workspace-184-noise_band.case"),
+    ),
+    (
+        "workspace-185-capture_fft.case",
+        include_str!("../../cases/workspace-185-capture_fft.case"),
+    ),
+    (
+        "workspace-186-offline_circuit.case",
+        include_str!("../../cases/workspace-186-offline_circuit.case"),
+    ),
+    (
+        "workspace-187-live_circuit.case",
+        include_str!("../../cases/workspace-187-live_circuit.case"),
+    ),
+    (
+        "workspace-188-avr_gpio.case",
+        include_str!("../../cases/workspace-188-avr_gpio.case"),
+    ),
+    (
+        "workspace-189-hdl_part.case",
+        include_str!("../../cases/workspace-189-hdl_part.case"),
+    ),
+    (
+        "workspace-190-rf_ports.case",
+        include_str!("../../cases/workspace-190-rf_ports.case"),
+    ),
+    (
         "workspace-069-fabrication.case",
         include_str!("../../cases/workspace-069-fabrication.case"),
     ),

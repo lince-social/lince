@@ -559,6 +559,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-105a-scenario-in-the-scene.case",
         include_str!("../../cases/workspace-105a-scenario-in-the-scene.case"),
     ),
+    // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
+    // by inverse dynamics against the closed-form Lagrangian.
+    (
+        "workspace-179-joint-loads.case",
+        include_str!("../../cases/workspace-179-joint-loads.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

@@ -32,7 +32,8 @@
 //!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
 //!   [`super::mounted_panel`]); "Quantities" (stage 030a: counts by definition and
 //!   mesh-measured quantities); "Show in scene" with its slider and controls (stage 105a,
-//!   [`super::scenario_scene`]); the status line; the lines, scrolling.
+//!   [`super::scenario_scene`]); "Joint loads" (stage 179, [`super::joint_loads`]); the status
+//!   line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1585,6 +1586,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let quantities_state = Rc::new(RefCell::new(quantities::Bench::default()));
         let quantities_revision = w.signal(0u64);
+        // Joint loads from a measured motion (stage 179), on a line of its own inside the panel's
+        // 616 px: the fixture arm's elbow and shoulder moments by inverse dynamics, against the
+        // closed-form Lagrangian.
+        let joint_loads_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, joint_loads_row, super::joint_loads::BENCH, move |w| {
+            let (status, lines) = super::joint_loads::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));

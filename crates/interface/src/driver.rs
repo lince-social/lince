@@ -68,6 +68,7 @@ pub mod furnish_room;
 pub mod garden;
 pub mod heat_history;
 pub mod input;
+pub mod joint_loads;
 pub mod kamalie;
 pub mod laboratory;
 pub mod laminate;

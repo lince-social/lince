@@ -15,6 +15,8 @@
 //!   thread.
 //! - [`articulation`]: physical joints driving an authored rig: a mapped planar chain with mass,
 //!   limits, motors and floor contact, one controller at a time (stage 142).
+//! - [`inverse_dynamics`]: joint loads from a measured motion: planar Newton–Euler inverse
+//!   dynamics of a two-segment arm against its closed-form Lagrangian (stage 179).
 //! - [`support`]: support beneath resting bodies: collision proxies replaced at a step boundary
 //!   by source revision, sleepers kept asleep when their support moved less than the contact
 //!   tolerance (stage 032).
@@ -28,6 +30,7 @@ pub mod articulation;
 pub mod engine;
 pub mod geom;
 pub mod graph;
+pub mod inverse_dynamics;
 pub mod plane;
 pub mod prelayout;
 pub mod shared_view;

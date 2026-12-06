@@ -222,6 +222,13 @@ fn pick(t: &Target, all: &[Seen]) -> Result<Seen, String> {
     })
 }
 
+/// Whether item `item`'s page has finished rebuilding: no reactive work waits for a flush
+/// (a press's handler set a signal whose effects rebuild the page), and the item neither waits
+/// for its build nor for its layout.
+fn page_settled(w: &World, item: u32) -> bool {
+    !w.rt.pending() && !w.layout_dirty.contains(&item) && !w.wants_build.contains(&item)
+}
+
 fn boxed(b: [f32; 4]) -> String {
     format!("[{:.1} {:.1} {:.1} {:.1}]", b[0], b[1], b[2], b[3])
 }
@@ -374,12 +381,17 @@ impl Run<'_> {
     /// What the program shows now, as one number, for the no-progress rule: the accessible tree
     /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions, the
     /// frames it drew other than a clock hand's steps, and where it places the controls `t` names. `None` when the program is busy (a job in flight,
-    /// a child process, half a core or more spent since the last look, the Stage's layout awake)
+    /// a child process, a bench's thread at work, half a core or more spent since the last look,
+    /// the Stage's layout awake)
     /// or the Content thread did not answer: each counts as a change.
     fn sample(&mut self, t: &Target) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let busy = computing(&mut self.cpu_seen, Instant::now(), cpu_ms());
-        if busy || children_running() || self.r.status.dyn_awake.load(Ordering::Relaxed) {
+        if busy
+            || children_running()
+            || super::background_work()
+            || self.r.status.dyn_awake.load(Ordering::Relaxed)
+        {
             return None;
         }
         let txns = self.r.status.txns.load(Ordering::Relaxed);
@@ -509,8 +521,23 @@ impl Run<'_> {
     /// The pointer over the control, once it stands still: a control that moved since it was
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
+        // Input sent before (the step before's press) reaches the Content thread ahead of what
+        // is asked next: the Stage takes control messages in order and routes a press as it takes
+        // it, and the Content thread handles routed input before what is posted to it.
+        self.stage_caught_up()?;
         for _ in 0..4 {
-            let sought = self.watched(t, |r| r.sought(t))?;
+            // The control's page has finished rebuilding: no reactive work waits, its item is
+            // neither waiting for a build nor laid out stale. A press now lands on the page that
+            // will answer it, not on the rows a rebuild is about to replace.
+            let sought = self.watched(t, |r| {
+                let s = r.sought(t)?;
+                let item = s.found.item;
+                if find::ask(r.poster()?, move |w: &mut World| page_settled(w, item))? {
+                    Ok(s)
+                } else {
+                    Err(format!("{t}'s page is still being rebuilt"))
+                }
+            })?;
             self.reveal(sought.found.node)?;
             let mut seen = self.watched(t, |r| r.one(t))?;
             // A page rebuilt by the step before (a press the Content thread took only now) has
@@ -533,6 +560,29 @@ impl Run<'_> {
             }
         }
         Err(format!("{t} kept moving"))
+    }
+
+    /// Keys go to the focused control: before they are sent, the input before them (the press
+    /// that focused it) has reached the Content thread and the reactive work it started has run,
+    /// so the focus and the page it rebuilt are in place.
+    fn keys_ready(&mut self) -> Result<(), String> {
+        self.stage_caught_up()?;
+        self.until(|r| {
+            if find::ask(r.poster()?, |w: &mut World| !w.rt.pending())? {
+                Ok(())
+            } else {
+                Err("the page is still being rebuilt".to_string())
+            }
+        })
+    }
+
+    /// Waits for the Stage to answer a probe of view 0: everything sent to it before is taken.
+    fn stage_caught_up(&mut self) -> Result<(), String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.send(StageCtl::Probe { view: 0, reply: tx });
+        rx.recv_timeout(Duration::from_secs(5))
+            .map(|_| ())
+            .map_err(|_| "the Stage did not answer a probe".to_string())
     }
 
     fn click(&mut self, t: &Target, right: bool) -> Told {
@@ -610,6 +660,7 @@ impl Run<'_> {
     /// The key's edges in this order: pressed (`true`), released (`false`).
     fn key_edges(&mut self, chord: &str, edges: &[bool]) -> Told {
         let key = input::chord(chord)?;
+        self.keys_ready()?;
         for &pressed in edges {
             self.send(StageCtl::KeyEvent {
                 keysym: key.keysym,
@@ -625,6 +676,7 @@ impl Run<'_> {
     }
 
     fn type_text(&mut self, text: &str) -> Told {
+        self.keys_ready()?;
         for ch in home_typed(text).chars() {
             match input::typed(ch) {
                 Some(key) => {
@@ -1599,6 +1651,42 @@ fn home_typed(text: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A press handled and not yet answered: its handler set a signal whose effect rebuilds the
+    /// page, and the rebuilt item waits for its layout. Until the Content thread's turn has run
+    /// both, the page is not settled, and a press issued then would land on rows about to go.
+    #[test]
+    fn a_page_mid_rebuild_is_not_settled_until_its_turn_has_run() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use std::cell::Cell;
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts"))
+            .expect("content");
+        let mut d = StageDouble::new(c, block, [800.0, 480.0]);
+        d.w().add_item(1, "Page", Rc::new(|_: &mut World, _, _| {}));
+        d.place(1, [0.0, 0.0], [320.0, 96.0], lince_content::vocab::Lod::Live);
+        let page = d.w().signal(0u64);
+        let rebuilt = Rc::new(Cell::new(0u64));
+        let seen = rebuilt.clone();
+        d.w().effect(move |w| {
+            seen.set(w.get(page));
+            w.layout_dirty.insert(1);
+        });
+        d.pump();
+        assert!(page_settled(d.w(), 1), "a page at rest is settled");
+        // The press's handler runs: the rebuild waits for the turn's flush.
+        d.w().set(page, 1);
+        assert!(!page_settled(d.w(), 1), "a rebuild waits for its flush");
+        // The flush rebuilds it; its layout is still to come in the same turn.
+        d.w().flush();
+        assert_eq!(rebuilt.get(), 1);
+        assert!(!page_settled(d.w(), 1), "the rebuilt page waits for its layout");
+        d.pump();
+        assert!(page_settled(d.w(), 1), "after the turn the page is settled");
+        // An item that waits for its build is not settled either.
+        d.w().wants_build.push(1);
+        assert!(!page_settled(d.w(), 1));
+        assert!(page_settled(d.w(), 2), "another item's page is");
+    }
 
     #[test]
     fn text_stands_out_from_its_background_and_an_empty_box_does_not() {

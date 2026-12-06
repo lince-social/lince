@@ -715,6 +715,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-111-tour-and-takeover.case",
         include_str!("../../cases/workspace-111-tour-and-takeover.case"),
     ),
+    // Stage 112: a Kamalie run inside the physics playground Area, a member bumped as an
+    // obstacle and pinned as the HUD, released with the Area as it was.
+    (
+        "workspace-112-area-trial.case",
+        include_str!("../../cases/workspace-112-area-trial.case"),
+    ),
     // Stage 121: a reusable filter placed twice on one PWM stimulus against the integrated
     // exponential, warmer and lit, and out-of-range parameters refused before a run.
     (

@@ -290,8 +290,8 @@ impl Rig {
 
     fn settle(&self) {
         assert!(
-            self.stage.settle(Duration::from_millis(250), PATIENCE),
-            "the scene comes to rest"
+            self.stage.settle(Duration::from_millis(25), PATIENCE),
+            "the cards settle between dial updates"
         );
     }
 

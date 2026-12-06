@@ -165,9 +165,10 @@ pub struct Spin {
     pub rate: f64,
     /// When the angle is 0, on `lince_wire::time::now_ns`'s clock: the past or the future.
     pub epoch: lince_wire::Ns,
-    /// How far from the pivot the node's content reaches, px: the Stage writes the node when a
-    /// point there would have moved half a device pixel.
+    /// How far from the pivot the node's content reaches, in logical pixels.
     pub radius: f32,
+    /// Travel at the radius, in device pixels, between writes.
+    pub step_px: f32,
     /// Only the node's origin goes round the pivot; its axes stay, so what it holds is never
     /// drawn turned (a label that goes round with a dial: a node beside the dial, with the dial's
     /// rate, epoch and radius, and the dial's centre as its pivot — given in its own box, so

@@ -81,6 +81,8 @@ pub struct Scroller {
     /// Current offset, clamped to `[0, content − viewport]`.
     pub offset: [f32; 2],
     pub stick_end: bool,
+    /// Wheel motion smaller than one device pixel, kept per axis.
+    wheel_remainder: [f32; 2],
 }
 
 impl Scroller {
@@ -145,7 +147,7 @@ impl NodeTree {
             let n = self.get(slot)?;
             if let Some(s) = n.scroll {
                 let max = s.max_offset()[axis];
-                let at = s.offset[axis];
+                let at = s.offset[axis] + s.wheel_remainder[axis];
                 if (delta > 0.0 && at < max) || (delta < 0.0 && at > 0.0) {
                     return Some(slot);
                 }
@@ -257,7 +259,11 @@ impl NodeTree {
             painted: [0.0, 0.0, content[0], content[1]],
             offset: [0.0; 2],
             stick_end: false,
+            wheel_remainder: [0.0; 2],
         });
+        if s.viewport != viewport || s.content != content {
+            s.wheel_remainder = [0.0; 2];
+        }
         s.viewport = viewport;
         s.content = content;
         s.offset = s.clamp(if s.stick_end {
@@ -271,6 +277,47 @@ impl NodeTree {
 
     pub fn scroller(&self, slot: u32) -> Option<Scroller> {
         self.get(slot).and_then(|n| n.scroll)
+    }
+
+    /// Moves the viewport by the input delta. On a screen layer, move the content,
+    /// its clips and hit regions by the same whole number of device pixels.
+    pub fn scroll_by(
+        &mut self,
+        slot: u32,
+        axis: usize,
+        delta: f32,
+        pixel_scale: Option<f32>,
+        write: &mut impl FnMut(u32, InnerGpu),
+    ) -> Option<[f32; 2]> {
+        // The offset is in the parent's coordinate system. Leave transformed
+        // scroll parents continuous, as for a scroller on a zoomable canvas.
+        let parent = self.get(slot)?.parent;
+        let transformed = inner_flags::SCALED | inner_flags::ROTATED | inner_flags::SCALING;
+        let pixel_scale = pixel_scale.filter(|_| self.composed_flags(parent) & transformed == 0);
+        let s = self.get_mut(slot)?.scroll.as_mut()?;
+        let before = s.offset[axis];
+        let max = s.max_offset()[axis];
+        let (offset, remainder) = match pixel_scale {
+            Some(scale) => {
+                let target = (before + s.wheel_remainder[axis] + delta).clamp(0.0, max);
+                // A fractional last pixel still reaches the exact scroll limit.
+                let drawn = if target == max {
+                    max
+                } else {
+                    ((target * scale).round() / scale).min(max)
+                };
+                (drawn, target - drawn)
+            }
+            None => ((before + delta).clamp(0.0, max), 0.0),
+        };
+        s.wheel_remainder[axis] = remainder;
+        if offset == before {
+            return None;
+        }
+        s.offset[axis] = offset;
+        let after = s.offset;
+        self.recompose(slot, write);
+        Some(after)
     }
 
     /// Changes a scroller with `f`; recomposes the subtree if the offset moved. Returns the new
@@ -288,6 +335,11 @@ impl NodeTree {
         s.offset = s.clamp(s.offset);
         let after = s.offset;
         if after != before {
+            for axis in 0..2 {
+                if after[axis] != before[axis] {
+                    s.wheel_remainder[axis] = 0.0;
+                }
+            }
             self.recompose(slot, write);
             Some(after)
         } else {
@@ -490,6 +542,29 @@ mod tests {
         t.remove(300);
         assert_eq!(t.composed(302), Some(IDENTITY));
         assert!(!t.contains(300));
+    }
+
+    #[test]
+    fn fractional_panel_input_accumulates_on_the_device_pixel_grid() {
+        let mut t = NodeTree::default();
+        let mut write = |_: u32, _: InnerGpu| {};
+        t.add(300, 1, 10, NONE, IDENTITY, 0, 1.0, &mut write);
+        t.set_scroller(300, [0.0, 0.0, 40.0, 40.0], [40.0, 50.5], &mut write);
+        let scale = Some(1.25);
+        // A quarter device pixel each time, including a reversal at the top.
+        assert_eq!(t.scroll_by(300, 1, 0.2, scale, &mut write), None);
+        assert_eq!(t.scroller_for(300, 1, -0.2), Some(300));
+        assert_eq!(t.scroll_by(300, 1, -0.2, scale, &mut write), None);
+        for step in 1..=12 {
+            t.scroll_by(300, 1, 0.2, scale, &mut write);
+            let pixels = (step as f32 * 0.25).round();
+            assert_eq!(t.composed(300).unwrap()[5] * 1.25, -pixels);
+        }
+        assert_eq!(
+            t.scroll_by(300, 1, 100.0, scale, &mut write),
+            Some([0.0, 10.5])
+        );
+        assert_eq!(t.scroller_for(300, 1, 0.2), None);
     }
 
     #[test]

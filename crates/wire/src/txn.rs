@@ -208,7 +208,7 @@ pub enum PropPatch {
     /// clock both threads read ([`crate::time::now_ns`]) and may lie in the past or the future.
     ///
     /// The Stage writes the node, and composes a frame, only when a point `radius` px from the
-    /// pivot (in the parent node's space) would have moved half a device pixel since the last
+    /// pivot (in the parent node's space) would have moved `step_px` device pixels since the last
     /// write on a view that shows the item at Live, and no more often than that view's output
     /// refreshes; nothing runs between two writes, and nothing while no view shows the item — it
     /// has the angle of now in the frame that shows it again. The angle is computed from the
@@ -225,6 +225,7 @@ pub enum PropPatch {
         rate: f64,
         epoch: Ns,
         radius: f32,
+        step_px: f32,
         upright: bool,
     },
     /// The Stage eases node `slot` to its place (stage DS-131): its local transform goes from

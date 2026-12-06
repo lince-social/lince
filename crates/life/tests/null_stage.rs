@@ -1,8 +1,6 @@
 //! The Time Castle through the real Stage on its null host: a real press routed by the Stage's own
-//! hit test selects a band; frames are composed only when something changed (`04` principle 6): a
-//! clock whose second does not change composes nothing, and one second passing composes the frame
-//! of its countdowns. Content runs its real loop on its own thread; the schedule comes through the
-//! live bus; the wall clock is frozen, then moved by the test.
+//! hit test selects a band and the Stage advances the hand independently of the wall clock used
+//! for text. Content runs on its own thread and the schedule comes through the live bus.
 
 mod common;
 
@@ -125,8 +123,8 @@ impl Rig {
     fn settle(&self) {
         assert!(
             self.stage
-                .settle(Duration::from_millis(250), Duration::from_secs(30)),
-            "the scene comes to rest"
+                .settle(Duration::from_millis(25), Duration::from_secs(30)),
+            "the scene settles between hand updates"
         );
     }
 
@@ -159,7 +157,7 @@ impl Rig {
 }
 
 #[test]
-fn a_press_selects_through_the_real_stage_and_only_a_changed_second_composes() {
+fn a_press_selects_through_the_real_stage_while_the_hand_moves_between_text_ticks() {
     let mut rig = start();
     assert!(
         wait(|| rig
@@ -194,27 +192,17 @@ fn a_press_selects_through_the_real_stage_and_only_a_changed_second_composes() {
     });
     rig.settle();
     let f0 = rig.frames();
-    std::thread::sleep(Duration::from_millis(1500));
-    assert_eq!(
-        rig.frames(),
-        f0,
-        "a clock whose second does not change composes nothing"
+    assert!(
+        rig.stage.wait_until(Duration::from_secs(5), |s| s.frames[0]
+            .load(Ordering::Relaxed)
+            > f0),
+        "the Stage advances the hand while the text's wall clock is frozen"
     );
     let a = 150f64.to_radians();
     rig.click([400.0 + 174.0 * a.sin() + 2.0, 240.0 - 174.0 * a.cos() + 2.0]);
     rig.settle();
-    let f1 = rig.frames();
     rig.now.fetch_add(1000, Ordering::Relaxed);
-    assert!(
-        rig.stage.wait_until(Duration::from_secs(5), |s| s.frames[0]
-            .load(Ordering::Relaxed)
-            > f1),
-        "the second's text was composed"
-    );
-    rig.settle();
-    let f2 = rig.frames();
     std::thread::sleep(Duration::from_millis(1500));
-    assert_eq!(rig.frames(), f2, "rest again");
     let facts = rig.stop();
     assert_eq!(
         facts.selected,

@@ -1420,28 +1420,33 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
-        look::button(w, line, "AC response", move |w| w.set(page, Page::AcSweep));
+        // The circuit analyses (stages 183, 184, 185 and 190) and the firmware, HDL and audio
+        // benches (stages 186 to 189) fill two lines of their own, each kept inside the panel's
+        // 616 px: on the benches' line they ran past its right edge.
+        let analysis_row = look::row(w, frame, 6.0);
+        look::button(w, analysis_row, "AC response", move |w| w.set(page, Page::AcSweep));
         let ac_sweep_state = Rc::new(RefCell::new(ac_sweep::Bench::default()));
         let ac_sweep_revision = w.signal(0u64);
-        look::button(w, line, "Thermal noise", move |w| w.set(page, Page::NoiseBand));
+        look::button(w, analysis_row, "Thermal noise", move |w| w.set(page, Page::NoiseBand));
         let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
         let noise_band_revision = w.signal(0u64);
-        look::button(w, line, "Capture spectrum", move |w| w.set(page, Page::CaptureFft));
-        let capture_fft_state = Rc::new(RefCell::new(capture_fft::Bench::default()));
-        let capture_fft_revision = w.signal(0u64);
-        look::button(w, line, "AVR GPIO", move |w| w.set(page, Page::AvrGpio));
-        let avr_gpio_state = Rc::new(RefCell::new(avr_gpio::Bench::default()));
-        let avr_gpio_revision = w.signal(0u64);
-        look::button(w, line, "HDL part", move |w| w.set(page, Page::HdlPart));
-        let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
-        let hdl_part_revision = w.signal(0u64);
-        look::button(w, line, "RF network", move |w| w.set(page, Page::RfPorts));
+        look::button(w, analysis_row, "RF network", move |w| w.set(page, Page::RfPorts));
         let rf_ports_state = Rc::new(RefCell::new(rf_ports::Bench::default()));
         let rf_ports_revision = w.signal(0u64);
-        look::button(w, line, "Saved audio circuit", move |w| w.set(page, Page::OfflineCircuit));
+        look::button(w, analysis_row, "Capture spectrum", move |w| w.set(page, Page::CaptureFft));
+        let capture_fft_state = Rc::new(RefCell::new(capture_fft::Bench::default()));
+        let capture_fft_revision = w.signal(0u64);
+        let firmware_row = look::row(w, frame, 6.0);
+        look::button(w, firmware_row, "AVR GPIO", move |w| w.set(page, Page::AvrGpio));
+        let avr_gpio_state = Rc::new(RefCell::new(avr_gpio::Bench::default()));
+        let avr_gpio_revision = w.signal(0u64);
+        look::button(w, firmware_row, "HDL part", move |w| w.set(page, Page::HdlPart));
+        let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
+        let hdl_part_revision = w.signal(0u64);
+        look::button(w, firmware_row, "Saved audio circuit", move |w| w.set(page, Page::OfflineCircuit));
         let offline_circuit_state = Rc::new(RefCell::new(offline_circuit::Bench::default()));
         let offline_circuit_revision = w.signal(0u64);
-        look::button(w, line, "Live audio circuit", move |w| w.set(page, Page::LiveCircuit));
+        look::button(w, firmware_row, "Live audio circuit", move |w| w.set(page, Page::LiveCircuit));
         let live_circuit_state = Rc::new(RefCell::new(live_circuit::Bench::default()));
         let live_circuit_revision = w.signal(0u64);
         let bench = bench.clone();

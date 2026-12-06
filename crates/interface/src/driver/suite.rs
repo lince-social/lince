@@ -751,6 +751,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-102-manufacturing-drawing.case",
         include_str!("../../cases/workspace-102-manufacturing-drawing.case"),
     ),
+    // Stage 103: the surveyed corridor's alignment edited and its section inspected, the review's
+    // 480 m³ surveyed cut with 40 m of unknown coverage.
+    (
+        "workspace-103-surveyed-corridor.case",
+        include_str!("../../cases/workspace-103-surveyed-corridor.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

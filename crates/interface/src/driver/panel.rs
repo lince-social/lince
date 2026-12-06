@@ -46,6 +46,7 @@ mod mechanism;
 mod motion_replay;
 mod opamp;
 mod ports;
+mod hdl_part;
 mod prototype;
 mod shared_area;
 
@@ -421,6 +422,7 @@ enum Page {
     SharedArea,
     Mechanism,
     BoardRules,
+    HdlPart,
     Prototype,
     Results,
     Resources,
@@ -1285,6 +1287,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        look::button(w, line, "HDL part", move |w| w.set(page, Page::HdlPart));
+        let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
+        let hdl_part_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1420,6 +1425,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::HdlPart => {
+                    w.get(hdl_part_revision);
+                    w.untrack(|w| hdl_part::show(w, body, &hdl_part_state, hdl_part_revision));
                     return;
                 }
                 Page::Prototype => {

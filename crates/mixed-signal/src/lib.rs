@@ -2,6 +2,7 @@
 //! Stepping domain. The 071 group owns its time and every circuit unknown.
 pub mod dialect;
 pub mod firmware_pin;
+pub mod hdl;
 pub mod i2c;
 pub mod i2c_fixture;
 mod stepping;

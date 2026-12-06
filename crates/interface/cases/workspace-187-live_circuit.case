@@ -1,0 +1,9 @@
+case workspace_187_live_circuit
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Live audio circuit"
+click button "Check offline transfer"
+wait for label "Audio preflight complete"

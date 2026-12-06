@@ -1,0 +1,9 @@
+case workspace_188_avr_gpio
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "AVR GPIO"
+click button "Assemble and run"
+wait for label "AVR run complete"

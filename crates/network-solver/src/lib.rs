@@ -1,9 +1,13 @@
 //! Bounded electrical MNA groups. Times passed by the master are integer ns.
 //! All component parameters use SI. Positive branch current flows from a to b.
+pub mod ac;
+pub mod coupled;
 pub mod domains;
 pub mod electrothermal;
+pub mod kinetics;
 mod linear;
 pub mod motor;
+pub mod noise;
 pub mod policy;
 mod step;
 pub mod thermal_model;
@@ -229,6 +233,7 @@ pub struct State {
     nodes: Vec<Node>,
     ports: Vec<Port>,
     models: Vec<Model>,
+    couplings: Vec<coupled::Coupling>,
     revision: u64,
     time: u64,
     next_step: u64,
@@ -310,6 +315,7 @@ impl Group {
             reference,
             nodes,
             ports,
+            couplings: Vec::new(),
             models: parts.iter().map(|e| e.model).collect(),
             time: 0,
             revision,
@@ -346,6 +352,12 @@ impl Group {
         {
             return Err(Error::IncompatibleState);
         }
+        if !snapshot.couplings.is_empty() && self.unknowns() > 64 {
+            return Err(Error::ResourceLimit);
+        }
+        for &link in &snapshot.couplings {
+            link.validate(snapshot)?;
+        }
         self.state = snapshot.clone();
         Ok(())
     }
@@ -378,6 +390,15 @@ impl Group {
     }
     pub fn volts(&self, node: Node) -> Result<f64, Error> {
         Ok(self.state.node(node)?.map_or(0., |i| self.state.x[i]))
+    }
+    /// Across value of this revision's solved DC operating point, when it exists.
+    pub fn dc_across(&self, node: Node) -> Result<Option<f64>, Error> {
+        let at = self.state.node(node)?;
+        Ok(self
+            .state
+            .equilibrium
+            .as_ref()
+            .map(|values| at.map_or(0., |i| values[i])))
     }
     pub fn amps(&self, id: ElementId) -> Result<f64, Error> {
         let i = self.port(id)?;
@@ -476,6 +497,9 @@ impl State {
             self.ports.len() as u64,
         ] {
             put(word);
+        }
+        for &link in &self.couplings {
+            link.fingerprint(&mut put);
         }
         for &n in &self.nodes {
             put(n);

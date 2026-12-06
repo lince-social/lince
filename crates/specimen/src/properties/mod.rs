@@ -1,8 +1,8 @@
 //! Inline material candidates computed from a selected specimen revision.
+pub mod binding;
 pub mod bulk;
 pub mod density;
 pub mod elastic;
-pub mod binding;
 
 use crate::Result;
 

@@ -1,0 +1,76 @@
+# Stage 050 (edit a periodic crystal cell): the store's "Periodic crystal cell" opens the
+# nonorthogonal CIF fixture (a = b = 5 Å, c = 8 Å, γ = 120°; C1 on the inversion centre, O1 half
+# occupied; formula C O, Z = 1). Expanded with the file's exact operators, C1 collapses to one
+# image and O1 gives two, so the cell content equals the formula and the ideal density is stated.
+# O1 is edited and a 2 × 3 × 1 supercell previewed: 18 images, each with its source site, operator,
+# tile and Cartesian position, as the independent fixture count says. An invalid occupancy and an
+# O1 moved onto C1 (occupancy over 1) are diagnosed and refused before export, keeping the
+# accepted source; a lattice edit changes the density.
+case workspace_050_crystal_cell
+tags workspace
+output 1920x1600
+timeout 20
+
+place "Periodic crystal cell"
+wait for button "Preview supercell"
+wait for label "2 source sites · 2 symmetry operators · 3 images"
+expect label "C1 · fractional [0.0, 0.0, 0.0] · occupancy 1"
+expect label "O1 · fractional [0.25, 0.1, 0.2] · occupancy 0.5"
+expect label "C1 · operator 1 · tile [0, 0, 0] · [0.000, 0.000, 0.000] Å"
+expect label "O1 · operator 1 · tile [0, 0, 0] · [1.000, 0.433, 1.600] Å"
+expect label "O1 · operator 2 · tile [0, 0, 0] · [1.500, 3.897, 6.400] Å"
+expect label "Z=6 · expanded 1 · formula 1 · match"
+expect label "Z=8 · expanded 1 · formula 1 · match"
+expect label "Ideal cell density 0.268535 g/cm³"
+
+# One site edited, then the 2 × 3 × 1 supercell: 18 images.
+click field "Fractional x y z"
+key Ctrl+A
+type ".125 .1 .2"
+click button "Apply site edit"
+wait for label "O1 · fractional [0.125, 0.1, 0.2] · occupancy 0.5"
+click field "Supercell x y z"
+key Ctrl+A
+type "2 3 1"
+click button "Preview supercell"
+wait for label "2 source sites · 2 symmetry operators · 18 images"
+expect label "C1 · operator 1 · tile [1, 2, 0] · *" count 1
+expect label "C1 · operator 2 *" count 0
+expect label "O1 · operator 1 · tile [0, 0, 0] · [0.375, 0.433, 1.600] Å"
+expect label "O1 · operator 1 · tile [1, 2, 0] · [0.375, 9.093, 1.600] Å"
+expect label "O1 · operator 2 · tile [0, 0, 0] · [2.125, 3.897, 6.400] Å"
+expect label "O1 · operator 2 · tile [1, 1, 0] · [4.625, 8.227, 6.400] Å"
+expect label "* · operator * · tile * Å" count 18
+expect label "Z=6 · expanded 1 · formula 1 · match"
+expect label "Z=8 · expanded 1 · formula 1 · match"
+expect label "Ideal cell density 0.268535 g/cm³"
+
+# Invalid occupancy: refused, the accepted source kept.
+click field "Occupancy"
+key Ctrl+A
+type "1.5"
+click button "Apply site edit"
+wait for label "Edit refused · invalid occupancy"
+
+# O1 moved onto C1: the overlap is over full occupancy, refused before export.
+click field "Fractional x y z"
+key Ctrl+A
+type "0 0 0"
+click field "Occupancy"
+key Ctrl+A
+type ".5"
+click button "Apply site edit"
+wait for label "Edit refused · overlapping asymmetric sites exceed total occupancy"
+click button "Preview supercell"
+wait for label "O1 · fractional [0.125, 0.1, 0.2] · occupancy 0.5"
+expect label "2 source sites · 2 symmetry operators · 18 images"
+
+# A lattice edit: a = b = 6 Å, the density falls by 25/36.
+click field "Cell a b c (Å), α β γ (degrees)"
+key Ctrl+A
+type "6 6 8 90 90 120"
+click button "Apply cell"
+wait for label "Ideal cell density 0.186483 g/cm³"
+expect label "Lattice vectors in Å: [[6.0, 0.0, 0.0], *"
+expect label "Z=8 · expanded 1 · formula 1 · match"
+tree

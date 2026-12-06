@@ -675,6 +675,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-046-behavior-detail.case",
         include_str!("../../cases/workspace-046-behavior-detail.case"),
     ),
+    // Stage 050: the nonorthogonal crystal cell fixture expanded with its exact operators to the
+    // stated formula and density, a site edited and a 2 × 3 × 1 supercell of 18 images listed, an
+    // invalid occupancy and an overlap refused, a lattice edit.
+    (
+        "workspace-050-crystal-cell.case",
+        include_str!("../../cases/workspace-050-crystal-cell.case"),
+    ),
     // Stage 052: two Editable hatch placements on one template, one published with new dimensions
     // and the other made unique, a broken parameter and an invalid profile refused with the last
     // shape kept, the Open/Close action.

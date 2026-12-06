@@ -57,6 +57,7 @@ mod motion_replay;
 mod opamp;
 mod physical_rig;
 mod ports;
+mod ac_sweep;
 mod prototype;
 mod quantities;
 mod shared_area;
@@ -435,6 +436,7 @@ enum Page {
     PhysicalRig,
     Capture,
     BoardRules,
+    AcSweep,
     Prototype,
     Quantities,
     Results,
@@ -1404,6 +1406,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let board = board.clone();
         let board_changed = w.signal(0u64);
+        look::button(w, line, "AC response", move |w| w.set(page, Page::AcSweep));
+        let ac_sweep_state = Rc::new(RefCell::new(ac_sweep::Bench::default()));
+        let ac_sweep_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1684,6 +1689,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::Mechanism => {
                     w.get(mechanism_revision);
                     w.untrack(|w| mechanism::show(w, body, &mechanism_state, mechanism_revision));
+                    return;
+                }
+                Page::AcSweep => {
+                    w.get(ac_sweep_revision);
+                    w.untrack(|w| ac_sweep::show(w, body, &ac_sweep_state, ac_sweep_revision));
                     return;
                 }
                 Page::Prototype => {

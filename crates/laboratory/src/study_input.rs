@@ -30,3 +30,16 @@ pub fn source(input: &[u8], expected: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// A fixed-size RGB section travels with its textual measurement and provenance.
+pub fn section_answer(text: String, pixel: impl Fn(f64, f64) -> [u8; 3]) -> Answer {
+    const N: usize = 96;
+    let mut rgb = Vec::with_capacity(3 * N * N);
+    for row in 0..N {
+        for col in 0..N {
+            let u = |i: usize| (2. * i as f64 + 1.) / (N as f64) - 1.;
+            rgb.extend_from_slice(&pixel(u(col), u(row)));
+        }
+    }
+    serde_json::to_vec(&(text, rgb)).map_err(|e| e.to_string())
+}

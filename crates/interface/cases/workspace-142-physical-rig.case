@@ -1,0 +1,25 @@
+case workspace_142_physical_rig
+tags workspace
+output 1920x1200
+timeout 30
+
+emit "open-laboratory"
+click button "Physical rig"
+wait for label "Controller Animation*"
+click button "Play 0.5 s"
+click button "Motors"
+click button "Play 0.5 s"
+wait for label "Controller Motors*"
+wait for label "Handoff Animation → Motors*"
+click button "Passive"
+click button "Play 0.5 s"
+wait for label "Controller Passive*"
+click button "Animation"
+click button "Play 0.5 s"
+wait for label "Handoff Passive → Animation*"
+click button "Map swapped links"
+wait for label "Refused: Base is not the child of the joint before it.*"
+click button "Map turned rig"
+wait for label "Refused: Link's axis*"
+click button "Restore map"
+wait for label "Mapped Base to the upper link and Link to the lower."

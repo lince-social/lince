@@ -4062,6 +4062,47 @@ impl<H: Host> Stage<H> {
         self.drop_result_rows();
     }
 
+    /// A screen panel's placement can fill the output while its scroller only
+    /// covers a column. Limit repaint and presentation damage to the clipped
+    /// viewport when this placement is shown by a single, ordinary screen view.
+    fn damage_panel_scroll(&mut self, row: Row, view_id: u32, slot: u32) -> bool {
+        use crate::scene::nodes::IDENTITY;
+
+        let pl = &self.shell.placements;
+        let i = row as usize;
+        let ws = &self.shell.workspaces[pl.workspace[i] as usize];
+        let view = &self.shell.views[view_id as usize];
+        if ws.shown_by.as_slice() != [view_id]
+            || view.kind != crate::shell::view::ViewKind::Overlay
+            || pl.resolved[i].is_rotated()
+        {
+            return false;
+        }
+        let Some(scroller) = self.nodes.scroller(slot) else {
+            return false;
+        };
+        let parent = self.nodes.parent_of(slot).unwrap_or(0);
+        let xf = self.nodes.composed(parent).unwrap_or(IDENTITY);
+        if xf[..4] != IDENTITY[..4] {
+            return false;
+        }
+        let [x, y, w, h] = scroller.viewport;
+        let scale = f64::from(pl.resolved[i].scale);
+        let x0 = pl.bx0[i] + f64::from(x + xf[4]) * scale;
+        let y0 = pl.by0[i] + f64::from(y + xf[5]) * scale;
+        let world = crate::geom::DRect {
+            x0,
+            y0,
+            x1: x0 + f64::from(w) * scale,
+            y1: y0 + f64::from(h) * scale,
+        };
+        let rect = view.device_rect(&world, 2).intersect(&view.target);
+        let out = &mut self.outputs[view.output as usize];
+        out.damage.add(rect, pl.z_rank[i]);
+        out.dirty = true;
+        true
+    }
+
     /// A scroll frame (`05d` §5, §9; `02e` §10.2 wheel rule): a native scroll region scrolls,
     /// a program gets the frame, the background zooms.
     fn pointer_axis(&mut self, o: usize, pos: [f64; 2], frame: AxisFrame, t_dev: Ns) {
@@ -4081,11 +4122,20 @@ impl<H: Host> Stage<H> {
             match hit {
                 Some(Hit::Item {
                     item,
+                    view,
+                    row,
                     region: Some((_, _, flags, _, _, scroller)),
                     ..
                 }) if flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0 => {
+                    let screen = &self.shell.views[view as usize];
+                    let pose = &self.shell.placements.resolved[row as usize];
+                    let pixel_scale = (screen.kind == crate::shell::view::ViewKind::Overlay
+                        && !pose.is_rotated()
+                        && pose.scale == 1.0)
+                        .then_some(screen.px_per_logical);
                     let d = native_scroll(&frame, shift);
                     let mut moved = false;
+                    let mut clipped = flags & hit_flags::CLIPPED_SCROLL != 0;
                     for (axis, &delta) in d.iter().enumerate() {
                         if delta == 0.0 {
                             continue;
@@ -4096,28 +4146,19 @@ impl<H: Host> Stage<H> {
                             let mut write = |s: u32, v: crate::scene::types::InnerGpu| {
                                 tables.inners.write(s, v)
                             };
-                            nodes.update_scroller(
-                                slot,
-                                |s| {
-                                    let mut o = s.offset;
-                                    o[axis] += delta;
-                                    s.offset = s.clamp(o);
-                                },
-                                &mut write,
-                            );
-                            self.queue_scroll_event_pub(item, slot);
-                            moved = true;
+                            if nodes
+                                .scroll_by(slot, axis, delta, pixel_scale, &mut write)
+                                .is_some()
+                            {
+                                clipped &= slot == scroller;
+                                self.queue_scroll_event_pub(item, slot);
+                                moved = true;
+                            }
                         }
                     }
                     self.seat.react(moved);
-                    if moved && let Some(row) = self.item_row(item) {
-                        let b = crate::geom::Rect::from_xywh(
-                            0.0,
-                            0.0,
-                            2.0 * self.shell.placements.half_ext[row as usize][0],
-                            2.0 * self.shell.placements.half_ext[row as usize][1],
-                        );
-                        self.damage_row(row, &b);
+                    if moved && !(clipped && self.damage_panel_scroll(row, view, scroller)) {
+                        self.damage_row(row, &self.row_text_bounds(row));
                     }
                     return;
                 }
@@ -6783,6 +6824,46 @@ pub fn native_scroll(frame: &AxisFrame, shift: bool) -> [f32; 2] {
 #[cfg(test)]
 mod tests {
     use super::figure_scaling;
+
+    #[test]
+    fn panel_scroll_damages_its_translated_viewport() {
+        use crate::geom::IRect;
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::scene::{nodes::IDENTITY, types::NONE};
+        use crate::shell::placements::{Authority, Pose};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, rects) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_overlay_view(0, ws);
+            let item = s
+                .add_item(
+                    ws,
+                    Pose::flat(400.0, 240.0),
+                    [400.0, 240.0, 0.0],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap();
+            let row = s.item_row(item).unwrap();
+            let mut parent = IDENTITY;
+            parent[4..].copy_from_slice(&[16.0, 55.0]);
+            let mut write = |_, _| {};
+            s.nodes
+                .add(300, item, row, NONE, parent, 0, 1.0, &mut write);
+            s.nodes
+                .add(301, item, row, 300, IDENTITY, 0, 1.0, &mut write);
+            s.nodes
+                .set_scroller(301, [4.0, 3.0, 380.0, 280.0], [380.0, 900.0], &mut write);
+            s.outputs[0].damage.current.clear();
+            s.damage_panel_scroll(row, view, 301);
+            s.outputs[0].damage.current.rects().to_vec()
+        })
+        .unwrap();
+        stage.stop().unwrap();
+        assert_eq!(rects.len(), 1);
+        assert_eq!(rects[0].rect, IRect::new(18, 56, 402, 340));
+    }
 
     fn close(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> bool {
         a.iter()

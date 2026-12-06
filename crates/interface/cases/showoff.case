@@ -9,6 +9,12 @@ record plain "Showoff record"
 camera -1000 -500
 place "Time Castle"
 wait for group "Time Castle"
+click button "Memento mori. Clock controls"
+wait for button "Hide clock controls"
+click button "Cursor stays at top"
+click button "Cursor moves"
+click button "Hide clock controls"
+wait for button "Memento mori. Clock controls"
 camera 0 -500
 place "Todo"
 wait for group "Todo"
@@ -27,5 +33,19 @@ camera 1000 500
 place "Operation"
 wait for group "Operation"
 camera 0 0 zoom 0.5
-wait rest
+settle 1
 snapshot "showoff"
+
+# Open the native Showoff workspace and use the bell beside Zoom in.
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+hover button "Show controls"
+wait for button "Notifications*"
+expect button "Zoom in" box 509 1036 40 40 within 0.1
+expect button "Notifications*" box 555 1036 40 40 within 0.1
+click button "Notifications*"
+wait for button "Close notifications"
+click button "Close notifications"
+wait gone button "Close notifications"

@@ -1,10 +1,8 @@
 //! The Time Castle's face as strokes and placed labels (TC3–TC11, TC32–TC35): pure functions from
 //! the geometry and the bands to what `World::set_strokes` draws, so the castle's effects only
-//! decide when to draw. Three layers move at three rates (`05ab` §3, §6): the dial (disc edge,
-//! track, ring, ticks) and the bands that lie wholly ahead change only with the schedule, the size,
-//! the settings or, on a turning face, when the rim has moved half a pixel; the seam — the hand and
-//! the band ends at it — changes when the hand's tip has moved half a pixel; the digits and
-//! countdowns are text, once a second.
+//! decide when to draw. The Stage turns the dial's ticks and scheduled bands or the hand and
+//! cursor-relative bands. Content redraws the clipped ranges on the seam as time passes, and
+//! updates the digits and countdowns on the shared second.
 
 use super::entries::{Band, Entry};
 use super::geometry::{Cursor, Geometry, Mode, local_phase};

@@ -322,6 +322,58 @@ fn tt_a_tooltip_shows_above_its_control_takes_no_press_and_hides() {
 }
 
 #[test]
+fn tt_the_tooltip_frame_fits_the_text_at_its_rendered_width() {
+    use lince_content::layout::text_layout;
+    use lince_controls::theme::{self, Token, TokenValue};
+
+    let (mut rig, ws, items) = start();
+    let reset = rig.find(Role::Button, toolbar::RESET_ZOOM);
+    let themes = theme::themes(rig.w());
+    for (text, width, lines) in [
+        (toolbar::RESET_ZOOM, 280.0, 1),
+        (toolbar::RESET_ZOOM, 120.5, 2),
+        (
+            "Reset the zoom to its default value and keep the current view centred.",
+            120.5,
+            3,
+        ),
+    ] {
+        themes.update(rig.w(), |settings| {
+            settings
+                .global
+                .set(Token::TooltipWidth, TokenValue::Number(width));
+        });
+        ws.tooltip(rig.w(), items.tooltip, Some((reset, text, true)));
+        rig.pump();
+
+        let frame = rig.item_box(items.tooltip).expect("shown");
+        let label = rig.find(Role::Label, "Tooltip");
+        let content = rig.d.node_rect(label).expect("laid out");
+        let layout = text_layout(rig.w(), label, content[2]);
+        assert_eq!(rig.value(Role::Label, "Tooltip"), text);
+        assert!(
+            frame[2] <= width + 0.01,
+            "tooltip exceeds its width: {frame:?}"
+        );
+        assert!(
+            layout.lines.len() >= lines,
+            "{text:?} had {} lines",
+            layout.lines.len()
+        );
+        assert!(
+            layout.width <= content[2] + 0.01,
+            "{text:?} exceeds the label's width"
+        );
+        assert!(
+            layout.height <= content[3] + 0.01,
+            "{text:?} needs {} px, frame {frame:?} leaves {} px",
+            layout.height,
+            content[3]
+        );
+    }
+}
+
+#[test]
 fn tt_keyboard_navigation_shows_a_controls_tooltip_and_leaving_hides_it() {
     let (mut rig, ws, items) = start();
     let toggle = rig.find(Role::Button, toolbar::EDIT_OFF);

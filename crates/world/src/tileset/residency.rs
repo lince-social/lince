@@ -117,13 +117,18 @@ impl Products {
         out
     }
 
-    /// Marks what `sel` draws, and the ancestors of what it draws, as used at `frame`.
+    /// Marks what `sel` draws or keeps, and their ancestors, as used at `frame`.
     pub fn touch(&mut self, sel: &Selection, frame: u64) {
-        for d in &sel.draws {
-            let mut t = Some(d.tile);
+        let used = sel
+            .draws
+            .iter()
+            .map(|d| d.tile)
+            .chain(sel.keeps.iter().copied());
+        for tile in used {
+            let mut t = Some(tile);
             while let Some(id) = t {
                 if let Some(r) = self.resident.get_mut(&id) {
-                    if r.last_used == frame && id != d.tile {
+                    if r.last_used == frame && id != tile {
                         break;
                     }
                     r.last_used = frame;
@@ -255,9 +260,22 @@ mod tests {
         assert!(p.usable(root) && p.usable(child) && p.usable(grandchild));
         assert!(!p.usable(other));
         assert_eq!(p.by_level(), vec![1, 1, 1]);
+        // A kept tile (refined, its children all outside the view) stays like a drawn one.
+        assert_eq!(p.insert(product(other, 1), true, 10), Inserted::Added);
+        let kept = Selection {
+            keeps: vec![other],
+            ..Selection::default()
+        };
+        for frame in 11..=20 {
+            p.touch(&kept, frame);
+            p.release_unused(frame);
+        }
+        assert!(p.usable(other) && p.usable(root));
+        assert!(!p.usable(child) && !p.usable(grandchild));
+        assert_eq!(p.insert(product(child, 1), true, 20), Inserted::Added);
         // Stale results never publish; a newer revision replaces an older one.
-        assert_eq!(p.insert(product(child, 0), false, 11), Inserted::Stale);
-        assert_eq!(p.insert(product(child, 2), true, 11), Inserted::Replaced);
+        assert_eq!(p.insert(product(child, 0), false, 21), Inserted::Stale);
+        assert_eq!(p.insert(product(child, 2), true, 21), Inserted::Replaced);
         assert_eq!(p.revision(child), Some(2));
         assert_eq!(p.stats.stale_dropped, 1);
     }

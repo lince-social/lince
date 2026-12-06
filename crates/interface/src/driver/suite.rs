@@ -510,6 +510,132 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-145-elasticity.case",
         include_str!("../../cases/workspace-145-elasticity.case"),
     ),
+    // Stage 146: steady heat flow through the bounded slab against the analytic slab, the mesh
+    // refined, radiation on the same face and two insulated faces refused.
+    (
+        "workspace-146-steady-heat.case",
+        include_str!("../../cases/workspace-146-steady-heat.case"),
+    ),
+    // Stage 147: a cooling history against the lumped closed form, the step halved, a stale
+    // source and a cancel refused, an insulated source heating by Q / (m cp).
+    (
+        "workspace-147-heat-history.case",
+        include_str!("../../cases/workspace-147-heat-history.case"),
+    ),
+    // Stage 148: the slab switched to M6's lumped R–C during heating with its energy kept,
+    // against the fine reference, refined back; a tight tolerance and Bi 0.2 refused.
+    (
+        "workspace-148-lumped-switch.case",
+        include_str!("../../cases/workspace-148-lumped-switch.case"),
+    ),
+    // Stage 149: the argon dimer minimized by FIRE against 2^(1/6) σ and −1 ε, helium refused,
+    // the iteration quota and a stop.
+    (
+        "workspace-149-argon-minimum.case",
+        include_str!("../../cases/workspace-149-argon-minimum.case"),
+    ),
+    // Stage 149's reopen: the argon study run on a canvas kept in the scratch HOME, then
+    // reopened by a new process with its last accepted report, input hash and limits.
+    (
+        "workspace-149-argon-minimum-saved.case",
+        include_str!("../../cases/workspace-149-argon-minimum-saved.case"),
+    ),
+    (
+        "workspace-149-argon-minimum-reopened.case",
+        include_str!("../../cases/workspace-149-argon-minimum-reopened.case"),
+    ),
+    // Stage 150: Langevin argon's kinetic temperature at two steps against equipartition, the
+    // represented amount independent of the sample, an unknown element and a small cube refused.
+    (
+        "workspace-150-argon-motion.case",
+        include_str!("../../cases/workspace-150-argon-motion.case"),
+    ),
+    // Stage 151: an imported H₂⁺ result beside the two-orbital model and the published energy,
+    // with its lineage; helium, 3 bohr and an unconverged import refused.
+    (
+        "workspace-151-h2plus-structure.case",
+        include_str!("../../cases/workspace-151-h2plus-structure.case"),
+    ),
+    // Stage 152: the diabatic crossing and its input-uncertainty bounds against the Marcus
+    // barrier; identical states, no reorganization and the inverted region refused.
+    (
+        "workspace-152-reaction-crossing.case",
+        include_str!("../../cases/workspace-152-reaction-crossing.case"),
+    ),
+    // Stage 153: imported C-alpha positions scored on held-out 1UBQ residues, one sample and an
+    // ensemble of two with its spread; an empty ensemble and a mismatched residue refused.
+    (
+        "workspace-153-conformation-score.case",
+        include_str!("../../cases/workspace-153-conformation-score.case"),
+    ),
+    // Stage 154: the NSM-154/1 law held and unloaded against its analytic hold at three
+    // steps, restarted from its printed history; out-of-law, quota and a cancel.
+    (
+        "workspace-154-relaxation-cycle.case",
+        include_str!("../../cases/workspace-154-relaxation-cycle.case"),
+    ),
+    // Stage 154's reopen: the relaxation study run at 64 subdivisions and a run cancelled,
+    // then reopened by a new process with the accepted result on coupon@1.
+    (
+        "workspace-154-relaxation-cycle-saved.case",
+        include_str!("../../cases/workspace-154-relaxation-cycle-saved.case"),
+    ),
+    (
+        "workspace-154-relaxation-cycle-reopened.case",
+        include_str!("../../cases/workspace-154-relaxation-cycle-reopened.case"),
+    ),
+    // Stage 155: the bilinear cohesive law opened to separation against the fracture energy
+    // under refinement, reloaded from its history; a discarded history refused.
+    (
+        "workspace-155-cohesive-opening.case",
+        include_str!("../../cases/workspace-155-cohesive-opening.case"),
+    ),
+    // Stage 156: a blank pressed and released against PRESS-156/1, then pressed along the
+    // drawing's accepted edge under two revisions; a feature without a revision refused.
+    (
+        "workspace-156-coupon-press.case",
+        include_str!("../../cases/workspace-156-coupon-press.case"),
+    ),
+    // Stage 156's reopen: the drawing's plate-edge@2 pressed through the linked study, then
+    // reopened by a new process with the result on its originating revision.
+    (
+        "workspace-156-coupon-press-saved.case",
+        include_str!("../../cases/workspace-156-coupon-press-saved.case"),
+    ),
+    (
+        "workspace-156-coupon-press-reopened.case",
+        include_str!("../../cases/workspace-156-coupon-press-reopened.case"),
+    ),
+    // Stage 157: consolidation settlement against the series solution, then the
+    // accepted corridor section with its survey; the survey gap and unknown soil refused.
+    (
+        "workspace-157-corridor-settlement.case",
+        include_str!("../../cases/workspace-157-corridor-settlement.case"),
+    ),
+    // Stage 158: stage 146's temperature field expanding a bar against α L ΔT at three
+    // meshes; an incompatible structural extent refused before solving.
+    (
+        "workspace-158-thermal-expansion.case",
+        include_str!("../../cases/workspace-158-thermal-expansion.case"),
+    ),
+    // Stage 159: the two-way thermoelastic ramp against the adiabatic strain, a forced
+    // failed step retried from both solvers' last state; a terminal failure.
+    (
+        "workspace-159-thermoelastic-bar.case",
+        include_str!("../../cases/workspace-159-thermoelastic-bar.case"),
+    ),
+    // Stage 160: channel flow against Poiseuille on two grids with its mass balance; a
+    // failed convergence, a slip wall and the laminar range refused.
+    (
+        "workspace-160-laminar-channel.case",
+        include_str!("../../cases/workspace-160-laminar-channel.case"),
+    ),
+    // Stage 161: the duct's receiver pressure against the standing mode at three
+    // resolutions with its cost, and elsewhere in the duct; a receiver outside refused.
+    (
+        "workspace-161-acoustic-duct.case",
+        include_str!("../../cases/workspace-161-acoustic-duct.case"),
+    ),
     // Stage 106: draft Needs and tasks derived from the takeoff on the Draft work page.
     (
         "workspace-106-draft-work.case",
@@ -807,6 +933,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-162-circuit-heat.case",
         include_str!("../../cases/workspace-162-circuit-heat.case"),
     ),
+    // Stage 163: the B44 load's temperature fed back into its circuit in one M6 group, against
+    // the exponential and the quadratic root; a changed input, a cancel and a refused step.
+    (
+        "workspace-163-thermistor-feedback.case",
+        include_str!("../../cases/workspace-163-thermistor-feedback.case"),
+    ),
     // Stage 105a: a scenario's shed ghosted on its delivery dates beside the accepted scene, a
     // visitor without the grant, one part kept with one receipt and the rest discarded.
     (
@@ -1004,6 +1136,26 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
     })
 }
 
+/// The configuration the case's program runs on: its own directory's, or for `data "…"` that
+/// folder of the run's scratch HOME, whose Cell and saved scene a later case reopens.
+fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
+    let Some(folder) = &case.data else {
+        return Ok(config.clone());
+    };
+    // Only in the run's scratch HOME (set by `spawn`), never the user's.
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home
+        .filter(|h| made_here(&h.join("x")))
+        .ok_or("a case's data folder is only in the driver's scratch HOME")?;
+    let dir = home.join(folder);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(Config {
+        data_dir: dir,
+        cell: None,
+        ..config.clone()
+    })
+}
+
 /// One case in this process, on its own directory: its record, written as `result.json` too.
 fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
     let file = o
@@ -1011,7 +1163,8 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         .first()
         .ok_or("drive --one runs exactly one case file")?;
     let case = case::read(file)?;
-    prepare(config, &case)?;
+    let program = data_config(config, &case)?;
+    prepare(&program, &case)?;
     let picture = o.host == DriveHost::Headless;
     let out_dir = o.pictures.as_deref().map_or_else(
         || config.data_dir.join("report"),
@@ -1032,7 +1185,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         drive: Some(drive),
         ..WindowOptions::default()
     };
-    let ran = crate::window::run(config, &options);
+    let ran = crate::window::run(&program, &options);
     let result = match ran {
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),

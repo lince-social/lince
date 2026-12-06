@@ -1,0 +1,18 @@
+# Stage 149's reopen, second half: the canvas `workspace-149-argon-minimum-saved.case` left in the
+# run's scratch HOME, opened by a new process. The study comes back from its saved settings
+# alone, nothing placed or run: the last accepted result with its method, validity range, the
+# hash of the input it ran on, the comparison and the worker's limits and measured use, and the
+# authored conditions it was run from. Runs after that case in the same run (`--suite
+# workspace`, or both files given to one `lince drive`).
+case workspace_149_argon_minimum_reopened
+tags workspace
+output 1920x1200
+timeout 30
+data "studies/argon-minimum"
+
+wait for group "Minimize a molecular specimen"
+wait for label "Study status" value "Saved result available."
+expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.argon-fire/1\",*\"validity\": \"Two argon LJ sites in vacuum, reduced length σ, energy ε, force ε/σ. Centre and axis are preserved.\",*\"inputBlake3\": \"39160a41a9b75c738a1930563d21ee1fb9c4508934a08e4ba9ad1624e9ce48f2\",*\"summary\": \"Converged argon dimer\",*\"energyEpsilon\": -1.0,*\"referenceSeparationSigma\": 1.122462048309373,*\"withinBudget\": true*\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
+expect field "Study conditions (JSON)" value "{\"elements\":[\"Ar\",\"Ar\"],\"positions_sigma\":[[0,0,0],[1.5,0,0]],\"force_tolerance\":1e-8,\"iterations\":4000}"
+expect group "Minimize a molecular specimen" count 1
+snapshot "argon-minimum-reopened"

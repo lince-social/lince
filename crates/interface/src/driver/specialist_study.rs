@@ -1,6 +1,10 @@
 //! Sealed specimen requests, cancellable CPU work, and per-placement result persistence.
 use lince_content::{
-    reactive::RtExt, rows::NodeIdx, style::LayoutStyle, vocab::ItemId, world::World,
+    reactive::RtExt,
+    rows::{Live, NodeIdx, Role, Semantics},
+    style::LayoutStyle,
+    vocab::ItemId,
+    world::World,
 };
 use lince_controls::look;
 use lince_laboratory::scalar_study::{Specimen, Study};
@@ -239,11 +243,22 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                     }
                 });
             }
-            w.bound_label(
+            // The answer is a named live label, so assistive technology (and the driver) reads
+            // the result, its reference and its error as they change.
+            let answer = w.bound_label(
                 p,
                 LayoutStyle::default(),
                 look::text(look::BODY, look::INK),
                 move |w| w.get(status),
+            );
+            w.semantics(
+                answer,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Study result".into()),
+                    live: Some(Live::Polite),
+                    ..Default::default()
+                },
             );
         }),
     );

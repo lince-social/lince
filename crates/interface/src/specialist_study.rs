@@ -91,7 +91,23 @@ fn run(p: &Profile, inline: String, file: String, cancel: &Cancel) -> Result<Str
     let report = launcher.run(req, lease, cancel, &mut Discard);
     match report.outcome {
         Outcome::Completed(JobResult::Method { answer, .. }) => {
-            String::from_utf8(answer).map_err(|e| e.to_string())
+            // The retained report publishes the worker's bounds beside what it measured.
+            let answer = String::from_utf8(answer).map_err(|e| e.to_string())?;
+            let peak = report
+                .counters
+                .worker_memory_peak
+                .map(|bytes| format!("{bytes} bytes"))
+                .unwrap_or_else(|| "unavailable".into());
+            Ok(format!(
+                "{answer}\nLimits {} core · {} MiB · {} tasks · {} s wall · {} KiB input · 192 KiB report\nWorker {:.3} s · {} input bytes · peak memory {peak}",
+                limits.cores,
+                limits.memory / MIB,
+                limits.processes,
+                limits.wall.as_secs(),
+                CAP / 1024,
+                report.elapsed.as_secs_f64(),
+                report.counters.input_bytes
+            ))
         }
         Outcome::Completed(JobResult::Failed(s)) => Err(s),
         other => Err(other.words()),

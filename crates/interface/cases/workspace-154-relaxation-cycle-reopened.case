@@ -1,0 +1,19 @@
+# Stage 154's reopen, second half: the canvas `workspace-154-relaxation-cycle-saved.case` left in
+# the run's scratch HOME, opened by a new process. The placement comes back from its saved
+# settings alone with its last accepted result, the 64-subdivision run on source revision
+# coupon@1 (not the cancelled 16-subdivision request), its inputs and the worker's measured use.
+# Runs after that case in the same run (`--suite workspace`, or both files given to one
+# `lince drive`).
+case workspace_154_relaxation_cycle_reopened
+tags workspace
+output 1920x1200
+timeout 30
+data "studies/relaxation-cycle"
+
+wait for group "Relaxation cycle"
+wait for label "Study result" value "science.relaxation_cycle/1 · coupon@1 · 64 subdivisions\nStep 71.25000 Pa · hold 58.66470 Pa · reference 58.60759 Pa · error 5.711e-2 Pa\nUnload -12.58530 Pa · final -4.66581 Pa · hold energy loss 0.431278 J/m³ (exact 0.432332)\nRestart NSM-154/1 * · restored hold history difference 0.000e0, energy difference 0.000e0 J/m³\nWorker * s · * input bytes · peak memory *"
+expect field "Source and revision" value "coupon@1"
+expect field "strain hold_s [| restart JSON]" value "0.05 1"
+expect field "Subdivisions (4–128)" value "64"
+expect group "Relaxation cycle" count 1
+snapshot "relaxation-cycle-reopened"

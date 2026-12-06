@@ -90,7 +90,6 @@ impl Layout {
 }
 
 struct Picture {
-    layout: Layout,
     bytes: Vec<u8>,
 }
 
@@ -188,7 +187,6 @@ impl Pool {
                 Some(Arc::new(Surface {
                     id: u32::try_from(i).ok()?,
                     picture: Mutex::new(Picture {
-                        layout,
                         bytes: vec![0; surface_bytes],
                     }),
                 }))
@@ -238,7 +236,6 @@ impl Pool {
             .picture
             .lock()
             .map_err(|_| DecodeError::Malformed("a surface's lock was poisoned".into()))?;
-        p.layout = layout;
         let bytes = p.bytes.get_mut(..n).ok_or(DecodeError::TooLarge)?;
         fill(&layout, bytes);
         drop(p);

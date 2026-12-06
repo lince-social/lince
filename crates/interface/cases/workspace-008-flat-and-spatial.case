@@ -1,0 +1,100 @@
+# Stage 008's laboratory showcase, in the Showoff's Scene document inspector: "Flat and spatial
+# views" opens a microscopic specimen on the one store, a frame of nanometres holding a point
+# fixture 1 nm across and two probes whose x coordinates, as typed, differ by 20 fm. An
+# orthographic and a perspective view of the same model are both rooted at the specimen's frame
+# and take their render unit, GPU cell and near plane from it, so the point fixture is drawn at
+# its true size; both read one instance list. Probe B is picked in each view and is the same
+# occurrence in both. Lengths are shown in picometres by exact conversion; a typed sub-picometre
+# move and a change of the specimen's unit keep the probes distinct in the source and are
+# undone. Reopening the store finds the selection and the unit shown.
+case workspace_008_flat_and_spatial
+tags workspace
+output 1920x2000
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Flat and spatial views"
+click button "Flat and spatial views"
+wait for button "Open the specimen"
+click button "Open the specimen"
+wait for label "Scene document status" value "Opened the specimen: a point fixture 1 nm across and two probes 20 fm apart, in a frame of nanometres."
+
+# Both views take the specimen frame's nanometre as their render unit and draw the point
+# fixture within a thousandth of its size, from one instance list.
+expect label "Specimen: 4 placements · revision *" shown
+expect label "Orthographic view in Specimen: render unit 1 nm (1,000,000,000 per metre), GPU cell 64 nm, near plane 0.5 nm" shown
+expect label "Perspective view in Specimen: render unit 1 nm (1,000,000,000 per metre), GPU cell 64 nm, near plane 0.5 nm" shown
+expect label "Orthographic view draws Point fixture 1 nm across, within a thousandth of its 1 nm *" shown
+expect label "Perspective view draws Point fixture 1 nm across, within a thousandth of its 1 nm *" shown
+expect label "Both views read one instance list: 3 entries the same bit for bit, each view with its own origin." shown
+expect label "Point fixture in Specimen: at (40, 25, 0) nm" shown
+expect label "Probe A in Specimen: at (0.4, 10, 0) nm" shown
+expect label "Probe B in Specimen: at (0.40002, 14, 0) nm" shown
+
+# Two sub-nanometre values: four decimals show both as 0.4 nm, the source keeps them apart.
+expect label "Probe A x in the source: 0.4 nm as typed; 0.4 nm at four decimals" shown
+expect label "Probe B x in the source: 0.40002 nm as typed; 0.4 nm at four decimals" shown
+expect label "Probe A and Probe B differ by 0.00002 nm in the source." shown
+
+# Probe B picked in the orthographic view, then in the perspective view: the same occurrence,
+# drawn by both.
+click button "Orthographic view: pick Probe B"
+wait for label "Scene document status" value "Picked Probe B in the orthographic view."
+expect label "Selected occurrence: Probe B" shown
+expect label "Orthographic view draws the selection, Probe B, at *" shown
+expect label "Perspective view draws the selection, Probe B, at *" shown
+click button "Perspective view: pick Probe B"
+wait for label "Scene document status" value "Picked Probe B in the perspective view."
+expect label "Selected occurrence: Probe B" shown
+expect label "Orthographic view draws the selection, Probe B, at *" shown
+
+# Shown in picometres, converted exactly.
+click button "Show lengths in pm"
+wait for label "Scene document status" value "Lengths are shown in pm, converted exactly."
+expect label "Probe B in Specimen: at (400.02, 14000, 0) pm" shown
+expect label "Probe B x in the source: 400.02 pm as typed; 400.02 pm at four decimals" shown
+expect label "Probe A and Probe B differ by 0.02 pm in the source." shown
+expect field "X of Probe B (pm)" value "400.02"
+
+# A typed move of 10 fm, then the specimen re-expressed in picometres: the render unit follows
+# the root frame, the point fixture is still 1 nm across, the probes still apart.
+click field "X of Probe B (pm)"
+key Ctrl+A
+type "400.03"
+click button "Apply typed x"
+wait for label "Scene document status" value "Moved the occurrence to the typed x. Its exact decimal is kept."
+expect label "Probe A and Probe B differ by 0.03 pm in the source." shown
+click field "Specimen unit (m)"
+key Ctrl+A
+type "0.000000000001"
+click button "Change the specimen unit"
+wait for label "Scene document status" value "Changed the specimen's unit. Every authored dimension is unchanged."
+expect label "Orthographic view in Specimen: render unit 0.001 nm *" shown
+expect label "Perspective view draws Point fixture 1 nm across, within a thousandth of its 1 nm *" shown
+expect label "Probe B x in the source: 400.03 pm as typed; 400.03 pm at four decimals" shown
+expect label "Probe A and Probe B differ by 0.03 pm in the source." shown
+
+# Both edits undone, newest first.
+click button "Undo specimen edit"
+wait for label "Scene document status" value "Undid the specimen edit."
+expect label "Orthographic view in Specimen: render unit 1 nm *" shown
+click button "Undo specimen edit"
+wait for label "Scene document status" value "Undid the specimen edit."
+expect label "Probe A and Probe B differ by 0.02 pm in the source." shown
+
+# Reopened: only the store and the views' own file are read; Probe B is still selected and
+# lengths are still shown in picometres.
+click button "Reopen the specimen"
+wait for label "Scene document status" value "Reopened the specimen: Probe B is still selected."
+expect label "Selected occurrence: Probe B" shown
+expect label "Perspective view draws the selection, Probe B, at *" shown
+expect label "Probe B x in the source: 400.02 pm as typed; 400.02 pm at four decimals" shown
+expect label "Probe A and Probe B differ by 0.02 pm in the source." shown

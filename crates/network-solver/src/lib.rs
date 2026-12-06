@@ -5,6 +5,7 @@ pub mod coupled;
 pub mod domains;
 pub mod kinetics;
 mod linear;
+pub mod noise;
 mod step;
 pub mod thermal_model;
 mod topology;

@@ -58,6 +58,7 @@ mod opamp;
 mod physical_rig;
 mod ports;
 mod ac_sweep;
+mod noise_band;
 mod prototype;
 mod quantities;
 mod shared_area;
@@ -437,6 +438,7 @@ enum Page {
     Capture,
     BoardRules,
     AcSweep,
+    NoiseBand,
     Prototype,
     Quantities,
     Results,
@@ -1409,6 +1411,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, line, "AC response", move |w| w.set(page, Page::AcSweep));
         let ac_sweep_state = Rc::new(RefCell::new(ac_sweep::Bench::default()));
         let ac_sweep_revision = w.signal(0u64);
+        look::button(w, line, "Thermal noise", move |w| w.set(page, Page::NoiseBand));
+        let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
+        let noise_band_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1694,6 +1699,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::AcSweep => {
                     w.get(ac_sweep_revision);
                     w.untrack(|w| ac_sweep::show(w, body, &ac_sweep_state, ac_sweep_revision));
+                    return;
+                }
+                Page::NoiseBand => {
+                    w.get(noise_band_revision);
+                    w.untrack(|w| noise_band::show(w, body, &noise_band_state, noise_band_revision));
                     return;
                 }
                 Page::Prototype => {

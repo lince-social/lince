@@ -32,6 +32,7 @@ pub mod material_import;
 pub mod lj_minimum;
 pub mod lj_motion;
 pub mod hydrogen_orbital;
+pub mod reaction_crossing;
 pub mod specialist;
 pub mod opamp;
 
@@ -39,6 +40,7 @@ pub const METHODS: &[lince_worker::Method] = &[
     lj_minimum::PROFILE.worker,
     lj_motion::PROFILE.worker,
     hydrogen_orbital::PROFILE.worker,
+    reaction_crossing::PROFILE.worker,
     lince_worker::Method {
         name: study::METHOD,
         run: study::method,

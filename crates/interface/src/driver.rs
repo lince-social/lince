@@ -55,6 +55,7 @@ pub mod cave;
 pub mod character_detail;
 pub mod clay;
 pub(crate) mod compare_behaviors;
+pub mod bound_hatch;
 pub mod corridor;
 pub mod crystal_cell;
 pub mod crystal_tensor;

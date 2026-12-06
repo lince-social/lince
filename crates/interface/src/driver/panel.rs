@@ -39,7 +39,8 @@
 //!   063: the quantities measured exactly by the kernel, kept by revision); "Board routing" (stage
 //!   067: B43's DRIVE routed through a via from its schematic); "Draft work" (stage 106: draft
 //!   Needs and tasks derived from that takeoff by a work recipe); "Walk the supplied character"
-//!   (stage 035, [`super::character_walk`]); the status line; the lines, scrolling.
+//!   (stage 035, [`super::character_walk`]); "Joint loads" (stage 179, [`super::joint_loads`]); the
+//!   status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
 //!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
 //!   writes the run's stop file, which ends the case in flight and starts no other; "Export
@@ -1803,6 +1804,18 @@ fn builder(lab: Rc<Lab>) -> Builder {
             if started.is_err() {
                 say(w, &l, super::character_walk::NO_THREAD);
             }
+        });
+        // Joint loads from a measured motion (stage 179), on a line of its own inside the panel's
+        // 616 px: the fixture arm's elbow and shoulder moments by inverse dynamics, against the
+        // closed-form Lagrangian.
+        let joint_loads_row = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, joint_loads_row, super::joint_loads::BENCH, move |w| {
+            let (status, lines) = super::joint_loads::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
         });
 
         let status = lab.status;

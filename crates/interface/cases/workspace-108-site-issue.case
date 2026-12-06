@@ -1,0 +1,35 @@
+# Stage 108's showcase (Civic 13.T03 and 13.T04, D14.4; fixture B14's civic part on stage 103's
+# corridor): four observations attached to the surveyed corridor by station and offset, each with
+# its source, reporter, evidence and source and received days. Three reports of one broken kerb
+# ramp share Issue A; a missing drain grate where the survey has a gap is Issue B. The Roads
+# department accepts Issue A's proposal (0.324 m³ of concrete, 210.60 EUR estimated) without
+# approving spending or execution, and asks for a survey for Issue B. The reviewer sees reporters
+# and evidence; a visitor sees the category, the status, a cube-face cell at level 10 and a count
+# only when at least three reports share it. The corridor's accepted quantities are the same after
+# the review. The unit tests of `crate::operations::civic` prove the grouping, the reviews, the
+# truncated cells and that no private field reaches the visitor.
+case workspace_108_site_issue
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Site issue"
+click button "Site issue"
+wait for label "Laboratory status" value "Site issue: 4 observations in 2 issues; Issue A reviewed: accepted, Issue B evidence requested; spending not approved; the visitor sees no reporter or evidence; accepted quantities unchanged"
+wait for label "Accepted corridor quantities · cut *"
+wait for label "Accepted corridor quantities after the review · unchanged · cut *"
+wait for label "Proposal · Issue A · Accessibility barrier · Rebuild the kerb ramp at 1:12, 1.5 m wide · concrete 0.324 m³ · estimated 210.60 EUR · 3 reports"
+wait for label "Review · Issue A · accepted as a reviewed proposal by the Roads department; spending and execution not approved: the budget holder and a work order decide them"
+wait for label "Review · Issue B · evidence requested: survey the corridor at 60.00 m: its base level is unknown"
+# The reviewer's view beside a restricted visitor's.
+wait for label "Reviewer · Issue A · Accessibility barrier · reviewed: accepted · 3 reports (resident-17, resident-22, inspector-3), 1 confirmed · evidence: photo a91c, photo 07de, survey note 12 · station 38.00 m, left 3.50 m at local *"
+wait for label "Visitor · Issue A · Accessibility barrier · reviewed: accepted · 3 reports · cell F4/L10/205-995"
+wait for label "Visitor · Issue B · Maintenance · evidence requested · fewer than 3 reports · cell F4/L10/205-995"
+wait for label "Visitor · public aggregate · 4 reports in cell F4/L10/205-995"
+snapshot "site-issue"
+# Down to the source evidence the issue came from.
+wheel label "Review · Issue A · *" 40
+wait for label "Reviewer · Observation 4 · citizen report by resident-40 · Maintenance · station 60.00 m, right 3.00 m · \"Drain grate missing\" · photo 5b10 · happened Wed 9 Dec, received Fri 11 Dec · unverified"
+snapshot "site-issue-evidence"
+tree

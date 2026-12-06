@@ -1,0 +1,79 @@
+# Stage 010's laboratory showcase, in the Showoff's Scene document inspector: "Invite someone"
+# hosts the bracket assembly on the one store, privately. An identified editor joins through an
+# invitation naming them and may change Bracket assembly 1 only. Restricted visitors can be
+# invited only once the host allows them, and see the public projection: the editor's move, not
+# the Record it binds. The visitor disconnects, the editor moves ten times, and coming back the
+# visitor is sent the ten operations it missed and no chunk. Revoked, a request each of them made
+# just before is delivered late: both are refused and the document is unchanged.
+#
+# The host and both peers are loopback peers in the Program's process; the two-process flow and
+# the byte counts on a document of 10,000 placements are lince_journal::model::share's tests.
+case workspace_010_invite
+tags workspace
+output 1920x2000
+timeout 30
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Invite someone"
+click button "Invite someone"
+wait for button "Host the bracket assembly"
+click button "Host the bracket assembly"
+wait for label "Scene document status" value "Hosting the bracket assembly privately. Restricted visitors are off."
+expect label "Host: 0 entries · 0 sessions · visitors off · policy epoch 0 · revision *" shown
+
+# The identified editor joins with an invitation naming them.
+click button "Invite an editor"
+wait for label "Scene document status" value "The editor joined with an invitation naming them."
+expect label "Host: 0 entries · 1 session · visitors off · policy epoch 1 · revision *" shown
+expect label "Editor: Bracket assembly 1 at X 0 m · no Record · revision *" shown
+
+# Visitors stay out until the host allows them.
+click button "Invite a visitor"
+wait for label "Scene document status" value "Restricted visitors are off. Allow them first."
+click button "Allow restricted visitors"
+wait for label "Scene document status" value "Restricted visitors may be invited now."
+click button "Invite a visitor"
+wait for label "Scene document status" value "The visitor joined and sees the public projection."
+expect label "Host: 0 entries · 2 sessions · visitors on · policy epoch 3 · revision *" shown
+expect label "Visitor: Bracket assembly 1 at X 0 m · no Record · revision *" shown
+
+# The editor changes Bracket assembly 1 and not 2; the visitor sees the move, not the Record.
+click button "Editor: move Bracket assembly 1"
+wait for label "Scene document status" value "The editor moved Bracket assembly 1 to 0.1 m."
+click button "Editor: move Bracket assembly 2"
+wait for label "Scene document status" value "Refused: the editor may not change Bracket assembly 2."
+click button "Editor: bind a Record to Bracket assembly 1"
+wait for label "Scene document status" value "The editor bound a Record to Bracket assembly 1. The visitor's projection does not show it."
+expect label "Editor: Bracket assembly 1 at X 0.1 m · Record bound · revision *" shown
+expect label "Visitor: Bracket assembly 1 at X 0.1 m · no Record · revision *" shown
+click button "Visitor: move Bracket assembly 1"
+wait for label "Scene document status" value "Refused: a visitor cannot change the document."
+expect label "Host: 2 entries · 2 sessions · visitors on · policy epoch 3 · revision *" shown
+
+# Disconnected, the visitor comes back after ten edits to the operations it missed.
+click button "Disconnect the visitor"
+wait for label "Scene document status" value "The visitor is disconnected. Its replica keeps its revision."
+expect label "Visitor: Bracket assembly 1 at X 0.1 m · no Record · disconnected · revision *" shown
+click button "Editor: ten moves of Bracket assembly 1"
+wait for label "Scene document status" value "The editor moved Bracket assembly 1 ten times."
+expect label "Visitor: Bracket assembly 1 at X 0.1 m · no Record · disconnected · revision *" shown
+click button "Reconnect the visitor"
+wait for label "Scene document status" value "Reconnected the visitor: 10 operations and 0 chunks in *"
+expect label "Visitor: Bracket assembly 1 at X 0.2 m · no Record · revision *" shown
+expect label "Host: 12 entries · 2 sessions · visitors on · policy epoch 3 · revision *" shown
+
+# Revoked, their delayed requests expose and change nothing.
+click button "Revoke the editor and the visitor"
+wait for label "Scene document status" value "Revoked the editor and the visitor: their sessions are closed."
+expect label "Host: 12 entries · 0 sessions · visitors on · policy epoch 5 · revision *" shown
+click button "Deliver their delayed requests"
+wait for label "Scene document status" value "Both delayed requests were refused: their sessions are closed. Nothing changed."
+expect label "Host: 12 entries · 0 sessions · visitors on · policy epoch 5 · revision *" shown

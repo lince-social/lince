@@ -1007,6 +1007,19 @@ impl World {
         v
     }
 
+    /// How many bodies the solver is moving (a card sleeping on its own excluded).
+    pub fn active_bodies(&self) -> usize {
+        self.eng.num_active()
+    }
+
+    /// How many solver islands hold a body the solver is moving: rapier's persistent islands
+    /// (connected parts of the contact and joint graph) with an awake member. `None` on the
+    /// planar engine, which keeps no islands between steps. Workspace stage 023 checks that a
+    /// walking camera changes neither this nor [`World::active_bodies`].
+    pub fn active_islands(&self) -> Option<usize> {
+        self.eng.active_islands()
+    }
+
     /// The drawn shapes that contain the body's centre.
     pub fn inside(&self, row: Row) -> Option<&[AreaId]> {
         self.body(row).map(|b| b.inside.as_slice())

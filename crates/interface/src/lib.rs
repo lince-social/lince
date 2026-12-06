@@ -219,6 +219,20 @@ pub const WORKER_METHODS: &[lince_worker::Method] = &[
     },
 ];
 
+/// Every method this program's bounded workers run: [`WORKER_METHODS`], then each Laboratory
+/// method (`lince_laboratory::METHODS`: the op-amp, material import and specialist studies)
+/// not already among them. The castles start this program again as their worker
+/// (`Launcher::this_program`), so a method missing here fails as unknown in the product.
+pub fn worker_methods() -> Vec<lince_worker::Method> {
+    let mut all = WORKER_METHODS.to_vec();
+    for m in lince_laboratory::METHODS {
+        if !all.iter().any(|a| a.name == m.name) {
+            all.push(*m);
+        }
+    }
+    all
+}
+
 /// The `lince-interface` binary's whole run on `args` (the arguments after the program's name): its
 /// development commands on the development data directory, which is never the owner's Lince
 /// directory, and `drive`, whose cases each get a temporary Cell. Call it first thing in `main`,
@@ -231,7 +245,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
     // A bounded worker (Workspace M8): the launcher starts this program again as one; it runs
     // before anything else here starts a thread or changes the environment.
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
-        return lince_worker::child::main_with(WORKER_METHODS);
+        return lince_worker::child::main_with(&worker_methods());
     }
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");

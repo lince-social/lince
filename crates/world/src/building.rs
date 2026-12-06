@@ -317,6 +317,30 @@ fn solid(size: [f64; 3]) -> Shape {
     }
 }
 
+/// The pose of a part held by `joint` alone at `value`, in its parent's frame: the parent's port,
+/// the joint's motion along or about its z axis, then back from the part's port. Ports here have
+/// scale one. (Stage 037 brings `relation::joint_pose`, the same forward kinematics, to the
+/// relation module; this stage does not depend on it.)
+fn joint_pose(joint: &Relation, value: f64) -> Pose {
+    let motion = match joint.motion {
+        Motion::Revolute => {
+            let half = value / 2.0;
+            Pose::IDENTITY.turned_to([0.0, 0.0, half.sin(), half.cos()])
+        }
+        Motion::Prismatic => Pose::at([0.0, 0.0, value].map(Coordinate::binary)),
+        _ => Pose::IDENTITY,
+    };
+    joint.base.compose(&motion).compose(&inverted(&joint.port))
+}
+
+/// The rigid inverse of `pose` (scale one).
+fn inverted(pose: &Pose) -> Pose {
+    let [x, y, z, w] = pose.rotation;
+    let back = [-x, -y, -z, w];
+    let t = rotate(back, pose.metres());
+    Pose::at([-t[0], -t[1], -t[2]].map(Coordinate::binary)).turned_to(back)
+}
+
 /// Places `key` in `parent`, held by `joint`, with the block `size`.
 fn place(
     doc: &mut Document,
@@ -326,7 +350,7 @@ fn place(
     size: [f64; 3],
 ) -> SlotId {
     let slot = SlotId::generate();
-    let pose = relation::joint_pose(&joint, joint.value);
+    let pose = joint_pose(&joint, joint.value);
     doc.placements.insert(
         slot,
         Placement {

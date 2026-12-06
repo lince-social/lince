@@ -135,6 +135,7 @@ mod sands;
 mod specialist_study;
 mod lj_minimum;
 mod lj_motion;
+mod hydrogen_orbital;
 mod saving;
 mod scale_route;
 mod scene_doc;

@@ -22,7 +22,17 @@ pub(crate) struct FileExchange {
     pub read: fn(&str) -> Result<String, String>,
     pub write: fn(&str) -> Result<String, String>,
 }
+pub(crate) type StudyReport = Rc<RefCell<Option<(String, String)>>>;
 pub(crate) trait FormSource {
+    fn extra(
+        &self,
+        _w: &mut World,
+        _body: lince_content::rows::NodeIdx,
+        _doc: Rc<RefCell<String>>,
+        _status: lince_content::reactive::Signal<Arc<str>>,
+        _study: StudyReport,
+    ) {}
+
     fn parts(&self) -> (&Form, Option<FileExchange>);
 }
 impl FormSource for Form {
@@ -54,16 +64,31 @@ pub(crate) fn open(
         .unwrap_or_else(|| form.initial.to_owned());
     let source = Rc::new(RefCell::new(source));
     let saved = source.clone();
+    let study: StudyReport = Rc::new(RefCell::new(settings.iter().find_map(|(key, value)| {
+        if key.as_ref() == "linked-study.v1" && let Value::Text(text) = value {
+            serde_json::from_str(text).ok()
+        } else {
+            None
+        }
+    })));
+    let saved_study = study.clone();
     crate::saving::watch(
         w,
         item,
         pid,
         settings,
         Rc::new(move |_, _| {
-            vec![(
+            let mut settings = vec![(
                 Text::from(KEY),
                 Value::Text(Text::from(saved.borrow().as_str())),
-            )]
+            )];
+            if let Some((snapshot, result)) = saved_study.borrow().as_ref()
+                && snapshot == &*saved.borrow()
+                && let Ok(encoded) = serde_json::to_string(&(snapshot, result))
+            {
+                settings.push((Text::from("linked-study.v1"), Value::Text(encoded.into())));
+            }
+            settings
         }),
     );
     let title_owned = title.to_owned();
@@ -83,9 +108,13 @@ pub(crate) fn open(
                 Visual::NONE,
             );
             let report = w.signal(Arc::<str>::from(
-                (form.describe)(&source.borrow()).unwrap_or_else(|e| e),
+                study.borrow().as_ref()
+                    .filter(|(snapshot, _)| snapshot == &*source.borrow())
+                    .map(|(_, result)| result.clone())
+                    .unwrap_or_else(|| (form.describe)(&source.borrow()).unwrap_or_else(|e| e)),
             ));
             if !w.is_inert(item) {
+                model.extra(w, body, source.clone(), report, study.clone());
                 let mut inputs = Vec::new();
                 for &(label, initial) in form.fields {
                     let row = look::row(w, body, 6.);

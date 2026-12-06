@@ -1,5 +1,23 @@
 //! A case carried out in the running program: each step through the Stage's own input lane, each
 //! wait and expectation polled against what Content and the Stage say.
+//!
+//! **A wait that cannot succeed ends early.** A wait polls up to the case's `timeout`, but a wait
+//! on a control (`wait for`, `expect`, `wait gone`, and the look for the control a press, a hover,
+//! a drag or a wheel acts on) fails at once, with the reason it would have given at the timeout,
+//! when one of two rules says that waiting longer cannot change its outcome:
+//! - **off the output**: the control is there and placed off the output, and scrolling it into
+//!   view ([`Run::reveal`]) leaves it at the same place [`OFF_TRIES`] times over at least
+//!   [`OFF_FOR`];
+//! - **no progress**: nothing in the program changed for the case's `patience` (5 s by default):
+//!   not the accessible tree (its controls, names, values, states and boxes), not the jobs (none
+//!   in flight, none started or landed), not the Stage's transactions from Content, not where the
+//!   Stage places the awaited control, and the Stage's layout is not awake.
+//!
+//! The expectations themselves are as strict as ever: a rule only stops a poll whose last look
+//! failed, with that look's reason. Waits on a state that is still changing keep their whole
+//! timeout: `moving`, `wait rest`, `settle` and the placing of every store kind are not watched,
+//! and anything that moves or computes counts as a change. `patience 0` in a case (or
+//! `drive --patient`) turns both rules off.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -41,7 +59,81 @@ struct Seen {
     found: Found,
     /// Its box on the first output, logical px; `None`: no view shows it there.
     at: Option<[f32; 4]>,
+    /// Where the Stage places it, logical px, on the output or off it; `None`: hidden, or no view
+    /// places it.
+    placed: Option<[f32; 4]>,
     hidden: bool,
+}
+
+/// How many tries to scroll a control into view, at least, before the off-output rule ends its
+/// wait.
+const OFF_TRIES: u32 = 3;
+/// How long, at least, a control stays at one place off the output before that rule ends its wait.
+const OFF_FOR: Duration = Duration::from_millis(500);
+/// How often the no-progress rule looks at the program.
+const SAMPLE: Duration = Duration::from_millis(250);
+
+/// The off-output rule: a control that is there, off the output, and stays at the same place
+/// through the tries to scroll it into view.
+#[derive(Clone, Copy, Debug, Default)]
+struct OffOutput {
+    node: Option<NodeIdx>,
+    at: [f32; 4],
+    first: Option<Instant>,
+    tries: u32,
+}
+
+impl OffOutput {
+    /// Notes a try at `now` to scroll control `node`, placed at `at` off the output, into view:
+    /// whether it has stayed at that place through [`OFF_TRIES`] tries over [`OFF_FOR`]. Another
+    /// control or another place starts the count again.
+    fn stuck(&mut self, node: NodeIdx, at: [f32; 4], now: Instant) -> bool {
+        let same =
+            self.node == Some(node) && self.at.iter().zip(&at).all(|(a, b)| (a - b).abs() <= 0.5);
+        if !same {
+            *self = OffOutput {
+                node: Some(node),
+                at,
+                first: Some(now),
+                tries: 1,
+            };
+            return false;
+        }
+        self.tries += 1;
+        self.tries >= OFF_TRIES
+            && self
+                .first
+                .is_some_and(|first| now.duration_since(first) >= OFF_FOR)
+    }
+}
+
+/// The no-progress rule: what the program showed at each look, and since when it is the same.
+#[derive(Clone, Copy, Debug)]
+struct Stillness {
+    patience: Duration,
+    last: Option<u64>,
+    since: Instant,
+}
+
+impl Stillness {
+    fn new(patience: Duration, now: Instant) -> Self {
+        Stillness {
+            patience,
+            last: None,
+            since: now,
+        }
+    }
+
+    /// Notes a look at `now` (`None`: the program is busy or could not be asked, which counts as
+    /// a change): whether it has shown the same for the whole patience.
+    fn still(&mut self, sample: Option<u64>, now: Instant) -> bool {
+        if sample.is_none() || sample != self.last {
+            self.last = sample;
+            self.since = now;
+            return false;
+        }
+        now.duration_since(self.since) >= self.patience
+    }
 }
 
 /// What a step says about itself in the record.
@@ -50,6 +142,15 @@ type Told = Result<Option<serde_json::Value>, String>;
 struct Run<'a> {
     r: Reach<'a>,
     timeout: Duration,
+    /// The no-progress rule's patience; `None`: every wait polls its whole timeout (both rules
+    /// off).
+    patience: Option<Duration>,
+    /// The step being carried out, as the case writes it: what a wait that ends early names.
+    awaited: String,
+    /// The off-output rule's count in the poll under way.
+    off: OffOutput,
+    /// Why the poll under way gives up now (the off-output rule), set by [`Run::sought`].
+    give_up: Option<String>,
     /// The usable rectangle the case set, logical px.
     usable: Option<[f32; 4]>,
 }
@@ -150,18 +251,107 @@ impl Run<'_> {
         ]
     }
 
-    /// Polls `f` until it succeeds or the case's timeout passes; the last reason then.
-    fn until<T>(&mut self, mut f: impl FnMut(&mut Self) -> Result<T, String>) -> Result<T, String> {
-        let deadline = Instant::now() + self.timeout;
+    /// Polls `f` until it succeeds or the case's timeout passes; the last reason then. For a
+    /// state that may still be changing: neither rule of the module's doc ends it early.
+    fn until<T>(&mut self, f: impl FnMut(&mut Self) -> Result<T, String>) -> Result<T, String> {
+        self.poll(None, f)
+    }
+
+    /// [`Run::until`] for a wait on control `t`: it also ends, failed with the last reason, when
+    /// the off-output or the no-progress rule says waiting longer cannot change its outcome.
+    fn watched<T>(
+        &mut self,
+        t: &Target,
+        f: impl FnMut(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.poll(Some(t), f)
+    }
+
+    fn poll<T>(
+        &mut self,
+        watch: Option<&Target>,
+        mut f: impl FnMut(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let start = Instant::now();
+        let deadline = start + self.timeout;
+        let patience = self.patience;
+        let watch = watch.filter(|_| patience.is_some());
+        let mut still = patience
+            .filter(|_| watch.is_some())
+            .map(|patience| Stillness::new(patience, start));
+        let mut next_look = start;
+        self.off = OffOutput::default();
+        self.give_up = None;
         loop {
-            match f(self) {
+            let tried = f(self);
+            let give_up = self.give_up.take();
+            let e = match tried {
                 Ok(v) => return Ok(v),
-                Err(e) if Instant::now() >= deadline => {
-                    return Err(format!("{e} (waited {:.1} s)", self.timeout.as_secs_f64()));
-                }
-                Err(_) => thread::sleep(Duration::from_millis(15)),
+                Err(e) => e,
+            };
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(format!("{e} (waited {:.1} s)", self.timeout.as_secs_f64()));
             }
+            let Some(t) = watch else {
+                thread::sleep(Duration::from_millis(15));
+                continue;
+            };
+            if let Some(why) = give_up {
+                return Err(format!(
+                    "{e} ({why}: the wait ended after {:.1} s of its {:.1} s)",
+                    start.elapsed().as_secs_f64(),
+                    self.timeout.as_secs_f64()
+                ));
+            }
+            if let Some(still) = still.as_mut()
+                && now >= next_look
+            {
+                next_look = now + SAMPLE;
+                let sample = self.sample(t);
+                if still.still(sample, Instant::now()) {
+                    return Err(format!(
+                        "{e} (nothing changed for {:.1} s while waiting for {t} at `{}`: the accessible tree, the labels' values, the jobs, the Stage's transactions and where {t} is placed all stayed the same, so the wait ended after {:.1} s of its {:.1} s)",
+                        still.patience.as_secs_f64(),
+                        self.awaited,
+                        start.elapsed().as_secs_f64(),
+                        self.timeout.as_secs_f64()
+                    ));
+                }
+            }
+            thread::sleep(Duration::from_millis(15));
         }
+    }
+
+    /// What the program shows now, as one number, for the no-progress rule: the accessible tree
+    /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions and
+    /// where it places the controls `t` names. `None` when the program is busy (a job in flight,
+    /// the Stage's layout awake) or the Content thread did not answer: each counts as a change.
+    fn sample(&mut self, t: &Target) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        if self.r.status.dyn_awake.load(Ordering::Relaxed) {
+            return None;
+        }
+        let txns = self.r.status.txns.load(Ordering::Relaxed);
+        let content = find::ask(self.poster().ok()?, |w: &mut World| {
+            (w.jobs.in_flight() == 0).then(|| {
+                let mut h = std::hash::DefaultHasher::new();
+                find::tree(w).hash(&mut h);
+                let jobs = w.jobs.stats;
+                (jobs.started, jobs.finished, jobs.cancelled).hash(&mut h);
+                h.finish()
+            })
+        })
+        .ok()??;
+        let placed: Vec<Option<[u32; 4]>> = self
+            .see(t)
+            .ok()?
+            .iter()
+            .map(|s| s.placed.map(|b| b.map(f32::to_bits)))
+            .collect();
+        let mut h = std::hash::DefaultHasher::new();
+        (content, txns, placed).hash(&mut h);
+        Some(h.finish())
     }
 
     /// Every control the target names, each with where the Stage shows it.
@@ -174,10 +364,14 @@ impl Run<'_> {
             .map(|found| {
                 let located = self.r.adder.locate(0, found.item, found.slot, found.rect);
                 let hidden = located.is_some_and(|(_, hidden)| hidden);
-                let at = located
-                    .map(|(b, _)| b)
-                    .filter(|b| !hidden && meets(*b, out).is_some());
-                Seen { found, at, hidden }
+                let placed = located.map(|(b, _)| b).filter(|_| !hidden);
+                let at = placed.filter(|b| meets(*b, out).is_some());
+                Seen {
+                    found,
+                    at,
+                    placed,
+                    hidden,
+                }
             })
             .collect())
     }
@@ -192,14 +386,25 @@ impl Run<'_> {
     /// off the output (below a panel's fold, scrolled away in its list) is scrolled to before the
     /// next look ([`Run::reveal`]). The presses and the waits and expectations that a control
     /// shows go through it; the ones that it does not show (`gone`, `showing N`) do not, so they
-    /// never scroll a panel to find what they test is away.
+    /// never scroll a panel to find what they test is away. A control the Stage places off the
+    /// output that the scrolling leaves where it was is the off-output rule's (the module's doc).
     fn sought(&mut self, t: &Target) -> Result<Seen, String> {
         let all = self.see(t)?;
         match pick(t, &all) {
             Err(e) => {
                 // Present but off the output: it may be scrolled away in its panel.
                 if let Some(s) = all.last().filter(|s| !s.hidden) {
-                    self.reveal(s.found.node)?;
+                    let (node, placed) = (s.found.node, s.placed);
+                    self.reveal(node)?;
+                    if let Some(at) = placed
+                        && self.off.stuck(node, at, Instant::now())
+                    {
+                        self.give_up = Some(format!(
+                            "it stays off the output at {} after {} tries to scroll it into view",
+                            boxed(at),
+                            self.off.tries
+                        ));
+                    }
                 }
                 Err(e)
             }
@@ -249,9 +454,9 @@ impl Run<'_> {
     /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         for _ in 0..4 {
-            let seen = self.until(|r| r.sought(t))?;
+            let seen = self.watched(t, |r| r.sought(t))?;
             self.reveal(seen.found.node)?;
-            let seen = self.until(|r| r.one(t))?;
+            let seen = self.watched(t, |r| r.one(t))?;
             let p = self.middle(&seen);
             self.pointer(p, PointerCtl::Motion);
             thread::sleep(Duration::from_millis(40));
@@ -527,13 +732,13 @@ impl Run<'_> {
     fn expect(&mut self, t: &Target, state: &State) -> Told {
         match state {
             State::Absent => {
-                return self.until(|r| match r.see(t)?.iter().find_map(|s| s.at) {
+                return self.watched(t, |r| match r.see(t)?.iter().find_map(|s| s.at) {
                     Some(at) => Err(format!("{t} is on the output at {}", boxed(at))),
                     None => Ok(None),
                 });
             }
             State::Showing(n) => {
-                return self.until(|r| {
+                return self.watched(t, |r| {
                     let found = r.see(t)?.iter().filter(|s| s.at.is_some()).count();
                     if found == *n {
                         Ok(None)
@@ -569,7 +774,7 @@ impl Run<'_> {
                 });
             }
             State::Count(n) => {
-                return self.until(|r| {
+                return self.watched(t, |r| {
                     let found = r.see(t)?.len();
                     if found == *n {
                         Ok(None)
@@ -579,13 +784,13 @@ impl Run<'_> {
                 });
             }
             State::Painted => {
-                let seen = self.until(|r| r.sought(t))?;
+                let seen = self.watched(t, |r| r.sought(t))?;
                 thread::sleep(Duration::from_millis(60));
                 return self.painted(t, &seen);
             }
             _ => {}
         }
-        self.until(|r| {
+        self.watched(t, |r| {
             let s = r.sought(t)?;
             let at = s.at.unwrap_or([0.0; 4]);
             let is = |ok: bool, otherwise: String| {
@@ -1054,6 +1259,10 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     let mut run = Run {
         r: reach,
         timeout: Duration::from_secs_f64(case.timeout),
+        patience: (case.patience > 0.0).then(|| Duration::from_secs_f64(case.patience)),
+        awaited: String::new(),
+        off: OffOutput::default(),
+        give_up: None,
         usable: None,
     };
     let mut steps = Vec::new();
@@ -1072,6 +1281,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         #[cfg(feature = "measure")]
         let (t, cpu) = (Instant::now(), cpu_ms());
         let frames = run.frames();
+        run.awaited.clone_from(&line.text);
         let told = run.step(&line.step);
         let mut record = json!({ "line": line.line, "step": line.text, "frames": run.frames().saturating_sub(frames) });
         #[cfg(feature = "measure")]
@@ -1141,6 +1351,81 @@ mod tests {
         }
         assert_eq!(ink(&faint).1, 0);
         assert_eq!(ink(&[]), ([0, 0, 0], 0));
+    }
+
+    #[test]
+    fn a_control_off_the_output_that_scrolling_leaves_in_place_is_stuck() {
+        let t0 = Instant::now();
+        let at = [10.0, 2_400.0, 80.0, 24.0];
+        let mut off = OffOutput::default();
+        assert!(!off.stuck(7, at, t0), "the first try only starts the count");
+        assert!(!off.stuck(7, at, t0 + OFF_FOR), "two tries are not enough");
+        assert!(
+            off.stuck(7, at, t0 + OFF_FOR),
+            "three tries over OFF_FOR are"
+        );
+        let mut quick = OffOutput::default();
+        for _ in 0..OFF_TRIES * 4 {
+            assert!(
+                !quick.stuck(7, at, t0),
+                "many tries in less than OFF_FOR are not stuck"
+            );
+        }
+        assert!(quick.stuck(7, at, t0 + OFF_FOR));
+        // A control that moves between the tries (a panel sliding in, a list scrolling) starts
+        // the count again, and so does another control.
+        let mut moving = OffOutput::default();
+        for i in 0..10 {
+            let at = [10.0, 2_400.0 - 40.0 * i as f32, 80.0, 24.0];
+            assert!(!moving.stuck(7, at, t0 + OFF_FOR * i));
+        }
+        let mut other = OffOutput::default();
+        assert!(!other.stuck(7, at, t0));
+        assert!(!other.stuck(7, at, t0 + OFF_FOR));
+        assert!(!other.stuck(8, at, t0 + OFF_FOR * 2));
+        assert!(!other.stuck(8, at, t0 + OFF_FOR * 3));
+        assert!(other.stuck(8, at, t0 + OFF_FOR * 3));
+        // Half a pixel is the same place; more is a move.
+        let mut jitter = OffOutput::default();
+        assert!(!jitter.stuck(7, at, t0));
+        assert!(!jitter.stuck(7, [10.4, 2_400.0, 80.0, 24.0], t0 + OFF_FOR));
+        assert!(jitter.stuck(7, [10.0, 2_400.4, 80.0, 24.0], t0 + OFF_FOR));
+        let mut moved = OffOutput::default();
+        assert!(!moved.stuck(7, at, t0));
+        assert!(!moved.stuck(7, at, t0 + OFF_FOR));
+        assert!(!moved.stuck(7, [10.0, 2_401.0, 80.0, 24.0], t0 + OFF_FOR));
+    }
+
+    #[test]
+    fn a_wait_ends_only_after_the_whole_patience_without_a_change() {
+        let t0 = Instant::now();
+        let patience = Duration::from_secs(5);
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut s = Stillness::new(patience, t0);
+        assert!(!s.still(Some(1), at(0)));
+        assert!(!s.still(Some(1), at(4_999)));
+        assert!(s.still(Some(1), at(5_000)), "five seconds the same");
+        // Any change starts the patience again: a new tree, a busy program, no answer.
+        let mut s = Stillness::new(patience, t0);
+        assert!(!s.still(Some(1), at(0)));
+        assert!(!s.still(Some(2), at(4_000)));
+        assert!(!s.still(Some(2), at(8_999)));
+        assert!(s.still(Some(2), at(9_000)));
+        let mut busy = Stillness::new(patience, t0);
+        for ms in (0..60_000).step_by(250) {
+            assert!(
+                !busy.still(None, at(ms)),
+                "a busy program never ends a wait"
+            );
+        }
+        assert!(!busy.still(Some(3), at(60_000)));
+        assert!(!busy.still(Some(3), at(64_999)));
+        assert!(busy.still(Some(3), at(65_000)));
+        // Changing back and forth is changing (a value that ticks, a body that settles).
+        let mut ticking = Stillness::new(patience, t0);
+        for (i, ms) in (0..60_000).step_by(1_000).enumerate() {
+            assert!(!ticking.still(Some(i as u64 % 2), at(ms)));
+        }
     }
 
     #[test]

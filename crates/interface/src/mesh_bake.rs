@@ -127,11 +127,16 @@ pub(crate) fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String),
             true,
             Some(&mut map),
         );
-        let (idx, ids) = if let Some(level) = reduced.first() {
-            (level.indices.clone(), map.remove(0))
-        } else {
-            (orig.clone(), (0..orig.len() as u32 / 3).collect())
+        // No level: the simplifier ran out of collapses the locks and the tolerance allow before
+        // the target. Said, not baked silently at full detail.
+        let Some(level) = reduced.first() else {
+            return Err(format!(
+                "Mesh {mi}: {} of {} faces is not reachable while its open boundaries, seams, mounts and the {tolerance} m tolerance hold; nothing was reduced. Raise the target fraction or the tolerance",
+                target.max(1),
+                orig.len() / 3
+            ));
         };
+        let (idx, ids) = (level.indices.clone(), map.remove(0));
         let triangles = |i: &[u32]| {
             i.chunks_exact(3)
                 .map(|t| {

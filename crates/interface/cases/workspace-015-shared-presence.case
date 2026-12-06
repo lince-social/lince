@@ -1,0 +1,89 @@
+# Stage 015's laboratory showcase, in the Showoff's Scene document inspector: "Share pointers"
+# hosts the bracket assembly for an identified editor and a restricted visitor. The editor
+# shares a pointer in Bracket assembly 1's frame; the visitor an avatar where its view stands.
+# Each sees the other from its own view: the visitor moves its view into Bracket assembly 2's
+# frame and only what it sees changes; the editor moves Bracket assembly 1 and its pointer moves
+# with the frame. The pointer glides for ten seconds of the presence clock over a link that drops
+# one datagram in a hundred, and the visitor sees continuous motion. Stopping, disconnecting and
+# ending without a goodbye each end a presence; the scene keeps its log position and revision.
+#
+# Presence datagrams are loopback ones in the Program's process, on the laboratory's own clock;
+# the byte size, the four-second lease and the loss pattern are also
+# lince_journal::model::share's presence tests.
+case workspace_015_shared_presence
+tags workspace
+output 1920x2600
+timeout 30
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Share pointers"
+click button "Share pointers"
+wait for button "Host the bracket assembly for an editor and a visitor"
+click button "Host the bracket assembly for an editor and a visitor"
+wait for label "Scene document status" value "The editor and a visitor joined the bracket assembly. No one shares a pointer yet."
+expect label "Presence host: 0 entries · 2 sessions · 0 sharing · revision *" shown
+expect label "Visitor sees no one else" shown
+
+# The editor's pointer, in Bracket assembly 1's frame, one sample of 40 bytes; the visitor sees
+# it from its own eye.
+click button "Editor: share a pointer on Bracket assembly 1"
+wait for label "Scene document status" value "The editor shares a pointer in Bracket assembly 1's frame. The visitor sees it from its own view."
+expect label "Editor shares a pointer in Bracket assembly 1's frame at 0.1, 0, 0.05 m · selects Bracket assembly 1 · sample 1: 40 bytes" shown
+expect label "Visitor sees the editor's pointer at 0.1, 2, -0.95 m from its eye · selecting Bracket assembly 1" shown
+
+click button "Visitor: share an avatar"
+wait for label "Scene document status" value "The visitor shares an avatar. The editor sees it from its own view."
+expect label "Visitor shares an avatar in the root frame at 0, -2, 1 m · sample 1: 11 bytes" shown
+expect label "Editor sees the visitor's avatar at 0, 1, -0.5 m from its eye" shown
+
+# The visitor's view moves on its own: the editor's view stays where it was.
+click button "Visitor: move its view into Bracket assembly 2"
+wait for label "Scene document status" value "The visitor's view moved into Bracket assembly 2's frame: only what it sees changed. The editor's pointer stays on Bracket assembly 1."
+expect label "Visitor's view: Bracket assembly 2's frame at 0, -1, 0.5 m" shown
+expect label "Visitor sees the editor's pointer at -0.4, 1, -0.45 m from its eye · selecting Bracket assembly 1" shown
+expect label "Editor's view: the root frame at 0, -3, 1.5 m" shown
+expect label "Editor sees the visitor's avatar at 0.5, 2, -1 m from its eye" shown
+
+# Bracket assembly 1 moves on the reliable stream; the pointer posed in its frame follows.
+click button "Editor: move Bracket assembly 1"
+wait for label "Scene document status" value "The editor moved Bracket assembly 1: its pointer, posed in that frame, moved with it in the visitor's view."
+expect label "Visitor sees the editor's pointer at -0.3, 1, -0.45 m from its eye · selecting Bracket assembly 1" shown
+expect label "Presence host: 1 entry · 2 sessions · 2 sharing · revision *" shown
+
+# Ten seconds of gliding, one datagram in a hundred lost: the motion stays continuous.
+click button "Editor: move the pointer for ten seconds, losing 1 datagram in 100"
+wait for label "Scene document status" value "The editor's pointer moved for ten seconds and the visitor saw continuous motion: 625 samples, *"
+expect label "Visitor sees the editor's pointer at 1.7, 1, -0.45 m from its eye · selecting Bracket assembly 1" shown
+
+# Opting out ends the pointer at once.
+click button "Editor: stop sharing"
+wait for label "Scene document status" value "The editor stopped sharing: its pointer left the visitor's view."
+expect label "Editor shares nothing" shown
+expect label "Visitor sees no one else" shown
+click button "Editor: share a pointer on Bracket assembly 1"
+wait for label "Scene document status" value "The editor shares a pointer in Bracket assembly 1's frame. The visitor sees it from its own view."
+
+# Disconnecting: the avatar leaves the editor's view; the scene keeps its state.
+click button "Disconnect the visitor"
+wait for label "Scene document status" value "The visitor disconnected: its avatar left the editor's view. The scene kept 1 entry and revision *"
+expect label "Editor sees no one else" shown
+expect label "Visitor shares nothing · disconnected" shown
+expect label "Presence host: 1 entry · 1 session · 1 sharing · revision *" shown
+
+click button "Reconnect the visitor"
+wait for label "Scene document status" value "The visitor reconnected and shares its avatar again."
+expect label "Editor sees the visitor's avatar at 0.5, 2, -1 m from its eye" shown
+
+# Ended without a goodbye: gone within the lease.
+click button "End the visitor without a goodbye"
+wait for label "Scene document status" value "The visitor ended without a goodbye: its avatar left the editor's view after *"
+expect label "Editor sees no one else" shown
+expect label "Presence host: 1 entry · 1 session · 1 sharing · revision *" shown

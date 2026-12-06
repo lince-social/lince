@@ -18,6 +18,8 @@ required-features = ["measure"]
 measure = []
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
 nalgebra = { version = "=0.32.6", default-features = false, features = ["std"] }
 # The saved scene's typed 3D records (J-24), which `records` converts (pure data).
 lince-scene = { path = "../scene" }

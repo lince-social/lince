@@ -33,10 +33,16 @@ pub mod firmware_mcu;
 pub mod material_import;
 pub mod opamp;
 
+pub mod elasticity;
+
 pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: firmware_mcu::METHOD,
         run: firmware_mcu::run,
+    },
+    lince_worker::Method {
+        name: elasticity::METHOD,
+        run: elasticity::run,
     },
     lince_worker::Method {
         name: study::METHOD,

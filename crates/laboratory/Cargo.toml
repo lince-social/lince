@@ -17,6 +17,7 @@ path = "src/bin/lince-laboratory-worker.rs"
 
 [dependencies]
 lince-mixed-signal = { path = "../mixed-signal" }
+lince-world = {path="../world"}
 # PDBx/mmCIF through stage 049's reader.
 lince-specimen = { path = "../specimen" }
 # The bounded worker the studies run in (Workspace M8, stage 058a).

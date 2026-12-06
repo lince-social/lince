@@ -52,6 +52,7 @@ mod fabrication;
 mod lamp_equivalent;
 pub(super) mod material_file;
 mod material_run;
+mod elasticity;
 mod materials;
 mod mechanism;
 mod motion_replay;
@@ -440,6 +441,7 @@ enum Page {
     PoweredLamp,
     LampEquivalent,
     Adaptation,
+    Elasticity,
     Prototype,
     Results,
     Resources,
@@ -1419,6 +1421,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         let material_run = Rc::new(RefCell::new(material_run::Run::default()));
         let material_signal = w.signal(0u64);
+        look::button(w, line, "Elastic part", move |w| {
+            w.set(page, Page::Elasticity)
+        });
+        let elasticity_state = Rc::new(RefCell::new(elasticity::Bench::default()));
+        let elasticity_revision = w.signal(0u64);
         let bench = bench.clone();
         let editor = editor.clone();
         let prototype_changed = w.signal(0u64);
@@ -1718,6 +1725,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.get(adaptation_revision);
                     w.untrack(|w| {
                         adaptation::show(w, body, &adaptation_state, adaptation_revision)
+                Page::Elasticity => {
+                    w.get(elasticity_revision);
+                    w.untrack(|w| {
+                        elasticity::show(w, body, &elasticity_state, elasticity_revision)
                     });
                     return;
                 }

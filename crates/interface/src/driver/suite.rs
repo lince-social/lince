@@ -727,6 +727,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-122-firmware-devices.case",
         include_str!("../../cases/workspace-122-firmware-devices.case"),
     ),
+    // Stage 123: a firmware program edited and built in the IDE, loaded into the simulated
+    // devices and seen on UART, a bad build keeping the last image, and a changed program.
+    (
+        "workspace-123-firmware-reload.case",
+        include_str!("../../cases/workspace-123-firmware-reload.case"),
+    ),
     // Stage 124: steel then wood assigned to one occurrence in Topology, refreshed from the store
     // with its visual material kept, and two readings compatible, then conflicting and accepted.
     (

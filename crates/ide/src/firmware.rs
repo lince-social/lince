@@ -21,6 +21,24 @@ impl Targets {
         self.0.borrow_mut().remove(source);
     }
 }
+/// The documents that compiled an image, newest last (source, name): a device owner chooses the
+/// one it admits image loads from and connects a [`Targets`] callback for that source alone.
+#[derive(Default)]
+pub struct Offers(RefCell<Vec<(Arc<str>, Arc<str>)>>);
+impl Offers {
+    /// The document that compiled an image last.
+    pub fn latest(&self) -> Option<(Arc<str>, Arc<str>)> {
+        self.0.borrow().last().cloned()
+    }
+    fn offer(&self, source: Arc<str>, name: Arc<str>) {
+        let mut offers = self.0.borrow_mut();
+        offers.retain(|(s, _)| *s != source);
+        if offers.len() == 16 {
+            offers.remove(0);
+        }
+        offers.push((source, name));
+    }
+}
 struct Built {
     source: Arc<str>,
     doc_revision: u64,
@@ -33,7 +51,7 @@ pub(crate) struct State {
     built: Option<Built>,
 }
 pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
-    let result = (|| -> Result<String, String> {
+    let result = (|| -> Result<(String, crate::Tab), String> {
         let (tab, doc) = k
             .current(w)
             .ok_or("Open a granted RV32I source file first")?;
@@ -60,14 +78,26 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
                 .collect::<String>()
         );
         fw.built = Some(Built {
-            source: tab.source,
+            source: tab.source.clone(),
             doc_revision: doc.revision,
             build_revision,
             image,
         });
-        Ok(message)
+        Ok((message, tab))
     })();
-    state::say(w, k, &result.unwrap_or_else(|e| e));
+    let message = match result {
+        Ok((message, tab)) => {
+            if w.ext::<Offers>().is_none() {
+                w.set_ext(Rc::new(Offers::default()));
+            }
+            if let Some(offers) = w.ext::<Offers>() {
+                offers.offer(tab.source, tab.name);
+            }
+            message
+        }
+        Err(e) => e,
+    };
+    state::say(w, k, &message);
 }
 pub(crate) fn load(w: &mut World, k: &Rc<Kept>) {
     let result = (|| -> Result<String, String> {

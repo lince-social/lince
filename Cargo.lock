@@ -9033,6 +9033,7 @@ name = "lince-map"
 version = "0.8.0"
 dependencies = [
  "async-trait",
+ "blake3",
  "bytes",
  "flate2",
  "futures",

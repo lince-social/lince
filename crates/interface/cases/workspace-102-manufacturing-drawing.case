@@ -1,0 +1,45 @@
+# Stage 102 (toleranced manufacturing drawing): the store's "Manufacturing drawing" castle. The
+# accepted planar edge plate-edge@1 from (10, 10) to (70, 90) mm, −0.2 / +0.3 mm, gives a nominal
+# 100 mm with limits 99.8 to 100.3 mm. It is published as the canonical millimetre SVG (the source
+# feature and revision in its metadata), pasted back into "SVG exchange" and reopened: the
+# dimension follows to plate-edge@1 with the same nominal and limits. A copy whose published
+# coordinate alone was changed is refused, and so is an edge with a deviation larger than itself.
+case workspace_102_manufacturing_drawing
+tags workspace
+output 1920x1200
+timeout 20
+
+place "Manufacturing drawing"
+wait for button "Accept geometry and tolerance"
+click button "Accept geometry and tolerance"
+wait for label "Source edge plate-edge@1 · endpoints [10.0, 10.0, 70.0, 90.0] mm"
+expect label "Nominal 100 mm · limits [99.8, 100.3] mm" shown
+
+click button "Publish SVG"
+wait for label "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72mm\" height=\"92mm\" viewBox=\"4 4 72 92\"><metadata>plate-edge@1 10 10 70 90 0.2 0.3</metadata><line id=\"edge\" x1=\"10\" y1=\"10\" x2=\"70\" y2=\"90\" stroke=\"black\"/><text x=\"10\" y=\"10\" font-size=\"3\">100 mm +0.3 / -0.2</text></svg>"
+snapshot "drawing-published"
+
+# The published drawing pasted back and reopened.
+click field "SVG exchange"
+type "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72mm\" height=\"92mm\" viewBox=\"4 4 72 92\"><metadata>plate-edge@1 10 10 70 90 0.2 0.3</metadata><line id=\"edge\" x1=\"10\" y1=\"10\" x2=\"70\" y2=\"90\" stroke=\"black\"/><text x=\"10\" y=\"10\" font-size=\"3\">100 mm +0.3 / -0.2</text></svg>"
+click button "Reopen SVG"
+wait for label "Source edge plate-edge@1 · endpoints [10.0, 10.0, 70.0, 90.0] mm"
+expect label "Nominal 100 mm · limits [99.8, 100.3] mm" shown
+
+# A published coordinate changed alone: the drawing no longer matches its source.
+click field "SVG exchange"
+key Ctrl+A
+type "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"72mm\" height=\"92mm\" viewBox=\"4 4 72 92\"><metadata>plate-edge@1 10 10 70 90 0.2 0.3</metadata><line id=\"edge\" x1=\"10\" y1=\"10\" x2=\"71\" y2=\"90\" stroke=\"black\"/><text x=\"10\" y=\"10\" font-size=\"3\">100 mm +0.3 / -0.2</text></svg>"
+click button "Reopen SVG"
+wait for label "Edit refused · drawing outside the supported canonical SVG subset"
+
+# A tolerance wider than the edge.
+click field "Feature@revision, endpoints x1 y1 x2 y2 and deviations − + (mm)"
+key Ctrl+A
+type "plate-edge@2 0 0 3 4 6 0.1"
+click button "Accept geometry and tolerance"
+wait for label "Edit refused · invalid edge or tolerance interval"
+click button "Publish SVG"
+wait for label "<svg *<metadata>plate-edge@1 10 10 70 90 0.2 0.3</metadata>*</svg>"
+snapshot "drawing-reopened"
+tree

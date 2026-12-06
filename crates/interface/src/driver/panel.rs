@@ -1824,6 +1824,75 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 say(w, &l, super::frame_inspection::NO_THREAD);
             }
         });
+        // The inventory ledger (stage 104): a delivery tracked through the store's lot ledger,
+        // racing reservations, a 4/5 yield, a retried delivery and an offline Cell's share.
+        let l = lab.clone();
+        look::button(w, panel_row, super::inventory_ledger::TITLE, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::inventory_ledger::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-inventory-ledger".into())
+                .spawn(move || {
+                    let (text, out) = super::inventory_ledger::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::inventory_ledger::NO_THREAD);
+            }
+        });
+        // Sun and water on a plot (stage 091a): a wall's noon shadow, a day's sun hours with a
+        // moved building, a valley's drainage and the poles, in a thread of its own.
+        let l = lab.clone();
+        look::button(w, panel_row, super::sun_water::BENCH, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::sun_water::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-sun-water".into())
+                .spawn(move || {
+                    let (text, out) = super::sun_water::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::sun_water::NO_THREAD);
+            }
+        });
+        // A city region download (stage 086): the Navigation panel's regional acquisition from a
+        // local source, interrupted, resumed and published, in a thread of its own.
+        let l = lab.clone();
+        look::button(w, panel_row, super::city_region::BENCH, move |w| {
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
+            say(w, &l, super::city_region::WORKING);
+            let (poster, status, lines) = (w.poster(), l.status, l.lines);
+            let started = std::thread::Builder::new()
+                .name("lince-city-region".into())
+                .spawn(move || {
+                    let (text, out) = super::city_region::showcase();
+                    poster.post(move |w: &mut World| {
+                        let out: Vec<Arc<str>> =
+                            out.iter().map(|t| Arc::from(t.as_str())).collect();
+                        w.set(lines, Arc::<[Arc<str>]>::from(out));
+                        w.set(status, Arc::from(text.as_str()));
+                    });
+                });
+            if started.is_err() {
+                say(w, &l, super::city_region::NO_THREAD);
+            }
+        });
         // Two devices on one hosted place (stage 088): the editor's desktop and the visitor's
         // phone walk the street, the ball is edited, the visitor revoked, the desktop reconnects.
         let l = lab.clone();
@@ -1834,6 +1903,79 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
+        // The place package writer (stages 089 and 093): the workspace packages the place
+        // castles open by their path, written from the supplied scene into the folder named here.
+        let packages_row = look::row(w, shelf, 6.0);
+        look::label(
+            w,
+            packages_row,
+            look::BODY,
+            look::INK,
+            super::place_packages::FOLDER,
+        );
+        let packages_folder = look::input(
+            w,
+            packages_row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            super::place_packages::FOLDER,
+            "",
+            4096,
+        );
+        let l = lab.clone();
+        look::button(w, packages_row, super::place_packages::TITLE, move |w| {
+            let folder = look::field_text(w, packages_folder);
+            let (status, lines) = super::place_packages::write(&folder);
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The observed captures (stage 098): the registered views "Refresh an observed layer"
+        // reads on its schedule, written, changed and lost in the folder named here, and a day of
+        // minute updates through the layer's history.
+        let captures_row = look::row(w, shelf, 6.0);
+        look::label(
+            w,
+            captures_row,
+            look::BODY,
+            look::INK,
+            super::observed_captures::FOLDER,
+        );
+        let captures_folder = look::input(
+            w,
+            captures_row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            super::observed_captures::FOLDER,
+            "",
+            4096,
+        );
+        let captures_buttons = look::wrap_row(w, shelf);
+        for button in [
+            super::observed_captures::WRITE,
+            super::observed_captures::CHANGE_FRONT,
+            super::observed_captures::CHANGE_SIDE,
+            super::observed_captures::LOSE_SIDE,
+        ] {
+            let l = lab.clone();
+            look::button(w, captures_buttons, button, move |w| {
+                let folder = look::field_text(w, captures_folder);
+                let status = super::observed_captures::write(&folder, button);
+                say(w, &l, &status);
+            });
+        }
+        let l = lab.clone();
+        look::button(
+            w,
+            captures_buttons,
+            super::observed_captures::DAY,
+            move |w| {
+                let line: Arc<str> =
+                    Arc::from(crate::periodic_observation::day_of_minute_updates());
+                w.set(l.page, Page::Results);
+                w.set(l.lines, Arc::<[Arc<str>]>::from(vec![line.clone()]));
+                say(w, &l, &line);
+            },
+        );
         // The deferred study methods each get a line of their own, kept inside the panel's 616 px.
         // The circuit heat bench (stage 162): the B44 device's losses on its thermal ladder in
         // the circuit's own group, against the exact piecewise-exponential reference.

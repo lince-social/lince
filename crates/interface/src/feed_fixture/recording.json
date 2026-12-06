@@ -1,0 +1,107 @@
+[
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 0,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 0,
+  "image": "empty.png"
+ },
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 1000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 1000,
+  "image": "left.png"
+ },
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 2000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 2000,
+  "image": "zone.png",
+  "confirmations": {
+   "vlm-1": 0.9
+  }
+ },
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 3000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 3000,
+  "image": "zone.png",
+  "confirmations": {
+   "vlm-1": 0.9
+  }
+ },
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 4000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 4000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 5000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 5000,
+  "image": "zone.png",
+  "confirmations": {
+   "vlm-1": 0.3
+  }
+ },
+ {
+  "camera": "side",
+  "domain": "bay-clock",
+  "ms": 5600,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "bay-clock",
+  "ms": 6000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "side",
+  "domain": "lab-clock",
+  "ms": 7000,
+  "image": "empty.png"
+ },
+ {
+  "camera": "front",
+  "domain": "lab-clock",
+  "ms": 7000,
+  "image": "zone.png"
+ }
+]

@@ -1013,6 +1013,108 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-088-two-devices.case",
         include_str!("../../cases/workspace-088-two-devices.case"),
     ),
+    // Stage 084: the globe to room castle, the 40 mm ball measured, the dateline and pole crossed,
+    // the epoch's day side and the flat and outer views.
+    (
+        "workspace-084-globe-to-room.case",
+        include_str!("../../cases/workspace-084-globe-to-room.case"),
+    ),
+    // Stage 085: the scale route's paired traversal, the globe's die and an invented world's 7 mm
+    // feature with a thousand times wider empty extent and identical draw lists.
+    (
+        "workspace-085-invented-world-route.case",
+        include_str!("../../cases/workspace-085-invented-world-route.case"),
+    ),
+    // Stage 086: the Laboratory's city region download, interrupted, resumed on its verified
+    // checkpoints, published and pinned with its cube cover and cost card.
+    (
+        "workspace-086-city-region-download.case",
+        include_str!("../../cases/workspace-086-city-region-download.case"),
+    ),
+    // Stage 087: the 100 000-feature city index built, searched by name and box, a bookmark
+    // revisited and a moved one reported, the missing fine tile's fallback read offline.
+    (
+        "workspace-087-city-revisit.case",
+        include_str!("../../cases/workspace-087-city-revisit.case"),
+    ),
+    // Stage 089: a public visitor copy published from the host's authorized package and reopened
+    // offline without its private documents, a denied payload and a missing chunk refused.
+    (
+        "workspace-089-visitor-copy.case",
+        include_str!("../../cases/workspace-089-visitor-copy.case"),
+    ),
+    // Stage 090: the supplied photographs reconstructed in the bounded worker, reviewed, accepted,
+    // reopened, cancelled, and a pair without parallax refused with its evidence.
+    (
+        "workspace-090-photo-mesh.case",
+        include_str!("../../cases/workspace-090-photo-mesh.case"),
+    ),
+    // Stage 091: a registered orthophoto draped on a height grid with holes, previewed, saved,
+    // reopened, and registered again from control ties.
+    (
+        "workspace-091-terrain-drape.case",
+        include_str!("../../cases/workspace-091-terrain-drape.case"),
+    ),
+    // Stage 091a: the Laboratory's sun and water bench, a wall's noon shadow, a moved building's
+    // partial recompute, a valley's drainage, the poles and the worker budget.
+    (
+        "workspace-091a-sun-and-water.case",
+        include_str!("../../cases/workspace-091a-sun-and-water.case"),
+    ),
+    // Stage 093: a regenerated scene reviewed against the hand-edited one, its pose conflict
+    // resolved, adopted, opened offline and undone.
+    (
+        "workspace-093-regenerated-scene.case",
+        include_str!("../../cases/workspace-093-regenerated-scene.case"),
+    ),
+    // Stage 096: a recorded loading bay watched for a named event, replayed, confirmed by a
+    // recorded model only on its candidates, a skewed view and another clock told apart.
+    (
+        "workspace-096-named-feed-event.case",
+        include_str!("../../cases/workspace-096-named-feed-event.case"),
+    ),
+    // Stage 098: an observed layer on a one-second schedule over captures that change twice and
+    // lose a view, manual cells kept, stopped, pinned, restarted, a day compacted.
+    (
+        "workspace-098-observed-layer-refresh.case",
+        include_str!("../../cases/workspace-098-observed-layer-refresh.case"),
+    ),
+    // Stage 099: the replayed depth windows, the static one adding no brick and two changes
+    // recovered, accepted and reopened, a misaligned window rejected, a stopped run released.
+    (
+        "workspace-099-changing-geometry.case",
+        include_str!("../../cases/workspace-099-changing-geometry.case"),
+    ),
+    // Stage 100: the sheet-metal strip unfolded to its 125.07964 mm blank, refolded to its flanges,
+    // a hem refused with the accepted pattern kept.
+    (
+        "workspace-100-sheet-metal-pattern.case",
+        include_str!("../../cases/workspace-100-sheet-metal-pattern.case"),
+    ),
+    // Stage 101: the laminate layup regenerated with a thicker core and a third repeat, each ply
+    // keeping its source and material, a malformed ply refused.
+    (
+        "workspace-101-laminate-layup.case",
+        include_str!("../../cases/workspace-101-laminate-layup.case"),
+    ),
+    // Stage 102: the toleranced drawing published as SVG, pasted back and reopened to its source
+    // edge with the same limits, a moved coordinate refused.
+    (
+        "workspace-102-manufacturing-drawing.case",
+        include_str!("../../cases/workspace-102-manufacturing-drawing.case"),
+    ),
+    // Stage 103: the surveyed corridor's alignment edited and its section inspected, the review's
+    // 480 m³ surveyed cut with 40 m of unknown coverage.
+    (
+        "workspace-103-surveyed-corridor.case",
+        include_str!("../../cases/workspace-103-surveyed-corridor.case"),
+    ),
+    // Stage 104: the Laboratory's inventory ledger, racing reservations, a 4/5 yield with its
+    // rounding posting, a retried delivery and an offline Cell's share.
+    (
+        "workspace-104-inventory-ledger.case",
+        include_str!("../../cases/workspace-104-inventory-ledger.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

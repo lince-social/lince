@@ -182,7 +182,8 @@ pub enum Step {
     Wheel(Target, Option<[f32; 2]>, f32),
     /// `key CHORD`: a key with its modifiers (`Tab`, `Enter`, `Escape`, `Ctrl+Z`, `Shift+Tab`).
     Key(String),
-    /// `type "text"`: typed into whatever has the keyboard.
+    /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
+    /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`).
     Type(String),
     /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
     Choose(Target, String),

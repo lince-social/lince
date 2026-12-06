@@ -1,0 +1,66 @@
+# Stage 083 (Workspace WC, fragments): a fragment moved into a different world.
+# "Move a place fragment" cuts the bundled bracket scene (left blank, the Offline package's
+# supplied scene) with a box across a source boundary: the first bracket assembly, native to the
+# scene, and the washer from the parts library, rebased on the washer, the second assembly and
+# the private jig outside. The fragment is written to a fresh package in the home folder and
+# reopened offline from there to be placed into an empty fictional world: once as a shared
+# instance (its four definitions keep their revisions) and then, on that result, as an editable
+# copy (four more definitions of its own). The source and destination packages are not changed.
+case workspace_083_place_fragment
+tags workspace
+output 1920x1200
+timeout 60
+folder "places"
+
+place "Move a place fragment"
+wait for group "Move a place fragment"
+
+# The fragment: two placements across the scene and its library, a fresh package.
+click field "Selection min, max and new origin (metres)"
+key Ctrl+A
+type "[[-0.1,-1,-1],[0.3,1,1],[0.25,0,0]]"
+click field "New output package"
+type "~/places/fragment.lince-workspace"
+click button "Extract fragment"
+wait for label "Place result" value "Wrote revision * with 2 placements of 4 definitions, * payloads and * attribution entries."
+# Written once: the package is never overwritten.
+click button "Extract fragment"
+wait for label "Place result" value "*exists*"
+
+# Reopened offline and placed in a fictional world as a shared instance.
+click field "Source workspace package (blank for the bundled bracket scene)"
+type "~/places/fragment.lince-workspace"
+click field "Occurrence translation (metres)"
+key Ctrl+A
+type "[10,0,0]"
+click field "New output package"
+key Ctrl+A
+type "~/places/world-1.lince-workspace"
+click button "Place shared instance"
+wait for label "Place result" value "Wrote revision * with 2 placements of 4 definitions, * payloads and * attribution entries."
+
+# The same fragment placed again in that world as an editable copy: its definitions are its own.
+click field "Destination workspace package for placing (blank for an empty fictional world)"
+type "~/places/world-1.lince-workspace"
+click field "Occurrence translation (metres)"
+key Ctrl+A
+type "[20,0,0]"
+click field "New output package"
+key Ctrl+A
+type "~/places/world-2.lince-workspace"
+click button "Place editable copy"
+wait for label "Place result" value "Wrote revision * with 4 placements of 8 definitions, * payloads and * attribution entries."
+
+# A selection holding no placement origin is refused.
+click field "Source workspace package (blank for the bundled bracket scene)"
+key Ctrl+A
+key Backspace
+click field "Selection min, max and new origin (metres)"
+key Ctrl+A
+type "[[5,5,5],[6,6,6],[0,0,0]]"
+click field "New output package"
+key Ctrl+A
+type "~/places/empty.lince-workspace"
+click button "Extract fragment"
+wait for label "Place result" value "No placement origins inside the selected region"
+tree

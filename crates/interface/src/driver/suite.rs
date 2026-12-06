@@ -456,6 +456,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-082-region-replace.case",
         include_str!("../../cases/workspace-082-region-replace.case"),
     ),
+    // Stage 083: a fragment cut across a source boundary, reopened offline and placed in a
+    // fictional world as a shared instance and an editable copy.
+    (
+        "workspace-083-place-fragment.case",
+        include_str!("../../cases/workspace-083-place-fragment.case"),
+    ),
     (
         "workspace-116-wiring.case",
         include_str!("../../cases/workspace-116-wiring.case"),

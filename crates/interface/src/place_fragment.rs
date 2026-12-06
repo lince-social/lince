@@ -8,18 +8,25 @@ use lince_scene::{
     ids::{ObjectId, RevisionId, SlotId},
 };
 use lince_world::package::{
-    export::{export, reachable},
+    export::{Catalogue, Profile, export, reachable},
+    fixture::supplied,
     short,
 };
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 const FORM: Form = Form {
     fields: &[
-        ("Source workspace package", ""),
+        (
+            "Source workspace package (blank for the bundled bracket scene)",
+            "",
+        ),
         (
             "Selection min, max and new origin (metres)",
             "[[-10,-10,-10],[10,10,10],[0,0,0]]",
         ),
-        ("Destination workspace package (for placing)", ""),
+        (
+            "Destination workspace package for placing (blank for an empty fictional world)",
+            "",
+        ),
         ("Occurrence translation (metres)", "[0,0,0]"),
         ("New output package", ""),
     ],
@@ -110,8 +117,37 @@ fn place(
     dst.validate().map_err(|e| format!("{e:?}"))?;
     Ok(parts)
 }
+/// The supplied bracket scene (the Offline package's), as its package reopens.
+fn bundled() -> (Catalogue, Profile) {
+    let f = supplied();
+    (f.catalogue, f.profile)
+}
+/// An empty world under the bracket scene's grant: no documents but its own scene, no payloads.
+fn fictional_world() -> (Catalogue, Profile) {
+    let (mut cat, mut profile) = bundled();
+    let scene = profile.scene;
+    cat.payloads.clear();
+    cat.documents.retain(|&id, _| id == scene);
+    if let Some(world) = cat.documents.get_mut(&scene) {
+        world.document.placements.clear();
+        world.document.definitions.clear();
+        world.name = "Fictional world".into();
+    }
+    profile.name = "Fictional world".into();
+    (cat, profile)
+}
+fn package(
+    text: &str,
+    blank: fn() -> (Catalogue, Profile),
+) -> Result<(Catalogue, Profile), String> {
+    if text.trim().is_empty() {
+        Ok(blank())
+    } else {
+        catalogue(&crate::place_form::path(text))
+    }
+}
 fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
-    let (mut src, mut profile) = catalogue(Path::new(&v[0]))?;
+    let (mut src, mut profile) = package(&v[0], bundled)?;
     let original = profile.scene;
     let mut holder = src.documents.remove(&original).ok_or("No source scene")?;
     let (cat, p) = if action == "Extract fragment" {
@@ -124,7 +160,7 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         src.documents.insert(profile.scene, holder);
         (src, profile)
     } else {
-        let (mut dst, p) = catalogue(Path::new(&v[2]))?;
+        let (mut dst, p) = package(&v[2], fictional_world)?;
         if profile.grant > p.grant || holder.rights > p.grant {
             return Err("Destination grant is narrower than the fragment; extract a compatible fragment first".into());
         }
@@ -163,13 +199,15 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         (dst, p)
     };
     let exported = export(&cat, &p, &OneStore).map_err(|e| e.to_string())?;
-    write_new(Path::new(&v[4]), &exported)?;
+    write_new(&crate::place_form::path(&v[4]), &exported)?;
+    let scene = &cat.documents[&p.scene].document;
     Ok((
         v.to_vec(),
         format!(
-            "Wrote revision {} with {} placements, {} payloads and {} attribution entries.",
+            "Wrote revision {} with {} placements of {} definitions, {} payloads and {} attribution entries.",
             short(&exported.root),
-            cat.documents[&p.scene].document.placements.len(),
+            scene.placements.len(),
+            scene.definitions.len(),
             exported.manifest.payloads.len(),
             exported.manifest.credits.len()
         ),

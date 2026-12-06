@@ -278,6 +278,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-037-articulated-pose.case",
         include_str!("../../cases/workspace-037-articulated-pose.case"),
     ),
+    // Stage 064: a structure from reusable parts; a door moved in plan and section, reopened.
+    (
+        "workspace-064-structure.case",
+        include_str!("../../cases/workspace-064-structure.case"),
+    ),
     // Stage 033: a cave overhang and a protected passage carved in a field of bricks.
     (
         "workspace-033-cave-overhang.case",

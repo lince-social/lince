@@ -74,6 +74,7 @@
 //! the edge; the texture sampler repeats with trilinear filtering. Formats: [`shaders::formats`].
 
 pub mod anatomy;
+pub mod building;
 pub mod bvh;
 pub mod cache;
 pub mod cad_history;

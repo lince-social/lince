@@ -1295,6 +1295,13 @@ fn builder(lab: Rc<Lab>) -> Builder {
             super::articulated::TITLE,
             super::articulated::place,
         );
+        // Stage 064: a structure from reusable parts, with its drawings.
+        look::button(
+            w,
+            assembly_row,
+            super::structure::TITLE,
+            super::structure::place,
+        );
         // The circuit experiment (stage 119): an RC's resistor swept against assertions, one value
         // adopted, the experiment reopened and reproduced.
         let l = lab.clone();

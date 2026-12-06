@@ -661,6 +661,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-027-kamalie-room.case",
         include_str!("../../cases/workspace-027-kamalie-room.case"),
     ),
+    // Stage 029: the Topology Castle's doorway on a new room wall: jambs and lintel dragged
+    // through intermediate previews, refused past the wall's edge, cancelled, set and committed as
+    // one edit; a stale commit refused, undo and redo.
+    (
+        "workspace-029-opening-preview.case",
+        include_str!("../../cases/workspace-029-opening-preview.case"),
+    ),
     // Stage 045: a sensor wired to a lamp drives one lamp housing while the other keeps its
     // constant glow; the light sensor reads the lamp's lumens, nothing wakes when idle, the
     // connection and the controller removed.

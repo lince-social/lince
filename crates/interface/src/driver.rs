@@ -79,6 +79,7 @@ pub mod furnish_room;
 pub mod garden;
 pub(crate) mod specialist_study;
 pub(crate) mod relaxation_cycle;
+pub(crate) mod cohesive_opening;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

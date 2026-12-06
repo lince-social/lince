@@ -9,7 +9,7 @@
 //! replay to the same checkpoint.
 
 use lince_network_solver::electrothermal::{
-    self, Device, Glow, METHOD, Protocol, Quota, Run, Stop,
+    self, Device, Event, Glow, METHOD, Protocol, Quota, Run, Stop,
 };
 use std::cell::Cell;
 
@@ -113,8 +113,11 @@ fn lines() -> Result<(String, Vec<String>), String> {
         ),
     ];
 
+    // A shorter run for the bounds below: its load step moved inside it (an event past the
+    // end is refused as an invalid protocol).
     let short = Protocol {
         end_ns: 4_000_000_000,
+        events: vec![(2_000_000_000, Event::Load(12.))],
         ..protocol.clone()
     };
     let asked = Cell::new(0_u32);

@@ -80,6 +80,8 @@ pub mod garden;
 pub(crate) mod specialist_study;
 pub(crate) mod relaxation_cycle;
 pub(crate) mod cohesive_opening;
+mod linked_study;
+pub(crate) mod coupon_press;
 pub mod heat_history;
 pub mod input;
 pub mod kamalie;

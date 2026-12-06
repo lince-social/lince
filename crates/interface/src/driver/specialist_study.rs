@@ -68,6 +68,9 @@ pub(super) fn run<S: Study>(spec: &Specimen, stop: &Cancel) -> Result<String, St
         other => Err(other.words()),
     }
 }
+// The other specialist castles (stages 154 to 182) open through here; on this branch alone
+// only the projected castle does.
+#[allow(dead_code)]
 pub fn open<S: Study + 'static>(
     w: &mut World,
     item: ItemId,

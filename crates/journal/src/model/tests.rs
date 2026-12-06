@@ -1347,7 +1347,11 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
     let revision = store.revision();
     let survived = disk.lock().expect("disk").process_crash();
     drop(store);
-    let (mut store, opened) = reopen(survived, &chunks);
+    // The reopened store writes to a disk of its own: the snapshot below is taken there, so the
+    // second crash must be of that disk, not of the first one.
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
     assert!(opened.notices.is_empty(), "{:?}", opened.notices);
     assert_eq!(store.document(), &posed);
     assert_eq!(store.revision(), revision);

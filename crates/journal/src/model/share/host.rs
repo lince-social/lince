@@ -212,15 +212,17 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
             }
             DocOp::Place { placement, .. } => cells.push(cell_of(&placement.pose)),
             DocOp::Remove { was, .. } => cells.push(cell_of(&was.pose)),
-            // Hiding an occurrence and editing a support change what the placement shows where
-            // it stands: its cell, as an override does.
+            // Hiding an occurrence, editing a support and relating a part (stage 034) change what
+            // the placement shows where it stands: its cell, as an override does.
             DocOp::Reparent { slot, .. }
             | DocOp::Override { slot, .. }
             | DocOp::Select { slot, .. }
             | DocOp::Bind { slot, .. }
             | DocOp::Declare { slot, .. }
             | DocOp::Hide { slot, .. }
-            | DocOp::Support { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
+            | DocOp::Support { slot, .. }
+            | DocOp::Relate { slot, .. }
+            | DocOp::Shape { slot, .. } => cells.push(cell_of(&doc.placements.get(slot)?.pose)),
             // Mounting moves the placement onto a face of its support, like a move: the cell it
             // stands in and the cells of the supports it leaves and joins.
             DocOp::Mount { slot, from, to } => {

@@ -1,0 +1,48 @@
+# Stage 111's showcase (Automatic exploration AUTO.T01 to AUTO.T03, DEX.5): an opt-in tour of the
+# Showoff room's subjects over stage 044's Enter and Surroundings commands, on the Laboratory.
+# Its route names the screw, a private safe, the lamp, an archive shelf that is offline, and the
+# assembly; two seconds at each, one-second scale transitions, a 4 KiB demand cap. The person
+# takes control during the first transition: the camera action is cancelled, the view stays at
+# the room, the tour's demand is released and it asks for no wake-up; idle time does not resume
+# it. Resumed, it reaches the screw; Return goes back to the room with no demand left. The unit
+# tests of `crate::tour` prove the same and that private, offline and revoked subjects are never
+# chosen as the next target.
+case workspace_111_tour_and_takeover
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Start tour"
+click button "Start tour"
+wait for label "Laboratory status" value "Moving from Showoff room to Bracket assembly (0.00 of 1.00 s) toward Bracket screw"
+click button "Advance 0.5 s"
+wait for label "Laboratory status" value "Moving from Showoff room to Bracket assembly (0.50 of 1.00 s) toward Bracket screw"
+wait for label "Demand · 2 tour-only leases, 1280 of 4096 bytes"
+
+# Take control during the scale transition.
+click button "Take control"
+wait for label "Laboratory status" value "Paused at Showoff room: you have control"
+wait for label "Demand · 0 tour-only leases, 0 of 4096 bytes"
+wait for label "Camera actions · 1 issued, 1 cancelled · no wake-up"
+wait for label "Writes · none: no authored transform, possession, model change or solver start"
+click button "Advance 0.5 s"
+wait for label "Laboratory status" value "Paused at Showoff room: you have control"
+snapshot "tour-taken-over"
+
+# Only an explicit Resume goes on.
+click button "Resume tour"
+click button "Advance 0.5 s"
+click button "Advance 0.5 s"
+click button "Advance 0.5 s"
+click button "Advance 0.5 s"
+wait for label "Laboratory status" value "At Bracket screw (0.00 of 2.00 s)"
+wait for label "Visited · Bracket screw"
+
+# Return to the starting subject; the tour's demand is gone.
+click button "Return to start"
+wait for label "Laboratory status" value "Tour stopped at Showoff room"
+wait for label "Demand · 0 tour-only leases, 0 of 4096 bytes"
+wait for label "Camera actions · 3 issued, 1 cancelled · no wake-up"
+snapshot "tour-returned"
+tree

@@ -1,0 +1,13 @@
+case workspace_070_movement_module
+tags workspace
+output 1920x1200
+timeout 30
+emit "open-laboratory"
+click button "Movement module"
+click button "Pass sensor"
+wait for label "OUT high"
+click button "Open and probe OUT"
+click button "Try hosted edit"
+wait for label "Board edit denied"
+click button "Reopen offline"
+wait for label "Board source unloaded"

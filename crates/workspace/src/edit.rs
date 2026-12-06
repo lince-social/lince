@@ -541,6 +541,12 @@ fn build_page(
             if let Some(navigation) = w.ext::<lince_component_hosts::OrbitFlyWalkPage>() {
                 (navigation.0)(w, page);
             }
+            if let Some(content) = w.ext::<lince_component_hosts::RoomContentPage>() {
+                (content.0)(w, page);
+            }
+            if let Some(observe) = w.ext::<lince_component_hosts::ObserveFollowPage>() {
+                (observe.0)(w, page);
+            }
         }
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),

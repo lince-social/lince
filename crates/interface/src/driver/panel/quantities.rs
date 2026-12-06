@@ -191,20 +191,23 @@ impl Bench {
     }
 }
 
-fn count_text(count: Count) -> String {
+pub(super) fn count_text(count: Count) -> String {
     match count {
         Count::Exact(n) => format!("{n} {COUNT_UNIT}"),
         Count::AtLeast(n) => format!("at least {n} {COUNT_UNIT}"),
     }
 }
 
-fn quantity_text(quantity: Quantity, unit: &str) -> String {
+pub(super) fn quantity_text(quantity: Quantity, unit: &str) -> String {
     match quantity {
         Quantity::Known(value) => format!("{value:.3} {unit}"),
         Quantity::Unknown(Missing::MeshUnloaded) => "unknown (mesh unloaded)".into(),
         Quantity::Unknown(Missing::OpenMesh) => "none (open mesh)".into(),
         Quantity::Unknown(Missing::InvalidMesh) => "unknown (invalid mesh)".into(),
         Quantity::Unknown(Missing::Incomplete) => "unknown (incomplete count)".into(),
+        Quantity::Unknown(Missing::NotExact) => "unknown (not exact)".into(),
+        Quantity::Unknown(Missing::Ambiguous) => "unknown (ambiguous history)".into(),
+        Quantity::Unknown(Missing::KernelFailed) => "unknown (history failed)".into(),
     }
 }
 

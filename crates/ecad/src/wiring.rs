@@ -1,0 +1,99 @@
+//! Read-only comparison of a revisioned physical prototype with the source design.
+use crate::{Document, Id, Pin, Point, Result, prototype::Prototype};
+use std::collections::{BTreeMap, BTreeSet};
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Location {
+    pub pin: Pin,
+    pub expected: Option<Id>,
+    pub contact: Option<String>,
+    pub realized: Option<Id>,
+    pub pad: String,
+    pub board: Point,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Open,
+    Short,
+    UnassignedContact,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    pub kind: Fault,
+    pub locations: Vec<Location>,
+}
+pub struct Comparison {
+    pub source_revision: u64,
+    pub prototype_revision: u64,
+    pub findings: Vec<Finding>,
+    pub pins: BTreeMap<Pin, Location>,
+}
+impl Comparison {
+    pub fn inspect(d: &Document, p: &Prototype, can_read: bool) -> Result<Self> {
+        if !can_read {
+            return Err("Schematic and contact graph permission required".into());
+        }
+        let t = p.topology(d)?;
+        let mut pins = BTreeMap::new();
+        let mut intended: BTreeMap<Id, Vec<Pin>> = BTreeMap::new();
+        let mut realized: BTreeMap<Id, Vec<Pin>> = BTreeMap::new();
+        for (&instance, i) in &d.design().instances {
+            for &terminal in d.design().parts[&i.part].terminals.keys() {
+                let pin = Pin { instance, terminal };
+                let source = d.design().select(pin).ok_or("unknown schematic pin")?;
+                let hole = t.pin_hole.get(&pin);
+                let actual = hole.map(|h| t.hole_net[h]);
+                if let Some(n) = source.net {
+                    intended.entry(n).or_default().push(pin);
+                }
+                if let Some(n) = actual {
+                    realized.entry(n).or_default().push(pin);
+                }
+                pins.insert(
+                    pin,
+                    Location {
+                        pin,
+                        expected: source.net,
+                        contact: hole.cloned(),
+                        realized: actual,
+                        pad: source.footprint_pad.into(),
+                        board: source.board_at,
+                    },
+                );
+            }
+        }
+        let mut findings = Vec::new();
+        let mut report = |kind, list: &[Pin]| {
+            findings.push(Finding {
+                kind,
+                locations: list.iter().map(|p| pins[p].clone()).collect(),
+            })
+        };
+        for intended in intended.values() {
+            let fragments: BTreeSet<_> = intended.iter().filter_map(|p| pins[p].realized).collect();
+            if fragments.len() > 1 || intended.iter().any(|p| pins[p].contact.is_none()) {
+                report(Fault::Open, intended);
+            }
+        }
+        for joined in realized.values() {
+            let names: BTreeSet<_> = joined.iter().filter_map(|p| pins[p].expected).collect();
+            if names.len() > 1 {
+                report(Fault::Short, joined);
+            }
+            if joined.len() > 1 && joined.iter().any(|p| pins[p].expected.is_none()) {
+                report(Fault::UnassignedContact, joined);
+            }
+        }
+        Ok(Self {
+            source_revision: d.revision(),
+            prototype_revision: p.revision(),
+            findings,
+            pins,
+        })
+    }
+    pub fn probe(&self, pin: Pin, d: &Document, p: &Prototype) -> Result<&Location> {
+        if d.revision() != self.source_revision || p.revision() != self.prototype_revision {
+            return Err("Wiring comparison is stale".into());
+        }
+        self.pins.get(&pin).ok_or_else(|| "unknown terminal".into())
+    }
+}

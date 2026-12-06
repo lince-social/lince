@@ -11,11 +11,20 @@
 //!   "at least" ([`Count::AtLeast`]), and the quantities above it are [`Missing::Incomplete`].
 //! - **Measures come from meshes and say so.** A closed, consistently oriented shell has an area
 //!   and a volume; an open one has an area and no volume ([`Missing::OpenMesh`]). Both carry the
-//!   error class [`ERROR_CLASS`]. Exact measures join at stage 063 through the same [`Row`].
+//!   error class [`ERROR_CLASS`].
+//! - **Exact measures come from the kernel through the same rows** (stage 063, D11.7 step two,
+//!   D10.9). A definition whose placements carry an exact history (stage 062's
+//!   `Placement::shape`) is measured by the kernel [`Takeoff::sync_exact`] is given: its length,
+//!   area and volume, with [`Provenance::Exact`] naming the history. A row with an exact measure
+//!   reads no mesh. Placements of one definition that carry different histories make its measure
+//!   [`Missing::Ambiguous`], and a history that does not evaluate makes it
+//!   [`Missing::KernelFailed`]: the line stays listed with its exact count, and the table names
+//!   what to repair ([`Repair`]), as does a picked placement no longer in the document.
 //! - **Counts need no geometry.** The count queries never read a mesh, so unloading the scene's
 //!   meshes marks none of them and the counts read the same ([`Takeoff::unload_meshes`]).
 //! - **Bound to its inputs.** A [`Header`] names the recipe and the revision of what was
-//!   counted: the digest of the selection's tally and the recipe.
+//!   counted: the digest of the selection's tally, the recipe and the exact histories of the
+//!   lines it lists. Earlier takeoffs stay readable by revision ([`exact::Revisions`]).
 //!
 //! [`Takeoff`] feeds the engine from a model [`Document`] of the one store: each definition's
 //! slots and the selected placements, by definition. The document keeps composition acyclic
@@ -24,12 +33,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use lince_scene::doc::finish::{Feature, Shape};
 use lince_scene::doc::{DocError, Document, MAX_DEPTH};
 use lince_scene::ids::{RevisionId, SlotId};
 
 use crate::digest::{Content, ContentHasher, Digest};
 use crate::mesh::Mesh;
 use crate::query::{Cx, Engine, Entry, Rules, Stats};
+
+pub mod exact;
 
 /// A definition as the engine sees it: a row [`Takeoff`] interns its revision key to.
 pub type Def = u32;
@@ -39,15 +51,23 @@ pub type Sel = u32;
 
 /// The unit of a count: each.
 pub const COUNT_UNIT: &str = "ea";
+/// The unit of a length.
+pub const LENGTH_UNIT: &str = "m";
 /// The unit of an area.
 pub const AREA_UNIT: &str = "m²";
 /// The unit of a volume.
 pub const VOLUME_UNIT: &str = "m³";
 /// The error class of a measure taken from a mesh (exact measures come with stage 063).
 pub const ERROR_CLASS: &str = "mesh-measured";
+/// The error class of a measure the kernel took from an exact history (stage 063).
+pub const EXACT_CLASS: &str = "exact";
 
 /// The domain the revision of a header is hashed in.
 const REVISION_DOMAIN: &str = "lince-incremental 2026-12-05 takeoff revision";
+/// The domain an exact history is hashed in.
+const HISTORY_DOMAIN: &str = "lince-incremental 2026-12-05 exact history";
+/// The most kernel results a takeoff keeps for histories it may meet again.
+const KERNEL_CACHE: usize = 256;
 
 /// One placement of a definition: in another definition's slot, or a selected placement.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -110,6 +130,8 @@ impl Content for Recipe {
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Multiplicity {
     pub count: u64,
+    /// The sum over its occurrences of each one's scale: its length's factor.
+    pub length_factor: f64,
     /// The sum over its occurrences of the square of each one's scale: its area's factor.
     pub area_factor: f64,
     /// The sum of the cube of each one's scale: its volume's factor.
@@ -121,6 +143,7 @@ impl Multiplicity {
     pub fn one(scale: f64) -> Multiplicity {
         Multiplicity {
             count: 1,
+            length_factor: scale,
             area_factor: scale * scale,
             volume_factor: scale * scale * scale,
         }
@@ -130,6 +153,7 @@ impl Multiplicity {
     fn scaled(&self, scale: f64) -> Multiplicity {
         Multiplicity {
             count: self.count,
+            length_factor: self.length_factor * scale,
             area_factor: self.area_factor * scale * scale,
             volume_factor: self.volume_factor * scale * scale * scale,
         }
@@ -139,6 +163,7 @@ impl Multiplicity {
     fn plus(&self, other: &Multiplicity) -> Option<Multiplicity> {
         Some(Multiplicity {
             count: self.count.checked_add(other.count)?,
+            length_factor: self.length_factor + other.length_factor,
             area_factor: self.area_factor + other.area_factor,
             volume_factor: self.volume_factor + other.volume_factor,
         })
@@ -149,6 +174,7 @@ impl Content for Multiplicity {
     fn feed(&self, hasher: &mut ContentHasher) {
         hasher
             .u64(self.count)
+            .f64(self.length_factor)
             .f64(self.area_factor)
             .f64(self.volume_factor);
     }
@@ -325,6 +351,13 @@ pub enum Missing {
     InvalidMesh,
     /// The count is not exact, so neither is any total.
     Incomplete,
+    /// A mesh gives no exact length: only an exact history does (stage 063).
+    NotExact,
+    /// The definition's placements carry different exact histories: which one its line measures
+    /// is ambiguous until they are repaired.
+    Ambiguous,
+    /// The definition's exact history does not evaluate.
+    KernelFailed,
 }
 
 /// A measured total, or why it is unknown.
@@ -346,19 +379,63 @@ impl Content for Quantity {
                     Missing::OpenMesh => 1,
                     Missing::InvalidMesh => 2,
                     Missing::Incomplete => 3,
+                    Missing::NotExact => 4,
+                    Missing::Ambiguous => 5,
+                    Missing::KernelFailed => 6,
                 });
             }
         }
     }
 }
 
-/// One definition's line of a takeoff: how many, and their total area and volume.
+/// Where a line's measures come from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Provenance {
+    /// Nothing measured them: they are unknown.
+    Unmeasured,
+    /// A mesh ([`ERROR_CLASS`]).
+    Mesh,
+    /// The kernel, from the exact history with this digest ([`EXACT_CLASS`]).
+    Exact(Digest),
+}
+
+impl Provenance {
+    /// Its error class: the measure's kind, or none.
+    pub fn class(self) -> Option<&'static str> {
+        match self {
+            Provenance::Unmeasured => None,
+            Provenance::Mesh => Some(ERROR_CLASS),
+            Provenance::Exact(_) => Some(EXACT_CLASS),
+        }
+    }
+}
+
+impl Content for Provenance {
+    fn feed(&self, hasher: &mut ContentHasher) {
+        match self {
+            Provenance::Unmeasured => {
+                hasher.u8(0);
+            }
+            Provenance::Mesh => {
+                hasher.u8(1);
+            }
+            Provenance::Exact(history) => {
+                hasher.u8(2).digest(history);
+            }
+        }
+    }
+}
+
+/// One definition's line of a takeoff: how many, and their total length, area and volume.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Row {
     pub definition: Def,
     pub count: Count,
+    /// The sum of each occurrence's overall length (along its x), from an exact history only.
+    pub length: Quantity,
     pub area: Quantity,
     pub volume: Quantity,
+    pub provenance: Provenance,
 }
 
 impl Content for Row {
@@ -368,15 +445,17 @@ impl Content for Row {
             Count::Exact(n) => hasher.u8(0).u64(n),
             Count::AtLeast(n) => hasher.u8(1).u64(n),
         };
+        self.length.feed(hasher);
         self.area.feed(hasher);
         self.volume.feed(hasher);
+        self.provenance.feed(hasher);
     }
 }
 
 /// What a takeoff lists and what it is bound to.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Header {
-    /// The digest of the selection's tally and the recipe.
+    /// The digest of the selection's tally, the recipe and the exact histories of the lines.
     pub revision: Digest,
     pub recipe: Recipe,
     /// The definitions listed, ascending.
@@ -394,6 +473,104 @@ impl Content for Header {
     }
 }
 
+/// What the kernel measures of one exact part (stage 063), in its frame units: its overall size
+/// (length along x, width along y, height along z) and the exact area of its faces and its
+/// volume.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ExactSolid {
+    pub size: [f64; 3],
+    pub area: f64,
+    pub volume: f64,
+}
+
+impl Content for ExactSolid {
+    fn feed(&self, hasher: &mut ContentHasher) {
+        self.size.feed(hasher);
+        hasher.f64(self.area).f64(self.volume);
+    }
+}
+
+/// What the kernel made of a definition's exact history.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Exact {
+    /// The history (by its digest) evaluated to this solid.
+    Solid { history: Digest, solid: ExactSolid },
+    /// The history did not evaluate: the kernel's reason.
+    Failed { history: Digest, why: String },
+    /// The definition's placements carry these different histories.
+    Ambiguous(Vec<Digest>),
+}
+
+impl Content for Exact {
+    fn feed(&self, hasher: &mut ContentHasher) {
+        match self {
+            Exact::Solid { history, solid } => {
+                hasher.u8(0).digest(history);
+                solid.feed(hasher);
+            }
+            Exact::Failed { history, why } => {
+                hasher.u8(1).digest(history).str(why);
+            }
+            Exact::Ambiguous(histories) => {
+                hasher.u8(2);
+                histories.feed(hasher);
+            }
+        }
+    }
+}
+
+/// The digest of an exact history's features: equal histories measure the same, so the kernel
+/// is asked once for each. Anchors do not change a measure and are left out.
+pub fn history_digest(shape: &Shape) -> Digest {
+    let mut hasher = ContentHasher::new(HISTORY_DOMAIN);
+    hasher.u64(shape.features.len() as u64);
+    for feature in &shape.features {
+        hasher.str(feature.name());
+        match *feature {
+            Feature::Block { size } => size.feed(&mut hasher),
+            Feature::Sweep { length } => {
+                hasher.f64(length);
+            }
+            Feature::Fillet { radius } => {
+                hasher.f64(radius);
+            }
+            Feature::Chamfer { distance } => {
+                hasher.f64(distance);
+            }
+            Feature::Shell { thickness } => {
+                hasher.f64(thickness);
+            }
+            Feature::Pattern {
+                count,
+                pitch,
+                diameter,
+            } => {
+                hasher.u32(count).f64(pitch).f64(diameter);
+            }
+        }
+    }
+    hasher.finish()
+}
+
+/// What a takeoff's selection needs repaired before every line it lists can be measured. The
+/// lines stay listed meanwhile, with their counts.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Repair {
+    /// A picked placement no longer in the document: nothing of it is counted.
+    Gone(SlotId),
+    /// A definition whose placements carry different exact histories.
+    Ambiguous {
+        definition: RevisionId,
+        placements: Vec<SlotId>,
+    },
+    /// A definition whose exact history does not evaluate.
+    Failed { definition: RevisionId, why: String },
+}
+
+/// The kernel a takeoff measures exact histories with: the solid, or why the history does not
+/// evaluate (stage 062's adapter is `lince_world::exact_finish::evaluate`).
+pub type Kernel<'a> = &'a dyn Fn(&Shape) -> Result<ExactSolid, String>;
+
 /// An input of the counts.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Field {
@@ -406,6 +583,9 @@ pub enum Field {
     Recipe(Sel),
     /// A definition's mesh: [`Value::Mesh`]. Absent: not loaded.
     Mesh(Def),
+    /// What the kernel made of a definition's exact history: [`Value::Exact`]. Absent: it has
+    /// none, or no kernel was given.
+    Exact(Def),
 }
 
 /// A value of an input or a query.
@@ -418,6 +598,7 @@ pub enum Value {
     Measured(Measured),
     Row(Row),
     Header(Header),
+    Exact(Exact),
 }
 
 impl Content for Value {
@@ -451,6 +632,10 @@ impl Content for Value {
             Value::Header(header) => {
                 hasher.u8(6);
                 header.feed(hasher);
+            }
+            Value::Exact(exact) => {
+                hasher.u8(7);
+                exact.feed(hasher);
             }
         }
     }
@@ -558,6 +743,17 @@ impl Rules for CountRules {
                 let mut hasher = ContentHasher::new(REVISION_DOMAIN);
                 tally.feed(&mut hasher);
                 recipe.feed(&mut hasher);
+                for definition in &rows {
+                    match cx.input(Field::Exact(*definition)) {
+                        Some(Value::Exact(exact)) => {
+                            hasher.u8(1);
+                            exact.feed(&mut hasher);
+                        }
+                        _ => {
+                            hasher.u8(0);
+                        }
+                    }
+                }
                 Value::Header(Header {
                     revision: hasher.finish(),
                     recipe,
@@ -574,36 +770,80 @@ impl Rules for CountRules {
                 } else {
                     Count::AtLeast(multiplicity.count)
                 };
-                let measured = match cx.query(Query::Measure(definition)) {
-                    Value::Measured(measured) => measured,
-                    _ => Measured::Unloaded,
-                };
-                let (area, volume) = match measured {
-                    _ if !complete => (
-                        Quantity::Unknown(Missing::Incomplete),
-                        Quantity::Unknown(Missing::Incomplete),
-                    ),
-                    Measured::Unloaded => (
-                        Quantity::Unknown(Missing::MeshUnloaded),
-                        Quantity::Unknown(Missing::MeshUnloaded),
-                    ),
-                    Measured::Invalid => (
-                        Quantity::Unknown(Missing::InvalidMesh),
-                        Quantity::Unknown(Missing::InvalidMesh),
-                    ),
-                    Measured::Shell { area, volume } => (
-                        Quantity::Known(area * multiplicity.area_factor),
-                        match volume {
-                            Some(volume) => Quantity::Known(volume * multiplicity.volume_factor),
-                            None => Quantity::Unknown(Missing::OpenMesh),
-                        },
-                    ),
+                let unknown = Quantity::Unknown;
+                // An exact history wins over a mesh, and a row that has one reads no mesh.
+                let (length, area, volume, provenance) = match cx.input(Field::Exact(definition)) {
+                    Some(Value::Exact(exact)) => match exact {
+                        _ if !complete => (
+                            unknown(Missing::Incomplete),
+                            unknown(Missing::Incomplete),
+                            unknown(Missing::Incomplete),
+                            Provenance::Unmeasured,
+                        ),
+                        Exact::Solid { history, solid } => (
+                            Quantity::Known(solid.size[0] * multiplicity.length_factor),
+                            Quantity::Known(solid.area * multiplicity.area_factor),
+                            Quantity::Known(solid.volume * multiplicity.volume_factor),
+                            Provenance::Exact(history),
+                        ),
+                        Exact::Failed { .. } => (
+                            unknown(Missing::KernelFailed),
+                            unknown(Missing::KernelFailed),
+                            unknown(Missing::KernelFailed),
+                            Provenance::Unmeasured,
+                        ),
+                        Exact::Ambiguous(_) => (
+                            unknown(Missing::Ambiguous),
+                            unknown(Missing::Ambiguous),
+                            unknown(Missing::Ambiguous),
+                            Provenance::Unmeasured,
+                        ),
+                    },
+                    _ => {
+                        let measured = match cx.query(Query::Measure(definition)) {
+                            Value::Measured(measured) => measured,
+                            _ => Measured::Unloaded,
+                        };
+                        match measured {
+                            _ if !complete => (
+                                unknown(Missing::Incomplete),
+                                unknown(Missing::Incomplete),
+                                unknown(Missing::Incomplete),
+                                Provenance::Unmeasured,
+                            ),
+                            Measured::Unloaded => (
+                                unknown(Missing::MeshUnloaded),
+                                unknown(Missing::MeshUnloaded),
+                                unknown(Missing::MeshUnloaded),
+                                Provenance::Unmeasured,
+                            ),
+                            Measured::Invalid => (
+                                unknown(Missing::InvalidMesh),
+                                unknown(Missing::InvalidMesh),
+                                unknown(Missing::InvalidMesh),
+                                Provenance::Unmeasured,
+                            ),
+                            Measured::Shell { area, volume } => (
+                                unknown(Missing::NotExact),
+                                Quantity::Known(area * multiplicity.area_factor),
+                                match volume {
+                                    Some(volume) => {
+                                        Quantity::Known(volume * multiplicity.volume_factor)
+                                    }
+                                    None => unknown(Missing::OpenMesh),
+                                },
+                                Provenance::Mesh,
+                            ),
+                        }
+                    }
                 };
                 Value::Row(Row {
                     definition,
                     count,
+                    length,
                     area,
                     volume,
+                    provenance,
                 })
             }
         }
@@ -615,7 +855,8 @@ impl Rules for CountRules {
 pub enum Pick {
     /// Every placement.
     Everything,
-    /// These placements; one no longer in the document is skipped.
+    /// These placements; one no longer in the document counts nothing and is named for repair
+    /// ([`Repair::Gone`]).
     Placements(BTreeSet<SlotId>),
 }
 
@@ -627,6 +868,8 @@ pub struct Table {
     pub rows: Vec<(RevisionId, Row)>,
     /// Definitions whose contents were not known.
     pub unknown: Vec<RevisionId>,
+    /// What the selection needs repaired: the lines stay listed meanwhile.
+    pub repair: Vec<Repair>,
 }
 
 /// The selection a [`Takeoff`] reads.
@@ -642,6 +885,14 @@ pub struct Takeoff {
     fed: BTreeSet<Def>,
     /// The definitions with a mesh loaded.
     meshes: BTreeSet<Def>,
+    /// The definitions whose exact measure was set at the last sync.
+    exact: BTreeSet<Def>,
+    /// What the kernel made of each history met, by its digest.
+    kernel_results: HashMap<Digest, Result<ExactSolid, String>>,
+    /// How many times the kernel was asked since the last [`Takeoff::take_kernel_calls`].
+    kernel_calls: u64,
+    /// What the last sync found to repair.
+    repair: Vec<Repair>,
 }
 
 impl std::fmt::Debug for Takeoff {
@@ -649,6 +900,7 @@ impl std::fmt::Debug for Takeoff {
         f.debug_struct("Takeoff")
             .field("definitions", &self.keys.len())
             .field("meshes", &self.meshes.len())
+            .field("exact", &self.exact.len())
             .finish()
     }
 }
@@ -664,6 +916,10 @@ impl Takeoff {
             rows: HashMap::new(),
             fed: BTreeSet::new(),
             meshes: BTreeSet::new(),
+            exact: BTreeSet::new(),
+            kernel_results: HashMap::new(),
+            kernel_calls: 0,
+            repair: Vec::new(),
         }
     }
 
@@ -685,8 +941,101 @@ impl Takeoff {
 
     /// Brings the inputs to `doc`: every definition's slots and the picked placements. A value
     /// equal to the one set before marks nothing, so only what an edit touched recomputes.
-    /// Refuses a document that does not validate (a cycle would never finish counting).
+    /// Refuses a document that does not validate (a cycle would never finish counting). Exact
+    /// histories are not measured: see [`Takeoff::sync_exact`].
     pub fn sync(&mut self, doc: &Document, pick: &Pick) -> Result<(), DocError> {
+        self.bring(doc, pick, None)
+    }
+
+    /// [`Takeoff::sync`], and each definition whose placements carry an exact history measured
+    /// by `kernel`. The kernel is asked once for each history it has not met: adding a placement
+    /// of a history already measured asks it nothing.
+    pub fn sync_exact(
+        &mut self,
+        doc: &Document,
+        pick: &Pick,
+        kernel: Kernel<'_>,
+    ) -> Result<(), DocError> {
+        self.bring(doc, pick, Some(kernel))
+    }
+
+    /// What the kernel makes of `shape`, asked only for a history not met before.
+    fn evaluate(
+        &mut self,
+        history: Digest,
+        shape: &Shape,
+        kernel: Kernel<'_>,
+    ) -> Result<ExactSolid, String> {
+        if let Some(known) = self.kernel_results.get(&history) {
+            return known.clone();
+        }
+        self.kernel_calls = self.kernel_calls.saturating_add(1);
+        let result = kernel(shape);
+        if self.kernel_results.len() >= KERNEL_CACHE {
+            self.kernel_results.clear();
+        }
+        self.kernel_results.insert(history, result.clone());
+        result
+    }
+
+    /// Sets each definition's exact measure from the histories its placements carry, and
+    /// notes what needs repair.
+    fn bring_exact(&mut self, doc: &Document, kernel: Option<Kernel<'_>>) {
+        let mut shaped: BTreeMap<RevisionId, Vec<(SlotId, &Shape)>> = BTreeMap::new();
+        for (slot, placement) in &doc.placements {
+            if let Some(shape) = &placement.shape {
+                shaped
+                    .entry(placement.definition)
+                    .or_default()
+                    .push((*slot, shape));
+            }
+        }
+        let mut exact = BTreeSet::new();
+        if let Some(kernel) = kernel {
+            for (key, placements) in &shaped {
+                let histories: BTreeSet<Digest> = placements
+                    .iter()
+                    .map(|(_, shape)| history_digest(shape))
+                    .collect();
+                let value = match (histories.len(), placements.first()) {
+                    (1, Some((_, shape))) => {
+                        let history = history_digest(shape);
+                        match self.evaluate(history, shape, kernel) {
+                            Ok(solid) => Exact::Solid { history, solid },
+                            Err(why) => {
+                                self.repair.push(Repair::Failed {
+                                    definition: *key,
+                                    why: why.clone(),
+                                });
+                                Exact::Failed { history, why }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.repair.push(Repair::Ambiguous {
+                            definition: *key,
+                            placements: placements.iter().map(|(slot, _)| *slot).collect(),
+                        });
+                        Exact::Ambiguous(histories.into_iter().collect())
+                    }
+                };
+                let row = self.row(*key);
+                self.engine.set(Field::Exact(row), Value::Exact(value));
+                exact.insert(row);
+            }
+        }
+        for gone in self.exact.difference(&exact) {
+            self.engine.remove(Field::Exact(*gone));
+        }
+        self.exact = exact;
+    }
+
+    fn bring(
+        &mut self,
+        doc: &Document,
+        pick: &Pick,
+        kernel: Option<Kernel<'_>>,
+    ) -> Result<(), DocError> {
         doc.validate()?;
         let mut fed = BTreeSet::new();
         for (key, definition) in &doc.definitions {
@@ -730,7 +1079,21 @@ impl Takeoff {
         }
         self.engine
             .set(Field::Selection(SELECTION), Value::Children(selected));
+        self.repair.clear();
+        if let Pick::Placements(picked) = pick {
+            for slot in picked {
+                if !doc.placements.contains_key(slot) {
+                    self.repair.push(Repair::Gone(*slot));
+                }
+            }
+        }
+        self.bring_exact(doc, kernel);
         Ok(())
+    }
+
+    /// How many times the kernel was asked since the last call.
+    pub fn take_kernel_calls(&mut self) -> u64 {
+        std::mem::take(&mut self.kernel_calls)
     }
 
     /// Reads the selection with another recipe.
@@ -789,6 +1152,7 @@ impl Takeoff {
                 .iter()
                 .filter_map(|definition| self.key(*definition))
                 .collect(),
+            repair: self.repair.clone(),
         }
     }
 

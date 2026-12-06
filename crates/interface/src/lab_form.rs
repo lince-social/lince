@@ -17,14 +17,33 @@ pub(crate) struct Form {
     pub describe: fn(&str) -> Result<String, String>,
     pub edit: fn(&str, &str, &[String]) -> Result<(String, String), String>,
 }
+#[derive(Clone, Copy)]
+pub(crate) struct FileExchange {
+    pub read: fn(&str) -> Result<String, String>,
+    pub write: fn(&str) -> Result<String, String>,
+}
+pub(crate) trait FormSource {
+    fn parts(&self) -> (&Form, Option<FileExchange>);
+}
+impl FormSource for Form {
+    fn parts(&self) -> (&Form, Option<FileExchange>) {
+        (self, None)
+    }
+}
+impl FormSource for (Form, FileExchange) {
+    fn parts(&self) -> (&Form, Option<FileExchange>) {
+        (&self.0, Some(self.1))
+    }
+}
 pub(crate) fn open(
     w: &mut World,
     item: ItemId,
     title: &str,
     settings: &[(Text, Value)],
     pid: Pid,
-    form: &'static Form,
+    model: &'static impl FormSource,
 ) {
+    let (form, files) = model.parts();
     const KEY: &str = "document";
     let source = settings
         .iter()
@@ -79,6 +98,45 @@ pub(crate) fn open(
                         initial,
                         4096,
                     ));
+                }
+                if let Some(files)=files {
+                    let row=look::row(w,body,6.);
+                    let path=look::input(w,row,LayoutStyle::default().w(Sizing::Fill(1.)),"Exchange file path","",4096);
+                    let generation=Rc::new(std::cell::Cell::new(0u64));
+                    for (action,opening) in [("Open file",true),("Publish new file",false)] {
+                        let source=source.clone();
+                        let generation=generation.clone();
+                        look::button(w,row,action,move|w|{
+                            let path=look::field_text(w,path);
+                            if path.is_empty(){w.set(report,Arc::from("Enter an exchange file path."));return}
+                            let ticket=generation.get().wrapping_add(1);generation.set(ticket);
+                            let current=generation.clone();let accepted=source.clone();let captured=source.borrow().clone();let prior=captured.clone();
+                            w.job(move||->Result<(String,String),String>{
+                                use std::io::{Read,Write};
+                                if opening {
+                                    let mut text=String::new();std::fs::File::open(&path).and_then(|f|f.take(4_194_305).read_to_string(&mut text)).map_err(|e|e.to_string())?;
+                                    if text.len()>4_194_304 {return Err("exchange exceeds 4 MiB".into())}
+                                    let next=(files.read)(&text)?;let info=(form.describe)(&next)?;
+                                    Ok((next,info))
+                                }else{
+                                    let output=(files.write)(&captured)?;
+                                    let mut target=std::fs::File::create_new(&path).map_err(|e|e.to_string())?;
+                                    if let Err(e)=target.write_all(output.as_bytes()).and_then(|_|target.sync_all()){
+                                        drop(target);let _=std::fs::remove_file(&path);return Err(e.to_string())
+                                    }
+                                    Ok((captured,format!("Published {path}")))
+                                }
+                            },move|w,reply|{
+                                if current.get()!=ticket || w.peek(report).is_none(){return}
+                                let message=match reply {
+                                    Ok((next,info)) if *accepted.borrow()==prior=>{*accepted.borrow_mut()=next;info},
+                                    Ok(_) if opening=>"The document changed during open; current edits were retained.".into(),
+                                    Ok((_,info))=>info,
+                                    Err(e)=>format!("Exchange failed · {e}"),
+                                };w.set(report,Arc::from(message));
+                            });
+                        });
+                    }
                 }
                 let inputs = Rc::new(inputs);
                 let row = look::wrap_row(w, body);

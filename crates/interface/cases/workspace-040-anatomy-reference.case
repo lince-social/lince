@@ -1,0 +1,33 @@
+# Stage 040's showcase (Workspace plan, 11.T09, D11.5): the Laboratory's "Anatomy reference". The
+# reference pack is a small rights-clear region generated in code for stage 038's rigged arm
+# (humerus, biceps, triceps, radius, ulna; the hand declared not covered): no anatomical dataset is
+# downloaded or read. The pack's header is read, its detail only when asked for and checked against
+# the revision the header pins. With the elbow at 45°, the biceps is found in front in the side and
+# top views; it is annotated privately; a point between the radius and the ulna is ambiguous until
+# the ulna is chosen; a point on the thumb is in a region the pack does not cover and is annotated
+# with its coverage missing. The detail is hidden while the notes follow the pose, then the notes
+# are written, read back, and recovered against the pack and the rig, the private one withheld from
+# Fiote's context. The unit tests of `lince-world` (anatomy) prove the same.
+case workspace_040_anatomy_reference
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Anatomy reference"
+click button "Anatomy reference"
+wait for label "Laboratory status" value "Anatomy reference: Biceps brachii found in 2 views, 3 annotations recovered after the detail was hidden, the hand shown as missing"
+wait for label "Pack · lince-upper-limb-reference 1 · CC0-1.0 *"
+wait for label "Coverage · upper-arm covered · forearm covered · hand not covered"
+wait for label "Detail · hidden until asked for*"
+wait for label "Side view · Biceps brachii (S02) in front at 0.16, 0.022"
+wait for label "Top view · Biceps brachii (S02) in front at 0.16, 0 · behind it S01, S03"
+wait for label "Annotation 1 · S02 Biceps brachii · Shoulder frame at 0.16, 0.022, 0 m · covered · private"
+wait for label "Ambiguous · the point is as near S04 and S05: choose one"
+wait for label "Annotation 2 · S05 chosen · Elbow frame at 0.12, 0, 0 m · covered"
+wait for label "Missing · the hand is not covered by the pack"
+wait for label "Annotation 3 · no structure · Wrist frame · coverage missing"
+wait for label "Detail hidden · 3 annotations kept · the ulna note at *"
+wait for label "Reopened · 3 of 3 annotations recovered · Fiote's context withholds the private note"
+snapshot "anatomy-reference"
+tree

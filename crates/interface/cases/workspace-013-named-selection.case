@@ -1,0 +1,75 @@
+# Stage 013's laboratory showcase, in the Showoff's Scene document inspector: "Named selection"
+# opens two panels on the one store, each a placement whose source has 12 faces with stable ids.
+# A picked triangle of Panel A is named and kept by the stable id of the face there. A harmless
+# reorder of Panel A's source moves the face in the buffers and shows the same selection; only
+# Panel A's source and the selections on it recompute. Splitting the named face leaves the
+# one-face selection unresolved, never remapped, with its last pose and the faces that might
+# succeed it, nearest that pose first. The repair is an explicit choice, and reopening the store
+# reads every selection back.
+case workspace_013_named_selection
+tags workspace
+output 1920x2000
+timeout 20
+
+emit "open-laboratory"
+wait for button "Showoff workspace"
+click button "Showoff workspace"
+wait for group "Bracket"
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Named selection"
+click button "Named selection"
+wait for button "Open the two panels"
+click button "Open the two panels"
+wait for label "Scene document status" value "Opened the two panels: each source has 12 faces with stable ids, and one named selection."
+
+# Two supports, each with its source at the base revision and one named selection.
+expect label "Panels: 2 supports · revision *" shown
+expect label "Panel A source: revision 0 · 12 faces" shown
+expect label "Panel B source: revision 0 · 12 faces" shown
+expect label "Upper band on Panel A: 6 faces · 6, 7, 8, 9, 10, 11" shown
+expect label "Back face on Panel B: face 4 · triangle 4" shown
+expect field "Picked triangle of Panel A" value "7"
+expect field "Selection name" value "Handle face"
+
+# A picked triangle is named by the stable id of its face.
+click button "Name the picked face"
+wait for label "Scene document status" value "Named Handle face: triangle 7 is face 7, kept by its stable id."
+expect button "Selected named selection Handle face" shown
+expect label "Handle face on Panel A: face 7 · triangle 7" shown
+
+# A harmless reorder: the face moves in the buffers, the selection is the same, and only Panel A's
+# source and its selections recompute.
+click button "Reorder the source of Panel A"
+wait for label "Scene document status" value "Reordered the source of Panel A: every face kept its id."
+expect label "Panel A source: revision 1 · 12 faces" shown
+expect label "Handle face on Panel A: face 7 · triangle 9" shown
+expect label "State: resolved at revision 1: face 7 · triangle 9" shown
+expect label "What recomputed: Source of Panel A ran · Handle face ran, unchanged · Upper band ran, unchanged · kept: Back face" shown
+
+# An ambiguous split of the named face: unresolved, kept as it was, with its last pose; the band
+# of any number of faces follows the split into every piece.
+click button "Split the selected face in its source"
+wait for label "Scene document status" value "Split face 7 in the source of Panel A."
+expect label "Handle face on Panel A: needs repair: ambiguous split: a one-face selection cannot choose among the pieces (face 7)" shown
+expect label "Upper band on Panel A: 8 faces · 6, 8, 9, 10, 11, 12, 13, 14" shown
+expect label "Last pose (m) -0.467, 0.267, 0 in Panel A · -0.467, 1.267, -2 in the root frame" shown
+expect button "Split the selected face in its source" absent
+expect button "Repair onto face 12 (nearest the last pose)" shown
+
+# The repair is an explicit choice among the faces offered.
+click button "Repair onto face 12 (nearest the last pose)"
+wait for label "Scene document status" value "Repaired Handle face onto face 12."
+expect label "Handle face on Panel A: face 12 · triangle 9" shown
+expect label "Last pose (m) -0.422, 0.222, 0 in Panel A · -0.422, 1.222, -2 in the root frame" shown
+snapshot "workspace-013-repaired"
+
+# Reopened from the store alone: every named selection reads back.
+click button "Reopen the panels"
+wait for label "Scene document status" value "Reopened the panels: 3 named selections read back from the store."
+expect label "Panel A source: revision 2 · 14 faces" shown
+expect label "Handle face on Panel A: face 12 · triangle 9" shown
+expect label "Back face on Panel B: face 4 · triangle 4" shown

@@ -1,12 +1,11 @@
-# Stage 052's reopen, first half: two "Editable hatch" placements of one template on a canvas
-# kept in the run's scratch HOME (`data`); the first publishes 650 mm wide and 50 mm rails, the
-# second is made unique at the template's size. `workspace-052-editable-hatch-reopened.case`
-# reopens them in a new process.
+# Stage 052's reopen, first half: two "Editable hatch" placements of one template on a canvas;
+# the first publishes 650 mm wide on 50 mm rails, the second is made unique at the template's
+# size. `workspace-052-editable-hatch-reopened.case` reopens them: a new process started on this
+# case's Cell and scene (`reopen`).
 case workspace_052_editable_hatch_saved
 tags workspace
 output 1920x1400
 timeout 20
-data "studies/editable-hatch"
 
 camera 400 0
 place "Editable hatch"

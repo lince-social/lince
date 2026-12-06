@@ -1,11 +1,11 @@
-# Stage 055's reopen, first half: an "Editable hatch" on a canvas kept in the run's scratch HOME
-# (`data`); one pulse edit is cancelled, another (origin 0.3, 0.5, radius 0.6, period 1.5 s) saved.
-# `workspace-055-pulse-appearance-reopened.case` reopens it in a new process.
+# Stage 055's reopen, first half: an "Editable hatch" on a canvas; one pulse edit is cancelled,
+# another (origin 0.3, 0.5, radius 0.6, period 1.5 s) saved.
+# `workspace-055-pulse-appearance-reopened.case` reopens it: a new process started on this case's
+# Cell and scene (`reopen`).
 case workspace_055_pulse_appearance_saved
 tags workspace
 output 1920x1400
 timeout 20
-data "studies/pulse-appearance"
 
 place "Editable hatch"
 wait for button "Preview pulse"

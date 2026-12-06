@@ -90,7 +90,6 @@ pub mod gpu;
 /// Imported models as editable layers of a model document (stage 076).
 pub mod imported;
 pub mod instances;
-pub mod sheet_metal;
 pub mod laminate;
 pub mod math;
 pub mod mesh;
@@ -106,6 +105,7 @@ pub mod records;
 pub mod scale;
 pub mod shaders;
 pub mod shadow;
+pub mod sheet_metal;
 pub mod simplify;
 pub mod site;
 pub mod skin;
@@ -118,7 +118,7 @@ pub mod transient_heat;
 pub mod world;
 
 pub mod city_index;
+pub mod photo_geometry;
 pub mod region_clip;
 pub mod registration;
 pub mod reimport;
-pub mod photo_geometry;

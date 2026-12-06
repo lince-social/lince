@@ -43,16 +43,16 @@
 //! element among the others, removed like any); a component gallery with "Previous" and "Next"
 //! (the `components` case places every kind in its own process).
 
-mod board_rules;
 mod adaptation;
+mod board_rules;
 mod bus_trace;
 mod clocks;
 mod device_ports;
+mod elasticity;
 mod fabrication;
 mod lamp_equivalent;
 pub(super) mod material_file;
 mod material_run;
-mod elasticity;
 mod materials;
 mod mechanism;
 mod motion_replay;

@@ -4,13 +4,16 @@
 # restricted visitor's phone: the editor moves the ball while the visitor navigates with less
 # detail, the visitor's input is refused, its grant revoked, the desktop reconnects. Then in the
 # Showoff: the view goes from the ball out to the orbit and back, the room is entered and its
-# mounted panel used, and the scene package is opened with the network off. Each workflow's own
-# thresholds stay in its stage's case; the capability matrix and its evidence freshness are
-# checked by `cargo xtask workspace acceptance`, outside the program.
-case workspace_110_one_workspace
+# mounted panel used, and the scene package is opened with the network off. Last, one model is
+# edited in a scene document (a part placed twice, the copy moved to 1.25 m) and saved to a local
+# folder; `workspace-110-one-workspace-reopened.case` opens it in a new process and finds the edit
+# kept. Each workflow's own thresholds stay in its stage's case; the capability matrix and its
+# evidence freshness are checked by `cargo xtask workspace acceptance`, outside the program.
+case workspace_110_one_workspace_saved
 tags workspace
 output 1920x2000
 timeout 60
+folder "scenes/one-workspace.workspace"
 
 # Editor and restricted visitor, revoke and reconnect.
 emit "open-laboratory"
@@ -65,3 +68,28 @@ wait for label "Offline package status" value "Exported the scene package*"
 click button "Open it with the network off"
 wait for label "Offline package status" value "Opened the package offline*"
 snapshot "one-workspace"
+
+# One model edited and kept: a part placed twice, the copy moved, saved to a local folder.
+click button "Scene document"
+wait for button "New scene"
+click button "New scene"
+wait for label "Scene document status" value "New scene. Add a part, then save."
+click field "New part name"
+type "Ball mount"
+click button "Create part and place it"
+wait for button "Place another copy of this part"
+click button "Place another copy of this part"
+wait for button "Placement *"
+click field "X (m)"
+key Ctrl+A
+type "1.25"
+click button "Apply to selected placement"
+wait for label "Scene document status" value "Unsaved scene edit."
+click button "Save scene"
+wait for group "File picker"
+click field "Location"
+type "scenes/one-workspace.workspace"
+key Enter
+wait for label "Chosen" value "one-workspace.workspace"
+click button "Save"
+wait for label "Scene document status" value "Saved the scene."

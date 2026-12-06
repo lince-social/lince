@@ -715,6 +715,54 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-111-tour-and-takeover.case",
         include_str!("../../cases/workspace-111-tour-and-takeover.case"),
     ),
+    // Stage 124: steel then wood assigned to one occurrence in Topology, refreshed from the store
+    // with its visual material kept, and two readings compatible, then conflicting and accepted.
+    (
+        "workspace-124-direct-material.case",
+        include_str!("../../cases/workspace-124-direct-material.case"),
+    ),
+    // Stage 130: the OPA2 model run out of process, its terminals swapped and the discrepancy
+    // shown, then validated against the expected DC outputs.
+    (
+        "workspace-130-imported-model.case",
+        include_str!("../../cases/workspace-130-imported-model.case"),
+    ),
+    // Stage 133: a synthetic crystal cell's density against the analytic value, recomputed with
+    // another occupancy, and an invalid occupancy and cell blocked from publication.
+    (
+        "workspace-133-crystal-density.case",
+        include_str!("../../cases/workspace-133-crystal-density.case"),
+    ),
+    // Stage 134: the isotropic control and silicon rotated 45 degrees, against the closed-form
+    // moduli, and a nonfinite orientation and an unknown unit refused.
+    (
+        "workspace-134-oriented-elastic.case",
+        include_str!("../../cases/workspace-134-oriented-elastic.case"),
+    ),
+    // Stage 136: an edited specimen's density applied to the selected rod, and a pending, an
+    // invalid and an out-of-date candidate kept from superseding it.
+    (
+        "workspace-136-derived-property.case",
+        include_str!("../../cases/workspace-136-derived-property.case"),
+    ),
+    // Stage 137: the represented amount scaled with the same sample and metered work, a replica
+    // requested and run, and both undone.
+    (
+        "workspace-137-represented-amount.case",
+        include_str!("../../cases/workspace-137-represented-amount.case"),
+    ),
+    // Stage 138: a study run observed through a read grant, the observer reconnected, its start
+    // and cancel denied, and the grant revoked.
+    (
+        "workspace-138-observe-experiment.case",
+        include_str!("../../cases/workspace-138-observe-experiment.case"),
+    ),
+    // Stage 139: a running body's material revised and adopted by each policy, and an obsolete
+    // replacement rejected with the run's epoch and state kept.
+    (
+        "workspace-139-running-material.case",
+        include_str!("../../cases/workspace-139-running-material.case"),
+    ),
     // Stage 088: the street, house and ball hosted for an editor's desktop and a visitor's phone,
     // an edit, a revoked grant and a reconnect.
     (

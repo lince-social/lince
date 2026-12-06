@@ -721,6 +721,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-088-two-devices.case",
         include_str!("../../cases/workspace-088-two-devices.case"),
     ),
+    // Stage 084: the globe to room castle, the 40 mm ball measured, the dateline and pole crossed,
+    // the epoch's day side and the flat and outer views.
+    (
+        "workspace-084-globe-to-room.case",
+        include_str!("../../cases/workspace-084-globe-to-room.case"),
+    ),
+    // Stage 085: the scale route's paired traversal, the globe's die and an invented world's 7 mm
+    // feature with a thousand times wider empty extent and identical draw lists.
+    (
+        "workspace-085-invented-world-route.case",
+        include_str!("../../cases/workspace-085-invented-world-route.case"),
+    ),
     // Stage 179: joint loads from a measured motion, the fixture arm's elbow and shoulder moments
     // by inverse dynamics against the closed-form Lagrangian.
     (

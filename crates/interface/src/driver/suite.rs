@@ -733,6 +733,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-085-invented-world-route.case",
         include_str!("../../cases/workspace-085-invented-world-route.case"),
     ),
+    // Stage 086: the Laboratory's city region download, interrupted, resumed on its verified
+    // checkpoints, published and pinned with its cube cover and cost card.
+    (
+        "workspace-086-city-region-download.case",
+        include_str!("../../cases/workspace-086-city-region-download.case"),
+    ),
     // Stage 087: the 100 000-feature city index built, searched by name and box, a bookmark
     // revisited and a moved one reported, the missing fine tile's fallback read offline.
     (

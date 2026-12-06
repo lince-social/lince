@@ -72,6 +72,7 @@ pub mod cave;
 pub mod character_detail;
 pub mod character_walk;
 pub mod circuit_heat;
+pub mod city_region;
 pub mod clay;
 pub mod coax_field;
 pub(crate) mod cohesive_opening;

@@ -74,9 +74,11 @@ mod driver;
 mod lab_form;
 pub use driver::domains::register as register_domain_model;
 mod city_revisit;
+mod compose_local;
 mod composed_walk;
 mod control_picker;
 mod curated_revision;
+mod depth_changes;
 mod e2e;
 mod effect_editor;
 mod effect_preview;
@@ -93,6 +95,7 @@ mod generated_review;
 mod grants;
 mod headless;
 mod heap_audit;
+mod hosted_visit;
 mod ide;
 mod import_old;
 mod import_review;
@@ -108,18 +111,22 @@ mod local_time;
 mod measured_registration;
 mod media;
 mod memory;
+mod mesh_bake;
 mod mirror;
 mod model_picture;
 mod named_feed_event;
 mod notice;
+mod observe_follow;
 mod offline_package;
 mod opening;
 mod operations;
 mod orbit_fly_walk;
 mod overview;
 mod periodic_observation;
+mod photo_reconstruction;
 mod place_form;
 mod place_fragment;
+mod place_mesh_file;
 mod place_package_io;
 mod possession;
 mod practice;
@@ -127,6 +134,7 @@ mod practice_fixture;
 mod priority;
 pub mod product;
 mod programs;
+mod reconstruction_task;
 mod records;
 mod region_review;
 mod rendering;
@@ -144,6 +152,7 @@ mod sync;
 mod terminal;
 mod terrain_drape;
 mod theme;
+mod tour;
 mod trash;
 mod tray;
 mod trust;
@@ -223,7 +232,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
     // A bounded worker (Workspace M8): the launcher starts this program again as one; it runs
     // before anything else here starts a thread or changes the environment.
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
-        return lince_worker::child::main_with(WORKER_METHODS);
+        return crate::product::bounded_worker();
     }
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");

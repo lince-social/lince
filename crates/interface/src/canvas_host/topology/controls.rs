@@ -239,6 +239,8 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         doorway_controls(w, body, p, &d);
         material(w, body, p, &d);
         mesh_copies(w, body, p, &d);
+        bulk_controls(w, body, p, &d);
+        derived_property(w, body, p, &d);
         lights(w, body, p, &d);
         terrain(w, body, p, &d);
     });
@@ -694,4 +696,130 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
             })
         });
     }
+}
+
+fn bulk_controls(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
+    let Some(item) = w.get(p.object) else { return };
+    look::label(w, body, 18., look::INK, "Physical material");
+    let current = d.bulk.get(&item).cloned();
+    if let Some(c) = &current {
+        look::paragraph(
+            w,
+            body,
+            look::BODY,
+            look::INK,
+            &c.summary().unwrap_or_else(|e| e),
+        );
+    }
+    let row = look::wrap_row(w, body);
+    for (label, wood) in [
+        ("Assign measured steel", false),
+        ("Assign measured wood", true),
+    ] {
+        p.button(w, row, label, move |_| {
+            Ok(Op::Bulk(item, bulk_material::fixture(wood)))
+        });
+    }
+    if let Some(original) = current {
+        let m = &original.chosen;
+        let label = field(w, body, "Measurement source", &m.source);
+        let condition = field(w, body, "Conditions", &m.conditions);
+        let measured = field(
+            w,
+            body,
+            "Mass g, σ g, volume cm³, σ cm³, correlation",
+            &numbers([
+                m.mass_g,
+                m.sigma_g,
+                m.volume_cm3,
+                m.sigma_cm3,
+                m.correlation,
+            ]),
+        );
+        for (name, replace) in [
+            ("Compare second measurement", false),
+            ("Accept measurement", true),
+        ] {
+            let a = original.clone();
+            p.button(w, body, name, move |w| {
+                let mut a = a.clone();
+                let mut other = a.chosen.clone();
+                let [mass_g, sigma_g, volume_cm3, sigma_cm3, correlation] = vector(w, measured)?;
+                other.source = value(w, label);
+                other.conditions = value(w, condition);
+                other.mass_g = mass_g;
+                other.sigma_g = sigma_g;
+                other.volume_cm3 = volume_cm3;
+                other.sigma_cm3 = sigma_cm3;
+                other.correlation = correlation;
+                other.resolve()?;
+                if replace {
+                    a.chosen = other;
+                    a.comparison = None;
+                } else {
+                    a.chosen.compare(&other)?;
+                    a.comparison = Some(other)
+                }
+                Ok(Op::Bulk(item, a))
+            });
+        }
+    }
+}
+
+fn derived_property(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
+    use super::derived_density::{Change, State};
+    let Some(item) = w.get(p.object) else { return };
+    let v = d.derived.get(&item).cloned().unwrap_or_default();
+    look::label(w, body, 18., look::INK, "Derived rod material");
+    let title = d
+        .objects
+        .iter()
+        .find(|(pid, _)| *pid == item)
+        .map(|(_, t)| t.to_string())
+        .unwrap_or_default();
+    let active = d
+        .effective_density
+        .get(&item)
+        .map(|v| v.summary())
+        .unwrap_or_else(|| "No accepted material density".into());
+    look::paragraph(
+        w,
+        body,
+        look::BODY,
+        look::INK,
+        &format!("Affected occurrence: {title} ({item}) · {active}"),
+    );
+    let state = match &v.state {
+        State::Pending => "Draft pending; accepted material retained".into(),
+        State::Invalid(e) => format!("Invalid source: {e}"),
+        State::Ready(c) => format!("Ready for review: {}", c.summary()),
+        State::Applied(r) => format!("Applied source revision {r}"),
+    };
+    look::paragraph(w, body, look::BODY, look::INK, &state);
+    let material = field(w, body, "Local material variant", &v.material);
+    let conditions = field(w, body, "Applicability conditions", &v.conditions);
+    let cell = field(w, body, "Cell a b c (Å) and angles (deg)", &v.cell);
+    let site = field(w, body, "Crystal site", &v.site);
+    let occ = field(w, body, "Site occupancy", &v.occupancy);
+    p.button(w, body, "Save specimen draft", move |w| {
+        Ok(Op::DerivedDensity(
+            item,
+            Change::Edit {
+                site: value(w, site),
+                occupancy: value(w, occ),
+                cell: value(w, cell),
+                material: value(w, material),
+                conditions: value(w, conditions),
+            },
+        ))
+    });
+    p.button(w, body, "Recompute candidate", move |_| {
+        Ok(Op::DerivedDensity(item, Change::Evaluate))
+    });
+    p.button(w, body, "Apply to selected occurrence", move |_| {
+        Ok(Op::DerivedDensity(item, Change::Adopt))
+    });
+    p.button(w, body, "Discard specimen draft", move |_| {
+        Ok(Op::DerivedDensity(item, Change::Discard))
+    });
 }

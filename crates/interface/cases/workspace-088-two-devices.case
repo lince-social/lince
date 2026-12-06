@@ -1,0 +1,33 @@
+# Stage 088's showcase (Hosted world 05.T11 and 05.T12, D05.8, D03.6, D04.7): the street, the
+# house and the ball hosted on the one store behind stage 016's query server, for the editor's
+# desktop (all sources, 64 items a page, a 64 KiB cap) and a restricted visitor's phone (the public
+# closure with poses and names, 16 items a page, a 4 KiB cap). Each device's entry estimate is the
+# exact bytes it fetches on joining; both walk to the house with their own views; the editor moves
+# the ball and only the heard change is refetched; the visitor's input is refused; the visitor's
+# grant is revoked and its phone holds nothing; the desktop disconnects, the host moves the ball and
+# the reconnected desktop fetches only that change. The unit tests of `crate::hosted_visit` prove
+# each step, the cap and the presence heartbeat and expiry.
+case workspace_088_two_devices
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Two devices"
+click button "Two devices"
+wait for label "Laboratory status" value "Two devices: the editor and the visitor walked the street; the ball moved twice, the visitor revoked, the desktop reconnected; within the declaration"
+wait for label "Entry estimate · Desktop (editor) · *"
+wait for label "Entry estimate · Phone (visitor) · *"
+wait for label "Published fields · editor: pose, definition, name, source, overridden · visitor: pose, name"
+wait for label "At the house · the desktop shows 4 interior rooms, the phone 0"
+wait for label "Editor moved the ball · heard by editor, visitor · refetched: Desktop 1, Phone 1"
+wait for label "Visitor input · refused: the visitor's input does not edit the place"
+wait for label "Visitor revoked · refused: no grant is held · the phone holds 0 items, 0 B"
+wait for label "Desktop reconnected · fetched 1 changed item(s) · presences after 3 missed heartbeats: 0"
+snapshot "two-devices"
+wheel label "At the house · *" 40
+wait for label "Device · Desktop (editor) · *"
+wait for label "Device · Phone (visitor) · *"
+wait for label "Host store · 2 receipts · revision *"
+snapshot "two-devices-costs"
+tree

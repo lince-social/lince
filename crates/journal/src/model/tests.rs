@@ -1314,6 +1314,180 @@ fn placement_records_survive_a_crash_and_a_snapshot() {
     );
 }
 
+/// Stage 034, completion check 1 on the one store: the arm mechanism's shoulder posed to its
+/// upper limit as one edit (the relations and the pose they solve to), reopened from its log and
+/// from a snapshot with the joint at the limit, its writer and the arm's pose unchanged; an
+/// unsupported loop and one relation too many are refused before acceptance and the store is
+/// unchanged.
+#[test]
+fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing() {
+    use lince_scene::doc::relation::{self, Motion, SHOULDER_LIMITS, Writer as JointWriter};
+    let (example, ids) = doc::arm_mechanism();
+    let (mut store, disk, chunks) = create(example);
+    let ops = relation::pose(
+        store.document(),
+        ids.arm,
+        "Shoulder",
+        SHOULDER_LIMITS.upper,
+        JointWriter::Author,
+    )
+    .expect("posed at the limit");
+    assert_eq!(
+        doc::field::writes(&ops),
+        vec![Field::Pose(ids.arm), Field::Relations(ids.arm)]
+    );
+    store
+        .accept(&Edit {
+            request: Text::from("pose-shoulder"),
+            actor: None,
+            ops,
+        })
+        .expect("accepted");
+    let posed = store.document().clone();
+    let revision = store.revision();
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    // The reopened store writes to a disk of its own: the snapshot below is taken there, so the
+    // second crash must be of that disk, not of the first one.
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &posed);
+    assert_eq!(store.revision(), revision);
+    let joints = relation::joints(store.document());
+    assert_eq!(joints.len(), 1);
+    assert_eq!(joints[0].1.value, SHOULDER_LIMITS.upper);
+    assert_eq!(joints[0].1.writer, JointWriter::Author);
+    assert!(relation::residual(store.document(), ids.arm) < relation::TOLERANCE);
+    let carriage = store.document().frame(ids.carriage).expect("framed");
+    assert!(close(
+        carriage.metres(),
+        [0.0, relation::CARRIAGE_STOP, relation::SHOULDER_HEIGHT]
+    ));
+
+    // Refused before acceptance: nothing reaches the store.
+    let seq = store.next_seq();
+    let tie = relation::relation(
+        "Tie",
+        ids.base,
+        Motion::Coincident,
+        Pose::IDENTITY,
+        Pose::IDENTITY,
+    );
+    assert!(matches!(
+        relation::add(store.document(), ids.carriage, tie),
+        Err(relation::Diagnostic::Loop { .. })
+    ));
+    let pin = relation::relation(
+        "Pin",
+        ids.arm,
+        Motion::Coincident,
+        Pose::IDENTITY,
+        relation::rail_frame(),
+    );
+    assert!(matches!(
+        relation::add(store.document(), ids.carriage, pin.clone()),
+        Err(relation::Diagnostic::OverConstrained { .. })
+    ));
+    // The same relation sent by hand is refused by the store.
+    let mut held = store.document().placements[&ids.carriage].relations.clone();
+    let from = held.clone();
+    held.push(pin);
+    let refused = store.accept(&Edit {
+        request: Text::from("pin-by-hand"),
+        actor: None,
+        ops: vec![DocOp::Relate {
+            slot: ids.carriage,
+            from,
+            to: held,
+        }],
+    });
+    assert!(refused.is_err());
+    assert_eq!(store.next_seq(), seq);
+    assert_eq!(store.document(), &posed);
+
+    // A snapshot reads back with the relations' column.
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert_eq!(opened.replayed, 0);
+    assert_eq!(store.document(), &posed);
+    assert_eq!(store.revision(), revision);
+}
+
+/// Stage 062, completion check 1 on the one store: the jointed arm's finish edited as one edit,
+/// reopened from the log and from a snapshot with its history, its anchor and its joint as they
+/// were accepted; an invalid history is refused by the store and changes nothing.
+#[test]
+fn an_edited_finish_reopens_with_its_history_and_its_mate() {
+    use lince_scene::doc::finish::{Anchor, BOTTOM, Feature, Shape};
+    let shape = |radius: f64| Shape {
+        features: vec![
+            Feature::Block {
+                size: [0.4, 0.05, 0.03],
+            },
+            Feature::Fillet { radius },
+        ],
+        anchors: vec![Anchor {
+            relation: Text::from("Shoulder"),
+            face: BOTTOM,
+        }],
+    };
+    let (mut example, ids) = doc::arm_mechanism();
+    if let Some(arm) = example.placements.get_mut(&ids.arm) {
+        arm.shape = Some(shape(0.005));
+    }
+    let (mut store, disk, chunks) = create(example);
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let finish = vec![DocOp::Shape {
+        slot: ids.arm,
+        from: Some(shape(0.005)),
+        to: Some(shape(0.008)),
+    }];
+    store.accept(&edit("fillet-8", finish)).expect("accepted");
+    let edited = store.document().clone();
+    let revision = store.revision();
+    let seq = store.next_seq();
+    let mut invalid = shape(0.008);
+    invalid.features.push(Feature::Block { size: [1.0; 3] });
+    let refused = store.accept(&edit(
+        "two-blocks",
+        vec![DocOp::Shape {
+            slot: ids.arm,
+            from: Some(shape(0.008)),
+            to: Some(invalid),
+        }],
+    ));
+    assert!(refused.is_err());
+    assert_eq!(store.next_seq(), seq);
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    // The snapshot below is taken on the reopened store's own disk; crash that one.
+    let storage = MemStorage::new(survived);
+    let disk = Arc::clone(&storage.disk);
+    let (mut store, opened) = ModelStore::open(storage, chunks.clone()).expect("open");
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &edited);
+    assert_eq!(store.revision(), revision);
+    assert_eq!(
+        store.document().placements[&ids.arm].shape,
+        Some(shape(0.008))
+    );
+    assert_eq!(store.document().placements[&ids.arm].relations.len(), 1);
+    store.snapshot().expect("snapshot");
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, _) = reopen(survived, &chunks);
+    assert_eq!(store.document(), &edited);
+    assert_eq!(store.revision(), revision);
+}
+
 /// The completion check of stage 036 on the store: a garment changed on one of two copies of the
 /// supplied character is saved as one edit and survives a reopen; the two appearances compare
 /// different and the shared definition reads back as supplied. Changing the other copy alike
@@ -1364,6 +1538,66 @@ fn a_garment_changed_on_one_copy_saves_and_reopens_with_the_shared_definition_un
     );
     assert_eq!(character::variants(store.document()), 2);
     assert!(character::shared_unchanged(store.document()));
+}
+
+/// Stage 037, completion check 1 on the one store: each fixture's end effector moved through a
+/// supported pose (one edit of the joints, written by the rig), an unreachable target refused with
+/// nothing written, then the pose undone as a new edit; reopened, both models are in their
+/// previous configuration and the store's revision is the first one again.
+#[test]
+fn an_end_effector_posed_refused_and_undone_reopens_in_the_previous_configuration() {
+    use lince_scene::doc::relation::Writer as JointWriter;
+    use lince_scene::doc::rig::{self, HAND, TIP};
+    let (example, ids) = rig::posable_models();
+    let (mut store, disk, chunks) = create(example.clone());
+    let first = store.revision();
+    let edit = |request: &str, ops: Vec<DocOp>| Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    };
+    let mut undo = Vec::new();
+    for (end, effector, goal) in [
+        (ids.forearm, HAND, vec![0.4, 0.9]),
+        (ids.extension, TIP, vec![0.2, -0.3, 0.5, 0.15]),
+    ] {
+        let doc = store.document();
+        let chain = rig::chain(doc, end, effector).expect("a chain");
+        let target = rig::effector(doc, &chain, &goal);
+        let solve = if chain.links.len() == 2 {
+            rig::two_bone(doc, &chain, target).expect("two bones")
+        } else {
+            rig::reach(doc, &chain, target)
+        };
+        assert!(solve.reached && solve.within_limits, "{solve:?}");
+        let ops = rig::ops(doc, &chain, &solve.values, JointWriter::Rig);
+        undo.push(doc::inverses(&ops));
+        let seq = store.next_seq();
+        store
+            .accept(&edit(&format!("pose-{seq}"), ops))
+            .expect("posed");
+        let doc = store.document();
+        let chain = rig::chain(doc, end, effector).expect("a chain");
+        let far = [target[0] + 9.0, target[1], target[2]];
+        let refused = if chain.links.len() == 2 {
+            rig::two_bone(doc, &chain, far).expect("two bones")
+        } else {
+            rig::reach(doc, &chain, far)
+        };
+        assert!(!refused.reached);
+        assert_eq!(store.next_seq(), seq + 1, "nothing written for the unreachable target");
+    }
+    for (i, ops) in undo.into_iter().rev().enumerate() {
+        store
+            .accept(&edit(&format!("undo-{i}"), ops))
+            .expect("undone");
+    }
+    let survived = disk.lock().expect("disk").process_crash();
+    drop(store);
+    let (store, opened) = reopen(survived, &chunks);
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.document(), &example);
+    assert_eq!(store.revision(), first);
 }
 
 /// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
@@ -1562,7 +1796,7 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
     let (opened_wall, id) = plain
         .with_opening(mm(1_000), mm(900), mm(1_200), mm(1_200))
         .expect("opening");
-    let ops = vec![DocOp::Shape {
+    let ops = vec![DocOp::Wall {
         slot: ids.wall,
         from: Some(plain.clone()),
         to: Some(opened_wall.clone()),
@@ -1620,7 +1854,7 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
     store
         .accept(&edit(
             "opening again",
-            vec![DocOp::Shape {
+            vec![DocOp::Wall {
                 slot: ids.wall,
                 from: Some(plain),
                 to: Some(opened_wall.clone()),
@@ -1630,7 +1864,7 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
     store
         .accept(&edit(
             "longer",
-            vec![DocOp::Shape {
+            vec![DocOp::Wall {
                 slot: ids.wall,
                 from: Some(opened_wall),
                 to: Some(longer.clone()),

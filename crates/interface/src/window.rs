@@ -1243,6 +1243,8 @@ pub fn run_on(
     let content_trimmer = trimmer.clone();
     let content_uids = Arc::clone(&interner);
     let carry_grants = crate::carry::GrantsSlot::default();
+    let lamp_connection = crate::driver::action_binding::Connection::default();
+    let content_lamp_connection = lamp_connection.clone();
     let content_carry_grants = Arc::clone(&carry_grants);
     let park_session = opts.session;
     let effect_uids = Arc::clone(&interner);
@@ -1282,6 +1284,7 @@ pub fn run_on(
                 crate::orbit_fly_walk::install(&mut c.w);
                 crate::room_content::install(&mut c.w);
                 crate::room_wall::install(&mut c.w, &lesson_dir);
+                crate::observe_follow::install(&mut c.w, &lesson_dir);
                 crate::item_properties::install(&mut c.w, content_uids.clone());
                 crate::spaces::components::install(&mut c.w, content_uids.clone());
                 crate::sync::install(
@@ -1291,6 +1294,7 @@ pub fn run_on(
                     content_carry_grants.clone(),
                     content_uids.clone(),
                 );
+                c.w.set_ext(std::rc::Rc::new(content_lamp_connection.clone()));
                 crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
                 let opening_uids = content_uids.clone();
                 crate::records::install(&mut c.w, content_uids.clone());
@@ -1305,6 +1309,7 @@ pub fn run_on(
                     Some(adder.clone()),
                     &lesson_dir,
                 );
+                crate::driver::bench_castle::install(&mut c.w, &lesson_dir);
                 crate::character_appearance::install(&mut c.w, &lesson_dir);
                 crate::carry::install(&mut c.w, content_carry_grants);
                 crate::desktop::install(
@@ -1830,6 +1835,9 @@ pub fn run_on(
     #[cfg(not(feature = "measure"))]
     let backend = opened;
     let backend = backend?;
+    if let Some(host) = backend.cell().fiote.clone() {
+        lamp_connection.attach(backend.handle(), host);
+    }
     let language = lince_i18n::catalog().language;
     if language != lince_i18n::Language::English
         && let Some(poster) = &content_poster

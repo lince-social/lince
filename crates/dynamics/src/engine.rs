@@ -1447,6 +1447,18 @@ impl Engine {
         }
     }
 
+    pub(crate) fn planar_mass(&self, h: BodyHandle) -> Option<f64> {
+        match self {
+            Self::Planar(p) => Some(p.plane.mass(Self::ph(h))),
+            Self::Rapier(_) => None,
+        }
+    }
+    pub(crate) fn replace_planar_mass(&mut self, h: BodyHandle, mass: f64) {
+        if let Self::Planar(p) = self {
+            p.plane.set_mass(Self::ph(h), mass)
+        }
+    }
+
     /// Places the body; zero velocity is the caller's to set.
     pub fn set_pose(&mut self, h: BodyHandle, pose: &Pose, wake: bool) {
         match self {

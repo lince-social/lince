@@ -56,7 +56,7 @@ fn a_measured_opening_lets_the_room_be_seen_through_from_both_sides() {
 
     // The opening, as one edit of the document.
     let opened_wall = with_opening(&plain);
-    let op = DocOp::Shape {
+    let op = DocOp::Wall {
         slot: ids.wall,
         from: Some(plain.clone()),
         to: Some(opened_wall.clone()),

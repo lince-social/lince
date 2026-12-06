@@ -19,6 +19,7 @@ trash/
 !institute/fixtures/workspace/stage01/dataset/*.glb
 *.glTF
 *.gltf
+!crates/interface/src/depth_fixture/base.gltf
 institute/assets/3DGS/*
 testsync/
 /simulation-runs/

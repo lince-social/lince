@@ -1,9 +1,15 @@
 //! Revisioned electronic source data. Coordinates use integer nanometres in local frames.
 pub mod catalogue;
+pub mod equivalent;
+pub mod fabrication;
+pub mod functional;
 mod geometry;
 pub mod library;
+pub mod powered;
 pub mod prototype;
+pub mod routing;
 pub mod rules;
+pub mod wiring;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

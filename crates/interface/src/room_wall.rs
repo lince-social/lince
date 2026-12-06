@@ -173,7 +173,7 @@ impl Exhibit {
     /// Replaces the wall with `to` as one user edit.
     fn shape(&mut self, to: Wall) -> Result<(), String> {
         let (slot, from, _) = self.wall()?;
-        self.record(vec![DocOp::Shape {
+        self.record(vec![DocOp::Wall {
             slot,
             from: Some(from),
             to: Some(to),

@@ -1,0 +1,30 @@
+# Stage 109's showcase (Federation 14.T01 to 14.T03; D14.1, D14.2, D14.3, D14.5): Ana's home
+# Organ (the furnished place, work drafts, stage 094's doorway camera) and the city's Roads Organ
+# (stage 108's reviewed issues on stage 103's corridor) in one desktop, each with its own
+# credentials and grants. Fiote furnishes under delegation and Ana continues by hand; the repair
+# and the sofa's delivery go through the same session, mutation and receipt path. The city is
+# disconnected (Ana's request stays a draft, home goes on), Fiote's home grant is revoked, the
+# city reconnects with nothing replayed by itself, a late event is merged once, and every page of
+# the composed list shows the version vector it was read at. The unit tests of `lince-interface`
+# (src/operations/federation/tests.rs) prove each check.
+case workspace_109_two_sources
+tags workspace
+output 1920x1200
+timeout 20
+
+emit "open-laboratory"
+wait for button "Two sources"
+click button "Two sources"
+wait for label "Laboratory status" value "Two sources: furnished the place and coordinated the repair across two Organs; one disconnected, a grant revoked, the other source, receipts, private fields and drafts intact; every view shows its cut"
+wait for label "Two Organs, two sign-ins · Ana's home credential at the city: that credential does not open this Organ"
+wait for label "Furnished the living room · Fiote placed the sofa and the table*"
+wait for label "City issue A · Accessibility barrier*"
+wait for label "Fiote drafted the sofa delivery at home; its city request: the grant does not permit it"
+wait for label "City disconnected · Ana's ramp request kept as a draft, not sent*"
+wait for label "Revoked Fiote at home · its next placement: the grant does not permit it*"
+wait for label "City reconnected · nothing was replayed by itself*"
+wait for label "A late city event inside the window · merged once (1 late, 1 duplicate dropped)*"
+wait for label "Doorway camera · Ana sees pixels, Fiote metadata only*"
+wait for label "Page 1 · *"
+snapshot "two-sources"
+tree

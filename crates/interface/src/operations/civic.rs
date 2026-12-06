@@ -226,7 +226,7 @@ impl fmt::Display for Cell {
 }
 
 /// The public cell of a place on the corridor.
-fn public_cell(corridor: &Corridor, station: f64, offset: f64) -> Cell {
+pub(crate) fn public_cell(corridor: &Corridor, station: f64, offset: f64) -> Cell {
     let (x, y) = corridor.pose(station, offset);
     let lat = ORIGIN.0 + y / METRES_PER_DEGREE;
     let lon = ORIGIN.1 + x / (METRES_PER_DEGREE * ORIGIN.0.to_radians().cos());

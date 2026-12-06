@@ -733,6 +733,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-085-invented-world-route.case",
         include_str!("../../cases/workspace-085-invented-world-route.case"),
     ),
+    // Stage 090: the supplied photographs reconstructed in the bounded worker, reviewed, accepted,
+    // reopened, cancelled, and a pair without parallax refused with its evidence.
+    (
+        "workspace-090-photo-mesh.case",
+        include_str!("../../cases/workspace-090-photo-mesh.case"),
+    ),
     // Stage 100: the sheet-metal strip unfolded to its 125.07964 mm blank, refolded to its flanges,
     // a hem refused with the accepted pattern kept.
     (

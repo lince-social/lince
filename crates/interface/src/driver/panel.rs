@@ -26,7 +26,7 @@
 //!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
 //!   (stage 118, [`super::fault`]); "Molecule structure" (stage 049, [`super::molecule`]);
 //!   "Enter and return" (stage 044, [`super::scale_entry`]); "Trial as an object" (stage 048,
-//!   [`super::object_trial`]);
+//!   [`super::object_trial`]); "What recomputed" (stage 012a, [`super::recompute`]);
 //!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
 //!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
 //!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
@@ -1317,6 +1317,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, super::object_trial::BENCH, move |w| {
             let (status, lines) = super::object_trial::bench();
+            let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
+            w.set(l.page, Page::Results);
+            w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
+            say(w, &l, &status);
+        });
+        // The incremental engine's bench (stage 012a): what recomputed when one of 10,000
+        // placements moved and moved back, a closed inspector, and selections carried by maps.
+        let l = lab.clone();
+        look::button(w, line, super::recompute::BENCH, move |w| {
+            let (status, lines) = super::recompute::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));

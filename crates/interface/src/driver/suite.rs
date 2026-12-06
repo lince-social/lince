@@ -654,6 +654,13 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "workspace-047-possess-to-place.case",
         include_str!("../../cases/workspace-047-possess-to-place.case"),
     ),
+    // Stage 012a: the Laboratory's What recomputed bench: one of 10,000 placements moved (3
+    // queries ran) and moved back (recalled), a closed inspector marking nothing, a named
+    // selection following a reorder and a split.
+    (
+        "workspace-012a-what-recomputed.case",
+        include_str!("../../cases/workspace-012a-what-recomputed.case"),
+    ),
     // Stage 027: two Kamalie Castles, one board focused and played through its seeded room to the
     // exit, restarted and released while the other keeps its own actor and focus; one dragged, the
     // other closed.

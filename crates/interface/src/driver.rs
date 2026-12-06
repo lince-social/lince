@@ -123,6 +123,7 @@ pub mod part_update;
 pub mod parts;
 pub mod planet_position;
 pub mod possess;
+pub mod recompute;
 pub(crate) mod relaxation_cycle;
 pub mod requirements;
 pub mod resources;

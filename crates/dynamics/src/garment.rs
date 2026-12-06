@@ -108,8 +108,13 @@ pub struct Attachment {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Collider {
     /// The plane y = height, solid below.
-    Floor { height: f64 },
-    Sphere { center: [f64; 3], radius: f64 },
+    Floor {
+        height: f64,
+    },
+    Sphere {
+        center: [f64; 3],
+        radius: f64,
+    },
 }
 
 /// The authored garment: a rectangular panel, its material, its map to the rig and its colliders.
@@ -133,13 +138,19 @@ pub struct Garment {
 pub enum Refusal {
     Grid(&'static str),
     Material(&'static str),
-    Attachment { node: usize, why: &'static str },
+    Attachment {
+        node: usize,
+        why: &'static str,
+    },
     Collider(&'static str),
     Rig(&'static str),
     Quota(&'static str),
     /// The validated tier's Newton iteration did not reach its tolerance.
     NonConverged,
-    Format { line: usize, why: &'static str },
+    Format {
+        line: usize,
+        why: &'static str,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -275,8 +286,7 @@ impl Garment {
             return Err(Refusal::Quota("too many nodes"));
         }
         let side = |v: f64| v.is_finite() && (0.01..=4.).contains(&v);
-        if !side(self.width) || !side(self.height) || !self.origin.iter().all(|v| v.is_finite())
-        {
+        if !side(self.width) || !side(self.height) || !self.origin.iter().all(|v| v.is_finite()) {
             return Err(Refusal::Grid("sides of 0.01 to 4 m and a finite origin"));
         }
         let m = &self.material;
@@ -380,7 +390,10 @@ impl Garment {
             out.push_str(&match c {
                 Collider::Floor { height } => format!("floor {height}\n"),
                 Collider::Sphere { center, radius } => {
-                    format!("sphere {} {} {} {radius}\n", center[0], center[1], center[2])
+                    format!(
+                        "sphere {} {} {} {radius}\n",
+                        center[0], center[1], center[2]
+                    )
                 }
             });
         }
@@ -599,7 +612,12 @@ pub struct Sim {
 impl Sim {
     /// The garment at rest on the chain standing at its rest pose `rest` (hinges and tip), on
     /// `tier`, with `substeps` steps per frame.
-    pub fn new(garment: &Garment, rest: &[[f64; 2]], tier: Tier, substeps: u32) -> Result<Sim, Refusal> {
+    pub fn new(
+        garment: &Garment,
+        rest: &[[f64; 2]],
+        tier: Tier,
+        substeps: u32,
+    ) -> Result<Sim, Refusal> {
         garment.validate(rest)?;
         if !(1..=256).contains(&substeps) {
             return Err(Refusal::Quota("1 to 256 substeps"));
@@ -965,8 +983,7 @@ impl Sim {
                 for (r, row) in k.iter_mut().enumerate() {
                     for (c, v) in row.iter_mut().enumerate() {
                         let identity = if r == c { 1. } else { 0. };
-                        *v = s.stiffness
-                            * (u[r] * u[c] + lateral * (identity - u[r] * u[c]));
+                        *v = s.stiffness * (u[r] * u[c] + lateral * (identity - u[r] * u[c]));
                     }
                 }
             }

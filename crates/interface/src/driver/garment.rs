@@ -228,9 +228,13 @@ mod tests {
         );
         let begins = |prefix: &str| lines.iter().any(|l| l.starts_with(prefix));
         assert!(begins("Method garment-warp-weft/1 · "));
-        assert!(begins("Panel · 5 × 11 nodes on the mechanism's upper link · "));
+        assert!(begins(
+            "Panel · 5 × 11 nodes on the mechanism's upper link · "
+        ));
         assert!(begins("Interactive · 40 substeps · bottom drop "));
-        assert!(begins("Interactive budget · 3760 projections a frame (limit 16384) · "));
+        assert!(begins(
+            "Interactive budget · 3760 projections a frame (limit 16384) · "
+        ));
         assert!(begins("Validated · bottom drop "));
         assert!(begins("Time step · 20, 40, 80 substeps: "));
         assert!(begins("Shear 10 N/m · the tiers "));

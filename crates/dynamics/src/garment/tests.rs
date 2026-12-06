@@ -166,14 +166,17 @@ fn the_garment_follows_the_mapped_rig() {
         let t = frame * 2 * TICK_NS;
         let s = t as f64 * 1e-9;
         let bend = -10.0 * (1.0 - (std::f64::consts::TAU * s).cos());
-        chain
-            .set_rig_targets(&[bend, 0.0], &[0.0, 0.0])
-            .unwrap();
+        chain.set_rig_targets(&[bend, 0.0], &[0.0, 0.0]).unwrap();
         chain.advance_to(t);
-        sim.frame(&chain.points(), 2.0 * DT, Quota::default()).unwrap();
+        sim.frame(&chain.points(), 2.0 * DT, Quota::default())
+            .unwrap();
         assert!(sim.attachment_error() < 1e-9, "frame {frame}");
         assert!(sim.positions().iter().flatten().all(|v| v.is_finite()));
-        assert!(sim.max_strain() < 0.5, "frame {frame}: {}", sim.max_strain());
+        assert!(
+            sim.max_strain() < 0.5,
+            "frame {frame}: {}",
+            sim.max_strain()
+        );
     }
     // At 1.5 s the link stands 20° down: the attached corner at its far end has gone down too.
     let corner = sim.positions()[g.columns - 1];

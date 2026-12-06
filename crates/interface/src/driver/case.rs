@@ -25,9 +25,12 @@
 //! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
 //! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
 //! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
-//! scratch HOME before the program starts, where a case saves what the next one opens) and
-//! `continue` (read and kept for the cases that say it: every case now goes on after a failed
-//! step to the next one, and reports every failure, `super::run`).
+//! scratch HOME before the program starts, where a case saves what the next one opens), `data
+//! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
+//! instead of its own directory, so a later case naming the same folder reopens, in a new
+//! process, the canvas this one saved) and `continue` (read and kept for the cases that say it:
+//! every case now goes on after a failed step to the next one, and reports every failure,
+//! `super::run`).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -290,6 +293,9 @@ pub struct Case {
     pub steps: Vec<Line>,
     /// `folder "…"` lines: folders made in the run's scratch HOME, relative to it.
     pub folders: Vec<String>,
+    /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
+    /// and saved scene (its own directory otherwise), for a later case to reopen.
+    pub data: Option<String>,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -513,6 +519,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         karma: Vec::new(),
         steps: Vec::new(),
         folders: Vec::new(),
+        data: None,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -595,6 +602,22 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.folders.push(folder);
+                None
+            }
+            "data" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the data folder, relative to HOME").map_err(at)?;
+                let path = Path::new(&folder);
+                if folder.is_empty()
+                    || !path
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_)))
+                {
+                    return Err(at(
+                        "a data folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                case.data = Some(folder);
                 None
             }
             "record" => {
@@ -845,6 +868,15 @@ pub fn read(path: &Path) -> Result<Case, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_data_folder_stays_inside_home() {
+        let case = parse("a.case", "data \"studies/argon\"\nkey Tab\n").expect("the case reads");
+        assert_eq!(case.data.as_deref(), Some("studies/argon"));
+        assert!(parse("b.case", "data \"../elsewhere\"\nkey Tab\n").is_err());
+        assert!(parse("c.case", "data \"/abs\"\nkey Tab\n").is_err());
+        assert!(parse("d.case", "key Tab\ndata \"late\"\n").is_err());
+    }
 
     #[test]
     fn a_case_reads_its_head_and_its_steps() {

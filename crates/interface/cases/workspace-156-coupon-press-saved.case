@@ -1,0 +1,28 @@
+# Stage 156's reopen, first half: a "Manufacturing drawing" placed on a canvas kept in the run's
+# scratch HOME (`data`), its edge accepted as revision plate-edge@2 (50 mm) and an 8 mm blank
+# pressed along it through the linked coupon study, and the linked result left for the placement
+# to save. `workspace-156-coupon-press-reopened.case` reopens it in a new process.
+case workspace_156_coupon_press_saved
+tags workspace
+output 1920x1200
+timeout 30
+data "studies/coupon-press"
+
+place "Manufacturing drawing"
+wait for group "Manufacturing drawing"
+click field "Feature@revision, endpoints x1 y1 x2 y2 and deviations − + (mm)"
+key Ctrl+A
+type "plate-edge@2 10 10 40 50 0.2 0.3"
+click button "Accept geometry and tolerance"
+wait for label "Source edge plate-edge@2 · endpoints [10.0, 10.0, 40.0, 50.0] mm"
+click field "Thickness mm, width mm, shortening, hold s, prior viscous strain"
+key Ctrl+A
+type "8 20 0.05 1 0"
+click button "Press coupon along accepted edge"
+wait for label "science.coupon_press/1 · drawing/plate-edge@2 · 32 subdivisions"
+expect label "Inputs · thickness_mm  width_mm  length_mm  shortening_fraction  hold_s [| prior viscous strain] · 8 20 50 0.05 1 | 0"
+expect label "Blank drawing/plate-edge@2 · 50.000 × 20.000 × 8.000 mm · prior viscous strain 0"
+expect label "Independent release 7.927800 mm · |error| 6.4739e-4 mm · exported viscous strain -0.0313223"
+# Time for the placement's settings to reach the saved scene before the program ends.
+sleep 2
+snapshot "coupon-press-saved"

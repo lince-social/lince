@@ -1,0 +1,57 @@
+# Stage 146 (Continuum 19.T01, 19.T03, 19.T04, D19.4 Heat): steady heat flow through a bounded
+# slab, on the store's "Steady heat flow" castle. The fixture slab is 0.1 m thick, 0.2 m² in area,
+# k = 2 W/m K, its left face fixed at 400 K and its right face a 20 W/m²K film to 300 K. The
+# analytic slab: flux = (400 − 300) / (L/k + 1/h) = 100 / (0.05 + 0.05) = 1000 W/m², power
+# 1000 × 0.2 = 200 W, the outlet face at 300 + 1000/20 = 350 K and a linear field falling
+# 6.25 K per 12.5 mm. The mesh is refined from 8 to 32 axial cells and reads the
+# same field; radiation on the same face (emissivity 0.9 to a 300 K enclosure) lowers the outlet
+# to 342.73 K with 1145.39 W/m² (the root of 20 (400 − T) = 20 (T − 300) + 0.9 σ (T⁴ − 300⁴));
+# an assignment of two insulated faces is refused with its reason.
+case workspace_146_steady_heat
+tags workspace
+output 1920x1200
+timeout 20
+
+place "Steady heat flow"
+wait for group "Steady heat flow"
+wait for label "Source slab@1 · 8 axial cells"
+expect label "Heat flux 1000.00000 W/m² · integrated power 200.00000 W"
+expect label "Boundary residual 0.000e0"
+expect label "0.00000     400.0000"
+expect label "0.01250     393.7500"
+expect label "0.05000     375.0000"
+expect label "0.10000     350.0000"
+snapshot "steady-heat-8-cells"
+
+# The mesh refined to 32 axial cells: the same gradient, flux, power and faces.
+click field "Axial cells"
+key Ctrl+A
+type "32"
+click button "Solve"
+wait for label "Source slab@1 · 32 axial cells"
+expect label "Heat flux 1000.00000 W/m² · integrated power 200.00000 W"
+expect label "0.01250     393.7500"
+expect label "0.05000     375.0000"
+expect label "0.10000     350.0000"
+snapshot "steady-heat-32-cells"
+
+# Radiation on the same operator as the film.
+click field "Right boundary"
+key Ctrl+A
+type "film 300 20 0.9"
+click button "Solve"
+wait for label "Heat flux 1145.389* W/m² · integrated power 229.07* W"
+expect label "0.10000     342.73*"
+expect label "0.00000     400.0000"
+
+# An invalid boundary assignment: two insulated faces.
+click field "Left boundary"
+key Ctrl+A
+type "film 300 0 0"
+click field "Right boundary"
+key Ctrl+A
+type "film 300 0 0"
+click button "Solve"
+wait for label "Edit refused · two insulated boundaries do not fix absolute temperature"
+expect label "Heat flux *" absent
+snapshot "steady-heat-refused"

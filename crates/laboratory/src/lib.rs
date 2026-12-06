@@ -29,6 +29,7 @@ pub mod film_growth;
 pub mod water_photons;
 pub mod decay_inventory;
 pub mod heat_response;
+pub mod planet_position;
 
 /// The bundled specimen: an authored 36-residue helix-loop-helix whose B-factors are authored by
 /// a stated rule, not measured (the file says so). A real deposited entry is opened by path.
@@ -99,6 +100,10 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: heat_response::METHOD,
         run: heat_response::run,
+    },
+    lince_worker::Method {
+        name: planet_position::METHOD,
+        run: planet_position::run,
     },
     lince_worker::Method {
         name: study::METHOD,

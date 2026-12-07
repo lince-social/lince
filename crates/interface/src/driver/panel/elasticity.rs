@@ -187,7 +187,8 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
             let generation = s.generation;
             let template = s.setup.clone();
             let reply = b.clone();
-            w.job(
+            crate::study_waiter::wait(
+                w,
                 move || {
                     let single = template.fine;
                     let jobs: Vec<_> = match a {

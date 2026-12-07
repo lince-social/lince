@@ -459,6 +459,33 @@ pub(crate) fn place_model_bytes(
     );
 }
 
+/// Places several copies of one model package: `bytes` stored once, then one placement of that
+/// asset per name, each at its point of the canvas's world (the Laboratory's mesh copies).
+pub(crate) fn place_model_copies(
+    w: &mut World,
+    bytes: &'static [u8],
+    copies: &'static [(&'static str, [f64; 2])],
+) {
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
+    let assets = i.assets.clone();
+    w.job(
+        move || {
+            store_model(&assets, bytes, "glb")
+                .map(|asset| (asset, crate::model_picture::footprint(bytes, MODEL_SCALE)))
+        },
+        move |w, stored| match stored {
+            Ok((asset, size)) => {
+                for (name, at) in copies {
+                    add_model(w, &asset, "glb", name, Some(*at), false, size);
+                }
+            }
+            Err(why) => w.notices.push(Arc::from(why)),
+        },
+    );
+}
+
 /// Adds the model of asset `asset` at `at` of the canvas's world (the centre of the view without
 /// one), as one user action: the placement and its 3D record in one batch. `say`: a flat
 /// workspace says where it shows. `size`: the model seen from above at its scale

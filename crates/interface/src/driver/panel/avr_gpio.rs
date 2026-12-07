@@ -55,7 +55,8 @@ pub(super) fn show(
                 b.lines = vec!["Running".into()];
             }
             let reply = state.clone();
-            w.job(
+            crate::study_waiter::wait(
+                w,
                 move || {
                     let start = std::time::Instant::now();
                     let result = run(action, &input, &cancel);

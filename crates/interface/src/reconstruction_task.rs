@@ -1,10 +1,17 @@
 //! A native reconstruction task owns its sealed input and fenced candidate. A late result cannot
-//! publish after cancellation, replacement or removal of the item.
-use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
+//! publish after cancellation, replacement or removal of the item. Every reconstruction shares
+//! one worker allowance: a run is admitted on it when asked for, or refused with the reason; its
+//! wait holds no Content job thread ([`crate::study_waiter`]); asking again on the same item
+//! supersedes the run going.
+use lince_content::{
+    reactive::{RtExt, Signal},
+    vocab::ItemId,
+    world::World,
+};
 use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use lince_worker::{
-    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome, Request,
+    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, Outcome, Request,
     Requirement, SealedBlob,
 };
 use std::{
@@ -50,13 +57,17 @@ pub(crate) fn sibling(recipe: &Path, name: &str, limit: u64) -> Result<Vec<u8>, 
     }
     read(&p, limit)
 }
-fn run(op: &Operation, path: &Path, cancel: &Cancel) -> Result<Vec<u8>, String> {
+/// The reconstruction worker allowance every item shares, taken for one run, or why not.
+fn hold() -> Result<Lease, String> {
     let limits = Limits::RECONSTRUCTION;
     static SHARED: OnceLock<Budget> = OnceLock::new();
-    let lease = SHARED
+    SHARED
         .get_or_init(|| Budget::new(limits.memory, limits.cores))
         .reserve(&limits)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+fn run(op: &Operation, path: &Path, lease: Lease, cancel: &Cancel) -> Result<Vec<u8>, String> {
+    let limits = Limits::RECONSTRUCTION;
     let bytes = (op.pack)(path, cancel)?;
     if cancel.is_cancelled() {
         return Err("Cancelled during collection".into());
@@ -87,17 +98,14 @@ fn run(op: &Operation, path: &Path, cancel: &Cancel) -> Result<Vec<u8>, String> 
     }
 }
 struct Session {
-    generation: u64,
-    cancel: Option<Arc<Cancel>>,
+    /// The capture path of a run superseding the one going.
+    runs: crate::study_waiter::Runs<String>,
     candidate: Option<(String, Vec<u8>)>,
     paths: [String; 2],
 }
 impl Session {
     fn stop(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        if let Some(c) = self.cancel.take() {
-            c.cancel()
-        }
+        self.runs.cancel();
         self.candidate = None
     }
 }
@@ -113,6 +121,68 @@ pub(crate) fn forget(w: &mut World, items: &[ItemId]) {
                 true
             }
         })
+    }
+}
+/// Admits a run on the shared allowance (or shows why not) and waits for it off the Content job
+/// threads; when it ends, its candidate is kept unless it was superseded, cancelled or released,
+/// and a run that superseded it starts.
+fn start(
+    w: &mut World,
+    op: &'static Operation,
+    session: &Rc<RefCell<Session>>,
+    msg: Signal<Arc<str>>,
+    path: String,
+) {
+    let lease = match hold() {
+        Ok(lease) => lease,
+        Err(e) => {
+            w.set(msg, Arc::from(e));
+            return;
+        }
+    };
+    let cancel = match Cancel::new() {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            w.set(msg, Arc::from(e.to_string()));
+            return;
+        }
+    };
+    session.borrow_mut().runs.started(cancel.clone());
+    w.set(msg, Arc::from("Running bounded reconstruction…"));
+    let (token, fence) = (cancel.clone(), cancel.clone());
+    let target = session.clone();
+    let input = path.clone();
+    let waiting = crate::study_waiter::spawn(
+        w,
+        move || run(op, Path::new(&input), lease, &cancel),
+        move |w, r: Result<Vec<u8>, String>| {
+            let (show, next) = target.borrow_mut().runs.stopped(&token);
+            let alive = w.rt.signal_alive(msg.id);
+            if show && alive {
+                match r {
+                    Ok(bytes) => {
+                        let evidence = serde_json::from_slice::<serde_json::Value>(&bytes)
+                            .ok()
+                            .map(|v| v["extras"]["report"].to_string())
+                            .unwrap_or_default();
+                        w.set(msg, Arc::from(format!("Review candidate: {evidence}")));
+                        target.borrow_mut().candidate = Some((path, bytes));
+                    }
+                    Err(e) => {
+                        w.set(msg, Arc::from(e));
+                    }
+                }
+            }
+            if let Some(path) = next
+                && alive
+            {
+                start(w, op, &target, msg, path);
+            }
+        },
+    );
+    if let Err(e) = waiting {
+        let _ = session.borrow_mut().runs.stopped(&fence);
+        w.set(msg, Arc::from(e));
     }
 }
 pub(crate) fn open(
@@ -134,8 +204,7 @@ pub(crate) fn open(
         })
         .unwrap_or_default();
     let s = Rc::new(RefCell::new(Session {
-        generation: 0,
-        cancel: None,
+        runs: crate::study_waiter::Runs::default(),
         candidate: None,
         paths,
     }));
@@ -189,45 +258,17 @@ pub(crate) fn open(
             let session = s.clone();
             look::button(w, row, op.action, move |w| {
                 let path = look::field_text(w, source);
-                let mut state = session.borrow_mut();
-                state.stop();
-                let cancel = match Cancel::new() {
-                    Ok(c) => Arc::new(c),
-                    Err(e) => {
-                        w.set(msg, Arc::from(e.to_string()));
-                        return;
-                    }
+                let to = look::field_text(w, output);
+                let now = {
+                    let mut state = session.borrow_mut();
+                    state.candidate = None;
+                    state.paths = [path.clone(), to];
+                    state.runs.ask(path)
                 };
-                state.cancel = Some(cancel.clone());
-                state.paths = [path.clone(), look::field_text(w, output)];
-                let g = state.generation;
-                drop(state);
-                let target = session.clone();
-                let input = path.clone();
-                w.set(msg, Arc::from("Running bounded reconstruction…"));
-                w.job(
-                    move || run(op, Path::new(&input), &cancel),
-                    move |w, r| {
-                        let mut t = target.borrow_mut();
-                        if t.generation != g || !w.rt.signal_alive(msg.id) {
-                            return;
-                        }
-                        t.cancel = None;
-                        match r {
-                            Ok(bytes) => {
-                                let evidence = serde_json::from_slice::<serde_json::Value>(&bytes)
-                                    .ok()
-                                    .map(|v| v["extras"]["report"].to_string())
-                                    .unwrap_or_default();
-                                w.set(msg, Arc::from(format!("Review candidate: {evidence}")));
-                                t.candidate = Some((path, bytes));
-                            }
-                            Err(e) => {
-                                w.set(msg, Arc::from(e));
-                            }
-                        }
-                    },
-                );
+                match now {
+                    Some(path) => start(w, op, &session, msg, path),
+                    None => w.set(msg, Arc::from("Superseding the running reconstruction…")),
+                }
             });
             let session = s.clone();
             look::button(w, row, "Cancel and release", move |w| {

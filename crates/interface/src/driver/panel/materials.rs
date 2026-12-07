@@ -74,7 +74,8 @@ pub fn show(w: &mut World, body: NodeIdx, bench: &Rc<RefCell<Bench>>, changed: S
             b.busy = true;
             b.status = "Importing evidence".into();
             let reply = bench.clone();
-            w.job(
+            crate::study_waiter::wait(
+                w,
                 move || -> Result<_, String> {
                     let bytes = match (action, text) {
                         (_, Some(bytes)) => bytes,

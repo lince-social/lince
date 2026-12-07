@@ -249,7 +249,8 @@ fn controls(
             w.set(status, Arc::from("Evaluating bracket in M8"));
             let serial = serial.clone();
             let saved = capture.clone();
-            w.job(
+            crate::study_waiter::wait(
+                w,
                 move || {
                     let input = serde_json::to_vec(&s).map_err(|e| e.to_string())?;
                     let answer = super::panel::material_file::run_method(METHOD, input)?;
@@ -293,7 +294,8 @@ fn step_reader(w: &mut World, body: lince_content::rows::NodeIdx) {
         serial.set(generation);
         let serial = serial.clone();
         w.set(result, Arc::from("Inspecting faceted solid in M8"));
-        w.job(
+        crate::study_waiter::wait(
+            w,
             move || {
                 let bytes = if filename.trim().is_empty() {
                     exchange::EXAMPLE.to_vec()

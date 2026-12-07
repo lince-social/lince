@@ -23,7 +23,7 @@ click button "Run bounded study"
 wait for label "Study status" value "Retained study result"
 expect label "Independent comparison and retained report" value "{\n  \"schema\": \"laboratory.specialist-result/v1\",\n  \"method\": \"laboratory.oxygen-gibbs/1\",\n  \"title\": \"Inspect chemical equilibrium\",*"
 expect label "Independent comparison and retained report" value "*\"temperatureK\": 3000.0,\n    \"pressurePa\": 101325.0,\n    \"O_mol\": 0.11296044985901449,\n    \"O2_mol\": 0.9435197750704928,\n    \"O_moleFraction\": 0.10692149951652116,\n    \"reactionExtentMol\": 0.05648022492950722,\n    \"affinityResidualOverRT\": -1.249000902703301e-16,\n    \"bracketWidthMol\": 6.938893903907228e-18,*"
-expect label "Independent comparison and retained report" value "*\"comparison\": {\n      \"massActionOxygenAtomFraction\": 0.10692149951652112,\n      \"absoluteMoleFractionError\": 4.163336342344337e-17,\n      \"atomBalanceMol\": 0.0,\n      \"referenceSpecies\": \"Cantera GRI-Mech 3.0 O and O2 only\",\n      \"withinBudget\": true\n    }\n  }\n}"
+expect label "Independent comparison and retained report" value "*\"comparison\": {\n      \"massActionOxygenAtomFraction\": 0.10692149951652112,\n      \"absoluteMoleFractionError\": 4.163336342344337e-17,\n      \"atomBalanceMol\": 0.0,\n      \"referenceSpecies\": \"Cantera GRI-Mech 3.0 O and O2 only\",\n      \"withinBudget\": true\n    }\n  }\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
 snapshot "3000-k"
 
 # One condition changed: 2500 K.

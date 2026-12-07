@@ -25,9 +25,14 @@
 //! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
 //! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
 //! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
-//! scratch HOME before the program starts, where a case saves what the next one opens) and
-//! `continue` (read and kept for the cases that say it: every case now goes on after a failed
-//! step to the next one, and reports every failure, `super::run`).
+//! scratch HOME before the program starts, where a case saves what the next one opens), `data
+//! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
+//! instead of its own directory, so a later case naming the same folder reopens, in a new
+//! process, the canvas this one saved), `continue` (read and kept for the cases that say it:
+//! every case now goes on after a failed step to the next one, and reports every failure,
+//! `super::run`) and `reopen` (the case runs on the data directory of the case before it in the
+//! run: its Cell and its scene opened again by a new process, nothing made in them first — a
+//! restart).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -179,7 +184,11 @@ pub enum Step {
     Wheel(Target, Option<[f32; 2]>, f32),
     /// `key CHORD`: a key with its modifiers (`Tab`, `Enter`, `Escape`, `Ctrl+Z`, `Shift+Tab`).
     Key(String),
-    /// `type "text"`: typed into whatever has the keyboard.
+    /// `press CHORD`: the key pressed and held (no release); `release CHORD`: released. A held
+    /// control whose release comes after other steps (a click elsewhere, focus lost meanwhile).
+    Hold(String, bool),
+    /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
+    /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`).
     Type(String),
     /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
     Choose(Target, String),
@@ -290,6 +299,12 @@ pub struct Case {
     pub steps: Vec<Line>,
     /// `folder "…"` lines: folders made in the run's scratch HOME, relative to it.
     pub folders: Vec<String>,
+    /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
+    /// and saved scene (its own directory otherwise), for a later case to reopen.
+    pub data: Option<String>,
+    /// `reopen` in the head: the program starts again on the previous case's data directory (its
+    /// Cell and scene as that process left them); no fixture scene, Record or rule is made.
+    pub reopens: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -513,6 +528,8 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         karma: Vec::new(),
         steps: Vec::new(),
         folders: Vec::new(),
+        data: None,
+        reopens: false,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -581,6 +598,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 head(&case).map_err(at)?;
                 None
             }
+            "reopen" => {
+                head(&case).map_err(at)?;
+                case.reopens = true;
+                None
+            }
             "folder" => {
                 head(&case).map_err(at)?;
                 let folder = r.text("the folder, relative to HOME").map_err(at)?;
@@ -595,6 +617,22 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.folders.push(folder);
+                None
+            }
+            "data" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the data folder, relative to HOME").map_err(at)?;
+                let path = Path::new(&folder);
+                if folder.is_empty()
+                    || !path
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_)))
+                {
+                    return Err(at(
+                        "a data folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                case.data = Some(folder);
                 None
             }
             "record" => {
@@ -683,6 +721,10 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "key" => Some(Step::Key(
                 r.bare("a key, such as Tab or Ctrl+Z").map_err(at)?,
+            )),
+            "press" | "release" => Some(Step::Hold(
+                r.bare("a key, such as Space or k").map_err(at)?,
+                verb == "press",
             )),
             "type" => Some(Step::Type(r.text("the text to type").map_err(at)?)),
             "choose" => Some(Step::Choose(
@@ -845,6 +887,15 @@ pub fn read(path: &Path) -> Result<Case, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_data_folder_stays_inside_home() {
+        let case = parse("a.case", "data \"studies/argon\"\nkey Tab\n").expect("the case reads");
+        assert_eq!(case.data.as_deref(), Some("studies/argon"));
+        assert!(parse("b.case", "data \"../elsewhere\"\nkey Tab\n").is_err());
+        assert!(parse("c.case", "data \"/abs\"\nkey Tab\n").is_err());
+        assert!(parse("d.case", "key Tab\ndata \"late\"\n").is_err());
+    }
 
     #[test]
     fn a_case_reads_its_head_and_its_steps() {
@@ -1016,9 +1067,12 @@ mod tests {
 
     #[test]
     fn a_wrong_line_is_named_with_its_file_and_line() {
-        let e = parse("x.case", "click button \"A\"\npress button \"B\"\n")
+        let e = parse("x.case", "click button \"A\"\nsqueeze button \"B\"\n")
             .expect_err("an unknown step");
-        assert!(e.starts_with("x.case:2: press is not a step"), "{e}");
+        assert!(e.starts_with("x.case:2: squeeze is not a step"), "{e}");
+        let held = parse("x.case", "press k\nrelease k\n").expect("a held key");
+        assert_eq!(held.steps[0].step, Step::Hold("k".into(), true));
+        assert_eq!(held.steps[1].step, Step::Hold("k".into(), false));
         let e = parse("x.case", "click knob \"A\"\n").expect_err("an unknown role");
         assert!(e.starts_with("x.case:1: knob is not a role"), "{e}");
         let e = parse("x.case", "click button \"A\nkey Tab\n").expect_err("an open text");

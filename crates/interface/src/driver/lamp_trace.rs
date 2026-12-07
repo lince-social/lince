@@ -144,10 +144,13 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx) {
             w.set(status, t.inspect().into());
         });
     }
-    w.bound_label(
+    look::value_label(
+        w,
         parent,
         LayoutStyle::default(),
-        look::text(look::SMALL, look::INK),
+        look::SMALL,
+        look::INK,
+        "Lamp trial status",
         move |w| w.get(status),
     );
 }

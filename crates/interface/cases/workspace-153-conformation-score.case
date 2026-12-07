@@ -1,0 +1,67 @@
+# Stage 153 (Molecular 17.T05, D17.6): a folding observable evaluated, on the store's "Score an
+# imported conformation" study. The selected method, laboratory.ubiquitin-holdout/1, registers
+# imported C-alpha positions on chain A of the deposited ubiquitin structure 1UBQ by a rigid
+# (Horn quaternion) fit on odd residues and scores the disjoint even residues, whose measured
+# positions are the held-out independent reference. The supplied sample predicts residues 1–25
+# by geometric midpoints: 13 residues fit, 12 are held out, held-out RMSD 2.18977 Å; one sample
+# leaves the between-sample spread undefined, and the report says so. An ensemble of two
+# samples over residues 1–8 (the second with its even residues moved 0.5 Å in x) gives each
+# sample's RMSD, their mean and a defined spread. An empty ensemble and a residue whose identity
+# does not match 1UBQ are refused with the reason; a run stopped before its answer leaves the
+# retained result as it was.
+# The retained report closes with the worker's published limits (one core, 128 MiB, four
+# tasks, 40 s wall, 512 KiB in, 192 KiB out) and what the run measured.
+case workspace_153_conformation_score
+tags workspace
+output 1920x1200
+timeout 40
+
+place "Score an imported conformation"
+wait for group "Score an imported conformation"
+wait for label "Study status" value "Ready to run the selected specimen."
+
+# The supplied midpoint prediction against the held-out deposited positions.
+click button "Run bounded study"
+wait for label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\n}\nLimits 1 core · 128 MiB · 4 tasks · 40 s wall · 512 KiB input · 192 KiB report\nWorker * s · * input bytes · peak memory *"
+expect label "Independent comparison and retained report" value "*\"method\": \"laboratory.ubiquitin-holdout/1\",*\"validity\": \"Ubiquitin, chain A of 1UBQ.*\"source\": \"Geometric midpoint prediction between deposited odd C-alpha anchors; 1UBQ:A:1-25\",*\"fitSites\": 13,*\"heldOutSites\": 12,*\"heldOutRmsdAngstrom\": 2.18976722*,*"
+expect label "Independent comparison and retained report" value "*\"experimentalAccession\": \"1UBQ\",*\"meanHeldOutRmsdAngstrom\": 2.18976722*,*\"betweenSampleSDAngstrom\": null,*\"uncertainty\": \"Between-sample spread is undefined for one model.*"
+snapshot "conformation-score"
+
+# Two adopted samples: each held-out RMSD, their mean and spread.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"samples\":[{\"source\":\"midpoint 1-8\",\"sites\":[{\"residue\":1,\"amino\":\"MET\",\"xyz\":[26.266,25.413,2.842]},{\"residue\":2,\"amino\":\"GLN\",\"xyz\":[26.2505,27.7355,5.1695]},{\"residue\":3,\"amino\":\"ILE\",\"xyz\":[26.235,30.058,7.497]},{\"residue\":4,\"amino\":\"PHE\",\"xyz\":[27.42,32.0115,10.0]},{\"residue\":5,\"amino\":\"VAL\",\"xyz\":[28.605,33.965,12.503]},{\"residue\":6,\"amino\":\"LYS\",\"xyz\":[29.415,36.304,14.5825]},{\"residue\":7,\"amino\":\"THR\",\"xyz\":[30.225,38.643,16.662]},{\"residue\":8,\"amino\":\"LEU\",\"xyz\":[30.8235,41.2915,17.1075]}]},{\"source\":\"midpoint 1-8 shifted\",\"sites\":[{\"residue\":1,\"amino\":\"MET\",\"xyz\":[26.266,25.413,2.842]},{\"residue\":2,\"amino\":\"GLN\",\"xyz\":[26.7505,27.7355,5.1695]},{\"residue\":3,\"amino\":\"ILE\",\"xyz\":[26.235,30.058,7.497]},{\"residue\":4,\"amino\":\"PHE\",\"xyz\":[27.92,32.0115,10.0]},{\"residue\":5,\"amino\":\"VAL\",\"xyz\":[28.605,33.965,12.503]},{\"residue\":6,\"amino\":\"LYS\",\"xyz\":[29.915,36.304,14.5825]},{\"residue\":7,\"amino\":\"THR\",\"xyz\":[30.225,38.643,16.662]},{\"residue\":8,\"amino\":\"LEU\",\"xyz\":[31.3235,41.2915,17.1075]}]}]}"
+click button "Run bounded study"
+wait for label "Independent comparison and retained report" value "*\"source\": \"midpoint 1-8 shifted\",*"
+expect label "Study status" value "Retained study result"
+expect label "Independent comparison and retained report" value "*\"source\": \"midpoint 1-8\",*\"fitSites\": 4,*\"heldOutSites\": 4,*\"heldOutRmsdAngstrom\": 2.11952459*,*\"source\": \"midpoint 1-8 shifted\",*\"fitSites\": 4,*\"heldOutSites\": 4,*\"heldOutRmsdAngstrom\": 2.34299690*,*"
+expect label "Independent comparison and retained report" value "*\"meanHeldOutRmsdAngstrom\": 2.23126074*,*\"betweenSampleSDAngstrom\": 0.15801878*,*"
+snapshot "conformation-score-ensemble"
+
+# Missing data: an empty ensemble, then a residue whose identity does not match 1UBQ.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"samples\":[]}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.ubiquitin-holdout/1: Select 1–64 imported samples"
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"samples\":[{\"source\":\"midpoint 1-8\",\"sites\":[{\"residue\":1,\"amino\":\"ALA\",\"xyz\":[26.266,25.413,2.842]},{\"residue\":2,\"amino\":\"GLN\",\"xyz\":[26.2505,27.7355,5.1695]},{\"residue\":3,\"amino\":\"ILE\",\"xyz\":[26.235,30.058,7.497]},{\"residue\":4,\"amino\":\"PHE\",\"xyz\":[27.42,32.0115,10.0]},{\"residue\":5,\"amino\":\"VAL\",\"xyz\":[28.605,33.965,12.503]},{\"residue\":6,\"amino\":\"LYS\",\"xyz\":[29.415,36.304,14.5825]},{\"residue\":7,\"amino\":\"THR\",\"xyz\":[30.225,38.643,16.662]},{\"residue\":8,\"amino\":\"LEU\",\"xyz\":[30.8235,41.2915,17.1075]}]}]}"
+click button "Run bounded study"
+wait for label "Study status" value "laboratory.ubiquitin-holdout/1: Residue and identity do not match 1UBQ chain A"
+expect label "Independent comparison and retained report" value "*\"betweenSampleSDAngstrom\": 0.15801878*,*"
+
+# Cancellation: a run stopped before its answer (the keyboard reaches Stop within the same frame)
+# leaves the retained result as it was, and its late answer is fenced off.
+click field "Study conditions (JSON)"
+key Ctrl+A
+type "{\"samples\":[{\"source\":\"midpoint 1-8\",\"sites\":[{\"residue\":1,\"amino\":\"MET\",\"xyz\":[26.266,25.413,2.842]},{\"residue\":2,\"amino\":\"GLN\",\"xyz\":[26.2505,27.7355,5.1695]},{\"residue\":3,\"amino\":\"ILE\",\"xyz\":[26.235,30.058,7.497]},{\"residue\":4,\"amino\":\"PHE\",\"xyz\":[27.42,32.0115,10.0]},{\"residue\":5,\"amino\":\"VAL\",\"xyz\":[28.605,33.965,12.503]},{\"residue\":6,\"amino\":\"LYS\",\"xyz\":[29.415,36.304,14.5825]},{\"residue\":7,\"amino\":\"THR\",\"xyz\":[30.225,38.643,16.662]},{\"residue\":8,\"amino\":\"LEU\",\"xyz\":[30.8235,41.2915,17.1075]}]}]}"
+click button "Run bounded study"
+key Tab
+key Enter
+wait for label "Study status" value "Stopped; previous result retained."
+sleep 2
+expect label "Study status" value "Stopped; previous result retained."
+expect label "Independent comparison and retained report" value "*\"meanHeldOutRmsdAngstrom\": 2.23126074*,*\"betweenSampleSDAngstrom\": 0.15801878*,*"
+snapshot "conformation-score-refused"

@@ -1,0 +1,21 @@
+# Stage 156's reopen, second half: the canvas `workspace-156-coupon-press-saved.case` left in the
+# run's scratch HOME, opened by a new process. The drawing comes back from its saved settings
+# alone, with the pressed result on its originating part revision: the accepted edge
+# plate-edge@2, the inputs, the method and the release beside its independent reference.
+# Runs after that case in the same run (`--suite workspace`, or both files given to one
+# `lince drive`).
+case workspace_156_coupon_press_reopened
+tags workspace
+output 1920x1200
+timeout 30
+data "studies/coupon-press"
+
+wait for group "Manufacturing drawing"
+wait for label "Accepted drawing edge plate-edge@2 · endpoints [10.0, 10.0, 40.0, 50.0] mm"
+expect label "Inputs · thickness_mm  width_mm  length_mm  shortening_fraction  hold_s [| prior viscous strain] · 10 20 50 0.05 1 | 0"
+expect label "science.coupon_press/1 · drawing/plate-edge@2 · 32 subdivisions"
+expect label "Blank drawing/plate-edge@2 · 50.000 × 20.000 × 10.000 mm · prior viscous strain 0"
+expect label "Independent release 9.909750 mm · |error| 8.0923e-4 mm · exported viscous strain -0.0313223"
+expect label "Worker * s · * input bytes · peak memory *"
+expect group "Manufacturing drawing" count 1
+snapshot "coupon-press-reopened"

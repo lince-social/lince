@@ -1,0 +1,18 @@
+# Stage 078's reopen, first half: the "Review model refresh" Castle placed on a canvas kept in the
+# run's scratch HOME (`data`); the renamed door and the deleted post reviewed, the post repaired as
+# a fixed placement and the revision adopted. `workspace-078-model-refresh-reopened.case` opens it
+# in a new process.
+case workspace_078_model_refresh_saved
+tags workspace
+output 1920x1200
+timeout 30
+data "places/model-refresh"
+
+place "Review model refresh"
+wait for group "Review model refresh"
+click field "Explicit repairs (old to new ID or null for fixed)"
+key Ctrl+A
+type "{\"post\":null}"
+click button "Adopt reviewed revision"
+wait for label "Place result" value "*door → arch; retained authored values\npost → fixed placement; retained authored values"
+expect field "Previous elements" value "[{\"id\":\"arch\"*"

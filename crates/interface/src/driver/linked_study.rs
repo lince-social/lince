@@ -17,6 +17,20 @@ impl Drop for Running {
     }
 }
 
+/// The parameters the saved study ran on, when it was run on the accepted document `doc`: what
+/// its "Inputs" line recorded, for a reopened form to show in its study fields.
+pub(super) fn saved_inputs<S: Study>(saved: &StudyReport, doc: &str) -> Option<String> {
+    let kept = saved.borrow();
+    let (_, output) = kept
+        .as_ref()
+        .filter(|(snapshot, _)| snapshot.as_str() == doc)?;
+    let prefix = format!("Inputs · {} · ", S::LABELS);
+    output
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
+        .map(str::to_owned)
+}
+
 pub(super) fn buttons<S: Study>(
     w: &mut World,
     body: NodeIdx,
@@ -45,6 +59,13 @@ pub(super) fn buttons<S: Study>(
             S::LABELS,
             specimen.parameters
         );
+        let lease = match super::specialist_study::hold() {
+            Ok(lease) => lease,
+            Err(e) => {
+                w.set(status, e.into());
+                return;
+            }
+        };
         let stop = match Cancel::new() {
             Ok(stop) => Arc::new(stop),
             Err(e) => {
@@ -58,9 +79,11 @@ pub(super) fn buttons<S: Study>(
         let saved = saved.clone();
         let worker_stop = stop.clone();
         w.set(status, "Running study on accepted geometry…".into());
-        w.job(
-            move || super::specialist_study::run::<S>(&specimen, &worker_stop),
-            move |w, result| {
+        let ended = start.clone();
+        let waiting = crate::study_waiter::spawn(
+            w,
+            move || super::specialist_study::run::<S>(&specimen, lease, &worker_stop),
+            move |w, result: Result<String, String>| {
                 let Some(active) = live.upgrade() else { return };
                 let cancelled = stop.is_cancelled();
                 active.borrow_mut().take();
@@ -84,6 +107,10 @@ pub(super) fn buttons<S: Study>(
                 }
             },
         );
+        if let Err(e) = waiting {
+            ended.borrow_mut().take();
+            w.set(status, e.into());
+        }
     });
     look::button(w, body, "Cancel linked study", move |_| {
         if let Some(active) = active.borrow().as_ref() {

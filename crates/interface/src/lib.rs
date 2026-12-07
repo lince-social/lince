@@ -159,6 +159,7 @@ mod spaces;
 mod specialist_study;
 mod spruce_growth;
 mod store;
+mod study_waiter;
 mod sync;
 mod terminal;
 mod terrain_drape;

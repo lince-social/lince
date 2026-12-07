@@ -1280,6 +1280,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
         });
         super::behavior_detail::controls(w, shelf);
         super::lamp_trace::controls(w, shelf);
+        // The worker allowance bench (stages 164-182): a study kind's worker held until released.
+        super::study_allowance::controls(w, shelf);
         // The scope bench (stage 117): an ideal probe, a meter and a triggered capture on the
         // native network solver.
         let l = lab.clone();

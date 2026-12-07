@@ -653,6 +653,7 @@ fn run(config: Config, mut links: Links) -> Report {
                 sent_forces.clone_from(&snap.forces);
             }
             let leaving_rest = resting && !settled;
+            let entering_rest = !resting && settled;
             if settled && resting && snap.poses.is_empty() && !forces_new {
                 links.snapshots.recycle(snap);
             } else {
@@ -661,6 +662,10 @@ fn run(config: Config, mut links: Links) -> Report {
                 resting = settled;
                 if leaving_rest {
                     out.stage.insert(0, DynEvent::Awake);
+                }
+                if entering_rest {
+                    // After the settled snapshot is published: the Stage that hears this finds it.
+                    out.stage.push(DynEvent::Settled);
                 }
             }
             if !removed.is_empty() {

@@ -28,11 +28,9 @@
 //! scratch HOME before the program starts, where a case saves what the next one opens), `data
 //! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
 //! instead of its own directory, so a later case naming the same folder reopens, in a new
-//! process, the canvas this one saved), `continue` (read and kept for the cases that say it:
+//! process, the canvas this one saved) and `continue` (read and kept for the cases that say it:
 //! every case now goes on after a failed step to the next one, and reports every failure,
-//! `super::run`) and `reopen` (the case runs on the data directory of the case before it in the
-//! run: its Cell and its scene opened again by a new process, nothing made in them first — a
-//! restart).
+//! `super::run`).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -302,9 +300,6 @@ pub struct Case {
     /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
     /// and saved scene (its own directory otherwise), for a later case to reopen.
     pub data: Option<String>,
-    /// `reopen` in the head: the program starts again on the previous case's data directory (its
-    /// Cell and scene as that process left them); no fixture scene, Record or rule is made.
-    pub reopens: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -529,7 +524,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         steps: Vec::new(),
         folders: Vec::new(),
         data: None,
-        reopens: false,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -596,11 +590,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             // Every case goes on after a failed step now; the word stays valid in a head.
             "continue" => {
                 head(&case).map_err(at)?;
-                None
-            }
-            "reopen" => {
-                head(&case).map_err(at)?;
-                case.reopens = true;
                 None
             }
             "folder" => {

@@ -157,6 +157,7 @@ pub mod stone;
 pub(crate) mod strand_vibration;
 pub mod structure;
 pub mod study;
+mod study_allowance;
 mod study_observer;
 pub mod suite;
 pub mod sun_water;
@@ -183,4 +184,31 @@ pub struct Drive {
     pub journal: Option<std::path::PathBuf>,
     /// The case's time limit from its first step ([`run::Reach::limit`]).
     pub limit: Option<std::time::Duration>,
+}
+
+/// Threads of the program doing work a case may be waiting for (a bench that runs in real time
+/// on a thread of its own, its status unchanged until it ends): while any runs, the drive's
+/// no-progress rule counts the program as busy rather than still.
+static BACKGROUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One such piece of work, counted from [`Working::start`] until it is dropped.
+#[derive(Debug)]
+pub(crate) struct Working(());
+
+impl Working {
+    pub(crate) fn start() -> Working {
+        BACKGROUND.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Working(())
+    }
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        BACKGROUND.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Whether a [`Working`] is under way.
+pub(crate) fn background_work() -> bool {
+    BACKGROUND.load(std::sync::atomic::Ordering::Relaxed) > 0
 }

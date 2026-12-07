@@ -1,0 +1,24 @@
+# Stage 051's reopen, second half: the canvas `workspace-051-protein-workspace-saved.case` left in
+# the run's scratch HOME, opened by a new process with no network. The specimen comes back from its
+# saved settings alone: its accepted mmCIF with the note, and residue 9 still selected with both
+# alternate sites. Runs after that case in the same run (`--suite workspace`, or both files given
+# to one `lince drive`).
+case workspace_051_protein_workspace_reopened
+tags workspace
+output 1920x1600
+timeout 20
+data "studies/protein-workspace"
+
+wait for group "Macromolecular specimen"
+wait for label "38 sites · view samples up to 256 positioned sites"
+wait for label "A 9 LEU · CA A · [0.396, 2.245, 12.000] Å"
+expect label "A 9 LEU · CA B · [0.696, 2.245, 12.000] Å"
+expect label "Hinge of the first helix"
+expect group "Macromolecular specimen" count 1
+# Another residue, then back: the note belongs to residue 9.
+click button "A 20 GLY"
+wait for label "A 20 GLY · CA  · [8.522, -0.241, 26.207] Å"
+expect label "Hinge of the first helix" absent
+click button "A 9 LEU"
+wait for label "Hinge of the first helix"
+tree

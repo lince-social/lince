@@ -19,6 +19,18 @@ pub(super) fn source(s: &Scene, p: &Placement) -> Option<Text> {
     }
     Some(source.clone())
 }
+/// The package a model placement shows now (its variant once resized) and its size in thousandths
+/// of its source.
+pub(super) fn shown(s: &Scene, p: &Placement) -> Option<(Text, u32)> {
+    let Content::Model { source } = &p.content else {
+        return None;
+    };
+    let permille = match s.settings.get(&(p.pid, SCALE.into())) {
+        Some(Value::Int(k)) => u32::try_from(*k).unwrap_or(1000),
+        _ => 1000,
+    };
+    Some((source.clone(), permille))
+}
 fn scaled_json(bytes: &[u8], scale: u32) -> Result<Vec<u8>, String> {
     let mut g: Json = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     for list in ["buffers", "images"] {

@@ -168,7 +168,7 @@ fn run() -> Result<(String, Vec<String>), String> {
     let mut fields = vec![
         source.to_string_lossy().into_owned(),
         // Half the faces: the 68 locked boundary vertices and the mount need at least 68
-        // triangles, so a quarter (64) cannot be reached and the form would keep the full mesh.
+        // triangles, so a quarter (64) cannot be reached and the form refuses it.
         "0.5".to_owned(),
         TOLERANCE.to_string(),
         format!("[[0,{mount}]]"),
@@ -182,6 +182,13 @@ fn run() -> Result<(String, Vec<String>), String> {
     )];
 
     let apply = |action: &str, fields: &[String]| crate::mesh_bake::apply(action, fields);
+    // A quarter of the faces cannot be reached past the locks: refused, not kept silently.
+    let mut quarter = fields.clone();
+    quarter[1] = "0.25".to_owned();
+    let unreachable = apply("Preview simplification", &quarter)
+        .err()
+        .unwrap_or_else(|| "previewed".to_owned());
+    lines.push(format!("Preview at a quarter of the faces · {unreachable}"));
     let (next, report) = apply("Preview simplification", &fields)?;
     fields = next;
     lines.push(format!(
@@ -240,12 +247,13 @@ fn run() -> Result<(String, Vec<String>), String> {
 
     let fewer = out_tris.len() < source_tris.len();
     let status = if within
+        && unreachable.contains("is not reachable")
         && fewer
         && kept == edge.len()
         && has(&out_points, mount_at)
         && extent(&out_points) == extent(&source_points)
     {
-        "Bake a doorway room: fewer faces, the doorway, the outer edge and the mount kept, within the certified bound"
+        "Bake a doorway room: an unreachable target refused; fewer faces, the doorway, the outer edge and the mount kept, within the certified bound"
     } else {
         "Bake a doorway room: a check did not hold"
     };
@@ -266,8 +274,12 @@ mod tests {
         let (status, lines) = bench();
         assert_eq!(
             status,
-            "Bake a doorway room: fewer faces, the doorway, the outer edge and the mount kept, within the certified bound",
+            "Bake a doorway room: an unreachable target refused; fewer faces, the doorway, the outer edge and the mount kept, within the certified bound",
             "{lines:#?}"
+        );
+        assert_eq!(
+            lines[1],
+            "Preview at a quarter of the faces · Mesh 0: 64 of 256 faces is not reachable while its open boundaries, seams, mounts and the 0.1 m tolerance hold; nothing was reduced. Raise the target fraction or the tolerance"
         );
     }
 }

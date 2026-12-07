@@ -18,6 +18,10 @@ struct Panel {
     object: Signal<Option<Pid>>,
     effect: Signal<Option<Pid>>,
     light: Signal<Option<Pid>>,
+    /// The models the mesh-copy scope edits: the last selection of models seen. A press on this
+    /// Castle in normal mode clears the canvas selection, so it is kept here, and a new selection
+    /// replaces it.
+    models: Signal<Vec<Pid>>,
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
@@ -148,6 +152,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         object: w.signal(None),
         effect: w.signal(None),
         light: w.signal(None),
+        models: w.signal(Vec::new()),
     };
     let body = w.node(
         parent,
@@ -196,6 +201,8 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         ShellEvent::FileRefused { item: i, reason } if *i == item && pick.replace(false) => {
             w.set(p.status, reason.to_string().into())
         }
+        // A new selection is read at once: a click on Refresh would clear it first.
+        ShellEvent::Selection { items, .. } if !items.is_empty() => p.send(w, Op::Read),
         _ => (),
     }));
     look::status(w, body, "Topology edit", move |w| w.get(p.status));
@@ -591,7 +598,6 @@ fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
     else {
         return;
     };
-    let base = data.version;
     let start = boundary.target;
     let left = w.signal(start.left);
     let right = w.signal(start.right);
@@ -637,24 +643,32 @@ fn doorway_controls(w: &mut World, parent: NodeIdx, p: Panel, data: &Data) {
         target
             .surface(boundary.width, boundary.height)
             .ok_or("Opening does not fit the wall.")?;
-        Ok(Op::Doorway {
-            wall,
-            version: base,
-            target,
-        })
+        Ok(Op::Doorway { wall, target })
     });
 }
 
 fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
     let editor = p.editor;
-    let picked = d
+    let selected = d
         .selected
         .iter()
         .copied()
         .filter(|id| *id != editor)
         .collect::<Vec<_>>();
+    let picked = if selected.is_empty() {
+        w.peek(p.models)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| d.model_sources.contains_key(id))
+            .collect::<Vec<_>>()
+    } else {
+        selected
+    };
     if picked.is_empty() || picked.iter().any(|id| !d.model_sources.contains_key(id)) {
         return;
+    }
+    if w.peek(p.models).as_ref() != Some(&picked) {
+        w.set(p.models, picked.clone());
     }
     let sources: BTreeSet<_> = picked
         .iter()
@@ -666,7 +680,6 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
         .filter(|(_, source)| sources.contains(source))
         .map(|(id, _)| *id)
         .collect::<Vec<_>>();
-    let version = d.version;
     let factor = field(w, parent, "Shape size in thousandths of source", "1000");
     let source_names = sources
         .into_iter()
@@ -680,6 +693,30 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
         look::MUTED,
         &format!("Source {source_names}"),
     );
+    // What the selected models show now: their sizes and how many packages they share, so a
+    // resize can be read back (the source above stays the original's).
+    let shown: Vec<&(Text, u32)> = picked
+        .iter()
+        .filter_map(|id| d.model_shown.get(id))
+        .collect();
+    let sizes: BTreeSet<u32> = shown.iter().map(|(_, k)| *k).collect();
+    let packages: BTreeSet<&Text> = shown.iter().map(|(p, _)| p).collect();
+    look::label(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        &format!(
+            "Selected size {} thousandths · {} package{}",
+            sizes
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            packages.len(),
+            if packages.len() == 1 { "" } else { "s" }
+        ),
+    );
     for (scope, ids) in [
         ("Selected objects", picked),
         ("Edit shared definition", shared),
@@ -690,7 +727,6 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
                 .parse::<u32>()
                 .map_err(|_| "Enter an integer scale in thousandths.")?;
             Ok(Op::MeshCopies {
-                version,
                 targets: ids.clone(),
                 permille,
             })

@@ -2,7 +2,8 @@
 # store, both naming the same template. New dimensions published on one give it a private source
 # (the other keeps the template); "Make unique" gives the second its own. A broken parameter names
 # the parameter and an invalid profile is refused, each keeping the last accepted shape. The typed
-# Open/Close action changes the published state.
+# Open/Close action changes the published state. Removed and the removal undone, it comes back
+# with its published source and dimensions.
 case workspace_052_editable_hatch
 tags workspace
 output 1920x1400
@@ -66,4 +67,16 @@ wait for label "Hatch source" #1 value "Source hatch.* · 650.0 × 800.0 mm · o
 expect label "Hatch source" #2 value "Source hatch.* · 600.0 × 800.0 mm · closed"
 click button "Open or close hatch" #1
 wait for label "Hatch source" #1 value "Source hatch.* · 650.0 × 800.0 mm · closed"
+
+# Removed by its own Remove button and the removal undone: the placement comes back with its
+# published source and dimensions, not the template's (it comes after the other in the tree).
+click button "Remove" #1
+wait for button "Publish dimensions" showing 1
+expect label "Hatch source" value "Source hatch.* · 600.0 × 800.0 mm · closed"
+command "/edit/undo"
+wait for button "Publish dimensions" showing 2
+wait for label "Hatch source" #2 value "Source hatch.* · 650.0 × 800.0 mm · closed"
+expect field "Width (mm)" #2 value "650"
+expect field "Frame rail (mm)" #2 value "50"
+expect label "Hatch source" #1 value "Source hatch.* · 600.0 × 800.0 mm · closed"
 tree

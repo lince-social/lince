@@ -94,6 +94,7 @@ pub(crate) fn start(
         clock: std::time::Instant::now(),
         physical: Default::default(),
         state: None,
+        topology_seen: Default::default(),
     };
     Ok(rt.spawn(async move {
         let mut physical_ticks = tokio::time::interval(Duration::from_millis(175));
@@ -153,6 +154,9 @@ struct Host {
     writer: Sender,
     registry: Arc<Vec<api::Descriptor>>,
     state: Option<api::State>,
+    /// The scene each Topology Castle last showed, by its placement, with its version: an edit
+    /// made from an older view is checked against what it touches, not against the whole scene.
+    topology_seen: std::collections::HashMap<Pid, (u64, Scene)>,
 }
 
 impl Host {

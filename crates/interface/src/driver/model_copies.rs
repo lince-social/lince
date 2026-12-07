@@ -17,14 +17,17 @@ pub const SELECTIONS: [(&str, &[&str]); 3] = [
 /// The copies' titles.
 pub const COPIES: [&str; 3] = ["Model copy A", "Model copy B", "Model copy C"];
 
-/// Where the copies stand: below the view's centre, apart.
-const AT: [[f64; 2]; 3] = [[-400.0, 900.0], [0.0, 900.0], [400.0, 900.0]];
+/// The copies and where they stand: below the view's centre, apart.
+const PLACED: [(&str, [f64; 2]); 3] = [
+    (COPIES[0], [-400.0, 900.0]),
+    (COPIES[1], [0.0, 900.0]),
+    (COPIES[2], [400.0, 900.0]),
+];
 
-/// Places the three copies of one package; each arrives when its placement is saved.
+/// Places the three copies of one package, stored once (a package stored per copy would be three
+/// packages); each arrives when its placement is saved.
 pub fn place(w: &mut World) -> String {
-    for (name, at) in COPIES.into_iter().zip(AT) {
-        crate::sands::place_model_bytes(w, super::showoff::MODEL, name, at);
-    }
+    crate::sands::place_model_copies(w, super::showoff::MODEL, &PLACED);
     format!("Placing {}: three copies of one package", COPIES.join(", "))
 }
 

@@ -15,6 +15,7 @@ emit "open-laboratory"
 wait for button "Showoff workspace"
 click button "Showoff workspace"
 wait for group "Bracket"
+wait rest
 edit on
 wait for group "Edit panel"
 sleep 1
@@ -54,5 +55,5 @@ click button "Enter Area run"
 wait for button "Focus Area run" value "■■■■■■■■■\n■●····■·■\n*"
 click button "Discard Area run"
 wait for button "Focus Area run" value "Enter the Area trial to play."
-click button "Matching Sands"
+# Matching Sands is still open from the start of the case.
 wait for label "Area objects" value "No objects added*"

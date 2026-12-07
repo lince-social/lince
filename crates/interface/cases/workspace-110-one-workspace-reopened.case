@@ -1,0 +1,30 @@
+# Stage 110, second half: the scene `workspace-110-one-workspace-saved.case` edited and saved to a
+# local folder, opened in a new process (the cases of one run share the driver's scratch HOME),
+# with nothing fetched from a network. The edited model is kept: both placements of the part, the
+# first at the origin and the moved copy at its exact 1.25 m.
+case workspace_110_one_workspace_reopened
+tags workspace
+output 1920x2000
+timeout 30
+
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+wait for button "Scene document"
+click button "Scene document"
+wait for button "Open directory"
+click button "Open directory"
+wait for group "File picker"
+click field "Location"
+type "scenes/one-workspace.workspace"
+key Enter
+wait for label "Chosen" value "one-workspace.workspace"
+click button "Save"
+wait for label "Scene document status" value "Opened the published scene."
+expect label "Scene directory: one-workspace.workspace" shown
+expect label "Ball mount" shown
+expect button "Selected *" showing 1
+expect field "X (m)" value "0"
+click button "Placement *"
+wait for field "X (m)" value "1.25"
+expect field "Y (m)" value "0"

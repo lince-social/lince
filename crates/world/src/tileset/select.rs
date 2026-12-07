@@ -17,7 +17,10 @@
 //! children can take over, and no region is drawn twice. **Addition** (buildings): a tile is
 //! drawn whenever it is usable and its usable children are drawn beside it. Only visible,
 //! available children are asked for: siblings outside the view and finer levels below an unusable
-//! tile are not.
+//! tile are not. A refined tile whose box may be seen while none of its children's may (the
+//! conservative sphere test passes the parent at the frustum's edge and fails every child) draws
+//! nothing, but is kept: its parent asks for it while its box is seen, so releasing it would only
+//! have it asked for again.
 
 use super::id::TileId;
 use super::pool::Class;
@@ -104,6 +107,9 @@ pub struct Want {
 pub struct Selection {
     pub draws: Vec<Draw>,
     pub wants: Vec<Want>,
+    /// Usable tiles kept though nothing of them is drawn: refined tiles whose children all fall
+    /// outside the view.
+    pub keeps: Vec<TileId>,
     /// Tiles whose boxes were tested.
     pub visited: u32,
     /// Tiles outside the view.
@@ -116,6 +122,7 @@ impl Selection {
     pub fn clear(&mut self) {
         self.draws.clear();
         self.wants.clear();
+        self.keeps.clear();
         self.visited = 0;
         self.culled = 0;
         self.deepest = 0;
@@ -246,6 +253,8 @@ impl Cx<'_> {
             Refine::Replace => {
                 if !all_ready {
                     self.draw(id, ready_mask);
+                } else if visible.is_empty() {
+                    self.out.keeps.push(id);
                 }
             }
             Refine::Add => self.draw(id, 0),

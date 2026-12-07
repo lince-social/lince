@@ -1,11 +1,18 @@
 //! An authored study, its captured source, and its immutable last result are separate settings.
 //! Workers run only on user demand. Cancellation fences late answers, including after item removal.
-use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
+//! Every study of this kind shares one bounded worker: a run is admitted on it when asked for, or
+//! refused with the reason; waiting on it holds no Content job thread ([`crate::study_waiter`]).
+//! Asking again on the same placement supersedes the run going.
+use lince_content::{
+    reactive::{RtExt, Signal},
+    vocab::ItemId,
+    world::World,
+};
 use lince_controls::look;
 use lince_laboratory::specialist::Profile;
 use lince_scene::{Pid, Text, Value};
 use lince_worker::{
-    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, MIB, Outcome, Request,
+    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, MIB, Outcome, Request,
     Requirement, SealedBlob,
 };
 use std::{
@@ -18,20 +25,29 @@ use std::{
     time::Duration,
 };
 const CAP: usize = 512 * 1024;
+/// One local CPU core, 128 MiB, four tasks and 40 s wall time: one job at a time for every study
+/// of this kind together.
+const LIMITS: Limits = Limits {
+    memory: 128 * MIB,
+    cores: 1,
+    processes: 4,
+    wall: Duration::from_secs(40),
+};
+fn capacity() -> &'static Budget {
+    static CAPACITY: OnceLock<Budget> = OnceLock::new();
+    CAPACITY.get_or_init(|| Budget::new(LIMITS.memory, LIMITS.cores))
+}
+/// This kind's worker allowance, taken for one run (or held by the Laboratory's allowance bench),
+/// or why not.
+pub(crate) fn hold() -> Result<Lease, String> {
+    capacity().reserve(&LIMITS).map_err(|e| e.to_string())
+}
 struct State {
-    generation: u64,
-    cancel: Option<Arc<Cancel>>,
+    /// The conditions and file of a run superseding the one going.
+    runs: crate::study_waiter::Runs<(String, String)>,
     input: String,
     file: String,
     result: String,
-}
-impl State {
-    fn stop(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        if let Some(c) = self.cancel.take() {
-            c.cancel()
-        }
-    }
 }
 #[derive(Default)]
 struct Studies(RefCell<HashMap<ItemId, Rc<RefCell<State>>>>);
@@ -39,23 +55,19 @@ pub(crate) fn forget(w: &mut World, ids: &[ItemId]) {
     if let Some(all) = w.ext::<Studies>() {
         for id in ids {
             if let Some(state) = all.0.borrow_mut().remove(id) {
-                state.borrow_mut().stop()
+                state.borrow_mut().runs.cancel();
             }
         }
     }
 }
-fn run(p: &Profile, inline: String, file: String, cancel: &Cancel) -> Result<String, String> {
-    static CAPACITY: OnceLock<Budget> = OnceLock::new();
-    let limits = Limits {
-        memory: 128 * MIB,
-        cores: 1,
-        processes: 4,
-        wall: Duration::from_secs(40),
-    };
-    let lease = CAPACITY
-        .get_or_init(|| Budget::new(limits.memory, limits.cores))
-        .reserve(&limits)
-        .map_err(|e| e.to_string())?;
+fn run(
+    p: &Profile,
+    inline: String,
+    file: String,
+    lease: Lease,
+    cancel: &Cancel,
+) -> Result<String, String> {
+    let limits = LIMITS;
     let mut bytes = inline.into_bytes();
     if !file.trim().is_empty() {
         let source = std::fs::File::open(Path::new(&file))
@@ -129,8 +141,7 @@ pub(crate) fn open(
         })
     };
     let state = Rc::new(RefCell::new(State {
-        generation: 0,
-        cancel: None,
+        runs: crate::study_waiter::Runs::default(),
         input: get("study.conditions").unwrap_or_else(|| p.fixture.to_owned()),
         file: get("study.file").unwrap_or_default(),
         result: get("study.result").unwrap_or_default(),
@@ -182,50 +193,20 @@ pub(crate) fn open(
                 look::button(w, row, "Run bounded study", move |w| {
                     let txt = look::field_text(w, input);
                     let path = look::field_text(w, file);
-                    let mut v = s.borrow_mut();
-                    v.stop();
-                    let cancel = match Cancel::new() {
-                        Ok(x) => Arc::new(x),
-                        Err(e) => {
-                            w.set(status, Arc::from(e.to_string()));
-                            return;
-                        }
-                    };
-                    let g = v.generation;
-                    v.cancel = Some(cancel.clone());
-                    v.input = txt.clone();
-                    v.file = path.clone();
-                    drop(v);
-                    let s = s.clone();
-                    w.set(status, Arc::from("Waiting for the bounded CPU worker"));
-                    w.job(
-                        move || run(p, txt, path, &cancel),
-                        move |w, r| {
-                            let mut v = s.borrow_mut();
-                            if v.generation != g {
-                                return;
-                            }
-                            v.cancel = None;
-                            match r {
-                                Ok(result) => {
-                                    v.result = result.clone();
-                                    if w.rt.signal_alive(display.id) {
-                                        w.set(display, Arc::from(result));
-                                        w.set(status, Arc::from("Retained study result"))
-                                    }
-                                }
-                                Err(e) => {
-                                    if w.rt.signal_alive(status.id) {
-                                        w.set(status, Arc::from(e))
-                                    }
-                                }
-                            }
-                        },
-                    );
+                    {
+                        let mut v = s.borrow_mut();
+                        v.input = txt.clone();
+                        v.file = path.clone();
+                    }
+                    let now = s.borrow_mut().runs.ask((txt, path));
+                    match now {
+                        Some((txt, path)) => start(w, p, &s, status, display, txt, path),
+                        None => w.set(status, Arc::from("Superseding the running study")),
+                    }
                 });
                 let s = state.clone();
                 look::button(w, row, "Stop study", move |w| {
-                    s.borrow_mut().stop();
+                    s.borrow_mut().runs.cancel();
                     w.set(status, Arc::from("Stopped; previous result retained."));
                 });
             }
@@ -238,6 +219,69 @@ pub(crate) fn open(
             );
         }),
     );
+}
+/// Admits a run on this kind's worker (or shows why not) and waits for it off the Content job
+/// threads; when it ends, its result is shown unless it was superseded or stopped, and a run that
+/// superseded it starts.
+fn start(
+    w: &mut World,
+    p: &'static Profile,
+    state: &Rc<RefCell<State>>,
+    status: Signal<Arc<str>>,
+    display: Signal<Arc<str>>,
+    txt: String,
+    path: String,
+) {
+    let lease = match hold() {
+        Ok(lease) => lease,
+        Err(e) => {
+            w.set(status, Arc::from(e));
+            return;
+        }
+    };
+    let cancel = match Cancel::new() {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            w.set(status, Arc::from(e.to_string()));
+            return;
+        }
+    };
+    state.borrow_mut().runs.started(cancel.clone());
+    w.set(status, Arc::from("Waiting for the bounded CPU worker"));
+    let (token, fence) = (cancel.clone(), cancel.clone());
+    let s = state.clone();
+    let waiting = crate::study_waiter::spawn(
+        w,
+        move || run(p, txt, path, lease, &cancel),
+        move |w, r: Result<String, String>| {
+            let (show, next) = s.borrow_mut().runs.stopped(&token);
+            if show {
+                match r {
+                    Ok(result) => {
+                        s.borrow_mut().result = result.clone();
+                        if w.rt.signal_alive(display.id) {
+                            w.set(display, Arc::from(result));
+                            w.set(status, Arc::from("Retained study result"));
+                        }
+                    }
+                    Err(e) => {
+                        if w.rt.signal_alive(status.id) {
+                            w.set(status, Arc::from(e));
+                        }
+                    }
+                }
+            }
+            if let Some((txt, path)) = next
+                && w.rt.signal_alive(status.id)
+            {
+                start(w, p, &s, status, display, txt, path);
+            }
+        },
+    );
+    if let Err(e) = waiting {
+        let _ = state.borrow_mut().runs.stopped(&fence);
+        w.set(status, Arc::from(e));
+    }
 }
 macro_rules! declare_study {
     ($model:ident,$kind:literal) => {

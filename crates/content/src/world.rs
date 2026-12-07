@@ -542,6 +542,12 @@ pub enum ShellEvent {
         item: ItemId,
         change: lince_wire::dynamics::AreaChange,
     },
+    /// A placement's Areas changed without a crossing (a body added inside an Area, an Area
+    /// drawn or changed over it): membership only; what counts crossings ignores it.
+    AreaMembership {
+        item: ItemId,
+        change: lince_wire::dynamics::AreaChange,
+    },
     /// A press outside a popup's chain and its anchor closed the popup.
     PopupDismissed { popup: ItemId },
     /// A control with a tooltip was entered or reached by keyboard (`on`: show it now, there is no

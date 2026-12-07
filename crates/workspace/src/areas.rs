@@ -778,7 +778,12 @@ impl Areas {
                     w.set(heard.tool, None);
                     w.set(heard.targeting, None);
                 }
-                ShellEvent::AreaCrossing { item, change } if !change.held => {
+                // Crossings and membership set without one (a body that started inside, an
+                // Area drawn over it) keep the same record of which Areas hold an element.
+                ShellEvent::AreaCrossing { item, change }
+                | ShellEvent::AreaMembership { item, change }
+                    if !change.held =>
+                {
                     let mut inside = heard.inside.borrow_mut();
                     let now = inside.entry(*item).or_default();
                     now.retain(|a| !change.left.contains(a));

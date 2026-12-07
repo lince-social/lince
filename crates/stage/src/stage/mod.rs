@@ -245,6 +245,9 @@ pub struct StageStatus {
     /// Raster requests sent to workers.
     pub raster_requests: AtomicU64,
     pub dyn_awake: AtomicBool,
+    /// Turns in which a spin's node was written ([`crate::shell::spin`]): each damages its item
+    /// and draws a frame, so a program's rest watch can tell a clock hand's step from other work.
+    pub spin_writes: AtomicU64,
     /// Frames skipped because of a GPU error or an exhausted resource.
     pub skipped: AtomicU64,
     pub fatal: AtomicBool,
@@ -2368,6 +2371,27 @@ impl<H: Host> Stage<H> {
             .map(|s| s.at(t))
     }
 
+    /// Dynamics came to rest (`DynEvent::Settled`). A workspace a view shows and that is awake
+    /// keeps its outputs drawing (`continuous`): the frame that samples the settled snapshot draws
+    /// its last poses and settles it. A workspace no view shows is sampled by no frame, so it is
+    /// settled here; when none awake is shown, the program's "awake" state clears now, with no
+    /// frame and no timer (before this, it stayed set until that workspace was shown again).
+    fn dynamics_settled(&mut self) {
+        let mut shown_awake = false;
+        for ws in self.shell.workspaces.iter_mut() {
+            if ws.dynamics == DynState::Awake {
+                if ws.shown_by.is_empty() {
+                    ws.dynamics = DynState::Settled;
+                } else {
+                    shown_awake = true;
+                }
+            }
+        }
+        if !shown_awake {
+            self.status.set_dyn_awake(false);
+        }
+    }
+
     /// Applies everything that arrived. Also called at the head of `compose` (C4 step 1).
     pub(crate) fn on_mail(&mut self) {
         let mut any = false;
@@ -2389,6 +2413,7 @@ impl<H: Host> Stage<H> {
                     }
                     self.status.set_dyn_awake(true);
                 }
+                DynEvent::Settled => self.dynamics_settled(),
                 DynEvent::Area(change) => {
                     if let Some(ContentRef::Native(item)) = self
                         .shell
@@ -2398,6 +2423,19 @@ impl<H: Host> Stage<H> {
                         .copied()
                     {
                         self.links.ui_tx.send(UiEvent::Area { item, change });
+                    }
+                }
+                DynEvent::Membership(change) => {
+                    if let Some(ContentRef::Native(item)) = self
+                        .shell
+                        .placements
+                        .content
+                        .get(change.row as usize)
+                        .copied()
+                    {
+                        self.links
+                            .ui_tx
+                            .send(UiEvent::AreaMembership { item, change });
                     }
                 }
                 DynEvent::Scale { row, scale } => self.set_area_scale(row, scale),

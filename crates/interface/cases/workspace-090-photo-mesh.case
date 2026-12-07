@@ -21,7 +21,6 @@ type "{home}/photographed-strips.gltf"
 click button "Accept candidate"
 wait for label "Reconstruction result" value "Run and review a candidate first."
 click button "Run geometry worker"
-wait for label "Reconstruction result" value "Running bounded reconstruction…"
 wait for label "Reconstruction result" value "Review candidate: {\"faces\":1722,\"inliers\":263,\"reprojectionRmsPixels\":*,\"holes\":189,\"bricks\":306,\"scale\":\"metres\",\"withheldDepthErrors\":[0.068*,-0.004*,-0.003*]}"
 snapshot "photo-review"
 click button "Accept candidate"
@@ -31,9 +30,9 @@ wait for label "Reconstruction result" value "Opened 1722 native model triangles
 click button "Accept candidate"
 wait for label "Reconstruction result" value "*File exists*"
 
-# A run cancelled while it works: nothing is left to accept, and no late result arrives.
+# A run stopped as soon as it starts (finished or not): nothing is left to accept, and no late
+# result arrives.
 click button "Run geometry worker"
-wait for label "Reconstruction result" value "Running bounded reconstruction…"
 click button "Cancel and release"
 wait for label "Reconstruction result" value "Stopped. The pending geometry was released."
 click button "Accept candidate"

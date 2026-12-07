@@ -2487,7 +2487,9 @@ impl World {
     /// Recomputes which drawn shapes and reaches contain the body. With `emit`, crossings become
     /// events: a placement's change for the Stage (a preview while held), and one combined
     /// change per Record for the triggers; without, only the counts move (a body added, an Area
-    /// changed).
+    /// changed) and the placement's new membership goes to the Stage as a
+    /// [`DynEvent::Membership`], never as a crossing. A held body's membership waits for its
+    /// release, which reports the change from the pickup.
     fn update_membership(&mut self, slot: usize, emit: bool, out: &mut Outbox) {
         let spatial = self.settings.spatial;
         let (row, h, exempt) = {
@@ -2522,6 +2524,14 @@ impl World {
                     left: left.as_slice().into(),
                     entered: entered.as_slice().into(),
                     held,
+                }));
+            } else if !held {
+                out.stage.push(DynEvent::Membership(AreaChange {
+                    tick: self.tick,
+                    row,
+                    left: left.as_slice().into(),
+                    entered: entered.as_slice().into(),
+                    held: false,
                 }));
             }
             if !held && let Some(rec) = record {

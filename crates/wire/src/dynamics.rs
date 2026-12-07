@@ -922,10 +922,20 @@ pub enum DynCmd {
 pub enum DynEvent {
     /// A world left rest: snapshots are published again.
     Awake,
+    /// Every world came to rest: the snapshot published with this event is settled, and none
+    /// follows until one leaves rest again. Sent once, on entering rest, so the Stage can clear
+    /// its "awake" state for workspaces no view shows (no frame samples them) without a frame or
+    /// a timer.
+    Settled,
     /// A placement left and entered drawn shapes in one step: one change. `held`: only a
     /// preview (highlight) per step; on the release one `held = false` change, from the pickup
     /// to the final place, follows (R43).
     Area(AreaChange),
+    /// A placement's Areas changed without its crossing a boundary: a body added inside an
+    /// Area, an Area drawn, moved or changed over it, a flag that exempts it. Membership only
+    /// (`held` is always false): what counts crossings (triggers, sounds, Kanban moves) never
+    /// sees it, so nothing is counted twice; what keeps membership applies it as a crossing.
+    Membership(AreaChange),
     /// A body's Area scale changed: retarget the spring on its root scale (`02f` §12.2).
     Scale { row: Row, scale: f32 },
     /// The cards of a batch joined their world; their poses are in the snapshot published with

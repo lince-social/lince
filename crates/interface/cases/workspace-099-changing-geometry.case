@@ -66,14 +66,15 @@ wait for label "Reconstruction result" value "failed: depth_changes: Misaligned 
 click button "Accept candidate"
 wait for label "Reconstruction result" value "Run and review a candidate first."
 
-# Stopped while it works: released, nothing to accept.
+# Stopped as soon as it starts (finished or not): released, nothing to accept, no late result.
 click field "Authorized local capture manifest"
 key Ctrl+A
 type "crates/interface/src/depth_fixture/capture-1.json"
 click button "Run window (lease cameras for live profiles)"
-wait for label "Reconstruction result" value "Running bounded reconstruction…"
 click button "Cancel and release"
 wait for label "Reconstruction result" value "Stopped. The pending geometry was released."
 click button "Accept candidate"
 wait for label "Reconstruction result" value "Run and review a candidate first."
+sleep 2
+expect label "Reconstruction result" value "Run and review a candidate first."
 tree

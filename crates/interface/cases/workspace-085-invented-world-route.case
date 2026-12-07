@@ -22,7 +22,6 @@ wait for button "Scale route"
 click button "Scale route"
 wait for button "Traverse independent scale routes"
 click button "Traverse independent scale routes"
-wait for label "Scale route status" value "Traversing both selected features…"
 wait for label "Scale route status" value "Compared globe and invented routes. Globe and house: 241 frames, 14 root switches, selection drawn in 86 frames, 0.007000 m feature, maximum 89 rows / 470172 bytes. Independent authored world: 241 frames, 12 root switches, selection drawn in 90 frames, 0.007000 m feature, maximum 19 rows / 1008 bytes. Widened 1000×: 241 frames, 12 root switches, selection drawn in 90 frames, 0.007000 m feature, maximum 19 rows / 1008 bytes; identical active draw lists: true."
 snapshot "invented-world-route"
 

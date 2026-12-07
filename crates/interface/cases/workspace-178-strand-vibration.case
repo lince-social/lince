@@ -13,12 +13,34 @@ tags workspace
 output 1920x1200
 timeout 60
 
+# The worker allowance: the two-job allowance every study of this kind shares. The Laboratory's
+# allowance bench holds both jobs, as two long runs would; a third is refused, and so is this
+# study's run, with the reason. Released, the study runs.
+emit "open-laboratory"
+wait for button "Hold a scalar study worker"
+camera 700 0
 place "Attached strand vibration"
 wait for button "Run study"
+camera 350 0
+settle 1
 expect field "Source and revision" value "rig-strand@1"
 expect field "length_m  tension_N  mass_per_m  amplitude_m  phase_cycles" value "0.1 0.1 0.001 0.0001 0.25"
 expect field "Subdivisions (4–128)" value "32"
 expect label "Study result" value "Ready"
+
+click button "Hold a scalar study worker"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 1 scalar study workers"
+click button "Hold a scalar study worker"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 2 scalar study workers"
+click button "Hold a scalar study worker"
+wait for label "Held study workers" value "No scalar study worker held: the worker pool is full: 256 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+click button "Run study"
+wait for label "Study result" value "the worker pool is full: 256 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+snapshot "allowance-full"
+click button "Release held study workers"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 0 scalar study workers"
+camera 700 0
+settle 1
 
 # The default fixture: a quarter period, where the string reference crosses zero.
 click button "Run study"
@@ -67,6 +89,8 @@ snapshot "refused"
 
 # Deleted, then brought back by undo: the last successful result reopens with its inputs.
 edit on
+wait for group "Edit panel"
+settle 2
 click group "Attached strand vibration"
 key Delete
 wait for window "Delete canvas items"

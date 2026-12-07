@@ -82,6 +82,9 @@ fn a_drag_publishes_velocities_and_leaving_rest_is_announced() {
     let h = spawn(Config::default(), links);
     send_world(&mut ends.cmd, 3);
     until_settled(&mut ends.snapshots, 5.0);
+    // Coming to rest is announced in the turn that published the settled snapshot: let it land
+    // before the ring is emptied.
+    std::thread::sleep(Duration::from_millis(50));
     while ends.stage.recv().is_some() {}
     ends.cmd.send(DynCmd::Hold {
         row: 0,
@@ -124,6 +127,50 @@ fn a_drag_publishes_velocities_and_leaving_rest_is_announced() {
         "the card was carried and thrown: {:?}",
         card0.1.pos
     );
+}
+
+#[test]
+fn coming_back_to_rest_is_announced_once_after_the_settled_snapshot() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config::default(), links);
+    send_world(&mut ends.cmd, 3);
+    until_settled(&mut ends.snapshots, 5.0);
+    std::thread::sleep(Duration::from_millis(50));
+    while ends.stage.recv().is_some() {}
+    // Thrown, then left to settle.
+    for k in 0..=20 {
+        ends.cmd.send(DynCmd::Hold {
+            row: 0,
+            target: Pose::flat(0.0, k as f64 * 15.0),
+        });
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    ends.cmd.send(DynCmd::Release { row: 0 });
+    let snaps = until_settled(&mut ends.snapshots, 10.0);
+    assert!(snaps.last().is_some_and(|s| s.settled), "it settled again");
+    // The event is sent in the turn that published the settled snapshot.
+    std::thread::sleep(Duration::from_millis(50));
+    let mut events = Vec::new();
+    while let Some(e) = ends.stage.recv() {
+        events.push(e);
+    }
+    let awake = events.iter().position(|e| *e == DynEvent::Awake);
+    let settled: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| **e == DynEvent::Settled)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(settled.len(), 1, "one announcement of rest: {events:?}");
+    assert!(
+        awake.is_some_and(|a| a < settled[0]),
+        "leaving rest, then coming back to it: {events:?}"
+    );
+    // At rest the thread says nothing more.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(ends.stage.recv(), None, "nothing while at rest");
+    ends.cmd.send(DynCmd::Stop);
+    h.join().unwrap();
 }
 
 #[test]

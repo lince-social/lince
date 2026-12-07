@@ -135,12 +135,16 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
         kept.busy.clone(),
         kept.status,
     );
+    // The step runs for seconds with its status unchanged ("Zooming in…"): counted as work, so
+    // a case's wait on its report is not ended as stuck.
+    let working = crate::driver::Working::start();
     let started = std::thread::Builder::new()
         .name("lince-representations".into())
         .spawn(move || {
             let text = perform(&scene, step);
             busy.store(false, Ordering::Release);
             poster.post(move |w: &mut World| w.set(status, Arc::from(text.as_str())));
+            drop(working);
         });
     if started.is_err() {
         kept.busy.store(false, Ordering::Release);

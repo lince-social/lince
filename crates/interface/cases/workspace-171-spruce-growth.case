@@ -14,11 +14,32 @@ tags workspace
 output 1920x1200
 timeout 60
 
+# The worker allowance: one local CPU core and 128 MiB, so one run at a time for every study of
+# this kind together. The Laboratory's allowance bench holds it, as a long run would; a second is
+# refused, and so is this study's run, with the reason. Released, the study runs.
+emit "open-laboratory"
+wait for button "Hold a specialist study worker"
+camera 700 0
 place "Observe spruce growth"
 wait for button "Run bounded study"
+camera 350 0
+settle 1
 expect label "1988 Sitka spruce chamber trial. Predict log(height × diameter²) from a measured baseline within days 152–258. Control or ozone only. Authored appearance is independent." shown
 expect field "Study conditions (JSON)" value "{\"treatment\":\"control\",\"held_out_tree\":60,\"day_since_jan1\":227}"
 expect label "Study status" value "Ready to run the selected specimen."
+
+click button "Hold a specialist study worker"
+wait for label "Held study workers" value "Holding 0 science, 1 specialist and 0 scalar study workers"
+click button "Hold a specialist study worker"
+wait for label "Held study workers" value "No specialist study worker held: the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+click button "Run bounded study"
+wait for label "Study status" value "the worker pool is full: 128 MiB and 1 core(s) wanted, 0 MiB and 0 core(s) free"
+expect label "Independent comparison and retained report" value ""
+snapshot "allowance-full"
+click button "Release held study workers"
+wait for label "Held study workers" value "Holding 0 science, 0 specialist and 0 scalar study workers"
+camera 700 0
+settle 1
 
 # Control tree 60 at day 227.
 click button "Run bounded study"
@@ -76,6 +97,8 @@ snapshot "refused"
 
 # Deleted, then brought back by undo: the retained report reopens with its calibration and digest.
 edit on
+wait for group "Edit panel"
+settle 2
 click group "Observe spruce growth"
 key Delete
 wait for window "Delete canvas items"
@@ -88,3 +111,4 @@ wait for label "Study status" value "Saved result available."
 expect label "Independent comparison and retained report" value "*\"summary\": \"Tree 60, day 200: predicted log size 5.585, empirical interval 5.316–5.831\",*\"digest\": \"8b441ba78998c2369c31b86ccb5332f4c648be3398b50aedf78dacf05dd68764\",*"
 expect field "Study conditions (JSON)" value "{\"treatment\":\"control\",\"held_out_tree\":60,\"day_since_jan1\":259}"
 snapshot "reopened"
+

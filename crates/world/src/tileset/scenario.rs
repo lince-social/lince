@@ -501,6 +501,17 @@ mod tests {
         // Not every tile: only the visible ones near the point and their ancestors.
         let kept: usize = zoom.resident[0].iter().sum();
         assert!(kept < ground, "{}", zoom.line());
+        // Nothing is released and asked for again (a decode from the encoded cache without a
+        // build), so the step comes to rest after the grace instead of running to its limit.
+        for v in &scene.views {
+            assert!(
+                v.stats.decoded <= v.stats.built,
+                "{:?} {}",
+                v.stats,
+                zoom.line()
+            );
+        }
+        assert!(zoom.frames < MOVE_FRAMES + SETTLE_LIMIT, "{}", zoom.line());
 
         let back = scene.move_to("Reversed direction", FAR, MOVE_FRAMES, Pace::Settled, &pool);
         assert!(back.settled, "{}", back.line());

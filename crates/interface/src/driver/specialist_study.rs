@@ -1,6 +1,9 @@
 //! Sealed specimen requests, cancellable CPU work, and per-placement result persistence.
+//! Every study of this kind shares a two-job worker allowance: a run is admitted on it when asked
+//! for, or refused with the reason; waiting on it holds no Content job thread
+//! ([`crate::study_waiter`]). Asking again on the same placement supersedes the run going.
 use lince_content::{
-    reactive::RtExt,
+    reactive::{RtExt, Signal},
     rows::{Live, NodeIdx, Role, Semantics},
     style::LayoutStyle,
     vocab::ItemId,
@@ -10,7 +13,7 @@ use lince_controls::look;
 use lince_laboratory::scalar_study::{Specimen, Study};
 use lince_scene::{Pid, Text, Value};
 use lince_worker::{
-    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome, Request,
+    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, Outcome, Request,
     Requirement, SealedBlob,
 };
 use serde::{Deserialize, Serialize};
@@ -34,17 +37,21 @@ static BUDGET: std::sync::LazyLock<Budget> = std::sync::LazyLock::new(|| {
     Budget::new(2 * limits.memory, 2 * limits.cores)
 });
 const KEY: &str = "specialist-study.v1";
-struct Active(Arc<Cancel>);
-impl Drop for Active {
-    fn drop(&mut self) {
-        self.0.cancel();
-    }
+/// The source, parameters and subdivisions of a run superseding the one going.
+type Asked = (String, String, usize);
+/// This kind's two-job worker allowance, taken for one run (or held by the Laboratory's allowance
+/// bench), or why not.
+pub(crate) fn hold() -> Result<Lease, String> {
+    BUDGET.reserve(&Limits::IMPORTER).map_err(|e| e.to_string())
 }
-pub(super) fn run<S: Study>(spec: &Specimen, stop: &Cancel) -> Result<String, String> {
+pub(super) fn run<S: Study>(
+    spec: &Specimen,
+    lease: Lease,
+    stop: &Cancel,
+) -> Result<String, String> {
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let launcher = Launcher::this_program(scratch.path()).map_err(|e| e.to_string())?;
     let limits = Limits::IMPORTER;
-    let lease = BUDGET.reserve(&limits).map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec(spec).map_err(|e| e.to_string())?;
     let job = Request {
         name: S::METHOD.replace('/', "-"),
@@ -115,6 +122,7 @@ pub(super) fn open_with_projection<S: Study + 'static>(
         });
     let scope = w.kept_scope(item);
     let cfg = w.within(scope, |w| w.signal(initial));
+    let runs = Rc::new(RefCell::new(crate::study_waiter::Runs::<Asked>::default()));
     crate::saving::watch(
         w,
         item,
@@ -206,72 +214,23 @@ pub(super) fn open_with_projection<S: Study + 'static>(
                 let source = field(w, p, "Source and revision", &c.source, 96);
                 let params = field(w, p, S::LABELS, &c.params, 800);
                 let n = field(w, p, "Subdivisions (4–128)", &c.n.to_string(), 4);
-                let active = Rc::new(RefCell::new(None::<Active>));
-                let a = active.clone();
-                let busy = w.signal(false);
+                let asking = runs.clone();
                 look::button(w, p, "Run study", move |w| {
-                    if w.get(busy) {
-                        return;
-                    }
                     let source = look::field_text(w, source);
                     let params = look::field_text(w, params);
                     let Ok(n) = look::field_text(w, n).parse::<usize>() else {
                         w.set(status, "Invalid subdivisions".into());
                         return;
                     };
-                    let stop = match Cancel::new() {
-                        Ok(c) => Arc::new(c),
-                        Err(e) => {
-                            w.set(status, e.to_string().into());
-                            return;
-                        }
-                    };
-                    *a.borrow_mut() = Some(Active(stop.clone()));
-                    let live = Rc::downgrade(&a);
-                    let worker_stop = stop.clone();
-                    let spec = Specimen {
-                        source: source.clone(),
-                        parameters: params.clone(),
-                        resolution: n,
-                    };
-                    w.set(busy, true);
-                    w.set(status, "Running in a bounded worker…".into());
-                    w.job(
-                        move || run::<S>(&spec, &worker_stop),
-                        move |w, result| {
-                            let Some(active) = live.upgrade() else { return };
-                            if w.peek(busy).is_none() {
-                                return;
-                            }
-                            w.set(busy, false);
-                            let cancelled = stop.is_cancelled();
-                            active.borrow_mut().take();
-                            if cancelled {
-                                w.set(status, "Cancelled".into());
-                                return;
-                            }
-                            match result {
-                                Ok(answer) => {
-                                    w.set(status, answer.clone().into());
-                                    w.set(
-                                        cfg,
-                                        Saved {
-                                            source,
-                                            params,
-                                            n,
-                                            answer,
-                                        },
-                                    );
-                                }
-                                Err(reason) => w.set(status, reason.into()),
-                            }
-                        },
-                    );
-                });
-                look::button(w, p, "Cancel", move |_| {
-                    if let Some(a) = active.borrow().as_ref() {
-                        a.0.cancel()
+                    let now = asking.borrow_mut().ask((source, params, n));
+                    match now {
+                        Some(asked) => start::<S>(w, &asking, cfg, status, asked),
+                        None => w.set(status, "Superseding the running study…".into()),
                     }
+                });
+                let cancelling = runs.clone();
+                look::button(w, p, "Cancel", move |_| {
+                    cancelling.borrow_mut().cancel();
                 });
             }
             let shown = w.bound_label(
@@ -293,6 +252,84 @@ pub(super) fn open_with_projection<S: Study + 'static>(
             );
         }),
     );
+}
+/// Admits a run on this kind's worker allowance (or shows why not) and waits for it off the
+/// Content job threads; when it ends, its result is kept unless it was superseded or cancelled,
+/// and a run that superseded it starts.
+fn start<S: Study + 'static>(
+    w: &mut World,
+    runs: &Rc<RefCell<crate::study_waiter::Runs<Asked>>>,
+    cfg: Signal<Saved>,
+    status: Signal<Arc<str>>,
+    (source, params, n): Asked,
+) {
+    let lease = match hold() {
+        Ok(lease) => lease,
+        Err(e) => {
+            w.set(status, e.into());
+            return;
+        }
+    };
+    let stop = match Cancel::new() {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            w.set(status, e.to_string().into());
+            return;
+        }
+    };
+    runs.borrow_mut().started(stop.clone());
+    w.set(status, "Running in a bounded worker…".into());
+    let spec = Specimen {
+        source: source.clone(),
+        parameters: params.clone(),
+        resolution: n,
+    };
+    let (token, fence) = (stop.clone(), stop.clone());
+    let landing = runs.clone();
+    let waiting = crate::study_waiter::spawn(
+        w,
+        move || run::<S>(&spec, lease, &stop),
+        move |w, result: Result<String, String>| {
+            let (show, next) = landing.borrow_mut().stopped(&token);
+            let shown = w.peek(status).is_some();
+            if show {
+                match result {
+                    Ok(answer) => {
+                        if shown {
+                            w.set(status, answer.clone().into());
+                        }
+                        if w.peek(cfg).is_some() {
+                            w.set(
+                                cfg,
+                                Saved {
+                                    source,
+                                    params,
+                                    n,
+                                    answer,
+                                },
+                            );
+                        }
+                    }
+                    Err(reason) => {
+                        if shown {
+                            w.set(status, reason.into());
+                        }
+                    }
+                }
+            } else if next.is_none() && token.is_cancelled() && shown {
+                w.set(status, "Cancelled".into());
+            }
+            if let Some(asked) = next
+                && shown
+            {
+                start::<S>(w, &landing, cfg, status, asked);
+            }
+        },
+    );
+    if let Err(e) = waiting {
+        let _ = runs.borrow_mut().stopped(&fence);
+        w.set(status, e.into());
+    }
 }
 /// One read of the shared snapshot with a grant, one request line on one connection: the run, its
 /// state, the projected result, who holds and pays for it, and every field the feed carries (so a

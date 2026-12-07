@@ -1,0 +1,430 @@
+//! Stage 107's accepted work, made and changed in this Cell for the Laboratory's Design
+//! reconciliation bench (`driver::panel::reconcile`). [`PREPARE`] makes, with the engine's own
+//! actions and in the way `practice_fixture::transfer` prepares a lesson's Transfer: a supplier
+//! and a site lead, each a Person with a signing key of its own; a Transfer from the supplier of
+//! two promises of beam pieces (2 and 3), which the site lead accepted and both agreed; both
+//! occurrences activated and claimed (delivery by the supplier, receipt by the site lead).
+//! [`SUBMIT`] sends the reviewed cancellation through the Transfer's own operation
+//! (`Requirement::submit`, a `propose-transfer-cancellation`), submits it again with the same
+//! retry identity, has both parties agree to the changed terms and the site lead apply the
+//! cancellation, and reads back the occurrences and every signed revision of the Transfer.
+//!
+//! The Cell's own signer is taken out while the parties sign and given back afterwards.
+use std::sync::{Arc, LazyLock, Mutex};
+
+use engine::Engine;
+use engine::actions::{
+    Action, TransferOccurrenceClaimRole, TransferPromiseInput, TransferReservePoint,
+    TransferSatiation, TransferVisibility,
+};
+use engine::design_reconciliation::Requirement;
+use engine::trust::Signer;
+use nucleus::RecordKind;
+use nucleus::transfer::{AgreementType, OpenPromiseReusePolicy};
+
+use super::runs::Outcome;
+use crate::bus::{MutationId, Reply};
+use crate::driver::panel::reconcile::{PREPARE, Prepared, SUBMIT, Submitted};
+
+const PIECES: [u32; 2] = [2, 3];
+
+#[derive(Clone)]
+struct Party {
+    uid: String,
+    name: &'static str,
+    signer: Signer,
+}
+
+#[derive(Clone)]
+struct Fixture {
+    transfer: String,
+    supplier: Party,
+    site: Party,
+}
+
+/// The parties of the accepted work prepared last, with their signing keys.
+static FIXTURE: LazyLock<Mutex<Option<Fixture>>> = LazyLock::new(Default::default);
+
+fn text<E: std::fmt::Display>(e: E) -> Arc<str> {
+    Arc::from(e.to_string())
+}
+
+async fn signed(
+    engine: &Engine,
+    party: &Party,
+    action: Action,
+) -> Result<Option<String>, Arc<str>> {
+    engine
+        .set_signer(party.signer.clone())
+        .await
+        .map_err(text)?;
+    Ok(engine.act(action, None).await.map_err(text)?.created)
+}
+
+async fn revision(engine: &Engine, transfer: &str) -> Result<u64, Arc<str>> {
+    let row = store::transfers::get(&engine.store.pool, transfer)
+        .await
+        .map_err(text)?
+        .ok_or_else(|| text("The Transfer is missing."))?;
+    u64::try_from(row.revision).map_err(text)
+}
+
+async fn person(engine: &Engine, name: &'static str) -> Result<Party, Arc<str>> {
+    let uid = engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: RecordKind::Person,
+                head: name.into(),
+                body: String::new(),
+                quantity: 1.0,
+            },
+            None,
+        )
+        .await
+        .map_err(text)?
+        .created
+        .ok_or_else(|| text("The Person was not made."))?;
+    Ok(Party {
+        signer: Signer::generate(&uid, &format!("laboratory:reconcile:{uid}")),
+        uid,
+        name,
+    })
+}
+
+async fn agree(engine: &Engine, transfer: &str, at: u64, party: &Party) -> Result<(), Arc<str>> {
+    for level in [1, 2] {
+        signed(
+            engine,
+            party,
+            Action::SetTransferAgreementLevel {
+                transfer: transfer.into(),
+                expected_revision: at,
+                request_id: nucleus::new_uid("reconcile-agree"),
+                person: Some(party.uid.clone()),
+                level,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn build(engine: &Engine) -> Result<(Fixture, Prepared), Arc<str>> {
+    let supplier = person(engine, "Beam supplier").await?;
+    let site = person(engine, "Site lead").await?;
+    let stock = engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: RecordKind::Plain,
+                head: "Beam B2 pieces".into(),
+                body: String::new(),
+                quantity: 10.0,
+            },
+            None,
+        )
+        .await
+        .map_err(text)?
+        .created
+        .ok_or_else(|| text("The stock was not made."))?;
+    let promises: Vec<String> = PIECES.iter().map(|_| nucleus::new_uid("p")).collect();
+    let inputs = promises
+        .iter()
+        .zip(PIECES)
+        .map(|(uid, pieces)| TransferPromiseInput {
+            item: None,
+            uid: Some(uid.clone()),
+            record: stock.clone(),
+            party: Some(supplier.uid.clone()),
+            open: false,
+            delta: -f64::from(pieces),
+            unit: None,
+            window_start: None,
+            window_end: None,
+            place: None,
+            condition: None,
+            reserve_from: Some(TransferReservePoint::Inherit),
+            reuse_policy: OpenPromiseReusePolicy::Duplicate,
+            withdrawn: false,
+        })
+        .collect();
+    let transfer = signed(
+        engine,
+        &supplier,
+        Action::CreateTransferDraft {
+            public_history: None,
+            request_id: nucleus::new_uid("reconcile-draft"),
+            creator: Some(supplier.uid.clone()),
+            slug: None,
+            head: "Beam B2 pieces for the site".into(),
+            agreement: AgreementType::Full,
+            agreement_pct: None,
+            satiation: TransferSatiation::None,
+            parent: None,
+            source: None,
+            visibility: TransferVisibility::Hidden,
+            max_proximity: None,
+            reserve_default: TransferReservePoint::Agreed,
+            require_confirmation: true,
+            default_place: None,
+            invitees: vec![site.uid.clone()],
+            promises: inputs,
+            dependencies: Vec::new(),
+        },
+    )
+    .await?
+    .ok_or_else(|| text("The Transfer was not made."))?;
+    let invitation = store::transfers::invitations_for_transfer(&engine.store.pool, &transfer)
+        .await
+        .map_err(text)?
+        .into_iter()
+        .find(|invitation| invitation.addressed_person_uid == site.uid)
+        .ok_or_else(|| text("The site lead's invitation is missing."))?;
+    let at = revision(engine, &transfer).await?;
+    signed(
+        engine,
+        &site,
+        Action::AcceptTransferInvitation {
+            invitation: invitation.uid,
+            expected_revision: at,
+            request_id: nucleus::new_uid("reconcile-accept"),
+            transfer: Some(transfer.clone()),
+            person: Some(site.uid.clone()),
+        },
+    )
+    .await?;
+    let at = revision(engine, &transfer).await?;
+    agree(engine, &transfer, at, &supplier).await?;
+    agree(engine, &transfer, at, &site).await?;
+    let mut occurrences = Vec::new();
+    for (promise, pieces) in promises.iter().zip(PIECES) {
+        let occurrence = signed(
+            engine,
+            &supplier,
+            Action::ActivateTransferOccurrence {
+                original_authorities: Vec::new(),
+                transfer: transfer.clone(),
+                promise: promise.clone(),
+                expected_revision: at,
+                request_id: nucleus::new_uid("reconcile-activate"),
+                person: Some(supplier.uid.clone()),
+            },
+        )
+        .await?
+        .ok_or_else(|| text("The occurrence was not activated."))?;
+        for (party, role) in [
+            (&supplier, TransferOccurrenceClaimRole::Delivery),
+            (&site, TransferOccurrenceClaimRole::Receipt),
+        ] {
+            signed(
+                engine,
+                party,
+                Action::SetTransferOccurrenceClaim {
+                    occurrence: occurrence.clone(),
+                    request_id: nucleus::new_uid("reconcile-claim"),
+                    person: Some(party.uid.clone()),
+                    role,
+                    claimed: true,
+                },
+            )
+            .await?;
+        }
+        occurrences.push((occurrence, pieces));
+    }
+    let prepared = Prepared {
+        transfer: transfer.clone(),
+        revision: revision(engine, &transfer).await?,
+        occurrences,
+        supplier: supplier.uid.clone(),
+    };
+    Ok((
+        Fixture {
+            transfer,
+            supplier,
+            site,
+        },
+        prepared,
+    ))
+}
+
+async fn prepare(cell: cell::CellRuntime) -> Outcome {
+    let engine = &cell.engine;
+    let before = engine.take_signer().await;
+    let built = build(engine).await;
+    engine.restore_signer(before).await;
+    let (fixture, prepared) = built?;
+    *FIXTURE
+        .lock()
+        .map_err(|_| text("The prepared parties are unavailable."))? = Some(fixture);
+    Ok(Some(Reply::new(prepared)))
+}
+
+async fn change(
+    engine: &Engine,
+    f: &Fixture,
+    requirement: &Requirement,
+    occurrence: &str,
+) -> Result<Vec<String>, Arc<str>> {
+    let mut lines = Vec::new();
+    let proposed_at = revision(engine, &f.transfer).await?;
+    engine
+        .set_signer(f.supplier.signer.clone())
+        .await
+        .map_err(text)?;
+    let cancellation = requirement
+        .submit(
+            engine,
+            occurrence,
+            f.supplier.uid.clone(),
+            chrono::Utc::now(),
+        )
+        .await
+        .map_err(text)?
+        .created
+        .ok_or_else(|| text("The cancellation was not proposed."))?;
+    lines.push(format!(
+        "Proposed the cancellation of {occurrence} at Transfer revision {proposed_at}: {cancellation}"
+    ));
+    let action = requirement
+        .proposed_action(occurrence, &f.supplier.uid)
+        .map_err(text)?;
+    let again = signed(engine, &f.supplier, action).await?;
+    lines.push(if again.as_deref() == Some(cancellation.as_str()) {
+        "Submitted again with the same retry identity: the same cancellation, accepted once".into()
+    } else {
+        format!("Submitted again: another cancellation {again:?}")
+    });
+    let at = revision(engine, &f.transfer).await?;
+    agree(engine, &f.transfer, at, &f.supplier).await?;
+    agree(engine, &f.transfer, at, &f.site).await?;
+    signed(
+        engine,
+        &f.site,
+        Action::ApplyTransferCancellation {
+            transfer: f.transfer.clone(),
+            cancellation: cancellation.clone(),
+            expected_revision: at,
+            request_id: nucleus::new_uid("reconcile-apply"),
+            person: Some(f.site.uid.clone()),
+        },
+    )
+    .await?;
+    lines.push(format!(
+        "Both parties agreed at revision {at}, and {} applied the cancellation",
+        f.site.name
+    ));
+    for peg in &requirement.supply {
+        let progress =
+            store::transfers::occurrence_settlement_progress(&engine.store.pool, &peg.occurrence)
+                .await
+                .map_err(text)?;
+        lines.push(match progress {
+            Some(p) => format!(
+                "{} · {:.0} pieces committed · {:.0} cancelled · {:.0} remaining",
+                peg.occurrence,
+                p.canonical_quantity.abs(),
+                p.cancelled_quantity.abs(),
+                p.remaining_quantity.abs()
+            ),
+            None => format!(
+                "{} · {} pieces committed · nothing cancelled",
+                peg.occurrence, peg.remaining_pieces
+            ),
+        });
+    }
+    let last = revision(engine, &f.transfer).await?;
+    let (mut facts, mut verified) = (0, 0);
+    for r in 1..=last {
+        let Some(fact) = store::transfers::revision_fact(&engine.store.pool, &f.transfer, r)
+            .await
+            .map_err(text)?
+        else {
+            continue;
+        };
+        let action = fact
+            .payload
+            .as_deref()
+            .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+            .and_then(|v| v.get("action").and_then(|a| a.as_str()).map(str::to_owned))
+            .unwrap_or_else(|| "revision".into());
+        let by = match fact.actor_uid.as_deref() {
+            Some(uid) if uid == f.supplier.uid => f.supplier.name.to_owned(),
+            Some(uid) if uid == f.site.uid => f.site.name.to_owned(),
+            Some(uid) => uid.to_owned(),
+            None => "nobody".into(),
+        };
+        let ok = engine::trust::verify_fact(&engine.store, &fact)
+            .await
+            .map_err(text)?;
+        facts += 1;
+        if ok {
+            verified += 1;
+        }
+        lines.push(format!(
+            "Revision {r} · {action} · signed by {by} · signature {}",
+            if ok { "verified" } else { "not verified" }
+        ));
+    }
+    lines.push(if verified == facts {
+        format!(
+            "Audit trail of {}: {facts} signed revisions, every signature verified",
+            f.transfer
+        )
+    } else {
+        format!(
+            "Audit trail of {}: {facts} signed revisions, {verified} verified",
+            f.transfer
+        )
+    });
+    Ok(lines)
+}
+
+async fn submit(cell: cell::CellRuntime, body: String) -> Outcome {
+    let value: serde_json::Value = serde_json::from_str(&body).map_err(text)?;
+    let requirement: Requirement =
+        serde_json::from_value(value["requirement"].clone()).map_err(text)?;
+    let occurrence = value["occurrence"]
+        .as_str()
+        .ok_or_else(|| text("No occurrence was named."))?
+        .to_owned();
+    let fixture = FIXTURE
+        .lock()
+        .map_err(|_| text("The prepared parties are unavailable."))?
+        .clone()
+        .ok_or_else(|| text("Prepare the accepted work first."))?;
+    if requirement
+        .supply
+        .iter()
+        .any(|p| p.transfer != fixture.transfer)
+    {
+        return Err(text(
+            "The pegs name another Transfer than the one prepared.",
+        ));
+    }
+    let engine = &cell.engine;
+    let before = engine.take_signer().await;
+    let changed = change(engine, &fixture, &requirement, &occurrence).await;
+    engine.restore_signer(before).await;
+    Ok(Some(Reply::new(Submitted(changed?))))
+}
+
+impl super::Adapter {
+    /// The Design reconciliation bench's runs in this Cell ([`PREPARE`], [`SUBMIT`]). `false`:
+    /// another run.
+    pub(super) fn reconcile_run(&mut self, id: MutationId, spec: &str) -> bool {
+        if spec == PREPARE {
+            let cell = self.runtime.clone();
+            self.runs
+                .start(id, false, move |_ctx| Box::pin(prepare(cell)));
+            return true;
+        }
+        let Some(body) = spec.strip_prefix(SUBMIT) else {
+            return false;
+        };
+        let (cell, body) = (self.runtime.clone(), body.to_owned());
+        self.runs
+            .start(id, false, move |_ctx| Box::pin(submit(cell, body)));
+        true
+    }
+}

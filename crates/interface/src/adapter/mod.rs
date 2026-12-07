@@ -26,6 +26,7 @@ mod live_tests;
 pub(crate) mod media;
 pub mod opening;
 mod packages;
+mod reconcile;
 mod records;
 pub mod rows;
 pub mod runs;
@@ -1014,6 +1015,7 @@ impl Adapter {
                     && !self.fiote_run(id, &spec)
                     && !self.configuration_run(id, &spec)
                     && !self.laboratory_run(id, &spec)
+                    && !self.reconcile_run(id, &spec)
                     && !self.files_run(id, record, &spec)
                 {
                     self.run_start(id, record, &spec);

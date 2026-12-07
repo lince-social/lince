@@ -15,6 +15,7 @@ emit "open-laboratory"
 wait for button "Showoff workspace"
 click button "Showoff workspace"
 wait for group "Bracket"
+wait rest
 edit on
 wait for group "Edit panel"
 sleep 1

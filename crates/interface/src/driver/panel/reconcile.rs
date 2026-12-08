@@ -42,6 +42,9 @@ pub const PREPARE: &str = "laboratory reconcile prepare";
 pub const SUBMIT: &str = "laboratory reconcile submit ";
 /// The run that deletes the throwaway Cell, if one is left (the Laboratory closed).
 pub const CLOSE: &str = "laboratory reconcile close";
+/// The run that removes leftover throwaway Cells of programs that ended without closing their
+/// Laboratory (the Laboratory opened).
+pub const SWEEP: &str = "laboratory reconcile sweep";
 
 /// The accepted work made in this Cell.
 #[derive(Clone, Debug, PartialEq)]
@@ -367,5 +370,11 @@ pub(super) fn show(
 /// The Laboratory closed: the throwaway Cell, if one is left, is deleted.
 pub(super) fn close(w: &mut World) {
     let id = w.run(None, None, CLOSE);
+    w.on_run_end(id, move |w, _| w.forget_run(id));
+}
+
+/// The Laboratory opened: leftover throwaway Cells are removed.
+pub(super) fn sweep(w: &mut World) {
+    let id = w.run(None, None, SWEEP);
     w.on_run_end(id, move |w, _| w.forget_run(id));
 }

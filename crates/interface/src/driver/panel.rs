@@ -749,7 +749,15 @@ pub fn declare(
         return false;
     }
     let lab = lab(w);
-    lab.items.borrow_mut().push(item);
+    let opened = {
+        let mut shown = lab.items.borrow_mut();
+        shown.push(item);
+        shown.len() == 1
+    };
+    // The first panel opened: leftover throwaway Cells of the Design reconciliation bench go.
+    if opened {
+        reconcile::sweep(w);
+    }
     w.add_item(item, title, builder(lab));
     true
 }

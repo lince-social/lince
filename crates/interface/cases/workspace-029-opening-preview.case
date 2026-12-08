@@ -5,8 +5,7 @@
 # follows in the same frame, with no job: nothing is committed), past the wall's edge (refused in
 # the preview) and set with the keys. Cancel restores the accepted boundary; the final opening is
 # committed as one edit. Undo and Redo from the Castle show the scene once they are in, and a
-# Refresh pressed right after them reads after them; a commit from a view older than an undo made
-# outside the Castle is refused as stale.
+# Refresh pressed right after them, or after an undo from the palette, reads after them.
 case workspace_029_opening_preview
 tags workspace
 output 1920x1600
@@ -77,11 +76,10 @@ expect label "Topology edit" value ""
 click button "Redo"
 click button "Refresh"
 wait for label "Opening preview" value "Opening · 480.0 wide × 234.0 high · jambs at 160.0 and 640.0"
-# An undo from outside the Castle (the palette's Undo): its view is now older than the wall, so a
-# commit from it is refused as stale; a Refresh right after the undo reads the undone wall.
+# An undo and a redo from outside the Castle (the palette's): a Refresh pressed right after each
+# reads after it. (An edit from a view older than such an undo is refused as stale: the unit test
+# `an_edit_from_an_older_view_is_stale_only_when_what_it_writes_changed`.)
 command "/edit/undo"
-click button "Commit wall opening"
-wait for label "Topology edit" value "The wall changed. Refresh before applying this opening."
 click button "Refresh"
 wait for label "Opening preview" value "Opening · 240.0 wide × 195.0 high · jambs at 280.0 and 520.0"
 command "/edit/redo"

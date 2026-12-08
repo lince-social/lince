@@ -101,7 +101,10 @@ fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
     let refresh = b.drafts.begin(&new);
     assert_eq!(refresh.source(), new.revision);
     let applied = b.drafts.apply(refresh).expect("the latest refresh applies");
-    assert_eq!(applied.evaluated, 2, "only the panel's items are derived again");
+    assert_eq!(
+        applied.evaluated, 2,
+        "only the panel's items are derived again"
+    );
     assert_eq!(applied.changed, vec![HANG, PAINT]);
     assert!(applied.added.is_empty(), "no draft is made twice");
     assert_eq!(b.amount(HANG), Some(q(15, 4)), "5 panels × ¾ h");
@@ -109,7 +112,10 @@ fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
     assert_eq!(paint.derived, Ok(q(201, 100)), "20.1 m² × 0.1 L");
     assert_eq!(paint.amount(), Some(Q::int(2)), "the override stands");
     assert_eq!(paint.note, "whole litres");
-    assert!(paint.stale_override(), "the source moved under the override");
+    assert!(
+        paint.stale_override(),
+        "the source moved under the override"
+    );
     for index in [BRACKETS, 3, 4] {
         assert_eq!(b.drafts.drafts()[&index], before[&index]);
     }
@@ -157,7 +163,11 @@ fn cancelled_refreshes_and_accepted_drafts_hold() {
     let applied = b.drafts.apply(refresh).expect("applies");
     assert_eq!(applied.held, vec![HANG]);
     assert_eq!(applied.changed, vec![PAINT]);
-    assert_eq!(b.amount(HANG), Some(Q::int(3)), "accepted work is not rewritten");
+    assert_eq!(
+        b.amount(HANG),
+        Some(Q::int(3)),
+        "accepted work is not rewritten"
+    );
     assert_eq!(b.drafts.drafts()[&HANG].derived, Ok(q(15, 4)));
 }
 

@@ -58,7 +58,10 @@ pub fn lines(v: &J) -> [String; 4] {
 
 /// The part a listening Area hosts: `(world, anchor, area)` listens, in the scope it is called
 /// in, for [`PROJECTION_SELECTED`] and opens the preview against `anchor`, a row of the Area.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub fn listener() -> Rc<dyn Fn(&mut World, NodeIdx, ItemId)> {
     Rc::new(|w: &mut World, anchor, _area| {
         let name = w.rt.event_name(PROJECTION_SELECTED);

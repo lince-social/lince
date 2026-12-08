@@ -134,7 +134,11 @@ pub fn walls(doc: &Document) -> Vec<WallView> {
 pub fn metres(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
 }
 
 fn at(wall: &WallView, s: f64, t: f64) -> [f64; 2] {
@@ -376,7 +380,16 @@ pub const DOOR_LIMITS: Limits = Limits {
 pub fn building() -> (Document, Structure) {
     let mut doc = Document::new();
     let keys: [RevisionId; 8] = std::array::from_fn(|_| RevisionId::generate());
-    let [concrete, oak, glass, slab_key, long, short, door_key, window_key] = keys;
+    let [
+        concrete,
+        oak,
+        glass,
+        slab_key,
+        long,
+        short,
+        door_key,
+        window_key,
+    ] = keys;
     // `requires` lists keys in ascending order.
     let one = |k: RevisionId| vec![k];
     doc.definitions
@@ -411,11 +424,21 @@ pub fn building() -> (Document, Structure) {
         },
     );
     let quarter = from_degrees([0.0, 0.0, 90.0]);
-    let on = |base: Pose| {
-        relation::relation(ON_SLAB, slab, Motion::Fixed, Pose::IDENTITY, base)
-    };
-    let south = place(&mut doc, long, slab, on(at3(0.0, -1.4, 0.2)), [4.0, 0.2, 2.7]);
-    let north = place(&mut doc, long, slab, on(at3(0.0, 1.4, 0.2)), [4.0, 0.2, 2.7]);
+    let on = |base: Pose| relation::relation(ON_SLAB, slab, Motion::Fixed, Pose::IDENTITY, base);
+    let south = place(
+        &mut doc,
+        long,
+        slab,
+        on(at3(0.0, -1.4, 0.2)),
+        [4.0, 0.2, 2.7],
+    );
+    let north = place(
+        &mut doc,
+        long,
+        slab,
+        on(at3(0.0, 1.4, 0.2)),
+        [4.0, 0.2, 2.7],
+    );
     let west = place(
         &mut doc,
         short,
@@ -497,7 +520,11 @@ mod tests {
             .iter()
             .map(|w| doc.placements[w].definition)
             .collect();
-        assert_eq!(definitions.len(), 2, "four walls from two shared definitions");
+        assert_eq!(
+            definitions.len(),
+            2,
+            "four walls from two shared definitions"
+        );
         for w in ids.walls {
             assert!(relation::residual(&doc, w) < relation::TOLERANCE);
         }

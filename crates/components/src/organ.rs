@@ -103,11 +103,17 @@ pub enum RemoteAsk {
 /// `ask(w, item, organ uid, what, answer)` runs `answer` with the reply (what fails is the
 /// library's status); `uid` names a Record of this Cell by its UID (an Organ contact).
 pub struct RemoteOrgan {
-    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a host's callback, spelled where it is installed"
+    )]
     pub ask: Rc<
         dyn Fn(&mut World, ItemId, Arc<str>, RemoteAsk, Rc<dyn Fn(&mut World, &serde_json::Value)>),
     >,
-    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a host's callback, spelled where it is installed"
+    )]
     pub uid: Rc<dyn Fn(&World, RecordId) -> Option<Arc<str>>>,
 }
 
@@ -156,7 +162,10 @@ pub struct Organ {
     /// title.
     pub source: Signal<Option<(Arc<str>, Arc<str>)>>,
     /// That Organ's components (UID, name, document), once it answered.
-    #[expect(clippy::type_complexity, reason = "a signal of the shown values, spelled where it is read")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a signal of the shown values, spelled where it is read"
+    )]
     pub remote: Signal<Option<Arc<Vec<(Arc<str>, Arc<str>, Arc<str>)>>>>,
     /// The chosen one of them and what is known of it.
     pub remote_open: Signal<Option<(Arc<str>, Inspected)>>,

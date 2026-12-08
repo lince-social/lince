@@ -1086,7 +1086,10 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
 
 /// The rows of a knowledge item read on `sub` (an `item` row and its `claim` rows), shown while
 /// `reading` names one (when given).
-#[expect(clippy::type_complexity, reason = "a signal of the shown values, spelled where it is read")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a signal of the shown values, spelled where it is read"
+)]
 fn item_view(
     w: &mut World,
     body: NodeIdx,

@@ -10,8 +10,8 @@
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::HostEvent;
 use lince_stage::host::headless::HeadlessOutput;
-use lince_stage::input::latency::{InputTrace, LatencySplit, Traced};
 use lince_stage::input::InputClass;
+use lince_stage::input::latency::{InputTrace, LatencySplit, Traced};
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;

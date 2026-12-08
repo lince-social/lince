@@ -747,7 +747,10 @@ fn properties(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
         },
     );
     let at = cx.control(input);
-    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a host's callback, spelled where it is installed"
+    )]
     let add: Rc<dyn Fn(&mut World, &Rc<Cx>, u32)> =
         Rc::new(move |w: &mut World, c: &Rc<Cx>, control: u32| {
             let name = w

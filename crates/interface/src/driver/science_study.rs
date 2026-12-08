@@ -255,9 +255,8 @@ fn start(
                 match result {
                     Ok(r) => {
                         if w.peek(ui.receipt).is_some() {
-                            let key = (!r.section_png.is_empty()).then(|| {
-                                w.image_from_bytes(Arc::from(r.section_png.as_slice()))
-                            });
+                            let key = (!r.section_png.is_empty())
+                                .then(|| w.image_from_bytes(Arc::from(r.section_png.as_slice())));
                             w.set(ui.section, key);
                             w.set(ui.receipt, r.display().into());
                             w.set(ui.status, "Study finished".into());

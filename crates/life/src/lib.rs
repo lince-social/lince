@@ -155,7 +155,10 @@ impl Life {
 
     /// The projection preview a listening Area hosts (TC62): `(world, anchor, area)`, for the
     /// Program to install under `lince_component_hosts::ProjectionPreview`.
-    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a host's callback, spelled where it is installed"
+    )]
     pub fn projection_preview(&self) -> Rc<dyn Fn(&mut World, NodeIdx, ItemId)> {
         castle::preview::listener()
     }

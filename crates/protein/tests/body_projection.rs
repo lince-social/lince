@@ -1,8 +1,8 @@
 use nucleus::{DecimalValue, RecordKind, shader_effect::bindings::NumericField};
 use protein::{
     Aggregate, AggregateOp, ExtensionInclude, GroupBy, Include, Order, Predicate, Protein, Source,
-    authority::RolePolicy, execute, execute_for, matching_among,
-    relation_context, select_records, shader_inputs::Request,
+    authority::RolePolicy, execute, execute_for, matching_among, relation_context, select_records,
+    shader_inputs::Request,
 };
 use serde_json::{Value, json, to_value};
 use std::collections::HashSet;

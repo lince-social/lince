@@ -50,7 +50,10 @@ pub struct Adapted {
 /// px: found in the World (`World::set_ext`), installed by the Program. `None`: the text is not
 /// previewed (a mode the Stage does not draw, effects switched off), and the component shows its
 /// source.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub struct Adapt(pub Rc<dyn Fn(&mut World, &str, [f32; 2]) -> Option<Adapted>>);
 
 /// Builds the preview of a text the Stage draws no effect for — a mesh program: its shape,
@@ -58,12 +61,18 @@ pub struct Adapt(pub Rc<dyn Fn(&mut World, &str, [f32; 2]) -> Option<Adapted>>);
 /// for a box of the given size in logical px (stage DR-104). Found in the World
 /// (`World::set_ext`), installed by the Program where mesh effects are made into geometry (the
 /// gate `mesh-effect`). `None`: the text is not one it previews, and the component shows its source.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub struct MeshPreview(pub Rc<dyn Fn(&mut World, NodeIdx, &Arc<str>, [u32; 2]) -> Option<NodeIdx>>);
 
 /// North-side space reserved in a Record presentation for a separate, placed
 /// effect. The host returns its current height including the authored gap.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub struct RecordInset(pub Rc<dyn Fn(&mut World, crate::vocab::ItemId) -> f32>);
 
 /// What a preview node is asked to show.

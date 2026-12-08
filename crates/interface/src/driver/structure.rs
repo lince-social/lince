@@ -84,8 +84,9 @@ pub fn declare(
 /// The Laboratory's "Structure": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
-        w.notices
-            .push(std::sync::Arc::from("The Structure could not be placed here."));
+        w.notices.push(std::sync::Arc::from(
+            "The Structure could not be placed here.",
+        ));
     }
 }
 
@@ -103,10 +104,12 @@ fn parts(doc: &Document) -> Result<(SlotId, SlotId), String> {
     let door = doc
         .placements
         .iter()
-        .find(|(_, p)| p.relations.iter().any(|r| &*r.name == ALONG_WALL) && {
-            doc.definitions
-                .get(&p.definition)
-                .is_some_and(|d| &*d.name == "Door")
+        .find(|(_, p)| {
+            p.relations.iter().any(|r| &*r.name == ALONG_WALL) && {
+                doc.definitions
+                    .get(&p.definition)
+                    .is_some_and(|d| &*d.name == "Door")
+            }
         })
         .map(|(slot, _)| *slot)
         .ok_or("The store holds no door.")?;
@@ -120,7 +123,9 @@ fn parts(doc: &Document) -> Result<(SlotId, SlotId), String> {
 
 impl Structure {
     fn doc(&self) -> &Document {
-        self.store.as_ref().map_or(&self.empty, ModelStore::document)
+        self.store
+            .as_ref()
+            .map_or(&self.empty, ModelStore::document)
     }
 
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
@@ -175,8 +180,9 @@ impl Bench for Structure {
     fn open(dir: &Path) -> Result<Structure, String> {
         let store = match ModelStore::open_dir(dir) {
             Ok((store, _)) => store,
-            Err(_) => ModelStore::create_dir(dir, building::building().0)
-                .map_err(|e| e.to_string())?,
+            Err(_) => {
+                ModelStore::create_dir(dir, building::building().0).map_err(|e| e.to_string())?
+            }
         };
         let (door, south) = parts(store.document())?;
         Ok(Structure {
@@ -242,7 +248,13 @@ impl Bench for Structure {
             sources,
             self.store.as_ref().map_or_else(
                 || "The store is closed.".to_owned(),
-                |s| format!("Revision {} · {} edits in the log", s.revision(), s.next_seq()),
+                |s| {
+                    format!(
+                        "Revision {} · {} edits in the log",
+                        s.revision(),
+                        s.next_seq()
+                    )
+                },
             ),
         ]
     }
@@ -260,7 +272,10 @@ mod tests {
         let mut s = Structure::open(dir.path()).expect("opened");
         assert!(s.lines()[0].starts_with("Plan at 1.2 m: south wall 4 m long, Door 0.55–1.45 m"));
         let sources = s.lines()[3].clone();
-        assert!(sources.contains("Wall 4 m 4 × 0.2 × 2.7 m in Concrete"), "{sources}");
+        assert!(
+            sources.contains("Wall 4 m 4 × 0.2 × 2.7 m in Concrete"),
+            "{sources}"
+        );
         assert!(sources.contains("Door 0.9 × 0.2 × 2.1 m in Oak"));
         assert_eq!(
             s.act(MOVE, &["0.5".into()]),
@@ -277,6 +292,9 @@ mod tests {
         );
         assert_eq!(s.lines()[3], sources);
         assert!(s.lines()[0].contains("Door 2.05–2.95 m"));
-        assert!(s.act(MOVE, &["1.8".into()]).starts_with("Refused before acceptance · Outside its limits"));
+        assert!(
+            s.act(MOVE, &["1.8".into()])
+                .starts_with("Refused before acceptance · Outside its limits")
+        );
     }
 }

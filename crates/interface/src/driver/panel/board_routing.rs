@@ -200,7 +200,13 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
     }
     match routing::inspect(design, B43_DRIVE, &stackup) {
         Ok(forms) => {
-            look::label(w, body, look::SMALL, look::INK, &forms_text(&forms, &stackup));
+            look::label(
+                w,
+                body,
+                look::SMALL,
+                look::INK,
+                &forms_text(&forms, &stackup),
+            );
         }
         Err(e) => {
             look::paragraph(w, body, look::SMALL, look::INK, &e);
@@ -264,7 +270,11 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         }
     }
     let row = look::wrap_row(w, body);
-    for label in ["Route next segment", "Undo segment", "Cross-select D1 pin 1"] {
+    for label in [
+        "Route next segment",
+        "Undo segment",
+        "Cross-select D1 pin 1",
+    ] {
         let b = b.clone();
         look::button(w, row, label, move |w| {
             {
@@ -307,7 +317,10 @@ mod tests {
             b.route_next();
         }
         assert_eq!(b.status, "Routed segment 3 of 3.");
-        assert_eq!(summary(&b), "DRIVE · 3 terminals joined · routed · revision 5");
+        assert_eq!(
+            summary(&b),
+            "DRIVE · 3 terminals joined · routed · revision 5"
+        );
         assert_eq!(
             inspector(&b),
             "Inspector · DRIVE · 2 tracks, 10.000 mm · 1 via · 17.696 mΩ in series · carries 0.999 A at a 10 K rise (IPC-2221, external) · microstrip 127.0 Ω"

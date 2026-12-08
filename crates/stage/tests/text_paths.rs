@@ -8,8 +8,8 @@
 //! Needs a Vulkan device; without one the test reports that and passes vacuously.
 
 use lince_stage::host::headless::HeadlessOutput;
-use lince_stage::proof::{bring_up, settle};
 use lince_stage::proof::{Rig, RigConfig};
+use lince_stage::proof::{bring_up, settle};
 use lince_stage::stage::TextMode;
 use lince_stage::stage::proto::StageCtl;
 use std::sync::atomic::Ordering;

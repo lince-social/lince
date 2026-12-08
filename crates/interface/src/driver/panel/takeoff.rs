@@ -341,12 +341,9 @@ mod tests {
             Some("Changed since the earlier takeoff: Door panel 4 ea → 5 ea")
         );
         let earlier = b.kept.previous().expect("the earlier takeoff");
-        assert!(
-            earlier
-                .rows
-                .iter()
-                .any(|(k, r)| *k == panel && row_text("Door panel", r).starts_with("Door panel · 4 ea"))
-        );
+        assert!(earlier.rows.iter().any(
+            |(k, r)| *k == panel && row_text("Door panel", r).starts_with("Door panel · 4 ea")
+        ));
         assert!(b.summary().contains(" · earlier revision "));
 
         b.toggle_odd();

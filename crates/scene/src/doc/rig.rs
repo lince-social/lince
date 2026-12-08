@@ -399,7 +399,8 @@ pub fn swing_twist(q: Rotation, axis: [f64; 3]) -> (f64, f64) {
     let inverse = [-twist[0], -twist[1], -twist[2], twist[3]];
     let swing = multiply(q, inverse);
     let twist_angle = {
-        let a = 2.0 * (twist[0] * axis[0] + twist[1] * axis[1] + twist[2] * axis[2]).atan2(twist[3]);
+        let a =
+            2.0 * (twist[0] * axis[0] + twist[1] * axis[1] + twist[2] * axis[2]).atan2(twist[3]);
         if a > std::f64::consts::PI {
             a - std::f64::consts::TAU
         } else if a <= -std::f64::consts::PI {
@@ -481,7 +482,13 @@ fn link(doc: &mut Document, name: &str, parent: SlotId, joint: Relation) -> Slot
     slot
 }
 
-fn joint(name: &str, with: SlotId, motion: Motion, base: Pose, limits: relation::Limits) -> Relation {
+fn joint(
+    name: &str,
+    with: SlotId,
+    motion: Motion,
+    base: Pose,
+    limits: relation::Limits,
+) -> Relation {
     Relation {
         limits: Some(limits),
         ..relation::relation(name, with, motion, Pose::IDENTITY, base)
@@ -518,10 +525,8 @@ pub fn posable_models() -> (Document, Posable) {
     let crane_key = RevisionId::generate();
     doc.definitions.insert(crane_key, part("Crane base"));
     let crane = SlotId::generate();
-    doc.placements.insert(
-        crane,
-        Placement::new(crane_key, metres(CRANE_AT, 0.0, 0.0)),
-    );
+    doc.placements
+        .insert(crane, Placement::new(crane_key, metres(CRANE_AT, 0.0, 0.0)));
     let slew = joint(
         "Slew",
         crane,
@@ -591,17 +596,31 @@ mod tests {
         let crane = chain(&doc, ids.extension, TIP).expect("the crane");
         assert_eq!(crane.links.len(), 4);
         assert_eq!(values(&crane), reference(&crane));
-        for slot in [ids.upper_arm, ids.forearm, ids.mast, ids.boom, ids.jib, ids.extension] {
+        for slot in [
+            ids.upper_arm,
+            ids.forearm,
+            ids.mast,
+            ids.boom,
+            ids.jib,
+            ids.extension,
+        ] {
             assert!(relation::residual(&doc, slot) < relation::TOLERANCE);
         }
         // The hand hangs 55 cm out along x from the shoulder; the tip 1 m out at 80 cm high.
-        assert!(near(effector(&doc, &arm, &[0.0, 0.0]), [0.55, 0.2, 1.4], 1e-9));
+        assert!(near(
+            effector(&doc, &arm, &[0.0, 0.0]),
+            [0.55, 0.2, 1.4],
+            1e-9
+        ));
         assert!(near(
             effector(&doc, &crane, &[0.0; 4]),
             [CRANE_AT + 1.1, 0.0, 0.8],
             1e-9
         ));
-        assert_eq!(chain(&doc, ids.crane, TIP), Err(RigError::NoJoint(ids.crane)));
+        assert_eq!(
+            chain(&doc, ids.crane, TIP),
+            Err(RigError::NoJoint(ids.crane))
+        );
     }
 
     /// Completion check 2: the two-bone limb reaches its target in one closed-form step.
@@ -614,7 +633,10 @@ mod tests {
         let s = two_bone(&doc, &arm, target).expect("a two-bone limb");
         assert!(s.reached && s.closed_form, "{s:?}");
         assert_eq!(s.iterations, 1);
-        assert!(s.values.iter().zip(goal).all(|(a, b)| (a - b).abs() < 1e-9), "{s:?}");
+        assert!(
+            s.values.iter().zip(goal).all(|(a, b)| (a - b).abs() < 1e-9),
+            "{s:?}"
+        );
         assert!(within(&arm, &s.values));
         // The crane is not a two-bone limb.
         let crane = chain(&doc, ids.extension, TIP).expect("the crane");
@@ -637,7 +659,11 @@ mod tests {
         let s = reach(&doc, &crane, target);
         assert!(s.reached && !s.closed_form, "{s:?}");
         assert!(s.within_limits);
-        assert!(near(effector(&doc, &crane, &s.values), target, REACH_TOLERANCE));
+        assert!(near(
+            effector(&doc, &crane, &s.values),
+            target,
+            REACH_TOLERANCE
+        ));
         let far = [CRANE_AT + 5.0, 0.0, 0.8];
         let s = reach(&doc, &crane, far);
         assert!(!s.reached, "{s:?}");

@@ -164,8 +164,8 @@ fn the_proof_rig_runs_its_scene_on_the_null_host() {
     cfg.scene.edges = 300;
     cfg.scene.idle_items = 12;
     let rig = Rig::start(cfg).expect("no device needed");
-    let bring_up = lince_stage::proof::bring_up(&rig)
-        .expect("summaries arrive and the outputs go idle");
+    let bring_up =
+        lince_stage::proof::bring_up(&rig).expect("summaries arrive and the outputs go idle");
     assert!(bring_up > 0.0);
     assert!((0..2).all(|o| rig.status.idle[o].load(Ordering::Relaxed)));
     let report = rig.finish().unwrap();

@@ -262,7 +262,11 @@ impl Tree {
 
     /// Every body whose box meets `query`.
     fn query(&self, query: &([f64; 3], [f64; 3]), out: &mut Vec<usize>) {
-        let mut stack = if self.nodes.is_empty() { vec![] } else { vec![0usize] };
+        let mut stack = if self.nodes.is_empty() {
+            vec![]
+        } else {
+            vec![0usize]
+        };
         while let Some(n) = stack.pop() {
             let Some(node) = self.nodes.get(n) else {
                 continue;
@@ -453,7 +457,11 @@ mod tests {
             for j in i + 1..bodies.len() {
                 let (a, b) = (&bodies[i], &bodies[j]);
                 let (alo, ahi) = a.bounds(CLEARANCE / 2.0);
-                if !meet(&(alo, ahi), &b.bounds(CLEARANCE / 2.0).0, &b.bounds(CLEARANCE / 2.0).1) {
+                if !meet(
+                    &(alo, ahi),
+                    &b.bounds(CLEARANCE / 2.0).0,
+                    &b.bounds(CLEARANCE / 2.0).1,
+                ) {
                     assert!(exact_distance(a, b) > CLEARANCE, "{i} {j}");
                     continue;
                 }

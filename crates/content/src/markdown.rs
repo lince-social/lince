@@ -862,14 +862,20 @@ pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
 /// opens it (the character under the point: `World::label_byte_at`), and a block with links
 /// shows a control per link under its text — the keyboard's way: one Tab stop each; Enter, Space
 /// or a press opens it. With none, links are colour only.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub struct OpenLink(pub Rc<dyn Fn(&mut World, NodeIdx, &str)>);
 
 /// Blocks a host builds itself, found in the World (`World::set_ext`): `(world, row, block,
 /// look)` is asked for every transclusion, picture and code block before Content builds it, with
 /// the block's row (quote bars already in it); `true` when the host built the block's content
 /// under `row` (an embedded Record, a stored picture, a diagram), `false` to leave it to Content.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub struct BlockHook(pub Rc<dyn Fn(&mut World, NodeIdx, &Block, &MdLook) -> bool>);
 
 /// The colour spans of a block's inline styles.

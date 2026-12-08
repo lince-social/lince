@@ -1585,7 +1585,11 @@ fn an_end_effector_posed_refused_and_undone_reopens_in_the_previous_configuratio
             rig::reach(doc, &chain, far)
         };
         assert!(!refused.reached);
-        assert_eq!(store.next_seq(), seq + 1, "nothing written for the unreachable target");
+        assert_eq!(
+            store.next_seq(),
+            seq + 1,
+            "nothing written for the unreachable target"
+        );
     }
     for (i, ops) in undo.into_iter().rev().enumerate() {
         store
@@ -1803,7 +1807,11 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
     }];
     let undo = doc::inverses(&ops);
     let saved = store.accept(&edit("opening", ops)).expect("saved");
-    assert!(saved.bytes < 400, "an opening is one small record: {}", saved.bytes);
+    assert!(
+        saved.bytes < 400,
+        "an opening is one small record: {}",
+        saved.bytes
+    );
 
     // Reopened from the log after a crash.
     let survived = disk.lock().expect("disk").process_crash();
@@ -1815,7 +1823,10 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
     let held = store.document().placements[&ids.wall].wall.clone();
     assert_eq!(held.as_ref(), Some(&opened_wall));
     let o = opened_wall.opening(id).expect("the opening");
-    assert_eq!((o.x, o.sill, o.width, o.height), (mm(1_000), mm(900), mm(1_200), mm(1_200)));
+    assert_eq!(
+        (o.x, o.sill, o.width, o.height),
+        (mm(1_000), mm(900), mm(1_200), mm(1_200))
+    );
 
     // Reopened from a snapshot: the wall column reads back.
     store.snapshot().expect("snapshot");

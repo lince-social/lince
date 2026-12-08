@@ -45,7 +45,10 @@ use std::sync::Arc;
 
 /// The Program supplies a Fiote conversation for the selected thread. Its status is requested
 /// only while the account controls or the command chooser are open.
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub struct AgentHost(
     pub Rc<dyn Fn(&mut World, ItemId, RecordId, RecordId) -> Option<Rc<dyn ThreadAgent>>>,
 );
@@ -245,7 +248,10 @@ pub fn threads(
 /// The same conversation view opened at a particular thread. Selection waits for the first
 /// page so an unloaded query cannot replace a saved tab with the first one.
 #[expect(clippy::too_many_arguments, reason = "the parts of one threads view")]
-#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+#[expect(
+    clippy::type_complexity,
+    reason = "a host's callback, spelled where it is installed"
+)]
 pub fn threads_at(
     w: &mut World,
     item: ItemId,

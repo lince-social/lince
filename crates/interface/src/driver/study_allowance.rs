@@ -18,9 +18,21 @@ use lince_worker::Lease;
 type Hold = fn() -> Result<Lease, String>;
 /// Each kind, the button that holds one of its workers, and what takes one.
 const KINDS: [(&str, &str, Hold); 3] = [
-    ("science", "Hold a science study worker", super::science_study::hold),
-    ("specialist", "Hold a specialist study worker", crate::specialist_study::hold),
-    ("scalar", "Hold a scalar study worker", super::specialist_study::hold),
+    (
+        "science",
+        "Hold a science study worker",
+        super::science_study::hold,
+    ),
+    (
+        "specialist",
+        "Hold a specialist study worker",
+        crate::specialist_study::hold,
+    ),
+    (
+        "scalar",
+        "Hold a scalar study worker",
+        super::specialist_study::hold,
+    ),
 ];
 
 fn holding(held: &[Vec<Lease>; 3]) -> String {

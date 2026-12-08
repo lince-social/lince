@@ -118,7 +118,10 @@ impl World {
 
     /// After a turn's layout and encoding: each preview whose node's slot, box or clip changed is
     /// sent again; one whose node went is taken away. Nothing while no preview exists.
-    #[expect(clippy::type_complexity, reason = "one preview's fields, sent as they are")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "one preview's fields, sent as they are"
+    )]
     pub(crate) fn flush_previews(&mut self) {
         if self.previews.list.is_empty() {
             return;

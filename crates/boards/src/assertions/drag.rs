@@ -88,7 +88,10 @@ pub(super) struct Hooks {
     /// False while numbers are being saved (A33).
     pub allowed: Rc<dyn Fn(&mut World) -> bool>,
     /// Row `from` goes to place `to` (A31).
-    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a host's callback, spelled where it is installed"
+    )]
     pub moved: Rc<dyn Fn(&mut World, usize, usize)>,
 }
 

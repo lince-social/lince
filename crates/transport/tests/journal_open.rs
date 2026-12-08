@@ -4,9 +4,9 @@
 
 #![cfg(test)]
 
-use std::{path::Path, sync::Arc};
 #[cfg(feature = "measure")]
 use std::time::Instant;
+use std::{path::Path, sync::Arc};
 
 use engine::{
     Engine,

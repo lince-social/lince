@@ -57,14 +57,17 @@ fn a_workspace_no_view_shows_settles_without_a_frame() {
     snap.t_ns = lince_stage::time::now_ns();
     snap.settled = false;
     snap.poses.clear();
-    snap.poses.push((row, Pose::flat(1030.0, 0.0), Vel::default()));
+    snap.poses
+        .push((row, Pose::flat(1030.0, 0.0), Vel::default()));
     dynamics.snapshots.publish(snap);
     dynamics.evt_tx.send(DynEvent::Awake);
     dynamics.evt_tx.flush();
     wait("the Stage heard that Dynamics is awake", &|| {
         status.dyn_awake.load(Ordering::Relaxed)
     });
-    wait("the output is idle", &|| status.idle[0].load(Ordering::Relaxed));
+    wait("the output is idle", &|| {
+        status.idle[0].load(Ordering::Relaxed)
+    });
     std::thread::sleep(Duration::from_millis(100));
     let frames = status.frames[0].load(Ordering::Relaxed);
 
@@ -74,19 +77,24 @@ fn a_workspace_no_view_shows_settles_without_a_frame() {
     snap.t_ns = lince_stage::time::now_ns();
     snap.settled = true;
     snap.poses.clear();
-    snap.poses.push((row, Pose::flat(1040.0, 0.0), Vel::default()));
+    snap.poses
+        .push((row, Pose::flat(1040.0, 0.0), Vel::default()));
     dynamics.snapshots.publish(snap);
     dynamics.evt_tx.send(DynEvent::Settled);
     dynamics.evt_tx.flush();
-    wait("the Stage's awake state cleared with nothing shown", &|| {
-        !status.dyn_awake.load(Ordering::Relaxed)
-    });
+    wait(
+        "the Stage's awake state cleared with nothing shown",
+        &|| !status.dyn_awake.load(Ordering::Relaxed),
+    );
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(
         status.frames[0].load(Ordering::Relaxed),
         frames,
         "settling a workspace no view shows draws no frame"
     );
-    assert!(status.idle[0].load(Ordering::Relaxed), "the output stays idle");
+    assert!(
+        status.idle[0].load(Ordering::Relaxed),
+        "the output stays idle"
+    );
     drop(stage);
 }

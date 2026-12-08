@@ -175,7 +175,10 @@ pub struct Handlers {
     /// Keys while the node has focus, before the defaults (Tab, Enter, Space, Escape).
     pub key: Option<KeyHandler>,
     /// A key released while this node owns keyboard focus.
-    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
+    #[expect(
+        clippy::type_complexity,
+        reason = "a host's callback, spelled where it is installed"
+    )]
     pub key_release: Option<std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32)>>,
     /// The wheel over the node, in wheel steps (x, y): its region asks the Stage for wheels.
     pub wheel: Option<WheelHandler>,

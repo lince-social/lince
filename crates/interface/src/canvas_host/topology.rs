@@ -316,6 +316,18 @@ fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
     })
 }
 
+/// How many of a Castle's latest views an edit may have been made from.
+pub(super) const SEEN: usize = 4;
+
+/// Keeps `scene` at `version` as the newest view shown, dropping the oldest beyond [`SEEN`].
+fn remember(views: &mut Vec<(u64, Scene)>, version: u64, scene: Scene) {
+    views.retain(|(v, _)| *v != version);
+    views.push((version, scene));
+    if views.len() > SEEN {
+        views.remove(0);
+    }
+}
+
 pub(super) fn handle(host: &mut Host, req: Request) {
     let result = (|| {
         if let Op::Undo(redo) = req.op {
@@ -346,10 +358,12 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         };
         // Made from an older view: refused only when what it writes changed since that view.
         if let Some(seen) = req.version.filter(|v| *v != version) {
+            // The view it was made from: not always the newest, as a read the Castle asked for
+            // (a selection made, a Refresh) may have been answered while the click was on its way.
             let fresh = host
                 .topology_seen
                 .get(&req.editor)
-                .filter(|(v, _)| *v == seen)
+                .and_then(|views| views.iter().find(|(v, _)| *v == seen))
                 .is_some_and(|(_, then)| untouched(then, &scene, &ops));
             if !fresh {
                 return Err(if doorway {
@@ -366,7 +380,11 @@ pub(super) fn handle(host: &mut Host, req: Request) {
             host.read()?
         };
         let data = model(&scene, &view, ws, version)?;
-        host.topology_seen.insert(req.editor, (version, scene));
+        remember(
+            host.topology_seen.entry(req.editor).or_default(),
+            version,
+            scene,
+        );
         Ok(data)
     })();
     req.poster.post(move |w| {
@@ -769,6 +787,20 @@ mod tests {
         let order = &s.workspaces[&ws].z_order;
         assert_eq!(order.first(), Some(&room), "the room's card at the bottom");
         assert_eq!(order.last(), Some(&castle), "the castle still on top");
+    }
+
+    #[test]
+    fn a_view_answered_after_a_click_left_still_finds_the_view_it_was_made_from() {
+        let mut views = Vec::new();
+        for version in 1..=6 {
+            remember(&mut views, version, Scene::new());
+        }
+        let kept: Vec<u64> = views.iter().map(|(v, _)| *v).collect();
+        assert_eq!(kept, [3, 4, 5, 6], "the newest four, oldest first");
+        // A click made from view 5 while view 6 was being answered: 5 is still there.
+        assert!(views.iter().any(|(v, _)| *v == 5));
+        remember(&mut views, 6, Scene::new());
+        assert_eq!(views.len(), SEEN, "a view read again is not kept twice");
     }
 
     #[test]

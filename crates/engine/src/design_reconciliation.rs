@@ -113,7 +113,9 @@ impl Requirement {
                 code: "design_reconciliation_review",
                 message,
             })?;
-        engine.act_at(action, Some(actor), now).await
+        // The participant acts through the action's `person` and the installed signer, as every
+        // Transfer participant does; it is not an access principal of this Cell.
+        engine.act_at(action, None, now).await
     }
 }
 #[cfg(test)]

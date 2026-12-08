@@ -1,5 +1,7 @@
-//! Stage 107's accepted work, made and changed in this Cell for the Laboratory's Design
-//! reconciliation bench (`driver::panel::reconcile`). [`PREPARE`] makes, with the engine's own
+//! Stage 107's accepted work for the Laboratory's Design reconciliation bench
+//! (`driver::panel::reconcile`), made and changed in a throwaway Cell: a Cell of its own in a
+//! fresh temporary directory, with its own engine and signers. The running Cell is never opened
+//! for writing and its signer is never touched. [`PREPARE`] makes there, with the engine's own
 //! actions and in the way `practice_fixture::transfer` prepares a lesson's Transfer: a supplier
 //! and a site lead, each a Person with a signing key of its own; a Transfer from the supplier of
 //! two promises of beam pieces (2 and 3), which the site lead accepted and both agreed; both
@@ -9,7 +11,8 @@
 //! retry identity, has both parties agree to the changed terms and the site lead apply the
 //! cancellation, and reads back the occurrences and every signed revision of the Transfer.
 //!
-//! The Cell's own signer is taken out while the parties sign and given back afterwards.
+//! The throwaway Cell's directory is deleted when the flow is over (after a submission), when a
+//! new preparation replaces it, and when the Laboratory closes ([`CLOSE`]).
 use std::sync::{Arc, LazyLock, Mutex};
 
 use engine::Engine;
@@ -24,7 +27,7 @@ use nucleus::transfer::{AgreementType, OpenPromiseReusePolicy};
 
 use super::runs::Outcome;
 use crate::bus::{MutationId, Reply};
-use crate::driver::panel::reconcile::{PREPARE, Prepared, SUBMIT, Submitted};
+use crate::driver::panel::reconcile::{CLOSE, PREPARE, Prepared, SUBMIT, Submitted};
 
 const PIECES: [u32; 2] = [2, 3];
 
@@ -35,15 +38,59 @@ struct Party {
     signer: Signer,
 }
 
-#[derive(Clone)]
 struct Fixture {
     transfer: String,
     supplier: Party,
     site: Party,
 }
 
-/// The parties of the accepted work prepared last, with their signing keys.
-static FIXTURE: LazyLock<Mutex<Option<Fixture>>> = LazyLock::new(Default::default);
+/// The throwaway Cell: its engine, the accepted work made in it, and its directory (deleted
+/// last).
+struct Throwaway {
+    engine: Engine,
+    fixture: Fixture,
+    dir: tempfile::TempDir,
+}
+
+/// The throwaway Cell prepared last, until the flow is over or the Laboratory closes.
+static THROWAWAY: LazyLock<Mutex<Option<Throwaway>>> = LazyLock::new(Default::default);
+
+fn take() -> Result<Option<Throwaway>, Arc<str>> {
+    Ok(THROWAWAY
+        .lock()
+        .map_err(|_| text("The throwaway Cell is unavailable."))?
+        .take())
+}
+
+/// Closes the throwaway Cell's database and deletes its directory.
+async fn discard(t: Throwaway) {
+    let Throwaway { engine, dir, .. } = t;
+    close_cell(engine, dir).await;
+}
+
+async fn close_cell(engine: Engine, dir: tempfile::TempDir) {
+    engine.store.pool.close().await;
+    drop(engine);
+    let _ = dir.close();
+}
+
+/// A new Cell in a fresh temporary directory, with a local Organ of its own.
+async fn throwaway() -> Result<(Engine, tempfile::TempDir), Arc<str>> {
+    let dir = tempfile::Builder::new()
+        .prefix("lince-reconcile-")
+        .tempdir()
+        .map_err(text)?;
+    let engine = Engine::open(&format!(
+        "sqlite://{}",
+        dir.path().join("cell.db").display()
+    ))
+    .await
+    .map_err(text)?;
+    store::organs::ensure_local(&engine.store.pool, "http://reconcile.laboratory.invalid")
+        .await
+        .map_err(text)?;
+    Ok((engine, dir))
+}
 
 fn text<E: std::fmt::Display>(e: E) -> Arc<str> {
     Arc::from(e.to_string())
@@ -248,15 +295,25 @@ async fn build(engine: &Engine) -> Result<(Fixture, Prepared), Arc<str>> {
     ))
 }
 
-async fn prepare(cell: cell::CellRuntime) -> Outcome {
-    let engine = &cell.engine;
-    let before = engine.take_signer().await;
-    let built = build(engine).await;
-    engine.restore_signer(before).await;
-    let (fixture, prepared) = built?;
-    *FIXTURE
+async fn prepare() -> Outcome {
+    if let Some(old) = take()? {
+        discard(old).await;
+    }
+    let (engine, dir) = throwaway().await?;
+    let (fixture, prepared) = match build(&engine).await {
+        Ok(built) => built,
+        Err(e) => {
+            close_cell(engine, dir).await;
+            return Err(e);
+        }
+    };
+    *THROWAWAY
         .lock()
-        .map_err(|_| text("The prepared parties are unavailable."))? = Some(fixture);
+        .map_err(|_| text("The throwaway Cell is unavailable."))? = Some(Throwaway {
+        engine,
+        fixture,
+        dir,
+    });
     Ok(Some(Reply::new(prepared)))
 }
 
@@ -380,7 +437,7 @@ async fn change(
     Ok(lines)
 }
 
-async fn submit(cell: cell::CellRuntime, body: String) -> Outcome {
+async fn submit(body: String) -> Outcome {
     let value: serde_json::Value = serde_json::from_str(&body).map_err(text)?;
     let requirement: Requirement =
         serde_json::from_value(value["requirement"].clone()).map_err(text)?;
@@ -388,43 +445,50 @@ async fn submit(cell: cell::CellRuntime, body: String) -> Outcome {
         .as_str()
         .ok_or_else(|| text("No occurrence was named."))?
         .to_owned();
-    let fixture = FIXTURE
-        .lock()
-        .map_err(|_| text("The prepared parties are unavailable."))?
-        .clone()
-        .ok_or_else(|| text("Prepare the accepted work first."))?;
+    let t = take()?.ok_or_else(|| text("Prepare the accepted work first."))?;
     if requirement
         .supply
         .iter()
-        .any(|p| p.transfer != fixture.transfer)
+        .any(|p| p.transfer != t.fixture.transfer)
     {
+        discard(t).await;
         return Err(text(
             "The pegs name another Transfer than the one prepared.",
         ));
     }
-    let engine = &cell.engine;
-    let before = engine.take_signer().await;
-    let changed = change(engine, &fixture, &requirement, &occurrence).await;
-    engine.restore_signer(before).await;
-    Ok(Some(Reply::new(Submitted(changed?))))
+    let changed = change(&t.engine, &t.fixture, &requirement, &occurrence).await;
+    discard(t).await;
+    let mut lines = changed?;
+    lines.push("The throwaway Cell is deleted; the running Cell was not changed.".into());
+    Ok(Some(Reply::new(Submitted(lines))))
+}
+
+/// The Laboratory closed: the throwaway Cell, if any, goes.
+async fn close() -> Outcome {
+    if let Some(t) = take()? {
+        discard(t).await;
+    }
+    Ok(None)
 }
 
 impl super::Adapter {
-    /// The Design reconciliation bench's runs in this Cell ([`PREPARE`], [`SUBMIT`]). `false`:
-    /// another run.
+    /// The Design reconciliation bench's runs in its throwaway Cell ([`PREPARE`], [`SUBMIT`],
+    /// [`CLOSE`]). `false`: another run.
     pub(super) fn reconcile_run(&mut self, id: MutationId, spec: &str) -> bool {
         if spec == PREPARE {
-            let cell = self.runtime.clone();
-            self.runs
-                .start(id, false, move |_ctx| Box::pin(prepare(cell)));
+            self.runs.start(id, false, move |_ctx| Box::pin(prepare()));
+            return true;
+        }
+        if spec == CLOSE {
+            self.runs.start(id, false, move |_ctx| Box::pin(close()));
             return true;
         }
         let Some(body) = spec.strip_prefix(SUBMIT) else {
             return false;
         };
-        let (cell, body) = (self.runtime.clone(), body.to_owned());
+        let body = body.to_owned();
         self.runs
-            .start(id, false, move |_ctx| Box::pin(submit(cell, body)));
+            .start(id, false, move |_ctx| Box::pin(submit(body)));
         true
     }
 }

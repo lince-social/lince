@@ -6,14 +6,16 @@
 //! the Transfer revision it was reviewed at and a retry identity that a repeat does not change;
 //! anything else is refused before it reaches the Transfer.
 //!
-//! The pegs start as an illustration (Transfer T-17). "Prepare accepted work in this Cell" makes
-//! the accepted work for real in this Cell ([`PREPARE`], answered by `adapter::reconcile`): a
-//! supplier and a site lead, each with a signing key of its own, a Transfer between them that
-//! both agreed, its two occurrences activated and claimed; the pegs then name those occurrences.
+//! The pegs start as an illustration (Transfer T-17). "Prepare accepted work in a throwaway Cell"
+//! makes the accepted work for real ([`PREPARE`], answered by `adapter::reconcile`) in a Cell of
+//! its own in a temporary directory, never in the running Cell: a supplier and a site lead, each
+//! with a signing key of its own, a Transfer between them that both agreed, its two occurrences
+//! activated and claimed; the pegs then name those occurrences.
 //! "Submit the proposed cancellation" ([`SUBMIT`]) sends the reviewed cancellation through the
 //! Transfer's own operation, submits it again with the same retry identity, has both parties
 //! agree and the site lead apply it, and shows the occurrences and the Transfer's signed
-//! revisions: the original commitment's audit trail.
+//! revisions: the original commitment's audit trail. The throwaway Cell is then deleted, as it is
+//! when the Laboratory closes ([`CLOSE`]).
 use engine::{
     actions::Action,
     design_reconciliation::{Occurrence, Requirement},
@@ -38,6 +40,8 @@ pub const PREPARE: &str = "laboratory reconcile prepare";
 /// The run that submits a reviewed cancellation, followed by the JSON of the [`Requirement`] and
 /// the occurrence (`{"requirement": …, "occurrence": …}`); answered with a [`Submitted`].
 pub const SUBMIT: &str = "laboratory reconcile submit ";
+/// The run that deletes the throwaway Cell, if one is left (the Laboratory closed).
+pub const CLOSE: &str = "laboratory reconcile close";
 
 /// The accepted work made in this Cell.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,7 +78,7 @@ impl Default for Bench {
             proposed: None,
             last_request: None,
             prepared: None,
-            cell: vec!["The pegs are an illustration; no Transfer of this Cell is touched.".into()],
+            cell: vec!["The pegs are an illustration; no Transfer is touched.".into()],
             waiting: false,
         }
     }
@@ -177,7 +181,7 @@ fn prepare(w: &mut World, bench: &Rc<RefCell<Bench>>, revision: Signal<u64>) {
     {
         let mut b = bench.borrow_mut();
         b.waiting = true;
-        b.cell = vec!["Preparing the accepted work in this Cell…".into()];
+        b.cell = vec!["Preparing the accepted work in a throwaway Cell…".into()];
     }
     bump(w, revision);
     let id = w.run(None, None, PREPARE);
@@ -195,7 +199,7 @@ fn prepare(w: &mut World, bench: &Rc<RefCell<Bench>>, revision: Signal<u64>) {
                             .map(|(id, pieces)| format!("{id} {pieces} pieces"))
                             .collect();
                         b.cell = vec![format!(
-                            "Accepted work in this Cell: {} at revision {} · {} · agreed by Beam supplier and Site lead",
+                            "Accepted work in a throwaway Cell: {} at revision {} · {} · agreed by Beam supplier and Site lead",
                             p.transfer,
                             p.revision,
                             pegs.join(", ")
@@ -348,11 +352,20 @@ pub(super) fn show(
     }
     let row = look::wrap_row(w, parent);
     let b = bench.clone();
-    look::button(w, row, "Prepare accepted work in this Cell", move |w| {
-        prepare(w, &b, revision)
-    });
+    look::button(
+        w,
+        row,
+        "Prepare accepted work in a throwaway Cell",
+        move |w| prepare(w, &b, revision),
+    );
     let b = bench.clone();
     look::button(w, row, "Submit the proposed cancellation", move |w| {
         submit(w, &b, revision)
     });
+}
+
+/// The Laboratory closed: the throwaway Cell, if one is left, is deleted.
+pub(super) fn close(w: &mut World) {
+    let id = w.run(None, None, CLOSE);
+    w.on_run_end(id, move |w, _| w.forget_run(id));
 }

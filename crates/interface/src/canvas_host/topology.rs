@@ -434,14 +434,18 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         {
             return Err("Choose a local workspace.".to_owned());
         }
-        let doorway = matches!(req.op, Op::Doorway { .. });
+        let wall = match req.op {
+            Op::Doorway { wall, .. } => Some(wall),
+            _ => None,
+        };
         let ops = match req.op {
             Op::MeshCopies {
                 targets, permille, ..
             } => copies::edit(&scene, ws, &targets, permille, &host.assets)?,
             op => edit(&scene, ws, op)?,
         };
-        // Made from an older view: refused only when what it writes changed since that view.
+        // Made from an older view: refused only when what it writes changed since that view (an
+        // opening: when the wall's shape or opening did).
         if let Some(seen) = req.version.filter(|v| *v != version) {
             // The view it was made from: not always the newest, as a read the Castle asked for
             // (a selection made, a Refresh) may have been answered while the click was on its way.
@@ -449,9 +453,12 @@ pub(super) fn handle(host: &mut Host, req: Request) {
                 .topology_seen
                 .get(&req.editor)
                 .and_then(|views| views.iter().find(|(v, _)| *v == seen))
-                .is_some_and(|(_, then)| untouched(then, &scene, &ops));
+                .is_some_and(|(_, then)| match wall {
+                    Some(wall) => doorway::unchanged(then, &scene, wall),
+                    None => untouched(then, &scene, &ops),
+                });
             if !fresh {
-                return Err(if doorway {
+                return Err(if wall.is_some() {
                     "The wall changed. Refresh before applying this opening.".to_owned()
                 } else {
                     "The scene changed. Refresh Topology before applying this edit.".to_owned()
@@ -956,6 +963,81 @@ mod tests {
             material: v.material,
             conditions: v.conditions,
         }
+    }
+
+    // Case 029 in CI run 48165516228: the Showoff's Area of influence moved the new wall (its rest
+    // saved as no user action) after the view the opening was shaped on, and the commit was
+    // refused as "The wall changed" although its shape and opening had not.
+    #[test]
+    fn an_opening_is_stale_only_when_the_wall_s_shape_or_opening_changed() {
+        let mut then = Scene::new();
+        let ws = Pid::generate();
+        then.workspaces
+            .insert(ws, lince_scene::Workspace::new(ws, "showoff", 0));
+        commit(
+            &mut then,
+            ws,
+            Op::Room {
+                id: None,
+                name: "Studio".into(),
+                at: [0.; 3],
+                rotation: lince_scene::IDENTITY,
+                ambient: [1.; 4],
+            },
+        );
+        let room = *then.rooms.keys().next().expect("the room");
+        commit(
+            &mut then,
+            ws,
+            Op::Proxy {
+                room,
+                role: RoomRole::Wall,
+            },
+        );
+        let wall = then
+            .placements
+            .values()
+            .find(|p| p.room.is_some_and(|m| m.role == RoomRole::Wall))
+            .expect("the wall")
+            .pid;
+        let opening = nucleus::canvas::room::opening::Opening {
+            left: 160.,
+            right: 640.,
+            lintel: 234.,
+        };
+        // An Area moved the wall: the opening still applies, from where the wall stands now.
+        let mut now = then.clone();
+        now.apply(&SceneOp::SetPlacement {
+            pid: wall,
+            value: P::Pos(WorldPos::from_units([40., -260., 130.])),
+        })
+        .expect("the wall moved");
+        assert!(doorway::unchanged(&then, &now, wall));
+        let ops = edit(
+            &now,
+            ws,
+            Op::Doorway {
+                wall,
+                target: opening,
+            },
+        )
+        .expect("an opening");
+        assert!(!ops.is_empty());
+        // Another opening was committed meanwhile: stale.
+        commit(
+            &mut now,
+            ws,
+            Op::Doorway {
+                wall,
+                target: opening,
+            },
+        );
+        assert!(!doorway::unchanged(&then, &now, wall));
+        // Gone: stale.
+        let mut gone = then.clone();
+        gone.apply(&SceneOp::RemovePlacement(wall))
+            .expect("the wall removed");
+        assert!(!doorway::unchanged(&then, &gone, wall));
     }
 
     #[test]

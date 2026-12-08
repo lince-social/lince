@@ -61,7 +61,10 @@ wait for label "Affected occurrence: Motor and rigid load (*) · steel coupon ·
 click button "Apply to selected occurrence"
 wait for label "Topology edit" value "material changed after evaluation; recompute to review the new base"
 expect label "Affected occurrence: Motor and rigid load (*) · steel coupon · 7850.00000 kg/m³ · *" shown
+# The recomputed candidate reads as the one before it (same draft, same density): its answer is
+# known by the refusal it clears.
 click button "Recompute candidate"
+wait for label "Topology edit" value ""
 wait for label "Ready for review: rod-local crystal · 268.43955 kg/m³ · *"
 click button "Apply to selected occurrence"
 wait for label "Affected occurrence: Motor and rigid load (*) · rod-local crystal · 268.43955 kg/m³ · *"

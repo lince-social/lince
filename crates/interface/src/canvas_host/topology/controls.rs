@@ -13,7 +13,6 @@ struct Panel {
     editor: Pid,
     data: Signal<Option<Arc<Data>>>,
     status: Signal<Arc<str>>,
-    busy: Signal<bool>,
     room: Signal<Option<Pid>>,
     object: Signal<Option<Pid>>,
     effect: Signal<Option<Pid>>,
@@ -25,37 +24,22 @@ struct Panel {
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
-        // A read and an undo queue behind what is in flight (the worker takes them in order), so
-        // an Undo pressed while an edit is still being saved is not lost. An edit made from a view
-        // that is about to change waits, and says so.
-        let ordered = matches!(op, Op::Read | Op::Undo(_));
-        if !ordered && w.peek(self.busy) == Some(true) {
-            w.set(
-                self.status,
-                "The last Topology request is still being applied: try again.".into(),
-            );
-            return;
-        }
+        // Every request queues behind what is in flight: the worker takes them in order, so
+        // nothing pressed while an answer is on its way is lost (an Undo after a commit, an Apply
+        // after a Save). An edit carries the view it was made from; the worker judges it against
+        // the scene as it is then, and refuses it when what it writes changed since that view.
         let Some(service) = w.ext::<Service>() else {
             return;
         };
-        let version = if ordered {
-            None
-        } else {
-            w.peek(self.data).flatten().map(|d| d.version)
-        };
         let job = Request {
             editor: self.editor,
-            version,
+            version: made_from(&op, w.peek(self.data).flatten().map(|d| d.version)),
             op,
             poster: w.poster(),
             data: self.data,
             status: self.status,
-            busy: self.busy,
         };
-        if service.0.try_send(Job::Edit(job)).is_ok() {
-            w.set(self.busy, true);
-        } else {
+        if service.0.try_send(Job::Edit(job)).is_err() {
             w.set(self.status, "The scene worker is unavailable.".into());
         }
     }
@@ -155,7 +139,6 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         editor: pid,
         data: w.signal(None),
         status: w.signal("".into()),
-        busy: w.signal(false),
         room: w.signal(None),
         object: w.signal(None),
         effect: w.signal(None),

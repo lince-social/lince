@@ -94,7 +94,15 @@ pub(crate) struct Request {
     poster: Poster,
     data: Signal<Option<Arc<Data>>>,
     status: Signal<Arc<str>>,
-    busy: Signal<bool>,
+}
+/// The view an edit pressed now was made from (`shown`, the version the Castle shows), which the
+/// worker checks it against; none for a read or an undo, which act on the newest scene.
+fn made_from(op: &Op, shown: Option<u64>) -> Option<u64> {
+    if matches!(op, Op::Read | Op::Undo(_)) {
+        None
+    } else {
+        shown
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 struct Data {
@@ -391,7 +399,6 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         if !w.rt.signal_alive(req.data.id) {
             return;
         }
-        w.set(req.busy, false);
         match result {
             Ok(data) => {
                 w.set(req.data, Some(Arc::new(data)));
@@ -839,5 +846,86 @@ mod tests {
         })
         .expect("the wall changed");
         assert!(!untouched(&then, &now, &edit));
+    }
+
+    /// A workspace in `s` holding one plain placement: (workspace, placement).
+    fn rod(s: &mut Scene) -> (Pid, Pid) {
+        let [ws, rod] = [Pid::generate(), Pid::generate()];
+        s.workspaces
+            .insert(ws, lince_scene::Workspace::new(ws, "Workspace 1", 0));
+        s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: Placement::new(rod, ws, Content::Empty, WorldPos::ORIGIN, [80., 80.]),
+            area: None,
+            settings: vec![],
+            at: ZAt::Top,
+        })))
+        .expect("the rod");
+        (ws, rod)
+    }
+
+    /// `op` committed to `s`, as the worker commits it.
+    fn commit(s: &mut Scene, ws: Pid, op: Op) {
+        for op in edit(s, ws, op).expect("an edit") {
+            s.apply(&op).expect("valid scene operation");
+        }
+    }
+
+    fn occupancy(occupancy: &str) -> derived_density::Change {
+        let v = derived_density::Variant::default();
+        derived_density::Change::Edit {
+            site: v.site,
+            occupancy: occupancy.into(),
+            cell: v.cell,
+            material: v.material,
+            conditions: v.conditions,
+        }
+    }
+
+    #[test]
+    fn an_edit_carries_the_view_it_was_made_from_and_a_read_or_undo_none() {
+        assert_eq!(made_from(&Op::Read, Some(7)), None);
+        assert_eq!(made_from(&Op::Undo(false), Some(7)), None);
+        assert_eq!(made_from(&Op::Undo(true), Some(7)), None);
+        assert_eq!(made_from(&Op::View(0., 1000.), Some(7)), Some(7));
+    }
+
+    // An edit pressed while another is on its way is queued behind it, not refused (the refusal's
+    // message was overwritten by the answer in flight, so the press vanished: case 136's flake).
+    // The worker judges it against the scene as the edit before it left it.
+    #[test]
+    fn an_apply_queued_behind_its_save_is_judged_on_the_saved_draft() {
+        use derived_density::Change;
+        let mut s = Scene::new();
+        let (ws, rod) = rod(&mut s);
+        commit(&mut s, ws, Op::DerivedDensity(rod, occupancy("0.25")));
+        assert_eq!(
+            edit(&s, ws, Op::DerivedDensity(rod, Change::Adopt)).err(),
+            Some("candidate is pending, invalid or already applied".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_apply_queued_behind_a_recompute_from_the_view_before_it_is_stale() {
+        use derived_density::Change;
+        let mut then = Scene::new();
+        let (ws, rod) = rod(&mut then);
+        commit(&mut then, ws, Op::DerivedDensity(rod, occupancy("0.5")));
+        commit(&mut then, ws, Op::DerivedDensity(rod, Change::Evaluate));
+        // The rod's material changed after the evaluation: the candidate shown must be recomputed.
+        commit(&mut then, ws, Op::Bulk(rod, bulk_material::fixture(false)));
+        assert_eq!(
+            edit(&then, ws, Op::DerivedDensity(rod, Change::Adopt)).err(),
+            Some("material changed after evaluation; recompute to review the new base".to_owned())
+        );
+        // Recompute, and Apply pressed before its answer showed: made from the view before it.
+        let mut now = then.clone();
+        commit(&mut now, ws, Op::DerivedDensity(rod, Change::Evaluate));
+        let adopt = edit(&now, ws, Op::DerivedDensity(rod, Change::Adopt)).expect("ready");
+        assert!(
+            !untouched(&then, &now, &adopt),
+            "the candidate it was pressed on is not the one it would apply"
+        );
+        // Pressed once the recomputed candidate showed: it applies.
+        assert!(untouched(&now, &now, &adopt));
     }
 }

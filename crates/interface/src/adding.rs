@@ -1468,8 +1468,11 @@ impl Ext {
                     }
                 }
                 Job::CanvasView(reply) => {
-                    // Undos the Stage's command queued this turn are asked for first, and the
-                    // view waits for every undo in flight: the scene read after it sees them.
+                    // What Content asked before this (an undo command still in its transaction:
+                    // the loop applies mail after the programs' requests) is applied first, the
+                    // undos the Stage's command queued are asked for, and the view waits for
+                    // every undo in flight: the scene read after it sees them.
+                    stage.apply_arrived();
                     for r in stage.take_undo_requests() {
                         self.undo(stage, r.redo);
                     }
@@ -1480,6 +1483,7 @@ impl Ext {
                     }
                 }
                 Job::UndoAndTell { redo, told } => {
+                    stage.apply_arrived();
                     for r in stage.take_undo_requests() {
                         self.undo(stage, r.redo);
                     }

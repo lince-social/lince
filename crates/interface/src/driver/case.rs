@@ -188,7 +188,8 @@ pub enum Step {
     /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
     /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`).
     Type(String),
-    /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
+    /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked once the menu shows
+    /// it (a menu that closed first, its choices changed, opened again).
     Choose(Target, String),
     /// `wait for T [STATE]`, `expect T [STATE]`: polls until the control is in the state.
     Expect(Target, State),

@@ -25,13 +25,21 @@ struct Panel {
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
-        if w.peek(self.busy) == Some(true) {
+        // A read and an undo queue behind what is in flight (the worker takes them in order), so
+        // an Undo pressed while an edit is still being saved is not lost. An edit made from a view
+        // that is about to change waits, and says so.
+        let ordered = matches!(op, Op::Read | Op::Undo(_));
+        if !ordered && w.peek(self.busy) == Some(true) {
+            w.set(
+                self.status,
+                "The last Topology request is still being applied: try again.".into(),
+            );
             return;
         }
         let Some(service) = w.ext::<Service>() else {
             return;
         };
-        let version = if matches!(op, Op::Read) {
+        let version = if ordered {
             None
         } else {
             w.peek(self.data).flatten().map(|d| d.version)
@@ -171,12 +179,12 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
     look::label(w, body, 20., look::INK, "Topology");
     let row = look::row(w, body, 4.);
     look::button(w, row, "Refresh", move |w| p.send(w, Op::Read));
-    look::button(w, row, "Undo scene edit", |w| {
-        w.stage_command(lince_wire::screen::command::UNDO)
+    // Undone through the worker, which shows the scene once the undo is in (as the old
+    // interface's Topology did): a Refresh right after it can no longer read the scene before.
+    look::button(w, row, "Undo scene edit", move |w| {
+        p.send(w, Op::Undo(false))
     });
-    look::button(w, row, "Redo", |w| {
-        w.stage_command(lince_wire::screen::command::REDO)
-    });
+    look::button(w, row, "Redo", move |w| p.send(w, Op::Undo(true)));
     let pick = Rc::new(Cell::new(false));
     let pending = pick.clone();
     look::button(w, row, "Import 3D resource", move |w| {

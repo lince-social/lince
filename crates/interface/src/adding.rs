@@ -186,7 +186,15 @@ enum Job {
     /// Scene operations of one user action of the Program's (the workspace model's, P-41): one
     /// batch of its undo range, through the Stage's own sink lane.
     Save(Vec<SceneOp>),
+    /// What the canvas shows (its workspace, the selection), answered once every undo asked for
+    /// before it has been applied: a scene read after it sees the undo.
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    /// An undo (`redo`: a redo) asked for by a component (the Topology Castle's buttons), as the
+    /// Stage's command asks one; `told` hears when it has been applied and replayed.
+    UndoAndTell {
+        redo: bool,
+        told: mpsc::Sender<()>,
+    },
     PhysicalBoards(crate::canvas_host::physical::board::Read),
     /// The flat and volume effects a projector shows a picture of (stage DR-114; gated): the
     /// Stage draws each small and copies it out, effects asked for before and not listed end,
@@ -504,6 +512,13 @@ impl Adder {
     pub(crate) fn canvas_view(&self) -> Option<mpsc::Receiver<crate::canvas_host::View>> {
         let (reply, answer) = mpsc::channel();
         self.job(Job::CanvasView(reply)).then_some(answer)
+    }
+
+    /// Undoes (`redo`: redoes) the newest user action as the Stage's command does; the answer
+    /// comes when it has been applied and replayed.
+    pub(crate) fn undo_and_tell(&self, redo: bool) -> Option<mpsc::Receiver<()>> {
+        let (told, answer) = mpsc::channel();
+        self.job(Job::UndoAndTell { redo, told }).then_some(answer)
     }
 
     pub(crate) fn canvas_spaces(
@@ -846,6 +861,11 @@ pub struct Ext {
     /// must follow the action it undoes, shell's DS-84).
     moves_checking: usize,
     undos_held: Vec<bool>,
+    /// Undos asked of the journal and not yet answered, and what waits for them all: canvas
+    /// views (a scene read that follows an undo sees it) and components told when theirs is in.
+    undos_in_flight: usize,
+    held_views: Vec<mpsc::Sender<crate::canvas_host::View>>,
+    after_undos: Vec<mpsc::Sender<()>>,
     /// F5's mesh effects, each on its material or on its item (P-85).
     mesh: MeshEffects,
     floating: floating::Placed,
@@ -920,8 +940,53 @@ impl Ext {
                     .flatten();
                 me.job(Job::Undone { undone, redo });
             });
-        if spawned.is_err() {
-            eprintln!("lince-interface: an undo could not be asked for");
+        match spawned {
+            Ok(_) => self.undos_in_flight += 1,
+            Err(_) => eprintln!("lince-interface: an undo could not be asked for"),
+        }
+    }
+
+    /// Whether an undo is asked for and not yet applied and replayed: held behind a move's
+    /// check, or with the journal.
+    fn undos_pending(&self) -> bool {
+        self.undos_in_flight > 0 || !self.undos_held.is_empty()
+    }
+
+    /// What the canvas shows now: its active workspace, the selection and the lock.
+    fn canvas_view_now<H: Host>(&self, stage: &mut Stage<H>) -> crate::canvas_host::View {
+        let active = stage.canvas_view(0).and_then(|v| {
+            self.spaces
+                .pid_of(stage.shell().views[v as usize].workspace)
+        });
+        let selected = stage
+            .selection()
+            .into_iter()
+            .filter_map(|item| stage.item_pid(item))
+            .collect();
+        let locked = self
+            .locked
+            .as_ref()
+            .is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire));
+        crate::canvas_host::View {
+            active,
+            selected,
+            locked,
+        }
+    }
+
+    /// Every undo in: the views and the components that waited for them are answered.
+    fn undos_settled<H: Host>(&mut self, stage: &mut Stage<H>) {
+        if self.undos_pending() {
+            return;
+        }
+        if !self.held_views.is_empty() {
+            let view = self.canvas_view_now(stage);
+            for reply in self.held_views.drain(..) {
+                let _ = reply.send(view.clone());
+            }
+        }
+        for told in self.after_undos.drain(..) {
+            let _ = told.send(());
         }
     }
 
@@ -949,6 +1014,8 @@ impl Ext {
         if let Some(p) = &self.content {
             p.post(move |w: &mut World| crate::undo::apply(w, done, redo));
         }
+        self.undos_in_flight = self.undos_in_flight.saturating_sub(1);
+        self.undos_settled(stage);
     }
 
     /// The extension and the handle that feeds it. `sink` is the journal's sender the Stage was
@@ -988,6 +1055,9 @@ impl Ext {
                 mapped_seen: 0,
                 moves_checking: 0,
                 undos_held: Vec::new(),
+                undos_in_flight: 0,
+                held_views: Vec::new(),
+                after_undos: Vec::new(),
             },
             adder,
         ))
@@ -1398,24 +1468,28 @@ impl Ext {
                     }
                 }
                 Job::CanvasView(reply) => {
-                    let active = stage.canvas_view(0).and_then(|v| {
-                        self.spaces
-                            .pid_of(stage.shell().views[v as usize].workspace)
-                    });
-                    let selected = stage
-                        .selection()
-                        .into_iter()
-                        .filter_map(|item| stage.item_pid(item))
-                        .collect();
-                    let locked = self
-                        .locked
-                        .as_ref()
-                        .is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire));
-                    let _ = reply.send(crate::canvas_host::View {
-                        active,
-                        selected,
-                        locked,
-                    });
+                    // What Content asked before this (an undo command still in its transaction:
+                    // the loop applies mail after the programs' requests) is applied first, the
+                    // undos the Stage's command queued are asked for, and the view waits for
+                    // every undo in flight: the scene read after it sees them.
+                    stage.apply_arrived();
+                    for r in stage.take_undo_requests() {
+                        self.undo(stage, r.redo);
+                    }
+                    if self.undos_pending() {
+                        self.held_views.push(reply);
+                    } else {
+                        let _ = reply.send(self.canvas_view_now(stage));
+                    }
+                }
+                Job::UndoAndTell { redo, told } => {
+                    stage.apply_arrived();
+                    for r in stage.take_undo_requests() {
+                        self.undo(stage, r.redo);
+                    }
+                    self.undo(stage, redo);
+                    self.after_undos.push(told);
+                    self.undos_settled(stage);
                 }
                 Job::CanvasSpaces(updates, new) => {
                     let mut created = Vec::new();

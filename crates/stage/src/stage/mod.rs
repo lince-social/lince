@@ -2392,6 +2392,13 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Applies, now, everything that has arrived (Content's transactions among it), as the loop
+    /// does after the programs' requests: a program's request that must follow what Content asked
+    /// before it (a scene read after an undo Content asked for) calls this first.
+    pub fn apply_arrived(&mut self) {
+        self.on_mail();
+    }
+
     /// Applies everything that arrived. Also called at the head of `compose` (C4 step 1).
     pub(crate) fn on_mail(&mut self) {
         let mut any = false;

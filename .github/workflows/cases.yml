@@ -116,13 +116,19 @@ jobs:
         with:
           name: lince-cases-binary
           path: dist
+      # A mirror that stops answering held a shard here for an hour, every package waiting out its
+      # timeout before the next mirror was tried (run 48087879976, shard 2, before any case ran):
+      # short timeouts with retries, and a limit on the step, so a stuck install fails the shard
+      # in minutes and says where.
       - name: Install the program's libraries and lavapipe
+        timeout-minutes: 15
         run: |
           set -euo pipefail
-          sudo apt-get update
+          apt="-o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Acquire::Retries=5"
+          sudo apt-get $apt update
           # The development packages linux-build compiles against bring the shared libraries the
           # program links; mesa-vulkan-drivers is the software Vulkan the headless host draws on.
-          sudo apt-get install -y --no-install-recommends \
+          sudo apt-get $apt install -y --no-install-recommends \
             mesa-vulkan-drivers \
             libfontconfig-dev libpipewire-0.3-dev libdbus-1-dev libglib2.0-dev libpulse-dev \
             libspeechd-dev libva-dev libssl-dev libsqlite3-dev libasound2-dev libwayland-dev \

@@ -12,7 +12,13 @@
 //! cancellation, and reads back the occurrences and every signed revision of the Transfer.
 //!
 //! The throwaway Cell's directory is deleted when the flow is over (after a submission), when a
-//! new preparation replaces it, and when the Laboratory closes ([`CLOSE`]).
+//! new preparation replaces it, and when the Laboratory closes ([`CLOSE`]). Its name in the
+//! system temp folder is `lince-reconcile-<pid>-…`, the program's process id in it: a
+//! preparation, and the Laboratory once when it opens ([`SWEEP`]), remove the leftovers of a
+//! program that ended without closing its Laboratory (a process that is gone) and of this one,
+//! but never the throwaway Cell a bench of this program holds open, nor another running
+//! program's.
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use engine::Engine;
@@ -27,7 +33,7 @@ use nucleus::transfer::{AgreementType, OpenPromiseReusePolicy};
 
 use super::runs::Outcome;
 use crate::bus::{MutationId, Reply};
-use crate::driver::panel::reconcile::{CLOSE, PREPARE, Prepared, SUBMIT, Submitted};
+use crate::driver::panel::reconcile::{CLOSE, PREPARE, Prepared, SUBMIT, SWEEP, Submitted};
 
 const PIECES: [u32; 2] = [2, 3];
 
@@ -74,10 +80,56 @@ async fn close_cell(engine: Engine, dir: tempfile::TempDir) {
     let _ = dir.close();
 }
 
+/// The name every throwaway Cell's directory begins with, followed by the process id and `-`.
+const PREFIX: &str = "lince-reconcile-";
+
+/// The directories of the temp folder `root` that a sweep removes: named after [`PREFIX`] with
+/// a process id, not `keep`, and of this process (`own`) or of a process that is gone.
+fn stale(root: &Path, own: u32, keep: Option<&Path>, alive: impl Fn(u32) -> bool) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| {
+            let name = e.file_name();
+            let (pid, rest) = name.to_str()?.strip_prefix(PREFIX)?.split_once('-')?;
+            let pid: u32 = pid.parse().ok()?;
+            let path = e.path();
+            (!rest.is_empty() && keep != Some(path.as_path()) && (pid == own || !alive(pid)))
+                .then_some(path)
+        })
+        .collect()
+}
+
+/// Whether process `pid` still runs. Where that cannot be told (no `/proc`), every other process
+/// counts as running, so only this program's own leftovers go.
+fn alive(pid: u32) -> bool {
+    !Path::new("/proc/self").exists() || Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Removes the leftover throwaway Cells of the system temp folder (see [`stale`]), keeping the
+/// one a bench of this program holds open.
+fn sweep() {
+    let keep = THROWAWAY
+        .lock()
+        .ok()
+        .and_then(|t| t.as_ref().map(|t| t.dir.path().to_path_buf()));
+    for dir in stale(
+        &std::env::temp_dir(),
+        std::process::id(),
+        keep.as_deref(),
+        alive,
+    ) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// A new Cell in a fresh temporary directory, with a local Organ of its own.
 async fn throwaway() -> Result<(Engine, tempfile::TempDir), Arc<str>> {
     let dir = tempfile::Builder::new()
-        .prefix("lince-reconcile-")
+        .prefix(&format!("{PREFIX}{}-", std::process::id()))
         .tempdir()
         .map_err(text)?;
     let engine = Engine::open(&format!(
@@ -299,6 +351,7 @@ async fn prepare() -> Outcome {
     if let Some(old) = take()? {
         discard(old).await;
     }
+    sweep();
     let (engine, dir) = throwaway().await?;
     let (fixture, prepared) = match build(&engine).await {
         Ok(built) => built,
@@ -463,6 +516,12 @@ async fn submit(body: String) -> Outcome {
     Ok(Some(Reply::new(Submitted(lines))))
 }
 
+/// The Laboratory opened: leftover throwaway Cells go ([`sweep`]).
+async fn swept() -> Outcome {
+    sweep();
+    Ok(None)
+}
+
 /// The Laboratory closed: the throwaway Cell, if any, goes.
 async fn close() -> Outcome {
     if let Some(t) = take()? {
@@ -473,7 +532,7 @@ async fn close() -> Outcome {
 
 impl super::Adapter {
     /// The Design reconciliation bench's runs in its throwaway Cell ([`PREPARE`], [`SUBMIT`],
-    /// [`CLOSE`]). `false`: another run.
+    /// [`CLOSE`], [`SWEEP`]). `false`: another run.
     pub(super) fn reconcile_run(&mut self, id: MutationId, spec: &str) -> bool {
         if spec == PREPARE {
             self.runs.start(id, false, move |_ctx| Box::pin(prepare()));
@@ -483,6 +542,10 @@ impl super::Adapter {
             self.runs.start(id, false, move |_ctx| Box::pin(close()));
             return true;
         }
+        if spec == SWEEP {
+            self.runs.start(id, false, move |_ctx| Box::pin(swept()));
+            return true;
+        }
         let Some(body) = spec.strip_prefix(SUBMIT) else {
             return false;
         };
@@ -490,5 +553,34 @@ impl super::Adapter {
         self.runs
             .start(id, false, move |_ctx| Box::pin(submit(body)));
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sweep_takes_leftovers_of_gone_processes_and_of_this_one_but_no_open_cell() {
+        let root = tempfile::tempdir().expect("a temp folder");
+        let made = |name: &str| {
+            let path = root.path().join(name);
+            std::fs::create_dir(&path).expect("a directory");
+            path
+        };
+        let gone = made("lince-reconcile-11-aaaa");
+        let running = made("lince-reconcile-7-bbbb");
+        let own_left = made("lince-reconcile-42-cccc");
+        let own_open = made("lince-reconcile-42-dddd");
+        made("lince-other-11-eeee");
+        made("lince-reconcile-x-ffff");
+        made("lince-reconcile-11-");
+        std::fs::write(root.path().join("lince-reconcile-11-file"), b"").expect("a file");
+        let mut swept = stale(root.path(), 42, Some(own_open.as_path()), |pid| pid == 7);
+        swept.sort();
+        let mut expected = vec![gone, own_left];
+        expected.sort();
+        assert_eq!(swept, expected);
+        assert!(!swept.contains(&running));
     }
 }

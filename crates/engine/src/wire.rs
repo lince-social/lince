@@ -138,6 +138,10 @@ pub struct Wire {
     transfer: Arc<Mutex<Option<Arc<dyn TransferPeer>>>>,
     private: Option<PrivateWireConfig>,
     connection_slots: Arc<tokio::sync::Semaphore>,
+    /// The tasks serving accepted connections ([`Wire::serve`]). Each holds a handle to the
+    /// endpoint, and its UDP sockets close only when every handle is gone, so
+    /// [`Wire::shutdown`] ends them before it returns.
+    inbound: Arc<tokio::sync::Mutex<tokio::task::JoinSet<()>>>,
     sync_lock: Arc<tokio::sync::Mutex<replication::SyncSchedule>>,
     outbox_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) blob_slots: Arc<tokio::sync::Semaphore>,

@@ -95,7 +95,7 @@ mod ports;
 mod powered_lamp;
 mod prototype;
 mod quantities;
-mod reconcile;
+pub(crate) mod reconcile;
 mod rf_ports;
 mod shared_area;
 mod takeoff;

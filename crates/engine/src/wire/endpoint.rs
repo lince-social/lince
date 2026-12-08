@@ -299,6 +299,7 @@ impl Wire {
             outbox_lock: Default::default(),
             blob_slots: Arc::new(tokio::sync::Semaphore::new(8)),
             ailuros_auth_slots: Arc::new(tokio::sync::Semaphore::new(8)),
+            inbound: Default::default(),
             connection_slots: Arc::new(tokio::sync::Semaphore::new(
                 private.map_or(64, |config| config.max_connections),
             )),
@@ -318,9 +319,19 @@ impl Wire {
         Ok(wire)
     }
 
+    /// Closes the endpoint and lets go of what holds it. iroh closes the UDP sockets only when
+    /// every handle to the endpoint is dropped, and the connection tasks and the kept live and
+    /// presence connections hold handles: they end here, so once this returns the port is free
+    /// for a new endpoint to bind (a restart on the same port).
     pub async fn shutdown(&self) {
         let _ = self.set_local_discovery(false);
         self.endpoint.close().await;
+        self.inbound.lock().await.shutdown().await;
+        self.live_connections
+            .lock()
+            .expect("live connections")
+            .clear();
+        self.presence_connections.lock().await.clear();
     }
 
     pub fn set_local_discovery(&self, enabled: bool) -> Result<(), EngineError> {

@@ -12,8 +12,9 @@ impl Engine {
         now: i64,
     ) -> Result<Value, EngineError> {
         request.validate(now).map_err(invalid)?;
+        let left = std::time::Duration::from_secs(request.deadline.saturating_sub(now).max(0) as u64);
         tokio::time::timeout(
-            std::time::Duration::from_secs(3.min(request.deadline.saturating_sub(now)) as u64),
+            self.evidence_serving_time_limit().min(left),
             self.discover_served_evidence_inner(source, node, request, now),
         )
         .await

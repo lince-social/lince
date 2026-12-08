@@ -965,9 +965,9 @@ mod tests {
         }
     }
 
-    // Case 029 in CI run 48165516228: the Showoff's Area of influence moved the new wall (its rest
-    // saved as no user action) after the view the opening was shaped on, and the commit was
-    // refused as "The wall changed" although its shape and opening had not.
+    // Case 029 in CI run 48165516228: the new wall's placement was saved again after the view the
+    // opening was shaped on, and the commit was refused as "The wall changed" although its shape
+    // and opening had not.
     #[test]
     fn an_opening_is_stale_only_when_the_wall_s_shape_or_opening_changed() {
         let mut then = Scene::new();

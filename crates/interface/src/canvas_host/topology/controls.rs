@@ -12,7 +12,7 @@ use std::cell::Cell;
 struct Panel {
     editor: Pid,
     data: Signal<Option<Arc<Data>>>,
-    status: Signal<Arc<str>>,
+    status: Status,
     room: Signal<Option<Pid>>,
     object: Signal<Option<Pid>>,
     effect: Signal<Option<Pid>>,
@@ -38,9 +38,10 @@ impl Panel {
             poster: w.poster(),
             data: self.data,
             status: self.status,
+            seq: self.status.send(w),
         };
         if service.0.try_send(Job::Edit(job)).is_err() {
-            w.set(self.status, "The scene worker is unavailable.".into());
+            self.status.say(w, "The scene worker is unavailable.");
         }
     }
     fn button(
@@ -52,7 +53,7 @@ impl Panel {
     ) {
         look::button(w, parent, label, move |w| match read(w) {
             Ok(op) => self.send(w, op),
-            Err(e) => w.set(self.status, e.into()),
+            Err(e) => self.status.say(w, e),
         });
     }
 }
@@ -138,7 +139,7 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
     let p = Panel {
         editor: pid,
         data: w.signal(None),
-        status: w.signal("".into()),
+        status: Status::new(w),
         room: w.signal(None),
         object: w.signal(None),
         effect: w.signal(None),
@@ -185,18 +186,18 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
                 }) {
                     crate::sands::place_model(w, &source, &name, None);
                 } else {
-                    w.set(p.status, "Choose a .gltf, .glb or .gcloud resource.".into());
+                    p.status.say(w, "Choose a .gltf, .glb or .gcloud resource.");
                 }
             }
         }
         ShellEvent::FileRefused { item: i, reason } if *i == item && pick.replace(false) => {
-            w.set(p.status, reason.to_string().into())
+            p.status.say(w, reason.to_string())
         }
         // A new selection is read at once: a click on Refresh would clear it first.
         ShellEvent::Selection { items, .. } if !items.is_empty() => p.send(w, Op::Read),
         _ => (),
     }));
-    look::status(w, body, "Topology edit", move |w| w.get(p.status));
+    look::status(w, body, "Topology edit", move |w| p.status.line(w));
     w.effect(move |w| {
         let Some(d) = w.get(p.data) else { return };
         if w.peek(p.object).flatten().is_none() {
@@ -556,7 +557,7 @@ fn terrain(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
                 hs.join(" · ")
             ))
         })();
-        w.set(p.status, result.unwrap_or_else(|e| e).into());
+        p.status.say(w, result.unwrap_or_else(|e| e));
     });
     for (label, id) in [
         ("Create terrain effect", None),

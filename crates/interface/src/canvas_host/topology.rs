@@ -93,7 +93,84 @@ pub(crate) struct Request {
     op: Op,
     poster: Poster,
     data: Signal<Option<Arc<Data>>>,
-    status: Signal<Arc<str>>,
+    status: Status,
+    /// Its number among the Castle's requests ([`Told::send`]).
+    seq: u64,
+}
+
+/// What the Castle's status line has told since its requests began: how many requests it sent,
+/// and how many had been sent when the refusal (or notice) on show was made. An answer that
+/// brings no refusal clears the line only of what was on show before its request left — what the
+/// person saw when they pressed — never of a refusal made while it was on its way.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Told {
+    sent: u64,
+    shown_at: Option<u64>,
+}
+impl Told {
+    /// A request leaves: its number.
+    fn send(&mut self) -> u64 {
+        self.sent += 1;
+        self.sent
+    }
+    /// A refusal or a notice is put on the line now.
+    fn say(&mut self) {
+        self.shown_at = Some(self.sent);
+    }
+    /// Request `seq` was answered with no refusal: whether the line is cleared.
+    fn clears(&mut self, seq: u64) -> bool {
+        if self.shown_at.is_some_and(|at| at >= seq) {
+            return false;
+        }
+        self.shown_at = None;
+        true
+    }
+}
+
+/// The Castle's status line ("Topology edit") and what it has told.
+#[derive(Clone, Copy)]
+struct Status {
+    line: Signal<Arc<str>>,
+    told: Signal<Told>,
+}
+impl Status {
+    fn new(w: &mut World) -> Status {
+        Status {
+            line: w.signal("".into()),
+            told: w.signal(Told::default()),
+        }
+    }
+    fn line(self, w: &mut World) -> Arc<str> {
+        w.get(self.line)
+    }
+    /// Puts a refusal or a notice on the line.
+    fn say(self, w: &mut World, text: impl Into<Arc<str>>) {
+        let mut t = w.peek(self.told).unwrap_or_default();
+        t.say();
+        w.set(self.told, t);
+        w.set(self.line, text.into());
+    }
+    /// A request leaves: its number.
+    fn send(self, w: &mut World) -> u64 {
+        let mut t = w.peek(self.told).unwrap_or_default();
+        let seq = t.send();
+        w.set(self.told, t);
+        seq
+    }
+    /// Request `seq` was answered: its refusal goes on the line; with none, the line is cleared
+    /// unless it holds something said after the request left.
+    fn answered(self, w: &mut World, seq: u64, refusal: Option<String>) {
+        match refusal {
+            Some(e) => self.say(w, e),
+            None => {
+                let mut t = w.peek(self.told).unwrap_or_default();
+                if t.clears(seq) {
+                    w.set(self.line, "".into());
+                }
+                w.set(self.told, t);
+            }
+        }
+    }
 }
 /// The view an edit pressed now was made from (`shown`, the version the Castle shows), which the
 /// worker checks it against; none for a read or an undo, which act on the newest scene.
@@ -402,9 +479,9 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         match result {
             Ok(data) => {
                 w.set(req.data, Some(Arc::new(data)));
-                w.set(req.status, "".into());
+                req.status.answered(w, req.seq, None);
             }
-            Err(e) => w.set(req.status, e.into()),
+            Err(e) => req.status.answered(w, req.seq, Some(e)),
         }
     });
 }
@@ -879,6 +956,26 @@ mod tests {
             material: v.material,
             conditions: v.conditions,
         }
+    }
+
+    #[test]
+    fn an_answer_on_its_way_never_clears_a_refusal_made_after_its_request_left() {
+        let mut t = Told::default();
+        // A Save leaves; a press refused while it is on its way says so at once.
+        let save = t.send();
+        t.say();
+        assert!(!t.clears(save), "the Save's answer keeps the refusal");
+        // A request made once the refusal was seen clears it when answered without one.
+        let next = t.send();
+        assert!(t.clears(next));
+        assert!(t.clears(next), "an empty line stays empty");
+        // A refusal answered while the next request was already on its way stays too…
+        let (_refused, queued) = (t.send(), t.send());
+        t.say();
+        assert!(!t.clears(queued));
+        // …until a request made after it is answered.
+        let later = t.send();
+        assert!(t.clears(later));
     }
 
     #[test]

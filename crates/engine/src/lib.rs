@@ -165,6 +165,9 @@ pub struct Engine {
     thread_creation_lock: Mutex<()>,
     mailbox_delivery_lock: Mutex<()>,
     evidence_serving_slots: tokio::sync::Semaphore,
+    /// The wall time one served evidence request (a discovery page or a fetched chunk) may take,
+    /// in milliseconds; 3 s unless set ([`Engine::set_evidence_serving_time_limit`]).
+    evidence_serving_time_ms: std::sync::atomic::AtomicU64,
     record_edit_work: record_edit::Work,
     pub(crate) trust_remote: trust_analysis::remote::Runtime,
     pub(crate) evidence_custody: trust_analysis::custody::Runtime,
@@ -276,6 +279,7 @@ impl Engine {
             thread_creation_lock: Mutex::new(()),
             mailbox_delivery_lock: Mutex::new(()),
             evidence_serving_slots: tokio::sync::Semaphore::new(4),
+            evidence_serving_time_ms: std::sync::atomic::AtomicU64::new(3_000),
             record_edit_work: record_edit::Work::default(),
             trust_remote: trust_analysis::remote::Runtime::default(),
             evidence_custody: Default::default(),

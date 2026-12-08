@@ -1,0 +1,26 @@
+# Stage 052's reopen, second half: the canvas `workspace-052-editable-hatch-saved.case` left in the
+# run's scratch HOME, opened by a new process. Each hatch comes back from its saved settings alone:
+# the first with its private source, 650 mm wide on 50 mm rails, the second with its own source at
+# the template's size, and neither names the template. A broken parameter on the reopened first
+# hatch still keeps its last accepted shape. Runs after that case in the same run
+# (`--suite workspace`, or both files given to one `lince drive`).
+case workspace_052_editable_hatch_reopened
+tags workspace
+output 1920x1400
+timeout 20
+data "studies/editable-hatch"
+
+wait for button "Publish dimensions" #2
+expect group "Editable hatch" count 2
+wait for label "Hatch source" #1 value "Source hatch.* · 650.0 × 800.0 mm · closed"
+expect label "Hatch source" #2 value "Source hatch.* · 600.0 × 800.0 mm · closed"
+expect field "Width (mm)" #1 value "650"
+expect field "Frame rail (mm)" #1 value "50"
+expect field "Width (mm)" #2 value "600"
+click field "Height (mm)" #1
+key Ctrl+A
+type "tall"
+click button "Publish dimensions" #1
+wait for label "Hatch status" #1 value "Broken parameter height: enter millimetres."
+expect label "Hatch source" #1 value "Source hatch.* · 650.0 × 800.0 mm · closed"
+tree

@@ -242,6 +242,22 @@ async fn head(
 }
 
 impl Engine {
+    /// How long one served evidence request may take before it is refused with "work limit
+    /// exceeded" (3 s by default). The page and chunk sizes bound the work itself; this bounds
+    /// the wall time it takes on this machine, so a slow or busy host sets it higher.
+    pub fn set_evidence_serving_time_limit(&self, limit: std::time::Duration) {
+        let ms = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+        self.evidence_serving_time_ms
+            .store(ms, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn evidence_serving_time_limit(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(
+            self.evidence_serving_time_ms
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
+    }
+
     pub(crate) async fn require_known_server_endpoint(
         &self,
         organ: &str,
@@ -671,7 +687,7 @@ impl Engine {
         now: i64,
     ) -> Result<Value, EngineError> {
         tokio::time::timeout(
-            std::time::Duration::from_secs(3),
+            self.evidence_serving_time_limit(),
             self.fetch_served_evidence_inner(source, node, hash, offset, now),
         )
         .await

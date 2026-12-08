@@ -52,8 +52,15 @@ impl Wire {
                 incoming.refuse();
                 continue;
             };
+            let mut tasks = self.inbound.lock().await;
+            while tasks.try_join_next().is_some() {}
+            // Shut down meanwhile: no new task takes a handle to the closed endpoint.
+            if self.endpoint.is_closed() {
+                incoming.refuse();
+                continue;
+            }
             let wire = self.clone();
-            tokio::spawn(async move {
+            tasks.spawn(async move {
                 let _slot = slot;
                 let connection = match tokio::time::timeout(DIAL_TIMEOUT, incoming).await {
                     Ok(Ok(connection)) => connection,

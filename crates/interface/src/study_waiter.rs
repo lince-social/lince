@@ -1,18 +1,19 @@
-//! Waiting on a bounded worker process without holding one of Content's two job threads, and one
-//! placement's runs superseding each other.
+//! Waiting on a bounded worker process (or any child process) without holding one of Content's two
+//! job threads, and one placement's runs superseding each other. Every component that waits on a
+//! worker uses it: [`wait`] in place of `World::job`, [`spawn`] where a failed start is reported.
 //!
-//! A study's run spends almost all its time blocked on its confined worker. On `World::job` that
-//! wait would hold a shared job thread, and two long studies would starve every other component's
-//! background work. Here each admitted run gets a thread of its own that only waits; the worker's
-//! completion posts the result to the Content thread ([`World::poster`]), which wakes the loop:
-//! nothing polls. How many such runs exist at once is decided before the thread starts, when the
-//! run is admitted on the method's own worker allowance (a refusal says why).
+//! A run spends almost all its time blocked on its confined worker. On `World::job` that wait would
+//! hold a shared job thread, and two long runs would starve every other component's background
+//! work. Here each run gets a thread of its own that only waits; the worker's completion posts the
+//! result to the Content thread ([`World::poster`]), which wakes the loop: nothing polls. How many
+//! such runs exist at once is decided before the thread starts, when the run is admitted on the
+//! method's own worker allowance (a refusal says why), where the method has one.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use lince_content::world::World;
 use lince_worker::Cancel;
@@ -61,6 +62,52 @@ pub(crate) fn spawn<T: Send + 'static>(
         return Err(format!("the study could not wait for its worker: {e}"));
     }
     Ok(())
+}
+
+/// As `World::job`, for work that waits on a worker or a child process: `work` runs on a waiting
+/// thread of its own and `done` gets its result on the Content thread, in a later turn. When no
+/// thread can be started, `work` runs as a Content job instead, so `done` always runs.
+pub(crate) fn wait<T, W, D>(w: &mut World, work: W, done: D)
+where
+    T: Send + 'static,
+    W: FnOnce() -> T + Send + 'static,
+    D: FnOnce(&mut World, T) + 'static,
+{
+    let mine = Arc::new(Mutex::new(Some(work)));
+    let theirs = mine.clone();
+    let waiting = w.ext::<Waiting>().unwrap_or_else(|| {
+        let waiting = Rc::new(Waiting::default());
+        w.set_ext(waiting.clone());
+        waiting
+    });
+    let token = waiting.next.get();
+    waiting.next.set(token.wrapping_add(1));
+    let poster = w.poster();
+    let started = std::thread::Builder::new()
+        .name("worker-waiter".into())
+        .spawn(move || {
+            let work = theirs.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(work) = work {
+                let out: Box<dyn Any + Send> = Box::new(work());
+                poster.post(move |w: &mut World| land(w, token, out));
+            }
+        });
+    if started.is_ok() {
+        // The result lands in a later turn of this thread, so it finds this landing in place.
+        waiting.landings.borrow_mut().insert(
+            token,
+            Box::new(move |w: &mut World, out: Box<dyn Any + Send>| {
+                if let Ok(result) = out.downcast::<T>() {
+                    done(w, *result);
+                }
+            }),
+        );
+        return;
+    }
+    let work = mine.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(work) = work {
+        w.job(work, done);
+    }
 }
 
 fn land(w: &mut World, token: u64, out: Box<dyn Any + Send>) {

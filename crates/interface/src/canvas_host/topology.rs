@@ -123,6 +123,8 @@ pub(super) enum Op {
         permille: u32,
     },
     Read,
+    /// Undo (`true`: redo) the newest scene edit, then show the scene with it applied.
+    Undo(bool),
     Doorway {
         wall: Pid,
         target: nucleus::canvas::room::opening::Opening,
@@ -316,6 +318,13 @@ fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
 
 pub(super) fn handle(host: &mut Host, req: Request) {
     let result = (|| {
+        if let Op::Undo(redo) = req.op {
+            let told = host
+                .adder
+                .undo_and_tell(redo)
+                .ok_or("The canvas is closed.")?;
+            host.await_reply(told)?;
+        }
         let (view, version, scene) = host.read()?;
         let ws = scene
             .placements
@@ -400,7 +409,7 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
     };
     let mut ops = Vec::new();
     match op {
-        Op::Read => (),
+        Op::Read | Op::Undo(_) => (),
         Op::Bulk(id, assignment) => {
             item(id)?;
             ops.extend(bulk_material::ops(id, assignment)?);

@@ -31,7 +31,7 @@ impl Panel {
         let Some(service) = w.ext::<Service>() else {
             return;
         };
-        let version = if matches!(op, Op::Read) {
+        let version = if matches!(op, Op::Read | Op::Undo(_)) {
             None
         } else {
             w.peek(self.data).flatten().map(|d| d.version)
@@ -171,12 +171,12 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
     look::label(w, body, 20., look::INK, "Topology");
     let row = look::row(w, body, 4.);
     look::button(w, row, "Refresh", move |w| p.send(w, Op::Read));
-    look::button(w, row, "Undo scene edit", |w| {
-        w.stage_command(lince_wire::screen::command::UNDO)
+    // Undone through the worker, which shows the scene once the undo is in (as the old
+    // interface's Topology did): a Refresh right after it can no longer read the scene before.
+    look::button(w, row, "Undo scene edit", move |w| {
+        p.send(w, Op::Undo(false))
     });
-    look::button(w, row, "Redo", |w| {
-        w.stage_command(lince_wire::screen::command::REDO)
-    });
+    look::button(w, row, "Redo", move |w| p.send(w, Op::Undo(true)));
     let pick = Rc::new(Cell::new(false));
     let pending = pick.clone();
     look::button(w, row, "Import 3D resource", move |w| {

@@ -32,6 +32,7 @@ const SAVED_ID: &str = "canvas.placement-id";
 const COMPONENT: &str = "canvas.component";
 const METADATA: &str = "canvas.metadata";
 
+#[derive(Clone)]
 pub(crate) struct View {
     pub active: Option<Pid>,
     pub selected: BTreeSet<Pid>,

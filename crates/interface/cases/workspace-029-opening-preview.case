@@ -4,8 +4,9 @@
 # the preview. Each jamb and the lintel are dragged through intermediate values (the preview
 # follows in the same frame, with no job: nothing is committed), past the wall's edge (refused in
 # the preview) and set with the keys. Cancel restores the accepted boundary; the final opening is
-# committed as one edit. A commit captured before an undo is refused as stale; after a refresh the
-# undone wall shows the original opening, and redo brings back the committed one.
+# committed as one edit. Undo and Redo from the Castle show the scene once they are in, and a
+# Refresh pressed right after them reads after them; a commit from a view older than an undo made
+# outside the Castle is refused as stale.
 case workspace_029_opening_preview
 tags workspace
 output 1920x1600
@@ -66,14 +67,24 @@ wait for label "Left jamb value" value "160.0"
 expect label "Opening preview" value "Opening · 480.0 wide × 234.0 high · jambs at 160.0 and 640.0"
 expect label "Topology edit" value ""
 
-# Undone in one step; the commit captured before the undo is stale and refused.
+# Undone in one step from the Castle, and refreshed at once: the view shows the undone wall (the
+# Castle's Undo shows the scene once the undo is in; a Refresh right after it reads after it too).
 click button "Undo scene edit"
+click button "Refresh"
+wait for label "Opening preview" value "Opening · 240.0 wide × 195.0 high · jambs at 280.0 and 520.0"
+expect label "Topology edit" value ""
+# Redo from the Castle brings the committed opening back, also when refreshed at once.
+click button "Redo"
+click button "Refresh"
+wait for label "Opening preview" value "Opening · 480.0 wide × 234.0 high · jambs at 160.0 and 640.0"
+# An undo from outside the Castle (the palette's Undo): its view is now older than the wall, so a
+# commit from it is refused as stale; a Refresh right after the undo reads the undone wall.
+command "/edit/undo"
 click button "Commit wall opening"
 wait for label "Topology edit" value "The wall changed. Refresh before applying this opening."
 click button "Refresh"
 wait for label "Opening preview" value "Opening · 240.0 wide × 195.0 high · jambs at 280.0 and 520.0"
-# Redo brings the committed opening back.
-click button "Redo"
+command "/edit/redo"
 click button "Refresh"
 wait for label "Opening preview" value "Opening · 480.0 wide × 234.0 high · jambs at 160.0 and 640.0"
 tree

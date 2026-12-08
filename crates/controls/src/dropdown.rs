@@ -271,8 +271,8 @@ pub fn dropdown(
     w.on_cleanup(move |w| {
         // Its page is being built again, or has gone: an open menu is left shown for the
         // dropdown the new page makes (it takes it in this turn), and closes in the next turn
-        // when none does.
-        let Some(popup) = s4.open.take() else { return };
+        // when none does. Until then it still answers: a choice or Escape in it closes it.
+        let Some(popup) = s4.open.get() else { return };
         let (item, name) = (s4.item.get(), s4.title.clone());
         let kept = kept(w, &s4);
         // Its toggle's row is released with the page and may be reused: the menu's closing
@@ -287,7 +287,7 @@ pub fn dropdown(
             })
         });
         w.after(0, move |w| {
-            if take_handover(item, &name).is_some() {
+            if take_handover(item, &name).is_some() && popup::is_open(popup) {
                 popup::close(w, popup);
             }
         });
@@ -303,7 +303,11 @@ pub fn dropdown(
 
 /// Dropdown `st` takes over menu `h` from the one its page replaced: its own menu opens with its
 /// choices, the keyboard back on the choice it was on (or the toggle), and `h`'s popup closes.
+/// Nothing opens when that menu closed meanwhile (a choice made in it, Escape, a press outside).
 fn take_over(w: &mut World, st: &Rc<State>, h: Handover) {
+    if !popup::is_open(h.popup) {
+        return;
+    }
     popup::close(w, h.popup);
     if st.open.get().is_some() {
         return;

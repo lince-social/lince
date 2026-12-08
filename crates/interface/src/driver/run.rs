@@ -600,44 +600,6 @@ impl Run<'_> {
         Ok(Some(json!({ "at": [p[0], p[1]] })))
     }
 
-    /// `choose`: the dropdown opened by a click, then its choice clicked once the menu shows it.
-    /// A menu closes when its choices change (`lince_controls::dropdown`), as when the answer that
-    /// brings the choice (an element just added) lands after the menu opened: a menu closed before
-    /// its choice showed is opened again, as a person opens it again, and the choice is awaited
-    /// as before, within the case's timeout. The record counts the reopenings.
-    fn choose(&mut self, t: &Target, choice: &str) -> Told {
-        let option = Target {
-            role: Some(Role::Button),
-            name: choice.to_string(),
-            nth: None,
-            within: None,
-        };
-        self.click(t, false)?;
-        // The press has reached the Content thread and opened the menu (or not, if the dropdown
-        // was rebuilt meanwhile): only then does a closed menu mean it closed.
-        self.keys_ready()?;
-        let mut reopened = 0u32;
-        self.watched(&option, |r| {
-            let missing = match r.sought(&option) {
-                Ok(_) => return Ok(()),
-                Err(e) => e,
-            };
-            if r.one(t).is_ok_and(|s| s.found.expanded == Some(false)) {
-                r.click(t, false)?;
-                r.keys_ready()?;
-                reopened += 1;
-            }
-            Err(missing)
-        })?;
-        let mut told = self.click(&option, false)?;
-        if reopened > 0
-            && let Some(serde_json::Value::Object(detail)) = told.as_mut()
-        {
-            detail.insert("reopened".into(), reopened.into());
-        }
-        Ok(told)
-    }
-
     /// `drag`: the left button pressed at `from` (the control's centre by default), the pointer
     /// moved through `path` about every 8 device px, a frame's time apart, then released at the
     /// last point. Points are logical px from the control's top-left corner.
@@ -1333,7 +1295,18 @@ impl Run<'_> {
             Step::Key(chord) => self.key(chord),
             Step::Hold(chord, pressed) => self.key_edges(chord, &[*pressed]),
             Step::Type(text) => self.type_text(text),
-            Step::Choose(t, choice) => self.choose(t, choice),
+            Step::Choose(t, choice) => {
+                self.click(t, false)?;
+                self.click(
+                    &Target {
+                        role: Some(Role::Button),
+                        name: choice.clone(),
+                        nth: None,
+                        within: None,
+                    },
+                    false,
+                )
+            }
             Step::Expect(t, state) => self.expect(t, state),
             Step::Gone(t) => self.expect(t, &State::Absent),
             Step::Rest => self.rest(),

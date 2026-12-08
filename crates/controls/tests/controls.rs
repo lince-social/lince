@@ -528,6 +528,127 @@ fn dd_placeholders_empty_menus_and_new_choices() {
     );
 }
 
+/// A page built anew from `choices` whenever they change, as the Topology Castle's is from each
+/// answer of its worker, holding the dropdown "Choose object" while `shown`.
+fn rebuilt_page(
+    rig: &mut Rig,
+    choices: Signal<Vec<Arc<str>>>,
+    shown: Signal<bool>,
+) -> Rc<Cell<Option<usize>>> {
+    let picked = Rc::new(Cell::new(None));
+    let p = picked.clone();
+    host(rig, 360.0, move |w, col| {
+        let p = p.clone();
+        w.effect(move |w| {
+            let now = w.get(choices);
+            look::label(w, col, look::BODY, look::INK, "Objects");
+            if !w.get(shown) {
+                return;
+            }
+            let p = p.clone();
+            controls::dropdown(
+                w,
+                col,
+                DropdownDef {
+                    name: "Choose object",
+                    placeholder: "Choose object",
+                },
+                move |_| now.clone(),
+                |_| None,
+                move |_, i| p.set(Some(i)),
+            );
+        });
+    });
+    picked
+}
+
+#[test]
+fn dd_a_page_built_again_keeps_its_open_menu_and_the_keyboard_on_its_choice() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let choices = signal(&mut rig, opts(&["Floor", "Studio"]));
+    let shown = signal(&mut rig, true);
+    let picked = rebuilt_page(&mut rig, choices, shown);
+    rig.click(Role::ComboBox, "Choose object");
+    rig.tab();
+    rig.tab();
+    assert!(rig.focused_is(Role::Button, "Studio"));
+    // The answer that adds the wall builds the page again while the menu is open.
+    rig.w().set(choices, opts(&["Floor", "Studio", "Wall"]));
+    rig.pump();
+    assert_eq!(rig.popups().len(), 1, "the menu stays open");
+    assert!(rig.has(Role::Button, "Wall"), "with the new choices");
+    assert!(
+        rig.focused_is(Role::Button, "Studio"),
+        "the keyboard stays on its choice"
+    );
+    let toggle = rig.find(Role::ComboBox, "Choose object");
+    let expanded = |rig: &Rig| {
+        rig.d
+            .c
+            .w
+            .rows
+            .semantics
+            .get(&toggle)
+            .and_then(|s| s.expanded)
+    };
+    assert_eq!(expanded(&rig), Some(true), "the new toggle says it is open");
+    rig.click(Role::Button, "Wall");
+    assert_eq!(picked.get(), Some(2));
+    assert!(rig.popups().is_empty());
+    assert_eq!(expanded(&rig), Some(false));
+    // Open with the keyboard on the toggle: it stays there across a rebuild.
+    rig.click(Role::ComboBox, "Choose object");
+    rig.w()
+        .set(choices, opts(&["Floor", "Studio", "Wall", "Desk"]));
+    rig.pump();
+    assert_eq!(rig.popups().len(), 1);
+    assert!(rig.has(Role::Button, "Desk"));
+    assert!(rig.focused_is(Role::ComboBox, "Choose object"));
+    // A rebuild that no longer makes the dropdown closes its menu.
+    rig.w().set(shown, false);
+    rig.pump();
+    assert!(rig.popups().is_empty(), "no control takes the menu over");
+    assert!(!rig.has(Role::Button, "Desk"));
+    // A rebuild with the menu closed opens nothing.
+    rig.w().set(shown, true);
+    rig.pump();
+    rig.w().set(choices, opts(&["Floor"]));
+    rig.pump();
+    assert!(rig.popups().is_empty());
+}
+
+#[test]
+fn dd_a_long_menu_built_again_keeps_its_highlighted_choice() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let names = |n: usize| -> Vec<Arc<str>> {
+        (0..n)
+            .map(|i| Arc::from(format!("Choice {i:03}").as_str()))
+            .collect()
+    };
+    let choices = signal(&mut rig, names(100));
+    let shown = signal(&mut rig, true);
+    let picked = rebuilt_page(&mut rig, choices, shown);
+    let t = rig.find(Role::ComboBox, "Choose object");
+    rig.focus(t);
+    rig.press(keysym::DOWN);
+    rig.press(keysym::TAB);
+    for _ in 0..3 {
+        rig.press(keysym::DOWN);
+    }
+    rig.w().set(choices, names(120));
+    rig.pump();
+    assert_eq!(rig.popups().len(), 1, "the menu stays open");
+    let list = rig.find(Role::List, "Choose object choices");
+    assert_eq!(rig.focused(), Some(list), "the keyboard stays on the list");
+    rig.press(keysym::RETURN);
+    assert!(rig.popups().is_empty());
+    assert_eq!(
+        picked.get(),
+        Some(3),
+        "the choice highlighted before the rebuild"
+    );
+}
+
 #[test]
 fn dd_captions_follow_the_available_width() {
     for width in [120.0, 300.0] {

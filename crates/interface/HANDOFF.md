@@ -1850,7 +1850,7 @@ lince-interface drive --suite all --list                   # what would run, and
 | `ROLE "Name" [#N] [in "Item title"]` | a control: `button field combo label group check list row image slider dialog tabs tab window any`; an item is a `group` named by its title; of several, the one on the output (the last in tree order) |
 | `click T`, `right-click T`, `hover T` | the pointer through the Stage's hit test: motion, a look whether the control moved, press, release |
 | `key CHORD`, `type "text"` | `StageCtl::KeyEvent` (a US layout in `driver/input.rs`); a character without a key is committed as an input method does |
-| `choose T "Choice"` | a dropdown opened by a click, the choice's button clicked once it shows (a menu that closed first, its choices changed, is opened again) |
+| `choose T "Choice"` | a dropdown opened by a click, the choice's button clicked |
 | `wait for T [STATE]`, `expect T [STATE]`, `wait gone T` | polled until the case's timeout. States: `shown`, `absent`, `value "…"`, `focused`, `checked`/`unchecked`, `expanded`/`collapsed`, `selected`/`unselected`, `enabled`/`disabled`, `left N`, `top N`, `width N`, `height N`, `box X Y W H`, `above T gap N`, `inside` (the usable rectangle), `count N`, `painted`; measures take `within T` |
 | `wait rest`, `sleep S` | output idle, text quiet, layout at rest, no frame for 250 ms |
 | `place "Store name"`, `emit "event" [item "Title" \| text "…" \| number N]`, `command "/path"` | the store's `add_item`; a named event from the root scope; the command table through `Op::RunCommand` |

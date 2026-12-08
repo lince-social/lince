@@ -25,13 +25,21 @@ struct Panel {
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
-        if w.peek(self.busy) == Some(true) {
+        // A read and an undo queue behind what is in flight (the worker takes them in order), so
+        // an Undo pressed while an edit is still being saved is not lost. An edit made from a view
+        // that is about to change waits, and says so.
+        let ordered = matches!(op, Op::Read | Op::Undo(_));
+        if !ordered && w.peek(self.busy) == Some(true) {
+            w.set(
+                self.status,
+                "The last Topology request is still being applied: try again.".into(),
+            );
             return;
         }
         let Some(service) = w.ext::<Service>() else {
             return;
         };
-        let version = if matches!(op, Op::Read | Op::Undo(_)) {
+        let version = if ordered {
             None
         } else {
             w.peek(self.data).flatten().map(|d| d.version)

@@ -117,17 +117,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Takes the installed signer out (none is installed afterwards), for a caller that signs as
-    /// other Persons for a while and then gives it back with [`Engine::restore_signer`].
-    pub async fn take_signer(&self) -> Option<Signer> {
-        self.signer.lock().await.take()
-    }
-
-    /// Installs again the signer [`Engine::take_signer`] took out (or none).
-    pub async fn restore_signer(&self, signer: Option<Signer>) {
-        *self.signer.lock().await = signer;
-    }
-
     pub async fn signer_actor_uid(&self) -> Option<String> {
         self.signer
             .lock()

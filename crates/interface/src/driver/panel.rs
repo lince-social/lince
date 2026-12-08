@@ -757,7 +757,16 @@ pub fn declare(
 /// result in a line.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(lab) = w.ext::<Lab>() {
-        lab.items.borrow_mut().retain(|i| !items.contains(i));
+        let closed = {
+            let mut shown = lab.items.borrow_mut();
+            let before = shown.len();
+            shown.retain(|i| !items.contains(i));
+            before > 0 && shown.is_empty()
+        };
+        // The last panel closed: the Design reconciliation bench's throwaway Cell goes.
+        if closed {
+            reconcile::close(w);
+        }
     }
 }
 

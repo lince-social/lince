@@ -835,6 +835,22 @@ fn controlled_execution_cannot_recursively_start_a_preview() {
     });
 }
 
+/// Hides a local Record from one Person. Since 989f5585b a local Record without a
+/// narrowing visibility rule is readable by every Role holding `record:read`, so
+/// withholding or deleting a grant alone does not hide it.
+async fn hide(engine: &Engine, person: &str, target: &str) {
+    store::sqlx::query(
+        "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
+         VALUES (?, 'actor', ?, ?, 'hidden')",
+    )
+    .bind(nucleus::new_uid("v"))
+    .bind(person)
+    .bind(target)
+    .execute(&engine.store.pool)
+    .await
+    .unwrap();
+}
+
 async fn actor(engine: &Engine, can_create: bool) -> String {
     let uid = engine
         .act_at(
@@ -911,7 +927,7 @@ fn a_reader_cannot_use_simulation_to_author_an_unauthorized_rule() {
 fn nested_value_inputs_remain_private_even_when_the_outer_record_is_readable() {
     run(async {
         let engine = engine().await;
-        engine
+        let secret = engine
             .act_at(
                 Action::CreateRecord {
                     slug: Some("secret".into()),
@@ -924,6 +940,8 @@ fn nested_value_inputs_remain_private_even_when_the_outer_record_is_readable() {
                 now(),
             )
             .await
+            .unwrap()
+            .created
             .unwrap();
         engine
             .act_at(
@@ -934,6 +952,7 @@ fn nested_value_inputs_remain_private_even_when_the_outer_record_is_readable() {
             .await
             .unwrap();
         let actor = actor(&engine, true).await;
+        hide(&engine, &actor, &secret).await;
         let outcome = engine
             .act_at(
                 Action::PreviewKarmaProposal {
@@ -1004,7 +1023,7 @@ fn access_revoked_after_running_is_checked_before_returning_the_report() {
             Action::PreviewKarmaProposal {
                 request: request(vec![proposal("1", "@stock")]),
             },
-            Some(actor),
+            Some(actor.clone()),
             now(),
         );
         let revoke = async {
@@ -1012,10 +1031,11 @@ fn access_revoked_after_running_is_checked_before_returning_the_report() {
                 .await
                 .unwrap();
             store::sqlx::query("DELETE FROM visibility_rule WHERE target_uid = ?")
-                .bind(stock)
+                .bind(&stock)
                 .execute(&engine.store.pool)
                 .await
                 .unwrap();
+            hide(&engine, &actor, &stock).await;
             release.notify_one();
         };
         let (result, ()) = tokio::join!(preview, revoke);

@@ -19,12 +19,14 @@ async fn threads_include_keeps_an_empty_thread_without_a_message_predicate() {
     .await
     .unwrap();
 
+    // `message-in` is a built-in meaning, so no Cell lacks the message predicate any more; the
+    // thread still has no message.
     assert!(
         store::concepts::resolve(&e.store.pool, "message-in")
             .await
             .unwrap()
-            .is_none(),
-        "the regression requires a Cell on which no message has existed"
+            .is_some(),
+        "`message-in` is built in"
     );
     let p = thread_query(subject, 20);
     let rows = execute(&e.store, &p).await.unwrap();
@@ -119,7 +121,8 @@ async fn threads_include_resolves_sender_name_from_the_actor() {
     let e = engine().await;
     let pool = &e.store.pool;
     let role = auth::ensure_role(pool, "lince").await.unwrap();
-    for action in ["create", "read"] {
+    // The Record policy authorizes starting a thread as an update of its subject.
+    for action in ["create", "read", "update"] {
         let permission = auth::ensure_permission(pool, "record", action)
             .await
             .unwrap();

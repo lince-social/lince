@@ -138,6 +138,8 @@ pub fn three_parties() -> Scenario {
                     "action":"set-sync-policy","target":format!("$cell:{to}:organ"),"sync_in":true,"sync_out":true
                 }),
             );
+        }
+        for (from, to) in [(from, to), (to, from)] {
             add(
                 &mut case,
                 from,

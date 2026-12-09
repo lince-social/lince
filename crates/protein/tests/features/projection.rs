@@ -64,7 +64,7 @@ async fn availability_reflects_active_outgoing_promises() {
     let rows = execute(&e.store, &p).await.unwrap();
     assert_eq!(rows[0]["quantity"], "10");
     assert_eq!(rows[0]["available"], 7.0, "10 - 3 reserved");
-    assert_eq!(rows[0]["planned"], 7.0, "10 + (-3) agreed/active");
+    assert_eq!(rows[0]["reserved"], 3.0, "the active promise reserves 3");
 }
 
 #[tokio::test]

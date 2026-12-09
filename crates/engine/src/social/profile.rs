@@ -760,12 +760,15 @@ impl Engine {
         } else {
             held_generation
         };
+        // One instant for both ends: the successions are read between them, and a second
+        // boundary crossed there made the lifetime one second too long, refused as expired.
+        let issued_at = nucleus::execution::now().timestamp();
         let mut authority = Delegation {
             organ: organ.uid.clone(),
             root_key: root.public_key_b64(),
             editor_key: signer.public_key_b64(),
             generation: generation.to_string(),
-            issued_at: nucleus::execution::now().timestamp(),
+            issued_at,
             successions: self
                 .published_successions(&organ.uid)
                 .await?
@@ -782,7 +785,7 @@ impl Engine {
                     signature: change.signature,
                 })
                 .collect(),
-            expires_at: nucleus::execution::now().timestamp() + MAX_LIFETIME,
+            expires_at: issued_at + MAX_LIFETIME,
             signature: String::new(),
         };
         authority.signature = root.sign_bytes(&signing_bytes("profile-authority", &authority)?);

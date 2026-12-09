@@ -71,12 +71,13 @@ jobs:
           import os
           from pathlib import Path
 
-          # Minutes a crate's tests run, measured on nightly run 48382225818 (a group's job also
-          # spends about 5 minutes on setup and 9 to 12 compiling, which every group pays alike).
+          # Minutes a crate's tests run, measured on nightly runs 48382225818 and 48405736226 (a
+          # group's job also spends about 5 minutes on setup and 9 to 12 compiling, every group
+          # alike).
           # A crate not listed is estimated from its count of test targets.
           MEASURED = {
               "lince-resources": 73,    # tests/ergon.rs: 72 minutes
-              "lince-simulation": 61,   # tests/frequency_campaign.rs: 36 minutes
+              "lince-simulation": 70,   # tests/frequency_campaign.rs: 36 minutes
               "engine": 26,
               "lince-interface": 8,
               "lince": 8,
@@ -202,6 +203,29 @@ jobs:
           set +e -uo pipefail
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
           mkdir -p nightly
+          # A hung test holds its group to the step's time limit and takes every result after it
+          # (lince-compositor's tests/capture.rs, run 48405736226). cargo's output goes quiet that
+          # long only then: the longest silence of a passing group is lince-simulation's
+          # frequency_campaign (35 minutes between two of its tests' results, runs 48382225818 and
+          # 48405736226). After 50 silent minutes a watchdog kills the running test binaries
+          # (cargo's children under target/); cargo counts each as a failed target and goes on.
+          quiet=$(( 50 * 60 ))
+          (
+            while sleep 60; do
+              log=$(ls -t nightly/attempt-*.log 2>/dev/null | head -n1)
+              [ -n "$log" ] || continue
+              [ $(( $(date +%s) - $(stat -c %Y "$log") )) -ge "$quiet" ] || continue
+              ps -eo pid=,ppid=,args= | while read -r pid ppid exe rest; do
+                case "$exe" in "$PWD"/target/*) ;; *) continue ;; esac
+                case "${exe##*/}" in build-script-*) continue ;; esac
+                [ "$(cat "/proc/$ppid/comm" 2>/dev/null)" = cargo ] || continue
+                echo "::error::killed ${exe#"$PWD"/}: no output for $(( quiet / 60 )) minutes"
+                printf '%s\n' "${exe#"$PWD"/}" >> nightly/killed.txt
+                kill -9 "$pid"
+              done
+            done
+          ) &
+          watchdog=$!
           packages="$PACKAGES"
           attempt=1
           # A compile error stops cargo before any test runs, which would hide every other
@@ -218,6 +242,7 @@ jobs:
             [ -n "$selected" ] && args="$args --features ${selected#,}"
             log="nightly/attempt-$attempt.log"
             echo "Attempt $attempt: $packages"
+            printf '%s\t%s\n' "$attempt" "$packages" >> nightly/started.tsv
             start=$(date +%s)
             cargo test --locked $args --no-fail-fast 2>&1 | tee "$log"
             status=${PIPESTATUS[0]}
@@ -236,6 +261,7 @@ jobs:
             packages="$remaining"
             attempt=$(( attempt + 1 ))
           done
+          kill "$watchdog" 2>/dev/null
           touch nightly/finished
           exit 0
       - name: Record the group's results
@@ -263,9 +289,10 @@ jobs:
                                    "seconds": int(seconds), "packages": packages.split()})
           failed_targets = []
           failed_tests = []
-          # A target that ended without a test result (it crashed, or was still running at the
-          # step's time limit), with its tests that had run over 60 s and not finished.
-          unfinished = []
+          # Targets that did not finish (killed by the watchdog, or still running at the step's
+          # time limit), with their tests that had run over 60 s and not ended.
+          ended = []
+          killed = (folder / "killed.txt").read_text().split() if (folder / "killed.txt").is_file() else []
           compile_errors = []
           messages = []
           logs = sorted(folder.glob("attempt-*.log"), key=lambda p: int(p.stem.split("-")[1]))
@@ -277,10 +304,11 @@ jobs:
               # test's own output (sensei's tests run cargo on fixture crates).
               running = False
               pending = None
+              binary = None
 
               def close():
                   if pending is not None:
-                      unfinished.append({"target": target, "running": sorted(pending)})
+                      ended.append({"target": target, "binary": binary, "running": sorted(pending)})
               lines = [ansi.sub("", l) for l in log.read_text(errors="replace").splitlines()]
               for i, line in enumerate(lines):
                   m = re.match(r"\s+Running (.+?) \((\S+)\)$", line)
@@ -299,6 +327,7 @@ jobs:
                       running = True
                       close()
                       pending = set()
+                      binary = None
                       target = f"doc-tests {m.group(1)}"
                   m = re.match(r"test (.+) has been running for over 60 seconds$", line)
                   if m and pending is not None:
@@ -329,8 +358,23 @@ jobs:
                       where = next((l.strip() for l in lines[i + 1:i + 4] if l.strip().startswith("-->")), "")
                       messages.append(f"{line.strip()} {where}".strip())
               close()
+              ended.append(None)  # the end of this attempt's log
           finished = (folder / "finished").is_file()
-          tested = attempts[-1]["packages"] if attempts else []
+          # A target without a test result is unfinished when the watchdog killed it, or when it
+          # was the last one running as the step ran out of time. (A crashed binary also has no
+          # result; it is a failed target already, and custom harnesses print none.)
+          unfinished = []
+          for index, entry in enumerate(ended):
+              if entry is None:
+                  continue
+              last = index + 1 == len(ended) - 1 and ended[-1] is None
+              if (entry["binary"] and entry["binary"] in killed) or (last and not finished):
+                  unfinished.append({"target": entry["target"], "running": entry["running"],
+                                     "killed": entry["binary"] in killed})
+          started = []
+          if (folder / "started.tsv").is_file():
+              started = [l.split("\t")[1].split() for l in (folder / "started.tsv").read_text().splitlines()]
+          tested = started[-1] if started else []
           planned = os.environ["PACKAGES"].split()
           stamp = Path(os.environ["RUNNER_TEMP"], "job-start")
           start = int(stamp.read_text().strip()) if stamp.is_file() else 0
@@ -472,7 +516,8 @@ jobs:
                          + (f" ({len(r['attempts'])} attempts)" if len(r["attempts"]) > 1 else "")
                          + f" | {g['estimate']} min | {cell(g['packages'])} |")
               failing_targets += [(g["group"], t) for t in r["failed_targets"]]
-              hung += [(g["group"], u["target"], u["running"]) for u in r.get("unfinished", [])]
+              hung += [(g["group"], u["target"] + (" (killed)" if u.get("killed") else " (time limit)"), u["running"])
+                       for u in r.get("unfinished", [])]
               failing_tests += [(g["group"], t["target"], t["test"]) for t in r["failed_tests"]]
               compile_errors += [(g["group"], e) for e in r["compile_errors"]]
               messages += [(g["group"], m) for m in r["error_messages"]]
@@ -497,7 +542,9 @@ jobs:
               out += [f"- group {g}: `{t}`" for g, t in failing_targets]
               out.append("")
           if hung:
-              out.append(f"### Test binaries that ended without a result: crashed, or still running at the time limit ({len(hung)})")
+              out.append(f"### Test binaries that did not finish ({len(hung)})")
+              out.append("")
+              out.append("Killed after 50 minutes without output, or still running when the step ran out of time:")
               out.append("")
               for g, target, running in hung:
                   still = f"; tests still running: {', '.join(f'`{t}`' for t in running)}" if running else ""

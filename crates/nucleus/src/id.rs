@@ -34,6 +34,13 @@ pub fn valid_uid(uid: &str, prefix: &str) -> bool {
     body.len() == 26 && body.bytes().all(|byte| ALPHABET.contains(&byte))
 }
 
+/// Checks a Rule uid. The Rule editor and Lingua mint `rec_` uids, the habit import mints
+/// `rule_` ones, and Lingua reads both; every check of a Rule's identity goes through here so
+/// none of them refuses the other prefix again.
+pub fn valid_rule_uid(uid: &str) -> bool {
+    valid_uid(uid, "rec") || valid_uid(uid, "rule")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,6 +60,16 @@ mod tests {
         let uid = new_uid("r");
         assert!(uid.starts_with("r_"));
         assert_eq!(uid.len(), 28);
+    }
+
+    #[test]
+    fn rule_uids_take_either_prefix() {
+        assert!(valid_rule_uid(&new_uid("rec")));
+        assert!(valid_rule_uid(&new_uid("rule")));
+        assert!(!valid_rule_uid(&new_uid("r")));
+        assert!(!valid_rule_uid(&new_uid("freq")));
+        assert!(!valid_rule_uid("rule_"));
+        assert!(!valid_rule_uid("arbitrary"));
     }
 
     #[test]

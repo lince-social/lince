@@ -142,7 +142,7 @@ impl WorkMetadata {
                     <nucleus::projection::OccurrenceLink as serde::Deserialize>::deserialize(value)
                         .map_err(|_| WorkError::InvalidOccurrenceLink)?;
                 if link.record.kind() != nucleus::karma::ReferenceKind::Record
-                    || !nucleus::valid_uid(&link.occurrence.rule_uid, "rec")
+                    || !nucleus::valid_rule_uid(&link.occurrence.rule_uid)
                     || link.occurrence.event_id.is_empty()
                     || link.occurrence.event_id.len() > 1024
                     || link.occurrence.revision > i64::MAX as u64

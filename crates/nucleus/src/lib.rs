@@ -93,7 +93,7 @@ pub mod window_opening;
 pub use error::NucleusError;
 pub use expr::{Expr, MapResolver, Resolver, TokenKey, Value, parse_duration};
 pub use fact::{Cause, CauseKind, Fact, NewFact};
-pub use id::{new_uid, ulid_from, valid_slug, valid_uid};
+pub use id::{new_uid, ulid_from, valid_rule_uid, valid_slug, valid_uid};
 pub use karma::DecimalValue;
 /// Timing spans and counters for core operations.
 pub use lince_instrumentation as performance;

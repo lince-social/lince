@@ -288,3 +288,23 @@ fn materialized_occurrence_links_are_typed_and_validated() {
         WorkError::InvalidOccurrenceLink
     );
 }
+
+/// The habit import mints `rule_` Rule uids (`file_sync/lingua/habits.rs`); a link to one of
+/// its occurrences is as valid as a link to an editor's `rec_` Rule. A Record uid is not a Rule.
+#[test]
+fn occurrence_links_accept_a_habit_rule_uid() {
+    let record = nucleus::karma::TypedUid::new(
+        nucleus::karma::ReferenceKind::Record,
+        nucleus::new_uid("r"),
+    )
+    .unwrap();
+    let link = |rule: String| {
+        json!({"projection_occurrence":{"record":record,"occurrence":{"rule_uid":rule,"revision":1,"event_id":"habit","frequency":null,"intended_at_ms":1000},"consequence":0}})
+    };
+    let parsed = parse(link(nucleus::new_uid("rule"))).unwrap();
+    assert!(parsed.occurrence().is_some());
+    assert_eq!(
+        parse(link(nucleus::new_uid("r"))).unwrap_err(),
+        WorkError::InvalidOccurrenceLink
+    );
+}

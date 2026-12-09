@@ -70,23 +70,23 @@ jobs:
           import os
           from pathlib import Path
 
-          # Minutes of test work (test-profile compilation beyond the shared dependencies, the
-          # linking of the test binaries, and the tests' run), measured; the others are estimated.
+          # Minutes a crate's tests run, measured on nightly run 48382225818 (a group's job also
+          # spends about 5 minutes on setup and 9 to 12 compiling, which every group pays alike).
+          # A crate not listed is estimated from its count of test targets.
           MEASURED = {
-              "lince-simulation": 60,   # tests/frequency_campaign.rs alone runs 35 minutes
-              "engine": 40,
-              "lince-interface": 20,
-              "store": 15,
-              "protein": 12,
-              "lince-stage": 12,
-              "nucleus": 10,
-              "transport": 6,
-              "lince": 15,
+              "lince-resources": 73,    # tests/ergon.rs: 72 minutes
+              "lince-simulation": 61,   # tests/frequency_campaign.rs: 36 minutes
+              "engine": 26,
+              "lince-interface": 8,
+              "lince": 8,
+              "store": 5,
+              "lince-cell": 2,
+              "lince-stage": 1,
           }
 
           def estimate(package):
               tests = sum(1 for t in package["targets"] if "test" in t["kind"])
-              return 2 + 0.25 * tests
+              return 0.5 + 0.05 * tests
 
           meta = json.loads(Path("plan/metadata.json").read_text())
           root = Path(meta["workspace_root"])
@@ -171,9 +171,11 @@ jobs:
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
-      # Restored from stage-checks' compiled inputs (the same toolchain, flags and native inputs),
-      # never saved: the groups' caches would push stage-checks' and the cases' out of the
-      # repository's cache space, and those are what the stages wait on.
+      # stage-checks' compiled inputs when a run can see them (the same toolchain, flags and
+      # native inputs). It mostly cannot: a cache is visible only to its own branch and to the
+      # branches of main, and stage-checks saves on stage branches, so a group compiles from
+      # nothing (9 to 12 minutes, measured). Never saved: eight groups' caches would push
+      # stage-checks' and the cases' out of the repository's cache space.
       - uses: ./.github/actions/rust-artifacts
         with:
           scope: nightly-tests
@@ -245,16 +247,31 @@ jobs:
                                    "seconds": int(seconds), "packages": packages.split()})
           failed_targets = []
           failed_tests = []
+          # A target that ended without a test result (it crashed, or was still running at the
+          # step's time limit), with its tests that had run over 60 s and not finished.
+          unfinished = []
           compile_errors = []
           messages = []
           logs = sorted(folder.glob("attempt-*.log"), key=lambda p: int(p.stem.split("-")[1]))
           for log in logs:
               target = None
               listing = False
+              # cargo builds every target before it runs any: a compile error is a line of the
+              # build, before the first test binary runs. Later "could not compile" lines are a
+              # test's own output (sensei's tests run cargo on fixture crates).
+              running = False
+              pending = None
+
+              def close():
+                  if pending is not None:
+                      unfinished.append({"target": target, "running": sorted(pending)})
               lines = [ansi.sub("", l) for l in log.read_text(errors="replace").splitlines()]
               for i, line in enumerate(lines):
                   m = re.match(r"\s+Running (.+?) \((\S+)\)$", line)
                   if m:
+                      running = True
+                      close()
+                      pending = set()
                       binary = m.group(2)
                       if "/build/" in binary:
                           crate = binary.split("/build/", 1)[1].split("/", 1)[0]
@@ -263,10 +280,21 @@ jobs:
                       target = f"{crate} {m.group(1)}"
                   m = re.match(r"\s+Doc-tests (\S+)", line)
                   if m:
+                      running = True
+                      close()
+                      pending = set()
                       target = f"doc-tests {m.group(1)}"
+                  m = re.match(r"test (.+) has been running for over 60 seconds$", line)
+                  if m and pending is not None:
+                      pending.add(m.group(1))
+                  m = re.match(r"test (.+?) \.\.\. (ok|FAILED|ignored)", line)
+                  if m and pending is not None:
+                      pending.discard(m.group(1))
                   m = re.match(r"test (.+) \.\.\. FAILED$", line)
                   if m:
                       failed_tests.append({"target": target, "test": m.group(1)})
+                  if line.startswith("test result: "):
+                      pending = None
                   if re.match(r"^error: [0-9]+ targets? failed:", line):
                       listing = True
                       continue
@@ -274,6 +302,8 @@ jobs:
                       failed_targets.append(line.strip().strip("`"))
                       continue
                   listing = False
+                  if running:
+                      continue
                   m = re.match(r"^error: could not compile `([^`]+)`(.*)", line)
                   if m:
                       compile_errors.append(f"{m.group(1)}{m.group(2)}")
@@ -282,6 +312,7 @@ jobs:
                           and "test failed, to rerun" not in line:
                       where = next((l.strip() for l in lines[i + 1:i + 4] if l.strip().startswith("-->")), "")
                       messages.append(f"{line.strip()} {where}".strip())
+              close()
           finished = (folder / "finished").is_file()
           tested = attempts[-1]["packages"] if attempts else []
           planned = os.environ["PACKAGES"].split()
@@ -297,6 +328,7 @@ jobs:
               "passed": finished and bool(attempts) and attempts[-1]["status"] == 0 and len(attempts) == 1,
               "attempts": attempts,
               "failed_targets": sorted(set(failed_targets)),
+              "unfinished": unfinished,
               "failed_tests": failed_tests,
               "compile_errors": sorted(set(compile_errors)),
               "error_messages": list(dict.fromkeys(messages))[:60],
@@ -398,6 +430,7 @@ jobs:
           out.append("|---|---|---|---|---|---|")
           failing_targets = []
           failing_tests = []
+          hung = []
           compile_errors = []
           messages = []
           for g in plan["groups"]:
@@ -423,6 +456,7 @@ jobs:
                          + (f" ({len(r['attempts'])} attempts)" if len(r["attempts"]) > 1 else "")
                          + f" | {g['estimate']} min | {cell(g['packages'])} |")
               failing_targets += [(g["group"], t) for t in r["failed_targets"]]
+              hung += [(g["group"], u["target"], u["running"]) for u in r.get("unfinished", [])]
               failing_tests += [(g["group"], t["target"], t["test"]) for t in r["failed_tests"]]
               compile_errors += [(g["group"], e) for e in r["compile_errors"]]
               messages += [(g["group"], m) for m in r["error_messages"]]
@@ -445,6 +479,13 @@ jobs:
               out.append(f"### Failing test targets ({len(failing_targets)})")
               out.append("")
               out += [f"- group {g}: `{t}`" for g, t in failing_targets]
+              out.append("")
+          if hung:
+              out.append(f"### Test binaries that ended without a result: crashed, or still running at the time limit ({len(hung)})")
+              out.append("")
+              for g, target, running in hung:
+                  still = f"; tests still running: {', '.join(f'`{t}`' for t in running)}" if running else ""
+                  out.append(f"- group {g}: `{target}`{still}")
               out.append("")
           if failing_tests:
               out.append(f"### Failing tests ({len(failing_tests)})")
@@ -490,7 +531,7 @@ jobs:
               out.append("")
               out += [f"- {p}" for p in problems]
               out.append("")
-          failed = bool(compile_errors or failing_targets or failing_tests or failed_cases or problems)
+          failed = bool(compile_errors or failing_targets or failing_tests or hung or failed_cases or problems)
           out.insert(2, ("**Failures found.**" if failed else "**Everything passed.**") + f" Run: {os.environ['RUN_URL']}")
           out.insert(3, "")
           text = "\n".join(out) + "\n"

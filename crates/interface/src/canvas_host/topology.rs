@@ -378,25 +378,30 @@ fn written(op: &SceneOp) -> Option<Pid> {
 }
 
 /// Whether everything `ops` write reads the same in `then` (the scene the editor showed) as in
-/// `now`: each entity's workspace, placement, room, material, 3D record and settings. Another
-/// change in the meantime — a physics body in the same workspace saving where it came to rest —
-/// does not make the edit stale.
+/// `now`: each entity's workspace, placement, room, material, 3D record and settings (of a
+/// setting written, that setting alone). Another change in the meantime — a physics body in the
+/// same workspace saving where it came to rest, the object's colour applied while its measured
+/// material was on its way — does not make the edit stale.
 fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
-    let settings = |s: &Scene, pid: Pid| -> Vec<(Text, Value)> {
+    fn settings(s: &Scene, pid: Pid, only: Option<&Text>) -> Vec<(Text, Value)> {
         s.settings
             .iter()
-            .filter(|((owner, _), _)| *owner == pid)
+            .filter(|((owner, key), _)| *owner == pid && only.is_none_or(|k| k == key))
             .map(|((_, key), value)| (key.clone(), value.clone()))
             .collect()
-    };
+    }
     ops.iter().all(|op| {
+        let only = match op {
+            SceneOp::Setting { key, .. } => Some(key),
+            _ => None,
+        };
         written(op).is_some_and(|pid| {
             then.workspaces.get(&pid) == now.workspaces.get(&pid)
                 && then.placements.get(&pid) == now.placements.get(&pid)
                 && then.rooms.get(&pid) == now.rooms.get(&pid)
                 && then.materials.get(&pid) == now.materials.get(&pid)
                 && then.spatial.get(&pid) == now.spatial.get(&pid)
-                && settings(then, pid) == settings(now, pid)
+                && settings(then, pid, only) == settings(now, pid, only)
         })
     })
 }
@@ -1106,5 +1111,43 @@ mod tests {
         );
         // Pressed once the recomputed candidate showed: it applies.
         assert!(untouched(&now, &now, &adopt));
+    }
+
+    // Case 124 in CI run 48358520724 (attempt 1), line 30: "Assign measured steel", pressed while
+    // the object's "Apply material" was still on its way, carried the view before the colour and
+    // was refused as "The scene changed": the colour, another setting of the same object, counted
+    // as a change to what the measured material writes.
+    #[test]
+    fn a_measured_material_queued_behind_the_object_s_colour_still_applies() {
+        let mut then = Scene::new();
+        let (ws, rod) = rod(&mut then);
+        let colour = |rgba| Op::Material {
+            item: rod,
+            spec: MaterialSpec {
+                colour: rgba,
+                ..MaterialSpec::new(Pid::NIL, ws)
+            },
+        };
+        let mut now = then.clone();
+        commit(&mut now, ws, colour([0.8, 0.2, 0.1, 1.]));
+        let steel = edit(&now, ws, Op::Bulk(rod, bulk_material::fixture(false))).expect("steel");
+        assert!(
+            untouched(&then, &now, &steel),
+            "the colour is not the material"
+        );
+        // A colour queued behind the measured material applies too.
+        let mut later = now.clone();
+        commit(&mut later, ws, Op::Bulk(rod, bulk_material::fixture(false)));
+        let green = edit(&later, ws, colour([0.2, 0.6, 0.3, 1.])).expect("green");
+        assert!(
+            untouched(&now, &later, &green),
+            "the material is not the colour"
+        );
+        // What it writes changed since the view it was made from: still stale.
+        let wood = edit(&later, ws, Op::Bulk(rod, bulk_material::fixture(true))).expect("wood");
+        assert!(
+            !untouched(&now, &later, &wood),
+            "the measured material changed"
+        );
     }
 }

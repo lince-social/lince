@@ -12,6 +12,10 @@ name: Nightly
 # work. The estimates are minutes of test work measured on stage-checks and nightly runs; a crate
 # without one is estimated from its count of test targets.
 on:
+  # TEMPORARY, to validate the workflow before it is on main: remove before merging.
+  push:
+    branches:
+      - ci-nightly
   schedule:
     # 03:17 UTC, away from the top of the hour when scheduled runs queue.
     - cron: '17 3 * * *'

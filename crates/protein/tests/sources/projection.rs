@@ -55,7 +55,8 @@ async fn extension_and_projection_includes_attach() {
     });
     let rows = execute(&e.store, &q).await.unwrap();
     assert!(rows[0]["projected"]["quantity"].is_null());
-    assert_eq!(rows[0]["projected"]["at"], "2026-07-15T00:00:00Z");
+    // The instant is echoed in its RFC 3339 normal form.
+    assert_eq!(rows[0]["projected"]["at"], "2026-07-15T00:00:00+00:00");
 }
 
 #[tokio::test]

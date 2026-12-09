@@ -76,6 +76,9 @@ async fn an_applied_date_leaves_the_pending_inbox() {
     )
     .await
     .unwrap();
+    // The entry is a deferred effect of the application.
+    let outcomes = e.run_due_effects().await.unwrap();
+    assert!(outcomes.iter().all(|outcome| outcome.ok), "{outcomes:?}");
 
     let rows = execute(&e.store, &query(Source::Recurrence, vec![]))
         .await

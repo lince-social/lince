@@ -74,6 +74,9 @@ async fn an_applied_date_is_counted_once_as_history_not_twice() {
     )
     .await
     .unwrap();
+    // The entry is a deferred effect of the application.
+    let outcomes = e.run_due_effects().await.unwrap();
+    assert!(outcomes.iter().all(|outcome| outcome.ok), "{outcomes:?}");
 
     let (since, before) = window();
     let rows = execute(&e.store, &timeline(&rent, since, before))

@@ -142,6 +142,10 @@ pub async fn occurrences(
         let applied = applied_entry(pool, format!("{}:{key}", rule.uid)).await?;
         let runtime_applied: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM karma_rule_application WHERE rule_uid = ? AND frequency_uid IS NOT NULL AND intended_at = ? AND status = 'applied')")
             .bind(&rule.uid).bind(due_at.to_rfc3339()).fetch_one(pool).await?;
+        let applied = match applied {
+            None if runtime_applied => runtime_entry(pool, &rule.uid, due_at).await?,
+            applied => applied,
+        };
         let (state, entry_uid, amount) = match applied {
             Some((uid, amount)) => (OccurrenceState::Applied, Some(uid), Some(amount)),
             None if runtime_applied => (OccurrenceState::Applied, None, declared),
@@ -237,6 +241,33 @@ async fn applied_entry(
           WHERE v.request_id = ?",
     )
     .bind(request_id)
+    .try_map(|row| Ok((row.try_get("uid")?, read_decimal(&row, "amount")?)))
+    .fetch_optional(pool)
+    .await
+}
+
+/// Returns the entry captured by the rule's runtime application at `due_at`, once its deferred
+/// effect has run. The effect's request is `{event}:{rule}:{revision}:{position}`.
+async fn runtime_entry(
+    pool: &SqlitePool,
+    rule_uid: &str,
+    due_at: DateTime<Utc>,
+) -> Result<Option<(String, DecimalValue)>, StoreError> {
+    query(
+        "SELECT e.uid AS uid, e.amount_mantissa AS amount_mantissa,
+                e.amount_scale AS amount_scale
+           FROM karma_rule_application a
+           JOIN entry_revision v
+             ON v.request_id > a.event_id || ':' || a.rule_uid || ':' || a.rule_revision || ':'
+            AND v.request_id < a.event_id || ':' || a.rule_uid || ':' || a.rule_revision || ';'
+           JOIN entry e ON e.uid = v.entry_uid
+          WHERE a.rule_uid = ? AND a.frequency_uid IS NOT NULL AND a.intended_at = ?
+            AND a.status = 'applied'
+          ORDER BY v.request_id
+          LIMIT 1",
+    )
+    .bind(rule_uid)
+    .bind(due_at.to_rfc3339())
     .try_map(|row| Ok((row.try_get("uid")?, read_decimal(&row, "amount")?)))
     .fetch_optional(pool)
     .await

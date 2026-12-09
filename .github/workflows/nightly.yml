@@ -11,6 +11,11 @@ name: Nightly
 # spreads them over `groups` jobs, heaviest first, each to the group with the least estimated
 # work. The estimates are minutes of test work measured on stage-checks and nightly runs; a crate
 # without one is estimated from its count of test targets.
+#
+# Every crate is tested with the features it has in the whole workspace's build (what
+# `cargo test --workspace` would give it), whatever group it lands in: cargo unifies features
+# only across the packages one command selects, and lince-resources tested alone compiles its
+# 72-minute tests/ergon.rs out (it needs `publication`, which engine and practice turn on).
 on:
   schedule:
     # 03:17 UTC, away from the top of the hour when scheduled runs queue.
@@ -60,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p plan
-          cargo metadata --locked --no-deps --format-version 1 > plan/metadata.json
+          cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu > plan/metadata.json
           python3 -I -B - <<'PYTHON'
           import json
           import os
@@ -87,6 +92,10 @@ jobs:
           meta = json.loads(Path("plan/metadata.json").read_text())
           root = Path(meta["workspace_root"])
           members = set(meta["workspace_members"])
+          # The features the workspace-wide resolve gives each member (its dependents' and
+          # dev-dependents' requests included), passed as `crate/feature` with the crate.
+          resolved = {node["id"]: node["features"] for node in meta["resolve"]["nodes"]}
+          features = {}
           crates = []
           excluded = []
           for package in meta["packages"]:
@@ -103,6 +112,9 @@ jobs:
                   continue
               weight = MEASURED.get(package["name"], estimate(package))
               crates.append((weight, package["name"]))
+              features[package["name"]] = [
+                  f"{package['name']}/{f}" for f in sorted(resolved.get(package["id"], [])) if f != "default"
+              ]
 
           count = max(1, min(int(os.environ["GROUPS"]), len(crates)))
           groups = [{"weight": 0.0, "packages": []} for _ in range(count)]
@@ -116,6 +128,7 @@ jobs:
                   "group": index,
                   "estimate": round(group["weight"]),
                   "packages": " ".join(sorted(group["packages"])),
+                  "features": ",".join(f for name in sorted(group["packages"]) for f in features[name]),
               })
           plan = {
               "crates": sorted(name for _, name in crates),
@@ -126,9 +139,9 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"matrix={json.dumps({'include': include})}", file=output)
           lines = [f"## Test groups ({len(crates)} crates, {count} groups)", ""]
-          lines += ["| Group | Estimate | Crates |", "|---|---|---|"]
+          lines += ["| Group | Estimate | Crates | Features |", "|---|---|---|---|"]
           for group in include:
-              lines.append(f"| {group['group']} | {group['estimate']} min | {group['packages']} |")
+              lines.append(f"| {group['group']} | {group['estimate']} min | {group['packages']} | {group['features'].replace(',', ' ')} |")
           lines += ["", f"Not tested (upstream registry copies under crates/vendor): {', '.join(sorted(excluded)) or 'none'}"]
           text = "\n".join(lines) + "\n"
           print(text)
@@ -180,6 +193,7 @@ jobs:
         timeout-minutes: 108
         env:
           PACKAGES: ${{ matrix.packages }}
+          FEATURES: ${{ matrix.features }}
           WGPU_BACKEND: vulkan
           # Test binaries without debug line tables: much smaller to link and to keep on disk.
           CARGO_PROFILE_DEV_DEBUG: "0"
@@ -196,6 +210,12 @@ jobs:
           while :; do
             args=""
             for p in $packages; do args="$args -p $p"; done
+            # The workspace's features of the crates still tested.
+            selected=""
+            for f in $(printf '%s' "$FEATURES" | tr ',' ' '); do
+              case " $packages " in *" ${f%%/*} "*) selected="$selected,$f" ;; esac
+            done
+            [ -n "$selected" ] && args="$args --features ${selected#,}"
             log="nightly/attempt-$attempt.log"
             echo "Attempt $attempt: $packages"
             start=$(date +%s)

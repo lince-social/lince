@@ -138,7 +138,11 @@ fn links(doc: &Document) -> Result<(SlotId, SlotId), String> {
 fn short(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
 }
 
 fn point(p: [f64; 3]) -> String {
@@ -147,7 +151,9 @@ fn point(p: [f64; 3]) -> String {
 
 impl Articulated {
     fn doc(&self) -> &Document {
-        self.store.as_ref().map_or(&self.empty, ModelStore::document)
+        self.store
+            .as_ref()
+            .map_or(&self.empty, ModelStore::document)
     }
 
     fn seq(&self) -> u64 {
@@ -305,8 +311,9 @@ impl Bench for Articulated {
     fn open(dir: &Path) -> Result<Articulated, String> {
         let store = match ModelStore::open_dir(dir) {
             Ok((store, _)) => store,
-            Err(_) => ModelStore::create_dir(dir, rig::posable_models().0)
-                .map_err(|e| e.to_string())?,
+            Err(_) => {
+                ModelStore::create_dir(dir, rig::posable_models().0).map_err(|e| e.to_string())?
+            }
         };
         let (hand_link, tip_link) = links(store.document())?;
         Ok(Articulated {
@@ -356,7 +363,13 @@ impl Bench for Articulated {
             format!("Crane: {}", self.line(self.tip_link, TIP)),
             self.store.as_ref().map_or_else(
                 || "The store is closed.".to_owned(),
-                |s| format!("Revision {} · {} edits in the log", s.revision(), s.next_seq()),
+                |s| {
+                    format!(
+                        "Revision {} · {} edits in the log",
+                        s.revision(),
+                        s.next_seq()
+                    )
+                },
             ),
         ]
     }
@@ -389,15 +402,30 @@ mod tests {
         );
         assert_eq!(a.seq(), seq, "nothing written");
         let crane = a.act(CRANE_SUPPORTED, &[]);
-        assert!(crane.starts_with("Crane tip reached its target in "), "{crane}");
-        assert!(a.act(CRANE_UNREACHABLE, &[]).starts_with("Unreachable: the crane tip stays "));
-        assert_eq!(a.act(UNDO, &[]), "Undone: the previous configuration is back.");
-        assert_eq!(a.act(UNDO, &[]), "Undone: the previous configuration is back.");
+        assert!(
+            crane.starts_with("Crane tip reached its target in "),
+            "{crane}"
+        );
+        assert!(
+            a.act(CRANE_UNREACHABLE, &[])
+                .starts_with("Unreachable: the crane tip stays ")
+        );
+        assert_eq!(
+            a.act(UNDO, &[]),
+            "Undone: the previous configuration is back."
+        );
+        assert_eq!(
+            a.act(UNDO, &[]),
+            "Undone: the previous configuration is back."
+        );
         assert_eq!(a.lines()[0], rest[0]);
         assert_eq!(a.lines()[1], rest[1]);
         assert_eq!(a.act(UNDO, &[]), "Nothing to undo.");
         assert_eq!(a.act(POSE_ELBOW, &["30".into()]), "Posed Elbow to 30°");
-        assert_eq!(a.act(REOPEN, &[]), "Reopened: both models in the pose last accepted.");
+        assert_eq!(
+            a.act(REOPEN, &[]),
+            "Reopened: both models in the pose last accepted."
+        );
         assert!(a.lines()[0].contains("Elbow 30°"));
     }
 }

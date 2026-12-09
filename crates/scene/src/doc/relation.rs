@@ -500,7 +500,10 @@ impl Residuals for Part<'_> {
         let p = self.at(x);
         let mut all = Vec::with_capacity(self.rows);
         for relation in self.relations {
-            let t = compose(compose(inverse(rigid(&relation.base)), p), rigid(&relation.port));
+            let t = compose(
+                compose(inverse(rigid(&relation.base)), p),
+                rigid(&relation.port),
+            );
             equations(relation, t, &mut all);
         }
         for (o, v) in out.iter_mut().zip(all) {
@@ -515,7 +518,11 @@ fn unit_pose(p: &Pose) -> bool {
 
 /// Why `relation` on the part `placement` cannot apply as written, if it cannot; its target is
 /// checked apart ([`diagnose`]).
-pub fn incompatible(doc: &Document, placement: &Placement, relation: &Relation) -> Option<&'static str> {
+pub fn incompatible(
+    doc: &Document,
+    placement: &Placement,
+    relation: &Relation,
+) -> Option<&'static str> {
     if !valid_text(&relation.name) {
         return Some("a relation needs a name of 1 to 128 bytes");
     }
@@ -554,7 +561,11 @@ pub fn incompatible(doc: &Document, placement: &Placement, relation: &Relation) 
         return Some("a related part keeps scale one");
     }
     if placement.unit.is_some()
-        && placement.unit != placement.parent.and_then(|p| doc.placements.get(&p)).and_then(|p| p.unit)
+        && placement.unit
+            != placement
+                .parent
+                .and_then(|p| doc.placements.get(&p))
+                .and_then(|p| p.unit)
     {
         return Some("a related part's frame takes its parent's unit");
     }
@@ -580,10 +591,7 @@ fn chain(doc: &Document, slot: SlotId) -> Vec<SlotId> {
 fn path(doc: &Document, from: SlotId, to: SlotId) -> Option<Vec<SlotId>> {
     let up = chain(doc, from);
     let other = chain(doc, to);
-    let (i, common) = up
-        .iter()
-        .enumerate()
-        .find(|(_, s)| other.contains(*s))?;
+    let (i, common) = up.iter().enumerate().find(|(_, s)| other.contains(*s))?;
     let j = other.iter().position(|s| s == common)?;
     let mut out: Vec<SlotId> = up.iter().take(i.saturating_add(1)).copied().collect();
     out.extend(other.iter().take(j).rev().copied());
@@ -609,7 +617,10 @@ pub fn diagnose(
     };
     if relations.len() > MAX_RELATIONS {
         if let Some(first) = relations.first() {
-            out.push(incompatible_with(first, "a part holds at most 16 relations"));
+            out.push(incompatible_with(
+                first,
+                "a part holds at most 16 relations",
+            ));
         }
         return out;
     }
@@ -619,13 +630,22 @@ pub fn diagnose(
             .take(i)
             .any(|other| other.name == relation.name)
         {
-            out.push(incompatible_with(relation, "another relation of the part has its name"));
+            out.push(incompatible_with(
+                relation,
+                "another relation of the part has its name",
+            ));
         } else if let Some(why) = incompatible(doc, placement, relation) {
             out.push(incompatible_with(relation, why));
         } else if relation.with == slot {
-            out.push(incompatible_with(relation, "a part cannot relate to itself"));
+            out.push(incompatible_with(
+                relation,
+                "a part cannot relate to itself",
+            ));
         } else if !doc.placements.contains_key(&relation.with) {
-            out.push(incompatible_with(relation, "the part it names is not in the document"));
+            out.push(incompatible_with(
+                relation,
+                "the part it names is not in the document",
+            ));
         } else if Some(relation.with) != placement.parent {
             match path(doc, slot, relation.with) {
                 Some(path) => out.push(Diagnostic::Loop {
@@ -775,7 +795,10 @@ pub fn edit(
         part: slot,
         residual: f64::INFINITY,
     })?;
-    if let Some(first) = diagnose(doc, slot, placement, &to, focus).into_iter().next() {
+    if let Some(first) = diagnose(doc, slot, placement, &to, focus)
+        .into_iter()
+        .next()
+    {
         return Err(first);
     }
     let solution = solve(doc, slot, &to)?;
@@ -1010,7 +1033,11 @@ mod tests {
         let (doc, ids) = arm_mechanism();
         assert_eq!(doc.validate(), Ok(()));
         for slot in [ids.arm, ids.carriage] {
-            assert!(residual(&doc, slot) < TOLERANCE, "{}", part_name(&doc, slot));
+            assert!(
+                residual(&doc, slot) < TOLERANCE,
+                "{}",
+                part_name(&doc, slot)
+            );
             assert_eq!(freedom(&doc, slot), 0);
             let s = solve(&doc, slot, &doc.placements[&slot].relations).expect("solves");
             assert!(near(s.pose.metres(), doc.placements[&slot].pose.metres()));
@@ -1018,7 +1045,10 @@ mod tests {
         assert_eq!(freedom(&doc, ids.base), 6);
         let joints = joints(&doc);
         assert_eq!(joints.len(), 1);
-        assert_eq!(joints[0].1.motion.permits(), "turns about the port's z axis by its coordinate");
+        assert_eq!(
+            joints[0].1.motion.permits(),
+            "turns about the port's z axis by its coordinate"
+        );
         assert_eq!(joints[0].1.writer, Writer::Author);
     }
 
@@ -1027,19 +1057,37 @@ mod tests {
     #[test]
     fn a_joint_posed_to_its_limit_moves_its_part_and_past_it_is_refused() {
         let (mut doc, ids) = arm_mechanism();
-        let ops = pose(&doc, ids.arm, "Shoulder", SHOULDER_LIMITS.upper, Writer::Author)
-            .expect("at the limit");
+        let ops = pose(
+            &doc,
+            ids.arm,
+            "Shoulder",
+            SHOULDER_LIMITS.upper,
+            Writer::Author,
+        )
+        .expect("at the limit");
         assert!(matches!(ops[0], DocOp::Relate { .. }));
         assert!(matches!(ops[1], DocOp::Move { .. }));
         apply_all(&mut doc, &ops).expect("applies");
-        assert_eq!(doc.placements[&ids.arm].relations[0].value, SHOULDER_LIMITS.upper);
+        assert_eq!(
+            doc.placements[&ids.arm].relations[0].value,
+            SHOULDER_LIMITS.upper
+        );
         assert!(residual(&doc, ids.arm) < TOLERANCE);
         let carriage = doc.frame(ids.carriage).expect("framed").metres();
-        assert!(near(carriage, [0.0, CARRIAGE_STOP, SHOULDER_HEIGHT]), "{carriage:?}");
+        assert!(
+            near(carriage, [0.0, CARRIAGE_STOP, SHOULDER_HEIGHT]),
+            "{carriage:?}"
+        );
         let refused = pose(&doc, ids.arm, "Shoulder", 2.0, Writer::Author);
-        assert!(matches!(refused, Err(Diagnostic::Limit { .. })), "{refused:?}");
+        assert!(
+            matches!(refused, Err(Diagnostic::Limit { .. })),
+            "{refused:?}"
+        );
         let said = refused.err().map(|d| d.describe(&doc)).unwrap_or_default();
-        assert_eq!(said, "Outside its limits: Shoulder on Arm takes -90° to 90°, not 114.592°.");
+        assert_eq!(
+            said,
+            "Outside its limits: Shoulder on Arm takes -90° to 90°, not 114.592°."
+        );
     }
 
     /// Completion check 1: a relation to a part that is not the frame parent closes a loop; a
@@ -1047,7 +1095,13 @@ mod tests {
     #[test]
     fn a_loop_and_an_incompatible_relation_are_named_before_acceptance() {
         let (mut doc, ids) = arm_mechanism();
-        let tie = relation("Tie", ids.base, Motion::Coincident, Pose::IDENTITY, Pose::IDENTITY);
+        let tie = relation(
+            "Tie",
+            ids.base,
+            Motion::Coincident,
+            Pose::IDENTITY,
+            Pose::IDENTITY,
+        );
         let refused = add(&doc, ids.carriage, tie.clone()).expect_err("a loop");
         assert_eq!(
             refused,
@@ -1066,7 +1120,13 @@ mod tests {
                 lower: 0.5,
                 upper: -0.5,
             }),
-            ..relation("Hinge 2", ids.base, Motion::Revolute, Pose::IDENTITY, Pose::IDENTITY)
+            ..relation(
+                "Hinge 2",
+                ids.base,
+                Motion::Revolute,
+                Pose::IDENTITY,
+                Pose::IDENTITY,
+            )
         };
         let refused = add(&doc, ids.arm, backwards).expect_err("incompatible");
         assert_eq!(
@@ -1091,7 +1151,13 @@ mod tests {
     #[test]
     fn one_relation_too_many_names_the_smallest_conflicting_set() {
         let (doc, ids) = arm_mechanism();
-        let pin = relation("Pin", ids.arm, Motion::Coincident, Pose::IDENTITY, rail_frame());
+        let pin = relation(
+            "Pin",
+            ids.arm,
+            Motion::Coincident,
+            Pose::IDENTITY,
+            rail_frame(),
+        );
         let refused = add(&doc, ids.carriage, pin).expect_err("over-constrained");
         assert_eq!(
             refused,
@@ -1133,20 +1199,31 @@ mod tests {
         let off = DocOp::Move {
             slot: ids.carriage,
             from: doc.placements[&ids.carriage].pose,
-            to: metres(0.05, 0.03, -0.02)
-                .turned_to(multiply(from_degrees([0.0, 0.0, 10.0]), rail_frame().rotation)),
+            to: metres(0.05, 0.03, -0.02).turned_to(multiply(
+                from_degrees([0.0, 0.0, 10.0]),
+                rail_frame().rotation,
+            )),
         };
         off.apply(&mut doc).expect("moved");
         let stop = Relation {
             value: 0.1,
-            ..relation("Stop", ids.arm, Motion::Distance, Pose::IDENTITY, rail_frame())
+            ..relation(
+                "Stop",
+                ids.arm,
+                Motion::Distance,
+                Pose::IDENTITY,
+                rail_frame(),
+            )
         };
         let key = relation("Key", ids.arm, Motion::Angle, Pose::IDENTITY, rail_frame());
         let ops = edit(&doc, ids.carriage, vec![rail, stop, key], None).expect("solves");
         apply_all(&mut doc, &ops).expect("applies");
         assert!(residual(&doc, ids.carriage) < TOLERANCE);
         assert_eq!(freedom(&doc, ids.carriage), 0);
-        assert!(near(doc.placements[&ids.carriage].pose.metres(), [0.1, 0.0, 0.0]));
+        assert!(near(
+            doc.placements[&ids.carriage].pose.metres(),
+            [0.1, 0.0, 0.0]
+        ));
     }
 
     #[test]
@@ -1157,7 +1234,12 @@ mod tests {
         let j = lsq::jacobian(&part, &[0.0; 6], lsq::DIFFERENCE);
         assert_eq!(rows(&j).len(), 6);
         assert_eq!(lsq::rank(&j, lsq::RANK_TOLERANCE), 6);
-        assert!(log(exp([0.1, -0.2, 0.3])).iter().zip([0.1, -0.2, 0.3]).all(|(a, b)| (a - b).abs() < 1e-12));
+        assert!(
+            log(exp([0.1, -0.2, 0.3]))
+                .iter()
+                .zip([0.1, -0.2, 0.3])
+                .all(|(a, b)| (a - b).abs() < 1e-12)
+        );
         assert!((wrap(3.0 * PI) - PI).abs() < 1e-12);
     }
 }

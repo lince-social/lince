@@ -135,7 +135,9 @@ fn parts(doc: &Document) -> Result<ArmMechanism, String> {
 
 impl Joint {
     fn doc(&self) -> &Document {
-        self.store.as_ref().map_or(&self.empty, ModelStore::document)
+        self.store
+            .as_ref()
+            .map_or(&self.empty, ModelStore::document)
     }
 
     /// The log position the next edit takes.
@@ -252,7 +254,11 @@ fn shoulder(doc: &Document, arm: SlotId) -> Option<&Relation> {
 fn short(v: f64) -> String {
     let text = format!("{v:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
 }
 
 impl Bench for Joint {
@@ -374,7 +380,13 @@ impl Bench for Joint {
             format!("{parts} · {held}"),
             self.store.as_ref().map_or_else(
                 || "The store is closed.".to_owned(),
-                |s| format!("Revision {} · {} edits in the log", s.revision(), s.next_seq()),
+                |s| {
+                    format!(
+                        "Revision {} · {} edits in the log",
+                        s.revision(),
+                        s.next_seq()
+                    )
+                },
             ),
         ]
     }
@@ -422,7 +434,6 @@ mod tests {
             "Refused before acceptance · Incompatible relation: Hinge 2 on Arm: its lower limit is above its upper."
         );
         assert_eq!(joint.seq(), seq, "nothing reached the store");
-
     }
 
     /// Completion check 2: one relation too many names the smallest conflicting set.
@@ -434,6 +445,9 @@ mod tests {
             "Refused before acceptance · Over-constrained: Rail, Pin on Carriage repeat 2 equations; the smallest conflicting set of its 4 relations."
         );
         assert!(joint.lines()[1].contains("Carriage: 3 relations, 0 free motions"));
-        assert_eq!(joint.act(POSE, &["-30".into()]).split(" · ").next(), Some("Posed Shoulder to -30°"));
+        assert_eq!(
+            joint.act(POSE, &["-30".into()]).split(" · ").next(),
+            Some("Posed Shoulder to -30°")
+        );
     }
 }

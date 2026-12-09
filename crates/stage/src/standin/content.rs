@@ -23,7 +23,6 @@ use crate::geom::Rect;
 use crate::gpu::ArenaWriter;
 #[cfg(feature = "measure")]
 use crate::measure::{Ring, TurnCounts, TurnRec};
-use lince_wire::InputSeq;
 use crate::scene::alloc::{ArenaRange, RangeAlloc};
 use crate::scene::chunk::{GlyphUses, chunk_flags};
 use crate::scene::types::{InnerGpu, Kind, Prim, Style, StyleId, inner_flags};
@@ -36,6 +35,7 @@ use crate::sync::ThreadStats;
 use crate::text::font::FontDb;
 use crate::text::shape::{FontInsts, GlyphDir, ShapedLine, Shaper};
 use crate::time::now_ns;
+use lince_wire::InputSeq;
 use lince_wire::{ContentEnds, ContentGrants};
 use std::collections::VecDeque;
 use std::sync::Arc;

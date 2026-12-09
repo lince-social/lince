@@ -17,7 +17,9 @@
 macro_rules! beat {
     ($stage:expr, $unit:ident) => {
         #[cfg(feature = "measure")]
-        $stage.heartbeat.begin($stage.hb.$unit, crate::time::now_ns());
+        $stage
+            .heartbeat
+            .begin($stage.hb.$unit, crate::time::now_ns());
     };
     ($stage:expr, $unit:ident, $now:expr) => {
         #[cfg(feature = "measure")]

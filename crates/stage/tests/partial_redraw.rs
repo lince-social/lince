@@ -9,8 +9,8 @@
 //! Needs a Vulkan device; without one the test reports that and passes vacuously.
 
 use lince_stage::host::headless::HeadlessOutput;
-use lince_stage::proof::{bring_up, settle};
 use lince_stage::proof::{Rig, RigConfig};
+use lince_stage::proof::{bring_up, settle};
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::stage::proto::StageCtl;
 use std::sync::atomic::Ordering;
@@ -194,10 +194,7 @@ fn partial_redraw_equals_full_redraw_bit_for_bit() {
 #[cfg(feature = "measure")]
 fn partial_frames_are_small(frames: &[lince_stage::measure::FrameRec], expected: usize) {
     let partial_frames_expected = expected;
-    let partial: Vec<_> = frames
-        .iter()
-        .filter(|r| r.class == 0)
-        .collect();
+    let partial: Vec<_> = frames.iter().filter(|r| r.class == 0).collect();
     let every: Vec<(u8, u32, u32, u32, u32, u32, u32)> = frames
         .iter()
         .map(|r| {

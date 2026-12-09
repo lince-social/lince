@@ -96,10 +96,7 @@ static SPEC: Spec = Spec {
     folder: "workspace-rigid",
     about: "Stage 034's arm on its shoulder, run in a bounded Dynamics world: the base fixed, the arm dynamic, the joint's limits from the stored relation, the arm's mass from its steel's evidence. A world is a function of its fixture and its commands at a fixed step.",
     fields: &[],
-    actions: &[
-        &[LOAD, RUN, PAUSE, STEP, RESET],
-        &[TWICE, COST, KEEP],
-    ],
+    actions: &[&[LOAD, RUN, PAUSE, STEP, RESET], &[TWICE, COST, KEEP]],
     lines: &[BODIES, JOINT, MOTION, REPLAY, STORE],
     check: CHECK,
 };
@@ -192,7 +189,9 @@ fn degrees(radians: f64) -> String {
 
 impl Rigid {
     fn doc(&self) -> &Document {
-        self.store.as_ref().map_or(&self.empty, ModelStore::document)
+        self.store
+            .as_ref()
+            .map_or(&self.empty, ModelStore::document)
     }
 
     /// The reference turn after `ticks` steps of the load: the impulse's moment about the hinge
@@ -231,7 +230,11 @@ impl Rigid {
             "Two runs from reset: {:016x} and {:016x} · {}",
             hashes.first().copied().unwrap_or(0),
             hashes.last().copied().unwrap_or(0),
-            if same { "the same state" } else { "different states" }
+            if same {
+                "the same state"
+            } else {
+                "different states"
+            }
         );
         if same {
             "Replayed twice from reset: the same state hash".to_owned()
@@ -245,7 +248,9 @@ impl Rigid {
         let mut measured = Vec::new();
         for count in [1, 10] {
             match rig_of(doc, base, arm, count) {
-                Ok(mut rig) => measured.push((rig.fixture().bodies.len(), step_cost(&mut rig, 120))),
+                Ok(mut rig) => {
+                    measured.push((rig.fixture().bodies.len(), step_cost(&mut rig, 120)))
+                }
                 Err(e) => return e,
             }
         }
@@ -270,7 +275,10 @@ impl Rigid {
         match relation::pose(self.doc(), self.arm, "Shoulder", turn, Writer::Dynamics) {
             Err(d) => format!("Refused before acceptance · {}", d.describe(self.doc())),
             Ok(ops) => match self.accept(ops) {
-                Ok(()) => format!("Kept the pose: Shoulder at {} by the simulation", degrees(turn)),
+                Ok(()) => format!(
+                    "Kept the pose: Shoulder at {} by the simulation",
+                    degrees(turn)
+                ),
                 Err(e) => format!("The store refused the pose: {e}"),
             },
         }
@@ -389,7 +397,11 @@ impl Bench for Rigid {
         let motion = format!(
             "Tick {} · {} · turn {} · reference {}",
             self.rig.tick(),
-            if self.rig.paused() { "paused" } else { "running" },
+            if self.rig.paused() {
+                "paused"
+            } else {
+                "running"
+            },
             degrees(turn),
             degrees(self.reference(self.rig.tick()))
         );
@@ -400,7 +412,13 @@ impl Bench for Rigid {
             self.replay.clone(),
             self.store.as_ref().map_or_else(
                 || "The store is closed.".to_owned(),
-                |s| format!("Revision {} · {} edits in the log", s.revision(), s.next_seq()),
+                |s| {
+                    format!(
+                        "Revision {} · {} edits in the log",
+                        s.revision(),
+                        s.next_seq()
+                    )
+                },
             ),
         ]
     }
@@ -418,14 +436,23 @@ mod tests {
         let mut r = Rigid::open(dir.path()).expect("opened");
         let mass = arm_mass().expect("the steel's density");
         assert!((mass.kilograms - 7850.0 * 0.4 * 0.05 * 0.03).abs() < 1e-9);
-        assert!(r.lines()[0].contains("Arm (Dynamic) ← placement Arm · 4.710 kg, 7850 kg/m³ from Fixture B126"));
-        assert_eq!(r.lines()[1], "Shoulder: revolute about z, limits -90° to 90°");
+        assert!(
+            r.lines()[0]
+                .contains("Arm (Dynamic) ← placement Arm · 4.710 kg, 7850 kg/m³ from Fixture B126")
+        );
+        assert_eq!(
+            r.lines()[1],
+            "Shoulder: revolute about z, limits -90° to 90°"
+        );
         let initial = r.rig.hash();
         r.act(LOAD, &[]);
         assert_eq!(r.act(RUN, &[]), "Ran 60 steps");
         let turn = r.rig.turn(1).unwrap_or(0.0);
         let reference = r.reference(60);
-        assert!((turn - reference).abs() <= 0.03 * reference, "{turn} vs {reference}");
+        assert!(
+            (turn - reference).abs() <= 0.03 * reference,
+            "{turn} vs {reference}"
+        );
         r.act(RUN, &[]);
         r.act(RUN, &[]);
         r.act(RUN, &[]);

@@ -1663,7 +1663,12 @@ mod tests {
             .expect("content");
         let mut d = StageDouble::new(c, block, [800.0, 480.0]);
         d.w().add_item(1, "Page", Rc::new(|_: &mut World, _, _| {}));
-        d.place(1, [0.0, 0.0], [320.0, 96.0], lince_content::vocab::Lod::Live);
+        d.place(
+            1,
+            [0.0, 0.0],
+            [320.0, 96.0],
+            lince_content::vocab::Lod::Live,
+        );
         let page = d.w().signal(0u64);
         let rebuilt = Rc::new(Cell::new(0u64));
         let seen = rebuilt.clone();
@@ -1679,7 +1684,10 @@ mod tests {
         // The flush rebuilds it; its layout is still to come in the same turn.
         d.w().flush();
         assert_eq!(rebuilt.get(), 1);
-        assert!(!page_settled(d.w(), 1), "the rebuilt page waits for its layout");
+        assert!(
+            !page_settled(d.w(), 1),
+            "the rebuilt page waits for its layout"
+        );
         d.pump();
         assert!(page_settled(d.w(), 1), "after the turn the page is settled");
         // An item that waits for its build is not settled either.

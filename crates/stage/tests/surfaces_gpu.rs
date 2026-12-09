@@ -8,8 +8,8 @@
 
 use lince_stage::gpu::producer::{BLOCK, SyntheticProducer};
 use lince_stage::host::headless::HeadlessOutput;
-use lince_stage::proof::{bring_up, settle};
 use lince_stage::proof::{Rig, RigConfig};
+use lince_stage::proof::{bring_up, settle};
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::SurfaceProbe;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};

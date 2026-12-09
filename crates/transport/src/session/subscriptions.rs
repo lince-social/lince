@@ -11,10 +11,7 @@
 //! subscription is not evaluated at all: it is marked stale and evaluated once
 //! when it can send again.
 
-use std::{
-    collections::HashMap,
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use engine::{
     Engine,
@@ -28,14 +25,14 @@ use nucleus::{
 };
 #[cfg(feature = "measure")]
 use protein::FactChanges;
-#[cfg(feature = "measure")]
-use std::collections::HashSet;
 use protein::{
     Predicate, Protein, ProteinError, Source,
     dependencies::{Change, Effect, Footprint, TitleOrder},
     depends_on_forecast, error_code, is_ephemeral, uses_signer,
 };
 use serde_json::{Value, from_value};
+#[cfg(feature = "measure")]
+use std::collections::HashSet;
 
 use super::{Session, session_denied};
 use crate::ServerMessage;

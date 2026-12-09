@@ -124,8 +124,8 @@ pub fn route(design: &mut Design, route: &Route) -> Result<Vec<Id>> {
     if route.steps.is_empty() || route.steps.len() > MAX_STEPS {
         return Err("a route takes 1 to 256 steps".into());
     }
-    let mut face = start_faces(design, route.net, route.from)
-        .ok_or("a route starts on a land of its net")?;
+    let mut face =
+        start_faces(design, route.net, route.from).ok_or("a route starts on a land of its net")?;
     let mut next = design
         .board
         .copper
@@ -190,7 +190,10 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<Land>> {
     let n = design.nets.get(&net).ok_or("unknown net")?;
     let mut lands = Vec::new();
     for pin in &n.pins {
-        let inst = design.instances.get(&pin.instance).ok_or("unknown instance")?;
+        let inst = design
+            .instances
+            .get(&pin.instance)
+            .ok_or("unknown instance")?;
         let t = design
             .parts
             .get(&inst.part)

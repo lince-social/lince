@@ -140,7 +140,9 @@ pub fn measures(solid: &Solid) -> String {
 
 impl Finish {
     fn doc(&self) -> &Document {
-        self.store.as_ref().map_or(&self.empty, ModelStore::document)
+        self.store
+            .as_ref()
+            .map_or(&self.empty, ModelStore::document)
     }
 
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
@@ -189,7 +191,9 @@ impl Finish {
                     .mates
                     .iter()
                     .map(|(name, m)| match m {
-                        Match::Exact(face) => format!("{name} on the {} face, exact", face_name(*face)),
+                        Match::Exact(face) => {
+                            format!("{name} on the {} face, exact", face_name(*face))
+                        }
                         _ => format!("{name} unresolved"),
                     })
                     .collect::<Vec<_>>()
@@ -295,7 +299,9 @@ impl Bench for Finish {
             s.anchors(&anchors)
                 .into_iter()
                 .map(|(name, m)| match m {
-                    Match::Exact(face) => format!("{name}: port on the {} face, exact", face_name(face)),
+                    Match::Exact(face) => {
+                        format!("{name}: port on the {} face, exact", face_name(face))
+                    }
                     _ => format!("{name}: its face is unresolved"),
                 })
                 .collect::<Vec<_>>()
@@ -319,7 +325,13 @@ impl Bench for Finish {
             self.interference.clone(),
             self.store.as_ref().map_or_else(
                 || "The store is closed.".to_owned(),
-                |s| format!("Revision {} · {} edits in the log", s.revision(), s.next_seq()),
+                |s| {
+                    format!(
+                        "Revision {} · {} edits in the log",
+                        s.revision(),
+                        s.next_seq()
+                    )
+                },
             ),
         ]
     }

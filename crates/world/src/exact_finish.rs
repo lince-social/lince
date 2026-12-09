@@ -133,7 +133,11 @@ pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
             }
             Feature::Sweep { length: more } => {
                 if !(more.is_finite() && more > 0.0) {
-                    return Err(fail(at, feature, "a sweep goes on by a positive length".into()));
+                    return Err(fail(
+                        at,
+                        feature,
+                        "a sweep goes on by a positive length".into(),
+                    ));
                 }
                 if solid.shell.is_some() || solid.holes.is_some() {
                     return Err(fail(
@@ -154,7 +158,11 @@ pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
                     ));
                 }
                 if solid.shell.is_some() {
-                    return Err(fail(at, feature, "an edge finish comes before the shell".into()));
+                    return Err(fail(
+                        at,
+                        feature,
+                        "an edge finish comes before the shell".into(),
+                    ));
                 }
                 if !(r.is_finite() && r > 0.0) || r >= half {
                     return Err(fail(
@@ -192,7 +200,11 @@ pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
                 map.insert(TOP, BTreeSet::new());
                 // The cavity's floor and four walls, and its four inner edge faces when the
                 // outer edges are finished deeper than the wall.
-                let inner = if inner_edge(solid.edge, t) > 0.0 { 9 } else { 5 };
+                let inner = if inner_edge(solid.edge, t) > 0.0 {
+                    9
+                } else {
+                    5
+                };
                 for f in new_faces(at, inner) {
                     map.insert(f, BTreeSet::from([f]));
                 }
@@ -590,17 +602,17 @@ mod tests {
         let d = 0.004;
         let chamfered = evaluate(&[block(), Feature::Chamfer { distance: d }]).expect("cut");
         let around = 2.0 * (L - 2.0 * d) + 2.0 * (W - 2.0 * d) + 4.0 * d * SQRT_2;
-        assert!(near(chamfered.area(), 2.0 * (L * W - 2.0 * d * d) + around * H));
+        assert!(near(
+            chamfered.area(),
+            2.0 * (L * W - 2.0 * d * d) + around * H
+        ));
         // Shelled at 3 mm with sharp edges: the bottom, the rim, the outer and inner walls and
         // the cavity's floor.
         let t = 0.003;
         let shelled = evaluate(&[block(), Feature::Shell { thickness: t }]).expect("shelled");
         let (li, wi) = (L - 2.0 * t, W - 2.0 * t);
-        let faces = L * W
-            + (L * W - li * wi)
-            + 2.0 * (L + W) * H
-            + 2.0 * (li + wi) * (H - t)
-            + li * wi;
+        let faces =
+            L * W + (L * W - li * wi) + 2.0 * (L + W) * H + 2.0 * (li + wi) * (H - t) + li * wi;
         assert!(near(shelled.area(), faces));
         // Three holes of 10 mm through the 30 mm bar: each takes two discs and adds its wall.
         let holed = evaluate(&[
@@ -613,7 +625,10 @@ mod tests {
         ])
         .expect("holed");
         let disc = PI * 0.005 * 0.005;
-        assert!(near(holed.area(), plain.area() + 3.0 * (PI * 0.01 * H - 2.0 * disc)));
+        assert!(near(
+            holed.area(),
+            plain.area() + 3.0 * (PI * 0.01 * H - 2.0 * disc)
+        ));
     }
 
     /// Completion check 1's failure: an independently specified invalid case is named.
@@ -662,7 +677,10 @@ mod tests {
         assert_eq!(solid.face_centre(TOP), None);
         assert_eq!(solid.face_centre(BOTTOM), Some([0.0, 0.0, 0.0]));
         assert!(solid.faces.contains(&201) && solid.faces.contains(&302));
-        assert!(solid.centroid_height() < H / 2.0, "a shell lowers its centroid");
+        assert!(
+            solid.centroid_height() < H / 2.0,
+            "a shell lowers its centroid"
+        );
     }
 
     /// Completion check 1 on the document: one finish edited, the mate's face exact, the
@@ -673,13 +691,19 @@ mod tests {
         assert_eq!(doc.validate(), Ok(()));
         let edit = reshape(&doc, ids.arm, arm_shape(0.008)).expect("an 8 mm round");
         assert_eq!(edit.ops.len(), 1, "the shoulder's face did not move");
-        assert_eq!(edit.mates, vec![("Shoulder".to_owned(), Match::Exact(BOTTOM))]);
+        assert_eq!(
+            edit.mates,
+            vec![("Shoulder".to_owned(), Match::Exact(BOTTOM))]
+        );
         lince_scene::doc::apply_all(&mut doc, &edit.ops).expect("applies");
         assert_eq!(doc.placements[&ids.arm].shape, Some(arm_shape(0.008)));
         assert!(relation::residual(&doc, ids.arm) < relation::TOLERANCE);
         let before = doc.clone();
         let failed = reshape(&doc, ids.arm, arm_shape(0.03));
-        assert!(matches!(failed, Err(Refused::Failed(Failure { feature: 2, .. }))));
+        assert!(matches!(
+            failed,
+            Err(Refused::Failed(Failure { feature: 2, .. }))
+        ));
         let mut open_top = arm_shape(0.008);
         open_top.anchors[0].face = TOP;
         open_top.features.push(Feature::Shell { thickness: 0.003 });

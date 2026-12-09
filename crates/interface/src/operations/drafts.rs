@@ -199,7 +199,10 @@ pub struct Applied {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
     /// A later refresh was begun: this one read an older source.
-    Superseded { generation: u64, latest: u64 },
+    Superseded {
+        generation: u64,
+        latest: u64,
+    },
     Cancelled(u64),
     /// The recipe changed since it began.
     Recipe,
@@ -270,7 +273,9 @@ impl Drafts {
             .map(|last| compare(last, table).iter().map(|d| d.definition).collect());
         let mut derived = BTreeMap::new();
         for (index, item) in self.recipe.items.iter().enumerate() {
-            let affected = changed.as_ref().is_none_or(|c| c.contains(&item.definition))
+            let affected = changed
+                .as_ref()
+                .is_none_or(|c| c.contains(&item.definition))
                 || !self.drafts.contains_key(&index);
             if affected {
                 let row = table
@@ -409,9 +414,23 @@ pub fn door_set_recipe(
         name: "Door set installation".into(),
         revision: 1,
         items: vec![
-            item("Hang door panels", Kind::Task, panel, Basis::Count, Q::new(3, 4)?, "h"),
+            item(
+                "Hang door panels",
+                Kind::Task,
+                panel,
+                Basis::Count,
+                Q::new(3, 4)?,
+                "h",
+            ),
             item("Paint", Kind::Need, panel, Basis::Area, Q::new(1, 10)?, "L"),
-            item("Mounting brackets", Kind::Need, bracket, Basis::Count, Q::int(1), "ea"),
+            item(
+                "Mounting brackets",
+                Kind::Need,
+                bracket,
+                Basis::Count,
+                Q::int(1),
+                "ea",
+            ),
             item("Screws", Kind::Need, bracket, Basis::Count, Q::int(2), "ea"),
             item("Handles", Kind::Need, handle, Basis::Count, Q::int(1), "ea"),
         ],

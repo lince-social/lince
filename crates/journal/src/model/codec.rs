@@ -746,9 +746,7 @@ impl Codec for Feature {
             },
             2 => Feature::Sweep { length: r.f64()? },
             3 => Feature::Fillet { radius: r.f64()? },
-            4 => Feature::Chamfer {
-                distance: r.f64()?,
-            },
+            4 => Feature::Chamfer { distance: r.f64()? },
             5 => Feature::Shell {
                 thickness: r.f64()?,
             },

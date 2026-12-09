@@ -178,11 +178,7 @@ impl<R> Runs<R> {
     /// The run holding `token` ended: whether its result is to be shown (it is the current run and
     /// was neither superseded nor cancelled), and the request that starts now.
     pub(crate) fn stopped(&mut self, token: &Arc<Cancel>) -> (bool, Option<R>) {
-        if !self
-            .running
-            .as_ref()
-            .is_some_and(|c| Arc::ptr_eq(c, token))
-        {
+        if !self.running.as_ref().is_some_and(|c| Arc::ptr_eq(c, token)) {
             return (false, None);
         }
         self.running = None;
@@ -230,7 +226,11 @@ mod tests {
         runs.started(first.clone());
         assert_eq!(runs.ask(2), None);
         assert!(runs.cancel());
-        assert_eq!(runs.stopped(&first), (false, None), "the waiting request was forgotten");
+        assert_eq!(
+            runs.stopped(&first),
+            (false, None),
+            "the waiting request was forgotten"
+        );
         let second = cancel();
         runs.started(second.clone());
         drop(runs);

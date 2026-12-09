@@ -88,7 +88,8 @@ fn bring_up_inner(rig: &Rig, t0: std::time::Instant, outputs: usize) -> Result<f
 }
 
 /// When the last bring-up first showed everything it asked for (`bring_up_inner`), ns from its start.
-pub(crate) static BRING_UP_SHOWN_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(crate) static BRING_UP_SHOWN_NS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 
 /// Waits until the late Prep step has made every pipeline (DR-24), so a measurement sees the
 /// pipelines of the steady state (the specialised ones of DR-30 included). Nothing to wait for
@@ -173,4 +174,3 @@ pub fn settle(rig: &Rig, outputs: usize) -> Result<(), String> {
         }
     }
 }
-

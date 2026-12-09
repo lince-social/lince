@@ -227,11 +227,7 @@ impl lab_form::FormSource for SoilForm {
         // A reopened corridor shows the soil its saved study ran on: the specimen's inputs
         // after the section's station.
         let kept = super::linked_study::saved_inputs::<Settlement>(&saved, &doc.borrow())
-            .and_then(|inputs| {
-                inputs
-                    .split_once(' ')
-                    .map(|(_, soil)| soil.to_owned())
-            });
+            .and_then(|inputs| inputs.split_once(' ').map(|(_, soil)| soil.to_owned()));
         let soil = look::input(
             w,
             body,

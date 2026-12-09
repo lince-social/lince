@@ -11,9 +11,9 @@
 
 use crate::sync::Wake;
 use crate::time::Ns;
+use std::sync::Arc;
 #[cfg(feature = "measure")]
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::Arc;
 #[cfg(feature = "measure")]
 use std::sync::{Mutex, OnceLock};
 

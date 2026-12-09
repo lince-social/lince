@@ -16,8 +16,7 @@ use rapier3d as rp;
 #[cfg(not(feature = "f32"))]
 use rapier3d_f64 as rp;
 use rp::dynamics::{
-    IntegrationParameters, MassProperties, RevoluteJointBuilder, RigidBodyBuilder,
-    RigidBodyHandle,
+    IntegrationParameters, MassProperties, RevoluteJointBuilder, RigidBodyBuilder, RigidBodyHandle,
 };
 use rp::geometry::ColliderBuilder;
 use rp::math::{Real, Vector};
@@ -178,7 +177,8 @@ pub fn check(fixture: &Fixture) -> Result<(), Refused> {
         }
     }
     for h in &fixture.hinges {
-        let named = h.bodies.iter().all(|i| *i < fixture.bodies.len()) && h.bodies[0] != h.bodies[1];
+        let named =
+            h.bodies.iter().all(|i| *i < fixture.bodies.len()) && h.bodies[0] != h.bodies[1];
         let axis = h.axis.iter().map(|a| a * a).sum::<f64>().sqrt();
         let limits = h
             .limits
@@ -381,12 +381,11 @@ impl Rig {
         eat(self.tick);
         for i in 0..self.handles.len() {
             if let Some(s) = self.state(i) {
-                for x in s
-                    .at
-                    .iter()
-                    .chain(&s.rotation)
-                    .chain(&s.velocity)
-                    .chain(&s.spin)
+                for x in
+                    s.at.iter()
+                        .chain(&s.rotation)
+                        .chain(&s.velocity)
+                        .chain(&s.spin)
                 {
                     eat(x.to_bits());
                 }
@@ -496,7 +495,10 @@ mod tests {
         let omega = ARM[0] / pivot_inertia(&steel());
         let turned = rig.turn(1).expect("the arm");
         let expected = omega * 60.0 / 120.0;
-        assert!((turned - expected).abs() <= 0.03 * expected, "{turned} vs {expected}");
+        assert!(
+            (turned - expected).abs() <= 0.03 * expected,
+            "{turned} vs {expected}"
+        );
         let mut highest = turned;
         for _ in 0..240 {
             rig.run(1);

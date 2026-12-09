@@ -57,7 +57,10 @@ fn a_net_routed_through_a_via_is_cross_selected_and_undone() {
         .values()
         .find(|cu| matches!(cu.shape, Shape::Via { .. }))
         .expect("the via");
-    assert_eq!(via.net, B43_DRIVE, "the copper keeps the net of the schematic");
+    assert_eq!(
+        via.net, B43_DRIVE,
+        "the copper keeps the net of the schematic"
+    );
     let report = check(&doc, limits(), &[]).expect("checked");
     assert!(report.passes(&doc, limits()), "{:?}", report.findings);
 
@@ -107,7 +110,11 @@ fn a_net_routed_through_a_via_is_cross_selected_and_undone() {
     let island = c
         .island_of(Object::Pin(pin(4, 2)))
         .expect("the driver's island");
-    assert_eq!(island.len(), 3, "the driver's pad, the top track and the via");
+    assert_eq!(
+        island.len(),
+        3,
+        "the driver's pad, the top track and the via"
+    );
     let alone = cross_select(doc.design(), d1).expect("selected");
     assert!(alone.copper.is_empty());
     let report = check(&doc, limits(), &[]).expect("checked");
@@ -161,10 +168,13 @@ fn a_route_keeps_its_net_and_its_faces() {
     };
     let ids = route(&mut design, &through).expect("through the via");
     assert_eq!(ids.len(), 2);
-    assert!(
-        ids.iter()
-            .all(|id| design.board.copper.get(id).is_some_and(|c| c.net == B43_DRIVE))
-    );
+    assert!(ids.iter().all(|id| {
+        design
+            .board
+            .copper
+            .get(id)
+            .is_some_and(|c| c.net == B43_DRIVE)
+    }));
     let joined = connectivity(&design, B43_DRIVE).expect("joined");
     assert!(joined.connected());
 }

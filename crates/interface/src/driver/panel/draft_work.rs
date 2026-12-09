@@ -158,9 +158,10 @@ impl Bench {
             return format!("{TITLE} · no recipe");
         };
         let recipe = drafts.recipe();
-        let source = drafts
-            .source()
-            .map_or_else(|| "none".to_owned(), |d| d.to_hex().chars().take(12).collect());
+        let source = drafts.source().map_or_else(
+            || "none".to_owned(),
+            |d| d.to_hex().chars().take(12).collect(),
+        );
         let mut text = format!(
             "{TITLE} · {} r{} · source revision {source} · draft revision {} · {} drafts",
             recipe.name,
@@ -183,7 +184,11 @@ impl Bench {
     }
 
     fn line(&self, index: usize, draft: &Draft) -> String {
-        let Some(item) = self.drafts.as_ref().and_then(|d| d.recipe().items.get(index)) else {
+        let Some(item) = self
+            .drafts
+            .as_ref()
+            .and_then(|d| d.recipe().items.get(index))
+        else {
             return String::new();
         };
         let kind = match item.kind {
@@ -292,7 +297,10 @@ mod tests {
             line(&b, PAINT)
                 .starts_with("Need Paint · -2 L · manual (derived -2.01 L, source moved)")
         );
-        assert!(b.summary().contains("2 of 5 items derived again, 0 added, 2 changed"));
+        assert!(
+            b.summary()
+                .contains("2 of 5 items derived again, 0 added, 2 changed")
+        );
         let before = line(&b, HANG);
         b.deliver_late();
         assert_eq!(

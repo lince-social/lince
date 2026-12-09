@@ -85,7 +85,13 @@ pub(super) async fn evaluate(
     };
     let Some((target, current)) = current else {
         outcome.evaluations = 1;
-        if world.trace.iter().any(|event| matches!(event.caused_by, nucleus::simulation::Cause::Seed {}) && matches!(event.observation, Observation::LinguaInterrupted { .. } | Observation::ActionInterrupted { .. })) {
+        if world.trace.iter().any(|event| {
+            matches!(event.caused_by, nucleus::simulation::Cause::Seed {})
+                && matches!(
+                    event.observation,
+                    Observation::LinguaInterrupted { .. } | Observation::ActionInterrupted { .. }
+                )
+        }) {
             outcome.reason = Some(CoverageReason::Stopped);
             return Ok(outcome);
         }

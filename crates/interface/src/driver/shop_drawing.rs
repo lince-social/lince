@@ -159,8 +159,8 @@ impl lab_form::FormSource for PressForm {
         type Press = lince_laboratory::coupon_press::Method;
         // A reopened drawing shows the inputs its saved study ran on: the specimen's
         // "thickness width length shortening hold | prior" without the edge's length.
-        let kept = super::linked_study::saved_inputs::<Press>(&saved, &doc.borrow())
-            .and_then(|inputs| {
+        let kept =
+            super::linked_study::saved_inputs::<Press>(&saved, &doc.borrow()).and_then(|inputs| {
                 let words: Vec<&str> = inputs.split_whitespace().collect();
                 let &[thickness, width, _, shortening, hold, "|", prior] = words.as_slice() else {
                     return None;

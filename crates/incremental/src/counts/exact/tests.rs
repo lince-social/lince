@@ -184,7 +184,11 @@ fn an_ambiguous_selection_stays_listed_for_repair() {
     takeoff
         .sync_exact(&set.doc, &Pick::Everything, &reference)
         .expect("valid");
-    assert_eq!(takeoff.take_kernel_calls(), 0, "an ambiguous line asks no kernel");
+    assert_eq!(
+        takeoff.take_kernel_calls(),
+        0,
+        "an ambiguous line asks no kernel"
+    );
     let table = takeoff.table();
     let panel = row(&table, set.panel);
     assert_eq!(panel.count, Count::Exact(4), "the count stays exact");
@@ -192,10 +196,12 @@ fn an_ambiguous_selection_stays_listed_for_repair() {
     assert_eq!(panel.volume, Quantity::Unknown(Missing::Ambiguous));
     assert_eq!(panel.provenance, Provenance::Unmeasured);
     assert_eq!(row(&table, set.bracket), row(&before, set.bracket));
-    let [Repair::Ambiguous {
-        definition,
-        placements,
-    }] = table.repair.as_slice()
+    let [
+        Repair::Ambiguous {
+            definition,
+            placements,
+        },
+    ] = table.repair.as_slice()
     else {
         panic!("one ambiguous definition: {:?}", table.repair);
     };
@@ -305,7 +311,11 @@ fn without_a_kernel_the_lines_fall_back_to_meshes() {
     );
     assert_eq!(row(&exact, set.handle), handle, "the handle keeps its mesh");
     takeoff.sync(&set.doc, &Pick::Everything).expect("valid");
-    assert_eq!(takeoff.table(), table, "the exact measures go with the kernel");
+    assert_eq!(
+        takeoff.table(),
+        table,
+        "the exact measures go with the kernel"
+    );
 }
 
 /// A scaled occurrence scales its exact length once, its area twice and its volume three times;

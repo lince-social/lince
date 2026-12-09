@@ -97,9 +97,13 @@ pub fn rank(m: &Matrix, tolerance: f64) -> usize {
         if rank >= a.rows {
             break;
         }
-        let (pivot, size) = (rank..a.rows)
-            .map(|r| (r, a.get(r, col).abs()))
-            .fold((rank, -1.0), |best, next| if next.1 > best.1 { next } else { best });
+        let (pivot, size) =
+            (rank..a.rows)
+                .map(|r| (r, a.get(r, col).abs()))
+                .fold(
+                    (rank, -1.0),
+                    |best, next| if next.1 > best.1 { next } else { best },
+                );
         if size.is_nan() || size <= tolerance {
             continue;
         }
@@ -132,9 +136,13 @@ pub fn solve_linear(a: &Matrix, b: &[f64]) -> Option<Vec<f64>> {
     let mut m = a.clone();
     let mut x = b.to_vec();
     for col in 0..n {
-        let (pivot, size) = (col..n)
-            .map(|r| (r, m.get(r, col).abs()))
-            .fold((col, -1.0), |best, next| if next.1 > best.1 { next } else { best });
+        let (pivot, size) =
+            (col..n)
+                .map(|r| (r, m.get(r, col).abs()))
+                .fold(
+                    (col, -1.0),
+                    |best, next| if next.1 > best.1 { next } else { best },
+                );
         if !size.is_finite() || size <= 1e-300 {
             return None;
         }
@@ -257,7 +265,13 @@ pub struct Solved {
 fn largest(values: &[f64]) -> f64 {
     values
         .iter()
-        .map(|v| if v.is_finite() { v.abs() } else { f64::INFINITY })
+        .map(|v| {
+            if v.is_finite() {
+                v.abs()
+            } else {
+                f64::INFINITY
+            }
+        })
         .fold(0.0, f64::max)
 }
 
@@ -331,12 +345,7 @@ pub fn solve_traced(
         p.residuals(&next, &mut rn);
         let next_cost = squared(&rn);
         if next_cost.is_finite() && next_cost < cost {
-            let moved = largest(
-                &x.iter()
-                    .zip(&next)
-                    .map(|(a, b)| a - b)
-                    .collect::<Vec<_>>(),
-            );
+            let moved = largest(&x.iter().zip(&next).map(|(a, b)| a - b).collect::<Vec<_>>());
             x = next;
             visit(&x);
             r = rn;
@@ -516,7 +525,9 @@ pub fn smallest_dependent(
                 }
             }
             // The next combination of `size` of `n`, in lexicographic order.
-            let Some(at) = (0..size).rev().find(|&i| index.get(i).copied() < Some(n - size + i))
+            let Some(at) = (0..size)
+                .rev()
+                .find(|&i| index.get(i).copied() < Some(n - size + i))
             else {
                 break;
             };
@@ -568,8 +579,14 @@ mod tests {
 
     #[test]
     fn rank_counts_independent_rows() {
-        assert_eq!(rank(&matrix(&[&[1.0, 0.0], &[0.0, 1.0]]), RANK_TOLERANCE), 2);
-        assert_eq!(rank(&matrix(&[&[1.0, 2.0], &[2.0, 4.0]]), RANK_TOLERANCE), 1);
+        assert_eq!(
+            rank(&matrix(&[&[1.0, 0.0], &[0.0, 1.0]]), RANK_TOLERANCE),
+            2
+        );
+        assert_eq!(
+            rank(&matrix(&[&[1.0, 2.0], &[2.0, 4.0]]), RANK_TOLERANCE),
+            1
+        );
         assert_eq!(
             rank(
                 &matrix(&[&[1.0, 0.0, 0.0], &[0.0, 1.0, 0.0], &[1.0, 1.0, 0.0]]),
@@ -585,7 +602,10 @@ mod tests {
         let a = matrix(&[&[2.0, 1.0], &[1.0, 3.0]]);
         let x = solve_linear(&a, &[3.0, 5.0]).expect("solves");
         assert!((x[0] - 0.8).abs() < 1e-12 && (x[1] - 1.4).abs() < 1e-12);
-        assert_eq!(solve_linear(&matrix(&[&[1.0, 2.0], &[2.0, 4.0]]), &[1.0, 2.0]), None);
+        assert_eq!(
+            solve_linear(&matrix(&[&[1.0, 2.0], &[2.0, 4.0]]), &[1.0, 2.0]),
+            None
+        );
     }
 
     struct Circle;
@@ -610,7 +630,12 @@ mod tests {
         let half = std::f64::consts::FRAC_1_SQRT_2;
         assert!((s.x[0] - half).abs() < 1e-9 && (s.x[1] - half).abs() < 1e-9);
         // Bounded below the root: the solve stops at the bound, unconverged.
-        let s = solve(&Circle, vec![0.1, 0.1], &[(0.0, 0.5), (0.0, 0.5)], &Options::DEFAULT);
+        let s = solve(
+            &Circle,
+            vec![0.1, 0.1],
+            &[(0.0, 0.5), (0.0, 0.5)],
+            &Options::DEFAULT,
+        );
         assert!(!s.converged);
         assert!(s.x.iter().all(|v| *v <= 0.5));
     }

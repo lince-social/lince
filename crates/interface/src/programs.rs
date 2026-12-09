@@ -429,6 +429,9 @@ pub struct Programs {
     events: Vec<Event>,
     /// The Compositor's id of each Stage output, by the Stage's output number.
     outputs: Vec<OutputId>,
+    /// What programs were last told of each of those outputs (`wl_output`, `xdg_output`): told
+    /// again when the Stage's output changes (`SurfaceEvent::OutputChanged`).
+    told: Vec<comp::OutputDesc>,
     workspace: u8,
     places: Places,
     windows: HashMap<SurfaceId, Window>,
@@ -821,6 +824,35 @@ fn single_pixel(px: [u32; 4]) -> surfaces::ShmDesc {
     }
 }
 
+/// What programs are told of the Stage's outputs: each at its size in device pixels, its scale
+/// and its refresh, side by side from the left in the Stage's order (each as wide as its logical
+/// width).
+fn output_descs(outputs: &[lince_stage::host::OutputDesc]) -> Vec<comp::OutputDesc> {
+    let mut x = 0;
+    outputs
+        .iter()
+        .map(|o| {
+            let desc = comp::OutputDesc {
+                name: o.name.clone(),
+                description: format!("Lince Stage output {}", o.name),
+                make: "Lince".into(),
+                model: "Stage".into(),
+                physical_size_mm: [
+                    (o.width as f32 * 25.4 / 96.0).round() as i32,
+                    (o.height as f32 * 25.4 / 96.0).round() as i32,
+                ],
+                mode: [o.width as i32, o.height as i32],
+                refresh_mhz: (1e12 / o.period_ns.max(1) as f64).round() as i32,
+                scale: f64::from(o.scale),
+                transform: comp::Transform::Normal,
+                position: [x, 0],
+            };
+            x += (o.width as f32 / o.scale.max(0.5)) as i32;
+            desc
+        })
+        .collect()
+}
+
 impl Programs {
     /// The Compositor, listening on the first free `wayland-N`, offering the Stage's verified
     /// dmabuf formats and its outputs; with `xwayland`, an X server for X11 programs (from
@@ -847,30 +879,8 @@ impl Programs {
         };
         let mut c =
             Compositor::new(config).map_err(|e| format!("the compositor did not start: {e:?}"))?;
-        let mut x = 0;
-        let outputs: Vec<OutputId> = stage
-            .output_descs()
-            .iter()
-            .map(|o| {
-                let desc = comp::OutputDesc {
-                    name: o.name.clone(),
-                    description: format!("Lince Stage output {}", o.name),
-                    make: "Lince".into(),
-                    model: "Stage".into(),
-                    physical_size_mm: [
-                        (o.width as f32 * 25.4 / 96.0).round() as i32,
-                        (o.height as f32 * 25.4 / 96.0).round() as i32,
-                    ],
-                    mode: [o.width as i32, o.height as i32],
-                    refresh_mhz: (1e12 / o.period_ns.max(1) as f64).round() as i32,
-                    scale: f64::from(o.scale),
-                    transform: comp::Transform::Normal,
-                    position: [x, 0],
-                };
-                x += (o.width as f32 / o.scale.max(0.5)) as i32;
-                c.add_output(desc)
-            })
-            .collect();
+        let told = output_descs(&stage.output_descs());
+        let outputs: Vec<OutputId> = told.iter().map(|d| c.add_output(d.clone())).collect();
         if let Some(first) = outputs.first() {
             c.set_active_output(*first);
         }
@@ -893,6 +903,7 @@ impl Programs {
             sharing_changed: true,
             events: Vec::new(),
             outputs,
+            told,
             workspace,
             places,
             windows: HashMap::new(),
@@ -2493,6 +2504,17 @@ impl<H: Host> StageExtension<H> for Programs {
                         }
                     }
                 }
+                SurfaceEvent::OutputChanged { .. } => {
+                    // Every output's description is made again: one output's new width moves
+                    // the positions of those right of it.
+                    let now = output_descs(&stage.output_descs());
+                    for ((&id, told), desc) in self.outputs.iter().zip(&mut self.told).zip(now) {
+                        if *told != desc {
+                            self.comp.update_output(id, desc.clone());
+                            *told = desc;
+                        }
+                    }
+                }
             }
         }
         self.comp.flush();
@@ -2706,6 +2728,153 @@ mod tests {
             ),
             vec![[0.0, 0.0, 100.0, 100.0]]
         );
+    }
+
+    /// What programs are told of an output follows the Stage's: the real Stage on its null host
+    /// with the Compositor in its loop, and a real Wayland program bound to its `wl_output`. The
+    /// host's output becomes 1,920 × 1,080 at scale 2 (the nested host's window resized, a mode
+    /// set); once the Stage hears of it the program is told the new current mode and scale.
+    mod outputs_follow {
+        use crate::programs::{Places, Programs};
+        use lince_stage::harness::{NullStageConfig, spawn_null_with};
+        use lince_stage::host::HostEvent;
+        use lince_stage::host::headless::HeadlessOutput;
+        use lince_stage::stage::proto::StageCtl;
+        use std::os::unix::net::UnixStream;
+        use std::time::{Duration, Instant};
+        use wayland_client::protocol::{wl_output, wl_registry};
+        use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
+
+        /// What the program was told of the output: the current mode and scale at each `done`.
+        #[derive(Default)]
+        struct Told {
+            output: Option<wl_output::WlOutput>,
+            mode: Option<(i32, i32)>,
+            scale: i32,
+            done: Vec<((i32, i32), i32)>,
+        }
+
+        impl Dispatch<wl_registry::WlRegistry, ()> for Told {
+            fn event(
+                t: &mut Self,
+                registry: &wl_registry::WlRegistry,
+                event: wl_registry::Event,
+                _: &(),
+                _: &Connection,
+                qh: &QueueHandle<Self>,
+            ) {
+                if let wl_registry::Event::Global {
+                    name,
+                    interface,
+                    version,
+                } = event
+                    && interface == "wl_output"
+                    && t.output.is_none()
+                {
+                    t.output = Some(registry.bind(name, version.min(4), qh, ()));
+                }
+            }
+        }
+
+        impl Dispatch<wl_output::WlOutput, ()> for Told {
+            fn event(
+                t: &mut Self,
+                _: &wl_output::WlOutput,
+                event: wl_output::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+                match event {
+                    wl_output::Event::Mode {
+                        flags: WEnum::Value(flags),
+                        width,
+                        height,
+                        ..
+                    } if flags.contains(wl_output::Mode::Current) => {
+                        t.mode = Some((width, height));
+                    }
+                    wl_output::Event::Scale { factor } => t.scale = factor,
+                    wl_output::Event::Done => t.done.push((t.mode.unwrap_or_default(), t.scale)),
+                    _ => {}
+                }
+            }
+        }
+
+        /// Round trips until `done` holds (the Compositor answers from the Stage's loop).
+        fn until(queue: &mut EventQueue<Told>, t: &mut Told, done: impl Fn(&Told) -> bool) -> bool {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < deadline {
+                if let Err(e) = queue.roundtrip(t) {
+                    eprintln!("the connection broke: {e:?}");
+                    return false;
+                }
+                if done(t) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            false
+        }
+
+        #[test]
+        fn a_changed_stage_output_reaches_the_programs_wl_output() {
+            let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
+                eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
+                return;
+            };
+            let (stage_ends, content, dynamics) = lince_wire::channels().expect("rings");
+            std::mem::forget((content, dynamics));
+            let output = HeadlessOutput {
+                name: "N".into(),
+                width: 1_280,
+                height: 720,
+                period_ns: 16_666_667,
+                scale: 1.0,
+                phase_offset_ns: 0,
+            };
+            let cfg = NullStageConfig {
+                outputs: vec![output],
+                ..NullStageConfig::default()
+            };
+            let (mut stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
+                let ws = stage.add_workspace();
+                let view = stage.add_view(0, ws);
+                stage.set_camera(view, [0.0, 0.0], 1.0);
+                let p = Programs::new(stage, ws, Places::new([900.0, 600.0]), false)
+                    .expect("the Compositor starts");
+                let mut changed = stage.output_descs()[0].clone();
+                changed.width = 1_920;
+                changed.height = 1_080;
+                changed.scale = 2.0;
+                stage.host_mut().set_output(0, changed);
+                (p.socket(), p)
+            })
+            .expect("the null Stage");
+            let socket = socket.expect("a socket");
+            let conn = Connection::from_socket(
+                UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect"),
+            )
+            .expect("a connection");
+            let mut queue = conn.new_event_queue();
+            let qh = queue.handle();
+            conn.display().get_registry(&qh, ());
+            let mut t = Told::default();
+            assert!(
+                until(&mut queue, &mut t, |t| t.done.last()
+                    == Some(&((1_280, 720), 1))),
+                "the output as it started: {:?}",
+                t.done
+            );
+            stage.send(StageCtl::Host(HostEvent::OutputChanged { output: 0 }));
+            assert!(
+                until(&mut queue, &mut t, |t| t.done.last()
+                    == Some(&((1_920, 1_080), 2))),
+                "the output after the change: {:?}",
+                t.done
+            );
+            stage.stop().expect("clean stop");
+        }
     }
 
     /// The whole path of a press on a program window: the real Stage on its null host with the

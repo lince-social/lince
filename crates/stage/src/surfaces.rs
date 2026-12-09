@@ -392,6 +392,10 @@ pub enum SurfaceEvent {
         outputs: u32,
         scale_120: u32,
     },
+    /// What output `output` describes changed: its size (the nested host's window resized, a
+    /// mode set), its scale or its refresh. The glue reads `Stage::output_descs` again and tells
+    /// the programs (`wl_output` mode, scale and done; `xdg_output` logical size).
+    OutputChanged { output: usize },
 }
 
 /// A point on a program's DRM syncobj timeline (`linux-drm-syncobj-v1`): the timeline's file

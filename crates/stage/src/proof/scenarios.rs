@@ -2056,7 +2056,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
                             }
                         }
                     }
-                    E::Scanout { .. } | E::WindowOutputs { .. } => {}
+                    E::Scanout { .. } | E::WindowOutputs { .. } | E::OutputChanged { .. } => {}
                 }
             }
             for p in programs.iter_mut() {

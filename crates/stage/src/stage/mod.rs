@@ -1718,6 +1718,9 @@ impl<H: Host> Stage<H> {
             }
         }
         self.screen_resized(output);
+        self.surfaces
+            .events
+            .push(crate::surfaces::SurfaceEvent::OutputChanged { output });
     }
 
     /// The host took the pending frame of output `o` at its vblank `ts`: the clock re-arms or

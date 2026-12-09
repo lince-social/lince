@@ -5779,6 +5779,10 @@ impl<H: Host> Stage<H> {
         }
         if resized || rescaled {
             self.on_resize(o, w, h);
+        } else {
+            self.surfaces
+                .events
+                .push(crate::surfaces::SurfaceEvent::OutputChanged { output: o });
         }
         self.outputs[o].damage.add_full();
         self.outputs[o].dirty = true;

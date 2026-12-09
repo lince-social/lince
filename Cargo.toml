@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-common", "crates/vendor/wayland-backend-patched"]
+exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-common", "crates/vendor/wayland-backend-patched", "crates/vendor/winit"]
 members = [
     "crates/firmware-build",
     "crates/lince",
@@ -198,6 +198,7 @@ gemm-common = { path = "crates/vendor/gemm-common" }
 parley = { path = "crates/vendor/parley" }
 smithay = { path = "crates/vendor/smithay" }
 wayland-backend = { path = "crates/vendor/wayland-backend-patched" }
+winit = { path = "crates/vendor/winit" }
 
 [patch."https://github.com/Studio-Sadola/flexaudio"]
 flexaudio-mic = { path = "crates/vendor/flexaudio-mic" }

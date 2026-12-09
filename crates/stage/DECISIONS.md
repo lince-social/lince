@@ -7393,3 +7393,15 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     watcher.
   - **Gaps:** the albedo ring's size is fixed (not the material's projected size); a deform job for
     procedural vertices; volume.
+
+## Vendored dependencies
+
+- **V-03 — A vendored winit whose `pointer_frame` ignores a frame for a released pointer**
+  (2026-12-09, at the owner's word that fixes go ahead). The nested host's Stage thread panicked
+  in winit 0.30.13 ("failed to get pointer data") when the parent compositor's pointer capability
+  went and came back within one batch of events: a frame queued for the pointer winit had just
+  released asked the dead proxy for its data with `expect`. Lince's code cannot reach it (the
+  pointer, its queue and its handler are winit's), so `crates/vendor/winit` is winit 0.30.13 as
+  published with one patch, marked `// lince (V-03)`, through the root `[patch.crates-io]`; the
+  why, the what and the diff are in `crates/vendor/winit/PATCHES.md`. Drop it when a winit
+  release carries the fix. (V-01 and V-02 are the compositor's, `crates/compositor/DECISIONS.md`.)

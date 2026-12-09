@@ -11,6 +11,19 @@ tags workspace
 output 1920x2000
 timeout 30
 
+# On a GPU host the Showoff's WGSL mesh moves with the time while it shows, by design (its
+# picture on a flat canvas, `effects::mesh`), so the program never comes to rest beside it; the
+# null host draws no effect. Reduced motion, a global setting, holds it still: turned on first,
+# from the starting workspace's General page.
+edit on
+wait for group "Edit panel"
+sleep 1
+click button "General"
+wait for button "Shader reduced motion: Off"
+click button "Shader reduced motion: Off"
+wait for button "Shader reduced motion: On"
+edit off
+wait gone group "Edit panel"
 emit "open-laboratory"
 wait for button "Showoff workspace"
 click button "Showoff workspace"

@@ -71,6 +71,20 @@ const LATCH_TIMEOUT_NS: u64 = NS_PER_SEC;
 /// own loop (niri, wlroots and KWin from an idle or zero timer of the turn that read the commit).
 const REMAP_ROUND_TRIPS: u8 = 3;
 
+/// Window `i`'s new scale from the parent compositor: its description takes it, and the Stage is
+/// told the output changed (it reads the description again, rescales its views and tells the
+/// programs). The new size in device pixels follows as a resize, once the swapchain is made
+/// again. Nothing for an unknown window, a scale that is not positive, or the scale it had.
+fn rescale(descs: &mut [OutputDesc], i: usize, scale: f64) -> Option<HostEvent> {
+    let scale = scale as f32;
+    let desc = descs.get_mut(i)?;
+    if !(scale.is_finite() && scale > 0.0) || desc.scale == scale {
+        return None;
+    }
+    desc.scale = scale;
+    Some(HostEvent::OutputChanged { output: i })
+}
+
 /// The title of window `i`.
 fn window_title(i: usize) -> String {
     format!("Lince Stage — output {i}")
@@ -194,6 +208,9 @@ impl Default for NestedOptions {
 
 enum AppEvent {
     Resized(usize, u32, u32),
+    /// The parent compositor gave window `i` a new scale (its output's, or the window moved to
+    /// another output).
+    Rescaled(usize, f64),
     Key(u32),
     Close,
 }
@@ -247,6 +264,9 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(size) => {
                 self.events
                     .push(AppEvent::Resized(index, size.width, size.height))
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.events.push(AppEvent::Rescaled(index, scale_factor))
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if let Some(ch) = event.text.as_ref().and_then(|t| t.chars().next()) {
@@ -1010,6 +1030,7 @@ impl Host for NestedHost {
                     t_dev: now,
                 }),
                 AppEvent::Key(_) => {}
+                AppEvent::Rescaled(i, scale) => events.extend(rescale(&mut self.descs, i, scale)),
                 AppEvent::Resized(i, w, h) => {
                     if let Some(out) = self.outs.get_mut(i)
                         && (w, h) != (self.descs[i].width, self.descs[i].height)
@@ -1230,6 +1251,39 @@ impl Drop for NestedHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_scale_from_the_parent_tells_the_stage_its_output_changed() {
+        let desc = |name: &str| OutputDesc {
+            name: name.into(),
+            width: 1_920,
+            height: 1_080,
+            period_ns: 16_666_667,
+            scale: 1.0,
+            phase: None,
+            present_latency_ns: 16_666_667,
+            needs_present_wait: true,
+            reports_presentation: true,
+            shows_at_once_when_idle: true,
+        };
+        let mut descs = vec![desc("window0"), desc("window1")];
+        assert!(matches!(
+            rescale(&mut descs, 1, 1.5),
+            Some(HostEvent::OutputChanged { output: 1 })
+        ));
+        assert_eq!(descs[1].scale, 1.5, "the description takes the new scale");
+        assert_eq!(
+            (descs[1].width, descs[1].height),
+            (1_920, 1_080),
+            "the size changes with the swapchain, not here"
+        );
+        assert_eq!(descs[0].scale, 1.0, "the other window keeps its own");
+        assert!(rescale(&mut descs, 1, 1.5).is_none(), "the scale it had");
+        assert!(rescale(&mut descs, 2, 2.0).is_none(), "no such window");
+        assert!(rescale(&mut descs, 0, 0.0).is_none());
+        assert!(rescale(&mut descs, 0, f64::NAN).is_none());
+        assert_eq!(descs[0].scale, 1.0);
+    }
 
     #[test]
     fn a_premultiplied_cursor_becomes_straight_rgba() {

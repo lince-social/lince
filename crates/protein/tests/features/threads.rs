@@ -121,8 +121,7 @@ async fn threads_include_resolves_sender_name_from_the_actor() {
     let e = engine().await;
     let pool = &e.store.pool;
     let role = auth::ensure_role(pool, "lince").await.unwrap();
-    // The Record policy authorizes starting a thread as an update of its subject.
-    for action in ["create", "read", "update"] {
+    for action in ["create", "read"] {
         let permission = auth::ensure_permission(pool, "record", action)
             .await
             .unwrap();
@@ -170,5 +169,77 @@ async fn threads_include_resolves_sender_name_from_the_actor() {
     assert_eq!(threads[0]["created_by"].as_str(), Some(person.as_str()));
     let messages = threads[0]["messages"].as_array().unwrap();
     assert_eq!(messages[0]["sender"].as_str(), Some("Ana Diaz"));
+    assert_eq!(messages[0]["created_by"].as_str(), Some(person.as_str()));
+}
+
+/// The owner's decision: starting a thread and posting to it create Records, so record:create and
+/// read on the subject suffice, while editing the subject still needs record:update.
+#[tokio::test]
+async fn a_create_only_role_converses_on_a_record_it_cannot_edit() {
+    let e = engine().await;
+    let pool = &e.store.pool;
+    let role = auth::ensure_role(pool, "conversant").await.unwrap();
+    for action in ["create", "read"] {
+        let permission = auth::ensure_permission(pool, "record", action)
+            .await
+            .unwrap();
+        auth::grant(pool, role, permission).await.unwrap();
+    }
+    let person = auth::create_person_login(pool, "Bia Lima", "bia", "hash-not-checked-here", role)
+        .await
+        .unwrap();
+    let subject = make(&e, "shared-garden", RecordKind::Plain, 0.0).await;
+    store::visibility::grant(pool, "actor", Some(&person), &subject)
+        .await
+        .unwrap();
+
+    let thread = e
+        .act(
+            Action::CreateThread {
+                target: subject.clone(),
+                head: "Watering".into(),
+            },
+            Some(person.to_owned()),
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    e.act(
+        Action::CreateMessage {
+            content: Vec::new(),
+            thread,
+            body: "I can water on Mondays".into(),
+            author: None,
+            state: nucleus::MessageState::Finished,
+            parent: None,
+            references: vec![],
+        },
+        Some(person.to_owned()),
+    )
+    .await
+    .unwrap();
+
+    let refused = e
+        .act(
+            Action::EditRecordText {
+                target: subject.clone(),
+                head: Some("Taken over".into()),
+                body: None,
+            },
+            Some(person.to_owned()),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(engine::EngineError::Forbidden(_))),
+        "a create-only role cannot edit the subject: {refused:?}"
+    );
+    let kept = store::records::get(pool, &subject).await.unwrap().unwrap();
+    assert_eq!(kept.head, "shared-garden");
+    let rows = execute(&e.store, &thread_query(subject, 20)).await.unwrap();
+    let threads = rows[0]["threads"].as_array().unwrap();
+    assert_eq!(threads.len(), 1);
+    let messages = threads[0]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1);
     assert_eq!(messages[0]["created_by"].as_str(), Some(person.as_str()));
 }

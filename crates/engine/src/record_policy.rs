@@ -734,11 +734,16 @@ impl Engine {
                 .require_permission(Some(actor), "permission:assign")
                 .await;
         }
+        // Starting a thread on a Record, and posting to one, create Records: the owner decided
+        // they take record:create (and read on the subject, checked before this), never an update
+        // of the subject, so a create-only role can converse.
         let operation = if matches!(
             action,
             Action::CreateRecord { .. }
                 | Action::CreateRecordDraft { .. }
                 | Action::CreateRecordWithTags { .. }
+                | Action::CreateThread { .. }
+                | Action::CreateMessage { .. }
                 | Action::TrustAnalysis { request: nucleus::trust_analysis::commands::Command::PublishContact {..} | nucleus::trust_analysis::commands::Command::ImportContact {..} | nucleus::trust_analysis::commands::Command::SaveQuery {..}, .. }
                 | Action::Identity {request:nucleus::identity::Command::AcceptOrganRoot {..}}
                 | Action::TrustAnalysis {request:nucleus::trust_analysis::commands::Command::Serving {request:nucleus::trust_analysis::serving::Command::Publish {..}},..}
@@ -781,6 +786,8 @@ impl Engine {
                         | Action::CreateRecordDraft { .. }
                         | Action::CreateRecord { .. }
                         | Action::CreateRecordWithTags { .. }
+                        | Action::CreateThread { .. }
+                        | Action::CreateMessage { .. }
                         | Action::AssertRecord { .. }
                         | Action::RetractAssertion { .. }
                         | Action::RefineAssertion { .. }
@@ -839,6 +846,8 @@ impl Engine {
             | Action::CreateRecordDraft { .. }
             | Action::CreateRecord { .. }
             | Action::CreateRecordWithTags { .. }
+            | Action::CreateThread { .. }
+            | Action::CreateMessage { .. }
             | Action::AssertRecord { .. }
             | Action::RetractAssertion { .. }
             | Action::RefineAssertion { .. }

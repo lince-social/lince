@@ -60,11 +60,16 @@ fn transactions_left_on_a_full_ring_go_out_without_another_wake() {
         moving: false,
     });
     std::thread::sleep(Duration::from_millis(600));
-    let mut got = 0usize;
-    while stage.txn_rx.recv().is_some() {
-        got += 1;
+    // The ring holds TXN_RING transactions: all of them are there. Only those are taken here, as
+    // Content may refill the ring while it is being emptied (that refill is what this test asks
+    // for), so draining it until empty counted more than the ring held.
+    for taken in 0..lince_wire::links::TXN_RING {
+        assert!(
+            stage.txn_rx.recv().is_some(),
+            "the ring was full: {taken} transactions"
+        );
     }
-    assert_eq!(got, lince_wire::links::TXN_RING, "the ring was full");
+    let mut got = lince_wire::links::TXN_RING;
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_millis(500) {
         while stage.txn_rx.recv().is_some() {

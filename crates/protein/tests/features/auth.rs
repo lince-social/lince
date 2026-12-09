@@ -9,7 +9,7 @@ use store::auth;
 async fn visibility_gate_is_the_one_read_boundary() {
     let e = engine().await;
     let public_need = make(&e, "public.apples", RecordKind::Plain, -1.0).await;
-    make(&e, "private.diary", RecordKind::Plain, -1.0).await;
+    let private_diary = make(&e, "private.diary", RecordKind::Plain, -1.0).await;
     let neighbor = make(&e, "neighbor", RecordKind::Person, 0.0).await;
     let unknown = make(&e, "unknown", RecordKind::Person, 0.0).await;
     let role = auth::ensure_role(&e.store.pool, "neighbor").await.unwrap();
@@ -33,6 +33,22 @@ async fn visibility_gate_is_the_one_read_boundary() {
     )
     .await
     .unwrap();
+
+    // Since 989f5585b a Role holding record:read reads every local Record that no rule narrows
+    // or hides, so the private Record is hidden from both people explicitly (the pattern of
+    // 212b8ba3d); the public one is narrowed to its grant.
+    for person in [&neighbor, &unknown] {
+        store::sqlx::query(
+            "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
+             VALUES (?, 'actor', ?, ?, 'hidden')",
+        )
+        .bind(nucleus::new_uid("v"))
+        .bind(person.as_str())
+        .bind(private_diary.as_str())
+        .execute(&e.store.pool)
+        .await
+        .unwrap();
+    }
 
     let p = base(
         Source::Record,

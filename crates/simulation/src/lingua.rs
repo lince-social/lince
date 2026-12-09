@@ -109,9 +109,51 @@ pub(crate) async fn import(
         )
         .into());
     }
+    run_independent_sources(engine, working).await?;
     Ok(nucleus::simulation::Observation::LinguaImported {
         files: authored,
         created: imported.created,
         updated: imported.updated_from_disk,
     })
+}
+
+/// Removes this run's directory from the source addresses the engine remembered for the
+/// imported Records. The engine keeps the absolute address of each working copy, which lies
+/// inside the run's directory, so a replay importing from another directory reached another
+/// state. The address keeps the copy's place in the run:
+/// `file:///working/<cell>.lingua/0000.lingua#<uid>`.
+async fn run_independent_sources(engine: &engine::Engine, working: &Path) -> Result<()> {
+    let folder = working
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("Lingua working folder is not UTF-8")?;
+    let marker = format!("/working/{folder}/");
+    let rows: Vec<(String, String)> = store::sqlx::query_as(
+        "SELECT record_uid, uri FROM record_source_location WHERE instr(uri, ?) > 0",
+    )
+    .bind(&marker)
+    .fetch_all(&engine.store.pool)
+    .await?;
+    for (record, uri) in rows {
+        let Some(place) = uri
+            .rfind(&marker)
+            .and_then(|start| uri.get(start..))
+            .filter(|_| uri.starts_with("file:"))
+        else {
+            continue;
+        };
+        let canonical = format!("file://{place}");
+        if canonical != uri {
+            store::sqlx::query(
+                "UPDATE OR REPLACE record_source_location SET uri = ?
+                 WHERE record_uid = ? AND uri = ?",
+            )
+            .bind(&canonical)
+            .bind(&record)
+            .bind(&uri)
+            .execute(&engine.store.pool)
+            .await?;
+        }
+    }
+    Ok(())
 }

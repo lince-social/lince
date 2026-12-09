@@ -753,6 +753,9 @@ pub struct SpatialView {
     pub(crate) redraw_layer: bool,
     pub governor: SpatialGovernor,
     pub(crate) last_move: Ns,
+    /// The last frame drew the camera in motion, so the frame at rest (its refined tier, the
+    /// faces' scale demands) is still to come.
+    pub(crate) drew_moving: bool,
     /// The prediction of this frame, for the governor once it is measured.
     pub(crate) predicted: f64,
     /// Per cloud of its world.
@@ -1123,6 +1126,13 @@ impl Spatial {
             .is_some_and(|s| s.path.is_some() || now.saturating_sub(s.last_move) < REST_NS)
     }
 
+    /// Whether view `v`'s last frame drew its camera in motion: one frame at rest is still owed.
+    /// The flip after that frame may come once the rest time has passed, when `moving` is
+    /// already false; without this the output went idle and the frame at rest never came.
+    pub(crate) fn rest_pending(&self, v: u32) -> bool {
+        self.view(v).is_some_and(|s| s.drew_moving)
+    }
+
     /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
     /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
@@ -1307,6 +1317,7 @@ impl<H: Host> Stage<H> {
             redraw_layer: true,
             governor: SpatialGovernor::new(period),
             last_move: 0,
+            drew_moving: false,
             predicted: 0.0,
             clouds: Vec::new(),
             over_shows: None,
@@ -2131,6 +2142,7 @@ impl<H: Host> Stage<H> {
         let submitted = self.serial;
         self.splats_settle(k, submitted);
         let moving = self.spatial.moving(vi, now);
+        self.spatial.views[k].drew_moving = moving;
         let resting = !moving;
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         let view_px = target.width() as f64 * target.height() as f64;

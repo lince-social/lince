@@ -1336,6 +1336,7 @@ impl<H: Host> Stage<H> {
                 || self.shell.workspaces[view.workspace as usize].dynamics == DynState::Awake
                 || self.sliding(v, now)
                 || self.spatial.moving(v, now)
+                || self.spatial.rest_pending(v)
                 || self.camera_input_active(v)
                 || self.spatial.motion.animates(v)
         })

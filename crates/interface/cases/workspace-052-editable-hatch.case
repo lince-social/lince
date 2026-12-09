@@ -16,6 +16,13 @@ camera -400 0
 place "Editable hatch"
 wait for button "Publish dimensions" #2
 camera 0 0
+# The pulse previews move with the time on a GPU host (the null host draws none), so the
+# program never comes to rest while they do: both are held at the captured time 0 first.
+wait for button "Replay captured time" #2
+click button "Replay captured time" #1
+click button "Replay captured time" #2
+wait for label "Pulse status" #1 value "Showing the captured input."
+wait for label "Pulse status" #2 value "Showing the captured input."
 wait rest
 
 # Both occurrences name the shared template.

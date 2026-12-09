@@ -290,7 +290,9 @@ pub fn validate_schedule(schedule: &RecordedSchedule) -> Result<()> {
     let Some(intended) = schedule.occurrence.intended_at_ms else {
         return Err("Scheduled application lacks its intended instant".into());
     };
-    if !nucleus::valid_uid(&schedule.occurrence.rule_uid, "rec")
+    // Lingua accepts both `rec_` and `rule_` Rule uids; the habit import mints `rule_`.
+    let rule = &schedule.occurrence.rule_uid;
+    if !(nucleus::valid_uid(rule, "rec") || nucleus::valid_uid(rule, "rule"))
         || schedule.occurrence.revision == 0
         || schedule.occurrence.revision > i64::MAX as u64
         || schedule.occurrence.event_id.is_empty()

@@ -18,10 +18,12 @@ wait for combo "Choose object"
 choose combo "Choose object" "Motor and rigid load"
 wait for button "Assign measured steel"
 
-# The occurrence's own visual material.
+# The occurrence's own visual material. Typed without spaces, it reads with them once the
+# answer has shown the material as the scene holds it: the next press then lands on that page,
+# not on the one the answer replaces.
 click field "Colour (RGBA, 0–1)"
 key Ctrl+A
-type "0.8, 0.2, 0.1, 1"
+type "0.8,0.2,0.1,1"
 click button "Apply material"
 wait for field "Colour (RGBA, 0–1)" value "0.8, 0.2, 0.1, 1"
 
@@ -42,8 +44,9 @@ wait for field "Mass g, σ g, volume cm³, σ cm³, correlation" value "6.5, 0.0
 wait for field "Colour (RGBA, 0–1)" value "0.8, 0.2, 0.1, 1"
 click field "Colour (RGBA, 0–1)"
 key Ctrl+A
-type "0.2, 0.6, 0.3, 1"
+type "0.2,0.6,0.3,1"
 click button "Apply material"
+wait for field "Colour (RGBA, 0–1)" value "0.2, 0.6, 0.3, 1"
 click button "Refresh"
 wait for field "Colour (RGBA, 0–1)" value "0.2, 0.6, 0.3, 1"
 wait for label "wood coupon · ρ 650.000 ± 2.103 kg/m³ *"

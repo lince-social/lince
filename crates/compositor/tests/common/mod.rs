@@ -371,28 +371,63 @@ impl Harness {
     }
 }
 
-impl Client {
-    pub fn read(&mut self) {
-        loop {
-            self.queue
-                .dispatch_pending(&mut self.state)
-                .expect("dispatch pending");
-            let Some(guard) = self.queue.prepare_read() else {
-                continue;
-            };
-            match guard.read() {
-                Ok(_) => continue,
-                Err(wayland_client::backend::WaylandError::Io(e))
-                    if e.kind() == std::io::ErrorKind::WouldBlock =>
-                {
-                    break;
-                }
-                Err(e) => panic!("client read failed: {e}"),
+/// Reads and dispatches what the compositor has sent a client, until a read brings nothing more.
+///
+/// An empty socket ends it on either client backend: the pure-Rust one reports `WouldBlock`,
+/// libwayland's reports success with nothing read (`wl_display_read_events` returns 0 on
+/// `EAGAIN`). Cargo builds libwayland's (`wayland-backend/client_system`) whenever a crate built
+/// in the same invocation asks for it, as lince-stage does; a loop waiting for `WouldBlock` then
+/// never ends.
+pub fn read_queue<S>(queue: &mut EventQueue<S>, state: &mut S) {
+    for _ in 0..100_000 {
+        queue.dispatch_pending(state).expect("dispatch pending");
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
+        match guard.read() {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(wayland_client::backend::WaylandError::Io(e))
+                if e.kind() == std::io::ErrorKind::WouldBlock =>
+            {
+                break;
+            }
+            Err(e) => panic!("client read failed: {e}"),
+        }
+    }
+    queue.dispatch_pending(state).expect("dispatch pending");
+}
+
+/// Runs a test's body on a thread of its own and fails the test if the body has not finished
+/// within `limit`, so a hang is reported as that test's failure instead of stalling the run.
+pub fn bounded(limit: std::time::Duration, body: impl FnOnce() + Send + 'static) {
+    let name = std::thread::current()
+        .name()
+        .unwrap_or("bounded test")
+        .to_owned();
+    let (done, finished) = std::sync::mpsc::channel();
+    let worker = std::thread::Builder::new()
+        .name(name.clone())
+        .spawn(move || {
+            body();
+            let _ = done.send(());
+        })
+        .expect("spawn the test's thread");
+    match finished.recv_timeout(limit) {
+        Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            if let Err(panic) = worker.join() {
+                std::panic::resume_unwind(panic);
             }
         }
-        self.queue
-            .dispatch_pending(&mut self.state)
-            .expect("dispatch pending");
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            panic!("{name} did not finish within {limit:?}")
+        }
+    }
+}
+
+impl Client {
+    pub fn read(&mut self) {
+        read_queue(&mut self.queue, &mut self.state);
     }
 
     pub fn compositor(&self) -> &wl_compositor::WlCompositor {

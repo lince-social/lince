@@ -35,6 +35,8 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 
 const AR24: u32 = u32::from_le_bytes(*b"AR24");
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
+/// How long one test may take before it fails instead of hanging the run.
+const LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Handle {
@@ -117,22 +119,7 @@ impl CapClient {
     }
 
     fn read(&mut self) {
-        loop {
-            self.queue.dispatch_pending(&mut self.st).expect("dispatch");
-            let Some(guard) = self.queue.prepare_read() else {
-                continue;
-            };
-            match guard.read() {
-                Ok(_) => continue,
-                Err(wayland_client::backend::WaylandError::Io(e))
-                    if e.kind() == std::io::ErrorKind::WouldBlock =>
-                {
-                    break;
-                }
-                Err(e) => panic!("capture client read failed: {e}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.st).expect("dispatch");
+        read_queue(&mut self.queue, &mut self.st);
     }
 
     /// Round trip with the compositor (its events land in `h.events`).
@@ -466,284 +453,288 @@ fn capture_caps() -> ClientCaps {
 
 #[test]
 fn nothing_is_captured_until_allowed() {
-    let mut h = Harness::new();
-    let mut app = h.client(ClientCaps::none());
-    let id = window(&mut h, &mut app, "secret mail");
+    bounded(LIMIT, || {
+        let mut h = Harness::new();
+        let mut app = h.client(ClientCaps::none());
+        let id = window(&mut h, &mut app, "secret mail");
 
-    let plain = CapClient::new(&mut h, ClientCaps::none());
-    assert!(plain.st.copy.is_none() && plain.st.list.is_none() && plain.st.wlr.is_none());
+        let plain = CapClient::new(&mut h, ClientCaps::none());
+        assert!(plain.st.copy.is_none() && plain.st.list.is_none() && plain.st.wlr.is_none());
 
-    let mut cap = CapClient::new(&mut h, capture_caps());
-    assert!(cap.st.copy.is_some() && cap.st.list.is_some() && cap.st.top_src.is_some());
-    assert!(
-        cap.st.handles.is_empty(),
-        "no window is listed before it is allowed"
-    );
+        let mut cap = CapClient::new(&mut h, capture_caps());
+        assert!(cap.st.copy.is_some() && cap.st.list.is_some() && cap.st.top_src.is_some());
+        assert!(
+            cap.st.handles.is_empty(),
+            "no window is listed before it is allowed"
+        );
 
-    h.comp.set_capture_allowed(id, true);
-    assert!(h.comp.capture_allowed(id));
-    cap.sync(&mut h);
-    let handle = cap.handle_of("secret mail").expect("listed once allowed");
-    assert!(handle.done >= 1 && !handle.identifier.is_empty());
-    let handle_obj = handle.obj.clone().expect("handle");
+        h.comp.set_capture_allowed(id, true);
+        assert!(h.comp.capture_allowed(id));
+        cap.sync(&mut h);
+        let handle = cap.handle_of("secret mail").expect("listed once allowed");
+        assert!(handle.done >= 1 && !handle.identifier.is_empty());
+        let handle_obj = handle.obj.clone().expect("handle");
 
-    let source = cap
-        .st
-        .top_src
-        .as_ref()
-        .expect("source manager")
-        .create_source(&handle_obj, &cap.qh, ());
-    let session = cap.st.copy.as_ref().expect("copy").create_session(
-        &source,
-        copy_v1::Options::empty(),
-        &cap.qh,
-        Tag(1),
-    );
-    cap.sync(&mut h);
-    let s = &cap.st.sessions[&1];
-    assert_eq!(s.size, Some((300, 200)));
-    assert!(s.shm_formats.contains(&(wl_shm::Format::Xrgb8888 as u32)));
-    assert_eq!(s.done, 1);
-    let started = h.take();
-    assert!(started.iter().any(|e| matches!(e, Event::CaptureSessionStarted { source: CaptureSource::Window(w), .. } if *w == id)));
+        let source = cap
+            .st
+            .top_src
+            .as_ref()
+            .expect("source manager")
+            .create_source(&handle_obj, &cap.qh, ());
+        let session = cap.st.copy.as_ref().expect("copy").create_session(
+            &source,
+            copy_v1::Options::empty(),
+            &cap.qh,
+            Tag(1),
+        );
+        cap.sync(&mut h);
+        let s = &cap.st.sessions[&1];
+        assert_eq!(s.size, Some((300, 200)));
+        assert!(s.shm_formats.contains(&(wl_shm::Format::Xrgb8888 as u32)));
+        assert_eq!(s.done, 1);
+        let started = h.take();
+        assert!(started.iter().any(|e| matches!(e, Event::CaptureSessionStarted { source: CaptureSource::Window(w), .. } if *w == id)));
 
-    let (buffer, file) = cap.buffer(300, 200);
-    let frame = session.create_frame(&cap.qh, Tag(10));
-    frame.attach_buffer(&buffer);
-    frame.damage_buffer(0, 0, 300, 200);
-    frame.capture();
-    cap.sync(&mut h);
-    let work = frames(&h.take());
-    assert_eq!(work.len(), 1);
-    let f = &work[0];
-    assert_eq!(f.source, CaptureSource::Window(id));
-    assert!(
-        f.immediate,
-        "the first frame of a session is captured at once"
-    );
-    assert_eq!([f.buffer.width, f.buffer.height], [300, 200]);
-    assert!(f.buffer.first);
-    fill(f, [0x12, 0x34, 0x56]);
-    h.comp
-        .capture_done(f.frame, &[], Duration::from_millis(1234), Transform::Normal);
-    cap.sync(&mut h);
-    let got = &cap.st.frames[&10];
-    assert!(got.ready && got.time);
-    assert_eq!(
-        got.damage,
-        vec![[0, 0, 300, 200]],
-        "a session's first frame carries full damage"
-    );
-    let mut px = [0u8; 4];
-    file.read_exact_at(&mut px, 4 * (300 * 100 + 150))
-        .expect("read");
-    assert_eq!(
-        px,
-        [0x56, 0x34, 0x12, 0xff],
-        "the Stage's pixels reached the client"
-    );
-
-    h.comp.set_capture_allowed(id, false);
-    cap.sync(&mut h);
-    assert!(cap.st.handles.iter().all(|h| h.closed));
-    assert!(cap.st.sessions[&1].stopped);
-    assert!(
-        h.take()
-            .iter()
-            .any(|e| matches!(e, Event::CaptureSessionEnded { .. }))
-    );
-
-    let source2 = cap
-        .st
-        .top_src
-        .as_ref()
-        .expect("source manager")
-        .create_source(&handle_obj, &cap.qh, ());
-    let _s2 = cap.st.copy.as_ref().expect("copy").create_session(
-        &source2,
-        copy_v1::Options::empty(),
-        &cap.qh,
-        Tag(2),
-    );
-    cap.sync(&mut h);
-    assert!(cap.st.sessions[&2].stopped);
-    assert!(cap.st.sessions[&2].size.is_none());
-    assert!(frames(&h.take()).is_empty());
-}
-
-#[test]
-fn outputs_are_captured_and_capture_stops_when_locking() {
-    let mut h = Harness::new();
-    let mut cap = CapClient::new(&mut h, capture_caps());
-    let output = cap.st.output.clone().expect("output");
-    let source = cap
-        .st
-        .out_src
-        .as_ref()
-        .expect("output sources")
-        .create_source(&output, &cap.qh, ());
-    let session = cap.st.copy.as_ref().expect("copy").create_session(
-        &source,
-        copy_v1::Options::PaintCursors,
-        &cap.qh,
-        Tag(1),
-    );
-    cap.sync(&mut h);
-    assert_eq!(cap.st.sessions[&1].size, Some((1920, 1080)));
-    let o = h.output;
-    assert!(h.take().iter().any(|e| matches!(e, Event::CaptureSessionStarted { source: CaptureSource::Output(x), paint_cursors: true, .. } if *x == o)));
-
-    let (buffer, _file) = cap.buffer(1920, 1080);
-    for (tag, damage) in [
-        (10u32, vec![[5, 5, 10, 10]]),
-        (11, vec![[100, 200, 30, 40]]),
-    ] {
-        let frame = session.create_frame(&cap.qh, Tag(tag));
+        let (buffer, file) = cap.buffer(300, 200);
+        let frame = session.create_frame(&cap.qh, Tag(10));
         frame.attach_buffer(&buffer);
-        frame.damage_buffer(0, 0, 1920, 1080);
+        frame.damage_buffer(0, 0, 300, 200);
         frame.capture();
         cap.sync(&mut h);
         let work = frames(&h.take());
         assert_eq!(work.len(), 1);
-        assert_eq!(work[0].source, CaptureSource::Output(o));
-        assert!(work[0].paint_cursors);
-        assert_eq!(work[0].immediate, tag == 10);
-        assert_eq!(
-            work[0].buffer.first,
-            tag == 10,
-            "the target keeps its id across frames"
+        let f = &work[0];
+        assert_eq!(f.source, CaptureSource::Window(id));
+        assert!(
+            f.immediate,
+            "the first frame of a session is captured at once"
         );
-        h.comp.capture_done(
-            work[0].frame,
-            &damage,
-            Duration::from_secs(7),
-            Transform::Normal,
+        assert_eq!([f.buffer.width, f.buffer.height], [300, 200]);
+        assert!(f.buffer.first);
+        fill(f, [0x12, 0x34, 0x56]);
+        h.comp
+            .capture_done(f.frame, &[], Duration::from_millis(1234), Transform::Normal);
+        cap.sync(&mut h);
+        let got = &cap.st.frames[&10];
+        assert!(got.ready && got.time);
+        assert_eq!(
+            got.damage,
+            vec![[0, 0, 300, 200]],
+            "a session's first frame carries full damage"
+        );
+        let mut px = [0u8; 4];
+        file.read_exact_at(&mut px, 4 * (300 * 100 + 150))
+            .expect("read");
+        assert_eq!(
+            px,
+            [0x56, 0x34, 0x12, 0xff],
+            "the Stage's pixels reached the client"
+        );
+
+        h.comp.set_capture_allowed(id, false);
+        cap.sync(&mut h);
+        assert!(cap.st.handles.iter().all(|h| h.closed));
+        assert!(cap.st.sessions[&1].stopped);
+        assert!(
+            h.take()
+                .iter()
+                .any(|e| matches!(e, Event::CaptureSessionEnded { .. }))
+        );
+
+        let source2 = cap
+            .st
+            .top_src
+            .as_ref()
+            .expect("source manager")
+            .create_source(&handle_obj, &cap.qh, ());
+        let _s2 = cap.st.copy.as_ref().expect("copy").create_session(
+            &source2,
+            copy_v1::Options::empty(),
+            &cap.qh,
+            Tag(2),
         );
         cap.sync(&mut h);
-        frame.destroy();
-    }
-    assert_eq!(cap.st.frames[&10].damage, vec![[0, 0, 1920, 1080]]);
-    assert_eq!(cap.st.frames[&11].damage, vec![[100, 200, 30, 40]]);
-
-    let frame = session.create_frame(&cap.qh, Tag(12));
-    frame.attach_buffer(&buffer);
-    frame.capture();
-    cap.sync(&mut h);
-    let pending = frames(&h.take());
-    assert_eq!(pending.len(), 1);
-    let mut locker = h.client(ClientCaps {
-        session_lock: true,
-        ..ClientCaps::none()
+        assert!(cap.st.sessions[&2].stopped);
+        assert!(cap.st.sessions[&2].size.is_none());
+        assert!(frames(&h.take()).is_empty());
     });
-    let _lock = locker
-        .state
-        .g
-        .lock_manager
-        .clone()
-        .expect("lock manager")
-        .lock(&locker.qh, ());
-    h.roundtrip(&mut [&mut locker]);
-    cap.sync(&mut h);
-    assert_eq!(
-        cap.st.frames[&12].failed,
-        Some(frame_v1::FailureReason::Stopped as u32)
-    );
-    assert!(cap.st.sessions[&1].stopped);
-    let ev = h.take();
-    assert!(ev.iter().any(
-        |e| matches!(e, Event::CaptureFrameCancelled { frame } if *frame == pending[0].frame)
-    ));
-    assert!(
-        ev.iter()
-            .any(|e| matches!(e, Event::CaptureSessionEnded { .. }))
-    );
-    h.comp
-        .capture_done(pending[0].frame, &[], Duration::ZERO, Transform::Normal);
+}
 
-    let source2 = cap
-        .st
-        .out_src
-        .as_ref()
-        .expect("output sources")
-        .create_source(&output, &cap.qh, ());
-    let _s2 = cap.st.copy.as_ref().expect("copy").create_session(
-        &source2,
-        copy_v1::Options::empty(),
-        &cap.qh,
-        Tag(2),
-    );
-    cap.sync(&mut h);
-    assert!(cap.st.sessions[&2].stopped);
-    assert!(h.take().iter().any(|e| matches!(
-        e,
-        Event::CaptureRefused {
-            source: CaptureSource::Output(_),
-            ..
+#[test]
+fn outputs_are_captured_and_capture_stops_when_locking() {
+    bounded(LIMIT, || {
+        let mut h = Harness::new();
+        let mut cap = CapClient::new(&mut h, capture_caps());
+        let output = cap.st.output.clone().expect("output");
+        let source = cap
+            .st
+            .out_src
+            .as_ref()
+            .expect("output sources")
+            .create_source(&output, &cap.qh, ());
+        let session = cap.st.copy.as_ref().expect("copy").create_session(
+            &source,
+            copy_v1::Options::PaintCursors,
+            &cap.qh,
+            Tag(1),
+        );
+        cap.sync(&mut h);
+        assert_eq!(cap.st.sessions[&1].size, Some((1920, 1080)));
+        let o = h.output;
+        assert!(h.take().iter().any(|e| matches!(e, Event::CaptureSessionStarted { source: CaptureSource::Output(x), paint_cursors: true, .. } if *x == o)));
+
+        let (buffer, _file) = cap.buffer(1920, 1080);
+        for (tag, damage) in [
+            (10u32, vec![[5, 5, 10, 10]]),
+            (11, vec![[100, 200, 30, 40]]),
+        ] {
+            let frame = session.create_frame(&cap.qh, Tag(tag));
+            frame.attach_buffer(&buffer);
+            frame.damage_buffer(0, 0, 1920, 1080);
+            frame.capture();
+            cap.sync(&mut h);
+            let work = frames(&h.take());
+            assert_eq!(work.len(), 1);
+            assert_eq!(work[0].source, CaptureSource::Output(o));
+            assert!(work[0].paint_cursors);
+            assert_eq!(work[0].immediate, tag == 10);
+            assert_eq!(
+                work[0].buffer.first,
+                tag == 10,
+                "the target keeps its id across frames"
+            );
+            h.comp.capture_done(
+                work[0].frame,
+                &damage,
+                Duration::from_secs(7),
+                Transform::Normal,
+            );
+            cap.sync(&mut h);
+            frame.destroy();
         }
-    )));
+        assert_eq!(cap.st.frames[&10].damage, vec![[0, 0, 1920, 1080]]);
+        assert_eq!(cap.st.frames[&11].damage, vec![[100, 200, 30, 40]]);
+
+        let frame = session.create_frame(&cap.qh, Tag(12));
+        frame.attach_buffer(&buffer);
+        frame.capture();
+        cap.sync(&mut h);
+        let pending = frames(&h.take());
+        assert_eq!(pending.len(), 1);
+        let mut locker = h.client(ClientCaps {
+            session_lock: true,
+            ..ClientCaps::none()
+        });
+        let _lock = locker
+            .state
+            .g
+            .lock_manager
+            .clone()
+            .expect("lock manager")
+            .lock(&locker.qh, ());
+        h.roundtrip(&mut [&mut locker]);
+        cap.sync(&mut h);
+        assert_eq!(
+            cap.st.frames[&12].failed,
+            Some(frame_v1::FailureReason::Stopped as u32)
+        );
+        assert!(cap.st.sessions[&1].stopped);
+        let ev = h.take();
+        assert!(ev.iter().any(
+            |e| matches!(e, Event::CaptureFrameCancelled { frame } if *frame == pending[0].frame)
+        ));
+        assert!(
+            ev.iter()
+                .any(|e| matches!(e, Event::CaptureSessionEnded { .. }))
+        );
+        h.comp
+            .capture_done(pending[0].frame, &[], Duration::ZERO, Transform::Normal);
+
+        let source2 = cap
+            .st
+            .out_src
+            .as_ref()
+            .expect("output sources")
+            .create_source(&output, &cap.qh, ());
+        let _s2 = cap.st.copy.as_ref().expect("copy").create_session(
+            &source2,
+            copy_v1::Options::empty(),
+            &cap.qh,
+            Tag(2),
+        );
+        cap.sync(&mut h);
+        assert!(cap.st.sessions[&2].stopped);
+        assert!(h.take().iter().any(|e| matches!(
+            e,
+            Event::CaptureRefused {
+                source: CaptureSource::Output(_),
+                ..
+            }
+        )));
+    });
 }
 
 #[test]
 fn screencopy_regions_and_resized_outputs() {
-    let mut h = Harness::new();
-    let mut cap = CapClient::new(&mut h, capture_caps());
-    let output = cap.st.output.clone().expect("output");
-    let wlr = cap.st.wlr.clone().expect("wlr-screencopy");
+    bounded(LIMIT, || {
+        let mut h = Harness::new();
+        let mut cap = CapClient::new(&mut h, capture_caps());
+        let output = cap.st.output.clone().expect("output");
+        let wlr = cap.st.wlr.clone().expect("wlr-screencopy");
 
-    let mut desc = output_desc();
-    desc.scale = 2.0;
-    h.comp.update_output(h.output, desc);
-    cap.sync(&mut h);
-    let frame = wlr.capture_output_region(1, &output, 10, 20, 100, 50, &cap.qh, Tag(1));
-    cap.sync(&mut h);
-    let f = &cap.st.frames[&1];
-    assert_eq!(
-        f.buffer,
-        Some((wl_shm::Format::Xrgb8888 as u32, 200, 100, 800))
-    );
-    assert!(f.buffer_done);
-    let (buffer, file) = cap.buffer(200, 100);
-    frame.copy(&buffer);
-    cap.sync(&mut h);
-    let work = frames(&h.take());
-    assert_eq!(work.len(), 1);
-    assert_eq!(work[0].region, Some(Rect::new(10, 20, 100, 50)));
-    assert!(work[0].immediate && work[0].paint_cursors);
-    fill(&work[0], [1, 2, 3]);
-    h.comp.capture_done(
-        work[0].frame,
-        &[],
-        Duration::from_millis(5),
-        Transform::Normal,
-    );
-    cap.sync(&mut h);
-    assert!(cap.st.frames[&1].ready);
-    let mut px = [0u8; 4];
-    file.read_exact_at(&mut px, 0).expect("read");
-    assert_eq!(px, [3, 2, 1, 0xff]);
+        let mut desc = output_desc();
+        desc.scale = 2.0;
+        h.comp.update_output(h.output, desc);
+        cap.sync(&mut h);
+        let frame = wlr.capture_output_region(1, &output, 10, 20, 100, 50, &cap.qh, Tag(1));
+        cap.sync(&mut h);
+        let f = &cap.st.frames[&1];
+        assert_eq!(
+            f.buffer,
+            Some((wl_shm::Format::Xrgb8888 as u32, 200, 100, 800))
+        );
+        assert!(f.buffer_done);
+        let (buffer, file) = cap.buffer(200, 100);
+        frame.copy(&buffer);
+        cap.sync(&mut h);
+        let work = frames(&h.take());
+        assert_eq!(work.len(), 1);
+        assert_eq!(work[0].region, Some(Rect::new(10, 20, 100, 50)));
+        assert!(work[0].immediate && work[0].paint_cursors);
+        fill(&work[0], [1, 2, 3]);
+        h.comp.capture_done(
+            work[0].frame,
+            &[],
+            Duration::from_millis(5),
+            Transform::Normal,
+        );
+        cap.sync(&mut h);
+        assert!(cap.st.frames[&1].ready);
+        let mut px = [0u8; 4];
+        file.read_exact_at(&mut px, 0).expect("read");
+        assert_eq!(px, [3, 2, 1, 0xff]);
 
-    let frame2 = wlr.capture_output(0, &output, &cap.qh, Tag(2));
-    cap.sync(&mut h);
-    let (w, hh) = cap.st.frames[&2]
-        .buffer
-        .map(|b| (b.1, b.2))
-        .expect("buffer");
-    let (buffer2, _f2) = cap.buffer(w, hh);
-    frame2.copy_with_damage(&buffer2);
-    cap.sync(&mut h);
-    let work = frames(&h.take());
-    assert_eq!(work.len(), 1);
-    assert!(!work[0].immediate, "copy_with_damage waits for new content");
-    let mut desc = output_desc();
-    desc.mode = [1280, 720];
-    h.comp.update_output(h.output, desc);
-    cap.sync(&mut h);
-    assert_eq!(cap.st.frames[&2].failed, Some(0));
-    assert!(
-        h.take().iter().any(
+        let frame2 = wlr.capture_output(0, &output, &cap.qh, Tag(2));
+        cap.sync(&mut h);
+        let (w, hh) = cap.st.frames[&2]
+            .buffer
+            .map(|b| (b.1, b.2))
+            .expect("buffer");
+        let (buffer2, _f2) = cap.buffer(w, hh);
+        frame2.copy_with_damage(&buffer2);
+        cap.sync(&mut h);
+        let work = frames(&h.take());
+        assert_eq!(work.len(), 1);
+        assert!(!work[0].immediate, "copy_with_damage waits for new content");
+        let mut desc = output_desc();
+        desc.mode = [1280, 720];
+        h.comp.update_output(h.output, desc);
+        cap.sync(&mut h);
+        assert_eq!(cap.st.frames[&2].failed, Some(0));
+        assert!(h.take().iter().any(
             |e| matches!(e, Event::CaptureFrameCancelled { frame } if *frame == work[0].frame)
-        )
-    );
+        ));
+    });
 }
 
 fn grim_available() -> bool {
@@ -857,41 +848,43 @@ fn grim_captures_the_output_and_only_allowed_windows() {
 
 #[test]
 fn capture_targets_use_the_stages_render_formats() {
-    let ab24 = u32::from_le_bytes(*b"AB24");
-    let nv12 = u32::from_le_bytes(*b"NV12");
-    let mut sampling = std::collections::BTreeMap::new();
-    sampling.insert(XR24, vec![0u64, 0x0100_0000_0000_0001]);
-    sampling.insert(nv12, vec![0u64]);
-    let mut render = std::collections::BTreeMap::new();
-    render.insert(XR24, vec![0u64]);
-    let config = Config {
-        dmabuf: Some(DmabufConfig::new((226 << 8) | 128, sampling)),
-        capture_formats: Some(render),
-        ..Config::default()
-    };
-    let mut h = Harness::with_config(config);
-    let mut cap = CapClient::new(&mut h, capture_caps());
-    let output = cap.st.output.clone().expect("output");
-    let source = cap
-        .st
-        .out_src
-        .as_ref()
-        .expect("output sources")
-        .create_source(&output, &cap.qh, ());
-    let _session = cap.st.copy.as_ref().expect("copy").create_session(
-        &source,
-        copy_v1::Options::empty(),
-        &cap.qh,
-        Tag(1),
-    );
-    cap.sync(&mut h);
-    assert_eq!(cap.st.sessions[&1].dmabuf_formats, vec![(XR24, vec![0])]);
+    bounded(LIMIT, || {
+        let ab24 = u32::from_le_bytes(*b"AB24");
+        let nv12 = u32::from_le_bytes(*b"NV12");
+        let mut sampling = std::collections::BTreeMap::new();
+        sampling.insert(XR24, vec![0u64, 0x0100_0000_0000_0001]);
+        sampling.insert(nv12, vec![0u64]);
+        let mut render = std::collections::BTreeMap::new();
+        render.insert(XR24, vec![0u64]);
+        let config = Config {
+            dmabuf: Some(DmabufConfig::new((226 << 8) | 128, sampling)),
+            capture_formats: Some(render),
+            ..Config::default()
+        };
+        let mut h = Harness::with_config(config);
+        let mut cap = CapClient::new(&mut h, capture_caps());
+        let output = cap.st.output.clone().expect("output");
+        let source = cap
+            .st
+            .out_src
+            .as_ref()
+            .expect("output sources")
+            .create_source(&output, &cap.qh, ());
+        let _session = cap.st.copy.as_ref().expect("copy").create_session(
+            &source,
+            copy_v1::Options::empty(),
+            &cap.qh,
+            Tag(1),
+        );
+        cap.sync(&mut h);
+        assert_eq!(cap.st.sessions[&1].dmabuf_formats, vec![(XR24, vec![0])]);
 
-    let mut render = std::collections::BTreeMap::new();
-    render.insert(ab24, vec![0u64]);
-    h.comp.set_capture_formats(render);
-    cap.sync(&mut h);
-    let s = &cap.st.sessions[&1];
-    assert_eq!(s.done, 2);
-    assert_eq!(s.dmabuf_formats.last(), Some(&(ab24, vec![0])));
+        let mut render = std::collections::BTreeMap::new();
+        render.insert(ab24, vec![0u64]);
+        h.comp.set_capture_formats(render);
+        cap.sync(&mut h);
+        let s = &cap.st.sessions[&1];
+        assert_eq!(s.done, 2);
+        assert_eq!(s.dmabuf_formats.last(), Some(&(ab24, vec![0])));
+    });
 }

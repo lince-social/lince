@@ -657,9 +657,21 @@ mod tests {
         assert!(!flow.acknowledge(serial + 1, &token));
         assert!(flow.acknowledge(serial, &token));
         assert!(flow.acknowledge(serial, "anything"));
-        for _ in 0..EVENT_LIMIT - 1 {
-            flow.issue(0).unwrap();
+        assert!(
+            flow.pending.is_empty(),
+            "the acknowledged event is no longer pending"
+        );
+        // The contract allows EVENT_LIMIT unacknowledged events, the replies still owed to
+        // requests in flight counted among them.
+        for _ in 0..EVENT_LIMIT - IN_FLIGHT_LIMIT {
+            flow.issue(IN_FLIGHT_LIMIT).unwrap();
         }
+        assert!(!flow.room(IN_FLIGHT_LIMIT));
+        assert!(flow.issue(IN_FLIGHT_LIMIT).is_err());
+        for reserved in (0..IN_FLIGHT_LIMIT).rev() {
+            flow.issue(reserved).unwrap();
+        }
+        assert_eq!(flow.pending.len(), EVENT_LIMIT);
         assert!(flow.issue(0).is_err());
         assert!(!Flow::default().room(EVENT_LIMIT));
     }

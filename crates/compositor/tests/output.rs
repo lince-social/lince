@@ -5,8 +5,9 @@
 mod common;
 
 use std::os::unix::net::UnixStream;
+use std::time::Duration;
 
-use common::{Harness, output_desc};
+use common::{Harness, bounded, output_desc, read_queue};
 use lince_compositor::ClientCaps;
 use wayland_client::protocol::{wl_callback, wl_output, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
@@ -168,60 +169,43 @@ impl Program {
     }
 
     fn read(&mut self) {
-        loop {
-            self.queue
-                .dispatch_pending(&mut self.told)
-                .expect("dispatch pending");
-            let Some(guard) = self.queue.prepare_read() else {
-                continue;
-            };
-            match guard.read() {
-                Ok(_) => continue,
-                Err(wayland_client::backend::WaylandError::Io(e))
-                    if e.kind() == std::io::ErrorKind::WouldBlock =>
-                {
-                    break;
-                }
-                Err(e) => panic!("client read failed: {e}"),
-            }
-        }
-        self.queue
-            .dispatch_pending(&mut self.told)
-            .expect("dispatch pending");
+        read_queue(&mut self.queue, &mut self.told);
     }
 }
 
 #[test]
 fn a_changed_output_tells_its_new_mode_scale_and_logical_size() {
-    let mut h = Harness::new();
-    let mut p = Program::connect(&mut h);
-    let (Some(output), Some(manager)) = (p.told.output.clone(), p.told.manager.clone()) else {
-        panic!("wl_output and zxdg_output_manager_v1 are offered");
-    };
-    manager.get_xdg_output(&output, &p.qh, ());
-    p.roundtrip(&mut h);
-    assert_eq!(
-        p.told.done.last(),
-        Some(&((1920, 1080), 1)),
-        "as it started"
-    );
-    assert_eq!(p.told.logical.last(), Some(&(1920, 1080)), "as it started");
+    bounded(Duration::from_secs(60), || {
+        let mut h = Harness::new();
+        let mut p = Program::connect(&mut h);
+        let (Some(output), Some(manager)) = (p.told.output.clone(), p.told.manager.clone()) else {
+            panic!("wl_output and zxdg_output_manager_v1 are offered");
+        };
+        manager.get_xdg_output(&output, &p.qh, ());
+        p.roundtrip(&mut h);
+        assert_eq!(
+            p.told.done.last(),
+            Some(&((1920, 1080), 1)),
+            "as it started"
+        );
+        assert_eq!(p.told.logical.last(), Some(&(1920, 1080)), "as it started");
 
-    let mut desc = output_desc();
-    desc.mode = [2560, 1440];
-    desc.scale = 2.0;
-    h.comp.update_output(h.output, desc);
-    p.roundtrip(&mut h);
-    assert_eq!(
-        p.told.done.last(),
-        Some(&((2560, 1440), 2)),
-        "the new mode and scale, then done: {:?}",
-        p.told.done
-    );
-    assert_eq!(
-        p.told.logical.last(),
-        Some(&(1280, 720)),
-        "the new logical size: {:?}",
-        p.told.logical
-    );
+        let mut desc = output_desc();
+        desc.mode = [2560, 1440];
+        desc.scale = 2.0;
+        h.comp.update_output(h.output, desc);
+        p.roundtrip(&mut h);
+        assert_eq!(
+            p.told.done.last(),
+            Some(&((2560, 1440), 2)),
+            "the new mode and scale, then done: {:?}",
+            p.told.done
+        );
+        assert_eq!(
+            p.told.logical.last(),
+            Some(&(1280, 720)),
+            "the new logical size: {:?}",
+            p.told.logical
+        );
+    });
 }

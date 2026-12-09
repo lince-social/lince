@@ -148,6 +148,18 @@ Opening a menu and choosing in it re-run one computation more each (`tests/costs
 ≤ 4, and still the same with 7 other dropdowns). Test:
 `controls::dd_the_keyboard_leaving_the_dropdown_closes_its_menu`.
 
+**A page built again keeps an open menu open.** A component that builds its page anew from each
+answer (the Topology Castle) disposed the dropdown with its open menu, so the menu snapped shut
+whenever an answer landed while it was open (case 029 met it twice: the room and the wall added
+by the press before). Now a dropdown going while its menu is open leaves the popup shown and hands
+it over (`Handover`): the dropdown of the same name the new page makes in the same item opens its
+own menu in the next turn — its toggle laid out by then — with its choices, the keyboard back on
+the choice it was on (a long menu's highlight too) or on the toggle, and the old popup closes in
+the same transaction. With no such dropdown, the popup closes in the next turn. A dropdown whose
+choices change in place still closes its menu (DD: new choices). Tests:
+`controls::dd_a_page_built_again_keeps_its_open_menu_and_the_keyboard_on_its_choice`,
+`controls::dd_a_long_menu_built_again_keeps_its_highlighted_choice`.
+
 **State at the round's early end** (the owner's decision of 28 November): both changes above are
 tested (22 tests on the stage double and 1 on the real Stage's null host passed at 10:27 on the
 tree of 3b322be3) and not measured — no figures were taken for them; the dropdown's rows in

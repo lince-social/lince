@@ -7,6 +7,11 @@
 //! the keyboard back to the toggle, and choosing an entry closes it, gives the keyboard back and
 //! runs the dropdown's action. The menu's choices exist only while it is open, so they are never
 //! in the Tab order while it is closed.
+//!
+//! A page built again while a menu is open (an answer that changed what the page shows) keeps the
+//! menu open: the dropdown of the same name the new page makes in the same item takes it over,
+//! with the new choices and the keyboard on the choice (or the toggle) it was on
+//! (`Handover`).
 
 use crate::look::{self, ACCENT, BODY, INK, MUTED, SELECTED};
 use crate::popup::{self, PopupDef};
@@ -60,6 +65,62 @@ struct State {
     /// A long menu's list and its highlighted choice, while it is open.
     long: Cell<Option<(NodeIdx, Signal<usize>)>>,
     title: Arc<str>,
+    /// The item the toggle is in.
+    item: Cell<ItemId>,
+    /// The open menu's choices, as it shows them.
+    shown: RefCell<Vec<Arc<str>>>,
+}
+
+/// Where the keyboard was in a menu handed over.
+#[derive(Clone, Debug, PartialEq)]
+enum Kept {
+    Toggle,
+    Choice(Arc<str>),
+    Elsewhere,
+}
+
+/// A menu that was open when its dropdown went with the page that held it: the popup, still
+/// shown, for the dropdown of the same name the page makes again in the same item. Taken within
+/// the turn that made it; one not taken closes in the next turn.
+struct Handover {
+    item: ItemId,
+    name: Arc<str>,
+    popup: ItemId,
+    kept: Kept,
+}
+
+thread_local! {
+    static HANDOVER: RefCell<Vec<Handover>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The menu handed over to a dropdown named `name` in `item`, if one waits.
+fn take_handover(item: ItemId, name: &str) -> Option<Handover> {
+    HANDOVER.with(|h| {
+        let mut h = h.borrow_mut();
+        let i = h.iter().position(|o| o.item == item && &*o.name == name)?;
+        Some(h.swap_remove(i))
+    })
+}
+
+/// Where the keyboard is in dropdown `st`'s open menu.
+fn kept(w: &World, st: &State) -> Kept {
+    let Some(n) = w.focus.map(|f| f.1) else {
+        return Kept::Elsewhere;
+    };
+    if n == st.toggle.get() {
+        return Kept::Toggle;
+    }
+    let shown = st.shown.borrow();
+    if let Some(i) = st.rows.borrow().iter().position(|r| *r == n) {
+        return shown.get(i).cloned().map_or(Kept::Elsewhere, Kept::Choice);
+    }
+    match st.long.get() {
+        Some((list, hl)) if list == n => w
+            .peek(hl)
+            .and_then(|i| shown.get(i).cloned())
+            .map_or(Kept::Elsewhere, Kept::Choice),
+        _ => Kept::Elsewhere,
+    }
 }
 
 /// A dropdown under `parent`, filling its width: `choices` and `selected` are read in
@@ -86,6 +147,8 @@ pub fn dropdown(
         rows: RefCell::new(Vec::new()),
         long: Cell::new(None),
         title: Arc::from(def.name),
+        item: Cell::new(0),
+        shown: RefCell::new(Vec::new()),
     });
     let toggle = w.node(
         parent,
@@ -100,6 +163,7 @@ pub fn dropdown(
         look::control_visual(),
     );
     st.toggle.set(toggle);
+    st.item.set(w.rows.item[toggle as usize]);
     let placeholder: Arc<str> = Arc::from(def.placeholder);
     let caption = w.bound_label(
         toggle,
@@ -205,11 +269,67 @@ pub fn dropdown(
     });
     let s4 = st.clone();
     w.on_cleanup(move |w| {
-        if let Some(p) = s4.open.take() {
-            popup::close(w, p);
-        }
+        // Its page is being built again, or has gone: an open menu is left shown for the
+        // dropdown the new page makes (it takes it in this turn), and closes in the next turn
+        // when none does. Until then it still answers: a choice or Escape in it closes it.
+        let Some(popup) = s4.open.get() else { return };
+        let (item, name) = (s4.item.get(), s4.title.clone());
+        let kept = kept(w, &s4);
+        // Its toggle's row is released with the page and may be reused: the menu's closing
+        // must not mark that row collapsed.
+        s4.toggle.set(lince_content::rows::NIL);
+        HANDOVER.with(|h| {
+            h.borrow_mut().push(Handover {
+                item,
+                name: name.clone(),
+                popup,
+                kept,
+            })
+        });
+        w.after(0, move |w| {
+            if take_handover(item, &name).is_some() && popup::is_open(popup) {
+                popup::close(w, popup);
+            }
+        });
     });
+    if let Some(h) = take_handover(st.item.get(), def.name) {
+        // The new toggle is laid out at the end of this turn: the menu opens under it in the
+        // next, and the one handed over closes in the same transaction.
+        let s6 = st.clone();
+        w.after(0, move |w| take_over(w, &s6, h));
+    }
     toggle
+}
+
+/// Dropdown `st` takes over menu `h` from the one its page replaced: its own menu opens with its
+/// choices, the keyboard back on the choice it was on (or the toggle), and `h`'s popup closes.
+/// Nothing opens when that menu closed meanwhile (a choice made in it, Escape, a press outside).
+fn take_over(w: &mut World, st: &Rc<State>, h: Handover) {
+    if !popup::is_open(h.popup) {
+        return;
+    }
+    popup::close(w, h.popup);
+    if st.open.get().is_some() {
+        return;
+    }
+    open(w, st);
+    if st.open.get().is_none() {
+        return;
+    }
+    let at = match &h.kept {
+        Kept::Choice(c) => st.shown.borrow().iter().position(|s| s == c),
+        Kept::Toggle | Kept::Elsewhere => None,
+    };
+    let row = at.and_then(|i| st.rows.borrow().get(i).copied());
+    if let (Some(i), Some((list, hl))) = (at, st.long.get()) {
+        w.set(hl, i);
+        w.list_scroll_to(list, i as u32);
+        w.set_focus(Some(list));
+    } else if let Some(row) = row {
+        w.set_focus(Some(row));
+    } else if h.kept != Kept::Elsewhere {
+        w.set_focus(Some(st.toggle.get()));
+    }
 }
 
 /// A dropdown over a fixed list of `options` whose chosen index is `value`.
@@ -249,6 +369,7 @@ fn open(w: &mut World, st: &Rc<State>) {
     let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
         s.open.set(None);
         s.rows.borrow_mut().clear();
+        s.shown.borrow_mut().clear();
         s.long.set(None);
         w.set(s.is_open, false);
         set_expanded(w, s.toggle.get(), false);
@@ -295,6 +416,7 @@ fn choose(w: &mut World, st: &Rc<State>, i: usize) {
 fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let all = w.untrack(|w| w.read(st.choices));
     let chosen = w.untrack(|w| w.read(st.selected));
+    st.shown.borrow_mut().clone_from(&all);
     let frame = w.node(
         root,
         NodeKind::Box,

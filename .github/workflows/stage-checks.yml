@@ -100,12 +100,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
           args=""
           for p in $PACKAGES; do args="$args -p $p"; done
-          # Tolerated test targets, one per line; any other failure, or a failure without cargo's
-          # failed-target summary (a compile error), fails the step.
-          # - `-p lince-interface --test children` fails on GitHub's runners whatever the stage:
-          #   the runner process holds CAP_SYS_NICE, so children.rs's "the program keeps using it"
-          #   assertion cannot hold there.
-          allowed='-p lince-interface --test children'
+          # No test target is tolerated: any failure fails the step, and the failed targets are
+          # listed (a failure without cargo's failed-target summary is a compile error).
           log="$RUNNER_TEMP/test.log"
           set -o pipefail
           status=0
@@ -120,17 +116,10 @@ jobs:
           ')
           if [ -z "$failed" ]; then
             echo "::error::cargo test failed (status $status) without a failed-target summary"
-            exit "$status"
+          else
+            echo "::error::test targets failed: $(printf '%s\n' "$failed" | paste -sd ';' | sed 's/;/; /g')"
           fi
-          echo "Failed targets:"
-          printf '%s\n' "$failed" | sed 's/^/  /'
-          unexpected=$(printf '%s\n' "$failed" | grep -vxF -f <(printf '%s\n' "$allowed") || true)
-          if [ -n "$unexpected" ]; then
-            echo "::error::test targets failed: $(printf '%s\n' "$unexpected" | paste -sd ';' | sed 's/;/; /g')"
-            exit "$status"
-          fi
-          tolerated=$(printf '%s\n' "$failed" | paste -sd ';' | sed 's/;/; /g')
-          echo "::warning::Tolerated known failures (children: CAP_SYS_NICE on GitHub runners; store: already failing on main, run 47519774788): $tolerated. Every other test target passed."
+          exit "$status"
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4

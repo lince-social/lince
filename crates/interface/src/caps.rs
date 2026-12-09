@@ -124,11 +124,18 @@ pub fn clear_inherited() -> Start {
     let ambient_cleared = clear_ambient_capability_set().is_ok();
     let inheritable_cleared = match capabilities(None) {
         Ok(sets) if sets.inheritable.is_empty() => true,
+        // capget reports the permitted and effective sets a confining LSM lets the thread use,
+        // not the ones it holds: AppArmor intersects them with the profile's allowed
+        // capabilities, and Ubuntu confines a process that made a user namespace in a profile
+        // that allows none. Written back, that view dropped CAP_SYS_NICE from this process. The
+        // status file read above shows what the thread holds; with the union nothing held is
+        // dropped and nothing more is asked for (capset refuses a set larger than the held one).
         Ok(sets) => set_capabilities(
             None,
             CapabilitySets {
+                effective: sets.effective | CapabilitySet::from_bits_retain(before.effective),
+                permitted: sets.permitted | CapabilitySet::from_bits_retain(before.permitted),
                 inheritable: CapabilitySet::empty(),
-                ..sets
             },
         )
         .is_ok(),

@@ -228,7 +228,7 @@ fn main() {
                     effective: SYS_NICE,
                     ambient: 0
                 },
-                "the program keeps using it; nothing to pass on"
+                "the program keeps using it; nothing to pass on: {start:?}"
             );
             assert!(start.after.sys_nice() && !start.after.passes_on());
             assert_eq!(start.threads, 1);

@@ -1,0 +1,21 @@
+Import "../Botany-and-plant-science.lingua"
+
+Read roots, stems, and leaves as organs shaped by their work (@bot-organs: 0, is #chapter, #part-of @botany-and-plant-science, #source "../sources/Botany-Ha-Morrow-Algiers.lingua#r_1N0J1D0JK32ZAP5T08EHGBSJKK", #source "../sources/Science-of-Plants-Minnesota.lingua#r_4C31H79E0V4VSXN6KDS67RVDJ6", #source "../sources/Biology-2e-OpenStax.lingua#r_6VFHCDTREFY8D6QH1ZTENWG52Y", #botany-and-plant-science "Water-potential-and-transpiration.lingua#r_J1HCY2W42YHG7BEWHHN6RA9GEC") { r_FYQV6NGWKN8P28AHMT9PBXGB9J
+**Read:** [Botany — Melissa Ha, Maria Morrow, and Kammy Algiers, LibreTexts](../sources/Botany-Ha-Morrow-Algiers.lingua#r_1N0J1D0JK32ZAP5T08EHGBSJKK), sections 3.2 Roots, 3.3 Stems, and 3.4 Leaves in full, including their modifications; [The Science of Plants — Tom Michaels, Emily Hoover, Laura Irish, and colleagues, University of Minnesota](../sources/Science-of-Plants-Minnesota.lingua#r_4C31H79E0V4VSXN6KDS67RVDJ6), chapters 3 How Plants Grow, Part 1 and 5 Inside Plants, and section 6.2 Woody Growth; [Biology 2e, chapters 8 and 30–32 — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-OpenStax.lingua#r_6VFHCDTREFY8D6QH1ZTENWG52Y), sections 30.2 Stems, 30.3 Roots, and 30.4 Leaves.
+
+A vascular plant has two connected systems: the root system below ground and the shoot system above, made of stems carrying leaves, buds, and later flowers. Roots anchor the plant and absorb water and minerals; most absorption happens near the tips, where fine root hairs greatly increase the surface in contact with soil. Root systems can be a main taproot with branches or a mass of similar fibrous roots, and many roots form partnerships with fungi that extend their reach.
+
+Stems hold leaves up to the light and connect roots with leaves through the vascular tissue. A stem is divided into nodes, where leaves and buds attach, and internodes between them; this repeated node–internode unit is what makes plant bodies modular. Buds in the angle of each leaf can grow into branches, so cutting the tip often makes a plant bushier, a fact gardeners use. In woody plants the vascular cambium adds a ring of wood each growing season in climates with seasons, which is why tree rings can be read as a record.
+
+Leaves are the main organs of photosynthesis. A thin, flat blade gives a large surface for light and gas exchange. Inside, photosynthetic cells are packed under the upper surface and loosely arranged with air spaces below; veins bring water and carry sugar away. The epidermis is covered by a waxy cuticle that limits water loss, and pores called stomata, each between two guard cells, open and close to let carbon dioxide in, at the price of letting water vapour out. This trade-off between carbon gain and water loss runs through the next lessons.
+
+Organs are often modified for other work: storage roots (cassava, carrot), underground stems (potato tubers, ginger rhizomes), tendrils, spines, and the succulent leaves or stems of plants of dry places. Identifying an organ by its position and anatomy rather than its appearance (a potato is a stem because it has nodes with buds) is a basic botanical skill.
+
+**Work:** collect (where permitted) or photograph a root, a stem, and a leaf of your plant and of one contrasting plant, such as a grass against a bean. For each, describe its form, cut a simple cross-section if possible, and compare the arrangement of vascular tissue. Identify one modified organ in your kitchen (a tuber, bulb, or storage root) and justify which organ it is from its structure.
+
+Shared and neighbouring material: [Read soils and regolith as evolving materials in a landscape](../../../earth/geology/surface/Soil-profiles-regolith-and-parent-material.lingua#r_6M1BCEWCJFN5MSFV00F3G22AV6) for the medium roots grow in; soils themselves are the subject of [Soil science](../../../earth/soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+
+**Continue:** [Explain water movement with water potential and transpiration](Water-potential-and-transpiration.lingua#r_J1HCY2W42YHG7BEWHHN6RA9GEC).
+
+**Return:** [Botany and plant science](../Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+} r_FYQV6NGWKN8P28AHMT9PBXGB9J

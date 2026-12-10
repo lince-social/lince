@@ -1,0 +1,26 @@
+Import "Environmental-chemistry.lingua"
+Import "sources/Environmental-Toxicology-van-Gestel-LibreTexts.lingua"
+Import "sources/Geochemistry-Lower-LibreTexts.lingua"
+Import "sources/Chemicals-in-the-Environment-MIT-1-725J.lingua"
+Import "sources/Atmospheric-Chemistry-MIT-1-84J.lingua"
+Import "sources/WHO-Guidelines-for-drinking-water-quality.lingua"
+Import "sources/Scientific-Assessment-of-Ozone-Depletion-2022.lingua"
+Import "sources/CONAMA-Resolucao-357-2005.lingua"
+Import "sources/Cadernos-Tematicos-Quimica-Ambiental-QNEsc.lingua"
+
+Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles (@ev-sources: 0, is #chapter, #part-of @environmental-chemistry) { r_07JRPGQ49X2AF73T0J61N6J0GV
+Van Gestel's open book carries chemical fate and partitioning; Lower's gives budgets, waters and the atmosphere; MIT 1.725J is the quantitative spine for water and fate, MIT 1.84J for atmospheric chemistry; the WHO guidelines and the WMO ozone assessment are primary international syntheses; CONAMA 357 and the Química Nova na Escola thematic issue give the Brazilian legal frame and vocabulary in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
+
+- [Environmental Toxicology — Moes, van Gestel and van Beek, LibreTexts](sources/Environmental-Toxicology-van-Gestel-LibreTexts.lingua#r_102AAKMVSZMBAT6JK26XNB19YY) — compartments, sources, fate processes, partitioning, metal speciation, risk; CC BY 4.0.
+- [Geochemistry — Stephen Lower, LibreTexts](sources/Geochemistry-Lower-LibreTexts.lingua#r_1PDC134PDVS3PJMH54TJ1TD2YR) — lithosphere, hydrosphere, oceans and their budgets, atmosphere; CC BY-NC 3.0.
+- [Chemicals in the Environment: Fate and Transport — Hemond and Chuang, MIT 1.725J, Fall 2004](sources/Chemicals-in-the-Environment-MIT-1-725J.lingua#r_21JKZJW9XQF2FZ3DX3T9PQYTT2) — mass balance, equilibria, partitioning, natural waters, redox, BOD/DO, transport, atmospheric chemistry; CC BY-NC-SA 4.0.
+- [Atmospheric Chemistry — Jesse Kroll, MIT 1.84J, Fall 2013](sources/Atmospheric-Chemistry-MIT-1-84J.lingua#r_2XYV5FZCKFFFEY6P1Z165T3RQB) — stratospheric and tropospheric chemistry, ozone pollution, acid formation, chemistry and climate; CC BY-NC-SA 4.0.
+- [Guidelines for drinking-water quality, fourth edition incorporating the first and second addenda — World Health Organization](sources/WHO-Guidelines-for-drinking-water-quality.lingua#r_3AW1HW18PH596AZPEW2JR2Y7HB) — health-based drinking-water guidelines and chemical fact sheets; CC BY-NC-SA 3.0 IGO.
+- [Scientific Assessment of Ozone Depletion: 2022 — WMO, GAW Report No. 278](sources/Scientific-Assessment-of-Ozone-Depletion-2022.lingua#r_3Z13XS645KA9J6W2T34DJCGPQ5) — ozone-depleting substances, ozone trends, polar ozone, the Montreal Protocol; free, figures public domain.
+- [Resolução CONAMA nº 357, de 17 de março de 2005 — Conselho Nacional do Meio Ambiente](sources/CONAMA-Resolucao-357-2005.lingua#r_430KN4FYXBNRGYWVSWA69M30JT) — classificação dos corpos de água e padrões de qualidade, em português; Brazilian federal law.
+- [Cadernos Temáticos de Química Nova na Escola nº 1, Química Ambiental — Sociedade Brasileira de Química](sources/Cadernos-Tematicos-Quimica-Ambiental-QNEsc.lingua#r_4FS73VFXK1RPQKPMZBHCKSVZ6T) — química ambiental para professores, em português; free PDFs.
+
+All eight were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the section bodies of both LibreTexts books, the MIT lecture notes, the WHO PDF tables and numerical values, the ozone assessment PDFs, the amendments to CONAMA 357, and the bodies of the QNEsc articles. The IPCC AR6 chapter 5, cited in one Work task, was seen only on Cambridge Core (open access, CC BY-NC-ND 4.0) because ipcc.ch refused automated access, so it is not a source Record. Every document stays external to the repository.
+
+**Return:** [Environmental chemistry](Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
+} r_07JRPGQ49X2AF73T0J61N6J0GV

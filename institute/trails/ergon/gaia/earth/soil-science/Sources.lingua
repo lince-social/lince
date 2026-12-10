@@ -1,0 +1,20 @@
+Import "Soil-science.lingua"
+Import "sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua"
+Import "sources/Soils-Laboratory-Manual-Moorberg-Crouse.lingua"
+Import "sources/World-Reference-Base-for-Soil-Resources-2022.lingua"
+Import "sources/Sistema-Brasileiro-de-Classificacao-de-Solos.lingua"
+Import "sources/Embrapa-Solos-SiBCS-Portal.lingua"
+
+Soil science sources — open textbooks, a laboratory manual, and the international and Brazilian classifications (@sls-sources: 0, is #chapter, #part-of @soil-science) { r_0E0VQ6P236K15PRQ1413N67CJP
+Anderson and Fidel's open Introduction to Soil Science carries the sustained reading, and Moorberg and Crouse's laboratory manual turns it into measurements and problem sets; both are CC BY and linked to each other. The IUSS World Reference Base, fourth edition, is the international classification and field guide. Embrapa's Sistema Brasileiro de Classificação de Solos, sixth edition, and its explanatory web pages give the Brazilian system, in Portuguese, with the soils that dominate the country.
+
+- [Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel](sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G)
+- [Soils Laboratory Manual, K-State Edition — Colby J. Moorberg and David A. Crouse](sources/Soils-Laboratory-Manual-Moorberg-Crouse.lingua#r_0SZCCMN5DZ5P9JTQ9GS0E5Z5G9)
+- [World Reference Base for Soil Resources, fourth edition — IUSS Working Group WRB](sources/World-Reference-Base-for-Soil-Resources-2022.lingua#r_1M4BBQ349WAKACF2RBJ54WQCMP)
+- [Sistema Brasileiro de Classificação de Solos, sexta edição — Embrapa Solos](sources/Sistema-Brasileiro-de-Classificacao-de-Solos.lingua#r_1NFNYVYWYJ79MDVABCSN4YACHS)
+- [Sistema Brasileiro de Classificação de Solos — the Embrapa Solos web pages](sources/Embrapa-Solos-SiBCS-Portal.lingua#r_2V7JJ1GA0YRHYVY4ENMBT48QA2)
+
+All five were opened on their official pages on 2026-12-10; each Record says what was seen and what was not. Licences differ: the two US open books are CC BY 4.0, and the WRB and Embrapa documents are free downloads without a stated open licence. The USDA Soil Survey Manual was intended as a further source, but the NRCS site refused automated requests, so it is not cited. Books and datasets stay external; keep downloads in your own study storage, never in this repository.
+
+**Return:** [Soil science](Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_0E0VQ6P236K15PRQ1413N67CJP

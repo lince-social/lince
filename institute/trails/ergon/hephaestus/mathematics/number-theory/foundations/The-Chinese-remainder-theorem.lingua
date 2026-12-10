@@ -1,0 +1,21 @@
+Import "../Number-theory.lingua"
+
+Solve simultaneous congruences with the Chinese remainder theorem (@nt-crt: 0, is #chapter, #part-of @number-theory, #source "../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ", #source "../sources/Elementary-Number-Theory-Raji.lingua#r_JZ5ZNGM786X7PN0ZE87YBE2XMP", #source "../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z", #source "../sources/MIT-18-781-Theory-of-Numbers.lingua#r_KFC59BCBAT40SE4026RHEEN6PH", #number-theory "Fermat-Euler-and-the-phi-function.lingua#r_SE7DAN9EY26R19MAFDEXKR2698") { r_RJ25B7YEBQKEC3KW5HZ849V8BW
+**Read:** [Elementary Number Theory: Primes, Congruences, and Secrets — William Stein](../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ), section 2.2 "The Chinese Remainder Theorem"; [An Introductory Course in Elementary Number Theory — Wissam Raji](../sources/Elementary-Number-Theory-Raji.lingua#r_JZ5ZNGM786X7PN0ZE87YBE2XMP), section 3.4 "The Chinese Remainder Theorem"; [Number Theory: In Context and Interactive, 2024/6 edition — Karl-Dieter Crisman](../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z), sections 5.3 "Systems of Linear Congruences" and 5.4 "Using the Chinese Remainder Theorem"; [MIT OpenCourseWare 18.781 Theory of Numbers — Abhinav Kumar](../sources/MIT-18-781-Theory-of-Numbers.lingua#r_KFC59BCBAT40SE4026RHEEN6PH), session 5.
+
+A classical problem from the Chinese mathematical text Sunzi Suanjing asks for a number that leaves remainder 2 when counted by threes, 3 when counted by fives, and 2 when counted by sevens. In modern notation: x ≡ 2 (mod 3), x ≡ 3 (mod 5), x ≡ 2 (mod 7). The **Chinese remainder theorem** says that if the moduli n₁, …, nₖ are pairwise coprime, such a system always has a solution, and the solution is unique modulo the product N = n₁n₂⋯nₖ.
+
+The proof is a construction. For each i, let Nᵢ = N/nᵢ. Because the moduli are pairwise coprime, gcd(Nᵢ, nᵢ) = 1, so Nᵢ has an inverse Mᵢ modulo nᵢ. Then x = a₁N₁M₁ + … + aₖNₖMₖ works: modulo nᵢ every term except the i-th vanishes (since nᵢ divides the other Nⱼ), and the i-th is aᵢ·1. Uniqueness: two solutions differ by a number divisible by every nᵢ, hence by N.
+
+Worked example, the classical problem: N = 105, N₁ = 35, N₂ = 21, N₃ = 15. Inverses: 35 ≡ 2 (mod 3), inverse 2; 21 ≡ 1 (mod 5), inverse 1; 15 ≡ 1 (mod 7), inverse 1. So x = 2·35·2 + 3·21·1 + 2·15·1 = 140 + 63 + 30 = 233 ≡ 23 (mod 105). Check: 23 = 7·3 + 2 = 4·5 + 3 = 3·7 + 2. A direct search over 0 to 104 finds 23 as the only solution.
+
+The theorem says more than "solutions exist". It says that knowing x modulo 105 is the same as knowing x modulo 3, 5 and 7 separately, and that arithmetic can be done in each component independently. That is why RSA decryption can be sped up by working modulo p and q separately, why the correctness proof of RSA splits into two cases, and why computer algebra systems compute with large integers by reducing modulo many small primes. When the moduli are not coprime, a solution exists only if the congruences agree on common factors.
+
+**Work:** solve x ≡ 1 (mod 4), x ≡ 2 (mod 5), x ≡ 3 (mod 9). Show that x ≡ 1 (mod 6), x ≡ 2 (mod 4) has no solution, and explain why in terms of the common factor 2. Find the smallest positive integer that leaves remainders 1, 2, 3, 4, 5 on division by 2, 3, 4, 5, 6. Using the theorem, count the solutions of x² ≡ 1 (mod 105).
+
+**Shared foundations:** [Build textbook RSA, prove that decryption inverts encryption, and see why it is not enough](../../mathematical-cryptography/foundations/Textbook-RSA-and-why-decryption-works.lingua#r_AZ1PKW1VTMRRGCEXPYDKXZCFV0) uses the theorem in the correctness proof and for faster decryption; [Require representative independence before forming a quotient algebra](../../foundations-and-structures/Require-representative-independence-before-forming-a-quotient-algebra.lingua#r_002ABCE94DD13932CD0785B891) for working with several quotients at once.
+
+**Continue:** [Prove Fermat's little theorem and Euler's theorem and use them to reduce huge powers](Fermat-Euler-and-the-phi-function.lingua#r_SE7DAN9EY26R19MAFDEXKR2698).
+
+**Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+} r_RJ25B7YEBQKEC3KW5HZ849V8BW

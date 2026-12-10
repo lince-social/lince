@@ -1,0 +1,22 @@
+Import "Cell-and-molecular-biology.lingua"
+Import "sources/Biology-2e-OpenStax.lingua"
+Import "sources/Basic-Cell-and-Molecular-Biology-Bergtrom.lingua"
+Import "sources/MIT-7-016-Introductory-Biology.lingua"
+Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
+Import "sources/Atlas-Biologia-Celular-UFRGS.lingua"
+Import "sources/Praticas-de-Biologia-Celular-UFGD.lingua"
+
+Cell and molecular biology sources — open textbooks, an MIT course, and Brazilian companions (@cmb-sources: 0, is #chapter, #part-of @cell-and-molecular-biology) { r_1KGJ7YC0WSFCFY44HQEB90VZJX
+OpenStax Biology 2e is the main textbook; Bergtrom's *Basic Cell and Molecular Biology* gives a more detailed second reading; MIT 7.016 gives lectures with experimental examples. Three Portuguese companions serve Brazilian readers: a LibreTexts Portuguese translation of the OpenStax chapters, the UFRGS digital atlas of cell images, and the UFGD book of cell-biology practicals. Source links and discovery imports do not add a Record to the cell and molecular biology learning selection.
+
+- [Biology 2e, chapters 2–16 — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-OpenStax.lingua#r_27GWJN579R2KW18DPZC83M3SQM) — CC BY-NC-SA 4.0 as now stated by OpenStax.
+- [Basic Cell and Molecular Biology — Gerald Bergtrom, LibreTexts](sources/Basic-Cell-and-Molecular-Biology-Bergtrom.lingua#r_5BKM4N42YEV526CW58HFR035Q9) — CC BY.
+- [Introductory Biology — Imperiali, Martin, and Ray, MIT 7.016, Fall 2018](sources/MIT-7-016-Introductory-Biology.lingua#r_6JRYK68HGER2BKNFKS2P2PF1FJ) — CC BY-NC-SA 4.0.
+- [General Biology, OpenStax, tradução para o português — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_8WPQPHJRWAPNB7JSZXBET4KV6S) — Portuguese, CC BY 4.0 as stated by LibreTexts.
+- [Biologia Celular – Atlas Digital — Lothhammer, Matte, Cruz, Sehn, and Fernandes, UFRGS/UFCSPA](sources/Atlas-Biologia-Celular-UFRGS.lingua#r_95YXXETCE3B2N1XJDB6WR8RVC1) — Portuguese, free educational use with citation, all rights reserved.
+- [Práticas de Biologia Celular — Marcos Gino Fernandes and colleagues, Editora da UFGD](sources/Praticas-de-Biologia-Celular-UFGD.lingua#r_9760EZ4TG0VBJAKBCVVWWCY5X8) — Portuguese, CC BY-NC-SA 3.0 BR.
+
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the NCBI Bookshelf editions of *Molecular Biology of the Cell* (4th edition) and *The Cell: A Molecular Approach* (2nd edition), which returned a browser check; CEDERJ cell-biology modules, for which no landing page was found. Books, images, and videos stay external links.
+
+**Return:** [Cell and molecular biology](Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
+} r_1KGJ7YC0WSFCFY44HQEB90VZJX

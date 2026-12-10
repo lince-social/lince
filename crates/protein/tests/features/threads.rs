@@ -243,3 +243,99 @@ async fn a_create_only_role_converses_on_a_record_it_cannot_edit() {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0]["created_by"].as_str(), Some(person.as_str()));
 }
+
+/// Role read rules select taggable Records. A thread and its messages are as visible as the
+/// Record they belong to, within the visibility ceiling, exactly as under a personal read filter.
+#[tokio::test]
+async fn role_read_rules_admit_the_conversation_of_a_readable_record() {
+    use protein::authority::RolePolicy;
+    use protein::{Predicate, Source, execute_for};
+    use std::collections::HashSet;
+
+    let e = engine().await;
+    let pool = &e.store.pool;
+    let tag = store::concepts::ensure(pool, "project").await.unwrap();
+    let tagged = make(&e, "tagged-card", RecordKind::Plain, 0.0).await;
+    let untagged = make(&e, "untagged-card", RecordKind::Plain, 0.0).await;
+    e.act(
+        Action::AssertRecord {
+            subject: tagged.clone(),
+            predicate: tag.clone(),
+            object: None,
+            quantity: None,
+            unit: None,
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    let person = make(&e, "tagged-reader", RecordKind::Person, 0.0).await;
+    let role = auth::ensure_role(pool, "tagged-readers").await.unwrap();
+    let read = auth::ensure_permission(pool, "record", "read")
+        .await
+        .unwrap();
+    auth::grant(pool, role, read).await.unwrap();
+    auth::set_user_role(pool, &person, role).await.unwrap();
+    let policy = RolePolicy {
+        read: Predicate::ConceptIn(tag),
+        grants: vec![],
+    };
+    store::role_policies::set(pool, role, &serde_json::to_value(policy).unwrap(), 0)
+        .await
+        .unwrap();
+
+    let thread = |target: &str, head: &str| Action::CreateThread {
+        target: target.into(),
+        head: head.into(),
+    };
+    let message = |thread: &str| Action::CreateMessage {
+        content: Vec::new(),
+        thread: thread.into(),
+        body: "A comment".into(),
+        author: None,
+        state: nucleus::MessageState::Finished,
+        parent: None,
+        references: vec![],
+    };
+    let mut created = Vec::new();
+    for action in [
+        thread(&tagged, "Open"),
+        thread(&tagged, "Hidden"),
+        thread(&untagged, "Elsewhere"),
+    ] {
+        created.push(e.act(action, None).await.unwrap().created.unwrap());
+    }
+    let [open, hidden, elsewhere] = <[String; 3]>::try_from(created).unwrap();
+    let mut messages = Vec::new();
+    for parent in [&open, &hidden, &elsewhere] {
+        messages.push(e.act(message(parent), None).await.unwrap().created.unwrap());
+    }
+    // The visibility ceiling still bounds the conversation: a hidden thread admits nothing.
+    store::sqlx::query(
+        "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)
+         VALUES (?, 'actor', ?, ?, 'hidden')",
+    )
+    .bind(nucleus::new_uid("v"))
+    .bind(person.as_str())
+    .bind(hidden.as_str())
+    .execute(pool)
+    .await
+    .unwrap();
+
+    let seen: HashSet<String> = execute_for(
+        &e.store,
+        &super::fixtures::base(Source::Record, vec![]),
+        Some(&person),
+    )
+    .await
+    .unwrap()
+    .into_iter()
+    .filter_map(|row| row["uid"].as_str().map(String::from))
+    .collect();
+    for admitted in [&tagged, &open, &messages[0]] {
+        assert!(seen.contains(admitted), "{admitted} should be readable");
+    }
+    for refused in [&untagged, &hidden, &messages[1], &elsewhere, &messages[2]] {
+        assert!(!seen.contains(refused), "{refused} should stay unreadable");
+    }
+}

@@ -79,6 +79,46 @@ fn authority_policy_creation_requires_complete_candidate_and_explicit_properties
     );
 }
 
+/// Role read rules select taggable Records, so they do not hide the Organ a Record is created
+/// in; the create grant, the visibility ceiling and the Organ property still decide.
+#[test]
+fn authority_policy_creation_in_an_organ_the_read_rules_do_not_select() {
+    let before = fixture();
+    let mut after = before.clone();
+    after.records.push(record(6, RecordKind::Plain));
+    after.assertions.push(assertion(3, 6, 1, None));
+    let tagged = Predicate::ConceptIn(c(1));
+    let mut policy = RolePolicy {
+        read: tagged.clone(),
+        grants: vec![create_grant()],
+    };
+    policy.grants[0].selector = tagged;
+    assert_eq!(read(&policy, &before, 1), Ok(false));
+    assert_eq!(
+        change(&policy, &before, &after, 6).unwrap().operation,
+        Operation::Create
+    );
+    let mut outside = ceiling(&after);
+    outside.records.remove(&r(1));
+    assert_eq!(
+        authorize_record_change(
+            Some(&policy),
+            &before,
+            &after,
+            &ceiling(&before),
+            &outside,
+            &r(6),
+            &Limits::default(),
+        ),
+        Err(AuthorityError::Denied)
+    );
+    policy.grants[0].properties.remove(&Property::Organ);
+    assert_eq!(
+        change(&policy, &before, &after, 6),
+        Err(AuthorityError::Denied)
+    );
+}
+
 #[test]
 fn authority_policy_property_grants_add_only_across_matching_scopes() {
     let before = fixture();

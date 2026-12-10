@@ -3,14 +3,8 @@
 use crate::{
     Protein, ProteinError, Source, matching_records_for, read_rules, record_schema, role_authority,
 };
-use serde_json::to_string;
 use std::collections::HashSet;
-use store::{
-    Store,
-    auth::principal,
-    sqlx::{Error::Protocol, query_scalar},
-    vocabulary::feature_read,
-};
+use store::{Store, auth::principal};
 
 pub(super) async fn readable_records(
     store: &Store,
@@ -55,28 +49,9 @@ async fn read_filter_targets(
     .map(|row| row.uid)
     .filter(|uid| ceiling.contains(uid))
     .collect::<Vec<_>>();
-    let threads = feature_read(&store.pool, "thread").await?;
-    let messages = feature_read(&store.pool, "message").await?;
-    let roots = to_string(&roots).map_err(|error| Protocol(error.to_string()))?;
-    let ceiling = to_string(ceiling).map_err(|error| Protocol(error.to_string()))?;
-    let visible = query_scalar::<_, String>(
-        "WITH RECURSIVE admitted(uid) AS (
-             SELECT value FROM json_each(?)
-             UNION
-             SELECT a.subject_uid FROM record_assertion a JOIN admitted parent ON a.object_uid = parent.uid
-             JOIN record child ON child.uid = a.subject_uid
-             WHERE a.retracted_at IS NULL AND child.deleted_at IS NULL
-               AND a.subject_uid IN (SELECT value FROM json_each(?))
-               AND ((child.kind = 'thread' AND a.predicate_uid = ?) OR (child.kind = 'message' AND a.predicate_uid = ?))
-         ) SELECT uid FROM admitted",
-    )
-    .bind(roots)
-    .bind(ceiling)
-    .bind(threads)
-    .bind(messages)
-    .fetch_all(&store.pool)
-    .await?;
-    Ok(Some(visible.into_iter().collect()))
+    Ok(Some(
+        role_authority::with_conversations(store, &roots, ceiling).await?,
+    ))
 }
 
 fn source_permission(source: Source) -> Option<&'static str> {

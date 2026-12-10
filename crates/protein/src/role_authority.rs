@@ -10,15 +10,16 @@ use crate::{
     matching_records_for,
     record_schema::predicates_require_body,
 };
-use serde_json::from_value;
+use serde_json::{from_value, to_string};
 use std::collections::{BTreeSet, HashSet};
 use store::{
     Store,
     auth::{role_permission_keys_by_id, role_permission_keys_by_id_on},
     person_roles::{ids, ids_on},
     role_policies,
-    sqlx::{Error::Protocol, SqliteConnection},
+    sqlx::{Error::Protocol, SqliteConnection, query_scalar},
     visibility::{role_targets, role_targets_on},
+    vocabulary::feature_read,
 };
 
 const READ_PERMISSION: &str = "record:read";
@@ -79,23 +80,60 @@ pub async fn readable(store: &Store, person: &str) -> Result<HashSet<String>, Pr
                 order: Vec::new(),
                 limit: None,
             };
-            result.extend(
-                matching_records_for::<Option<String>>(
-                    store,
-                    &query,
-                    Some(&ceiling),
-                    Some(person),
-                    predicates_require_body(&query.filter),
-                )
-                .await?
-                .into_iter()
-                .map(|record| record.uid),
-            );
+            let roots = matching_records_for::<Option<String>>(
+                store,
+                &query,
+                Some(&ceiling),
+                Some(person),
+                predicates_require_body(&query.filter),
+            )
+            .await?
+            .into_iter()
+            .map(|record| record.uid)
+            .collect::<Vec<_>>();
+            // Read rules select taggable Records; their threads and messages follow them.
+            result.extend(with_conversations(store, &roots, &ceiling).await?);
         } else {
             result.extend(ceiling);
         }
     }
     Ok(result)
+}
+
+/// Adds to admitted Records the threads attached to them and the messages in those threads,
+/// as far as each lies within the visibility ceiling. Read rules and personal read filters
+/// select taggable Records; a conversation is as visible as the Record it belongs to.
+///
+/// # Errors
+/// Returns an error if the conversation features or assertions cannot be read.
+pub(crate) async fn with_conversations(
+    store: &Store,
+    roots: &[String],
+    ceiling: &HashSet<String>,
+) -> Result<HashSet<String>, ProteinError> {
+    let threads = feature_read(&store.pool, "thread").await?;
+    let messages = feature_read(&store.pool, "message").await?;
+    let roots = to_string(roots).map_err(|error| Protocol(error.to_string()))?;
+    let ceiling = to_string(ceiling).map_err(|error| Protocol(error.to_string()))?;
+    Ok(query_scalar::<_, String>(
+        "WITH RECURSIVE admitted(uid) AS (
+             SELECT value FROM json_each(?)
+             UNION
+             SELECT a.subject_uid FROM record_assertion a JOIN admitted parent ON a.object_uid = parent.uid
+             JOIN record child ON child.uid = a.subject_uid
+             WHERE a.retracted_at IS NULL AND child.deleted_at IS NULL
+               AND a.subject_uid IN (SELECT value FROM json_each(?))
+               AND ((child.kind = 'thread' AND a.predicate_uid = ?) OR (child.kind = 'message' AND a.predicate_uid = ?))
+         ) SELECT uid FROM admitted",
+    )
+    .bind(roots)
+    .bind(ceiling)
+    .bind(threads)
+    .bind(messages)
+    .fetch_all(&store.pool)
+    .await?
+    .into_iter()
+    .collect())
 }
 
 /// Lists the Record visibility targets of the Person's read-capable Roles.

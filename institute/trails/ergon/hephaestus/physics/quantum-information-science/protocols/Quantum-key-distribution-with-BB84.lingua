@@ -1,0 +1,21 @@
+Import "../Quantum-information-science.lingua"
+
+Quantum key distribution with BB84 (@qis-bb84-lesson: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Quantum-Cryptography-Bennett-Brassard.lingua#r_FR92VD0F56HTSJ4WMP2E0X8G8Y", #source "../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S", #source "../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A", #quantum-information-science "Queries-Deutsch-and-Grover-search.lingua#r_H7KGC829Y6Q01WDDH3NGPJX23A") { r_H28NT136S15KJNSNNW5VDXCQPM
+**Read:** [Quantum cryptography: Public key distribution and coin tossing — Bennett and Brassard](../sources/Quantum-Cryptography-Bennett-Brassard.lingua#r_FR92VD0F56HTSJ4WMP2E0X8G8Y), the whole paper, after this lesson’s explanation; [Quantum Information Science I, MIT 8.370x — Chuang and Shor](../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S), part 3, the quantum key distribution unit; [Quantum Computing: Lecture Notes — Ronald de Wolf](../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A), chapter 18 Quantum Cryptography, the BB84 section.
+
+Two parties who share a long secret random key can communicate with perfect secrecy by using it once as a one-time pad. The hard part is sharing the key. BB84, proposed by Bennett and Brassard in 1984, lets Alice and Bob grow a shared secret key over an insecure quantum channel plus an authenticated classical channel, with security resting on quantum measurement rather than on unproven assumptions about computation.
+
+Alice sends single qubits, each encoding a random bit in one of two randomly chosen bases: the standard basis |0⟩, |1⟩ or the diagonal basis |+⟩, |−⟩. Bob measures each in a random basis. They then announce publicly which bases they used, not the bits, and keep only the positions where the bases matched, about half: the sifted key. They sacrifice a random sample of it to estimate the error rate. An eavesdropper who measures in a guessed basis and resends what she found disturbs the states she guessed wrong; after sifting, she causes an error in a quarter of the bits she intercepts.
+
+**Worked example.** From 1000 sent qubits, about 500 survive sifting. If an eavesdropper intercepts and resends every qubit, each sifted bit is wrong with probability ½ × ½ = ¼. Comparing 20 sample bits, the chance that she causes no error at all is 0.75²⁰ ≈ 0.0032; with 100 bits it is about 3 × 10⁻¹³. With no eavesdropper and a perfect channel the expected error is zero; real channels have some noise, and error correction and privacy amplification then shorten the key according to the measured error rate. Probabilities checked in Python.
+
+Security proofs for real devices are far more subtle than this sketch. Imperfect sources that sometimes emit two photons, detector weaknesses and side channels have all been exploited in published attacks, and the classical channel must be authenticated, which needs a short initial shared secret. Quantum key distribution distributes keys; it does not replace the rest of a secure system.
+
+**Work:** simulate BB84 with coin flips or a short program for 40 qubits, with and without an intercept-resend eavesdropper, and report the sifted key length and error rate in each case. Derive the 25 % error rate by listing the cases. Then compare the paper’s own statement of the protocol with this lesson’s account, and note any differences of emphasis.
+
+The mathematical side of keys and one-time pads belongs to [Mathematical cryptography](../../../mathematics/mathematical-cryptography/Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+
+**Continue:** [Queries, Deutsch’s algorithm, and Grover search](Queries-Deutsch-and-Grover-search.lingua#r_H7KGC829Y6Q01WDDH3NGPJX23A).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_H28NT136S15KJNSNNW5VDXCQPM

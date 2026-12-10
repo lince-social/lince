@@ -1,0 +1,19 @@
+Import "../Quantum-information-science.lingua"
+
+Two qubits, tensor products, and the controlled NOT (@qis-two-qubits: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV", #source "../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A", #quantum-information-science "Entanglement-correlations-and-the-CHSH-game.lingua#r_GQPB46JQ4PFKTRW012SN9GFPY6") { r_G8TZHWRQ2J6WCVGNXP2KN783VA
+**Read:** [Basics of quantum information — John Watrous, IBM Quantum Learning](../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV), lesson Multiple systems in full; [Quantum Computing: Lecture Notes — Ronald de Wolf](../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A), chapter 1 Quantum Computing, the sections on multiple qubits and entanglement.
+
+Two qubits have four basis states, |00⟩, |01⟩, |10⟩ and |11⟩, and a general state has four amplitudes; n qubits need 2ⁿ. Independent qubits combine by the tensor product: (a₀|0⟩ + a₁|1⟩) ⊗ (b₀|0⟩ + b₁|1⟩) has amplitudes a₀b₀, a₀b₁, a₁b₀, a₁b₁. Most two-qubit states cannot be written that way; they are entangled. The shared physics lesson [Introduce composite states and separate entanglement from a classical correlation](../../core/Introduce-composite-states-and-separate-entanglement-from-a-classical-correlation.lingua#r_002A260BF999C8071224251C96) defines these coordinates carefully and proves that (|00⟩ + |11⟩)/√2 is not a product.
+
+Gates acting on one qubit of a pair act as U ⊗ I. Entanglement needs a gate that acts on both. The controlled NOT, CNOT, flips the second (target) qubit when the first (control) is 1 and does nothing when it is 0: it maps |00⟩ to |00⟩, |01⟩ to |01⟩, |10⟩ to |11⟩ and |11⟩ to |10⟩. On basis states it is ordinary reversible logic; on superpositions it creates correlations no product state has.
+
+**Worked example.** Start with |00⟩. Apply H to the first qubit: (|00⟩ + |10⟩)/√2. Apply CNOT with the first qubit as control: (|00⟩ + |11⟩)/√2, the Bell state Φ⁺. Measuring both qubits gives 00 or 11, each with probability ½, never 01 or 10. Measuring only the first gives a random bit, yet the second always agrees. The circuit was checked by matrix multiplication of the four-by-four matrices in Python.
+
+Correlation alone is not the quantum feature: a classical source that sends 00 or 11 with equal probability gives the same standard-basis statistics. The difference shows up when both qubits are measured in other bases, as the next lesson’s game makes quantitative.
+
+**Work:** compute the states produced by the same circuit from |01⟩, |10⟩ and |11⟩, and show that the four results form an orthonormal basis, the Bell basis. Show that the circuit run backwards, CNOT then H, turns each Bell state into a distinct basis state, so the Bell basis can be measured. Then measure Φ⁺ in the |+⟩, |−⟩ basis on both qubits and compare with the classical 00-or-11 source.
+
+**Continue:** [Entanglement, correlations, and the CHSH game](Entanglement-correlations-and-the-CHSH-game.lingua#r_GQPB46JQ4PFKTRW012SN9GFPY6).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_G8TZHWRQ2J6WCVGNXP2KN783VA

@@ -4,6 +4,8 @@ Import "sources/Introductory-Statistics-OpenStax.lingua"
 Import "sources/MIT-18-650-Statistics-for-Applications.lingua"
 Import "sources/MIT-18-05-Probability-and-Statistics.lingua"
 Import "sources/Inferencia-Bayesiana-Esteves-Izbicki-Stern.lingua"
+Import "sources/Introduction-to-Modern-Statistics-OpenIntro.lingua"
+Import "sources/NIST-SEMATECH-e-Handbook-of-Statistical-Methods.lingua"
 
 Statistics and inference sources — open textbooks, two MIT courses and a Portuguese Bayesian text (@stat-sources: 0, is #chapter, #part-of @statistics-and-inference) { r_3RQKFGPAFWDJ67Z7X6V4JK3XK3
 OpenIntro Statistics carries the applied reading and MIT 18.650 the mathematical reasons; OpenStax gives a gentler second explanation; MIT 18.05 sets Bayesian and frequentist inference side by side; Esteves, Izbicki and Stern give the Bayesian route in Portuguese.
@@ -16,7 +18,14 @@ OpenIntro Statistics carries the applied reading and MIT 18.650 the mathematical
 
 Reused by link, not duplicated: Siegrist's *Random* from [Probability and stochastic processes](../probability-and-stochastic-processes/Sources.lingua#r_1SMTPMSKKHNK35SXBFBVTT5N77) for point estimation and sample statistics, and Hernán and Robins from Inquiry, [Causal Inference What If by Hernan and Robins](../../inquiry/sources/Causal-Inference-What-If-by-Hernan-and-Robins.lingua#r_00C7EB9DE7F8A7314754A058EE), for causal questions.
 
-All five were checked on 2026-12-10. Each Record says what was opened: OpenIntro's book and licence pages; the OpenStax preface; the 18.650 course and slide-list pages; the 18.05 course page (its reading pages returned 404); the Bayesian book's repository, README and table-of-contents file. No PDF was opened and no source text, figure or PDF is stored in Lince.
+Round 2 adds two sources for the major branches:
+
+- [Introduction to Modern Statistics — Mine Çetinkaya-Rundel and Johanna Hardin, OpenIntro, second edition](sources/Introduction-to-Modern-Statistics-OpenIntro.lingua#r_7JAB0HMJPHGDFQ2M7YPSYHHT2J) — CC BY-SA 3.0; randomisation, bootstrap, comparisons of means, multiple and logistic regression, cross-validation.
+- [NIST/SEMATECH e-Handbook of Statistical Methods](sources/NIST-SEMATECH-e-Handbook-of-Statistical-Methods.lingua#r_7W9NF75FZ81HWZRXGJW3A6X43S) — U.S. government web handbook, citation requested; design of experiments and comparisons of processes.
+
+Both were checked on 2026-12-10 through their front pages and section outlines. The round-1 gap on MIT 18.05 is closed: its reading list was found on the course's *Classes, Reading and In-Class Materials* page and is recorded in its source Record. Esteves, Izbicki and Stern remain the Portuguese companion, now also for the hierarchical investigation.
+
+All five round-1 sources were checked on 2026-12-10. Each Record says what was opened: OpenIntro's book and licence pages; the OpenStax preface; the 18.650 course and slide-list pages; the 18.05 course page (its reading pages returned 404); the Bayesian book's repository, README and table-of-contents file. No PDF was opened and no source text, figure or PDF is stored in Lince.
 
 **Return:** [Statistics and inference](Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
 } r_3RQKFGPAFWDJ67Z7X6V4JK3XK3

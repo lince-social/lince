@@ -1,0 +1,20 @@
+Import "Organic-chemistry.lingua"
+Import "sources/Organic-Chemistry-McMurry-OpenStax.lingua"
+Import "sources/Organic-Chemistry-Biological-Emphasis-Soderberg.lingua"
+Import "sources/MIT-Organic-Chemistry-I-5-12.lingua"
+Import "sources/IUPAC-Brief-Guide-Organic-Nomenclature.lingua"
+Import "sources/Quimica-Organica-Teorica-UFPA.lingua"
+
+Organic chemistry sources — open textbooks, a course, nomenclature, and a Brazilian text (@orc-sources: 0, is #chapter, #part-of @organic-chemistry) { r_2ZHDMMSVHNSTDG2B0906MZAFBD
+McMurry's OpenStax textbook is the reading spine, and Soderberg's book teaches the same mechanisms through enzyme-catalysed reactions. MIT 5.12 supplies independent problems and exams, the IUPAC brief guide is the authority for names, and the UFPA book is the Portuguese-language companion for the whole foundation. Spectra for the last lesson come from the shared [NIST Chemistry WebBook — evaluated properties and their sources](../general-chemistry/sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP). Source links do not add a Record to the subject's learning selection.
+
+- [Organic Chemistry, tenth edition — John McMurry, OpenStax, the chapters of the organic route](sources/Organic-Chemistry-McMurry-OpenStax.lingua#r_0661E2AW8HPRP9E18XPAG96F0E) — open textbook, CC BY-NC-SA 4.0 with OpenStax's notices.
+- [Organic Chemistry with a Biological Emphasis, version 2.0 — Tim Soderberg](sources/Organic-Chemistry-Biological-Emphasis-Soderberg.lingua#r_06JQX793RVZ3WSG5Z8J1A7QY8B) — LibreTexts, CC BY-NC-SA 4.0.
+- [Organic Chemistry I — MIT 5.12, Spring 2003](sources/MIT-Organic-Chemistry-I-5-12.lingua#r_0BZHVNTYH8G34G5ASTB1VZFTJ4) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Brief Guide to the Nomenclature of Organic Chemistry — IUPAC Technical Report](sources/IUPAC-Brief-Guide-Organic-Nomenclature.lingua#r_0JY5Z0EA6GRMRG5T3216E6HGBR) — free web version, copyright IUPAC.
+- [Química orgânica teórica — Ana Julia de Aquino Silveira, UFPA](sources/Quimica-Organica-Teorica-UFPA.lingua#r_2F3FSSG0CQ42Y0FBG8ZZ7C06EG) — Portuguese, CC BY-NC-ND 4.0.
+
+All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The UFPA PDF, Soderberg's PDF volumes and the MIT handouts were not opened. Books, PDFs, spectra and course media stay external to this repository.
+
+**Return:** [Organic chemistry](Organic-chemistry.lingua#r_6HKENEEN1T52PB3XZ1H3FZNTW8).
+} r_2ZHDMMSVHNSTDG2B0906MZAFBD

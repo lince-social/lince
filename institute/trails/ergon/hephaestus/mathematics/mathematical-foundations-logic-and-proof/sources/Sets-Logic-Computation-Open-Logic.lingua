@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Sets, Logic, Computation: An Open Introduction to Metalogic — Richard Zach and the Open Logic Project (@mflp-slc: 0, is #reference, #part-of @mflp-sources) { r_BP2HENX5FW0FZER9W9P506BNC4
+Richard Zach and the Open Logic Project. **Sets, Logic, Computation: An Open Introduction to Metalogic**. Continuously revised; the build checked was generated from Git revision 17052d6 of 30 November 2026, and archived editions (Fall 2016, 2019, 2021, 2025) are kept. English. [Book page](https://slc.openlogicproject.org/) · [Builds of all Open Logic texts](https://builds.openlogicproject.org/) · [Screen PDF](https://slc.openlogicproject.org/slc-screen.pdf) · [LaTeX source repository](https://github.com/OpenLogicProject/OpenLogic).
+
+**Licence:** Creative Commons Attribution 4.0 International (CC BY 4.0). Adaptation and reuse are allowed with attribution. Record the revision or archived edition you use, because chapter numbers can shift between builds.
+
+**Inspected on 10 December 2026:** the book and builds pages, the PDF metadata, and the chapter structure as given in the LaTeX source for this textbook (numbers worked out from the source and consistent with section numbers cited in the project's changelog; they were not read from the PDF pages). Part I "Sets, Relations, Functions": 1 Sets (including Russell's Paradox); 2 Relations (including Equivalence Relations); 3 Functions (including Kinds of Functions); 4 The Size of Sets (enumerability, non-enumerability, and "The Notion of Size, and Schröder-Bernstein"). Part II "First-order Logic": chapters 5–13, including 7 Semantics of First-Order Logic, 11 Natural Deduction and 12 The Completeness Theorem. Part III "Turing Machines": 14 Turing Machine Computations (including The Church–Turing Thesis); 15 Undecidability (including The Halting Problem). Appendices A Proofs (Inference Patterns; Proof by Contradiction) and B Induction (Induction on ℕ; Strong Induction).
+
+**How to use it:** the main open text for sets, size and computability, and for first-order logic beyond this block. Axiomatic set theory and incompleteness are in sibling Open Logic books (Set Theory: An Open Introduction; Incompleteness and Computability), listed on the builds page but not inspected for this record.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_BP2HENX5FW0FZER9W9P506BNC4

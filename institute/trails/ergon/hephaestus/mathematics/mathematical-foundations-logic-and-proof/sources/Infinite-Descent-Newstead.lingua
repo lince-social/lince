@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+An Infinite Descent into Pure Mathematics — Clive Newstead (@mflp-newstead: 0, is #reference, #part-of @mflp-sources) { r_C0Y2V2KAS3GXYTMQXV07806ADE
+Clive Newstead. **An Infinite Descent into Pure Mathematics**. Stable version 0.7, dated 25 June 2026; a version 1.0 preview is also posted. English. Paperbacks are sold through print-on-demand services; no publisher is named. [Book site](https://infinitedescent.org/) (the older address infinitedescent.xyz redirects there) · [Source repository](https://codeberg.org/cnewstead/infdesc).
+
+**Licence:** Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), as stated on the site; the LaTeX source is additionally under the LPPL 1.3c.
+
+**Inspected on 10 December 2026:** the book site (version, licence) and the chapter structure in the source repository, whose counters already say 1.0 preview, so numbering in stable version 0.7 may differ slightly. Chapter numbering starts at 0: 0 Getting started; Part I Core concepts: 1 Logical structure (Propositional logic; Variables and quantifiers; Logical equivalence); 2 Sets; 3 Functions (Injections and surjections); 4 Mathematical induction (Peano's axioms; Weak induction; Strong induction); 5 Relations (Equivalence relations and partitions); 6 Finite and infinite sets (Countable and uncountable sets); Part II: 7 Number theory; 9 Real numbers; 10 Infinity (Cardinality; Cardinal arithmetic); appendix on proof-writing.
+
+**How to use it:** a careful, modern first course in pure mathematics that introduces Peano's axioms at the start of induction. Assignments name chapter and section titles, so they remain usable if numbering changes between versions.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_C0Y2V2KAS3GXYTMQXV07806ADE

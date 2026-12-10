@@ -1,0 +1,13 @@
+Import "../Biological-physics.lingua"
+
+Fields, Forces, and Flows in Biological Systems — Bathe and Grodzinsky, MIT 20.430J (@bph-mit-20430: 0, is #reference, #part-of @bph-sources) { r_9ZGH7CA5G1364B6NK24QNYVT3T
+Mark Bathe and Alan Grodzinsky (instructors). 20.430J Fields, Forces, and Flows in Biological Systems, Fall 2015. Massachusetts Institute of Technology, MIT OpenCourseWare. Graduate level. English. [OpenCourseWare course](https://ocw.mit.edu/courses/20-430j-fields-forces-and-flows-in-biological-systems-fall-2015/).
+
+The course publishes lecture slides, problem sets, and projects. Lectures used here, with titles as listed: 2 Introduction to random processes; Boltzmann distribution and statistical thermodynamics; 3 Diffusion as a random walk; Stokes–Einstein relation for diffusion coefficient; 4 Constitutive equations for diffusion (Fick's laws); 11 Electrochemical coupling; electrical double layers; Poisson–Boltzmann equation; 12 Donnan equilibrium in tissues, gels, polyelectrolyte networks; 17 Low Reynolds number flows; Stokes equation; scaling and dimensional analysis; 19 Diffusion and convection; the Péclet number. The slides for lecture 5 are marked as unavailable.
+
+It is the calculus-based continuation of the foundation lessons on diffusion, electrostatics in water, and low-Reynolds-number flow.
+
+The course page links a CC BY-NC-SA 4.0 licence. Course page, instructors, materials, and lecture list checked on 2026-12-10.
+
+**Return:** [Biological physics sources — numbers, courses, and classic papers](../Sources.lingua#r_793RWA43A0Z2QXK3N8Q6SE8Y1T).
+} r_9ZGH7CA5G1364B6NK24QNYVT3T

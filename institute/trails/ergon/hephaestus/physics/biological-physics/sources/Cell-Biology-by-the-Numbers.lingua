@@ -1,0 +1,13 @@
+Import "../Biological-physics.lingua"
+
+Cell Biology by the Numbers — Ron Milo and Rob Phillips (@bph-milo-phillips: 0, is #reference, #part-of @bph-sources) { r_7P175D8SP8XJA8JZPWST45031Q
+Ron Milo and Rob Phillips. Cell Biology by the Numbers, first edition. Garland Science (the imprint named on the Routledge page), copyright 2015, about 400 pages, ISBN 9780815345374. English. [Free online edition](http://book.bionumbers.org/) · [Publisher's page](https://www.routledge.com/Cell-Biology-by-the-Numbers/Milo-Phillips/p/book/9780815345374).
+
+The online edition is organised as an opening essay, The Path to Biological Numeracy, then six parts: Size and Geometry; Concentrations and Absolute Numbers; Energies and Forces; Rates and Duration; Information and Errors; and A Quantitative Miscellany. Each part is a set of short unnumbered vignettes, so assignments here cite vignettes by their titles. Vignettes used in round 1 include "What is the thermal energy scale and how is it relevant to biology?", "What is the entropy cost when two molecules form a complex?", "How much energy is released in ATP hydrolysis?", "What is the electric potential difference across membranes?", "What are the time scales for diffusion in cells?", and "How fast do molecular motors move on cytoskeletal filaments?".
+
+This is the numerical spine of the subject: every vignette is an estimate tied to a measured value with a BioNumbers identifier. The membrane-potential vignette uses a specific capacitance of about one microfarad per square centimetre (the online text renders the micro sign as "m") and estimates the charge needed to set a membrane potential. The motor vignette gives an 8 nm kinesin step, one ATP per step releasing about 20 kT, and a force of about 5 pN at 50 per cent efficiency.
+
+The free website states no licence; it is free to read, with a purchase link and a 2015 draft download. Treat it as freely readable, not openly licensed; cite vignette titles and link the pages. Site structure, the listed vignettes, and the numbers quoted above checked on 2026-12-10.
+
+**Return:** [Biological physics sources — numbers, courses, and classic papers](../Sources.lingua#r_793RWA43A0Z2QXK3N8Q6SE8Y1T).
+} r_7P175D8SP8XJA8JZPWST45031Q

@@ -71,20 +71,29 @@ jobs:
           import os
           from pathlib import Path
 
-          # Minutes a crate's tests run, measured on nightly runs 48382225818 and 48405736226 (a
-          # group's job also spends about 5 minutes on setup and 9 to 12 compiling, every group
-          # alike).
-          # A crate not listed is estimated from its count of test targets.
+          # Minutes a crate's tests run, measured on nightly runs 48382225818, 48405736226 and
+          # 48426853717, which varied by half from run to run (a group's job also spends about 5
+          # minutes on setup and 9 to 12 compiling, every group alike). A crate not listed is
+          # estimated from its count of test targets.
           MEASURED = {
-              "lince-resources": 73,    # tests/ergon.rs: 72 minutes
-              "lince-simulation": 70,   # tests/frequency_campaign.rs: 36 minutes
-              "engine": 26,
+              "lince-resources": 70,    # tests/ergon.rs: 47 to 70 minutes
+              "lince-simulation": 75,   # 61 to over 90 minutes, too long for one job: split below
+              "engine": 40,             # 25 to 54 minutes
               "lince-interface": 8,
               "lince": 8,
               "store": 5,
               "lince-cell": 2,
               "lince-stage": 1,
           }
+          # Test targets that run in a job of their own, apart from the rest of their crate, with
+          # their minutes; the rest of the crate keeps the crate's minutes less these.
+          SPLIT = {
+              "lince-simulation": {"frequency_campaign": 40},  # 36 minutes, about half the crate
+          }
+          # A test binary silent this many minutes is taken for hung (see the test step). The
+          # longest silence of a passing run elsewhere was 11 minutes (lince-resources'
+          # tests/ergon.rs), on runners that ran up to half again slower from run to run.
+          QUIET = 30
 
           def estimate(package):
               tests = sum(1 for t in package["targets"] if "test" in t["kind"])
@@ -98,6 +107,7 @@ jobs:
           resolved = {node["id"]: node["features"] for node in meta["resolve"]["nodes"]}
           features = {}
           crates = []
+          pieces = []
           excluded = []
           for package in meta["packages"]:
               if package["id"] not in members:
@@ -111,38 +121,80 @@ jobs:
               ):
                   excluded.append(package["name"])
                   continue
-              weight = MEASURED.get(package["name"], estimate(package))
-              crates.append((weight, package["name"]))
-              features[package["name"]] = [
-                  f"{package['name']}/{f}" for f in sorted(resolved.get(package["id"], [])) if f != "default"
-              ]
+              name = package["name"]
+              weight = MEASURED.get(name, estimate(package))
+              features[name] = [f"{name}/{f}" for f in sorted(resolved.get(package["id"], [])) if f != "default"]
+              split = SPLIT.get(name, {})
+              if not split:
+                  crates.append((weight, name))
+                  continue
+              # A split crate is several cargo runs: each split test alone, then the crate's
+              # other targets as `cargo test` would pick them (library, binaries, examples, the
+              # other tests), then its doc-tests (cargo runs --doc only on its own).
+              targets = package["targets"]
+              kinds = lambda t: set(t["kind"])
+              library = [t for t in targets if kinds(t) & {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}]
+              for test, minutes in split.items():
+                  pieces.append((minutes, name, f"{name} (tests/{test})", f"--test {test}"))
+              rest = ["--lib"] if library else []
+              rest += [f"--bin {t['name']}" for t in targets if "bin" in kinds(t)]
+              rest += [f"--example {t['name']}" for t in targets if "example" in kinds(t)]
+              rest += [f"--test {t['name']}" for t in targets if "test" in kinds(t) and t["name"] not in split]
+              doc = [t for t in library if t.get("doctest", True)]
+              pieces.append((max(1, weight - sum(split.values())), name, f"{name} (the rest)",
+                             " ".join(rest) + ("\n--doc" if doc else "")))
 
-          count = max(1, min(int(os.environ["GROUPS"]), len(crates)))
-          groups = [{"weight": 0.0, "packages": []} for _ in range(count)]
-          for weight, name in sorted(crates, key=lambda c: (-c[0], c[1])):
+          # Units: a whole crate (tested with the group's other whole crates in one cargo run) or
+          # a split crate's piece (cargo runs of its own).
+          units = [(w, n, None, None) for w, n in crates] + pieces
+          count = max(1, min(int(os.environ["GROUPS"]), len(units)))
+          groups = [{"weight": 0.0, "crates": [], "pieces": []} for _ in range(count)]
+          for weight, name, label, targets in sorted(units, key=lambda u: (-u[0], u[2] or u[1])):
               lightest = min(groups, key=lambda g: g["weight"])
               lightest["weight"] += weight
-              lightest["packages"].append(name)
+              if label is None:
+                  lightest["crates"].append(name)
+              else:
+                  lightest["pieces"].append((name, label, targets))
           include = []
           for index, group in enumerate(sorted(groups, key=lambda g: -g["weight"]), start=1):
+              runs = []
+              # `quiet`: minutes without output after which the watchdog kills the running test
+              # binary. A split test runs alone, a hang there costs nothing else, and its tests are
+              # silent for very long (frequency_campaign: one test silent 35 to over 50 minutes),
+              # so it has none.
+              if group["crates"]:
+                  names = sorted(group["crates"])
+                  runs.append({"label": " ".join(names), "packages": " ".join(names), "targets": "",
+                               "features": ",".join(f for n in names for f in features[n]), "quiet": QUIET})
+              for name, label, targets in group["pieces"]:
+                  for selection in targets.split("\n"):
+                      alone = selection.startswith("--test ") and len(selection.split()) == 2
+                      runs.append({"label": label, "packages": name, "targets": selection,
+                                   "features": ",".join(features[name]), "quiet": 0 if alone else QUIET})
               include.append({
                   "group": index,
                   "estimate": round(group["weight"]),
-                  "packages": " ".join(sorted(group["packages"])),
-                  "features": ",".join(f for name in sorted(group["packages"]) for f in features[name]),
+                  "packages": " ".join(sorted(set(group["crates"]) | {n for n, _, _ in group["pieces"]})),
+                  "label": " ".join(sorted(group["crates"]) + sorted({l for _, l, _ in group["pieces"]})),
+                  "runs": runs,
               })
           plan = {
-              "crates": sorted(name for _, name in crates),
+              "crates": sorted([name for _, name in crates] + list(SPLIT)),
+              "split": sorted(SPLIT),
               "excluded": sorted(excluded),
               "groups": include,
           }
           Path("plan/plan.json").write_text(json.dumps(plan, indent=2))
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"matrix={json.dumps({'include': include})}", file=output)
-          lines = [f"## Test groups ({len(crates)} crates, {count} groups)", ""]
-          lines += ["| Group | Estimate | Crates | Features |", "|---|---|---|---|"]
+          lines = [f"## Test groups ({len(plan['crates'])} crates, {count} groups)", ""]
+          lines += ["| Group | Estimate | cargo test runs | Features |", "|---|---|---|---|"]
           for group in include:
-              lines.append(f"| {group['group']} | {group['estimate']} min | {group['packages']} | {group['features'].replace(',', ' ')} |")
+              runs = "<br>".join(f"`-p {' -p '.join(r['packages'].split())}{' ' + r['targets'] if r['targets'] else ''}`"
+                                 for r in group["runs"])
+              feats = " ".join(sorted({f for r in group["runs"] for f in r["features"].split(",") if f}))
+              lines.append(f"| {group['group']} | {group['estimate']} min | {runs} | {feats} |")
           lines += ["", f"Not tested (upstream registry copies under crates/vendor): {', '.join(sorted(excluded)) or 'none'}"]
           text = "\n".join(lines) + "\n"
           print(text)
@@ -190,11 +242,10 @@ jobs:
         with:
           scope: nightly-tests
           fallback-scope: stage-checks
-      - name: Test ${{ matrix.packages }}
+      - name: Test ${{ matrix.label }}
         timeout-minutes: 108
         env:
-          PACKAGES: ${{ matrix.packages }}
-          FEATURES: ${{ matrix.features }}
+          RUNS: ${{ toJSON(matrix.runs) }}
           WGPU_BACKEND: vulkan
           # Test binaries without debug line tables: much smaller to link and to keep on disk.
           CARGO_PROFILE_DEV_DEBUG: "0"
@@ -204,16 +255,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
           mkdir -p nightly
           # A hung test holds its group to the step's time limit and takes every result after it
-          # (lince-compositor's tests/capture.rs, run 48405736226). cargo's output goes quiet that
-          # long only then: the longest silence of a passing group is lince-simulation's
-          # frequency_campaign (35 minutes between two of its tests' results, runs 48382225818 and
-          # 48405736226). After 50 silent minutes a watchdog kills the running test binaries
-          # (cargo's children under target/); cargo counts each as a failed target and goes on.
-          quiet=$(( 50 * 60 ))
+          # (lince-compositor's tests/capture.rs, then tests/dmabuf.rs, runs 48405736226 and
+          # 48426853717). When the current run's output has been silent for its `quiet` minutes
+          # (from the plan; 0 is none), a watchdog kills the running test binaries (cargo's
+          # children under target/); cargo counts each as a failed target and goes on.
           (
             while sleep 60; do
-              log=$(ls -t nightly/attempt-*.log 2>/dev/null | head -n1)
-              [ -n "$log" ] || continue
+              log=$(ls -t nightly/run-*.log 2>/dev/null | head -n1)
+              quiet=$(( $(cat nightly/quiet 2>/dev/null || echo 0) * 60 ))
+              [ -n "$log" ] && [ "$quiet" -gt 0 ] || continue
               [ $(( $(date +%s) - $(stat -c %Y "$log") )) -ge "$quiet" ] || continue
               ps -eo pid=,ppid=,args= | while read -r pid ppid exe rest; do
                 case "$exe" in "$PWD"/target/*) ;; *) continue ;; esac
@@ -226,40 +276,48 @@ jobs:
             done
           ) &
           watchdog=$!
-          packages="$PACKAGES"
-          attempt=1
-          # A compile error stops cargo before any test runs, which would hide every other
-          # crate's results: the crates that did not compile are left out and the rest are run
-          # again (at most twice), so one broken crate costs only its own results.
-          while :; do
-            args=""
-            for p in $packages; do args="$args -p $p"; done
-            # The workspace's features of the crates still tested.
-            selected=""
-            for f in $(printf '%s' "$FEATURES" | tr ',' ' '); do
-              case " $packages " in *" ${f%%/*} "*) selected="$selected,$f" ;; esac
+          # The group's cargo runs, one after another: its whole crates together, then each piece
+          # of a split crate.
+          count=$(printf '%s' "$RUNS" | jq length)
+          for (( run = 1; run <= count; run++ )); do
+            packages=$(printf '%s' "$RUNS" | jq -r ".[$(( run - 1 ))].packages")
+            targets=$(printf '%s' "$RUNS" | jq -r ".[$(( run - 1 ))].targets")
+            features=$(printf '%s' "$RUNS" | jq -r ".[$(( run - 1 ))].features")
+            printf '%s' "$RUNS" | jq -r ".[$(( run - 1 ))].quiet" > nightly/quiet
+            attempt=1
+            # A compile error stops cargo before any test runs, which would hide every other
+            # crate's results: the crates that did not compile are left out and the rest are run
+            # again (at most twice), so one broken crate costs only its own results.
+            while :; do
+              args=""
+              for p in $packages; do args="$args -p $p"; done
+              # The workspace's features of the crates still tested.
+              selected=""
+              for f in $(printf '%s' "$features" | tr ',' ' '); do
+                case " $packages " in *" ${f%%/*} "*) selected="$selected,$f" ;; esac
+              done
+              [ -n "$selected" ] && args="$args --features ${selected#,}"
+              log="nightly/run-$run-attempt-$attempt.log"
+              echo "Run $run, attempt $attempt: $packages $targets"
+              printf '%s\t%s\t%s\n' "$run" "$attempt" "$packages" >> nightly/started.tsv
+              start=$(date +%s)
+              cargo test --locked $args $targets --no-fail-fast 2>&1 | tee "$log"
+              status=${PIPESTATUS[0]}
+              printf '%s\t%s\t%s\t%s\t%s\n' "$run" "$attempt" "$status" "$(( $(date +%s) - start ))" "$packages" >> nightly/attempts.tsv
+              [ "$status" -eq 0 ] && break
+              plain=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log")
+              # cargo's failed-target summary: the tests ran.
+              if printf '%s\n' "$plain" | grep -qE '^error: [0-9]+ targets? failed:'; then
+                break
+              fi
+              broken=$(printf '%s\n' "$plain" | sed -nE 's/^error: could not compile `([^`]+)`.*/\1/p' | sort -u)
+              remaining=$(printf '%s\n' $packages | grep -vxF -f <(printf '%s\n' $broken) | paste -sd ' ')
+              if [ -z "$broken" ] || [ -z "$remaining" ] || [ "$remaining" = "$packages" ] || [ "$attempt" -ge 3 ]; then
+                break
+              fi
+              packages="$remaining"
+              attempt=$(( attempt + 1 ))
             done
-            [ -n "$selected" ] && args="$args --features ${selected#,}"
-            log="nightly/attempt-$attempt.log"
-            echo "Attempt $attempt: $packages"
-            printf '%s\t%s\n' "$attempt" "$packages" >> nightly/started.tsv
-            start=$(date +%s)
-            cargo test --locked $args --no-fail-fast 2>&1 | tee "$log"
-            status=${PIPESTATUS[0]}
-            printf '%s\t%s\t%s\t%s\n' "$attempt" "$status" "$(( $(date +%s) - start ))" "$packages" >> nightly/attempts.tsv
-            [ "$status" -eq 0 ] && break
-            plain=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log")
-            # cargo's failed-target summary: the tests ran.
-            if printf '%s\n' "$plain" | grep -qE '^error: [0-9]+ targets? failed:'; then
-              break
-            fi
-            broken=$(printf '%s\n' "$plain" | sed -nE 's/^error: could not compile `([^`]+)`.*/\1/p' | sort -u)
-            remaining=$(printf '%s\n' $packages | grep -vxF -f <(printf '%s\n' $broken) | paste -sd ' ')
-            if [ -z "$broken" ] || [ -z "$remaining" ] || [ "$remaining" = "$packages" ] || [ "$attempt" -ge 3 ]; then
-              break
-            fi
-            packages="$remaining"
-            attempt=$(( attempt + 1 ))
           done
           kill "$watchdog" 2>/dev/null
           touch nightly/finished
@@ -268,7 +326,7 @@ jobs:
         if: ${{ always() }}
         env:
           GROUP: ${{ matrix.group }}
-          PACKAGES: ${{ matrix.packages }}
+          RUNS: ${{ toJSON(matrix.runs) }}
           ESTIMATE: ${{ matrix.estimate }}
         run: |
           mkdir -p nightly
@@ -284,8 +342,8 @@ jobs:
           attempts = []
           if (folder / "attempts.tsv").is_file():
               for line in (folder / "attempts.tsv").read_text().splitlines():
-                  number, status, seconds, packages = line.split("\t")
-                  attempts.append({"attempt": int(number), "status": int(status),
+                  run, number, status, seconds, packages = line.split("\t")
+                  attempts.append({"run": int(run), "attempt": int(number), "status": int(status),
                                    "seconds": int(seconds), "packages": packages.split()})
           failed_targets = []
           failed_tests = []
@@ -295,7 +353,8 @@ jobs:
           killed = (folder / "killed.txt").read_text().split() if (folder / "killed.txt").is_file() else []
           compile_errors = []
           messages = []
-          logs = sorted(folder.glob("attempt-*.log"), key=lambda p: int(p.stem.split("-")[1]))
+          logs = sorted(folder.glob("run-*-attempt-*.log"),
+                        key=lambda p: (int(p.stem.split("-")[1]), int(p.stem.split("-")[3])))
           for log in logs:
               target = None
               listing = False
@@ -371,11 +430,18 @@ jobs:
               if (entry["binary"] and entry["binary"] in killed) or (last and not finished):
                   unfinished.append({"target": entry["target"], "running": entry["running"],
                                      "killed": entry["binary"] in killed})
-          started = []
+          # Each run's last attempt is what it tested; a run never started tested nothing.
+          last_started = {}
           if (folder / "started.tsv").is_file():
-              started = [l.split("\t")[1].split() for l in (folder / "started.tsv").read_text().splitlines()]
-          tested = started[-1] if started else []
-          planned = os.environ["PACKAGES"].split()
+              for line in (folder / "started.tsv").read_text().splitlines():
+                  run, _, packages = line.split("\t")
+                  last_started[run] = packages.split()
+          tested = sorted({p for packages in last_started.values() for p in packages})
+          runs = json.loads(os.environ["RUNS"])
+          planned = sorted({p for r in runs for p in r["packages"].split()})
+          last_attempts = {}
+          for a in attempts:
+              last_attempts[a["run"]] = a
           stamp = Path(os.environ["RUNNER_TEMP"], "job-start")
           start = int(stamp.read_text().strip()) if stamp.is_file() else 0
           result = {
@@ -385,7 +451,8 @@ jobs:
               "tested": tested,
               "untested": [p for p in planned if p not in tested],
               "finished": finished,
-              "passed": finished and bool(attempts) and attempts[-1]["status"] == 0 and len(attempts) == 1,
+              "passed": finished and len(last_attempts) == len(runs) and len(attempts) == len(runs)
+                        and all(a["status"] == 0 for a in attempts),
               "attempts": attempts,
               "failed_targets": sorted(set(failed_targets)),
               "unfinished": unfinished,
@@ -398,7 +465,7 @@ jobs:
           print(json.dumps(result, indent=2))
           PYTHON
           # The logs, compressed: an attempt's log runs to tens of megabytes.
-          gzip -9 nightly/attempt-*.log 2>/dev/null || true
+          gzip -9 nightly/run-*.log 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
@@ -410,7 +477,7 @@ jobs:
         if: ${{ always() }}
         with:
           name: nightly-logs-group-${{ matrix.group }}
-          path: nightly/attempt-*.log.gz
+          path: nightly/run-*.log.gz
           if-no-files-found: warn
           retention-days: 14
 
@@ -476,7 +543,7 @@ jobs:
           # Every member crate is in exactly one group, and every group reported.
           grouped = [p for g in plan["groups"] for p in g["packages"].split()]
           missing = sorted(set(plan["crates"]) - set(grouped))
-          doubled = sorted({p for p in grouped if grouped.count(p) > 1})
+          doubled = sorted({p for p in grouped if grouped.count(p) > 1} - set(plan.get("split", [])))
           if missing:
               problems.append(f"crates in no group: {', '.join(missing)}")
           if doubled:
@@ -497,7 +564,7 @@ jobs:
               r = results.get(g["group"])
               if r is None:
                   problems.append(f"group {g['group']} left no results (the job died or was cancelled)")
-                  out.append(f"| {g['group']} | **no results** | | | {g['estimate']} min | {cell(g['packages'])} |")
+                  out.append(f"| {g['group']} | **no results** | | | {g['estimate']} min | {cell(g['label'])} |")
                   continue
               test_seconds = sum(a["seconds"] for a in r["attempts"])
               if r["passed"]:
@@ -513,8 +580,8 @@ jobs:
                   problems.append(f"group {g['group']}: cargo test failed without a failed-target summary or compile error (see its log)")
               job = f"{r['job_seconds'] // 60} min" if r.get("job_seconds") else ""
               out.append(f"| {g['group']} | {verdict} | {job} | {test_seconds // 60} min"
-                         + (f" ({len(r['attempts'])} attempts)" if len(r["attempts"]) > 1 else "")
-                         + f" | {g['estimate']} min | {cell(g['packages'])} |")
+                         + (f" ({len(r['attempts'])} cargo runs)" if len(r["attempts"]) > 1 else "")
+                         + f" | {g['estimate']} min | {cell(g['label'])} |")
               failing_targets += [(g["group"], t) for t in r["failed_targets"]]
               hung += [(g["group"], u["target"] + (" (killed)" if u.get("killed") else " (time limit)"), u["running"])
                        for u in r.get("unfinished", [])]
@@ -522,7 +589,7 @@ jobs:
               compile_errors += [(g["group"], e) for e in r["compile_errors"]]
               messages += [(g["group"], m) for m in r["error_messages"]]
               if r["untested"]:
-                  problems.append(f"group {g['group']}: not tested after their compile errors: {', '.join(r['untested'])}")
+                  problems.append(f"group {g['group']}: not tested (they did not compile, or the step ran out of time first): {', '.join(r['untested'])}")
           out.append("")
 
           if compile_errors:
@@ -544,7 +611,7 @@ jobs:
           if hung:
               out.append(f"### Test binaries that did not finish ({len(hung)})")
               out.append("")
-              out.append("Killed after 50 minutes without output, or still running when the step ran out of time:")
+              out.append("Killed after 30 minutes without output, or still running when the step ran out of time:")
               out.append("")
               for g, target, running in hung:
                   still = f"; tests still running: {', '.join(f'`{t}`' for t in running)}" if running else ""

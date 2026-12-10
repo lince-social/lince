@@ -617,6 +617,18 @@ impl Compositor {
         self.state.reconstrain_popups(root);
     }
 
+    /// The window (toplevel or layer surface) whose popups hold the running popup grab, if any.
+    pub fn popup_grab_root(&self) -> Option<SurfaceId> {
+        let first = *self.state.popup_grab.as_ref()?.stack.first()?;
+        Some(self.state.popup_root(first))
+    }
+
+    /// Dismisses every popup of the running popup grab (`xdg_popup.popup_done`, newest first) and
+    /// gives the keyboard back: the user pressed somewhere outside the grabbing program.
+    pub fn dismiss_popup_grab(&mut self) {
+        self.state.dismiss_popup_grab();
+    }
+
     /// Dismisses a popup (and those above it in its grab).
     pub fn dismiss_popup(&mut self, popup: SurfaceId) {
         self.state.dismiss_popup(popup);

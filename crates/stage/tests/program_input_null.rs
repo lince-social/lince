@@ -913,3 +913,104 @@ fn a_constraint_activated_in_the_turn_of_a_motion_keeps_that_motion_from_the_pro
     );
     stage.stop().expect("clean stop");
 }
+
+/// A popup that opens past its window's edge (Workspace stage 026: a menu near the panel's
+/// border) takes the pointer where it is drawn outside the window's box, as inside it; past the
+/// box where no surface of the window is, the pointer is the canvas's.
+#[test]
+fn a_popup_past_its_windows_edge_takes_the_pointer_there() {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let (mut stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+    })
+    .expect("stage");
+    // A 400 × 300 window centred on the origin (device px = window-local px + (200, 90) on the
+    // 800 × 480 output), its root surface and a 200 × 120 popup at (300, 250): the popup's
+    // right 100 px and lower 70 px lie outside the window's box.
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(0.0, 0.0),
+        size: [400.0, 300.0],
+        tree: vec![
+            TreeSurface {
+                surface: 1,
+                offset: [0.0, 0.0],
+                size: [400.0, 300.0],
+            },
+            TreeSurface {
+                surface: 2,
+                offset: [300.0, 250.0],
+                size: [200.0, 120.0],
+            },
+        ],
+        reply: tx,
+    }));
+    let window = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "at rest");
+    let device = |local: [f64; 2]| [local[0] + 200.0, local[1] + 90.0];
+
+    pointer(&mut stage, device([450.0, 100.0]), PointerCtl::Motion);
+    barrier(&mut stage);
+    pointer(&mut stage, device([450.0, 330.0]), PointerCtl::Motion);
+    pointer(
+        &mut stage,
+        device([450.0, 330.0]),
+        PointerCtl::Press {
+            button: lince_wire::button::LEFT,
+        },
+    );
+    pointer(
+        &mut stage,
+        device([450.0, 330.0]),
+        PointerCtl::Release {
+            button: lince_wire::button::LEFT,
+        },
+    );
+    let got = take_events_when(&stage, window, |e| {
+        e.iter()
+            .any(|e| matches!(e, ProgramEv::Button { pressed: false, .. }))
+    });
+    let on_popup = |l: &[f32; 2]| (l[0] - 450.0).abs() < 0.5 && (l[1] - 330.0).abs() < 0.5;
+    assert!(
+        got.iter().all(|e| match e {
+            ProgramEv::Motion { local, .. } => on_popup(local),
+            ProgramEv::Button { local, .. } => on_popup(local),
+            _ => true,
+        }),
+        "only the points on the popup are the program's: {got:?}"
+    );
+    assert!(
+        got.iter().any(
+            |e| matches!(e, ProgramEv::Button { pressed: true, local, .. } if on_popup(local))
+        ),
+        "the press on the popup past the window's edge reaches the program: {got:?}"
+    );
+
+    // A press on the canvas while the window has the keyboard: the program hears it, so the glue
+    // ends its popup grab (its menu closes, as a press on another window closes it).
+    let left = lince_wire::button::LEFT;
+    pointer(&mut stage, device([450.0, 100.0]), PointerCtl::Motion);
+    pointer(
+        &mut stage,
+        device([450.0, 100.0]),
+        PointerCtl::Press { button: left },
+    );
+    pointer(
+        &mut stage,
+        device([450.0, 100.0]),
+        PointerCtl::Release { button: left },
+    );
+    let got = take_events_when(&stage, window, |e| {
+        e.iter()
+            .any(|e| matches!(e, ProgramEv::PressOutside { .. }))
+    });
+    assert!(
+        !got.iter().any(|e| matches!(e, ProgramEv::Button { .. })),
+        "the press on the canvas is not the program's: {got:?}"
+    );
+    stage.stop().expect("clean stop");
+}

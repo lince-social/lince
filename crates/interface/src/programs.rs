@@ -2371,6 +2371,11 @@ impl<H: Host> StageExtension<H> for Programs {
                         self.comp.pointer_motion(None, ms);
                     }
                 }
+                ProgramEv::PressOutside { .. } => {
+                    if self.comp.popup_grab_root() == Some(root) {
+                        self.comp.dismiss_popup_grab();
+                    }
+                }
                 ProgramEv::Close { .. } => {
                     if self.not_responding(root) {
                         self.comp.end_program(root);

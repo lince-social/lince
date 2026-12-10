@@ -198,6 +198,11 @@ pub enum ProgramEv {
     /// while it is still in this window's surfaces.
     #[non_exhaustive]
     Leave {},
+    /// A press landed on something that is not a program window (the canvas, an element) while
+    /// this window has the keyboard: the glue dismisses the program's grabbing popups (its open
+    /// menus), as a press on another window does by taking the focus (stage 026).
+    #[non_exhaustive]
+    PressOutside {},
     /// A scroll frame over the window.
     #[non_exhaustive]
     Axis { frame: AxisFrame, local: [f32; 2] },
@@ -947,6 +952,38 @@ impl<H: Host> Stage<H> {
         ])
     }
 
+    /// Whether row `row` is a program window with surfaces beyond its box: a popup (a menu that
+    /// opens past the window's edge) or a subsurface. The window's root surface, the first of its
+    /// tree, is left out: what of it lies outside the box is the program's shadow, not input.
+    fn window_overhangs(&self, row: Row) -> bool {
+        let ContentRef::Window(w) = self.shell.placements.content[row as usize] else {
+            return false;
+        };
+        self.surfaces
+            .windows
+            .get(w as usize)
+            .is_some_and(|win| win.mapped && win.tree.len() > 1)
+    }
+
+    /// Whether item-space point `local` of row `row`, outside its box, is on one of its window's
+    /// surfaces beyond the box (`window_overhangs`): a popup drawn past the panel's edge takes
+    /// the pointer there as it does inside (stage 026: an app's popup takes input). The glue finds
+    /// the surface under the point from the same tree offsets.
+    pub(crate) fn window_part_at(&self, row: Row, local: [f32; 2]) -> bool {
+        let ContentRef::Window(w) = self.shell.placements.content[row as usize] else {
+            return false;
+        };
+        let Some(win) = self.surfaces.windows.get(w as usize).filter(|w| w.mapped) else {
+            return false;
+        };
+        win.tree.iter().skip(1).any(|t| {
+            local[0] >= t.offset[0]
+                && local[1] >= t.offset[1]
+                && local[0] < t.offset[0] + t.size[0]
+                && local[1] < t.offset[1] + t.size[1]
+        })
+    }
+
     /// Hit test at device point `pos` of output `o` (`05d` §1): top to bottom over the visible
     /// rows of the view under it. A native item is tested against its hit map of the content
     /// that has reached this output (C12.3).
@@ -1082,6 +1119,7 @@ impl<H: Host> Stage<H> {
                 Some(HeldOld::Row { pose, half }) => Some((pose, half)),
                 _ => None,
             };
+            let held_row = shown.is_some();
             let (local, h) = match shown {
                 Some((pose, half)) => {
                     let b = crate::shell::placements::bounds_of(&pose, half);
@@ -1094,10 +1132,11 @@ impl<H: Host> Stage<H> {
                     (local, half)
                 }
                 None => {
-                    if world[0] < pl.bx0[i]
+                    if (world[0] < pl.bx0[i]
                         || world[0] > pl.bx1[i]
                         || world[1] < pl.by0[i]
-                        || world[1] > pl.by1[i]
+                        || world[1] > pl.by1[i])
+                        && !self.window_overhangs(row)
                     {
                         continue;
                     }
@@ -1107,7 +1146,9 @@ impl<H: Host> Stage<H> {
                     (local, pl.half_ext[i])
                 }
             };
-            if local[0] < 0.0 || local[1] < 0.0 || local[0] > 2.0 * h[0] || local[1] > 2.0 * h[1] {
+            if (local[0] < 0.0 || local[1] < 0.0 || local[0] > 2.0 * h[0] || local[1] > 2.0 * h[1])
+                && (held_row || !self.window_part_at(row, local))
+            {
                 continue;
             }
             if pl.clip[i] != 0 && !self.layout_shows(row, local) {
@@ -3551,6 +3592,16 @@ impl<H: Host> Stage<H> {
             _ => None,
         };
         self.press_dismisses_popups(hit_item);
+        if !matches!(hit, Hit::Window { .. })
+            && let Target::Program(window) = self.seat.router.focus()
+        {
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window,
+                ev: ProgramEv::PressOutside {},
+                time: now_ns(),
+            });
+        }
         self.tooltips_pressed();
         self.seat.press_at = pos;
         let pressed_row = match hit {

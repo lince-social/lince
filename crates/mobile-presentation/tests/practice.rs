@@ -1,4 +1,5 @@
 use lince_mobile_presentation::{
+    content,
     handbook::{foundations, pages},
     practice::{
         Effect, LearningProgress, Lesson, Mode, Observation, Ownership, Phase, Progress,
@@ -8,7 +9,29 @@ use lince_mobile_presentation::{
 
 const EDIT_STEP: &str = "step-interface-open-edit";
 
+/// Points this process at the repository's handbook (`institute/trails`) before anything loads
+/// it, with the content library kept in a scratch directory: the authored lessons and pages are
+/// external content, so without this a run finds none (CI) or reads the owner's installed copy
+/// and configuration.
+fn authored() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let trails =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../institute/trails");
+        // SAFETY: set once, before any thread of the test reads the environment.
+        unsafe { std::env::set_var("LINCE_CONTENT", &trails) };
+        let root = std::env::temp_dir().join(format!(
+            "lince-mobile-presentation-practice-{}",
+            std::process::id()
+        ));
+        content::set_library_root(root).expect("the library root is set before the content loads");
+        let handbook = content::publication().expect("the repository's handbook loads");
+        assert!(handbook.is_some(), "LINCE_CONTENT names the handbook");
+    });
+}
+
 fn lesson(subject: &str) -> &'static Lesson {
+    authored();
     lessons()
         .iter()
         .find(|lesson| lesson.subject == subject)
@@ -114,6 +137,7 @@ fn modes_and_missing_targets_release_restrictions_and_recovery_is_independent() 
 
 #[test]
 fn every_lesson_starts_directly_and_skip_is_never_verified_practice() {
+    authored();
     let lessons = lessons();
     assert!(!lessons.is_empty(), "missing authored Practice lessons");
     for lesson in lessons {
@@ -182,6 +206,7 @@ fn unavailable_hardware_inspection_is_visited_and_never_practiced() {
 
 #[test]
 fn foundations_refer_to_earlier_pages_without_creating_progress_locks() {
+    authored();
     let pages = pages();
     assert!(!pages.is_empty(), "missing authored handbook pages");
     for (index, page) in pages.iter().enumerate() {

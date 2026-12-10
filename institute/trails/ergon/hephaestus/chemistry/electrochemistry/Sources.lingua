@@ -6,6 +6,10 @@ Import "sources/IUPAC-Terminology-of-electrochemical-methods.lingua"
 Import "sources/Kinetics-of-Aqueous-Corrosion-DoITPoMS.lingua"
 Import "sources/Pilhas-e-baterias-QNEsc.lingua"
 Import "sources/Corrosao-QNEsc.lingua"
+Import "sources/Batteries-DoITPoMS.lingua"
+Import "sources/Fuel-Cells-DoITPoMS.lingua"
+Import "sources/Espectroscopia-de-impedancia-no-laboratorio-de-ensino-RBEF.lingua"
+Import "sources/Espectroscopia-de-impedancia-eletroquimica-em-ADE-Quimica-Nova.lingua"
 
 Electrochemistry sources — an open textbook chapter, a graduate course, an analytical text, IUPAC terms, a corrosion package and Brazilian articles (@echem-sources: 0, is #chapter, #part-of @electrochemistry) { r_1WACPPBGXVD7WR0MB2510E49TH
 OpenStax chapter 17 is the accessible entry; Bazant's MIT course carries the physics of cells, interfaces, kinetics and transport; Harvey's chapter gives the measurement view; the IUPAC recommendations fix the vocabulary; the Cambridge DoITPoMS package makes corrosion kinetics visual; two Química Nova na Escola articles give the Portuguese vocabulary and Brazilian context. Source links and imports do not add a Record to the subject's learning selection.
@@ -18,7 +22,14 @@ OpenStax chapter 17 is the accessible entry; Bazant's MIT course carries the phy
 - [Pilhas e baterias: funcionamento e impacto ambiental — Bocchi, Ferracin e Biaggio, Química Nova na Escola](sources/Pilhas-e-baterias-QNEsc.lingua#r_2SJK47PWD4XYT07GSTVEP6D4BK) — pilhas e baterias primárias e secundárias, em português; open access.
 - [Corrosão: um exemplo usual de fenômeno químico — Merçon, Guimarães e Mainier, Química Nova na Escola](sources/Corrosao-QNEsc.lingua#r_3ZD57PWJW1D5CSQSZMKA1363J2) — corrosão eletroquímica no cotidiano, em português; open access.
 
-All seven were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the MIT lecture-note PDFs, the OpenStax section bodies beyond their titles, the final IUPAC article on the publisher's site, Harvey's DePauw PDF, and the scanned later pages of the corrosion article. Every document stays external to the repository.
+Added in round 2, for the major branches:
+
+- [Batteries — DoITPoMS teaching package, University of Cambridge](sources/Batteries-DoITPoMS.lingua#r_6G9M0VSYK9QQ2QNC7FSWQ83V2A) — battery principles, primary, lead-acid and lithium batteries, battery characteristics; CC BY-NC-SA 4.0.
+- [Fuel Cells — DoITPoMS teaching package, University of Cambridge](sources/Fuel-Cells-DoITPoMS.lingua#r_6NQKF28CYAZT99H58JH7RMF2PM) — SOFC, MCFC and PEMFC materials and efficiency; CC BY-NC-SA 4.0.
+- [Espectroscopia de impedância no laboratório de ensino — Chinaglia, Gozzi, Alfaro e Hessel, Revista Brasileira de Ensino de Física](sources/Espectroscopia-de-impedancia-no-laboratorio-de-ensino-RBEF.lingua#r_6V7J6E07KWA0308FR4ZDYDX0NR) — impedância e espectros de impedância, em português; CC BY-NC 4.0.
+- [Espectroscopia de impedância eletroquímica aplicada ao estudo das reações heterogêneas em ânodos dimensionalmente estáveis — Carvalho, Andrade e Bueno, Química Nova](sources/Espectroscopia-de-impedancia-eletroquimica-em-ADE-Quimica-Nova.lingua#r_7RCM000E31FANVMSW00GH6N1G4) — circuito de Randles e ânodos de cloro-soda, em português; CC BY-NC 4.0.
+
+All eleven were inspected on 2026-12-10 at the level stated in each Record. Round 2 also opened Harvey's sections 11.2–11.4 and the MIT lecture-notes list with the Lecture 19 PDF, recorded in those Records. Not inspected: the MIT lecture-note PDFs other than Lecture 19, the DoITPoMS page bodies and credit pages, the full texts of the two round-2 Brazilian articles, the OpenStax section bodies beyond their titles, the final IUPAC article on the publisher's site, Harvey's DePauw PDF, and the scanned later pages of the corrosion article. Every document stays external to the repository.
 
 **Return:** [Electrochemistry](Electrochemistry.lingua#r_7AEG85VZY7JMWJZEPMWM8SCNNB).
 } r_1WACPPBGXVD7WR0MB2510E49TH

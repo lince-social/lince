@@ -10,9 +10,10 @@ name: Stage checks
 # compile its `publication`-gated tests (tests/ergon.rs, tests/publications.rs, tests/medicine.rs)
 # out, and they rotted unseen until the nightly run.
 #
-# Nightly only: lince-resources' tests/ergon.rs runs 50 to 80 minutes (4695 s in nightly run
-# 48460025999), too long for this job's 120 minutes next to any other heavy crate, so a push does
-# not run it; the nightly run does, every night. A dispatch with `nightly_only` runs it here too.
+# Nightly only: lince-resources' tests/ergon.rs runs 78 to 107 minutes (4695 s in nightly run
+# 48460025999, 6411 s here in run 48471908950, whose job took 112 of its 120 minutes), too long
+# for this job next to any other crate, so a push does not run it; the nightly run does, every
+# night. A dispatch with `nightly_only` and `packages: lince-resources` alone runs it here too.
 on:
   push:
     branches:
@@ -24,7 +25,7 @@ on:
         type: string
         default: ''
       nightly_only:
-        description: Also run the test targets that otherwise run only nightly (lince-resources tests/ergon.rs, 50 to 80 minutes)
+        description: Also run the nightly-only test targets (lince-resources tests/ergon.rs, up to 107 minutes; dispatch it with lince-resources alone)
         type: boolean
         default: false
 
@@ -109,7 +110,7 @@ jobs:
           # Test targets that run only in the nightly run (see the top of this file), unless the
           # dispatch asks for them.
           NIGHTLY_ONLY = {
-              "lince-resources": ["ergon"],  # 50 to 80 minutes
+              "lince-resources": ["ergon"],  # 78 to 107 minutes
           }
           # Crates tested with their own features in a cargo run of their own: lince-compositor's
           # integration tests hang one after another when its dependencies carry the workspace's

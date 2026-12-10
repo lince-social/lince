@@ -1,0 +1,13 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Random: Probability, Mathematical Statistics, Stochastic Processes — Kyle Siegrist (@prob-source-siegrist: 0, is #reference, #part-of @prob-sources) { r_1W19EXE8B5GHY0SS7H7KNJT92B
+Kyle Siegrist. *Random: Probability, Mathematical Statistics, Stochastic Processes*. Department of Mathematical Sciences, University of Alabama in Huntsville; a continuously maintained web text with interactive apps and data sets (also mirrored on LibreTexts). English. [Official site](https://www.randomservices.org/random/).
+
+The widest single companion for this subject. Its chapters run from 0 Foundations and 1 Probability Spaces through 2 Distributions, 3 Expected Value, 4 Special Distributions, 5 Random Samples, 10 Bernoulli Trials, 12 Games of Chance, 13 The Poisson Process, 14 Renewal Processes, 15 Markov Processes, 16 Martingales and 17 Brownian Motion (chapters 6–8 on estimation and testing serve the statistics subject). Round 1 assigns: chapter 1 sections 1 Random Experiments, 2 Events and Random Variables, 3 Probability Measures, 4 Conditional Probability and 5 Independence; chapter 10 sections 2 The Binomial Distribution, 3 The Geometric Distribution and 6 The Simple Random Walk; chapter 3 sections 1 Definitions and Basic Properties and 3 Variance; chapter 5 sections 2 The Sample Mean, 3 The Law of Large Numbers and 4 The Central Limit Theorem; chapter 15 sections 3 Discrete-Time Markov Chains: Introduction and 6 Stationary and Limiting Distributions; chapter 12 section 9 Red and Black; chapter 13 sections 1–4 (Introduction, The Exponential Distribution, The Gamma Distribution, The Poisson Distribution).
+
+Each section has proofs, computational exercises and an interactive app; use the apps to see a claim, then prove it.
+
+**Access and licence.** The site links a Creative Commons Attribution 2.0 licence (CC BY 2.0). Keep attribution to Kyle Siegrist and the site when adapting. **Inspected 2026-12-10:** the site's front page (title, author, institution, licence link, chapter list) and the section lists of chapters 1, 3, 5, 10, 12, 13 and 15. Individual section texts were not read in full.
+
+**Return:** [Probability and stochastic processes sources — open texts, two MIT courses and Portuguese notes](../Sources.lingua#r_1SMTPMSKKHNK35SXBFBVTT5N77).
+} r_1W19EXE8B5GHY0SS7H7KNJT92B

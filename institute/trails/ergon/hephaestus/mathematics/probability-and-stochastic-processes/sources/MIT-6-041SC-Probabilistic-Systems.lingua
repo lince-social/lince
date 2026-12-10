@@ -1,0 +1,11 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Probabilistic Systems Analysis and Applied Probability — MIT OpenCourseWare 6.041SC (@prob-source-mit-041: 0, is #reference, #part-of @prob-sources) { r_1WXCTBNNAH8ZEDQ693ZHX5TBE4
+John Tsitsiklis. *6.041SC Probabilistic Systems Analysis and Applied Probability*, Fall 2013, a Scholar course. MIT Department of Electrical Engineering and Computer Science, undergraduate level. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/6-041sc-probabilistic-systems-analysis-and-applied-probability-fall-2013/).
+
+A complete undergraduate course with lecture videos and slides, recitation and tutorial problems with worked solutions, problem sets and exams. Its four units are: I Probability Models and Discrete Random Variables (lectures 1 Probability Models and Axioms, 2 Conditioning and Bayes' Rule, 3 Independence, 4 Counting, 5 Discrete Random Variables; Probability Mass Functions; Expectations, 6 Discrete Random Variable Examples; Joint PMFs, 7 Multiple Discrete Random Variables); II General Random Variables; III Random Processes (lectures 13 Bernoulli Process, 14–15 Poisson Process I–II, 16–18 Markov Chains I–III); IV Laws of Large Numbers and Inference (lectures 19 Weak Law of Large Numbers, 20 Central Limit Theorem, then Bayesian and classical inference). Round 1 assigns lectures 1, 2, 5–7, 13–20 with their recitation problems.
+
+**Access and licence.** The course page states CC BY-NC-SA 4.0 under MIT OpenCourseWare's terms. **Inspected 2026-12-10:** course home (title, number, instructor, term, licence, units, materials) and the lecture lists of units I, III and IV. Lecture slides and videos were not opened for this Record.
+
+**Return:** [Probability and stochastic processes sources — open texts, two MIT courses and Portuguese notes](../Sources.lingua#r_1SMTPMSKKHNK35SXBFBVTT5N77).
+} r_1WXCTBNNAH8ZEDQ693ZHX5TBE4

@@ -1,0 +1,22 @@
+Import "Probability-and-stochastic-processes.lingua"
+Import "sources/Random-Siegrist.lingua"
+Import "sources/MIT-6-041SC-Probabilistic-Systems.lingua"
+Import "sources/MIT-6-262-Discrete-Stochastic-Processes-Gallager.lingua"
+Import "sources/Probability-Theory-and-Examples-Durrett.lingua"
+Import "sources/Introducao-a-Probabilidade-Rolla.lingua"
+
+Probability and stochastic processes sources — open texts, two MIT courses and Portuguese notes (@prob-sources: 0, is #chapter, #part-of @probability-and-stochastic-processes) { r_1SMTPMSKKHNK35SXBFBVTT5N77
+Siegrist's openly licensed web text and Tsitsiklis's MIT course carry the round-1 reading; Rolla's notes give the same route in Portuguese; Gallager's notes begin the stochastic-process lessons and carry rounds 2–3; Durrett's graduate text marks where each result is proved in full measure-theoretic generality.
+
+- [Random: Probability, Mathematical Statistics, Stochastic Processes — Kyle Siegrist](sources/Random-Siegrist.lingua#r_1W19EXE8B5GHY0SS7H7KNJT92B) — CC BY 2.0.
+- [Probabilistic Systems Analysis and Applied Probability — MIT OpenCourseWare 6.041SC](sources/MIT-6-041SC-Probabilistic-Systems.lingua#r_1WXCTBNNAH8ZEDQ693ZHX5TBE4) — CC BY-NC-SA 4.0.
+- [Discrete Stochastic Processes — Robert Gallager, MIT OpenCourseWare 6.262](sources/MIT-6-262-Discrete-Stochastic-Processes-Gallager.lingua#r_22YET0P1T2TSVMY5DTCKH4GZZD) — CC BY-NC-SA 4.0.
+- [Probability: Theory and Examples — Rick Durrett](sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV) — free author PDF, all rights reserved.
+- [Introdução à Probabilidade — Leonardo T. Rolla](sources/Introducao-a-Probabilidade-Rolla.lingua#r_24S8CZZFW9PNQQFWB7QFEN70Z6) — Portuguese; verbatim redistribution allowed by the PDF's notice.
+
+The shared Inquiry source [Grinstead and Snell’s Introduction to Probability — CHANCE version](../../inquiry/sources/Introduction-to-Probability-Grinstead-Snell-Doyle.lingua#r_041A5B2D3F5CDC4C2EFED46B71) (GNU FDL) is reused as a second reading and is not duplicated here.
+
+All five were checked on 2026-12-10. Each Record says exactly what was opened: title pages, licence notices and tables of contents for Durrett and Rolla; site front page and chapter section lists for Siegrist; course pages and lecture or chapter lists for the two MIT courses, whose lecture and chapter PDFs were not opened. No source text, figure or PDF is stored in Lince. A dedicated queueing text and a Portuguese stochastic-processes text are still to be found for round 2.
+
+**Return:** [Probability and stochastic processes](Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_1SMTPMSKKHNK35SXBFBVTT5N77

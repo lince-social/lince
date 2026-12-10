@@ -1,0 +1,13 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Discrete Stochastic Processes — Robert Gallager, MIT OpenCourseWare 6.262 (@prob-source-gallager: 0, is #reference, #part-of @prob-sources) { r_22YET0P1T2TSVMY5DTCKH4GZZD
+Robert Gallager. *6.262 Discrete Stochastic Processes*, Spring 2011, graduate level, MIT Department of Electrical Engineering and Computer Science, with the instructor's course notes used as an open textbook. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/6-262-discrete-stochastic-processes-spring-2011/) · [course notes](https://ocw.mit.edu/courses/6-262-discrete-stochastic-processes-spring-2011/pages/course-notes/).
+
+The stochastic-processes spine for later rounds, and the second reading for the process lessons here. The notes' chapters are: 1 Introduction and review of probability; 2 Poisson processes; 3 Finite-state Markov chains; 4 Renewal processes; 5 Countable-state Markov chains; 6 Markov processes with countable state spaces; 7 Random walks, large deviations, and martingales. Round 1 assigns chapter 1 as review, the opening of chapter 2 for the Poisson process, the opening of chapter 3 for transition matrices and steady state, and the opening of chapter 7 for random walks with absorbing barriers. The rest is round-2 and round-3 material.
+
+The course page notes that the OCW notes are the draft given to students in Spring 2011, that an updated version exists at an archived external link, and that the problem sets use the OCW numbering. Cite the OCW draft when using the problem sets.
+
+**Access and licence.** The course page footer links CC BY-NC-SA 4.0 under MIT OpenCourseWare's terms. **Inspected 2026-12-10:** course home (instructor, term, level, licence, materials) and the course-notes page (chapter list and the draft-version notice). The chapter PDFs were not opened.
+
+**Return:** [Probability and stochastic processes sources — open texts, two MIT courses and Portuguese notes](../Sources.lingua#r_1SMTPMSKKHNK35SXBFBVTT5N77).
+} r_22YET0P1T2TSVMY5DTCKH4GZZD

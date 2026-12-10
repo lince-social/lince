@@ -5,6 +5,8 @@ Import "sources/MIT-7-016-Introductory-Biology.lingua"
 Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
 Import "sources/Atlas-Biologia-Celular-UFRGS.lingua"
 Import "sources/Praticas-de-Biologia-Celular-UFGD.lingua"
+Import "sources/PDB-101-Guide-to-Understanding-PDB-Data.lingua"
+Import "sources/Aulas-Praticas-de-Biologia-Celular-Ferreira.lingua"
 
 Cell and molecular biology sources — open textbooks, an MIT course, and Brazilian companions (@cmb-sources: 0, is #chapter, #part-of @cell-and-molecular-biology) { r_1KGJ7YC0WSFCFY44HQEB90VZJX
 OpenStax Biology 2e is the main textbook; Bergtrom's *Basic Cell and Molecular Biology* gives a more detailed second reading; MIT 7.016 gives lectures with experimental examples. Three Portuguese companions serve Brazilian readers: a LibreTexts Portuguese translation of the OpenStax chapters, the UFRGS digital atlas of cell images, and the UFGD book of cell-biology practicals. Source links and discovery imports do not add a Record to the cell and molecular biology learning selection.
@@ -15,8 +17,10 @@ OpenStax Biology 2e is the main textbook; Bergtrom's *Basic Cell and Molecular B
 - [General Biology, OpenStax, tradução para o português — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_8WPQPHJRWAPNB7JSZXBET4KV6S) — Portuguese, CC BY 4.0 as stated by LibreTexts.
 - [Biologia Celular – Atlas Digital — Lothhammer, Matte, Cruz, Sehn, and Fernandes, UFRGS/UFCSPA](sources/Atlas-Biologia-Celular-UFRGS.lingua#r_95YXXETCE3B2N1XJDB6WR8RVC1) — Portuguese, free educational use with citation, all rights reserved.
 - [Práticas de Biologia Celular — Marcos Gino Fernandes and colleagues, Editora da UFGD](sources/Praticas-de-Biologia-Celular-UFGD.lingua#r_9760EZ4TG0VBJAKBCVVWWCY5X8) — Portuguese, CC BY-NC-SA 3.0 BR.
+- [Guide to Understanding PDB Data — RCSB PDB, PDB-101](sources/PDB-101-Guide-to-Understanding-PDB-Data.lingua#r_79AMD3DWG858ATTBDTY8KAB5DV) — free to read; PDB data CC0, guide text copyrighted. Added in round 2.
+- [Aulas práticas de biologia celular: roteiros e vídeos — Fabiana de Fátima Ferreira](sources/Aulas-Praticas-de-Biologia-Celular-Ferreira.lingua#r_77MRFACFPH646SB5AFB789J1RS) — Portuguese, free to consult, no licence stated. Added in round 2.
 
-Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the NCBI Bookshelf editions of *Molecular Biology of the Cell* (4th edition) and *The Cell: A Molecular Approach* (2nd edition), which returned a browser check; CEDERJ cell-biology modules, for which no landing page was found. Books, images, and videos stay external links.
+Round 2 (2026-12-10) added two sources: the RCSB PDB-101 guide, so that the protein-structure lesson can teach reading a structure model from the archive's own documentation, and a second Portuguese practical book, with videos, found through eduCAPES. The round-1 gap of a Brazilian-authored open textbook with a visible contents list is not closed: the Brazilian material found is practical or atlas-like, and the searches reached no open Portuguese cell-biology textbook whose contents could be inspected. Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the NCBI Bookshelf editions of *Molecular Biology of the Cell* (4th edition) and *The Cell: A Molecular Approach* (2nd edition), which returned a browser check; CEDERJ cell-biology modules, for which no landing page was found. Books, images, and videos stay external links.
 
 **Return:** [Cell and molecular biology](Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
 } r_1KGJ7YC0WSFCFY44HQEB90VZJX

@@ -1,0 +1,11 @@
+Import "../Cell-and-molecular-biology.lingua"
+
+Guide to Understanding PDB Data — RCSB PDB, PDB-101 (@cmb-src-pdb101: 0, is #reference, #part-of @cmb-sources) { r_79AMD3DWG858ATTBDTY8KAB5DV
+RCSB Protein Data Bank. *Guide to Understanding PDB Data*, part of PDB-101, the RCSB PDB's educational portal; written and illustrated by David S. Goodsell except where noted. Online and continuously updated, no edition statement; English. [Guide introduction with its section list](https://pdb101.rcsb.org/learn/guide-to-understanding-pdb-data/introduction) · [RCSB PDB usage policy](https://www.rcsb.org/pages/usage-policy).
+
+The section list was inspected: Introduction; PDB Overview; Protein Hierarchical Structure; Molecular Graphics Programs; Beginner's Guide to PDBx/mmCIF; Missing Coordinates; Dealing with Coordinates; Primary Sequences; Biological Assemblies; Computed Structure Models; Small Molecule Ligands; Exploring Carbohydrates; Exploring Metalloproteins; Methods for Determining Structure; Crystallographic Structure Factors and Electron Density, Resolution, and R-value; Introduction to RCSB PDB APIs. The protein-structure lesson of this subject assigns the sections on hierarchy, coordinates, missing coordinates, assemblies, methods, and resolution and R-value, and uses the archive itself as the object of study. Section texts were not read in full during the check.
+
+Terms, from the RCSB PDB usage policy: PDB archive data files and the programmatic APIs are dedicated to the public domain under CC0 1.0, with attribution to the structure authors encouraged; Molecule of the Month illustrations are CC BY 4.0; other articles and site text are copyrighted and may be reprinted only with permission. The guide is free to read but its text is not openly licensed, so cite and link rather than copy. Section list, authorship statement, and usage policy checked on 2026-12-10.
+
+**Return:** [Cell and molecular biology sources — open textbooks, an MIT course, and Brazilian companions](../Sources.lingua#r_1KGJ7YC0WSFCFY44HQEB90VZJX).
+} r_79AMD3DWG858ATTBDTY8KAB5DV

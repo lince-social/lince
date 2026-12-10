@@ -7,7 +7,7 @@ Import "sources/Kinetics-of-Aqueous-Corrosion-DoITPoMS.lingua"
 Import "sources/Pilhas-e-baterias-QNEsc.lingua"
 Import "sources/Corrosao-QNEsc.lingua"
 
-Electrochemistry sources — an open textbook chapter, a graduate course, an analytical text, IUPAC terms, a corrosion package and Brazilian articles (@ec-sources: 0, is #chapter, #part-of @electrochemistry) { r_1WACPPBGXVD7WR0MB2510E49TH
+Electrochemistry sources — an open textbook chapter, a graduate course, an analytical text, IUPAC terms, a corrosion package and Brazilian articles (@echem-sources: 0, is #chapter, #part-of @electrochemistry) { r_1WACPPBGXVD7WR0MB2510E49TH
 OpenStax chapter 17 is the accessible entry; Bazant's MIT course carries the physics of cells, interfaces, kinetics and transport; Harvey's chapter gives the measurement view; the IUPAC recommendations fix the vocabulary; the Cambridge DoITPoMS package makes corrosion kinetics visual; two Química Nova na Escola articles give the Portuguese vocabulary and Brazilian context. Source links and imports do not add a Record to the subject's learning selection.
 
 - [Chemistry 2e, chapter 17 Electrochemistry — Flowers, Theopold, Langley and Robinson, OpenStax](sources/Chemistry-2e-electrochemistry-OpenStax.lingua#r_28KCMFNDXQPPN13ADK7MEDM8EQ) — redox, cells, potentials, free energy, batteries, corrosion, electrolysis; CC BY-NC-SA 4.0.

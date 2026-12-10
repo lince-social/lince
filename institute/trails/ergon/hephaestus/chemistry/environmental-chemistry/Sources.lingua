@@ -8,7 +8,7 @@ Import "sources/Scientific-Assessment-of-Ozone-Depletion-2022.lingua"
 Import "sources/CONAMA-Resolucao-357-2005.lingua"
 Import "sources/Cadernos-Tematicos-Quimica-Ambiental-QNEsc.lingua"
 
-Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles (@ev-sources: 0, is #chapter, #part-of @environmental-chemistry) { r_07JRPGQ49X2AF73T0J61N6J0GV
+Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles (@envc-sources: 0, is #chapter, #part-of @environmental-chemistry) { r_07JRPGQ49X2AF73T0J61N6J0GV
 Van Gestel's open book carries chemical fate and partitioning; Lower's gives budgets, waters and the atmosphere; MIT 1.725J is the quantitative spine for water and fate, MIT 1.84J for atmospheric chemistry; the WHO guidelines and the WMO ozone assessment are primary international syntheses; CONAMA 357 and the Química Nova na Escola thematic issue give the Brazilian legal frame and vocabulary in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
 
 - [Environmental Toxicology — Moes, van Gestel and van Beek, LibreTexts](sources/Environmental-Toxicology-van-Gestel-LibreTexts.lingua#r_102AAKMVSZMBAT6JK26XNB19YY) — compartments, sources, fate processes, partitioning, metal speciation, risk; CC BY 4.0.

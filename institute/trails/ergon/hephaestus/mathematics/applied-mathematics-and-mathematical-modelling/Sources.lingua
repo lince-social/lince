@@ -4,6 +4,9 @@ Import "sources/Math-Modeling-Getting-Started-SIAM.lingua"
 Import "sources/MIT-OCW-18-311-Principles-of-Applied-Mathematics.lingua"
 Import "sources/Scaling-of-Differential-Equations-Langtangen-Pedersen.lingua"
 Import "sources/Diniz-Equacoes-de-Diferencas-SBMAC.lingua"
+Import "sources/Gramani-Fluxo-de-Trafego-SBMAC.lingua"
+Import "sources/Chasnov-Mathematical-Biology.lingua"
+Import "sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua"
 
 Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations (@amm-sources: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling) { r_AKDY68Z2ME4Y2JFRPY1A1K0VHN
 The guides describe the modelling cycle; the course and books supply the mathematics of balances, scaling and discrete models; the lessons add original explanations, checked worked examples and exercises. Free-to-read material without an open licence is distinguished from openly licensed material in each Record. Source links do not add a Record to the `applied-mathematics-and-mathematical-modelling` learning selection.
@@ -13,6 +16,9 @@ The guides describe the modelling cycle; the course and books supply the mathema
 - [Principles of Applied Mathematics, MIT 18.311, Spring 2014 — Rodolfo Rosales](sources/MIT-OCW-18-311-Principles-of-Applied-Mathematics.lingua#r_BJ3ESPMK9R18GS85FKGSNAMNPP): conservation laws, continuum models and dimensional analysis.
 - [Scaling of Differential Equations — Hans Petter Langtangen and Geir K. Pedersen](sources/Scaling-of-Differential-Equations-Langtangen-Pedersen.lingua#r_BXD691TRQN6PFDQ0BG0M0VBV0X): scaling model equations to dimensionless form.
 - [Equações de Diferenças e Sistemas com Aplicações Biológicas — Geraldo Lúcio Diniz, SBMAC](sources/Diniz-Equacoes-de-Diferencas-SBMAC.lingua#r_BYGW8TFHZW74J6TAV9RE72WWR8): Brazilian Portuguese text on modelling with difference equations.
+- [Descrições microscópica, macroscópica e cinética do fluxo de tráfego veicular — Liliana Madalena Gramani, SBMAC](sources/Gramani-Fluxo-de-Trafego-SBMAC.lingua#r_5X92SMG0TSSKP4M5VJ7V0QS04B): Brazilian Portuguese text on traffic models from car-following to conservation laws (round 2).
+- [Mathematical Biology, lecture notes for MATH 4333 — Jeffrey R. Chasnov, HKUST](sources/Chasnov-Mathematical-Biology.lingua#r_7CT1DR9X2N69RN38ECH9H71CMH): openly licensed notes on population, stochastic and epidemic models (round 2).
+- [Advanced Analytic Methods in Science and Engineering, MIT 18.305, Fall 2004 — Hung Cheng, MIT OpenCourseWare](sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua#r_7T95R3EWFPV2JQ1SMCJJHAMR2G): perturbation, boundary layers and asymptotics (round 2, and round 3 for WKB).
 
 A shared Inquiry source is also used: [Street-Fighting Mathematics — Mahajan](../../inquiry/quantitative-literacy/sources/Street-Fighting-Mathematics.lingua#r_082F9E0A0TMB43HS5DHW4PZHSA), for dimensions, easy cases and approximation. It keeps its own Record rather than being duplicated here.
 

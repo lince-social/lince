@@ -7,6 +7,7 @@ Import "sources/MIT-Classical-Mechanics-III.lingua"
 Import "sources/University-Physics-Volume-1-OpenStax.lingua"
 Import "sources/Determinacao-das-forcas-de-vinculo-RBEF.lingua"
 Import "sources/As-leis-de-Newton-e-a-estrutura-espaco-temporal-RBEF.lingua"
+Import "sources/Experiencia-de-Geiger-e-Marsden-CBEF.lingua"
 
 Classical mechanics sources — open books, lecture notes, and courses (@clm-sources: 0, is #chapter, #part-of @classical-mechanics) { r_CFV970FS0JXNFZQGT8JDGMDSMQ
 Cline's open textbook is the reading spine from Newtonian review to Hamiltonian mechanics and beyond; Tong's two sets of notes give the compact first-year bridge and the formal final-year treatment; the two MIT courses supply a published sequence of lectures and problems at the middle and upper levels; OpenStax is the first-course refresher; and two Revista Brasileira de Ensino de Física articles are the Portuguese-language companions on the foundations of Newton's laws and on constraint forces. Source links do not add a Record to the subject's learning selection.
@@ -19,8 +20,9 @@ Cline's open textbook is the reading spine from Newtonian review to Hamiltonian 
 - [University Physics Volume 1 — Moebs, Ling, and Sanny, OpenStax](sources/University-Physics-Volume-1-OpenStax.lingua#r_G1VWX9TCB48TRZX6CHZZ4V3KV0) — CC BY-NC-SA 4.0.
 - [Determinação das forças de vínculo em sistemas clássicos holônomos — Lima, Oliveira, Braga, and Ramos](sources/Determinacao-das-forcas-de-vinculo-RBEF.lingua#r_GD813Y95MTNWPAFPC1ZAACC1DR) — Portuguese, CC BY 4.0.
 - [As leis de Newton e a estrutura espaço-temporal da mecânica clássica — Antunes, Galhardi, and Hernaski](sources/As-leis-de-Newton-e-a-estrutura-espaco-temporal-RBEF.lingua#r_GE20JH6XN0298X3K3C2TFEF9VM) — Portuguese, CC BY 4.0.
+- [Utilização de métodos computacionais no ensino: a experiência de Geiger e Marsden do espalhamento de partículas alfa — Paes, Vicente, Terini, and Cavalcante](sources/Experiencia-de-Geiger-e-Marsden-CBEF.lingua#r_7KHN9G9P9B9CQ1EAYMAY2RKVVK) — Caderno Brasileiro de Ensino de Física, Portuguese, CC BY-NC-ND; added in round 2.
 
-All eight were opened on 2026-12-10 through their official pages. The Feynman Lectures on Physics, volume I, were considered but the Caltech site refused automated access, so they are not listed. Books, PDFs, and course media stay external to this repository.
+All eight round-1 sources were opened on 2026-12-10 through their official pages, and the Caderno Brasileiro article, added in round 2, through its journal page on the same day. Round 2 also confirmed on their own pages the OpenStax sections 9.5 Collisions in Multiple Dimensions, 9.7 Rocket Propulsion and 11.4 Precession of a Gyroscope. The Feynman Lectures on Physics, volume I, were considered but the Caltech site refused automated access, so they are not listed. Books, PDFs, and course media stay external to this repository.
 
 **Return:** [Classical mechanics](Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X).
 } r_CFV970FS0JXNFZQGT8JDGMDSMQ

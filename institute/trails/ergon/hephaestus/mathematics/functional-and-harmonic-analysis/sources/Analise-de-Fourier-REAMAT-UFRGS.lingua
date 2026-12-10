@@ -1,0 +1,13 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Análise de Fourier — Um Livro Colaborativo, REAMAT UFRGS (@fha-src-reamat: 0, is #reference, #part-of @fha-sources) { r_6M6K6EZC74Q41CKYPFF09KJEMD
+Esequia Sauter and Fabio Souto de Azevedo (organizers), with collaborators. *Análise de Fourier — Um Livro Colaborativo*. Projeto REAMAT (Recursos Educacionais Abertos de Matemática), Universidade Federal do Rio Grande do Sul, Porto Alegre. Português brasileiro. Continuously revised LaTeX source; the date of a build is its compile date, so record the date of the copy you read. [Project page](https://www.ufrgs.br/reamat/TransformadasIntegrais/) · [Source repository, folder AnaliseFourier](https://github.com/reamat/TransformadasIntegrais/tree/master/AnaliseFourier).
+
+**Passages used.** The chapter files in the repository give this order: *Revisão de números complexos e funções trigonométricas* (sections *Funções trigonométricas*, *Números complexos e fórmula de Euler*); *Séries de Fourier* (*Funções periódicas*, *Séries de Fourier*); *Representações da série de Fourier e diagramas de espectro* (*Forma harmônica*, *Forma exponencial*, *Diagramas de espectro*); *Propriedades das Séries de Fourier* (*Teorema de Parseval*, *Fenômeno de Gibbs*); *Transformada de Fourier* (*Passagem do discreto para o contínuo*, *Transformada de Fourier*); and *Equações diferenciais parciais* (*Equação do Calor*, *Equação da Onda*, among others). It is a computation-first undergraduate companion in Portuguese, useful beside the more rigorous English books.
+
+**Licence.** The repository README states Creative Commons Atribuição-CompartilhaIgual 3.0 Não Adaptada (CC BY-SA 3.0 Unported). Keep the organizers, collaborators and licence when adapting.
+
+**Inspection, 10 December 2026:** the repository README, licence statement, organizer file, main file and the chapter and section headings of each chapter file were read. The project's rendered HTML/PDF pages refused connections during the check, so no page numbers are cited; build or download the current version yourself.
+
+**Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
+} r_6M6K6EZC74Q41CKYPFF09KJEMD

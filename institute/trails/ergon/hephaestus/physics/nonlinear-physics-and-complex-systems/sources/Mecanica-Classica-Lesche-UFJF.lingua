@@ -1,0 +1,13 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+Notas de aula de Mecânica Clássica — Bernhard J. Lesche, UFJF (@nlp-lesche: 0, is #reference, #part-of @nlp-sources) { r_BNT88ZABYRG3SR8ER3X7TRT7SG
+Bernhard Johannes Lesche. Notas de aula de Mecânica Clássica, a set of PDF chapters dated 2013. Departamento de Física, Universidade Federal de Juiz de Fora. Português brasileiro. [Página das notas](https://www2.ufjf.br/fisica/teste__trashed/notas-de-aulas/bernhard-johannes-lesche/mecanica-classica/) · [Seção 4.2, PDF](http://www2.ufjf.br/fisica/wp-content/uploads/sites/427/2019/09/MC-04-03.pdf).
+
+The page lists nineteen PDF parts by code only. The part used here, file MC-04-03 (four pages), is section 4.2 "Aplicações da conservação de energia para problemas unidimensionais": it writes a one-degree-of-freedom dynamics m d²x/dt² = F(x) with a potential, derives the energy equation, and applies it to the simple pendulum, writing the energy in terms of the amplitude at the turning point and obtaining the period as an integral between the turning points — the exact, amplitude-dependent period that the phase-plane lesson uses. Another inspected part, MC-07-01, begins the mechanics of rigid bodies.
+
+Leia a seção 4.2 em português com a lição sobre o plano de fase do pêndulo. It is a careful, mathematically explicit treatment, suitable once the energy method of the physics core is known.
+
+Posted openly on the department's lecture-notes page; no licence statement was found, so treat it as free to read, not open for adaptation. The parts MC-04-03 and MC-07-01 were read on 2026-12-10 from PDFs held outside the repository; the other seventeen parts were not opened, and their topics are not known.
+
+**Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
+} r_BNT88ZABYRG3SR8ER3X7TRT7SG

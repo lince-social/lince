@@ -1,0 +1,13 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+Introduction to Dynamical Systems and Chaos — David Feldman, Complexity Explorer (@nlp-feldman: 0, is #reference, #part-of @nlp-sources) { r_8AD8ZBGGTN9ZWGXMNRQMQ8N0ZH
+David Feldman (College of the Atlantic). Introduction to Dynamical Systems and Chaos. Online course, Complexity Explorer, Santa Fe Institute; self-paced, always available. English. [Course page](https://www.complexityexplorer.org/courses/186-introduction-to-dynamical-systems-and-chaos) · [Complexity Explorer course list](https://www.complexityexplorer.org/courses).
+
+A video course that needs only high-school algebra, with optional lessons for stronger mathematical backgrounds. Its ten units are: 1 Iterated functions; 2 Differential equations; 3 Chaos and the butterfly effect; 4 Bifurcations in differential equations; 5 Bifurcations in the logistic map; 6 Universality; 7 Phase space; 8 Strange attractors; 9 Pattern formation; 10 Summary and conclusions. It stresses that small parameter changes can produce large changes of behaviour, that deterministic systems can behave randomly, that disordered systems can have stable averages, and that simple rules can make complex patterns.
+
+Use it as the accessible companion to the MIT notes — especially for the logistic map, universality and pattern formation. Complexity Explorer also lists related courses (fractals and scaling; nonlinear dynamics with Liz Bradley; an introduction to complexity with Melanie Mitchell) for later rounds.
+
+The site is run by the Santa Fe Institute and supported by donations; enrolment requires sign-up, and the course page does not state a price or a reuse licence. The course page (instructor, description, syllabus, prerequisites) and the course list were inspected on 2026-12-10; the videos were not watched.
+
+**Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
+} r_8AD8ZBGGTN9ZWGXMNRQMQ8N0ZH

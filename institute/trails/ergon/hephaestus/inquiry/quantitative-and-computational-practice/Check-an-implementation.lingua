@@ -7,7 +7,7 @@ A program sums probabilities stored as rounded percentages. Testing that exact f
 
 **Work.** Design an exact check for a table of rational weights before converting them to machine decimals.
 
-**Continue.** [Propagate a finite distribution through a nonlinear measurement](../core/Propagate-a-finite-distribution-through-a-nonlinear-measurement.lingua#r_000B95CB68E29E07590E71513A)
+**Continue.** [Map quantities to data types](Map-quantities-to-data-types.lingua#r_5M7TZRS0YYRBBSQZ1AD798RC6F). Further reading: [Propagate a finite distribution through a nonlinear measurement](../core/Propagate-a-finite-distribution-through-a-nonlinear-measurement.lingua#r_000B95CB68E29E07590E71513A)
 
 **Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
 } r_1WBK5H1QKE9JY1CGTEN7H9MYY7

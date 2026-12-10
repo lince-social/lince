@@ -7,7 +7,7 @@ A decision limit falls inside the stated uncertainty range. Show the range and t
 
 **Work.** Report a result near a decision boundary and identify what further observation could change the decision.
 
-**Continue.** [Derive affine propagation and common source cancellation](../core/Derive-affine-propagation-and-common-source-cancellation.lingua#r_0048ADA9C3341D57921ECA3B7D)
+**Continue.** [Choose a measurement chain](Choose-a-measurement-chain.lingua#r_0QSWAK4HA6TJV39WZ26790KX18). Further reading: [Derive affine propagation and common source cancellation](../core/Derive-affine-propagation-and-common-source-cancellation.lingua#r_0048ADA9C3341D57921ECA3B7D)
 
 **Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
 } r_055MG9HN7WE7B4Z36GMH4AVVPD

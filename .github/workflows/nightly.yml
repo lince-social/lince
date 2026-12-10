@@ -94,6 +94,14 @@ jobs:
           # longest silence of a passing run elsewhere was 11 minutes (lince-resources'
           # tests/ergon.rs), on runners that ran up to half again slower from run to run.
           QUIET = 30
+          # Crates tested in a cargo run of their own, with their minutes and their own silence
+          # limit. lince-compositor's integration tests hang one after another when its
+          # dependencies carry the workspace's features (capture, dmabuf, dnd: runs 48405736226,
+          # 48426853717, 48444477943; all passed in 48382225818, tested without them), and its
+          # passing tests are never silent for minutes: hangs cost little and nothing else.
+          ALONE = {
+              "lince-compositor": (60, 8),
+          }
 
           def estimate(package):
               tests = sum(1 for t in package["targets"] if "test" in t["kind"])
@@ -124,6 +132,10 @@ jobs:
               name = package["name"]
               weight = MEASURED.get(name, estimate(package))
               features[name] = [f"{name}/{f}" for f in sorted(resolved.get(package["id"], [])) if f != "default"]
+              if name in ALONE:
+                  minutes, quiet = ALONE[name]
+                  pieces.append((minutes, name, name, "", quiet))
+                  continue
               split = SPLIT.get(name, {})
               if not split:
                   crates.append((weight, name))
@@ -134,53 +146,53 @@ jobs:
               targets = package["targets"]
               kinds = lambda t: set(t["kind"])
               library = [t for t in targets if kinds(t) & {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}]
+              # A split test runs alone: a hang costs nothing else, and its tests are silent for
+              # very long (frequency_campaign: one test silent 35 to over 50 minutes), so its run
+              # has no silence limit.
               for test, minutes in split.items():
-                  pieces.append((minutes, name, f"{name} (tests/{test})", f"--test {test}"))
+                  pieces.append((minutes, name, f"{name} (tests/{test})", f"--test {test}", 0))
               rest = ["--lib"] if library else []
               rest += [f"--bin {t['name']}" for t in targets if "bin" in kinds(t)]
               rest += [f"--example {t['name']}" for t in targets if "example" in kinds(t)]
               rest += [f"--test {t['name']}" for t in targets if "test" in kinds(t) and t["name"] not in split]
               doc = [t for t in library if t.get("doctest", True)]
               pieces.append((max(1, weight - sum(split.values())), name, f"{name} (the rest)",
-                             " ".join(rest) + ("\n--doc" if doc else "")))
+                             " ".join(rest) + ("\n--doc" if doc else ""), QUIET))
 
-          # Units: a whole crate (tested with the group's other whole crates in one cargo run) or
-          # a split crate's piece (cargo runs of its own).
-          units = [(w, n, None, None) for w, n in crates] + pieces
+          # Units: a whole crate (tested with the group's other whole crates in one cargo run), or
+          # a crate tested alone or a split crate's piece (cargo runs of its own).
+          units = [(w, n, None, None, QUIET) for w, n in crates] + pieces
           count = max(1, min(int(os.environ["GROUPS"]), len(units)))
           groups = [{"weight": 0.0, "crates": [], "pieces": []} for _ in range(count)]
-          for weight, name, label, targets in sorted(units, key=lambda u: (-u[0], u[2] or u[1])):
+          for weight, name, label, targets, quiet in sorted(units, key=lambda u: (-u[0], u[2] or u[1])):
               lightest = min(groups, key=lambda g: g["weight"])
               lightest["weight"] += weight
               if label is None:
                   lightest["crates"].append(name)
               else:
-                  lightest["pieces"].append((name, label, targets))
+                  lightest["pieces"].append((name, label, targets, quiet))
           include = []
           for index, group in enumerate(sorted(groups, key=lambda g: -g["weight"]), start=1):
               runs = []
               # `quiet`: minutes without output after which the watchdog kills the running test
-              # binary. A split test runs alone, a hang there costs nothing else, and its tests are
-              # silent for very long (frequency_campaign: one test silent 35 to over 50 minutes),
-              # so it has none.
+              # binary (0: never).
               if group["crates"]:
                   names = sorted(group["crates"])
                   runs.append({"label": " ".join(names), "packages": " ".join(names), "targets": "",
                                "features": ",".join(f for n in names for f in features[n]), "quiet": QUIET})
-              for name, label, targets in group["pieces"]:
+              for name, label, targets, quiet in group["pieces"]:
                   for selection in targets.split("\n"):
-                      alone = selection.startswith("--test ") and len(selection.split()) == 2
                       runs.append({"label": label, "packages": name, "targets": selection,
-                                   "features": ",".join(features[name]), "quiet": 0 if alone else QUIET})
+                                   "features": ",".join(features[name]), "quiet": quiet})
               include.append({
                   "group": index,
                   "estimate": round(group["weight"]),
-                  "packages": " ".join(sorted(set(group["crates"]) | {n for n, _, _ in group["pieces"]})),
-                  "label": " ".join(sorted(group["crates"]) + sorted({l for _, l, _ in group["pieces"]})),
+                  "packages": " ".join(sorted(set(group["crates"]) | {piece[0] for piece in group["pieces"]})),
+                  "label": " ".join(sorted(group["crates"]) + sorted({piece[1] for piece in group["pieces"]})),
                   "runs": runs,
               })
           plan = {
-              "crates": sorted([name for _, name in crates] + list(SPLIT)),
+              "crates": sorted([name for _, name in crates] + list(SPLIT) + [n for n in ALONE if n in features]),
               "split": sorted(SPLIT),
               "excluded": sorted(excluded),
               "groups": include,
@@ -611,7 +623,7 @@ jobs:
           if hung:
               out.append(f"### Test binaries that did not finish ({len(hung)})")
               out.append("")
-              out.append("Killed after 30 minutes without output, or still running when the step ran out of time:")
+              out.append("Killed after their cargo run's minutes without output (30, lince-compositor 8), or still running when the step ran out of time:")
               out.append("")
               for g, target, running in hung:
                   still = f"; tests still running: {', '.join(f'`{t}`' for t in running)}" if running else ""

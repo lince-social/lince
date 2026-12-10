@@ -6,9 +6,10 @@ Import "sources/Trends-in-Atmospheric-CO2-NOAA.lingua"
 Import "sources/Climate-and-Earths-Energy-Budget-NASA.lingua"
 Import "sources/Global-Warming-Science-MIT-12-340.lingua"
 Import "sources/Normais-Climatologicas-INMET.lingua"
+Import "sources/Mudanca-do-Clima-2021-SPM-Portugues.lingua"
 
 Climate science sources — assessments, open textbooks, courses, and records (@clim-sources: 0, is #chapter, #part-of @climate-science) { r_0BA90X5MXZJ7M2CTSE64YN2D14
-Two open textbooks carry the sustained reading: Schmittner for a first pass through observations, theory, carbon and models, and Goosse and colleagues for a more physical treatment. The IPCC assessment checks every claim against the assessed evidence. A NASA feature gives an accessible entry to the energy budget, an MIT course orders the physical topics, the NOAA record supplies real data, and INMET's normals give a Brazilian, Portuguese-language dataset for the first lesson.
+Two open textbooks carry the sustained reading: Schmittner for a first pass through observations, theory, carbon and models, and Goosse and colleagues for a more physical treatment. The IPCC assessment checks every claim against the assessed evidence. A NASA feature gives an accessible entry to the energy budget, an MIT course orders the physical topics, the NOAA record supplies real data, INMET's normals give a Brazilian, Portuguese-language dataset for the first lesson, and the Brazilian government's translation of the IPCC Summary for Policymakers gives the assessment in Portuguese.
 
 - [Climate Change 2021: The Physical Science Basis — IPCC Working Group I](sources/IPCC-AR6-WGI-Physical-Science-Basis.lingua#r_15WGC6Y096PD1QE27TAEXGQSWQ)
 - [Introduction to Climate Science — Andreas Schmittner](sources/Introduction-to-Climate-Science-Schmittner.lingua#r_17P4PYK65PPXXSK0ACPC329SH2)
@@ -17,8 +18,9 @@ Two open textbooks carry the sustained reading: Schmittner for a first pass thro
 - [Climate and Earth's Energy Budget — NASA Earth Observatory, Rebecca Lindsey](sources/Climate-and-Earths-Energy-Budget-NASA.lingua#r_21VWD5ZGW9SZHV0377DK8NXCGQ)
 - [Global Warming Science — MIT OpenCourseWare 12.340](sources/Global-Warming-Science-MIT-12-340.lingua#r_2400TSKXKD5JN2X2T6STK4FM43)
 - [Normais Climatológicas do Brasil — Instituto Nacional de Meteorologia](sources/Normais-Climatologicas-INMET.lingua#r_2K9MCMB191Q1BFR6JCK3ZERCRX)
+- [Mudança do Clima 2021: A Base Científica, Sumário para Formuladores de Políticas — Brazilian government translation](sources/Mudanca-do-Clima-2021-SPM-Portugues.lingua#r_Z1K30JZT1BTXYRAPCQHV9A6XE7)
 
-All seven were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: IPCC material allows no derivatives, Schmittner, Goosse and MIT OCW are non-commercial, NOAA data are free with citation, and the NASA and INMET pages state no licence. Books, reports, course media and datasets stay external; download them into your own study storage, never into this repository.
+All eight were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: IPCC material allows no derivatives, Schmittner, Goosse and MIT OCW are non-commercial, NOAA data are free with citation, the NASA and INMET pages state no licence, and the Portuguese translation keeps the IPCC copyright. Books, reports, course media and datasets stay external; download them into your own study storage, never into this repository.
 
 **Return:** [Climate science](Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
 } r_0BA90X5MXZJ7M2CTSE64YN2D14

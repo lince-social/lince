@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Modelo hgeoHNOR2025 para conversão entre altitudes elipsoidais e normais — IBGE (@gds-ibge-hgeohnor: 0, is #reference, #part-of @gds-sources) { r_QVW7QTHSF7H60PHQ5YMPZBPS9C
+IBGE, Coordenação de Geodésia. Modelo hgeoHNOR2025 para conversão entre altitudes elipsoidais e normais. Rio de Janeiro, 2026; 59 pages; Relatórios metodológicos, volume 51; ISBN 9788524048364; digital only. Português brasileiro. [IBGE service page for the hgeoHNOR models](https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/servicos-para-posicionamento-geodesico/31283-hgeohnor2020-modeloconversaoaltitudesgeometricasgnss-datumverticalsgb.html) and [catalogue record](https://biblioteca.ibge.gov.br/index.php/biblioteca-catalogo?view=detalhes&id=2102367).
+
+What was seen: hgeoHNOR2025 is the current model for converting GNSS ellipsoidal heights to the normal heights of the Brazilian vertical datum; it succeeds MAPGEO92, MAPGEO2004, MAPGEO2010 and MAPGEO2015 (produced with the Universidade de São Paulo) and hgeoHNOR2020 (methodological report, 2nd edition 2023, volume 47), and it is fitted to normal heights from the 2018 readjustment of the levelling network. Use it in the heights lesson as the Brazilian answer to "how do I get a height above the reference surface from GNSS?".
+
+The report text itself was not read; only the service page and the catalogue records were inspected on 2026-12-10. No licence statement was seen. Not copied.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_QVW7QTHSF7H60PHQ5YMPZBPS9C

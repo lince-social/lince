@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Principles of the Global Positioning System — MIT OpenCourseWare 12.540 (@gds-mit-gps: 0, is #reference, #part-of @gds-sources) { r_PHZ7118783EBDNMAGSQA8CEQMP
+Thomas Herring. 12.540 Principles of the Global Positioning System, Spring 2012. Massachusetts Institute of Technology, Department of Earth, Atmospheric, and Planetary Sciences; graduate level. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/12-540-principles-of-the-global-positioning-system-spring-2012/) and lecture-notes page.
+
+Lectures seen: 1 Overview of the aims of the class; 2 Coordinate and time systems; 3 Potential fields and coordinate systems; 4 Coordinate types; 5 GPS satellite orbits; 6 GPS observables; 7 Specifics of GPS signal; 8 Pseudorange measurements; 9 Range and phase data; 10–13 Estimation (introduction, statistical approach, correlations); 14–16 Propagation medium (neutral atmosphere, ionospheric delay); 17 Basic antenna operation; 18 Mathematical models in GPS; 19 GPS models and processing; 20 Processing software; 21 GPS groups/IGS; 22 Kinematic GPS; 23 Applications, high-rate GPS results, and tools.
+
+Graduate in level, but lectures 2, 4, 6, 8 and 10 are accessible after the foundation lessons and give the mathematical view of coordinates, observables and estimation. Licence: CC BY-NC-SA 4.0 as linked on the course pages. Checked on 2026-12-10. Not copied.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_PHZ7118783EBDNMAGSQA8CEQMP

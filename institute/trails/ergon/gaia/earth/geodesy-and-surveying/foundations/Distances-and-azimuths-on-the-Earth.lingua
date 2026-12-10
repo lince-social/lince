@@ -1,0 +1,21 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Compute distances and azimuths on a sphere and an ellipsoid (@gds-distances: 0, is #chapter, #part-of @geodesy-and-surveying, #source "../sources/Geodesy-for-the-Layman-DMA.lingua#r_NE3GYJ3VJ9DCN9P3QKPE6DB0ZV", #source "../sources/Introduction-to-Geomatics-Bell.lingua#r_Q45M7DVQQ5070QD56SPZFDAZRC", #source "../sources/EPSG-Geodetic-Parameter-Dataset.lingua#r_PETHGWS324YPN4CZAGTBJ1AAYP", #geodesy-and-surveying "Angles-distances-and-levelling-in-the-field.lingua#r_WBE2CB572AXTB4HAQRQCA6968S") { r_W89K4J984ZMW885M0F5Q79E1CW
+**Read:** [Geodesy for the Layman — Defense Mapping Agency, hosted by NOAA NGS](../sources/Geodesy-for-the-Layman-DMA.lingua#r_NE3GYJ3VJ9DCN9P3QKPE6DB0ZV), chapter III Geodetic Surveying Techniques; [Introduction to Geomatics — Scott Bell](../sources/Introduction-to-Geomatics-Bell.lingua#r_Q45M7DVQQ5070QD56SPZFDAZRC), chapter 10 Measuring and Modeling Earth; [EPSG Geodetic Parameter Dataset and Guidance Note 7-2 — IOGP](../sources/EPSG-Geodetic-Parameter-Dataset.lingua#r_PETHGWS324YPN4CZAGTBJ1AAYP), the ellipsoid entries, for the parameters used.
+
+On a curved Earth the shortest path between two points is not a straight line on most maps. On a sphere it is an arc of a great circle, whose plane passes through the centre; on an ellipsoid it is a geodesic. Directions are given as azimuths, measured clockwise from north, from 0° to 360°. Because meridians converge toward the poles, the azimuth along a great circle changes as one travels; the azimuth from A to B is not simply the reverse of the azimuth from B to A plus 180°.
+
+On a sphere of radius R, the central angle between two points follows from the haversine formula, hav(θ) = hav(Δφ) + cos φ₁ cos φ₂ hav(Δλ), with hav(x) = sin²(x/2), and the distance is Rθ. The initial azimuth is atan2(sin Δλ cos φ₂, cos φ₁ sin φ₂ − sin φ₁ cos φ₂ cos Δλ). On the ellipsoid, iterative methods such as Vincenty's or Karney's give millimetre accuracy.
+
+**Worked example.** Take A at −30.0°, −51.2° and B at −23.5°, −46.6° (points near Porto Alegre and São Paulo, chosen for illustration). On a sphere with R = 6371.0 km the distance is 854.75 km with initial azimuth 33.36°. On the GRS 1980 ellipsoid, a Vincenty inverse gives 853.02 km and 33.49°. The spherical answer is 1.73 km, about 0.2 %, too long here: fine for a flight estimate, useless for a boundary survey. Both were computed with `python3 -I` using an independent implementation of each formula; check them with a geodesic library.
+
+Survey work rarely needs the whole geodesic. Over short distances a local plane is enough, with the Earth's curvature treated as a small correction: over a sightline of D, the Earth curves away from a horizontal line by about D²/(2R), which is 7.8 cm at 1 km. That is why levelling and long sights must correct for curvature, and why the next lessons distinguish local field geometry from global coordinates.
+
+**Work:** implement the haversine distance and azimuth and reproduce the example. Compute the reverse azimuth from B to A and show that it is not the forward azimuth plus 180°. Compute the curvature drop for 100 m, 1 km and 10 km. Explain which errors you would accept in a sphere approximation for three uses: navigation, mapping at 1:250 000, and a property boundary.
+
+Spherical geometry and scale are treated in [Derive geometric quantities and state what scaling preserves](../../../../hephaestus/mathematics/core/Derive-geometric-quantities-and-state-what-scaling-preserves.lingua#r_059C90E2E6CC1CCD2FAD802C6C) and [Angles, grade, triangles, and periodic relationships](../../../../hephaestus/inquiry/quantitative-literacy/foundations/Angles-and-trigonometry.lingua#r_0FPTH1YN87PZ97SHWGX19ZJZDZ).
+
+**Continue:** [Measure angles, distances, and height differences in the field](Angles-distances-and-levelling-in-the-field.lingua#r_WBE2CB572AXTB4HAQRQCA6968S).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_W89K4J984ZMW885M0F5Q79E1CW

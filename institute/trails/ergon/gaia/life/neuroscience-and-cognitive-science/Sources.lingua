@@ -1,0 +1,24 @@
+Import "Neuroscience-and-cognitive-science.lingua"
+Import "sources/Psychology-2e-OpenStax.lingua"
+Import "sources/Biology-2e-OpenStax.lingua"
+Import "sources/Neuroscience-Online-UTHealth.lingua"
+Import "sources/Neuronal-Dynamics-Gerstner.lingua"
+Import "sources/SEP-Cognitive-Science-Thagard.lingua"
+Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
+Import "sources/Neurociencias-aplicadas-a-aprendizagem-USP.lingua"
+
+Neuroscience and cognitive science sources — open textbooks, an electronic neuroscience text, a modelling book, a philosophical survey, and Brazilian companions (@ncs-sources: 0, is #chapter, #part-of @neuroscience-and-cognitive-science) { r_24T5SZ9ETH4JGPJX9WKNCZZWY9
+Two OpenStax books share the main reading: chapters 35 and 36 of *Biology 2e* for neurons and senses, and *Psychology 2e* for behaviour, learning, memory, and cognition. *Neuroscience Online* from UTHealth Houston is the medical-school-level second reading; *Neuronal Dynamics* gives the mathematical models; Thagard's encyclopedia entry gives the interdisciplinary frame and its criticisms. Two Portuguese sources serve Brazilian readers: the LibreTexts Portuguese translation of the two OpenStax biology chapters, and a short open book from FFCLRP-USP applying neuroscience to learning, assigned only as an optional companion. Source links and discovery imports do not add a Record to the neuroscience learning selection.
+
+- [Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax](sources/Psychology-2e-OpenStax.lingua#r_2YXW8NVRQ3G58RSRFKJCYQZCQE) — CC BY-NC-SA as now stated by OpenStax.
+- [Biology 2e, chapters 35 The Nervous System and 36 Sensory Systems — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-OpenStax.lingua#r_2GF0CC72X132VBBJAZ8GTVRDE7) — CC BY-NC-SA as now stated by OpenStax.
+- [Neuroscience Online, an electronic textbook for the neurosciences — Department of Neurobiology and Anatomy, McGovern Medical School at UTHealth Houston](sources/Neuroscience-Online-UTHealth.lingua#r_2X4617FA3CSH7V3VVJ7MPQD8V5) — open access, all rights reserved.
+- [Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition](sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G) — free online edition, Cambridge University Press copyright.
+- [Cognitive Science — Paul Thagard, Stanford Encyclopedia of Philosophy](sources/SEP-Cognitive-Science-Thagard.lingua#r_34K51C2SKWGEA2MYMR11WR22BT) — free to read, copyrighted.
+- [General Biology, OpenStax, tradução para o português, capítulos 35 O Sistema Nervoso e 36 Sistemas sensoriais — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_2ECN01H49TXAHT58KSPNPFFW8D) — Portuguese, CC BY 4.0 as stated by LibreTexts.
+- [Neurociências aplicadas à aprendizagem: estratégias para um desenvolvimento acadêmico saudável — Ribeiro, Padovan Neto, and colleagues, FFCLRP-USP](sources/Neurociencias-aplicadas-a-aprendizagem-USP.lingua#r_3758W0VTAJMCA3YNGABEQDAKA9) — Portuguese, CC BY-NC-SA 4.0 on the catalogue page.
+
+Metadata, chapter or section lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the chapters of the USP book (only its catalogue page was seen), MIT OpenCourseWare neuroscience and psychology courses (not checked in this round), a Brazilian open neuroscience textbook at university level (none was found in the search), and NCBI Bookshelf neuroscience books (not opened, because that host shows a CAPTCHA to automated readers). Books, pages, and courses stay external links.
+
+**Return:** [Neuroscience and cognitive science](Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_24T5SZ9ETH4JGPJX9WKNCZZWY9

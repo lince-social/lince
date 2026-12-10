@@ -1,0 +1,11 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition (@ncs-src-neuronal-dynamics: 0, is #reference, #part-of @ncs-sources) { r_2N7DGGXCDB2D4QWVCMG6A9MF6G
+Wulfram Gerstner, Werner M. Kistler, Richard Naud, and Liam Paninski. *Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition*. Cambridge University Press; the online edition is hosted at EPFL and does not show the year on its index page. English. [Online book](https://neuronaldynamics.epfl.ch/online/index.html).
+
+Sections used, from Part I Foundations of Neuronal Dynamics: 1 Introduction: Neurons and Mathematics (1.1 Elements of Neuronal Systems; 1.2 Elements of Neuronal Dynamics; 1.3 Integrate-And-Fire Models, through 1.3.3 The Threshold for Spike Firing; 1.4 Limitations of the Leaky Integrate-and-Fire Model); 2 Ion Channels and the Hodgkin-Huxley Model (2.1 Equilibrium potential, with 2.1.1 Nernst potential and 2.1.2 Reversal Potential; 2.2 Hodgkin-Huxley Model); 3 Dendrites and Synapses (3.1 Synapses; 3.3 Spatial Structure: Axons, on unmyelinated and myelinated axons). Sections marked with an asterisk in the book are optional. It gives the mathematical models behind the electrical lessons, at university level with calculus.
+
+The online pages carry a copyright notice stating that no part may be reproduced without the written permission of Cambridge University Press; the online edition is free to read. Index and Part I section list checked on 2026-12-10; the section texts were not read in full.
+
+**Return:** [Neuroscience and cognitive science sources — open textbooks, an electronic neuroscience text, a modelling book, a philosophical survey, and Brazilian companions](../Sources.lingua#r_24T5SZ9ETH4JGPJX9WKNCZZWY9).
+} r_2N7DGGXCDB2D4QWVCMG6A9MF6G

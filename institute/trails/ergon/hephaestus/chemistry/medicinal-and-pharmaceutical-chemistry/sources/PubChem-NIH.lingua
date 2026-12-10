@@ -1,0 +1,11 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+PubChem — National Center for Biotechnology Information (@mpc-pubchem: 0, is #reference, #part-of @mpc-sources) { r_44KZWGR5SKBJK6PGPFS84H39VE
+PubChem, an open chemistry database of the National Center for Biotechnology Information, U.S. National Library of Medicine. English. [PubChem](https://pubchem.ncbi.nlm.nih.gov/) · [Aspirin, CID 2244](https://pubchem.ncbi.nlm.nih.gov/compound/2244) · [Computed properties of CID 2244 through the PUG REST service](https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/aspirin/property/MolecularFormula,MolecularWeight,XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,HeavyAtomCount/JSON).
+
+On 2026-12-10 the PUG REST record for aspirin returned: CID 2244, formula C9H8O4, molecular weight 180.16, XLogP 1.2, topological polar surface area 63.6 Å², one hydrogen-bond donor, four acceptors, and 13 heavy atoms. These are computed descriptors, not measurements; XLogP is a predicted octanol–water partition coefficient. The properties lesson uses them and asks the reader to tell computed values from experimental ones on the compound page.
+
+The compound pages, documentation and citation guidelines render through scripts and could not be read by an automated request, so PubChem's recommended citation paper and data-use statement were not seen in round 1. PubChem aggregates records from many depositors, and each record names its source; check the source and its terms before reusing a value. Property values checked on 2026-12-10.
+
+**Return:** [Medicinal and pharmaceutical chemistry sources — open books, courses, reference lists, and the Brazilian pharmacopoeia](../Sources.lingua#r_3KA26SFYJ2R7CSKNN2Z5RE5MY7).
+} r_44KZWGR5SKBJK6PGPFS84H39VE

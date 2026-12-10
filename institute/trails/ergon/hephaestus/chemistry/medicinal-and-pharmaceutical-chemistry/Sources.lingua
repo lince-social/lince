@@ -1,0 +1,22 @@
+Import "Medicinal-and-pharmaceutical-chemistry.lingua"
+Import "sources/Introduction-to-Medicinal-Chemistry-de-Araujo.lingua"
+Import "sources/Pharmacology-for-Nurses-OpenStax.lingua"
+Import "sources/MIT-Drug-Development-15-136J.lingua"
+Import "sources/WHO-Essential-Medicines-List.lingua"
+Import "sources/PubChem-NIH.lingua"
+Import "sources/Farmacopeia-Brasileira.lingua"
+
+Medicinal and pharmaceutical chemistry sources — open books, courses, reference lists, and the Brazilian pharmacopoeia (@mpc-sources: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry) { r_3KA26SFYJ2R7CSKNN2Z5RE5MY7
+The de Araujo book is the chemist's reading spine, from target and binding to absorption and metabolism. The OpenStax nursing pharmacology book shows the same substances as named, classified and administered medicines. The MIT course places chemistry inside the long work of development. The WHO list and PubChem give real substances and their computed properties to work with, and the Farmacopeia Brasileira is the Portuguese-language legal and technical reference for what a pharmaceutical substance must be. The organic chemistry the route assumes comes from the shared [Organic Chemistry tenth edition by John McMurry](../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A). Source links do not add a Record to the subject's learning selection.
+
+- [An Introduction to Medicinal Chemistry and Molecular Recognition — de Araujo and colleagues](sources/Introduction-to-Medicinal-Chemistry-de-Araujo.lingua#r_1HRNZD9Q3R45P38PBYY28K9Q6M) — LibreTexts, CC BY-NC 4.0.
+- [Pharmacology for Nurses — Barbour-Taylor, Mueller, Paris, and Weaver, OpenStax](sources/Pharmacology-for-Nurses-OpenStax.lingua#r_2CQ15TFE8BDRTMX1WHGDDRFCDJ) — open textbook, CC BY-NC-SA 4.0 with OpenStax's AI-use restriction.
+- [Principles and Practice of Drug Development — MIT 15.136J, Fall 2013](sources/MIT-Drug-Development-15-136J.lingua#r_2KGFX90WRKDEGKV4J5F9D3XHF1) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [WHO Model List of Essential Medicines, 24th list — World Health Organization](sources/WHO-Essential-Medicines-List.lingua#r_2SAB87S0PQNNV22XAEMK9B2AZK) — CC BY-NC-SA 3.0 IGO.
+- [PubChem — National Center for Biotechnology Information](sources/PubChem-NIH.lingua#r_44KZWGR5SKBJK6PGPFS84H39VE) — open database; per-record source terms.
+- [Farmacopeia Brasileira, 8ª edição — Anvisa](sources/Farmacopeia-Brasileira.lingua#r_3JSKT1HJF6K34TS0NDAPV13ZXB) — Portuguese, official regulatory text; reuse terms not seen.
+
+All six were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The eCampus Ontario original of the de Araujo book, the Anvisa digital-library handles, and PubChem's script-rendered pages refused automated requests. Books, PDFs, data files and course media stay external to this repository.
+
+**Return:** [Medicinal and pharmaceutical chemistry](Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+} r_3KA26SFYJ2R7CSKNN2Z5RE5MY7

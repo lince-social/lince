@@ -1,0 +1,11 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+ICH Q3A R2 — Impurities in new drug substances, EMA publication (@acq-ich-q3a: 0, is #reference, #part-of @acq-sources) { r_6R26TYE3RTEMH39MG20AGEEJ9W
+International Council for Harmonisation. ICH Topic Q3A(R2), Impurities in New Drug Substances, Step 5, note for guidance on impurities testing. Published by the European Medicines Agency as CPMP/ICH/2737/99, October 2006; legally effective 1 August 2002 for the earlier text; listed by EMA as the current effective version on 2026-12-10. English. [EMA scientific-guideline page and PDF](https://www.ema.europa.eu/en/ich-q3a-r2-impurities-new-drug-substances-scientific-guideline).
+
+Sections: 1 Preamble; 2 Classification of impurities; 3 Rationale for the reporting and control of impurities (organic, inorganic, solvents); 4 Analytical procedures; 5 Reporting impurity content of batches; 6 Listing of impurities in specifications; 7 Qualification of impurities; 8 Glossary; Attachment 1, Thresholds; Attachment 2, an illustration of reporting impurity results; Attachment 3, a decision tree for identification and qualification. Attachment 1: for a maximum daily dose up to 2 g, reporting 0.05 %, identification 0.10 % or 1.0 mg per day intake, whichever is lower, and qualification 0.15 % or 1.0 mg per day, whichever is lower; above 2 g per day, 0.03 %, 0.05 % and 0.05 %; with notes that higher reporting thresholds need scientific justification and that lower thresholds can be appropriate for unusually toxic impurities.
+
+Access and reuse: free on the EMA site; the EMEA 2006 notice authorizes reproduction for non-commercial purposes with acknowledgement. Checked on 2026-12-10: the EMA page with reference, dates and status, and the PDF text, extracted outside this repository, for the contents and Attachment 1. The body of sections 2 to 7 was not read closely. No PDF is stored here.
+
+**Return:** [Analytical chemistry sources — terminology, validation and open textbooks](../Sources.lingua#r_2K6CEA5JDMK2MRZVW7TG8SGBDX).
+} r_6R26TYE3RTEMH39MG20AGEEJ9W

@@ -1,0 +1,11 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+ICH Q1A R2 — Stability testing of new drug substances and products, EMA publication (@acq-ich-q1a: 0, is #reference, #part-of @acq-sources) { r_64NDFQW2H5FW4EPMVXWEH88R37
+International Council for Harmonisation. ICH Topic Q1A(R2), Stability Testing of New Drug Substances and Products, Step 5. Published by the European Medicines Agency as CPMP/ICH/2736/99; legally effective 1 August 2003; listed by EMA as the current effective version on 2026-12-10. English. [EMA scientific-guideline page and PDF](https://www.ema.europa.eu/en/ich-q1a-r2-stability-testing-new-drug-substances-drug-products-scientific-guideline).
+
+The guideline defines the stability data package for registering a new drug substance or product: stress testing, batch selection, container closure, specification, testing frequency, storage conditions, commitments and evaluation, in part 2.1 for drug substances and part 2.2 for drug products. The general-case storage table of 2.1.7.1, repeated in 2.2.7.1, gives long term at 25 °C ± 2 °C / 60 % RH ± 5 % RH or 30 °C ± 2 °C / 65 % RH ± 5 % RH with 12 months minimum at submission, intermediate at 30 °C / 65 % RH for 6 months, and accelerated at 40 °C ± 2 °C / 75 % RH ± 5 % RH for 6 months; further tables cover refrigerated and frozen storage and products in semi-permeable containers.
+
+Access and reuse: free to read on the EMA site; the EMEA 2006 notice on the PDF authorizes reproduction for non-commercial purposes with acknowledgement. Checked on 2026-12-10: the EMA page with reference number, dates and status, and the PDF text, extracted outside this repository, for the section structure and storage tables. ICH has been preparing a consolidated revision of its Q1 stability guidelines; check the EMA page for a newer effective version before relying on this one. No PDF is stored here.
+
+**Return:** [Analytical chemistry sources — terminology, validation and open textbooks](../Sources.lingua#r_2K6CEA5JDMK2MRZVW7TG8SGBDX).
+} r_64NDFQW2H5FW4EPMVXWEH88R37

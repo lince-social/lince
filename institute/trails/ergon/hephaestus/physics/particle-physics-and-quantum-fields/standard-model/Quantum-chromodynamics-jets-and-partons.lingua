@@ -13,7 +13,7 @@ In proton collisions the partons share the proton's momentum. The parton distrib
 
 **Work:** derive the one-loop formula from the differential equation dα_s/d ln Q² = −b₀α_s², and show that the coupling blows up at a scale Λ; estimate Λ from the numbers above and explain why one loop is not reliable there. Compute the x range needed to produce a 1 TeV particle at central rapidity. Explain in a paragraph why three jets in electron–positron annihilation show a spin-1 gluon, using the readings.
 
-The running coupling is a first-order differential equation as in [Separable equations](../../../mathematics/differential-equations-and-dynamical-systems/foundations/Separable-equations.lingua#r_JFP0FQ4H5EJKJT7T3V471MK61R); probability densities in [Assign continuous probability to intervals rather than individual density values](../../../inquiry/core/Assign-continuous-probability-to-intervals-rather-than-individual-density-values.lingua#r_001CB0C3AE88E7CFC0E0B77898).
+The running coupling is a first-order differential equation as in [Solve separable equations and check the solutions you divided away](../../../mathematics/differential-equations-and-dynamical-systems/foundations/Separable-equations.lingua#r_JFP0FQ4H5EJKJT7T3V471MK61R); probability densities in [Assign continuous probability to intervals rather than individual density values](../../../inquiry/core/Assign-continuous-probability-to-intervals-rather-than-individual-density-values.lingua#r_001CB0C3AE88E7CFC0E0B77898).
 
 **Continue:** [The electroweak theory, W, Z, and the Higgs boson](../standard-model/The-electroweak-theory-W-Z-and-the-Higgs-boson.lingua#r_43KYJFVQTHRSMRJPNWCWYKDPE4).
 

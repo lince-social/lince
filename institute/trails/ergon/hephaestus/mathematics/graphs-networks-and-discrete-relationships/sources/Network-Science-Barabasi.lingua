@@ -1,0 +1,13 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Network Science — Albert-László Barabási (@gnd-src-barabasi: 0, is #reference, #part-of @gnd-sources) { r_7N19SAWXF56A8Z4NNQ6R7AGC8F
+Albert-László Barabási. *Network Science*. Free online edition; the site's home page says the printed version "will be published by Cambridge University Press in 2015" (the print edition appeared from Cambridge University Press; its product page refused the check). English. [Book site](https://www.networksciencebook.com/) · [static home page used for the check](http://networksciencebook.com/translations/en/partials/home.html).
+
+**Passages used.** From the chapter pages read: chapter 3 on random networks (3.2 *The Random Network Model*, 3.6 *The Evolution of a Random Network*, 3.8 *Small Worlds*, 3.9 *Clustering Coefficient*); chapter 4 on the scale-free property (4.2 *Power Laws and Scale-Free Networks*, 4.3 *Hubs*, 4.7 *The Role of the Degree Exponent*); chapter 5 on the Barabási–Albert model (5.2 *Growth and Preferential Attachment*, 5.3 *The Barabási-Albert Model*, 5.4 *Degree Dynamics*); chapter 8 on robustness (8.2 *Percolation Theory*, 8.3 *Robustness of Scale-free Networks*, 8.4 *Attack Tolerance*, 8.5 *Cascading Failures*, 8.7 *Building Robustness*); chapter 9 on communities and chapter 10 on spreading, kept for round 3. The chapter pages fetched showed section titles but not chapter titles, so chapters are cited by number and topic. This is the network-science source that round 1 planned to add.
+
+**Licence.** The home page states that the book "is freely available under the Creative Commons license", without naming the licence variant. Treat it as free to read and link, and check the licence shown inside the book before adapting any of its material. Nothing is copied here.
+
+**Inspection, 10 December 2026:** the static home page (author, availability, licence sentence, planned print edition) and the chapter pages for chapters 3, 4, 5, 7, 8, 9 and 10 (section titles) were read. The JavaScript front page showed no content to the fetch tool, and the Cambridge University Press page refused the request.
+
+**Return:** [Graphs and networks sources — open textbooks, a networks book, and a Brazilian introduction](../Sources.lingua#r_8NDKYW1ABHHJA8V6A8PJ49G7CC).
+} r_7N19SAWXF56A8Z4NNQ6R7AGC8F

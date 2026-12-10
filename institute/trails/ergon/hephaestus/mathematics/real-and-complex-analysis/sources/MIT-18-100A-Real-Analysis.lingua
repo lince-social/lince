@@ -1,0 +1,11 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Real Analysis — Casey Rodriguez, MIT OpenCourseWare 18.100A (@rca-source-mit-100a: 0, is #reference, #part-of @rca-sources) { r_32PSKA865XEQABTPZNCF34ZBTK
+Casey Rodriguez. *18.100A Real Analysis*, Fall 2020, MIT Department of Mathematics, undergraduate level, with lecture notes, lecture videos, recitations, assignments and exams. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/18-100a-real-analysis-fall-2020/) · [lecture notes and readings](https://ocw.mit.edu/courses/18-100a-real-analysis-fall-2020/pages/lecture-notes-and-readings/).
+
+A full lecture course whose reading is Lebl's *Basic Analysis I*. Its 25 lectures run from sets and Cantor's theory of cardinality (lectures 1–3), the characterization of the real numbers and the uncountability of the reals (4–6), sequences, limsup, liminf and the Bolzano–Weierstrass theorem (7–9), series (10–12), limits and continuity, including the min/max theorem and Bolzano's intermediate value theorem (13–16), uniform continuity and derivatives (17–19), Taylor's theorem and the Riemann integral (20–22), to uniform convergence, power series and the Weierstrass approximation theorem (23–25). Round 1 assigns lectures 2–3, 6, 9, 15–17 and 21 with the matching Lebl sections the course names.
+
+**Access and licence.** The course page states CC BY-NC-SA 4.0 under MIT OpenCourseWare's terms. **Inspected 2026-12-10:** course home (instructor, term, description, licence, materials) and the lecture-notes page (lecture titles and Lebl reading sections). The lecture-note PDFs and videos were not opened.
+
+**Return:** [Real and complex analysis sources — open books, two MIT courses and Portuguese notes](../Sources.lingua#r_2Z9R2A4MDP2PWY579Y5ST9GGPA).
+} r_32PSKA865XEQABTPZNCF34ZBTK

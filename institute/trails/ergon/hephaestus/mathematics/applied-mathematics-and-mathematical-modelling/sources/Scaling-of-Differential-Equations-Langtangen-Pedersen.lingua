@@ -1,0 +1,11 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+Scaling of Differential Equations — Hans Petter Langtangen and Geir K. Pedersen (@amm-src-scaling: 0, is #reference, #part-of @amm-sources) { r_BXD691TRQN6PFDQ0BG0M0VBV0X
+Hans Petter Langtangen and Geir K. Pedersen. *Scaling of Differential Equations*. Simula SpringerBriefs on Computing, volume 2. Springer, Cham, 2016, first edition, xiii + 138 pages. English. Softcover ISBN 978-3-319-32725-9; eBook ISBN 978-3-319-32726-6; DOI 10.1007/978-3-319-32726-6. [Springer open-access book page](https://link.springer.com/book/10.1007/978-3-319-32726-6) · [Authors' HTML edition and material](https://hplgit.github.io/scaling-book/doc/web/index.html).
+
+Chapters (in order; Springer shows no chapter numbers): Dimensions and units (pp. 1–15; sections Fundamental concepts and Parampool); Ordinary differential equation models (pp. 17–68; sections Exponential decay problems, Vibration problems, Exercises); Basic partial differential equation models (pp. 69–98; the wave, diffusion, reaction–diffusion and convection–diffusion equations); Advanced partial differential equation models (pp. 99–134). Round 1 assigns the first chapter and the exponential-decay and vibration sections of the second; the partial-differential-equation chapters belong to later rounds.
+
+The book is open access. Springer's chapter page states distribution under Creative Commons Attribution-NonCommercial 2.5; the authors' page refers to CC BY-NC and links version 4.0. Cite the Springer edition and keep the licence notice of the version used. Inspected on 2026-12-10: Springer book and chapter-1 pages, the authors' landing page and HTML contents.
+
+**Return:** [Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations](../Sources.lingua#r_AKDY68Z2ME4Y2JFRPY1A1K0VHN).
+} r_BXD691TRQN6PFDQ0BG0M0VBV0X

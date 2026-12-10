@@ -1,0 +1,22 @@
+Import "Evolution-biodiversity-and-systematics.lingua"
+Import "sources/Biology-2e-Evolution-OpenStax.lingua"
+Import "sources/Biologia-Geral-Evolucao-Portugues.lingua"
+Import "sources/Understanding-Evolution-UCMP.lingua"
+Import "sources/Origin-of-Species-Darwin-1859.lingua"
+Import "sources/Phylogenetic-Comparative-Methods-Harmon.lingua"
+Import "sources/ICZN-Code.lingua"
+
+Evolution, biodiversity, and systematics sources — textbooks, Darwin, a phylogenetics book, and the zoological code (@ebs-sources: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics) { r_20540BVAVR2KBQQNWVVN827W6H
+OpenStax Biology 2e, unit 4, is the main textbook; the Understanding Evolution tutorial gives a second, short reading on mechanisms and tree thinking; Darwin's 1859 first edition is the primary historical source; Harmon's open book opens the quantitative study of trees; the zoological code is the rulebook for animal names. Portuguese readers follow the same OpenStax chapters in the LibreTexts translation. Source links and discovery imports do not add a Record to the evolution, biodiversity, and systematics learning selection.
+
+- [Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ) — CC BY-NC-SA 4.0 as now stated by OpenStax, with a restriction on training language models; link only.
+- [General Biology, OpenStax, tradução para o português, unidade IV Processos evolutivos — LibreTexts](sources/Biologia-Geral-Evolucao-Portugues.lingua#r_2G7K6KQ2M0T03YBZYVMCNNNQKK) — Portuguese, CC BY 4.0 as shown by LibreTexts.
+- [Understanding Evolution, Evolution 101 — University of California Museum of Paleontology](sources/Understanding-Evolution-UCMP.lingua#r_2GCBRRKTJA6Q07VMZ3SVJ7AX02) — free to read; citation and short quotation allowed, more needs permission.
+- [On the Origin of Species, first edition — Charles Darwin, 1859](sources/Origin-of-Species-Darwin-1859.lingua#r_2GXYAWSF15WFXCBJCVJSS5FBKR) — public domain.
+- [Phylogenetic Comparative Methods: learning from trees — Luke J. Harmon](sources/Phylogenetic-Comparative-Methods-Harmon.lingua#r_2J1MK0WBWXDRA2TVY45BM1JJ2M) — CC BY 4.0.
+- [International Code of Zoological Nomenclature, fourth edition — International Commission on Zoological Nomenclature](sources/ICZN-Code.lingua#r_2JEK16K1H29TPJNEA01CTE39PC) — free to read online, all rights reserved.
+
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the USP Portuguese translation of Evolution 101 (HTTP 403); the Brazilian plant and fungus checklist *Flora e Funga do Brasil* (bot-protection page); Meyer and El-Hani's *Evolução: o sentido da biologia* (listed on SciELO Livros as a commercial, not open-access, title); the IUCN and other web pages not named above. No Brazilian-authored open evolution textbook with a visible contents list was found in this round. Books and files stay external links.
+
+**Return:** [Evolution, biodiversity, and systematics](Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_20540BVAVR2KBQQNWVVN827W6H

@@ -241,7 +241,7 @@ fn focus(stage: &mut StageHandle, window: WindowId, pos: [f64; 2]) {
 }
 
 /// Commits a fresh buffer to `root` (a change of its window), as large as window A.
-fn commit(stage: &mut StageHandle, root: u64, buffer: u64, serial: u32) {
+fn commit(stage: &mut StageHandle, root: u64, buffer: u64, serial: u64) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::ImportShm {
         buffer,

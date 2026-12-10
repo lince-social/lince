@@ -1,0 +1,11 @@
+Import "../Topology.lingua"
+
+Notes on Introductory Point-Set Topology — Allen Hatcher (@topo-source-hatcher-notes: 0, is #reference, #part-of @topo-sources) { r_5B6A09YDCG07TSRBKDQCBQSQGA
+Allen Hatcher (Cornell University). *Notes on Introductory Point-Set Topology*, undated lecture notes of about 50 pages. English. [PDF on the author's Cornell pages](https://pi.math.cornell.edu/~hatcher/Top/TopNotes.pdf).
+
+The round-1 spine: short, geometric and well motivated. The notes open by describing topology as qualitative geometry and motivate open sets through the continuity of real functions before defining a topological space. Chapters: 1 Basic Point-Set Topology (Topological Spaces; Interior, Closure, and Boundary; Basis for a Topology; Metric Spaces; Subspaces; Continuity and Homeomorphisms; Product Spaces); 2 Connectedness (Path-connected Spaces; Cut Points; Connected Components and Path Components; The Cantor Set); 3 Compactness (Compact Sets in Euclidean Space; Hausdorff Spaces; Normal Spaces; Lebesgue Numbers; Infinite Products); 4 Quotient Spaces (The Quotient Topology; Surfaces). Each chapter ends with exercises. Round 1 assigns all four chapters, in pieces, across the lessons.
+
+**Access and licence.** No licence or copyright statement appeared on the title and contents page or the opening pages read; treat the notes as the author's copyright, free to read and link but not to copy. **Inspected 2026-12-10:** the PDF's title, table of contents and the opening of chapter 1 (the motivation through continuity and the definition of open sets of the real line). The remaining chapters were not read.
+
+**Return:** [Topology sources — free notes and books, an MIT course and Portuguese notes](../Sources.lingua#r_59H4YMR50KQXS8XMF008A2A9WC).
+} r_5B6A09YDCG07TSRBKDQCBQSQGA

@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Biopython Tutorial and Cookbook — Chang, Chapman, Friedberg, Hamelryck, de Hoon, Cock, and colleagues (@bcb-src-biopython: 0, is #reference, #part-of @bcb-sources) { r_AG8WRR213RBYDXBK9WNWXQ9VV8
+Jeff Chang, Brad Chapman, Iddo Friedberg, Thomas Hamelryck, Michiel de Hoon, Peter Cock, Tiago Antao, Eric Talevich, and Bartek Wilczyński. *Biopython Tutorial and Cookbook*, the version for Biopython 1.88. The Biopython Contributors, © 1999–2024. English. [Official tutorial](https://biopython.org/docs/latest/Tutorial/index.html).
+
+Chapters used here: 3 Sequence objects; 5 Sequence Input/Output; 6 Sequence alignments; 7 Pairwise sequence alignment; 10 and 12 on BLAST and other sequence search tools; 13 Accessing NCBI's Entrez databases; 15 Going 3D: The PDB module; 17 Phylogenetics with Bio.Phylo; 18 Sequence motif analysis using Bio.motifs; 19 Cluster analysis; 24 The Biopython testing framework. The tutorial teaches a widely used open library rather than biology itself; use it after the concept is understood, and check library results against a hand calculation on a small input.
+
+The repository licence states that code and documentation are under the Biopython License Agreement, with some files dual-licensed under BSD 3-Clause. The documentation path redirects as versions change, so record the library version you actually run. Version, chapter list, and licence checked on 2026-12-10. No tutorial text or code is copied here.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_AG8WRR213RBYDXBK9WNWXQ9VV8

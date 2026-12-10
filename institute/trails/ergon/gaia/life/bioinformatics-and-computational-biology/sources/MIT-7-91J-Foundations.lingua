@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Foundations of Computational and Systems Biology — MIT 7.91J, Spring 2014 (@bcb-src-mit791: 0, is #reference, #part-of @bcb-sources) { r_6F98ZKC6YZEQQ85KX1112WHETH
+Christopher Burge, David Gifford, and Ernest Fraenkel. Foundations of Computational and Systems Biology (7.91J / 20.490J). MIT OpenCourseWare, Spring 2014. Graduate level, English. [Course home with syllabus, calendar, readings, lecture slides, video lectures, recitations, and assignments](https://ocw.mit.edu/courses/7-91j-foundations-of-computational-and-systems-biology-spring-2014/).
+
+The calendar was inspected. Lectures used by this trail: L2 Local Alignment (BLAST) and Statistics; L3 Global Alignment of Protein Sequences (NW, SW, PAM, BLOSUM); L5 Library Complexity and Short Read Alignment (Mapping); L6 Genome Assembly; L8 RNA-sequence Analysis: Expression, Isoforms; L9 Modeling and Discovery of Sequence Motifs; L10 Markov and Hidden Markov Models of Genomic and Protein Features; L12 Introduction to Protein Structure; L15 Gene Regulatory Networks; L20 Human Genetics, SNPs, and Genome Wide Associate Studies. The course is a demanding graduate sequence; the round-1 lessons assign its alignment and expression lectures after an accessible preparation, and later rounds use the motif, structure, network, and genetics lectures.
+
+The course footer links Creative Commons BY-NC-SA 4.0 (© MIT). The syllabus recommends a commercial textbook (Zvelebil and Baum, *Understanding Bioinformatics*, 2007) that is not part of the open course and is not required here. Readings pages, videos, and assignment files were not inspected individually. Calendar, licence, and course structure checked on 2026-12-10. No slides, videos, or PDFs are copied into this repository.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_6F98ZKC6YZEQQ85KX1112WHETH

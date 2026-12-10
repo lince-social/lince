@@ -1,0 +1,24 @@
+Import "Bioinformatics-and-computational-biology.lingua"
+Import "sources/MIT-7-91J-Foundations.lingua"
+Import "sources/Computational-Biology-Kellis.lingua"
+Import "sources/Rosalind.lingua"
+Import "sources/NCBI-BLAST-Help.lingua"
+Import "sources/Biopython-Tutorial.lingua"
+Import "sources/EMBL-EBI-Training.lingua"
+Import "sources/Bioinformatica-UCS.lingua"
+
+Bioinformatics sources — open courses, books, documentation, and practice (@bcb-sources: 0, is #chapter, #part-of @bioinformatics-and-computational-biology) { r_14ABH0CDYNYS6MQHW6V11PKPSX
+Two MIT courses give the sustained conceptual spine; the EMBL-EBI and NCBI pages explain the public databases and the search tool from the people who maintain them; Rosalind and the Biopython tutorial supply practice; the Caxias do Sul book gives a Brazilian, Portuguese-language companion for databases, statistics, expression, and structure. Source links and discovery imports do not add a Record to the bioinformatics learning selection.
+
+- [Foundations of Computational and Systems Biology — MIT 7.91J, Spring 2014](sources/MIT-7-91J-Foundations.lingua#r_6F98ZKC6YZEQQ85KX1112WHETH) — open course, CC BY-NC-SA 4.0.
+- [Computational Biology: Genomes, Networks, and Evolution — Kellis and contributors, MIT 6.047](sources/Computational-Biology-Kellis.lingua#r_9BEZ9T3XGCD57BJ2BD91EXMTMY) — open textbook and course, CC BY-NC-SA 4.0.
+- [Rosalind — problems for learning bioinformatics through programming](sources/Rosalind.lingua#r_9H3GZP66W84W43K41PPZB18A9H) — free practice platform, no stated licence; solutions stay private.
+- [BLAST Help and The Statistics of Sequence Similarity Scores — NCBI](sources/NCBI-BLAST-Help.lingua#r_ACK8MPZ4PYCPZZF2GWW6B912JG) — U.S. government documentation under NLM/NCBI terms.
+- [Biopython Tutorial and Cookbook — Chang, Chapman, Friedberg, Hamelryck, de Hoon, Cock, and colleagues](sources/Biopython-Tutorial.lingua#r_AG8WRR213RBYDXBK9WNWXQ9VV8) — Biopython License Agreement.
+- [EMBL-EBI Training online courses — Brooksbank and Cowley; Madhusoodanan; Sangrador](sources/EMBL-EBI-Training.lingua#r_B0BR13BDAQ3TB9G6H7EVDVHKS2) — CC BY 4.0.
+- [Bioinformática: contexto computacional e aplicações — Avila e Silva, Notari, and Dall'Alba](sources/Bioinformatica-UCS.lingua#r_BD2445K4KP6WGCQEJ017NZ2NCA) — Portuguese, free download, all rights reserved.
+
+All metadata, contents lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: NCBI Bookshelf pages (the NCBI Handbook and the BLAST+ manual) behind a browser check, and the SBBq book *Bioinformática: da Biologia à Flexibilidade Molecular*, whose official repository page could not be opened. Courses, books, datasets, and software stay external links; download authorised material into your own study storage when useful.
+
+**Return:** [Bioinformatics and computational biology](Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC).
+} r_14ABH0CDYNYS6MQHW6V11PKPSX

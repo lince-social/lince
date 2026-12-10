@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Rosalind — problems for learning bioinformatics through programming (@bcb-src-rosalind: 0, is #reference, #part-of @bcb-sources) { r_9H3GZP66W84W43K41PPZB18A9H
+Rosalind, a joint project described on its About page as coming from the University of California San Diego and Saint Petersburg Academic University with the Russian Academy of Sciences; team members listed include Nikolay Vyahhi and Phillip Compeau. Community funded, English. [Rosalind home, with its About page, FAQ, and problem lists](https://rosalind.info).
+
+Rosalind poses short programming problems with automatically checked answers, organised in tracks: Python Village, Bioinformatics Stronghold, Bioinformatics Armory, Bioinformatics Textbook Track, and Algorithmic Heights. Problems used in this trail: DNA Counting DNA Nucleotides; RNA Transcribing DNA into RNA; REVC Complementing a Strand of DNA; GC Computing GC Content; HAMM Counting Point Mutations; PROT Translating RNA into Protein; SUBS Finding a Motif in DNA; CONS Consensus and Profile; GLOB Global Alignment with Scoring Matrix; LOCA Local Alignment with Scoring Matrix; NWCK Distances in Trees; NKEW Newick Format with Edge Weights.
+
+No licence or terms-of-use page was found. The FAQ describes the site as free and open to the public and in beta, and asks users not to copy others' code and not to publish their solutions outside Rosalind. Respect that request: keep your solutions in your own private study store, and in this trail describe methods in your own words rather than publishing solution code. The platform is not open source and could change or close; the problem codes above make the assignment recognisable if it moves. About, FAQ, and problem list checked on 2026-12-10.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_9H3GZP66W84W43K41PPZB18A9H

@@ -1,0 +1,12 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+EMBL-EBI Training online courses — Brooksbank and Cowley; Madhusoodanan; Sangrador (@bcb-src-ebi: 0, is #reference, #part-of @bcb-sources) { r_B0BR13BDAQ3TB9G6H7EVDVHKS2
+European Molecular Biology Laboratory, European Bioinformatics Institute (EMBL-EBI), free online courses in English:
+- Cath Brooksbank and Andrew Cowley, [Bioinformatics for the terrified](https://www.ebi.ac.uk/training/online/courses/bioinformatics-terrified/), last reviewed February 2025, DOI 10.6019/TOL.BioinfTer-c_2016.00001.1. Sections: What is bioinformatics?; The role of public databases; What makes a good bioinformatics database?; Managing and sharing data; Bioinformatics as an experimental science.
+- Nandana Madhusoodanan, [A guide to sequence analysis tools](https://www.ebi.ac.uk/training/online/courses/guide-to-sequence-analysis-tools/), last reviewed February 2026. Sections: What is sequence alignment? (pairwise, multiple, similarity search); What is Job Dispatcher? (running a BLAST search; running Clustal Omega on selected hits).
+- Amaia Sangrador, [Protein classification: An introduction to EMBL-EBI resources](https://www.ebi.ac.uk/training/online/courses/protein-classification-intro-ebi-resources/), last reviewed July 2026. Families, domains, sequence features, protein signatures, and InterPro.
+
+These short courses explain public databases and services from the people who run them. They need no registration and give no certificate. Each states Creative Commons Attribution 4.0 International (CC BY 4.0) except where other licensing is given; preserve authors, review dates, and DOIs when reusing. Course structure, review dates, and licence statements checked on 2026-12-10. Nothing is copied here.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_B0BR13BDAQ3TB9G6H7EVDVHKS2

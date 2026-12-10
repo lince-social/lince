@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Bioinformática: contexto computacional e aplicações — Avila e Silva, Notari, and Dall'Alba (@bcb-src-ucs: 0, is #reference, #part-of @bcb-sources) { r_BD2445K4KP6WGCQEJ017NZ2NCA
+Scheila de Avila e Silva, Daniel Luis Notari, and Gabriel Dall'Alba (organisers). *Bioinformática: contexto computacional e aplicações*. 1st edition. Educs, Editora da Universidade de Caxias do Sul, Caxias do Sul, 2020. 299 pages. ISBN 978-65-5807-001-6. Português brasileiro. [Publisher's page with free download](https://www.ucs.br/educs/livro/bioinformatica-contexto-computacional-e-aplicacoes/).
+
+The book has two parts, Fundamentos Computacionais and Aplicações. Chapters assigned here: 1 Portais e banco de dados: definições computacionais; 2 Bioestatística; 8 Portais e bancos de dados biológicos; 11 Biologia estrutural; 13 Análise de dados de expressão gênica; 15 Anotação genômica. Other chapters treat data mining, neural networks, clustering, support vector machines, parallel computing, systems biology, and biological image analysis, which later rounds can use. It has no dedicated alignment or phylogenetics chapter, so those lessons rely on the English sources.
+
+Free to download, but not openly licensed: the copyright page reads "© dos organizadores" and reserves rights to Educs. Read it from the publisher; do not redistribute or adapt it. A different Brazilian text, *Bioinformática: da Biologia à Flexibilidade Molecular* (org. Hugo Verli, SBBq, 2014), could not be opened at its official repository during the check and is therefore not assigned. Landing page, chapter list, and copyright notice checked on 2026-12-10. No PDF is stored in this repository.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_BD2445K4KP6WGCQEJ017NZ2NCA

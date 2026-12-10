@@ -1,0 +1,18 @@
+Import "Surface-colloid-and-interface-chemistry.lingua"
+Import "sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua"
+Import "sources/Surface-Science-Nix.lingua"
+Import "sources/MIT-Interfacial-Phenomena-18-357.lingua"
+Import "sources/Ambientes-Micelares-Maniasso.lingua"
+
+Surface, colloid, and interface chemistry sources — open books, a course, and a Brazilian review (@sfc-sources: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry) { r_3W6M9KN93DVGNZTRBEHGHMQJ9T
+OpenStax Chemistry 2e gives the accessible first reading on liquids and colloids. Nix's LibreTexts book carries solid surfaces and adsorption, and MIT 18.357 carries surface tension, wetting and capillarity at a graduate level. Maniasso's review in Química Nova is the Portuguese-language reading on surfactants and micelles. The thermodynamics of curved interfaces is read in the shared [Thermodynamics and Chemistry — Howard DeVoe](../../physics/thermodynamics-and-heat-transfer/sources/Thermodynamics-and-Chemistry-DeVoe.lingua#r_2YHHGY26Y8X9MS9DB3MXZHD1D1), and Langmuir–Blodgett films and polymer membranes in the polymer trail's [Nanotecnologia aplicada a polímeros — Sanfelice, Pavinatto, and Correa, organizers](../polymer-chemistry/sources/Nanotecnologia-Aplicada-a-Polimeros.lingua#r_14JWD8S7C2A5N4721EFFFPCHDR). Source links do not add a Record to the subject's learning selection.
+
+- [Chemistry 2e — OpenStax, the liquid-property and colloid sections](sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB) — open textbook; terms in the shared Record.
+- [Surface Science — Roger Nix, LibreTexts](sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD) — CC BY-NC-SA 4.0.
+- [Interfacial Phenomena — MIT 18.357, Fall 2010, John W. M. Bush](sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Ambientes micelares em química analítica — Nelson Maniasso, Química Nova](sources/Ambientes-Micelares-Maniasso.lingua#r_1TX7T6X2MZ4TCSDMVWQWV61THH) — Portuguese, CC BY-NC 4.0.
+
+All four were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. No openly licensed, complete colloid-science textbook was found in round 1: lecture notes from TU Clausthal and Carnegie Mellon were found but their PDFs could not be read, and the IUPAC report on electrokinetic phenomena was reached only through search summaries because its hosts refused automated requests, so none of them is listed. Books, PDFs and course media stay external to this repository.
+
+**Return:** [Surface, colloid, and interface chemistry](Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+} r_3W6M9KN93DVGNZTRBEHGHMQJ9T

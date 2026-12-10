@@ -1,0 +1,19 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Read wetting from contact angles and capillary rise (@sfc-wetting: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30", #source "../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB", #surface-colloid-and-interface-chemistry "Measure-adsorption-with-isotherms-and-a-surface-area.lingua#r_5JX0JHV6W6MEV65VPVGYS92CQE") { r_5F4XCXPRE73XGTJRVBC1GK6W0K
+**Read:** [Interfacial Phenomena — MIT 18.357, Fall 2010, John W. M. Bush](../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30), lecture notes 3 Wetting, 4 Young's Law with Applications, 8 Capillary Rise and 15 Contact Angle Hysteresis, Wetting of Textured Solids; [Chemistry 2e — OpenStax, the liquid-property and colloid sections](../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB), section 10.2 Properties of Liquids.
+
+Where a liquid meets a solid and a gas, three interfaces meet along a line, and each has its own interfacial energy: solid–gas γSG, solid–liquid γSL and liquid–gas γLG. At equilibrium the liquid surface meets the solid at a **contact angle** θ given by Young's equation, γSG = γSL + γLG cos θ. A small angle means the liquid spreads and **wets** the solid, as water does on clean glass; an angle above 90° means it beads up, as water does on wax or a non-stick coating. The contact angle is thus a measurable report on the solid's surface chemistry, and it changes with contamination, oxidation or a single adsorbed layer of another substance.
+
+Real surfaces complicate the picture. The angle measured as a drop advances is larger than the angle as it recedes, a **hysteresis** caused by roughness and chemical patchiness. Roughness amplifies the intrinsic tendency, making wettable surfaces more wettable and repellent ones more repellent; some leaves and engineered surfaces are superhydrophobic for this reason. A reported contact angle should therefore state how it was measured and on what surface.
+
+**Capillary rise** joins wetting and the Laplace pressure. In a thin tube of radius r, a wetting liquid forms a concave meniscus whose curvature lowers the pressure beneath it, and the liquid rises until the weight of the column balances: h = 2γ cos θ/(ρgr). The same physics moves water through soil and paper, holds moisture in porous materials, and is used to measure surface tension.
+
+**Worked example.** Water (γ = 0.0720 N/m, ρ = 997.05 kg/m³, θ ≈ 0 on clean glass; inputs to confirm) in a glass tube of radius 0.50 mm under standard gravity g = 9.80665 m/s² rises h = 2 × 0.0720/(997.05 × 9.80665 × 5.0 × 10⁻⁴) = 0.0295 m, about 3 cm. In a pore of radius 5 μm the same formula gives about 2.9 m, which is why fine-grained soils hold water strongly. Checked with a short Python calculation on 2026-12-10.
+
+**Work:** derive the capillary-rise formula from a force balance and again from an energy argument, and show they agree. Predict qualitatively the contact angle of water on five surfaces of your choice and explain each prediction from surface chemistry. Then explain why a contact-angle measurement can detect a contaminating layer a single molecule thick, and relate it to the production trail's [The surface has composition, geometry and history](../../../production/clean-manufacturing-and-contamination-control/surfaces/The-surface-has-composition-geometry-and-history.lingua#r_7S5TPNAAEGD0QP31S1TBSPXERK).
+
+**Continue:** [Measure adsorption with isotherms and a surface area](Measure-adsorption-with-isotherms-and-a-surface-area.lingua#r_5JX0JHV6W6MEV65VPVGYS92CQE).
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+} r_5F4XCXPRE73XGTJRVBC1GK6W0K

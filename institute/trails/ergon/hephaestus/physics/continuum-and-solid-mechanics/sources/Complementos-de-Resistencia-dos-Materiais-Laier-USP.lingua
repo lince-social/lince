@@ -1,0 +1,13 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+
+Complementos de Resistência dos Materiais — Laier, Barreiro e Savassi, EESC-USP (@csm-laier: 0, is #reference, #part-of @csm-sources) { r_7A44HXQH0K274SKP093AVNNRK2
+José Elias Laier, João Carlos Barreiro e Walter Savassi. Complementos de resistência dos materiais, 2ª edição. Escola de Engenharia de São Carlos, Universidade de São Paulo; Portal de Livros Abertos da USP, publicado em 15 de abril de 2024. ISBN 978-65-86954-42-5, DOI 10.11606/9786586954425. Português brasileiro. [Catalog page](https://livrosabertos.abcd.usp.br/portaldelivrosUSP/catalog/book/1307).
+
+Leia em português ao lado de Kelly e Bower. The inspected índice has: 1 Tensão e deformação (1.5 Estado tridimensional de tensão, 1.8 relações entre deslocamento e deformação no caso tridimensional, 1.9 Círculo de Mohr, 1.10 Lei de Hooke, 1.11 exemplos de aplicação); 2 Elasticidade bidimensional (2.3.1 Equação de equilíbrio, 2.3.2 Equação de compatibilidade, 2.4 Estado plano de tensão, 2.5 Estado plano de deformação, 2.6 Função de Airy, 2.7 Funções de Airy polinomiais com 2.7.2 Viga em balanço e 2.7.3 Viga simplesmente apoiada, 2.8 Torção livre com 2.8.3 Função de tensão da torção e 2.8.5 Analogia de membrana); 3 Método da energia (Ritz–Rayleigh, eight worked examples); 4 Método das diferenças finitas; 5 the plastic-hinge method of frame analysis. The prefaces say the first edition dates from 1982 and that the second edition expanded chapters I, II, IV and V but left chapter III unrevised.
+
+It is the Brazilian companion of the elasticity and structures branches: it gives the Portuguese vocabulary (tensor das tensões, equação de compatibilidade, função de tensão, torção livre, analogia de membrana, método da energia) and Airy and torsion examples worked in the São Carlos tradition. It complements the UFJF apostila of round 1, which stops at elementary beam deflection.
+
+The catalog page states Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International. Catalog record, licence, synopsis, both prefaces and the índice were inspected on 2026-12-10 from the openly hosted PDF, read outside the repository; the chapter texts and examples were not audited.
+
+**Return:** [Continuum and solid mechanics sources — open books, course notes and a Brazilian apostila](../Sources.lingua#r_0PXHS2QBTEX4TC8AY79ZSTGFMC).
+} r_7A44HXQH0K274SKP093AVNNRK2

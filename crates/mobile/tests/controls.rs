@@ -179,7 +179,9 @@ async fn attachment_download_checks_person_visibility_and_validates_bytes() {
         .act(
             Action::SetPersonReadFilter {
                 person: person.clone(),
-                filter: Some(protein::Predicate::KindEq("plain".into())),
+                // A conversation follows its Record's visibility (2d060d45c), so the filter
+                // must leave out the Record the thread is on to hide the attachment.
+                filter: Some(protein::Predicate::KindEq("not-the-records-kind".into())),
             },
             None,
         )

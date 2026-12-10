@@ -1,7 +1,8 @@
 name: Workspace cases
 
 # The Workspace driver cases (`lince drive --suite workspace`) on every push to a stage branch and
-# to main, so a stage gets its case results without anyone downloading a binary. One job builds
+# to main (and each night, called from nightly.yml), so a stage gets its case results without
+# anyone downloading a binary. One job builds
 # `lince` as stage-checks and build.yml do (same toolchain, RUSTFLAGS and compiler wrapper, from
 # ./.github/actions/linux-build), the release profile without link-time optimisation; eight jobs
 # each run one shard of the suite (`--shard I/8`: a stage's cases stay together, in the suite's
@@ -30,6 +31,18 @@ on:
         options:
           - 'null'
           - headless
+        default: 'null'
+  # The nightly full run (nightly.yml) calls this workflow for its cases. A called workflow takes
+  # no `choice` input: `host` is a plain string there, 'null' or 'headless'.
+  workflow_call:
+    inputs:
+      patient:
+        description: Every wait polls its whole timeout (drive --patient)
+        type: boolean
+        default: false
+      host:
+        description: The Stage's host for the cases ('null' or 'headless')
+        type: string
         default: 'null'
 
 permissions:

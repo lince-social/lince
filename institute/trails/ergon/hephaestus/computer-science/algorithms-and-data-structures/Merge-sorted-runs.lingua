@@ -1,6 +1,6 @@
 Import "Algorithms-and-data-structures.lingua"
 
-Merge sorted runs (@ads-merge-sorted-runs: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "methods/Count-graph-traversal-work.lingua#r_3M0HT8T7ENR0JQSHYR42CE3SMM") { r_5JES1QP3NH8AS2P1BKK4NMA9T8
+Merge sorted runs (@algorithms-merge-sorted-runs: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "methods/Count-graph-traversal-work.lingua#r_3M0HT8T7ENR0JQSHYR42CE3SMM") { r_5JES1QP3NH8AS2P1BKK4NMA9T8
 **Read.** In [heapq](sources/heapq.lingua#r_7TH9J2Q3BVD9V4NEK16AJCTM2D), read merge, including the sorted-input requirement and the iterator result.
 
 Two sensors supply ordered runs [1,4,8] and [2,4,5]. Compare their first unconsumed entries and emit the smaller one, choosing the first run on a tie. Each head bounds the rest of its own run from below, so the chosen head is safe to emit. The first four outputs are 1,2,4,4. After emitting 5 the second run is empty and 8 passes through. One current item per run suffices for streaming if output is consumed as it arrives. A heap of heads extends the choice to many runs.

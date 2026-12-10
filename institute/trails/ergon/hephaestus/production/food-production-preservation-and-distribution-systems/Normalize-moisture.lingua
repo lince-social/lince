@@ -1,6 +1,6 @@
 Import "Food-production-preservation-and-distribution-systems.lingua"
 
-Normalize moisture (0, is #chapter, #part-of @food-production-preservation-and-distribution-systems, #food-production-preservation-and-distribution-systems "Preserve-a-batch-history.lingua#r_0TRKX8902DTY6ADBET5ZAR107R") { r_6EE505D18V18RPS58RRH30DEPV
+Normalize moisture (@food-production-preservation-and-distribution-systems-normalize-moisture: 0, is #chapter, #part-of @food-production-preservation-and-distribution-systems, #food-production-preservation-and-distribution-systems "Preserve-a-batch-history.lingua#r_0TRKX8902DTY6ADBET5ZAR107R") { r_6EE505D18V18RPS58RRH30DEPV
 **Read.** [Food loss measurement](sources/Losses.lingua#r_37X8W033ST5FCV4XQXTTF4TAWH), the section discussing quantities lost along the chain.
 
 In a hypothetical drying account, 100 kg of product at 80 percent water contains 20 kg of dry matter. If all solids remain and final moisture is 50 percent, final mass is 40 kg. A scale records a 60 kg decrease without proving any dry food solids were lost. State both moisture basis and edible-use outcome.

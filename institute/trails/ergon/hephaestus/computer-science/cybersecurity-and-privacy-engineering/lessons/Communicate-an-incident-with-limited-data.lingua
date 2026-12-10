@@ -1,7 +1,7 @@
 Import "../Cybersecurity-and-privacy-engineering.lingua"
 
 Communicate an incident with limited data (@cybersecurity-and-privacy-engineering-communicate-an-incident-with-limited-data: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Prove-a-recovery-usable.lingua#r_756P4T87ENCH77NJBSY75RNH6Y") { r_5CDS1MHG71FH2Q43MQPE0M89VY
-**Read.** [Appendix A — RS.CO incident communication](https://doi.org/10.6028/NIST.CSWP.29). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
+**Read.** [Appendix A — RS.CO incident communication](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
 
 A synthetic permissions review finds a restricted staff note displayed in a public view. A coordinator can describe the affected view, time window and restoration status without copying note contents into the incident ticket. Each audience needs enough evidence to act while keeping private content confined.
 

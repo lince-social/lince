@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Identify the conforming party (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Test-the-handoff.lingua#r_3HACMH5DQFAV1DSN9RKVFH34K6") { r_0NT9JGPHXT1897DVWQE8Z8C2JQ
+Identify the conforming party (@standards-interoperability-and-quality-infrastructure-identify-the-conforming-party: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Test-the-handoff.lingua#r_3HACMH5DQFAV1DSN9RKVFH34K6") { r_0NT9JGPHXT1897DVWQE8Z8C2JQ
 **Read.** [QA Framework — Specification Guidelines](sources/Conformance.lingua#r_6XVXNM125EV9EMXYFYFDGAVPC5), the conformance clause discussion.
 
 A specification can impose different duties on a writer and a reader. A writer must emit a unit field; a reader might have to reject a missing unit. A test that only checks writers says little about how a receiver reports an invalid record. Name the role in every claim.

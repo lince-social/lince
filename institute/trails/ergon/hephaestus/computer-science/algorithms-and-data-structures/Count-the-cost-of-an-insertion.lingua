@@ -1,6 +1,6 @@
 Import "Algorithms-and-data-structures.lingua"
 
-Count the cost of an insertion (@ads-count-the-cost-of-an-insertion: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Choose-the-end-of-a-queue.lingua#r_16ZYR2JBF9XWKKR29EFB79VVP4") { r_0TSFZ32HRN88X57MNRP3VEGGQ1
+Count the cost of an insertion (@algorithms-count-the-cost-of-an-insertion: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Choose-the-end-of-a-queue.lingua#r_16ZYR2JBF9XWKKR29EFB79VVP4") { r_0TSFZ32HRN88X57MNRP3VEGGQ1
 **Read.** In [bisect](sources/bisect.lingua#r_2A9PJF0VWBS9HK1Q7AYE25F6BW), read insort_left and Performance Notes.
 
 Separate comparisons from movement. On a packed shelf with one free slot at its right end, inserting 1 before [2,5,5,9] takes three comparisons by the preceding search. Four existing entries then move one position right. Doubling a full shelf adds about one comparison to the search while doubling the moves for a new smallest value. With n existing entries the worst-case move count is n. This model counts slots and ignores allocation and the cost of comparing long labels.

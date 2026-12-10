@@ -2,7 +2,7 @@ Import "sources/Implementation-experience.lingua"
 Import "sources/Conformance.lingua"
 Import "sources/Traceability.lingua"
 
-Readings for standards interoperability and quality infrastructure (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_2MD8AP43P7NZ5K8AN9TRTVS111
+Readings for standards interoperability and quality infrastructure (@standards-interoperability-and-quality-infrastructure-sources: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_2MD8AP43P7NZ5K8AN9TRTVS111
 - [QA Framework — Specification Guidelines](sources/Conformance.lingua#r_6XVXNM125EV9EMXYFYFDGAVPC5)
 - [International vocabulary of metrology](sources/Traceability.lingua#r_6HVB1JHEA55TWKYHC0SS1G079G)
 

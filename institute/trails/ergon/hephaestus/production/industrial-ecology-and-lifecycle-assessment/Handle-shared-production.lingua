@@ -1,6 +1,6 @@
 Import "Industrial-ecology-and-lifecycle-assessment.lingua"
 
-Handle shared production (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Interpret-a-modeled-impact.lingua#r_4Y6KBK24P9MQJGAFVF65R2QVXB") { r_43WDGTXG0TP00X32R8V37TGKQ1
+Handle shared production (@industrial-ecology-and-lifecycle-assessment-handle-shared-production: 0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Interpret-a-modeled-impact.lingua#r_4Y6KBK24P9MQJGAFVF65R2QVXB") { r_43WDGTXG0TP00X32R8V37TGKQ1
 **Read.** [Life Cycle Assessment — Principles and Practice](sources/Method.lingua#r_6M16EF7T44W14FHACJ0SCRTKD8), the allocation procedure, steps 1 and 2.
 
 A shared operation consumes 100 kWh for two outputs. Allocating 70 percent to A by mass gives 70 kWh. Allocating 40 percent by revenue gives 40. First ask whether the stages can be measured separately. If the common step cannot be split, state the relationship the chosen allocation represents.

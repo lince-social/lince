@@ -1,16 +1,16 @@
 Import "../Cybersecurity-and-privacy-engineering.lingua"
 
 NIST Cybersecurity Framework 2.0 (@cybersecurity-and-privacy-engineering-nist-cybersecurity-framework-2-0: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering) { r_1V6826AF63MTV3BZQ37JHVTT8G
-US National Institute of Standards and Technology, NIST CSWP 29, 26 February 2024, English. Public government publication available as a PDF via DOI. NIST-authored US government text is generally public domain in the United States; separately credited material may have its own rights. Read the named outcomes in Appendix A.
+US National Institute of Standards and Technology, NIST CSWP 29, 26 February 2024, English. Public government publication available as a NIST-hosted PDF, DOI 10.6028/NIST.CSWP.29. NIST-authored US government text is generally public domain in the United States; separately credited material may have its own rights. Read the named outcomes in Appendix A.
 
 **Inspected passages**
 
-- [Appendix A — GV.OC organisational context](https://doi.org/10.6028/NIST.CSWP.29)
-- [Appendix A — ID.AM asset management](https://doi.org/10.6028/NIST.CSWP.29)
-- [Appendix A — PR.AA access control](https://doi.org/10.6028/NIST.CSWP.29)
-- [Appendix A — DE.CM continuous monitoring](https://doi.org/10.6028/NIST.CSWP.29)
-- [Appendix A — RS.CO incident communication](https://doi.org/10.6028/NIST.CSWP.29)
-- [Appendix A — RC.RP recovery plan execution](https://doi.org/10.6028/NIST.CSWP.29)
+- [Appendix A — GV.OC organisational context](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)
+- [Appendix A — ID.AM asset management](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)
+- [Appendix A — PR.AA access control](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)
+- [Appendix A — DE.CM continuous monitoring](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)
+- [Appendix A — RS.CO incident communication](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)
+- [Appendix A — RC.RP recovery plan execution](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf)
 
 **Return.** [Sources](../Sources.lingua#r_140YNN8S9JK09F954R57E9RMWE)
 } r_1V6826AF63MTV3BZQ37JHVTT8G

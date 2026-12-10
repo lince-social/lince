@@ -2,7 +2,7 @@ Import "sources/bisect.lingua"
 Import "sources/collections.lingua"
 Import "sources/heapq.lingua"
 
-Sources for algorithms and data structures (@ads-sources: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_7TP90DAEP96SVT102VMBMJBYCF
+Sources for algorithms and data structures (@algorithms-sources: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_7TP90DAEP96SVT102VMBMJBYCF
 - [bisect](sources/bisect.lingua#r_2A9PJF0VWBS9HK1Q7AYE25F6BW)
 - [collections](sources/collections.lingua#r_67Q20DSVYKHFHBW4GJHPXJA0AK)
 - [heapq](sources/heapq.lingua#r_7TH9J2Q3BVD9V4NEK16AJCTM2D)

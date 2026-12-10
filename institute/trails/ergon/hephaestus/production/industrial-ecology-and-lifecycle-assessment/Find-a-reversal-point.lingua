@@ -1,6 +1,6 @@
 Import "Industrial-ecology-and-lifecycle-assessment.lingua"
 
-Find a reversal point (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Close-a-process-balance.lingua#r_4VMBYT5Z60CE0PYTV5HPCHC2BB") { r_7Y07WFGV4DH46SZJ3FY3A4ZV17
+Find a reversal point (@industrial-ecology-and-lifecycle-assessment-find-a-reversal-point: 0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Close-a-process-balance.lingua#r_4VMBYT5Z60CE0PYTV5HPCHC2BB") { r_7Y07WFGV4DH46SZJ3FY3A4ZV17
 **Read.** [Life Cycle Assessment — Principles and Practice](sources/Method.lingua#r_6M16EF7T44W14FHACJ0SCRTKD8), the interpretation phase.
 
 Suppose a reusable tray embodies 8 units of impact and each trip adds 0.2 units. A one-use alternative incurs 1.0 per trip. With n trips the comparison is 8 + 0.2n versus n. At 10 trips the totals tie. Occasional breakage can prevent reaching that threshold.

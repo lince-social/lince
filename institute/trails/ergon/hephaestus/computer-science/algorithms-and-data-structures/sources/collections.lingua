@@ -1,6 +1,6 @@
 Import "../Algorithms-and-data-structures.lingua"
 
-Python library reference — collections (@ads-collections: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_67Q20DSVYKHFHBW4GJHPXJA0AK
+Python library reference — collections (@algorithms-collections: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_67Q20DSVYKHFHBW4GJHPXJA0AK
 Python documentation contributors, Python Software Foundation. Python 3.11 library reference, English. Inspected selection: Container summary and deque objects, including the end operations. The lesson examples and exercises are original.
 
 [Read the reference](https://docs.python.org/3.11/library/collections.html). Available as public HTML and in the downloadable Python documentation. The manual uses the Python Software Foundation License Version 2. [Documentation licence and attribution](https://docs.python.org/3.11/license.html).

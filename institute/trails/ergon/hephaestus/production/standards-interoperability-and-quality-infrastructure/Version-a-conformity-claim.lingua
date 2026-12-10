@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Version a conformity claim (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Define-a-conformance-profile.lingua#r_1071EANNEJJ3SXZYA24JV5Y0MK") { r_2TX2GV7RCFP4TPEJ46S2W3PCT8
+Version a conformity claim (@standards-interoperability-and-quality-infrastructure-version-a-conformity-claim: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Define-a-conformance-profile.lingua#r_1071EANNEJJ3SXZYA24JV5Y0MK") { r_2TX2GV7RCFP4TPEJ46S2W3PCT8
 **Read.** [QA Framework — Specification Guidelines](sources/Conformance.lingua#r_6XVXNM125EV9EMXYFYFDGAVPC5), the status statement and example implementation conformance statement.
 
 Version one permits integer dimensions; version two also permits decimals. A writer that always uses integers may interoperate with both readers. A version-two writer using 0.5 can fail on a version-one reader. Compatibility therefore depends on direction, feature and actual inputs.

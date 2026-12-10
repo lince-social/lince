@@ -1,7 +1,7 @@
 Import "sources/Inventory-and-interpretation.lingua"
 Import "sources/Method.lingua"
 
-Readings for industrial ecology and lifecycle assessment (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_0STBTG55ZPFHXRBN33PGBSQ8BC
+Readings for industrial ecology and lifecycle assessment (@industrial-ecology-and-lifecycle-assessment-sources: 0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_0STBTG55ZPFHXRBN33PGBSQ8BC
 - [Life Cycle Assessment — Principles and Practice](sources/Method.lingua#r_6M16EF7T44W14FHACJ0SCRTKD8)
 
 [Inventory and interpretation](sources/Inventory-and-interpretation.lingua#r_1D0C2YBD8D1WC2RKVQQ6AY6VGS).

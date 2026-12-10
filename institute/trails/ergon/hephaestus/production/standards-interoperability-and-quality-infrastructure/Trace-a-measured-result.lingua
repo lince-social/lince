@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Trace a measured result (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Combine-input-evidence.lingua#r_2D3G3QKR6S7DMJDN8YV6CJ6785") { r_1817MSDFDA3D65XVX3VBWJAM1S
+Trace a measured result (@standards-interoperability-and-quality-infrastructure-trace-a-measured-result: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Combine-input-evidence.lingua#r_2D3G3QKR6S7DMJDN8YV6CJ6785") { r_1817MSDFDA3D65XVX3VBWJAM1S
 **Read.** [International vocabulary of metrology](sources/Traceability.lingua#r_6HVB1JHEA55TWKYHC0SS1G079G), entry 2.41 and notes 1–3.
 
 An instrument sticker can identify a calibration event. To relate one shipment measurement to a reference, keep the actual instrument, procedure, date, calibration chain and uncertainty contributions. A certificate for a different instrument fails this chain even if the models match.

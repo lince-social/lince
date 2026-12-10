@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-State a testable agreement (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Identify-the-conforming-party.lingua#r_0NT9JGPHXT1897DVWQE8Z8C2JQ") { r_0D5YCVZXMF7KRR40VMPJQNGW74
+State a testable agreement (@standards-interoperability-and-quality-infrastructure-state-a-testable-agreement: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Identify-the-conforming-party.lingua#r_0NT9JGPHXT1897DVWQE8Z8C2JQ") { r_0D5YCVZXMF7KRR40VMPJQNGW74
 **Read.** [QA Framework — Specification Guidelines](sources/Conformance.lingua#r_6XVXNM125EV9EMXYFYFDGAVPC5), §2.1 on conformance criteria.
 
 A fictional exchange rule requires length in millimetres. Without a field name, numeric representation and valid range, two implementers can satisfy that phrase while sending incompatible records. Specify a concrete example and an invalid example beside each requirement.

@@ -1,7 +1,7 @@
 Import "../Cybersecurity-and-privacy-engineering.lingua"
 
 Inventory data before retaining it (@cybersecurity-and-privacy-engineering-inventory-data-before-retaining-it: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Give-each-role-sufficient-access.lingua#r_7RZ6GS00P3G8E35MCVJ3Z3WE14") { r_66ZS6TSP8AP4H7FENG2CT9RNS7
-**Read.** [Appendix A — ID.AM asset management](https://doi.org/10.6028/NIST.CSWP.29). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
+**Read.** [Appendix A — ID.AM asset management](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
 
 A borrowing workflow uses a member identifier to deliver reminders. Its temporary work queue, exported spreadsheet and backup may each retain that identifier for a different period. Deleting a foreground row leaves the other copies to account for. Draw a data flow with an owner and retention purpose for every copy.
 

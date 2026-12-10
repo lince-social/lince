@@ -1,6 +1,6 @@
 Import "Algorithms-and-data-structures.lingua"
 
-Maintain a priority queue (@ads-maintain-a-priority-queue: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Merge-sorted-runs.lingua#r_5JES1QP3NH8AS2P1BKK4NMA9T8") { r_2X0AFD0AP5DDP0GS4FXZ6FNVS0
+Maintain a priority queue (@algorithms-maintain-a-priority-queue: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Merge-sorted-runs.lingua#r_5JES1QP3NH8AS2P1BKK4NMA9T8") { r_2X0AFD0AP5DDP0GS4FXZ6FNVS0
 **Read.** In [heapq](sources/heapq.lingua#r_7TH9J2Q3BVD9V4NEK16AJCTM2D), read opening description of the array indices and heappush and heappop.
 
 In a minimum heap each parent is at most either child. Follow any path from the root and the values can only grow, so the root gives a global minimum. In [2,7,4] the siblings need no ordering. Append 1 at index 3. Its parent at index 1 holds 7, so exchange them. Exchange 1 with 2 at the root to obtain [1,2,4,7]. Only ancestors of the appended slot could need repair. Reading left to right would give the wrong sorted order for many valid heaps.

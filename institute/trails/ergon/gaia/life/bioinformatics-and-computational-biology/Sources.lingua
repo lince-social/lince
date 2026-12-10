@@ -6,6 +6,9 @@ Import "sources/NCBI-BLAST-Help.lingua"
 Import "sources/Biopython-Tutorial.lingua"
 Import "sources/EMBL-EBI-Training.lingua"
 Import "sources/Bioinformatica-UCS.lingua"
+Import "sources/PDB-101-Guide-to-Understanding-PDB-Data.lingua"
+Import "sources/Population-Genetics-Notes-Coop.lingua"
+Import "sources/Introduction-to-Bioimage-Analysis-Bankhead.lingua"
 
 Bioinformatics sources — open courses, books, documentation, and practice (@bcb-sources: 0, is #chapter, #part-of @bioinformatics-and-computational-biology) { r_14ABH0CDYNYS6MQHW6V11PKPSX
 Two MIT courses give the sustained conceptual spine; the EMBL-EBI and NCBI pages explain the public databases and the search tool from the people who maintain them; Rosalind and the Biopython tutorial supply practice; the Caxias do Sul book gives a Brazilian, Portuguese-language companion for databases, statistics, expression, and structure. Source links and discovery imports do not add a Record to the bioinformatics learning selection.
@@ -17,8 +20,11 @@ Two MIT courses give the sustained conceptual spine; the EMBL-EBI and NCBI pages
 - [Biopython Tutorial and Cookbook — Chang, Chapman, Friedberg, Hamelryck, de Hoon, Cock, and colleagues](sources/Biopython-Tutorial.lingua#r_AG8WRR213RBYDXBK9WNWXQ9VV8) — Biopython License Agreement.
 - [EMBL-EBI Training online courses — Brooksbank and Cowley; Madhusoodanan; Sangrador](sources/EMBL-EBI-Training.lingua#r_B0BR13BDAQ3TB9G6H7EVDVHKS2) — CC BY 4.0.
 - [Bioinformática: contexto computacional e aplicações — Avila e Silva, Notari, and Dall'Alba](sources/Bioinformatica-UCS.lingua#r_BD2445K4KP6WGCQEJ017NZ2NCA) — Portuguese, free download, all rights reserved.
+- [Guide to Understanding PDB Data — RCSB PDB, PDB-101](sources/PDB-101-Guide-to-Understanding-PDB-Data.lingua#r_77CV30THRK9QW4VAHYSE40W3M0) — free to read; PDB data CC0, guide text copyrighted. Added in round 2.
+- [Population and Quantitative Genetics notes — Graham Coop](sources/Population-Genetics-Notes-Coop.lingua#r_71SEQTS01CGPWVXJJ2S01T6RXM) — CC BY 3.0, code MIT. Added in round 2.
+- [Introduction to Bioimage Analysis — Pete Bankhead](sources/Introduction-to-Bioimage-Analysis-Bankhead.lingua#r_69QMCDF3RNXQBJVDP49EMM8FVT) — CC BY 4.0 except where noted. Added in round 2.
 
-All metadata, contents lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: NCBI Bookshelf pages (the NCBI Handbook and the BLAST+ manual) behind a browser check, and the SBBq book *Bioinformática: da Biologia à Flexibilidade Molecular*, whose official repository page could not be opened. Courses, books, datasets, and software stay external links; download authorised material into your own study storage when useful.
+All metadata, contents lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: NCBI Bookshelf pages (the NCBI Handbook and the BLAST+ manual) behind a browser check, and the SBBq book *Bioinformática: da Biologia à Flexibilidade Molecular*, whose official repository page could not be opened. Round 2 (2026-12-10) added the structure guide, the population-genetics notes, and the bioimage book after inspecting their contents and terms; the MIT 7.91J calendar and the Kellis contents were re-inspected to assign further lectures and chapters. A second attempt to open the SBBq book's official repository record at the UFRGS LUME repository failed (connection reset), so it is still not assigned; the Caxias do Sul book remains the Portuguese companion. Courses, books, datasets, and software stay external links; download authorised material into your own study storage when useful.
 
 **Return:** [Bioinformatics and computational biology](Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC).
 } r_14ABH0CDYNYS6MQHW6V11PKPSX

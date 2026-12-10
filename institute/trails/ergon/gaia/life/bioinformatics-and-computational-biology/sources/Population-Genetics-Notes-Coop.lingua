@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Population and Quantitative Genetics notes — Graham Coop (@bcb-src-coop: 0, is #reference, #part-of @bcb-sources) { r_71SEQTS01CGPWVXJJ2S01T6RXM
+Graham Coop. *Population and Quantitative Genetics* lecture notes, maintained in the public repository cooplab/popgen-notes; English. The repository names its stable release as the third release, v1.2, and keeps a more current beta PDF on the master branch; no release date is stated on the repository page. [Repository with the PDF and LaTeX sources](https://github.com/cooplab/popgen-notes).
+
+The chapter titles were read from the `\chapter` commands of the LaTeX sources in the repository's Chapters folder: Introduction; Allele and Genotype Frequencies; Genetic Drift and Neutral Diversity; Neutral Diversity and Population Structure; Population Structure and Correlations Among Loci; Phenotypic Variation and the Resemblance Between Relatives; The Response to Phenotypic Selection; Correlated Traits and the Response of Multiple Traits to Selection; One-Locus Models of Selection; The Impact of Genetic Drift on Selected Alleles; The Interaction of Selection, Mutation, and Migration; Interaction of Multiple Selected Loci; The Population Genetics of Divergence and Molecular Substitution; The Effects of Linked Selection. Their order and numbering in the compiled PDF were not checked, because the 96 MB PDF could not be rendered in the inspection environment; cite chapters by title. The association lesson assigns Allele and Genotype Frequencies, Population Structure and Correlations Among Loci, and Phenotypic Variation and the Resemblance Between Relatives; round 3 can use the drift, selection, and molecular-evolution chapters.
+
+The repository states that the notes and their LaTeX source are licensed Creative Commons Attribution 3.0 Unported and the R code under the MIT licence. The Chapters folder also holds a front-piece source file on eugenics, which was not read during the check. Repository description, licence, release statement, and chapter titles checked on 2026-12-10. The PDF stays external.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_71SEQTS01CGPWVXJJ2S01T6RXM

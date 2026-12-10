@@ -1,0 +1,21 @@
+Import "../Chemical-synthesis.lingua"
+
+Begin chemical synthesis with a target, a route and a resource question (@csy-question: 0, is #chapter, #part-of @chemical-synthesis, #source "../../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A", #source "../sources/Green-Chemistry-12-Principios-Lenardao.lingua#r_6KJM7MEEWZ8VG47QFQF1H866AX", #chemical-synthesis "Amounts-limiting-reagents-and-yields.lingua#r_5F29620M94DSCYF03G5N4RAT7K") { r_59VCCWRY9QJ7NP8GK2SVHK9D4X
+**Read:** [Organic Chemistry tenth edition by John McMurry](../../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A), section 9.9, An Introduction to Organic Synthesis, with its three worked examples; [Green chemistry — os 12 princípios da química verde, Lenardão, Freitag, Dabdoub, Batista and Silveira](../sources/Green-Chemistry-12-Principios-Lenardao.lingua#r_6KJM7MEEWZ8VG47QFQF1H866AX), the introduction and brief history, in Portuguese.
+
+Synthesis means making a defined substance on purpose, usually through several steps from available starting materials. It begins with a target: a molecule or material whose identity, purity and amount are specified because someone needs it, a medicine, a dye, a monomer, a reference standard. The questions follow from the target. What bonds must be made? From which starting materials? In how many steps, with what selectivity, at what cost in materials, energy, time and waste, and with what hazards?
+
+Route planning often works backward. Retrosynthetic analysis looks at the target and asks which simpler precursor could form it in one reliable reaction, then repeats the question for that precursor until the starting materials are available. Each backward step, a disconnection, corresponds to a known forward reaction. Several routes usually exist; comparing them is the real work.
+
+Routes are judged by more than chemical possibility. Each step loses material, so the overall yield of a linear route is the product of its step yields. A convergent route makes two or more fragments separately and joins them late, which shortens the longest sequence any one piece of material passes through. The number of steps, the cost and availability of reagents, the separations needed and the waste produced often decide between routes before any reaction is run.
+
+Worked example, checked in Python: a linear route of six steps, each at 85 % yield, delivers 0.85⁶ = 37.7 % overall. A convergent route making two fragments in three steps each and joining them in one coupling step has a longest linear sequence of four steps and, at the same step yield, 0.85⁴ = 52.2 % based on either fragment. The comparison assumes equal step yields; in practice the coupling step is often the hardest.
+
+**Work:** choose a simple target from your organic chemistry reading. Propose two routes by backward analysis, each to commercially common starting materials, naming the reaction type at each step but no quantities or conditions. Compare them by step count, longest linear sequence, expected overall yield at a stated step yield, and one hazard or waste consideration each.
+
+Shared preparation: [Ask a chemical question about a material and a change](../../general-chemistry/foundations/A-chemical-question.lingua#r_7Y7E3QBYQADPGQ06JXY84FCEVN), [Recognize carbon structures, isomers, and functional-group questions](../../general-chemistry/descriptive/Carbon-structure-and-functional-groups.lingua#r_38833EZY8VJXQ3VJKMCWFTWJSV) and [Represent molecular connectivity with labels and justified equivalences](../../core/Represent-molecular-connectivity-with-labels-and-justified-equivalences.lingua#r_007DFC5107CA477D570B05BDDC). Reactions themselves are the subject of [Organic chemistry](../../organic-chemistry/Organic-chemistry.lingua#r_6HKENEEN1T52PB3XZ1H3FZNTW8).
+
+**Continue:** [Plan amounts with limiting reagents, equivalents and yields](Amounts-limiting-reagents-and-yields.lingua#r_5F29620M94DSCYF03G5N4RAT7K).
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+} r_59VCCWRY9QJ7NP8GK2SVHK9D4X

@@ -1,0 +1,13 @@
+Import "../Observational-astronomy.lingua"
+
+Stellarium 26.3 User Guide — Georg Zotti and Alexander Wolf, editors (@obs-stellarium: 0, is #reference, #part-of @obs-sources) { r_26MSFC943FZF5ZFYB84EDHT89D
+Georg Zotti and Alexander Wolf, editors. Stellarium 26.3 User Guide, version 26.3-1, 28 September 2026. The Stellarium project. English. [Guide page](https://stellarium.org/guide/) · [Stellarium](https://stellarium.org/).
+
+Sections seen: chapter 18 Astronomical Concepts, with 18.1 The Celestial Sphere, 18.2 Coordinate Systems, including 18.2.1 Altitude/Azimuth, 18.2.2 Right Ascension/Declination, 18.2.4 Ecliptical, and 18.2.5 Galactic Coordinates, 18.4 Time, including 18.4.1 Sidereal Time and 18.4.2 Julian Day Number, 18.6 The Magnitude Scale, 18.8 Precession, 18.9 Parallax, and 18.11 Proper Motion; chapter 19, with 19.12 Observing Hints and 19.13 Atmospheric effects, including 19.13.1 Atmospheric Extinction, 19.13.2 Atmospheric Refraction, and 19.13.3 Light Pollution; chapter 16 Stellarium at the Telescope, with 16.1 Oculars Plugin and 16.3 Observability Plugin; and chapter 21 Exercises.
+
+The guide documents free planetarium software that runs on ordinary computers, so the coordinate and planning lessons can be practised for any date and place, including Porto Alegre. Its sections are inside one document rather than separate web pages.
+
+The guide states the GNU Free Documentation License, version 1.3 or later, with no invariant sections or cover texts. Bibliography, section titles, and licence checked on 2026-12-10.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_26MSFC943FZF5ZFYB84EDHT89D

@@ -1,0 +1,7 @@
+Import "../Algorithms-and-data-structures.lingua"
+
+Python library reference — heapq (@ads-heapq: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_7TH9J2Q3BVD9V4NEK16AJCTM2D
+Python documentation contributors, Python Software Foundation. Python 3.11 library reference, English. Inspected selection: Heap invariant, heappush, heappop, heapify and merge. The lesson examples and exercises are original.
+
+[Read the reference](https://docs.python.org/3.11/library/heapq.html). Available as public HTML and in the downloadable Python documentation. The manual uses the Python Software Foundation License Version 2. [Documentation licence and attribution](https://docs.python.org/3.11/license.html).
+} r_7TH9J2Q3BVD9V4NEK16AJCTM2D

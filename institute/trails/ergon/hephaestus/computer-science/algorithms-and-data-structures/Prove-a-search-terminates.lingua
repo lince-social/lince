@@ -1,0 +1,13 @@
+Import "Algorithms-and-data-structures.lingua"
+
+Prove a search terminates (@ads-prove-a-search-terminates: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_52GDT5ZWZ1H3WMYWQT06DWG59Z
+**Read.** In [bisect](sources/bisect.lingua#r_2A9PJF0VWBS9HK1Q7AYE25F6BW), read bisect_left, from the lo and hi parameters through the partition description.
+
+Keep two bounds L and H. Entries before L are known smaller than the query. Entries from H onward are known at least as large. Initially L is zero and H is the list length. While L is below H, inspect the entry halfway between them, rounding the index down. A smaller entry lets us move L one past it. Otherwise move H to its index. Sorted order justifies discarding all the intervening entries. The gap shrinks even when it starts at one. For [2,5,5,9] and query 5 the bounds go (0,4), (0,2), (0,1), (1,1). At equality the two facts meet and establish the contract.
+
+**Work.** Trace queries 0 and 10. Change the smaller-entry update to move L exactly to the inspected index. Find a one-entry input that makes the loop repeat forever.
+
+**Continue.** [Count the cost of an insertion](Count-the-cost-of-an-insertion.lingua#r_0TSFZ32HRN88X57MNRP3VEGGQ1)
+
+**Return.** [Algorithms and data structures](Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5)
+} r_52GDT5ZWZ1H3WMYWQT06DWG59Z

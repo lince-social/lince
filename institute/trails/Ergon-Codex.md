@@ -52,7 +52,7 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 
 ### Computing — 22 subjects
 
-- [ ] [Algorithms and data structures](ergon/hephaestus/computer-science/algorithms-and-data-structures/Algorithms-and-data-structures.lingua) `r_28TSMEZQJCBACYC5VRD4G8T2Q5`
+- [x] [Algorithms and data structures](ergon/hephaestus/computer-science/algorithms-and-data-structures/Algorithms-and-data-structures.lingua) `r_28TSMEZQJCBACYC5VRD4G8T2Q5` R1
 - [ ] [Artificial intelligence](ergon/hephaestus/computer-science/artificial-intelligence/Artificial-intelligence.lingua) `r_035ZN8G6THPK3Y7DSGDKX5D9MB`
 - [ ] [Computer graphics and interactive simulation](ergon/hephaestus/computer-science/computer-graphics-and-interactive-simulation/Computer-graphics-and-interactive-simulation.lingua) `r_2Y8AVZN5JWXF5Z35T4T8GE95RS`
 - [ ] [Computer networks and Internet systems](ergon/hephaestus/computer-science/computer-networks-and-internet-systems/Computer-networks-and-Internet-systems.lingua) `r_2K6ZF7JJMGP7WY3X5M0D2CGW3C`

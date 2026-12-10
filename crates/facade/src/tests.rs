@@ -118,7 +118,7 @@ async fn user(state: &State, name: &str, write: bool) -> store::auth::AuthUser {
 /// Since 989f5585b a Role holding `record:read` reads every local Record that no visibility
 /// rule narrows. Sharing a Record with the fixture administrator narrows it, so any other
 /// Person reads it only once it is shared with them as well.
-async fn private(state: &State, target: &str) {
+async fn restrict(state: &State, target: &str) {
     let admin = store::auth::user_by_username(&state.cell.store.pool, "fixture-admin")
         .await
         .unwrap()
@@ -156,7 +156,7 @@ async fn visibility_and_read_filters_gate_details_comments_and_writes() {
     let state = fixture().await;
     let shown = record(&state, "Shared").await;
     let hidden = record(&state, "Hidden").await;
-    private(&state, &hidden).await;
+    restrict(&state, &hidden).await;
     let guest = user(&state, "reader", false).await;
     store::visibility::grant(&state.cell.store.pool, "actor", Some(&guest.uid), &shown)
         .await
@@ -222,7 +222,7 @@ async fn visibility_and_read_filters_gate_details_comments_and_writes() {
         .unwrap()
         .created
         .unwrap();
-    private(&state, &thread).await;
+    restrict(&state, &thread).await;
     state
         .cell
         .engine
@@ -279,7 +279,7 @@ async fn configuration_templates_and_management_enforce_permissions() {
     );
     let writer = user(&state, "writer", true).await;
     let hidden = record(&state, "Secret template").await;
-    private(&state, &hidden).await;
+    restrict(&state, &hidden).await;
     let template = crate::settings::defaults();
     store::records::set_extension(
         &state.cell.store.pool,
@@ -1093,7 +1093,7 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
     }
     // A visibility rule names an existing Person or Organ (the access snapshot refuses any
     // other actor), so the task is shared with the administrator alone.
-    private(&state, &private).await;
+    restrict(&state, &private).await;
     grant_writes(
         &state,
         &editor.role,

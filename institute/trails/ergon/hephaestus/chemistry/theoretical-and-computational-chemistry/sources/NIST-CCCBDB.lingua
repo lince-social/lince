@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101 (@tcc-cccbdb: 0, is #reference, #part-of @tcc-sources) { r_2XK3G0RH7C95860RZZJM2SG0FG
+Russell D. Johnson III (editor). NIST Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database Number 101, Release 22, May 2022. DOI [10.18434/T47C7Z](https://doi.org/10.18434/T47C7Z). English. [CCCBDB home](https://cccbdb.nist.gov/).
+
+The home page, seen on 2026-12-10, describes experimental and computed thermochemical data for 2186 gas-phase atoms and small molecules, with tools for comparing experimental and computed ideal-gas properties: vibrational frequencies, rotational constants, dipole and quadrupole moments and polarizabilities. Molecules generally have a well-established experimental enthalpy of formation, atoms below atomic number 36 with some exceptions, fewer than 15 heavy atoms and fewer than 30 atoms in all.
+
+The evidence base for the validation lesson: it lets a reader compare the same property computed by many methods and basis sets with experiment, and so see systematic errors directly. Use it in every round to check a computed number before trusting it.
+
+The page asks that it be cited as above and shows a 2015 copyright notice of the U.S. Secretary of Commerce, with all rights reserved; no further reuse terms were shown. Name, release, contents, citation and copyright notice checked on 2026-12-10.
+
+**Return:** [Theoretical and computational chemistry sources — a course, a benchmark database, open software, and a Brazilian article](../Sources.lingua#r_36J8RCM1R9S29C42WVCVH6GYJD).
+} r_2XK3G0RH7C95860RZZJM2SG0FG

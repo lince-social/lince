@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Psi4 — open-source quantum chemistry (@tcc-psi4: 0, is #reference, #part-of @tcc-sources) { r_2YJAY4E86NKD5S5MNHFEK7RMJ9
+The Psi4 developer community. Psi4, an open-source quantum chemistry package with a C++ and Python core that can be used as a Python module; version 1.11.0, June 2026. English. [Psi4 home](https://psicode.org/).
+
+The home page, seen on 2026-12-10, names version 1.11.0 as current and describes the package as free under the LGPL-3.0 licence. It links a list of citing papers but did not name a single recommended citation on the page seen; find the current citation in the documentation before publishing results computed with it.
+
+The practical tool of the route. The many-electron and validation lessons ask the reader to run small Hartree–Fock and density-functional calculations with an open program, so that methods and basis sets are compared by doing, not only by reading. Psi4 is named because it is open source and scriptable; any equivalent open package serves. Installing and running software is the reader's own choice; nothing is bundled here.
+
+Version, licence and project description checked on 2026-12-10; the documentation and source repository were not opened.
+
+**Return:** [Theoretical and computational chemistry sources — a course, a benchmark database, open software, and a Brazilian article](../Sources.lingua#r_36J8RCM1R9S29C42WVCVH6GYJD).
+} r_2YJAY4E86NKD5S5MNHFEK7RMJ9

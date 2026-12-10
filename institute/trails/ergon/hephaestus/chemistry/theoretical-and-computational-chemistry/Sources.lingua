@@ -1,0 +1,18 @@
+Import "Theoretical-and-computational-chemistry.lingua"
+Import "sources/MIT-Atomistic-Computer-Modeling-3-320.lingua"
+Import "sources/NIST-CCCBDB.lingua"
+Import "sources/Psi4-Open-Source-Quantum-Chemistry.lingua"
+Import "sources/Hartree-Fock-Custodio-Quimica-Nova.lingua"
+
+Theoretical and computational chemistry sources — a course, a benchmark database, open software, and a Brazilian article (@tcc-sources: 0, is #chapter, #part-of @theoretical-and-computational-chemistry) { r_36J8RCM1R9S29C42WVCVH6GYJD
+MIT 3.320 is the computational spine, from force fields through Hartree–Fock and density-functional theory to molecular dynamics and Monte Carlo. The quantum mechanics for chemists comes from the physical chemistry trail's [Physical Chemistry — MIT 5.61, Fall 2017, Robert Field](../physical-chemistry-and-chemical-physics/sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ), whose later lectures cover the variation principle, molecular orbitals, Hückel theory and modern electronic-structure methods. NIST's CCCBDB supplies the benchmark comparisons, Psi4 is an open program for running calculations, and Custodio's article in Química Nova is the Portuguese-language reading on the Hartree–Fock equations. Source links do not add a Record to the subject's learning selection.
+
+- [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG) — reference data, Release 22.
+- [Psi4 — open-source quantum chemistry](sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9) — software, LGPL-3.0.
+- [Uma forma simplificada de deduzir as equações de Hartree e Hartree-Fock — Rogério Custodio, Química Nova](sources/Hartree-Fock-Custodio-Quimica-Nova.lingua#r_31G8CMWPZW0FYCE8K6SXX81AD5) — Portuguese, CC BY 4.0.
+
+All four were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The MIT lecture notes, Psi4's documentation and the full text of the Química Nova article were not opened. Books, PDFs, data and software stay external to this repository.
+
+**Return:** [Theoretical and computational chemistry](Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+} r_36J8RCM1R9S29C42WVCVH6GYJD

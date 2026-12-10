@@ -1,0 +1,21 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+
+Equipartition, heat capacities and where classical physics fails (@snp-equipartition: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/University-Physics-Volume-2-Kinetic-Theory-OpenStax.lingua#r_4Y7YG7WSAVN05K4ZZQCVEWG8T2", #source "../sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P", #statistical-and-nonequilibrium-physics "Bosons-fermions-and-occupation-numbers.lingua#r_428JRCG2GN9JE5HXF39EP187F4") { r_0SBHB30YFXR5B0Z93YDWJD4AQT
+**Read:** [University Physics Volume 2, chapter 2 — OpenStax](../sources/University-Physics-Volume-2-Kinetic-Theory-OpenStax.lingua#r_4Y7YG7WSAVN05K4ZZQCVEWG8T2), section 2.3 Heat Capacity and Equipartition of Energy; [Statistical Physics lecture notes — David Tong](../sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P), chapter 2, sections Equipartition and Diatomic Gas, and chapter 3, section Diatomic Gas Revisited.
+
+Classical statistical mechanics makes a simple prediction: every coordinate or momentum that enters the energy quadratically contributes k_BT/2 to the average energy. This is the *equipartition theorem*. A monatomic gas has three translational quadratic terms, so U = (3/2)Nk_BT and the molar heat capacity at constant volume is (3/2)R. A rigid diatomic molecule adds two rotations: (5/2)R. A vibrating diatomic adds a kinetic and a potential term: (7/2)R. A crystal of atoms on springs has three of each per atom: 3R, the law of Dulong and Petit.
+
+At room temperature, nitrogen and oxygen have heat capacities close to (5/2)R, not (7/2)R: their vibrations are "frozen". Hydrogen at low temperature behaves like a monatomic gas: its rotations freeze too. Solids at low temperature fall far below 3R. Classical physics cannot explain this; it was one of the first clues to quantum mechanics. A quantum oscillator of frequency ν has energy levels spaced by hν, and when k_BT ≪ hν almost all molecules sit in the ground state and the mode contributes nothing. The crossover is set by a characteristic temperature θ = hν/k_B.
+
+For one quantum oscillator the heat capacity is k_B x² eˣ/(eˣ − 1)² with x = θ/T: it is nearly zero for T ≪ θ and approaches the classical k_B for T ≫ θ. Einstein applied this to solids in 1907; Debye improved it by allowing a spectrum of frequencies (round 2). Equipartition is thus a high-temperature limit, valid when the relevant level spacings are small compared with k_BT — a statement worth checking before using it.
+
+**Worked example.** Nitrogen's vibrational characteristic temperature is about 3374 K (a standard spectroscopic value, not re-inspected). The vibrational contribution, as a fraction of the classical R per mole, is 0.0017 at 300 K, 0.42 at 1000 K and 0.90 at 3000 K, so the total C_V/R rises from 2.50 to 2.92 and 3.40. The Dulong–Petit value 3R is 24.9 J mol⁻¹ K⁻¹. (Checked with python3.)
+
+**Work:** derive the heat capacity of a single quantum oscillator from its partition function, using the energy-ladder sum the core already controlled. Plot C_V/R for nitrogen from 100 K to 5000 K. Then explain why diamond, with very stiff bonds, has a room-temperature heat capacity far below 3R while lead is close to it.
+
+The geometric-series partition function is in the core's [Use controlled infinite sums in a stipulated energy ladder](../../core/Use-controlled-infinite-sums-in-a-stipulated-energy-ladder.lingua#r_0020301215067F6BEA7F416700). Heat capacities from electrons and vibrations in materials appear in [Heat capacity from electrons and vibrations](../../../engineering/materials-engineering/functional/Heat-capacity-from-electrons-and-vibrations.lingua#r_6W90X7MY5Z8KEGSW85VKYW4VXZ).
+
+**Continue:** [Bosons, fermions and occupation numbers](Bosons-fermions-and-occupation-numbers.lingua#r_428JRCG2GN9JE5HXF39EP187F4).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_0SBHB30YFXR5B0Z93YDWJD4AQT

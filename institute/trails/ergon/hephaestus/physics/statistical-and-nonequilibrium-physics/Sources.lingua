@@ -1,0 +1,20 @@
+Import "Statistical-and-nonequilibrium-physics.lingua"
+Import "sources/University-Physics-Volume-2-Kinetic-Theory-OpenStax.lingua"
+Import "sources/Statistical-Physics-Tong.lingua"
+Import "sources/Kinetic-Theory-Tong.lingua"
+Import "sources/Statistical-Mechanics-I-MIT-8-333.lingua"
+Import "sources/Einstein-e-a-teoria-do-movimento-browniano-Salinas-RBEF.lingua"
+
+Statistical and nonequilibrium physics sources — lecture notes, a graduate course, kinetic theory and Brownian motion in Portuguese (@snp-sources: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics) { r_4BS9D758X9QMB6MMQV09VC901W
+OpenStax gives the accessible kinetic theory; Tong's Statistical Physics notes are the equilibrium reading spine and his Kinetic Theory notes the nonequilibrium one; Kardar's MIT 8.333 supplies graduate lectures and problem sets; Salinas' RBEF article treats Brownian motion and the Einstein and Langevin theories in Portuguese. The physics core's shared foundation and the heat-transfer trail's microscopic lessons carry their own sources and are linked, not re-sourced. Source links and imports do not add a Record to this subject's learning selection.
+
+- [University Physics Volume 2, chapter 2 The Kinetic Theory of Gases — Ling, Moebs and Sanny, OpenStax](sources/University-Physics-Volume-2-Kinetic-Theory-OpenStax.lingua#r_4Y7YG7WSAVN05K4ZZQCVEWG8T2) — molecular model, speeds, equipartition; CC BY-NC-SA 4.0 as stated.
+- [Statistical Physics, lecture notes — David Tong](sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P) — ensembles, classical and quantum gases, thermodynamics, phase transitions; free to read.
+- [Kinetic Theory, lecture notes — David Tong](sources/Kinetic-Theory-Tong.lingua#r_6MVW9FAJB0Q85JR40NWSSCCFBQ) — collisions, Boltzmann equation, stochastic processes, linear response; free to read.
+- [Statistical Mechanics I: Statistical Mechanics of Particles — Mehran Kardar, MIT 8.333](sources/Statistical-Mechanics-I-MIT-8-333.lingua#r_4EMYFW1T6K3XX337R7DRQZ4QN0) — graduate lectures and problem sets; CC BY-NC-SA 4.0 per the site footer.
+- [Einstein e a teoria do movimento browniano — Silvio R. A. Salinas, RBEF](sources/Einstein-e-a-teoria-do-movimento-browniano-Salinas-RBEF.lingua#r_6FVYP9CYNH0ZYS08V2B3KBR64W) — Portuguese review of Brownian motion; CC BY 4.0.
+
+All five were inspected on 2026-12-10 at the level stated in each Record: chapter and section lists, course descriptions and the article's abstract. The lecture-note PDFs, videos, problem sets and the full article were not audited. Every document stays external.
+
+**Return:** [Statistical and nonequilibrium physics](Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_4BS9D758X9QMB6MMQV09VC901W

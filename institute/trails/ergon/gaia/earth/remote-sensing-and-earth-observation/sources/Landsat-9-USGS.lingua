@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Landsat 9 — U.S. Geological Survey Landsat Missions (@rs-landsat9: 0, is #reference, #part-of @rs-sources) { r_3WZ54GWXCSNRJ5TNW2S1AVZ3VY
+U.S. Geological Survey, Landsat Missions. "Landsat 9" mission page. No individual author or date shown in the passages read. English. [Official page](https://www.usgs.gov/landsat-missions/landsat-9).
+
+Primary mission documentation for the lessons on orbits, resolution and spectral bands. Passages read: launch on 27 September 2021; a sun-synchronous, near-polar orbit at 98.2° inclination and 705 km altitude, one orbit every 99 minutes, a 16-day repeat cycle and an equatorial crossing time of 10:12 a.m.; about 750 scenes a day on the WRS-2 path/row system; the Operational Land Imager (OLI) with nine bands — 1 coastal aerosol 0.43–0.45 µm, 2 blue 0.450–0.51 µm, 3 green 0.53–0.59 µm, 4 red 0.64–0.67 µm, 5 near-infrared 0.85–0.88 µm, 6 SWIR 1 1.57–1.65 µm, 7 SWIR 2 2.11–2.29 µm, 8 panchromatic 0.50–0.68 µm at 15 m, 9 cirrus 1.36–1.38 µm — at 30 m ground sampling distance except the panchromatic band, with internal, solar and lunar calibration; and the Thermal Infrared Sensor (TIRS) with bands 10 (10.6–11.19 µm) and 11 (11.5–12.51 µm) at 100 m and an internal blackbody calibration source.
+
+Images on the page are marked "Sources/Usage: Public Domain"; USGS-authored information is in the public domain unless otherwise noted. Page checked on 2026-12-10. Linked, not copied.
+
+**Return:** [Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation](../Sources.lingua#r_09RBVW8D35BHH35YDR81RQYWS9).
+} r_3WZ54GWXCSNRJ5TNW2S1AVZ3VY

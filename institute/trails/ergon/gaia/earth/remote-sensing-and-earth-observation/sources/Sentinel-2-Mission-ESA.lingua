@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+S2 Mission — European Space Agency SentiWiki (@rs-sentinel2: 0, is #reference, #part-of @rs-sources) { r_4TKS0YPHM45B2X0X0CCN02N7TN
+European Space Agency and the Copernicus programme. SentiWiki: "S2 Mission". English. [Official page](https://sentiwiki.copernicus.eu/web/s2-mission).
+
+Primary documentation for the European counterpart of Landsat. Passages read: Sentinel-2 is a wide-swath, high-resolution, multispectral imaging mission of twin satellites in the same orbit phased at 180°, giving a revisit of 5 days at the equator; its MultiSpectral Instrument samples 13 bands, four at 10 m, six at 20 m and three at 60 m, over a 290 km swath; the satellites, each about 1.2 tonnes, fly a sun-synchronous orbit at 786 km mean altitude, 98.62° inclination, with a 10-day cycle per satellite and a 10:30 mean local solar time at the descending node chosen as a compromise between illumination and cloud cover and close to Landsat's; Sentinel-2A was launched in 2015, 2B in 2017 and 2C on 5 September 2024, with 2C replacing 2A in nominal operations on 21 January 2025 and 2A continuing in an extension campaign that improves revisit over parts of South America.
+
+No licence statement for the page was found; the Copernicus data terms were not inspected in this round. Page checked on 2026-12-10. Linked, not copied.
+
+**Return:** [Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation](../Sources.lingua#r_09RBVW8D35BHH35YDR81RQYWS9).
+} r_4TKS0YPHM45B2X0X0CCN02N7TN

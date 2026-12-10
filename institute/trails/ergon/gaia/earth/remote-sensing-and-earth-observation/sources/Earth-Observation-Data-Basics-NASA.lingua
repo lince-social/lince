@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Earth Observation Data Basics — NASA Earthdata (@rs-nasa-basics: 0, is #reference, #part-of @rs-sources) { r_1G2VZP8405TQ53PMP78H5TRBQB
+NASA Earth Science Data Systems, Earthdata. "Earth Observation Data Basics", a learning page. No individual author or date given. English. [Official page](https://www.earthdata.nasa.gov/learn/earth-observation-data-basics).
+
+An accessible English primer from the agency that runs much of the world's open Earth-observation archive. Sections seen: Remote Sensing, which defines remote sensing as acquiring information from a distance with instruments on satellites, spacecraft and aircraft that record reflected or emitted energy, and points to NASA ARSET's Fundamentals of Remote Sensing training; Remote Sensing Data Basics, with Orbits, Resolution (radiometric, spatial, spectral and temporal), The Electromagnetic Spectrum, Active Instruments, Passive Instruments, Essential Variables, Data Processing, Interpretation, and Analysis, and Field Spectroscopy; and Understanding Metadata, an interactive guide to dataset landing pages that defines spatial resolution, temporal extent, temporal resolution, version and DOI.
+
+No licence statement was found on the page; NASA material is generally not subject to copyright in the United States, but images may carry credits and a later round should read NASA's media usage guidelines before reusing any figure. Page checked on 2026-12-10. Linked, not copied.
+
+**Return:** [Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation](../Sources.lingua#r_09RBVW8D35BHH35YDR81RQYWS9).
+} r_1G2VZP8405TQ53PMP78H5TRBQB

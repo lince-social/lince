@@ -1,0 +1,13 @@
+Import "../Geophysics.lingua"
+
+Borehole geophysics applied to ground-water investigations — W. Scott Keys, USGS Open-File Report 87-539 (@gphys-keys-borehole: 0, is #reference, #part-of @gphys-sources) { r_7WA985C6JRZS6BBA5MJCHBMQCP
+W. S. Keys. Borehole geophysics applied to ground-water investigations. U.S. Geological Survey Open-File Report 87-539, published 1988, Denver, Colorado, 305 pages. English. [USGS Publications Warehouse record](https://pubs.usgs.gov/publication/ofr87539), DOI 10.3133/ofr87539, with the report as a PDF.
+
+A manual for hydrologists and geologists on which logs answer which ground-water questions, and on the physics that makes each log readable. The record's abstract lists the techniques covered — spontaneous potential, resistance, resistivity, gamma, gamma spectrometry, gamma-gamma, neutron, acoustic velocity, acoustic televiewer, caliper, and fluid temperature, conductivity and flow — each treated under principles and instrumentation, calibration and standardization, volume of investigation, extraneous effects, and interpretation and applications.
+
+Contents seen in the PDF: Introduction (including Why log?, Limitations of logging, How are logs analyzed?); Petrophysics and log response (mineral composition, porosity, particle size, shape and cementation, formation-resistivity factor, rock structure); Ground-water flow and log response; Interstitial fluids and log response; Borehole effects; Logging equipment; Planning the logging program; Quality control of logs; Calibration and standardization of logs; then the method chapters — Electric logging, Nuclear logging (fundamentals, counting statistics, gamma, gamma-spectrometry, gamma-gamma, neutron and other nuclear techniques), Acoustic logging, Caliper logging, Fluid logging, Well-construction logging — with five self-tests, a case history, a glossary and answers.
+
+U.S. Government work, not subject to copyright. Record and contents checked on 2026-12-10; individual method chapters were sampled, not read in full. The report is old in its equipment but sound in its physics; it is linked, not copied. Its nuclear-logging chapters concern licensed logging sources and are cited here only for the physical principle of density measurement.
+
+**Return:** [Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction](../Sources.lingua#r_04G56K77HFA0VT2DWQC5NBA29E).
+} r_7WA985C6JRZS6BBA5MJCHBMQCP

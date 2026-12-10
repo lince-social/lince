@@ -1,0 +1,15 @@
+Import "../Geophysics.lingua"
+
+Centro de Sismologia da USP — terremotos, Boletim Sísmico Brasileiro e Rede Sismográfica Brasileira (@gphys-sismo-usp: 0, is #reference, #part-of @gphys-sources) { r_6MVDES75E3Z8ZZFEDWPX64VDSW
+Centro de Sismologia da Universidade de São Paulo, formed by the seismology laboratory of the Instituto de Astronomia, Geofísica e Ciências Atmosféricas and part of the Instituto de Energia e Ambiente. Website in Portuguese, with the RSBR project page in English. [Home page](https://sismo.iag.usp.br/), [Terremotos](https://sismo.iag.usp.br/eq/), [Sobre](https://sismo.iag.usp.br/about/), [RSBR: The Brazilian Seismic Network](https://sismo.iag.usp.br/about/projects/RSBR).
+
+The Brazilian source for the earthquake lessons. Pages read on 2026-12-10:
+- *Terremotos* explains that the Centre operates part of the Rede Sismográfica Brasileira and runs real-time automatic detection; that every event is first located in *automático* mode and passes to *manual* once a seismologist has revised it; and that for research or seismic-risk work the citable list is the latest Boletim Sísmico Brasileiro (BSB), consolidated by the Centre from several Brazilian institutions and always two to three years behind the present.
+- *Sobre* states the mission: monitor seismicity across Brazil with real-time epicentres and magnitudes from RSBR data, operate the broadband stations of the BL network, and keep a seismological database and bulletins.
+- *RSBR* describes 82 broadband stations in four sub-networks — USP (24 stations, code BL) and the University of Brasília (26, BR) in BRASIS, the Observatório Nacional (16, RSIS, code ON) and UFRN (16, RSISNE, code NB) — with SeedLink and ArcLink data centres on SeisComP3 and data shared when each participant allows.
+- The *Informes* list holds event reports; the one dated 25 November 2026 presents the first epicentres of small, shallow tremors near Barretos, SP (maximum 2.0 Mw, depths under 500 m), and leaves their cause — natural or induced by deep wells — open.
+
+No licence is stated; the pages carry the line "Centro de Sismologia da Universidade de São Paulo / USP 2015". Cite the Centre and the date of access, and request data through its own tools.
+
+**Return:** [Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction](../Sources.lingua#r_04G56K77HFA0VT2DWQC5NBA29E).
+} r_6MVDES75E3Z8ZZFEDWPX64VDSW

@@ -4,6 +4,10 @@ Import "sources/MIT-Essentials-of-Geophysics.lingua"
 Import "sources/Introducao-a-Geofisica-IAG-USP.lingua"
 Import "sources/USGS-Magnitude-Energy-and-Intensity.lingua"
 Import "sources/IGRF-NOAA-NCEI.lingua"
+Import "sources/Introduction-to-Seismology-MIT-12-510.lingua"
+Import "sources/Centro-de-Sismologia-USP-RSBR.lingua"
+Import "sources/Borehole-Geophysics-Keys-USGS.lingua"
+Import "sources/Geophysical-Inverse-Theory-Scales-Smith-Treitel.lingua"
 
 Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction (@gphys-sources: 0, is #chapter, #part-of @geophysics) { r_04G56K77HFA0VT2DWQC5NBA29E
 Two open sources carry the sustained reading: the UBC web book for applied methods, physical properties and the survey-to-interpretation workflow, and the MIT course notes for the physics of global gravity, geomagnetism, seismology and heat flow. The IAG-USP apostila gives a Portuguese introduction and vocabulary. The USGS page and the IGRF reference model are primary public references for earthquake size and for the main magnetic field.
@@ -14,7 +18,14 @@ Two open sources carry the sustained reading: the UBC web book for applied metho
 - [Earthquake Magnitude, Energy Release, and Shaking Intensity — USGS Earthquake Hazards Program](sources/USGS-Magnitude-Energy-and-Intensity.lingua#r_0T82CTBJRVQXBXZWZ9PENY86KD)
 - [International Geomagnetic Reference Field — IAGA, distributed by NOAA NCEI](sources/IGRF-NOAA-NCEI.lingua#r_0WVV7E92GMYKDWY215SKGEB6ZC)
 
-All five were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: the UBC book is CC BY 4.0, MIT OpenCourseWare is CC BY-NC-SA 4.0, the USGS and NCEI material is U.S. government work, and the IAG-USP apostila states no licence. Earle's Physical Geology and the other sources of [Geology](../geology/Sources.lingua#r_3H47FYGCEYFZPW2VK77PMR0ECB) remain the reading for the geological side of interior structure and earthquakes. Books, notes, software and datasets stay external; download them into your own study storage, never into this repository.
+Added in round 2 for the major branches:
+
+- [Introduction to Seismology — Robert van der Hilst and Scott Burdick, MIT OpenCourseWare 12.510](sources/Introduction-to-Seismology-MIT-12-510.lingua#r_47F1CZV9Q76JFEGQVBYSEAJA7K)
+- [Centro de Sismologia da USP — terremotos, Boletim Sísmico Brasileiro e Rede Sismográfica Brasileira](sources/Centro-de-Sismologia-USP-RSBR.lingua#r_6MVDES75E3Z8ZZFEDWPX64VDSW)
+- [Borehole geophysics applied to ground-water investigations — W. Scott Keys, USGS Open-File Report 87-539](sources/Borehole-Geophysics-Keys-USGS.lingua#r_7WA985C6JRZS6BBA5MJCHBMQCP)
+- [Geophysical Inverse Theory — John Scales, Martin Smith and Sven Treitel, Samizdat Press](sources/Geophysical-Inverse-Theory-Scales-Smith-Treitel.lingua#r_7YSRBTR0Y4WWY1N1YF2YW513FN)
+
+All nine were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Of the round-2 additions, the MIT 12.510 lecture list, the Centro de Sismologia pages and the contents of Keys' report were inspected; for Scales, Smith and Treitel only the landing page and the site's terms were. Licences differ: the UBC book is CC BY 4.0, MIT OpenCourseWare is CC BY-NC-SA 4.0, the USGS and NCEI material, including Keys' report, is U.S. government work, Samizdat Press states that its materials may be copied and distributed freely, and the IAG-USP apostila and the Centro de Sismologia pages state no licence. Earle's Physical Geology and the other sources of [Geology](../geology/Sources.lingua#r_3H47FYGCEYFZPW2VK77PMR0ECB) remain the reading for the geological side of interior structure and earthquakes. Books, notes, software and datasets stay external; download them into your own study storage, never into this repository.
 
 **Return:** [Geophysics](Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
 } r_04G56K77HFA0VT2DWQC5NBA29E

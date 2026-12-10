@@ -1,0 +1,24 @@
+Import "Ocean-and-cryosphere-sciences.lingua"
+Import "sources/Introduction-to-Oceanography-Webb.lingua"
+Import "sources/Introduction-to-Physical-Oceanography-Stewart.lingua"
+Import "sources/TEOS-10-Seawater-Standard.lingua"
+Import "sources/Argo-How-Floats-Work.lingua"
+Import "sources/Parts-of-the-Cryosphere-NSIDC.lingua"
+Import "sources/Glacier-Mass-Balance-AntarcticGlaciers.lingua"
+Import "sources/Glossario-da-Neve-e-do-Gelo-Simoes.lingua"
+
+Ocean and cryosphere sources — open textbooks, a seawater standard, observing programmes, and a Portuguese glossary (@ocn-sources: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences) { r_03SC218XK34YHM3WXWC0R5YN8B
+Two open textbooks carry the sustained reading: Webb for a first, descriptive pass through the ocean and its ice, and Stewart for the physics and equations. The TEOS-10 documents define how seawater properties are calculated today. The Argo programme's description shows how most modern profiles are made. NSIDC's pages and Bethan Davies's AntarcticGlaciers.org page cover sea ice, ice sheets and glacier mass balance, and the UFRGS glossary gives the Portuguese names of the frozen world.
+
+- [Introduction to Oceanography — Paul Webb](sources/Introduction-to-Oceanography-Webb.lingua#r_0TJQYWVDFMZS481XBEE4C2ZJMZ)
+- [Introduction to Physical Oceanography — Robert H. Stewart](sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP)
+- [TEOS-10, the International Thermodynamic Equation of Seawater 2010 — IOC, SCOR and IAPSO](sources/TEOS-10-Seawater-Standard.lingua#r_11ZQQC0J60FFD15VV0RV7XN6ZP)
+- [How do floats work — the Argo programme](sources/Argo-How-Floats-Work.lingua#r_14GJ1EHZHJXX3FP5PFQNCXZ5BT)
+- [Parts of the Cryosphere — National Snow and Ice Data Center](sources/Parts-of-the-Cryosphere-NSIDC.lingua#r_1AA75A1NA79XSTNVJZ7SPZJJKF)
+- [An introduction to Glacier Mass Balance — Bethan Davies, AntarcticGlaciers.org](sources/Glacier-Mass-Balance-AntarcticGlaciers.lingua#r_1CR7N68Q0788D3CWV1GR3B9MG8)
+- [Glossário da língua portuguesa da neve, gelo e termos correlatos, segunda edição — Simões e colaboradores](sources/Glossario-da-Neve-e-do-Gelo-Simoes.lingua#r_1RA6H84MD8MXHHC8HSD1QXGKKR)
+
+All seven were opened on their official pages, or for Webb on the LibreTexts mirror of the official edition, on 2026-12-10; each Record says what was seen and what was not. Licences differ: Webb is CC BY 4.0, Stewart's LibreTexts edition and the glossary are CC BY-NC-SA, Davies's page is CC BY-NC-SA 3.0, and the TEOS-10, Argo and NSIDC pages state no reuse licence. Books, PDFs and datasets stay external; keep downloads in your own study storage, never in this repository.
+
+**Return:** [Ocean and cryosphere sciences](Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_03SC218XK34YHM3WXWC0R5YN8B

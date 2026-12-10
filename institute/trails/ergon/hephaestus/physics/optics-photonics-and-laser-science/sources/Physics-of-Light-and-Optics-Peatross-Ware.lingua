@@ -1,6 +1,6 @@
 Import "../Optics-photonics-and-laser-science.lingua"
 
-Physics of Light and Optics — Peatross and Ware, Brigham Young University (@opt-peatross: 0, is #reference, #part-of @opt-sources) { r_0676G0ZQWP9G7CAA66A0VT139V
+Physics of Light and Optics — Peatross and Ware, Brigham Young University (@opt-peatross: 0, is #reference, #part-of @optics-sources) { r_0676G0ZQWP9G7CAA66A0VT139V
 Justin Peatross and Michael Ware. Physics of Light and Optics. Brigham Young University; the authors’ suggested citation names the 2015 edition. English. [Official book page](https://optics.byu.edu/textbook) · [Site home](https://optics.byu.edu/).
 
 An intermediate undergraduate text that rebuilds optics from Maxwell’s equations. The home page names its themes as polarization, interference, coherence, dispersion, ray theory and diffraction, with an introduction to quantum light still in development. Use it after the introductory OpenStax sections, when a lesson asks for the electromagnetic derivation behind a rule: Fresnel coefficients, coherence functions, Fraunhofer and Fresnel diffraction, and dispersion in materials.

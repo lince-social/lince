@@ -7,7 +7,7 @@ Import "sources/Fundamentos-da-Luz-Laser-Bagnato.lingua"
 Import "sources/Luz-para-o-progresso-Bagnato-Pratavieira.lingua"
 Import "sources/FDA-Laser-Products-and-Instruments.lingua"
 
-Optics sources — open books, courses, Portuguese companions, and safety guidance (@opt-sources: 0, is #chapter, #part-of @optics-photonics-and-laser-science) { r_4XMZNWKGVZYDBMJZFZER96V9PA
+Optics sources — open books, courses, Portuguese companions, and safety guidance (@optics-sources: 0, is #chapter, #part-of @optics-photonics-and-laser-science) { r_4XMZNWKGVZYDBMJZFZER96V9PA
 The OpenStax optics unit is the accessible spine of round 1; Peatross and Ware supply the electromagnetic depth, the MIT courses the lecture sequences, the Bagnato articles the Portuguese companions and the FDA page the safety frame. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the optics learning selection.
 
 - [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0)

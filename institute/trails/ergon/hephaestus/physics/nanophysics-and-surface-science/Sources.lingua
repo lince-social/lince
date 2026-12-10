@@ -4,17 +4,19 @@ Import "sources/Introduction-to-Nanoelectronics-MIT-6-701.lingua"
 Import "sources/Nano-to-Macro-Transport-MIT-2-57.lingua"
 Import "sources/Surface-Science-Nix.lingua"
 Import "sources/LNNano-CNPEM.lingua"
+Import "sources/Introducao-a-Fisica-Moderna-Lima-UFJF.lingua"
 
 Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility (@nano-sources: 0, is #chapter, #part-of @nanophysics-and-surface-science) { r_0F1KA7TE1RMDMJ12X0VC1VAX0B
-OpenStax supplies the accessible quantum entry (confinement and tunneling); Baldo's MIT course builds nanoelectronics from atoms; Chen's MIT course connects carriers, scattering and size effects in transport; Nix's book is the surface-science spine; the LNNano pages show, in Portuguese, the shared facilities that real nanoscale work depends on. Source links and imports do not add a Record to the subject's learning selection.
+OpenStax supplies the accessible quantum entry (confinement and tunneling); Baldo's MIT course builds nanoelectronics from atoms; Chen's MIT course connects carriers, scattering and size effects in transport; Nix's book is the surface-science spine; the LNNano pages show, in Portuguese, the shared facilities that real nanoscale work depends on; Lima's UFJF notes give the wells and barriers in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
 
 - [University Physics Volume 3, chapter 7 — OpenStax](sources/University-Physics-Volume-3-quantum-OpenStax.lingua#r_4QD3K468V02FKQFRWSTQTBAV84) — particle in a box and tunneling; CC BY-NC-SA 4.0.
 - [Introduction to Nanoelectronics — MIT 6.701, Spring 2010](sources/Introduction-to-Nanoelectronics-MIT-6-701.lingua#r_9AMVB3M1Z5E8MHPVHPDM303XZ7) — bands, ballistic transport and devices; CC BY-NC-SA 4.0.
 - [Nano-to-Macro Transport Processes — MIT 2.57, Spring 2012](sources/Nano-to-Macro-Transport-MIT-2-57.lingua#r_9EWGSS6TYGHGDX4Q42RY4GSS30) — energy carriers and size effects; CC BY-NC-SA 4.0.
 - [Surface Science — Roger Nix](sources/Surface-Science-Nix.lingua#r_C4NRP52683AEVJB5S0M16C54KB) — surface structure, adsorption, UHV and techniques; CC BY-NC-SA 4.0.
 - [Laboratório Nacional de Nanotecnologia — LNNano, CNPEM](sources/LNNano-CNPEM.lingua#r_D7G1052HF321A04N4NKA20ATT5) — Brazilian open facility, in Portuguese; free to read.
+- [Notas de aulas de Introdução à Física Moderna — Carlos R. A. Lima, UFJF](sources/Introducao-a-Fisica-Moderna-Lima-UFJF.lingua#r_FS0EHEYT7CV1RTXJQHB2KY5FKG) — Portuguese quantum wells and barriers; free to read.
 
-All five were inspected on 2026-12-10 at the level stated in each Record. The MIT 6.701 textbook PDF could not be reached through its subpages and was not inspected. No open Portuguese nanophysics textbook was identified in this round. Every document stays external.
+All six were inspected on 2026-12-10 at the level stated in each Record. The MIT 6.701 textbook PDF could not be reached through its subpages and was not inspected. Lima's notes cover the quantum tools in Portuguese; no Portuguese text on surfaces or nanoscale transport was identified in this round. Every document stays external.
 
 **Return:** [Nanophysics and surface science](Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
 } r_0F1KA7TE1RMDMJ12X0VC1VAX0B

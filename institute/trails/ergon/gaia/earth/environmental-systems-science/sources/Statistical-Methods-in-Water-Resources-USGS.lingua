@@ -1,0 +1,11 @@
+Import "../Environmental-systems-science.lingua"
+
+Statistical Methods in Water Resources — Helsel and colleagues, USGS (@envs-helsel: 0, is #reference, #part-of @envs-sources) { r_4A9J4504GBH05SFSX6BY3FFWBV
+Dennis R. Helsel, Robert M. Hirsch, Karen R. Ryberg, Stacey A. Archfield and Edward J. Gilroy. Statistical Methods in Water Resources. U.S. Geological Survey Techniques and Methods, book 4, chapter A3; 458 pages; first posted 22 May 2020; DOI 10.3133/tm4A3. It supersedes the 2002 online report (Techniques of Water-Resources Investigations book 4, chapter A3, version 1.1), which itself grew from the 1992 Elsevier textbook. English. [USGS Publications Warehouse record](https://pubs.usgs.gov/publication/tm4A3), with the report PDF, an errata sheet and a data release of supporting R materials.
+
+The statistics reading for monitoring and assessment. Chapters seen in the record: 1 Summarizing Univariate Data; 2 Graphical Data Analysis; 3 Describing Uncertainty; 4 Hypothesis Tests; 5 Testing Differences Between Two Independent Groups; 6 Paired Difference Tests of the Center; 7 Comparing Centers of Several Independent Groups; 8 Correlation; 9 Simple Linear Regression; 10 Alternative Methods for Regression; 11 Multiple Linear Regression; 12 Trend Analysis; 13 How Many Observations Do I Need?; 14 Discrete Relations; 15 Regression for Discrete Responses; 16 Presentation Graphics. The abstract stresses features of environmental data: values bounded at zero, skewness, censored ("less than") values, and the replacement of t-based methods by bootstrap and permutation methods; chapter 13 on sampling design is new, and chapter 12 includes the WRTDS method for water-quality trends.
+
+Terms: a U.S. government report; the record states no licence. Cite it as the record suggests. The record was read on 2026-12-10 (the automated web fetch was refused, and the page was read with a plain HTTP request); the PDF was not opened, so chapters are assigned whole. Not copied here.
+
+**Return:** [Environmental systems science sources — textbooks, courses, assessments, and Brazilian reports](../Sources.lingua#r_892PZZWG1AGJKN7RVJHV1XRH4W).
+} r_4A9J4504GBH05SFSX6BY3FFWBV

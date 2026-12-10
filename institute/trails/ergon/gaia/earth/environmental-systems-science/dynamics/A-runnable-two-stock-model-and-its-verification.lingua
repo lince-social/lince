@@ -1,0 +1,64 @@
+Import "../Environmental-systems-science.lingua"
+
+Investigate a lake's recovery with a runnable two-stock model and verify it (@envs-two-stock: 0, is #chapter, #part-of @environmental-systems-science, #source "../sources/Introduction-to-System-Dynamics-MIT-15-871.lingua#r_8NZE3CABR7THH9RDXY9A403VJ9", #source "../sources/Water-Quality-Control-MIT-1-77.lingua#r_4CRXXA61QKC0DEGSN5MK7RTS6G", #source "../sources/Ecology-I-Earth-System-MIT-1-018J.lingua#r_8Q7F0EKH23R1V4NGZ55P1Y5M8G", #environmental-systems-science "Overshoot-collapse-and-renewable-resource-harvest.lingua#r_0V6R3DNRY0CETJKMP2XBS0CSKZ") { r_0V2VQ2XAZMX39CSWDPXWEVT5AA
+**Read:** [Introduction to System Dynamics — MIT OpenCourseWare 15.871](../sources/Introduction-to-System-Dynamics-MIT-15-871.lingua#r_8NZE3CABR7THH9RDXY9A403VJ9), sessions 4 to 6 (mapping the stock and flow structure of systems; dynamics of stocks and flows, linking feedback with stock and flow structure; understanding the dynamics of simple systems); [Water Quality Control — MIT OpenCourseWare 1.77](../sources/Water-Quality-Control-MIT-1-77.lingua#r_4CRXXA61QKC0DEGSN5MK7RTS6G), the course's treatment of eutrophication and sedimentation in lakes and reservoirs; [Ecology I: The Earth System — MIT OpenCourseWare 1.018J](../sources/Ecology-I-Earth-System-MIT-1-018J.lingua#r_8Q7F0EKH23R1V4NGZ55P1Y5M8G), the lecture Limiting factors and Redfield, for why phosphorus is the stock to follow.
+
+This is the round's investigation. Round 1 used one stock with one residence time. Many environmental problems are slower to reverse than a one-stock model predicts, because a second, hidden stock keeps feeding the first. Lake eutrophication is the textbook case. Phosphorus entering a lake from farms and sewage partly flows out and partly settles to the bottom, where it accumulates in the active surface layer of sediment. When the external load is later cut, the sediment releases some of its store back into the water, a so-called internal load, and the lake recovers more slowly than its flushing time suggests.
+
+The model has two stocks, both in tonnes of phosphorus: P in the water column and S in the active sediment. The flows are the external load L (t yr⁻¹), outflow at rate f·P (f is the flushing rate, the inverse of the water residence time), settling s·P, release from the sediment r·S, and permanent burial b·S into deeper sediment that no longer exchanges. The balances are dP/dt = L − (f + s)P + rS and dS/dt = sP − (r + b)S. The parameters used here, f = 0.5, s = 1.0, r = 0.05 and b = 0.10 per year, are invented teaching values of plausible order for a small lake with a two-year water residence time; they are not fitted to any lake.
+
+Before running anything, find the steady state by setting both derivatives to zero. The sediment equation gives S/P = s/(r + b) = 6.67, and substituting into the water equation gives P = L/(f + s − r·s/(r + b)) = L/1.167. For a load of 30 t yr⁻¹ that is P = 25.7 t and S = 171.4 t; for 10 t yr⁻¹, P = 8.57 t and S = 57.1 t. The steady state is proportional to the load, as it must be for a linear model, so a two-thirds cut eventually gives a two-thirds lower stock. The question is how long eventually is.
+
+The program below, original to this lesson, starts the lake at the high-load steady state, cuts the load to 10 t yr⁻¹ at time zero, and integrates both stocks with a forward-Euler step of 0.001 year.
+
+```python file=lake_two_stock.py
+import json
+
+# Phosphorus in a lake: water-column stock P (t) and active-sediment stock S (t).
+# dP/dt = load - (flush + settle) * P + release * S
+# dS/dt = settle * P - (release + burial) * S
+def simulate(load, years, p0, s0, flush=0.5, settle=1.0, release=0.05, burial=0.10, steps_per_year=1000):
+    dt = 1.0 / steps_per_year
+    p, s = p0, s0
+    rows = [(0, p, s)]
+    for step in range(1, years * steps_per_year + 1):
+        t = (step - 0.5) * dt
+        lp = load(t)
+        dp = lp - (flush + settle) * p + release * s
+        ds = settle * p - (release + burial) * s
+        p += dt * dp
+        s += dt * ds
+        if step % steps_per_year == 0:
+            rows.append((step // steps_per_year, p, s))
+    return rows
+
+def steady(load, flush=0.5, settle=1.0, release=0.05, burial=0.10):
+    s_over_p = settle / (release + burial)
+    p = load / (flush + settle - release * s_over_p)
+    return p, p * s_over_p
+
+if __name__ == "__main__":
+    p_hi, s_hi = steady(30.0)
+    p_lo, s_lo = steady(10.0)
+    rows = simulate(lambda t: 10.0, 60, p_hi, s_hi)
+    year_close = next(y for y, p, s in rows if p <= 1.1 * p_lo)
+    print(json.dumps({
+        "steady_high_P_t": p_hi, "steady_high_S_t": s_hi,
+        "steady_low_P_t": p_lo, "steady_low_S_t": s_lo,
+        "P_year_1": rows[1][1], "P_year_5": rows[5][1], "P_year_20": rows[20][1],
+        "first_year_within_10_percent": year_close,
+    }, indent=1, sort_keys=True))
+```
+
+**Results, run on 2026-12-10 with Python 3.14.** The water-column stock falls quickly at first, from 25.7 t to 15.3 t after one year, then slowly: 11.1 t after five years, when 15 % of the original excess remains, and 9.03 t after twenty. It first comes within 10 % of its new steady state of 8.57 t in year 15. For comparison, the same lake with no sediment release (r = 0) would relax with the single rate f + s = 1.5 per year and come within 10 % of its new state in about 2.0 years. The internal load stretches recovery from two years to fifteen.
+
+**Verification.** The model is linear, so its exact solution is a sum of two exponentials whose rates are the eigenvalues of the matrix [[−(f+s), r], [s, −(r+b)]]. A separate `python3 -I` calculation gives eigenvalues −1.536 and −0.114 per year, time constants of 0.65 and 8.8 years, and exact values 15.276 t at year 1, 11.0964 t at year 5 and 9.0276 t at year 20, agreeing with the Euler run to within 0.004 t; doubling the number of steps changes the year-5 value by 6 × 10⁻⁵ t. The slow time constant is set mainly by the sediment's own turnover, r + b, slightly modified by the exchange. The program therefore solves its equations; whether the equations describe a real lake is a separate, validation question.
+
+**Work:** run the program and plot P and S against time. Carry out a parameter study: double and halve r and b in turn, record the year of recovery to within 10 %, and explain each result with the eigenvalues. Add a policy of dredging that removes 30 % of S at year 2, and decide whether it helps more than an extra cut in the external load. Then write a validation plan for a real Brazilian reservoir: which measurements (inflow loads, outflow concentrations, sediment cores, release experiments) would constrain each parameter, how many years of data you would need, and which conclusion of this model you would trust least.
+
+The linear algebra behind the verification is in [Read a two-dimensional linear system through its eigenvalues and phase portrait](../../../../hephaestus/mathematics/differential-equations-and-dynamical-systems/foundations/Linear-systems-and-the-phase-plane.lingua#r_MJV7K37KWR2J4JG64RW7TVSFBJ) and the stepping method in [Read slope fields and approximate solutions with Euler's method](../../../../hephaestus/mathematics/differential-equations-and-dynamical-systems/foundations/Slope-fields-and-Euler-method.lingua#r_J2JRR57BPF4WTTABKCMWGJAMM9); verification and validation in [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8). The lesson builds on [Account for stocks, flows, and residence time](../foundations/Stocks-flows-and-residence-time.lingua#r_AN1D4EM01TA8ZC8MZ77KQYB631) and [Trace feedback loops, delays, and the behaviour they produce](../foundations/Feedback-delay-and-dynamic-behaviour.lingua#r_AW3CTVGFJ5ZW8WTV42MFH2DSY4).
+
+**Continue:** [Explain overshoot and collapse with a harvested renewable resource](Overshoot-collapse-and-renewable-resource-harvest.lingua#r_0V6R3DNRY0CETJKMP2XBS0CSKZ).
+
+**Return:** [Environmental systems science](../Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
+} r_0V2VQ2XAZMX39CSWDPXWEVT5AA

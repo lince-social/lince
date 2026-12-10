@@ -7,6 +7,13 @@ Import "sources/Planetary-Boundaries-Richardson-2023.lingua"
 Import "sources/Life-Cycle-Assessment-EPA-2006.lingua"
 Import "sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua"
 Import "sources/Servicos-ambientais-Mata-Atlantica-Embrapa.lingua"
+Import "sources/Statistical-Methods-in-Water-Resources-USGS.lingua"
+Import "sources/Isotope-Tracers-in-Catchment-Hydrology-Kendall-McDonnell.lingua"
+Import "sources/Water-Quality-Control-MIT-1-77.lingua"
+Import "sources/Millennium-Ecosystem-Assessment-Synthesis.lingua"
+Import "sources/Global-Warming-Potentials-EPA.lingua"
+Import "sources/Lei-6938-Politica-Nacional-do-Meio-Ambiente.lingua"
+Import "sources/Resolucao-CONAMA-237-1997.lingua"
 
 Environmental systems science sources — textbooks, courses, assessments, and Brazilian reports (@envs-sources: 0, is #chapter, #part-of @environmental-systems-science) { r_892PZZWG1AGJKN7RVJHV1XRH4W
 An open environmental-biology textbook carries the first reading. Two MIT courses supply systems tools (stocks, flows and feedback) and Earth-system ecology (productivity, cycles, limiting nutrients). GEO-6 and the 2023 planetary-boundaries article give assessed global evidence; the EPA guide introduces life cycle assessment. ANA's national water report and an Embrapa volume on environmental services give Brazilian, Portuguese-language data and indicators.
@@ -20,7 +27,17 @@ An open environmental-biology textbook carries the first reading. Two MIT course
 - [Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico](sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_AJ0NER80RP46PKF865PD890FRM)
 - [Serviços ambientais em sistemas agrícolas e florestais do Bioma Mata Atlântica — Embrapa](sources/Servicos-ambientais-Mata-Atlantica-Embrapa.lingua#r_AMJZ7A3YVJCFYC5SN2GBTTGM9A)
 
-Checked on 2026-12-10. Where an official page refused automated access (Fisher's Pressbooks site, the UNEP landing page, the Science Advances page), the Record says which catalogue or repository record was read instead. Licences range from CC BY (Fisher) through non-commercial and no-derivative licences to unstated terms; each Record states them. Everything stays external to this repository.
+Round 2 adds seven sources for the major branches: USGS statistics for monitoring and uncertainty, an isotope-tracer book for budgets, an MIT water-quality course for fate and transport, the Millennium Ecosystem Assessment for ecosystem services (with its Portuguese summary draft), EPA's global-warming-potential page for life cycle characterisation, and two Brazilian legal texts in Portuguese for impact assessment and licensing.
+
+- [Statistical Methods in Water Resources — Helsel and colleagues, USGS](sources/Statistical-Methods-in-Water-Resources-USGS.lingua#r_4A9J4504GBH05SFSX6BY3FFWBV)
+- [Isotope Tracers in Catchment Hydrology — Kendall and McDonnell, editors](sources/Isotope-Tracers-in-Catchment-Hydrology-Kendall-McDonnell.lingua#r_4CA32F49C7EWW5CGRF7HPXJQWM)
+- [Water Quality Control — MIT OpenCourseWare 1.77](sources/Water-Quality-Control-MIT-1-77.lingua#r_4CRXXA61QKC0DEGSN5MK7RTS6G)
+- [Ecosystems and Human Well-being: Synthesis reports — Millennium Ecosystem Assessment](sources/Millennium-Ecosystem-Assessment-Synthesis.lingua#r_61G9MGXC4T1EVV4BYKC6WMEN0K)
+- [Understanding Global Warming Potentials — US Environmental Protection Agency](sources/Global-Warming-Potentials-EPA.lingua#r_6F6FZ64B5GE8VTAZMQJ9VAD8YX)
+- [Lei nº 6.938, de 31 de agosto de 1981 — Política Nacional do Meio Ambiente](sources/Lei-6938-Politica-Nacional-do-Meio-Ambiente.lingua#r_52ZJFPERY1DF9NQ7MZST19DH57)
+- [Resolução CONAMA nº 237, de 19 de dezembro de 1997 — licenciamento ambiental](sources/Resolucao-CONAMA-237-1997.lingua#r_53XJAC0JXP0YB6VHAFD1CF8TKQ)
+
+Checked on 2026-12-10. Where an official page refused automated access (Fisher's Pressbooks site, the UNEP landing page, the Science Advances page), the Record says which catalogue or repository record was read instead. In round 2 the USGS pages refused the automated fetch and were read with a plain HTTP request; the CONAMA resolution and the Portuguese MEA summary were read from PDFs kept outside the repository. Licences range from CC BY (Fisher) through non-commercial and no-derivative licences to unstated terms; each Record states them. Everything stays external to this repository.
 
 **Return:** [Environmental systems science](Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
 } r_892PZZWG1AGJKN7RVJHV1XRH4W

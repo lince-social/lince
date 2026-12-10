@@ -1091,14 +1091,9 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
             .await
             .unwrap();
     }
-    store::visibility::grant(
-        &state.cell.store.pool,
-        "actor",
-        Some(&nucleus::new_uid("r")),
-        &private,
-    )
-    .await
-    .unwrap();
+    // A visibility rule names an existing Person or Organ (the access snapshot refuses any
+    // other actor), so the task is shared with the administrator alone.
+    private(&state, &private).await;
     grant_writes(
         &state,
         &editor.role,

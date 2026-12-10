@@ -169,7 +169,9 @@ fn an_outline_keeps_its_identity_and_context_after_export_and_relocation() {
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
     let publication = Publication::load(&library, entry.to_str().unwrap(), &[], false).unwrap();
-    assert_eq!(publication.documents.len(), 1);
+    // The entrance is still an outline, but since its round-1 block it imports its sources and
+    // lessons, so the publication holds more than the entrance; the entrance stays first.
+    assert!(publication.documents.len() > 1);
     let original = &publication.documents[0].project.records[0];
     assert_eq!(original.uid, "r_3TKT81FRMZKC1D63FV1RHY8DCJ");
     let exported = temporary.path().join("export");

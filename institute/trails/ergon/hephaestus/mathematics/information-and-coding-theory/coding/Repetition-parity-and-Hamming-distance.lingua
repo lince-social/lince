@@ -1,0 +1,19 @@
+Import "../Information-and-coding-theory.lingua"
+
+Detect and correct errors with repetition, parity and Hamming distance (@ict-distance: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Bits-Signals-and-Packets-MIT-6-02.lingua#r_CJFAM8V1WVZXV7DE9A1PSYCPSM", #source "../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2", #information-and-coding-theory "The-Hamming-7-4-code-and-syndrome-decoding.lingua#r_XPPZ3WNJP9RTDNRSQ2FE7QFTHZ") { r_P5KC4CXF8V6PY400AXW7WMT1Y4
+**Read:** [Bits, Signals, and Packets — MIT 6.02](../sources/Bits-Signals-and-Packets-MIT-6-02.lingua#r_CJFAM8V1WVZXV7DE9A1PSYCPSM), chapter 5 *Coping with Bit Errors using Error Correction Codes*; [Information Theory, Inference, and Learning Algorithms — MacKay](../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2), chapter 1 *Introduction to Information Theory*.
+
+A *block code* of length n is a chosen set of n-bit strings, the *codewords*. The sender maps each message to a codeword; the channel may flip some bits; the receiver guesses which codeword was sent. Redundancy is what makes the guess possible: if every n-bit string were a codeword, any flip would turn one valid message into another. The *rate* of a code with 2ᵏ codewords of length n is k/n information bits per channel bit.
+
+The *Hamming distance* between two strings of equal length is the number of positions in which they differ. The *minimum distance* d of a code is the smallest distance between two different codewords. A code with minimum distance d can *detect* any pattern of up to d − 1 flips (the received string cannot be another codeword) and *correct* any pattern of up to ⌊(d − 1)/2⌋ flips by decoding to the nearest codeword (the balls of that radius around codewords do not overlap). Nearest-codeword decoding is also the most likely decoding on a BSC with p < 1/2, because fewer flips are more probable than more.
+
+**Worked example.** The *parity code* appends one bit making the number of 1s even. Its minimum distance is 2: it detects any single error (indeed any odd number) but cannot locate it, so it cannot correct. The *repetition code* R3 sends each bit three times (0 → 000, 1 → 111) and decodes by majority. Its minimum distance is 3, so it corrects any single flip in a block. On a BSC with p = 0.1, a block is decoded wrongly only if two or three of its bits flip, with probability 3p²(1 − p) + p³ = 0.027 + 0.001 = 0.028, down from 0.1 for an unprotected bit. The price is rate 1/3. To send 4 information bits, R3 uses 12 channel bits and fails with probability 1 − (1 − 0.028)⁴ ≈ 0.107, while sending the 4 bits unprotected fails with probability 1 − 0.9⁴ ≈ 0.344. (Exact arithmetic checked in Python on 2026-12-10.)
+
+Repetition is wasteful: its rate stays at 1/3 while correcting only one error per three bits. Lesson 5's capacity of 0.531 for this channel says that much better trade-offs exist, and the next lesson shows a first code that sends four bits in seven with the same single-error correction per block.
+
+**Work:** (1) Prove the detection and correction claims for a code of minimum distance d. (2) Compute the decoding error probability of the five-fold repetition code R5 on a BSC with p = 0.1 and its rate. (3) Show that a parity code detects every odd number of errors and no even number. (4) Investigation: find out what error detection or correction is used on a medium you rely on (a QR code, a barcode, a disk, a network link) from its published specification, and identify its minimum distance or detection guarantee if stated.
+
+**Continue:** [Encode and decode the Hamming code of length seven with matrices over two elements](The-Hamming-7-4-code-and-syndrome-decoding.lingua#r_XPPZ3WNJP9RTDNRSQ2FE7QFTHZ).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_P5KC4CXF8V6PY400AXW7WMT1Y4

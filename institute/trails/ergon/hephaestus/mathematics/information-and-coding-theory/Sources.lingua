@@ -1,0 +1,20 @@
+Import "Information-and-coding-theory.lingua"
+Import "sources/Information-Theory-Inference-Learning-MacKay.lingua"
+Import "sources/A-Mathematical-Theory-of-Communication-Shannon.lingua"
+Import "sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua"
+Import "sources/Bits-Signals-and-Packets-MIT-6-02.lingua"
+
+Information and coding theory sources — Shannon, open course notes, and a classic textbook (@ict-sources: 0, is #chapter, #part-of @information-and-coding-theory) { r_CQ7TDR8X3DSWC2NQS4WNFZT69D
+The round-1 lessons read Shannon's founding paper beside an accessible engineering text, a classic textbook and rigorous graduate notes, so that each idea is met first plainly and then precisely. All worked examples are original and their numbers were recomputed.
+
+- [Information Theory, Inference, and Learning Algorithms — David J. C. MacKay](sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2) — Cambridge University Press 2003, free to view on screen under the publisher's copyright; entropy, compression, channels, codes, inference.
+- [A Mathematical Theory of Communication — Claude E. Shannon](sources/A-Mathematical-Theory-of-Communication-Shannon.lingua#r_78WBPPPJ1DTXYQAXGPVJF86HGE) — Bell System Technical Journal 1948, read in a hosted reprint with no stated licence; the founding theorems.
+- [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7) — CC BY-NC-SA 4.0; precise statements and proofs at graduate level.
+- [Bits, Signals, and Packets — Balakrishnan, Terman and Verghese, MIT 6.02 course notes](sources/Bits-Signals-and-Packets-MIT-6-02.lingua#r_CJFAM8V1WVZXV7DE9A1PSYCPSM) — free to read, marked "used with permission" on an OCW course page; entropy, Huffman and LZW, error-correcting and linear block codes.
+
+**Gap recorded on 10 December 2026.** No Portuguese-language source is included yet. The session's web-search budget was exhausted before an open Brazilian text on information or coding theory could be located and inspected; finding and inspecting one is a round-2 task.
+
+All books, papers and notes remain external.
+
+**Return:** [Information and coding theory](Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_CQ7TDR8X3DSWC2NQS4WNFZT69D

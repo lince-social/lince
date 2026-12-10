@@ -5,6 +5,8 @@ Critique a clinical evidence chain (@medical-and-clinical-sciences-critique-a-cl
 
 Prepare a journal-club dossier for a published non-operative comparison. Reconstruct the question, eligibility, comparison, outcome definition, absolute effect, patient priorities and uncertainty. Trace one claim back to its original denominator. Separate a population conclusion from a decision about an individual.
 
+**Case for independent checking.** Use a synthetic binary endpoint for a missing-data check. Ten people are assigned to each comparator. In A, four of eight observed people improve. In B, three of nine observed people improve. Over all assigned people the two improvement fractions lie in [0.4, 0.6] and [0.3, 0.4]. The risk difference can therefore range from 0 through 0.3. These are bounds conditional on this invented ledger. Do not substitute them for the FIMPACT trial outcomes.
+
 **Work.** Invite a reviewer to challenge a missing-outcome assumption. Bound the possible result, revise the summary and identify which part of the care pathway was outside the study.
 
 **Continue.** [Medical and clinical sciences](Medical-and-clinical-sciences.lingua#r_7HJ8WFCVHVKEB5PT4EWBB8D72E)

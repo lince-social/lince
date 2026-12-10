@@ -5,6 +5,8 @@ Audit a field plan (@agriculture-and-agronomy-audit-a-field-plan: 0, is #chapter
 
 Design a benign paper trial comparing two crop calendars on paper plots with unequal water storage. Before simulating a season, specify plot allocation, rainfall series, rooting depths, labour slots and a measure of usable harvest. Keep simulated growth and observations distinct.
 
+**Case for independent checking.** In the paper trial, two plots each cover 40 m². A has 8 mm and B has 11 mm stored above a declared observation threshold. Assume daily crop use of 3 mm, a 4 mm rainfall after day two and no drainage. After four days the ledger reads 0 mm on A and 3 mm on B. The endpoint on A reaches the model boundary. Extending this same subtraction into negative water would indicate a failed assumption. Repeat with the rainfall one day later and retain daily minima, not just the final balance.
+
 **Work.** Have another reader remove the assumption that labour is available on harvest day. Recalculate the limiting step, revise the plan and identify a measurement needed before applying it locally.
 
 **Continue.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)

@@ -5,6 +5,8 @@ Revise an explanatory model (@scientific-reasoning-and-method-revise-an-explanat
 
 Choose one question with at least two explicit explanations. Specify their predictions, a missing assumption and an observation that would count against your favoured model. Produce a synthetic dataset on which both fit and a proposed comparison on which they diverge.
 
+**Case for independent checking.** A scale displays a reading of 3 at input 1 and 5 at input 2. Both y = 2x + 1 and y = x² − x + 3 fit. At x = 3 they predict 7 and 9. Specify the uncertainty that would prevent the new observation from distinguishing them. Then give a third curve fitting all three points, showing why one successful test rarely establishes a unique mechanism.
+
 **Work.** Ask a critic to add a third account. Revise your experimental decision and preserve a trace from the objection to the revised conclusion.
 
 **Continue.** [Scientific reasoning and method](Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT)

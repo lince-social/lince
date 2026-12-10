@@ -5,6 +5,8 @@ Root-zone storage (@agriculture-and-agronomy-root-zone-storage: 0, is #chapter, 
 
 In FAO 56 chapter 8, equation 82 converts available water fraction and rooting depth to a water depth. The same soil above a shallow root system can supply less extractable water than above a deep root system. At a fraction difference of 0.10 and 0.5 m depth the model gives 50 mm.
 
+**Further reading and worked case.** [A root-zone water account](sources/A-root-zone-water-account.lingua#r_5ZSYDF3A5PFA7K58CNETW4MCD4). Rooting depth changes as a crop develops. A shallow layer rich in water need not represent the entire root zone. For a two-layer teaching model, add available water depth in each rooted layer. A 0.2 m layer with fraction difference 0.10 and a 0.3 m layer with difference 0.05 contribute 20 and 15 mm. Comparing this 35 mm total with the uniform-soil example shows exactly what the one-layer assumption hid.
+
 **Work.** Recompute for half the rooting depth. Identify separate evidence for soil texture and rooting depth.
 
 **Continue.** [Trace usable yield](Trace-usable-yield.lingua#r_3Q8HFBF2GTBRJN14S0R08F13AJ)

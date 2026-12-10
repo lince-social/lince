@@ -5,6 +5,8 @@ Separate action and disposition (@pharmacology-and-toxicology-separate-action-an
 
 A model can describe what a substance changes in a system or how the system changes the amount present. An observed response alone cannot distinguish a change in sensitivity from a change in exposure. Use abstract units and fictional substances.
 
+**Further reading and worked case.** [Individual and group response curves](sources/Individual-and-group-response-curves.lingua#r_0RDBXSSHMQ8HJN5TWTQJXQGPFW). Take two fictional systems with a response that switches from zero to one. One switches at an abstract input of 1 and the other at 3. Their equally weighted average reads one half between those inputs even though neither individual exhibits half a response. A group curve alone does not recover an individual's mechanism. Draw both individual curves and their average, then construct two smooth individual curves with the same average at the three measured inputs.
+
 **Work.** Draw an exposure-to-response diagram with absorption, distribution and removal. Mark which observations could separate two rival explanations.
 
 **Continue.** [Analyse a fictional time course](Analyse-a-fictional-time-course.lingua#r_6GK55K54WC2EJABZ23ZHV0YD5X)

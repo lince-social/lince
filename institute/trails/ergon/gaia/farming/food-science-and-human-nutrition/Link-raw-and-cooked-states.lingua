@@ -5,6 +5,8 @@ Link raw and cooked states (@food-science-and-human-nutrition-link-raw-and-cooke
 
 Foundation Foods identifies foods through preparation and sample metadata. A cooked mass can differ from the edible raw mass through water uptake or loss. Matching a cooked portion with a raw row implicitly treats the compositions as interchangeable.
 
+**Further reading and worked case.** [Hygiene across a food chain](sources/Hygiene-across-a-food-chain.lingua#r_22N3K4H0XF0ZKC1KWBTHVM660W). Retaining nutrient mass and keeping a product suitable for consumption are separate questions. In a fictional packing line, a lot label is lost before two batches are combined. Composition measurements can remain accurate while traceability fails. Map the point where identity was lost and determine which deliveries a quality reviewer must consider. Give the reviewer evidence about handling separately from the nutrient calculation.
+
 **Work.** Create an ingredient-to-serving ledger for a cooked grain. Identify which two quantities must be measured to infer water uptake.
 
 **Continue.** [Assess a pooled assay](Assess-a-pooled-assay.lingua#r_14N1SNNJXYHD0Q77195Q0Q8T6N)

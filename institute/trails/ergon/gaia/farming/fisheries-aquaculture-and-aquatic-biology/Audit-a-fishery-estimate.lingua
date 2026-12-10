@@ -5,6 +5,8 @@ Audit a fishery estimate (@fisheries-aquaculture-and-aquatic-biology-audit-a-fis
 
 Build an anonymised paper survey with two landing sites, one unseen market channel and two gear groups. Estimate landed mass, label the missing domain and compare the result with a direct market total. For farmed supply use a separate cohort ledger.
 
+**Case for independent checking.** Give site A 30 trips with a sampled mean of 8 kg and B 10 trips with a mean of 14 kg. Their expanded total is 380 kg. Averaging site means before expansion gives 440 kg. Keep both calculations and explain what population each weights. A buyer then identifies four unsampled household trips outside the frame. Until a catch assumption is supplied their contribution is unknown.
+
 **Work.** Let a reviewer change which trips were eligible at one site. Recalculate, retain both estimates and state which data would permit an assessment of ecosystem effects.
 
 **Continue.** [Fisheries, aquaculture, and aquatic biology](Fisheries-aquaculture-and-aquatic-biology.lingua#r_7Q1DAC2DFXNP55JEQXJG8CPC8X)

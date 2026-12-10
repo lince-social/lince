@@ -5,6 +5,8 @@ Audit a population programme (@public-health-and-epidemiology-audit-a-population
 
 Design a synthetic evaluation spanning entry into a programme, eligibility, follow-up, changes in access and losses. Choose two indicators that can move in different directions and specify who needs each for a decision. Retain data definitions and analysis steps for another reviewer.
 
+**Case for independent checking.** A baseline service sees two age groups with 10/100 and 12/40 affected. A later register has 6/60 and 24/80. Both group-specific proportions remain 0.10 and 0.30. Crude prevalence changes from 22/140 to 30/140. Applying equal reference weights gives 0.20 in both periods. Preserve the crude measures for service planning and the standardized measures for the comparison question.
+
 **Work.** Ask a reader to change the eligibility date and challenge one causal assumption. Recalculate both indicators, revise the decision memo and identify which question needs a new study.
 
 **Continue.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)

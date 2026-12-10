@@ -5,6 +5,8 @@ Defend a measurement study (@measurement-and-research-defend-a-measurement-study
 
 Report a benign measurement from raw readings through calibration, sampling and a model of uncertainty to a bounded decision. Label constructed and observed data. Include one rival explanation that predicts similar readings.
 
+**Case for independent checking.** Two probes share an additive reference correction of +0.4 unit. Readings 10.0 and 10.6 become 10.4 and 11.0. Their difference stays 0.6 while the pair mean rises from 10.3 to 10.7. Contrast this with independent corrections of opposite sign. A claim about a difference and a claim about an absolute threshold need different evidence.
+
 **Work.** Have a reviewer question the reference or sampling frame. Reanalyse under that alternative, preserve the initial claim and specify a feasible discriminating observation.
 
 **Continue.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)

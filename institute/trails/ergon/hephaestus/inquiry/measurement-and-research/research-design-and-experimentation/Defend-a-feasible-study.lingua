@@ -5,6 +5,8 @@ Defend a feasible study (@research-design-and-experimentation-defend-a-feasible-
 
 Plan a small reproducible comparison with recruitment or material selection, controls, randomization, measurement, exclusions and the resources to carry it out. Predeclare the target and analysis. Include a simulated result in which an attractive interpretation fails.
 
+**Case for independent checking.** Consider two labelled pairs of sheets. Exactly one sheet in each pair receives method A. There are four equally probable joint assignments if the two pair-level coin tosses are independent. An unrestricted choice of two of the four sheets offers six allocations, two of which put the same method on both members of a pair. Reconcile the counts before using a randomization comparison.
+
 **Work.** Have a critic challenge the control or loss mechanism. Revise the design, retain the superseded plan and state what real observations are still needed.
 
 **Continue.** [Research design and experimentation](Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H)

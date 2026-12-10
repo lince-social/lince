@@ -1,5 +1,8 @@
+Import "sources/Health-promotion-and-participation.lingua"
 Import "sources/Measures-of-population-health.lingua"
 
 Sources for Public health and epidemiology (@public-health-and-epidemiology-sources: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_3C9H2HRJCN0B5DGCQFNXHM4V5T
 [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49)
+
+[Health promotion and participation](sources/Health-promotion-and-participation.lingua#r_1JJ8F4WS95C2MAAQ4XK66FM92F).
 } r_3C9H2HRJCN0B5DGCQFNXHM4V5T

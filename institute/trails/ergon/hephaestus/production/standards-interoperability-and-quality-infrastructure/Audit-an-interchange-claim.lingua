@@ -5,6 +5,8 @@ Audit an interchange claim (@standards-interoperability-and-quality-infrastructu
 
 Create a fictional specification for measurement records, an independent encoder and decoder design, and a table of testable requirements. Include missing units, a boundary value, an older edition and one permitted extension. Separate interoperability evidence, traceability and institutional scope.
 
+**Case for independent checking.** One fictional writer emits a measurement as 1 metre, another as 100 centimetres. Both can represent the same length. A reader that strips the unit passes tests using metres alone and misreads the second file. Add cases for explicit units, missing units, mixed editions and a conversion at the precision limit. Keep expected semantic results beside raw encodings.
+
 **Work.** Ask another reader to dispute one expected result. Revise the clause or test, retain both editions and explain which untested combinations remain outside the claim.
 
 **Continue.** [Standards, interoperability, and quality infrastructure](Standards-interoperability-and-quality-infrastructure.lingua#r_3CEXJ97N97KJ5KW8SGQ2GMT6MM)

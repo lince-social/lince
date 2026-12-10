@@ -1,5 +1,8 @@
+Import "sources/Hygiene-across-a-food-chain.lingua"
 Import "sources/Food-composition-and-sampling.lingua"
 
 Sources for Food science and human nutrition (@food-science-and-human-nutrition-sources: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_5TBAYX9JBBBMDJPKA1NW1W17Z5
 [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9)
+
+[Hygiene across a food chain](sources/Hygiene-across-a-food-chain.lingua#r_22N3K4H0XF0ZKC1KWBTHVM660W).
 } r_5TBAYX9JBBBMDJPKA1NW1W17Z5

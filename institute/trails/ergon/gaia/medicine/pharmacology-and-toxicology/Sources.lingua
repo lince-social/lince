@@ -1,5 +1,8 @@
+Import "sources/Individual-and-group-response-curves.lingua"
 Import "sources/Interpreting-adverse-event-reports.lingua"
 
 Sources for Pharmacology and toxicology (@pharmacology-and-toxicology-sources: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_7CCMFTYC7CQKQBSX345C41NC2Y
 [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8)
+
+[Individual and group response curves](sources/Individual-and-group-response-curves.lingua#r_0RDBXSSHMQ8HJN5TWTQJXQGPFW).
 } r_7CCMFTYC7CQKQBSX345C41NC2Y

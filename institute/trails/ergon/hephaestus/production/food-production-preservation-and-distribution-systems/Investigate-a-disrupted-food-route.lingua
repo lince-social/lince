@@ -5,6 +5,8 @@ Investigate a disrupted food route (@food-production-preservation-and-distributi
 
 Plan an orchard-to-market chain that includes grading, storage, power availability, transport and recovery of suitable by-products. Build a synthetic week with one delayed vehicle and a missed shift. Track delivered usable output, losses by stage and retained safety records.
 
+**Case for independent checking.** A paper depot begins with 60 crates. Two vehicles take 18 each, 4 crates are rejected and 20 remain. If the second vehicle is delayed beyond the reporting boundary, accepted deliveries fall from 36 to 18 in that period. The other crates change category on the ledger. Their condition still needs separate evidence. Test a second boundary at actual receipt and reconcile the two reports.
+
 **Work.** A reviewer moves the breakdown from transport to refrigeration. Recalculate capacity, revise contingency ownership and state which preservation assumptions would need validation by food professionals.
 
 **Continue.** [Food production, preservation, and distribution systems](Food-production-preservation-and-distribution-systems.lingua#r_0PD1Z8HC1DYXAHK5BP6DKQJ853)

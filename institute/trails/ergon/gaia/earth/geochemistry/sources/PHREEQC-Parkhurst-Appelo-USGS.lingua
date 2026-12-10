@@ -1,0 +1,13 @@
+Import "../Geochemistry.lingua"
+
+PHREEQC version 3 — Parkhurst and Appelo, USGS (@gch-phreeqc: 0, is #reference, #part-of @gch-sources) { r_H4Y257QBSQREK8EJMFGCKKRR3R
+David L. Parkhurst and C. A. J. Appelo. Description of input and examples for PHREEQC version 3 — A computer program for speciation, batch-reaction, one-dimensional transport, and inverse geochemical calculations. US Geological Survey Techniques and Methods, book 6, chapter A43, 2013; xx + 497 pages; DOI 10.3133/tm6A43. English. [Report record](https://pubs.usgs.gov/publication/tm6A43), [report page](https://pubs.usgs.gov/tm/06/a43/) and [software page](https://www.usgs.gov/software/phreeqc-version-3) (version 3.8.6, release notes dated 7 January 2025).
+
+Report contents seen: Abstract; Introduction; Versions of PHREEQC; Types and Sequence of Calculations; Description of Data Input; The Basic Interpreter; Examples; References Cited; Appendix A. Use the Examples chapter after the saturation and carbonate lessons, to check hand calculations with a speciation code and to see how much activity corrections and complexes change the answer.
+
+A database is part of every result. In the USGS repository's current database files, `wateq4f.dat` gives calcite log K = −8.48 at 25 °C and `phreeqc.dat` gives −8.45, citing Ellis (1959) and Plummer and Busenberg (1982); these were read in the development branch, not checked against the 3.8.6 release download. The primary paper, Plummer and Busenberg (1982), Geochimica et Cosmochimica Acta 46(6), 1011–1040, DOI 10.1016/0016-7037(82)90056-4, reports log K = −8.480 ± 0.020 for calcite at 25 °C in its abstract, as seen in the USGS Publications Warehouse record; the paper itself is not open and was not read.
+
+Terms: the report is a USGS public-domain work; the software's user-rights notice allows use, copying, modification and distribution without fee, with modified versions marked and authors acknowledged, and no warranty. Checked on 2026-12-10. Software and databases are not copied here.
+
+**Return:** [Geochemistry sources — books, survey reports, software, courses, and reference scales](../Sources.lingua#r_DZKZ7MJFN79B8EG9HW732DKVDW).
+} r_H4Y257QBSQREK8EJMFGCKKRR3R

@@ -1,0 +1,26 @@
+Import "Geochemistry.lingua"
+Import "sources/Natural-Water-Chemistry-Hem-USGS.lingua"
+Import "sources/Geochemistry-White.lingua"
+Import "sources/PHREEQC-Parkhurst-Appelo-USGS.lingua"
+Import "sources/Trace-Element-Geochemistry-MIT-12-479.lingua"
+Import "sources/Marine-Chemistry-MIT-12-742.lingua"
+Import "sources/Isotope-Reference-Materials-CIAAW.lingua"
+Import "sources/Atlas-Geoquimico-Bacia-do-Rio-Doce-SGB.lingua"
+Import "sources/Levantamento-Geoquimico-Guia-SGB.lingua"
+
+Geochemistry sources — books, survey reports, software, courses, and reference scales (@gch-sources: 0, is #chapter, #part-of @geochemistry) { r_DZKZ7MJFN79B8EG9HW732DKVDW
+Hem's USGS report is the open reading spine for natural waters; PHREEQC and its manual let a reader check equilibrium calculations; two MIT courses cover trace elements and marine chemistry; CIAAW defines the isotope scales. The Serviço Geológico do Brasil supplies a Brazilian regional geochemical atlas and a field-sampling procedure in Portuguese. White's Geochemistry is the most complete textbook but is commercial, so every lesson that recommends it also names an open reading.
+
+- [Study and interpretation of the chemical characteristics of natural water — John D. Hem](sources/Natural-Water-Chemistry-Hem-USGS.lingua#r_EY26V36HGZH1FWS7NG1TG8MGNY)
+- [Geochemistry — William M. White](sources/Geochemistry-White.lingua#r_EZW2EW1TSCMN4MB2G0HE1P3K56)
+- [PHREEQC version 3 — Parkhurst and Appelo, USGS](sources/PHREEQC-Parkhurst-Appelo-USGS.lingua#r_H4Y257QBSQREK8EJMFGCKKRR3R)
+- [Trace-Element Geochemistry — MIT OpenCourseWare 12.479](sources/Trace-Element-Geochemistry-MIT-12-479.lingua#r_HDWBC7KAYDF5Q3V8B2HC9K476E)
+- [Marine Chemistry — MIT OpenCourseWare 12.742](sources/Marine-Chemistry-MIT-12-742.lingua#r_HEG70J98VWBDFFWJACNP9M3SX5)
+- [Isotopic reference materials for oxygen and carbon — IUPAC CIAAW](sources/Isotope-Reference-Materials-CIAAW.lingua#r_HGFS23AP1TKES3A0JAPQYXVHMV)
+- [Atlas geoquímico da bacia do rio Doce — Viglio and Cunha, Serviço Geológico do Brasil](sources/Atlas-Geoquimico-Bacia-do-Rio-Doce-SGB.lingua#r_HJS957BQGGMHRZS25EC5CVVFA8)
+- [Levantamento geoquímico de baixa densidade, atividade de campo — Guia de procedimentos técnicos, Serviço Geológico do Brasil](sources/Levantamento-Geoquimico-Guia-SGB.lingua#r_HNHFGKZATXTEE4FSAQYBNC4PAJ)
+
+Checked on 2026-12-10. The geology subject's geochronology sources, such as [Introduction to Geochronology — Pieter Vermeesch](../geology/sources/Introduction-to-Geochronology-Vermeesch.lingua#r_30AEAXYK3VV89FDX1TF9ZKJ84J), serve radiogenic-isotope work and are linked rather than duplicated. USGS works are public domain; MIT OCW is CC BY-NC-SA; SGB items have their own terms; White is all rights reserved. Nothing is copied into this repository.
+
+**Return:** [Geochemistry](Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+} r_DZKZ7MJFN79B8EG9HW732DKVDW

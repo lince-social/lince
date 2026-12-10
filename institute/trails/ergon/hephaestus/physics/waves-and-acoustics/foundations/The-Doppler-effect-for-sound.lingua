@@ -1,0 +1,21 @@
+Import "../Waves-and-acoustics.lingua"
+
+The Doppler effect for sound (@wac-doppler: 0, is #chapter, #part-of @waves-and-acoustics, #source "../sources/University-Physics-Volume-1-Sound-OpenStax.lingua#r_6TDJCN1DRQ6Z0Y21C5YD3T324D", #source "../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1", #waves-and-acoustics "Dispersion-group-velocity-and-wave-packets.lingua#r_07NV12DNWP6N455A63DRMAZGEK") { r_11N40VCWPKJWBY3RKJB8EE9SW3
+**Read:** [University Physics Volume 1, chapter 17 Sound — OpenStax](../sources/University-Physics-Volume-1-Sound-OpenStax.lingua#r_6TDJCN1DRQ6Z0Y21C5YD3T324D), sections 17.7 The Doppler Effect and 17.8 Shock Waves; [Acoustics and Vibration Animations — Daniel A. Russell](../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1), the animations on the Doppler effect, moving sources and sonic booms.
+
+The siren of a passing ambulance drops in pitch as it goes by. Sound travels at a fixed speed c relative to the air, not relative to the source or the listener. A source moving toward a listener at speed v_s emits each wave crest from a little closer than the last, so the crests arrive bunched: the received frequency is f′ = f c/(c − v_s). Receding, it is f c/(c + v_s). A listener moving through the air at v_o toward a stationary source meets crests more often: f′ = f (c + v_o)/c. The two cases are not symmetric, because the air provides a preferred frame — unlike light, where only relative motion matters and the core's relativistic Doppler formula applies.
+
+When the source moves faster than sound, the crests pile up into a cone, a *shock wave*, heard as a sonic boom. The cone's half-angle θ satisfies sin θ = c/v_s; the ratio v_s/c is the *Mach number*. A boat's bow wave and the wake behind a duck are analogous patterns on water.
+
+The Doppler effect is also a measuring tool. Ultrasound reflected from moving blood returns with a shifted frequency, Δf = 2f v cos θ / c, where θ is the angle between the beam and the flow and the factor 2 arises because the moving blood is first a receiver and then a source. With megahertz ultrasound and blood speeds of a fraction of a metre per second, the shift falls in the audible range, and Doppler instruments literally let clinicians *hear* blood flow. Radar speed guns and weather radars apply the same idea with radio waves.
+
+**Worked example.** A 500 Hz siren on a vehicle at 30 m/s in air at 20 °C (c = 343.2 m/s) is heard at 500 × 343.2/313.2 = 547.9 Hz while approaching and 500 × 343.2/373.2 = 459.8 Hz while receding — a drop of about a musical minor third. A 5 MHz ultrasound beam at 60° to blood flowing at 0.5 m/s in tissue (c = 1540 m/s, the conventional value) gives Δf = 2 × 5 × 10⁶ × 0.5 × 0.5/1540 = 1.62 kHz. (Checked with python3.)
+
+**Work:** derive the moving-source formula by drawing successive wave crests. Record a passing car or motorbike with a phone, find the approaching and receding frequencies with a spectrum app, and estimate its speed; state the assumptions (straight path, constant speed, the closest distance) and their effect. Then compute the shock-cone half-angle for an aircraft at Mach 2.
+
+Relativistic frequency shifts for light, where no medium exists, are in the core's [Preserve causal order and distinguish clock rates from received frequencies](../../core/Preserve-causal-order-and-distinguish-clock-rates-from-received-frequencies.lingua#r_00F4F31E0DC57AC39F51E3B5DA); Doppler shifts in astronomy in [Interpret spectral shape lines and shifts with competing physical explanations](../../core/Interpret-spectral-shape-lines-and-shifts-with-competing-physical-explanations.lingua#r_0021544784FC107EAF259C12AC).
+
+**Continue:** [Dispersion, group velocity and wave packets](Dispersion-group-velocity-and-wave-packets.lingua#r_07NV12DNWP6N455A63DRMAZGEK).
+
+**Return:** [Waves and acoustics](../Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4).
+} r_11N40VCWPKJWBY3RKJB8EE9SW3

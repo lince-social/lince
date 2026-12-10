@@ -1,5 +1,44 @@
-Discrete mathematics and combinatorics (@discrete-mathematics-and-combinatorics: 0, is #chapter, #outline) { r_6NJKZBXXX36NAX3FDKFKEGCXQ4
+Import "Sources.lingua"
+Import "foundations/Finite-objects-to-list-check-and-count.lingua"
+Import "foundations/Combinatorial-proofs-and-the-binomial-theorem.lingua"
+Import "foundations/Inclusion-exclusion-and-derangements.lingua"
+Import "foundations/Pigeonhole-and-forced-structure.lingua"
+Import "foundations/Recurrence-relations-from-counting-problems.lingua"
+Import "foundations/Solving-linear-recurrences.lingua"
+Import "foundations/Generating-functions.lingua"
+Import "foundations/Growth-rates-and-estimates.lingua"
+
+Discrete mathematics and combinatorics (@discrete-mathematics-and-combinatorics: 0, is #chapter, #outline, #discrete-mathematics-and-combinatorics "foundations/Finite-objects-to-list-check-and-count.lingua#r_QHCBMS787YY45D84MM8Y9C832V") { r_6NJKZBXXX36NAX3FDKFKEGCXQ4
 Discrete mathematics studies objects that can be counted, arranged, and related by finite rules. This material covers counting, recurrences, generating functions, extremal arguments, discrete structures, and combinatorial designs, connecting proof to questions about arrangements, allocations, algorithms, and finite possibilities.
+
+**Where to begin.** Start with [Begin discrete mathematics with finite objects you can list, check and count](foundations/Finite-objects-to-list-check-and-count.lingua#r_QHCBMS787YY45D84MM8Y9C832V). Arithmetic, school algebra and willingness to write short proofs are assumed; induction and the basic counting rules are taught in the shared Mathematics core, which this route links to and builds on. The route reads Levin's open textbook with OBMEP's Portuguese material alongside and grows from careful counting to combinatorial proof, inclusion–exclusion, the pigeonhole principle, recurrences, generating functions and growth estimates.
+
+| Reading area | Records |
+| --- | --- |
+| Counting and combinatorial proof | [Begin discrete mathematics with finite objects you can list, check and count](foundations/Finite-objects-to-list-check-and-count.lingua#r_QHCBMS787YY45D84MM8Y9C832V) · [Prove identities by counting one set in two ways, and expand powers with the binomial theorem](foundations/Combinatorial-proofs-and-the-binomial-theorem.lingua#r_RA1B3AT32KWFN49F173TG7W0CH) · [Count with inclusion–exclusion and derangements](foundations/Inclusion-exclusion-and-derangements.lingua#r_RMNGHH6TPYNT0MQ752BR3RQNJT) · [Use the pigeonhole principle to force structure](foundations/Pigeonhole-and-forced-structure.lingua#r_RVQAQKP66JS4YBTQTFDXAZ40HW) |
+| Sequences, recurrences and growth | [Set up recurrence relations from counting problems](foundations/Recurrence-relations-from-counting-problems.lingua#r_SMJ8KAC1RXJ1W79DFFFTN0FRXP) · [Solve linear recurrences with characteristic roots](foundations/Solving-linear-recurrences.lingua#r_SX0CHX51G9C1ZVWVTRDRSME9V4) · [Encode a sequence as a generating function](foundations/Generating-functions.lingua#r_T1YVHKVQPSRHGYNR2ZPR68KW7S) · [Compare growth rates and estimate large counts](foundations/Growth-rates-and-estimates.lingua#r_T5AWHB8FQ6JJ2B8ATYA2G1CVEZ) |
+
+**Shared foundations reused, not repeated.** The Mathematics core's discrete block already proves the sum and product rules, permutation and combination counts, Pascal's relation and stars and bars ([Count by disjoint cases products and explicit bijections](../core/Count-by-disjoint-cases-products-and-explicit-bijections.lingua#r_00310CC3F2A2C1C4D9E6CF5397)), induction and recursive definitions ([Prove recursive constructions with a base and a decreasing dependency](../core/Prove-recursive-constructions-with-a-base-and-a-decreasing-dependency.lingua#r_00AEC3D470E37C51E964F8B0AB)), the pigeonhole principle through fibers ([Use functions and fibers to justify a counting argument](../core/Use-functions-and-fibers-to-justify-a-counting-argument.lingua#r_007F005168981CB5DB6A4D8B3A)), reflection counting of histories, graph walks, equivalence relations and reachability, ending in [Review discrete arguments counting and preserved structure](../core/Review-discrete-arguments-counting-and-preserved-structure.lingua#r_002045D0F1E9276EAC8563DADF). The lessons here link to those Records and add the methods the core does not cover.
+
+[Discrete mathematics and combinatorics sources — open books and Brazilian olympiad material](Sources.lingua#r_T86ZH3R9JH7FBR1PTF2ERAZBBS) lists editions, licences and access limits. Select both endpoints of `#discrete-mathematics-and-combinatorics` learning assertions to follow this subject's route; `#source` references and links to shared lessons keep their own meaning.
+
+**Round 1 foundation block — 2026-12-10.**
+
+*Completed work.* 8 foundation lessons in `foundations/`, one route from careful counting to growth estimates; 5 source Records in `sources/` and the [sources index](Sources.lingua#r_T86ZH3R9JH7FBR1PTF2ERAZBBS), which also cites two shared Mathematics sources and the Diniz Record of Applied mathematics; this entrance rewritten with its reading table and learning predicate. 14 new Records in all.
+
+*Unfinished scope.* Round 2 (major branches): partitions of integers and of sets, Stirling and Catalan numbers; exponential generating functions; counting under symmetry (Burnside's lemma and Pólya counting, with Bogart chapter 6 and the group actions of [Algebra](../algebra/Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ) round 2); the probabilistic method and Ramsey theory beyond R(3, 3) (Keller–Trotter chapter 11); partially ordered sets, Dilworth's theorem and extremal set theory; asymptotic analysis of sums and recurrences for algorithms. Graph theory proper belongs to [Graphs, networks, and discrete relationships](../graphs-networks-and-discrete-relationships/Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17) and is linked rather than repeated. Round 3: combinatorial designs and finite geometries, Latin squares and coding connections with [Information and coding theory](../information-and-coding-theory/Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611), algebraic and analytic combinatorics, an independent investigation of an open-ended counting or extremal problem with criticism and revision, and the completion and continuation Record.
+
+*Next breadth-first step.* After the other Mathematics subjects have round-1 blocks, open round 2 with set partitions, Stirling and Catalan numbers and exponential generating functions, then counting under symmetry once Algebra round 2 provides group actions.
+
+*Decisions recorded.* Levin's fourth edition is the cited edition, but the recurrence lesson assigns the third edition's section 2.4, since the fourth has no section on solving recurrences; the source Record covers both and says so. Wilf's *generatingfunctionology* is named but not used, because its official page could not be inspected. The core already treats stars and bars and the pigeonhole principle, so this route uses them rather than re-proving them, and develops pigeonhole toward Ramsey theory instead.
+
+*Verification evidence.* `lince lingua check` on this folder through the CI-built binary: `checked 15 .lingua file(s)` with no errors. `links.py` reports no fault in this folder, and the whole-`ergon` run reports only the 513 faults present before this work. `dmc-` slugs are unique across `institute/`. Calculations checked in Python 3 on 2026-12-10, each by an independent route: the PIN counts 5040 and 4960 by full enumeration; the coefficient 80 by formula and expansion; 734 by PIE and by a direct loop; D₅ = 44 by formula and by enumerating 120 permutations; ⌈50/12⌉ = 5; R(3, 3) = 6 by checking all 32 768 colourings of 6 points and the pentagon colouring of 5; a₁₀ = 144 by recurrence and by enumerating 1024 strings; a_n = 2·3ⁿ − 2ⁿ against the recurrence for n ≤ 7; the Hanoi closed form; 10 ways to pay 10 with coins 1, 2, 5 by dynamic programming and by listing; Stirling's ratio 0.9917 for 10!; 52! having 68 digits; 2¹⁰ > 10³ and 2⁹ < 9³. Sources inspected on official pages: Levin's fourth-edition home and both editions' contents, Keller–Trotter's home and contents, Bogart's Dartmouth page and PreTeXt front matter, and both OBMEP PDFs (through text extraction). Not inspected: Wilf (HTTP 403); Levin's third-edition licence; section numbers inside Bogart.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
 } r_6NJKZBXXX36NAX3FDKFKEGCXQ4
+
+Extension @discrete-mathematics-and-combinatorics "lince.vocabulary" {
+ definitions {
+  discrete-mathematics-and-combinatorics "A useful continuation through counting, combinatorial proof, inclusion–exclusion, pigeonhole and extremal arguments, recurrences, generating functions and growth estimates. Source references and links to shared lessons keep their own predicates."
+ }
+}

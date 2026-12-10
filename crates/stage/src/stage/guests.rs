@@ -392,7 +392,7 @@ struct Guest {
 /// to [`MAX_PICTURE`]. `None` for an empty window.
 fn picture_size(rect: [f32; 4]) -> Option<[u32; 2]> {
     let (w, h) = (rect[2], rect[3]);
-    if !(w >= 1.0 && h >= 1.0 && w.is_finite() && h.is_finite()) {
+    if !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 {
         return None;
     }
     let s = (MAX_PICTURE[0] as f32 / w)

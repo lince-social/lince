@@ -40,3 +40,67 @@ CI binaries of main 5d0723c57 and of this branch (79d0a54b3); evidence in `targe
   the host keeps using the app. Remote participants' pixel and input grants (H9, this card's
   "revoke a guest's media and input grants") are not implemented: no code path publishes a
   hosted app's pixels or takes its input from another participant.
+
+## Remote guest grants (2026-12-10, stage-026-guest-grants)
+
+R0284's last part, and this card's "revoke a guest's media and input grants", built on the call
+(`engine::calls`) and the Stage's own window capture. Not run live: CI's null-host Stage tests and
+the engine's call tests only (below).
+
+- **Built.** `crates/stage/src/stage/guests.rs` holds two grants per program window, apart from
+  each other and from the local capture grant (`CAPTURE_OK`, which stays the grant of capture
+  clients on this machine). *Media* (`Stage::grant_guest_media`) publishes the window's pictures
+  to a `GuestFeed` from a capture session of the Stage's own (`GUEST_SESSION`; admitted for the
+  window without `CAPTURE_OK`, its frames kept from the glue's capture events), at an admitted rate
+  (at most 10 a second; a picture when the window changes, again every 2 s) for an admitted
+  lifetime (at most 2 h; the Park asks for 1 h), scaled to at most 1280 × 1080. *Input*
+  (`Stage::grant_guest_input`) is for one call participant (its `organ:person:device` key) on a
+  window whose media is granted; `Stage::guest_input` turns that guest's `GuestEvent` (points as
+  fractions of the picture, keysyms resolved by the host's keymap without touching its xkb state,
+  `Keyboard::guest_key`) into `ProgramInput` for that window, the queue the Stage's own input
+  reaches programs by. Refused events are counted (`GuestCounts`), never applied.
+- **Transport.** A guest's pointer and keys travel as a new call signal, `Signal::Input` (1–32
+  `InputEvent`s, each bounded: points in 0–1, `BTN_LEFT`–`BTN_TASK`, at most 10 wheel steps, a
+  29-bit keysym, Shift/Ctrl/Alt/logo only), relayed by the call's Cell like the other signals and
+  within the same inbox limits; a peer data channel would have changed the call's media
+  description, which peers check strictly. The host polls every 200 ms while someone may operate
+  its window (1 s otherwise). The shared window is the call's screen source: `Tracks::window`
+  (`WindowShare`: title, rate, end time, the keys of who may operate it; absent from older peers)
+  is checked by the Cell (only with `screen`, within bounds), and the media worker takes the
+  pictures (`session::Command::Feed`) instead of an operating system capture.
+- **Focus ownership.** The host keeps the seat: a guest's event applies only while the window holds
+  the host's keyboard focus and the host has used no pointer, key or touch for 500 ms. It never
+  moves the focus, raises or moves a window, and never reaches the canvas, an element or another
+  window.
+- **Withdrawal.** Revoking media ends the window's input grants with it; the feed's live flag drops
+  before the call returns, the media worker stops the source within its 5 ms turn and clears what
+  waits to be sent, and peers see the screen track end. Revoking input releases the keys and
+  buttons that guest held. The session lock (locked or a lock asked for), leaving or ending the
+  call, the window unmapping and the lifetime's end withdraw both; nothing is granted again by
+  itself. Grants are never saved.
+- **Interface.** Edit → Park → External capture, under each selected window's capture setting: a
+  line with the grant's rate, time left, pictures sent and who operates it, "Share with call
+  guests" / "Stop sharing with call guests", and while shared one "Let {name} operate this window"
+  / "Stop {name} operating this window" per call participant. A shared window shows a notice
+  pinned to its bottom edge (`lince_workspace::shared_windows`; the not-responding notice keeps the
+  top). Both sides' call panels say it in the host's participant line ("sharing window “…” · 10
+  pictures a second · 59 min left · operated by …"): the call's resource view of the stream. A
+  guest's tile of a shared window takes clicks, the wheel and keys (`Command::Remote`) and sends
+  them only when the host lists this device as an operator. While a window is shared the call's
+  "Choose screen" is refused and "Stop sharing screen" ends the window's media grant.
+- **Tests.** `crates/stage/tests/guests_null.rs`: no grant, no pictures and refused input; a media
+  grant publishes that window only, never to a capture client, and survives the local grant
+  changing; an input grant applies one guest's events to that window only and only while it has
+  the focus; the host's own input wins for 500 ms; revoking media stops pictures, revoking input
+  refuses later events and releases held keys while host input keeps working; the lock withdraws
+  both and nothing comes back; an unmapped window ends its grants. Unit tests in `guests.rs`,
+  `engine::calls` (`Signal::Input` and `WindowShare` bounds, older peers' tracks), the interface's
+  `media::guests` and `lince_workspace::shared_windows`; `crates/engine/tests/calls.rs`'s
+  `guest_input_and_window_shares_are_bounded_and_relayed_to_the_admitted_host`.
+- **Not verified, and limits.** No real two-machine call, no live Park session: the pictures'
+  content (the null host draws nothing), the encoder and decoder path of a fed screen source, the
+  latency of input through the Cell's poll, and the guest's tile input were not seen working. No
+  Workspace case: the null-host case runner starts no Park program and no call. A guest's click is
+  a whole press and release at one point (a tile hears presses, not motion or drags), and keys are
+  sent as press and release; a guest cannot drag. One window at a time is shared, as the call has
+  one screen track.

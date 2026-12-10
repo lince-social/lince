@@ -1,0 +1,22 @@
+Import "Statistics-and-inference.lingua"
+Import "sources/OpenIntro-Statistics.lingua"
+Import "sources/Introductory-Statistics-OpenStax.lingua"
+Import "sources/MIT-18-650-Statistics-for-Applications.lingua"
+Import "sources/MIT-18-05-Probability-and-Statistics.lingua"
+Import "sources/Inferencia-Bayesiana-Esteves-Izbicki-Stern.lingua"
+
+Statistics and inference sources — open textbooks, two MIT courses and a Portuguese Bayesian text (@stat-sources: 0, is #chapter, #part-of @statistics-and-inference) { r_3RQKFGPAFWDJ67Z7X6V4JK3XK3
+OpenIntro Statistics carries the applied reading and MIT 18.650 the mathematical reasons; OpenStax gives a gentler second explanation; MIT 18.05 sets Bayesian and frequentist inference side by side; Esteves, Izbicki and Stern give the Bayesian route in Portuguese.
+
+- [OpenIntro Statistics — OpenIntro, fourth edition](sources/OpenIntro-Statistics.lingua#r_3Z5G3HR91MYBP9HPMHXG1JAG3M) — CC BY-SA 3.0.
+- [Introductory Statistics 2e — Barbara Illowsky, Susan Dean and contributors, OpenStax](sources/Introductory-Statistics-OpenStax.lingua#r_3ZB469ZH2FRT51EYYZYSKD3R5S) — CC BY-NC-SA 4.0.
+- [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2) — CC BY-NC-SA 4.0.
+- [Introduction to Probability and Statistics — Jeremy Orloff and Jennifer French Kamrin, MIT OpenCourseWare 18.05](sources/MIT-18-05-Probability-and-Statistics.lingua#r_4BBFKZ4K0CSZ6KAWKSRCRKX1A4) — CC BY-NC-SA 4.0; readings assigned by topic.
+- [Inferência Bayesiana — Luís Gustavo Esteves, Rafael Izbicki and Rafael Bassi Stern](sources/Inferencia-Bayesiana-Esteves-Izbicki-Stern.lingua#r_4JT7HCKKSJ7FRYF3NTHQF79XJN) — Portuguese, CC BY-SA 4.0.
+
+Reused by link, not duplicated: Siegrist's *Random* from [Probability and stochastic processes](../probability-and-stochastic-processes/Sources.lingua#r_1SMTPMSKKHNK35SXBFBVTT5N77) for point estimation and sample statistics, and Hernán and Robins from Inquiry, [Causal Inference What If by Hernan and Robins](../../inquiry/sources/Causal-Inference-What-If-by-Hernan-and-Robins.lingua#r_00C7EB9DE7F8A7314754A058EE), for causal questions.
+
+All five were checked on 2026-12-10. Each Record says what was opened: OpenIntro's book and licence pages; the OpenStax preface; the 18.650 course and slide-list pages; the 18.05 course page (its reading pages returned 404); the Bayesian book's repository, README and table-of-contents file. No PDF was opened and no source text, figure or PDF is stored in Lince.
+
+**Return:** [Statistics and inference](Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+} r_3RQKFGPAFWDJ67Z7X6V4JK3XK3

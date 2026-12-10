@@ -1,0 +1,11 @@
+Import "../Statistics-and-inference.lingua"
+
+Introduction to Probability and Statistics — Jeremy Orloff and Jennifer French Kamrin, MIT OpenCourseWare 18.05 (@stat-source-mit-05: 0, is #reference, #part-of @stat-sources) { r_4BBFKZ4K0CSZ6KAWKSRCRKX1A4
+Jeremy Orloff and Jennifer French Kamrin. *18.05 Introduction to Probability and Statistics*, Spring 2022, MIT Department of Mathematics, undergraduate level, with readings, lecture notes, in-class activities, problem sets and exams with solutions, and R tutorials. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/).
+
+Chosen because it teaches Bayesian and frequentist inference side by side, with applets and R. The course description covers combinatorics, random variables, distributions, Bayesian inference, hypothesis testing, confidence intervals and linear regression, and its instructor notes explain why probability and statistics are taught together. Round 1 assigns its readings on Bayesian updating with discrete and continuous priors, conjugate priors, null hypothesis significance testing, confidence intervals and linear regression, **by topic**: the individual reading pages could not be listed (see below), so no reading number is cited.
+
+**Access and licence.** The course page links CC BY-NC-SA 4.0 under MIT OpenCourseWare's terms. **Inspected 2026-12-10:** course home (title, instructors, term, licence, description, materials, instructor-insight titles). Two guessed sub-page addresses for the readings returned HTTP 404, so the reading list and texts were **not inspected**.
+
+**Return:** [Statistics and inference sources — open textbooks, two MIT courses and a Portuguese Bayesian text](../Sources.lingua#r_3RQKFGPAFWDJ67Z7X6V4JK3XK3).
+} r_4BBFKZ4K0CSZ6KAWKSRCRKX1A4

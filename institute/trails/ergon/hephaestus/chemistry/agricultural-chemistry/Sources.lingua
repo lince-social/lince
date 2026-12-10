@@ -3,6 +3,12 @@ Import "sources/Plant-Nutrition-for-Food-Security-FAO.lingua"
 Import "sources/Manual-de-Metodos-de-Analise-de-Solo-Embrapa.lingua"
 Import "sources/Manual-de-Analises-Quimicas-Embrapa.lingua"
 Import "sources/Pesticide-Properties-DataBase.lingua"
+Import "sources/Water-Quality-for-Agriculture-FAO-29.lingua"
+Import "sources/IPCC-2019-Refinement-Managed-Soils-N2O.lingua"
+Import "sources/SANTE-11312-Pesticide-Residue-Method-Validation.lingua"
+Import "sources/Quality-Assurance-for-Animal-Feed-Analysis-FAO.lingua"
+Import "sources/Sistema-de-Cultivo-de-Arroz-Irrigado-Embrapa.lingua"
+Import "sources/Programa-PARA-Anvisa.lingua"
 
 Agricultural chemistry sources — soils, nutrients, analysis and pesticide fate (@agc-sources: 0, is #chapter, #part-of @agricultural-chemistry) { r_0SEKM7BY99TA58HAXR1TNXM577
 The first block reads an open soil-science textbook, an FAO plant-nutrition guide, two Brazilian Embrapa laboratory manuals in Portuguese and an evaluated pesticide-property database. The Records give original connecting explanations, worked calculations and tasks; the sources carry the sustained reading. Source links and discovery imports do not add a Record to the agricultural-chemistry learning selection.
@@ -13,9 +19,18 @@ The first block reads an open soil-science textbook, an FAO plant-nutrition guid
 - [Manual de análises químicas de solos, plantas e fertilizantes — Fábio Cesar da Silva, Embrapa](sources/Manual-de-Analises-Quimicas-Embrapa.lingua#r_1PEAR4S53YJRQ9BT4XWKY4HCDS)
 - [Pesticide Properties DataBase — AERU, University of Hertfordshire](sources/Pesticide-Properties-DataBase.lingua#r_1X36DQ5D0VS7J4ENB5EAZHF37A)
 
+Round 2, the major branches, adds:
+
+- [Water quality for agriculture — R. S. Ayers and D. W. Westcot, FAO Irrigation and Drainage Paper 29 Rev. 1](sources/Water-Quality-for-Agriculture-FAO-29.lingua#r_63WKF0F2EPXGK6WRGE901EKHWC)
+- [N2O emissions from managed soils, and CO2 emissions from lime and urea application — Hergoualc'h and colleagues, IPCC 2019 Refinement](sources/IPCC-2019-Refinement-Managed-Soils-N2O.lingua#r_6VTA3TAGNSFDTH5Y9ZRJNA0HRH)
+- [Analytical quality control and method validation procedures for pesticide residues analysis in food and feed — SANTE/11312/2021 v2026, European Commission](sources/SANTE-11312-Pesticide-Residue-Method-Validation.lingua#r_6ZDK1NSCMH2E9GBRJAH8KG015E)
+- [Quality assurance for animal feed analysis laboratories — FAO Animal Production and Health Manual 14](sources/Quality-Assurance-for-Animal-Feed-Analysis-FAO.lingua#r_70AJ46ZTQPDE83SZEDCP7ZVYWN)
+- [Sistema de cultivo de arroz irrigado no Brasil — Magalhães Júnior, Gomes and Santos, Embrapa Clima Temperado](sources/Sistema-de-Cultivo-de-Arroz-Irrigado-Embrapa.lingua#r_71E8CNSVVNPP4XSAE5TXMPSFYS), in Portuguese, for flooded rice soils in Rio Grande do Sul and Santa Catarina
+- [Programa de Análise de Resíduos de Agrotóxicos em Alimentos — Anvisa](sources/Programa-PARA-Anvisa.lingua#r_7JN5E72E6PHJTGHXTETSVWYQFM), in Portuguese, for Brazil's residue monitoring
+
 Shared sources reused rather than duplicated: [Chemistry 2e — Flowers, Theopold, Langley, and Robinson](../general-chemistry/sources/Chemistry-OpenStax.lingua#r_02Y5N2VMTTPBDSNYPD4Z26EZ94) for acid–base and solution preparation, [Analytical Chemistry 2.1 — David Harvey](../general-chemistry/sources/Analytical-Chemistry-Harvey.lingua#r_0XMY75E3FRXRGR3BK28V3JAC0T) for sampling and calibration, and [Measurement uncertainty arising from sampling — Ramsey, Ellison, and Rostron](../../inquiry/metrology/sources/Sampling-Uncertainty.lingua#r_3Q0NEPSBDFX8Z1JWAG3C3HRHJM) for the sampling contribution to a soil result.
 
-Access, licence and bibliographic details were checked on 2026-12-10 where the hosts allowed automated access; each Record states what was and was not inspected. The Manual de Calagem e Adubação para os Estados do Rio Grande do Sul e de Santa Catarina of the SBCS Núcleo Regional Sul, the regional recommendation manual for the owner's region, could not be located as an inspectable official copy on that date and is deliberately not listed; add it when an authorized copy is inspected. Books, PDFs and database tables stay external.
+Access, licence and bibliographic details were checked on 2026-12-10 where the hosts allowed automated access; each Record states what was and was not inspected. The Manual de Calagem e Adubação para os Estados do Rio Grande do Sul e de Santa Catarina of the SBCS Núcleo Regional Sul, the regional recommendation manual for the owner's region, could not be located as an inspectable official copy on that date and is deliberately not listed; add it when an authorized copy is inspected. A second search on 2026-12-10, in round 2, again found no official copy of the 2016 manual; Infoteca holds only its 1987 predecessor. The Embrapa irrigated-rice book added in round 2 supplies regional southern Brazilian reading meanwhile. Books, PDFs and database tables stay external.
 
 **Return:** [Agricultural chemistry](Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
 } r_0SEKM7BY99TA58HAXR1TNXM577

@@ -1,0 +1,22 @@
+Import "Materials-chemistry.lingua"
+Import "sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua"
+Import "sources/DoITPoMS-Teaching-and-Learning-Packages.lingua"
+Import "sources/Introduction-to-Inorganic-Chemistry-Wikibook-solids.lingua"
+Import "sources/Chemistry-2e-solids-OpenStax.lingua"
+Import "sources/Crystallography-Open-Database.lingua"
+Import "sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua"
+
+Materials chemistry sources — MIT solid-state chemistry, Cambridge teaching packages, an open inorganic text, OpenStax, an open structure database and a Brazilian thematic issue (@matc-sources: 0, is #chapter, #part-of @materials-chemistry) { r_01ZSM208E1F46QVE2YDKWB6GET
+MIT 3.091 is the route's spine; the Cambridge DoITPoMS packages make crystallography, diffraction, diffusion and semiconductors interactive; the Penn State Wikibook's solid-state chapters supply structures, electronic properties and nanomaterials; OpenStax gives the accessible entry to solids; the Crystallography Open Database supplies real structures; the Química Nova na Escola issue on new materials gives the Portuguese vocabulary and Brazilian research context. Source links and imports do not add a Record to the subject's learning selection.
+
+- [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS) — bonding, crystallography, diffraction, defects, glasses, semiconductors, diffusion, polymers; CC BY-NC-SA 4.0.
+- [DoITPoMS Teaching and Learning Packages — University of Cambridge](sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20) — crystallography, Miller indices, X-ray diffraction, diffusion, semiconductors, phase diagrams, ceramics; CC BY-NC-SA 4.0.
+- [Introduction to Inorganic Chemistry, solid-state chapters — Wikibook by Penn State and Penn students](sources/Introduction-to-Inorganic-Chemistry-Wikibook-solids.lingua#r_2TY0RPQXHZRWM4QYSGKR7R2KTX) — solid structures, semiconductors and superconductors, nanomaterials; CC BY-SA 4.0.
+- [Chemistry 2e, sections 10.5 and 10.6 on solids — Flowers, Theopold, Langley and Robinson, OpenStax](sources/Chemistry-2e-solids-OpenStax.lingua#r_34Z9ZF697T4XCAV9VBN9TPDF28) — types of solids, defects, unit cells, ionic radii, X-ray crystallography; CC BY-NC-SA 4.0.
+- [Crystallography Open Database — Gražulis and colleagues](sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB) — open crystal structures as CIF files; CC0.
+- [Cadernos Temáticos de Química Nova na Escola nº 2, Novos Materiais — Sociedade Brasileira de Química](sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua#r_3RC1SS6BZZZBN1D5MZTZHTYYJG) — química de materiais, polímeros, vidros, peneiras moleculares, em português; open access.
+
+All six were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the MIT lecture notes and problem sets, most DoITPoMS packages' sections, the Wikibook's section bodies and chapter 9's sections, the OpenStax section bodies, the COD paper itself and its DOI page, and the QNEsc article bodies, date and pages. No open Portuguese materials-science textbook was found; the Brazilian university courses inspected by the source search use commercial books. Every document and dataset stays external to the repository.
+
+**Return:** [Materials chemistry](Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+} r_01ZSM208E1F46QVE2YDKWB6GET

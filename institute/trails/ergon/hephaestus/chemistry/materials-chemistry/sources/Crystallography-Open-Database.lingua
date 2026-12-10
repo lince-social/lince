@@ -1,0 +1,11 @@
+Import "../Materials-chemistry.lingua"
+
+Crystallography Open Database — Gražulis and colleagues (@matc-cod: 0, is #reference, #part-of @matc-sources) { r_3N7W6SF3FZQGG82YRXDGGC55DB
+Crystallography Open Database (COD). Continuously updated open collection of crystal structures; 535 108 entries shown on 2026-12-10. English interface. [COD](https://www.crystallography.net/cod/). Citation from the official bibliography file: S. Gražulis, A. Daškevič, A. Merkys, D. Chateigner, L. Lutterotti, M. Quirós, N. R. Serebryanaya, P. Moeck, R. T. Downs and A. Le Bail, "Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration", Nucleic Acids Research 40, D420–D427 (2012); [bibliography file](https://www.crystallography.net/cod/bibliography/Grazulis2012.txt).
+
+Each entry is a CIF file with the unit cell, space group and atomic positions of a published structure, from which densities, interatomic distances and simulated diffraction patterns can be computed. The route's Work sections use it to check the lattice parameters and structures quoted in the lessons against published determinations.
+
+The data and the database are dedicated to the public domain under CC0; the site asks users to credit the original authors of the structures. The home page, entry count, licence and bibliography file were inspected on 2026-12-10; the paper's DOI was seen only in a search snippet and is not given here, and the COD wiki page on citation failed with a certificate error.
+
+**Return:** [Materials chemistry sources — MIT solid-state chemistry, Cambridge teaching packages, an open inorganic text, OpenStax, an open structure database and a Brazilian thematic issue](../Sources.lingua#r_01ZSM208E1F46QVE2YDKWB6GET).
+} r_3N7W6SF3FZQGG82YRXDGGC55DB

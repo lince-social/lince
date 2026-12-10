@@ -1,0 +1,13 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Introdução à Teoria da Medida e Integral de Lebesgue — Marco Cabral, UFRJ (@fha-src-cabral-medida: 0, is #reference, #part-of @fha-sources) { r_6K0HNE7QSAQ3H1MW6240BCCRH8
+Marco Aurélio Palumbo Cabral. *Introdução à Teoria da Medida e Integral de Lebesgue*, quarta edição. Instituto de Matemática, Universidade Federal do Rio de Janeiro; published by the author. Português brasileiro. The author's page names a March 2026 version and the source file's cover names July 2026, so record the date printed on the copy you read. [Author's book page, UFRJ](https://sites.google.com/matematica.ufrj.br/mapcabral/livros-e-videos/medida-e-integra%C3%A7%C3%A3o) · [LaTeX source and PDF repository](https://gitlab.com/mapcabral/livro-medida).
+
+**Passages used.** From the chapter files in the repository: chapter 1 *Espaço com Medida* (sections including *Álgebra e σ-Álgebra*, *Medida*, *Medida Exterior e Método de Carathéodory*, *Medida de Lebesgue em R*); chapter 2 *Integração* (*Função Mensurável*, *Definição da Integral*, *Teoremas de Convergência*, *Integral de Riemann × Lebesgue*, *Teorema de Radon-Nikodým*, *Teorema de Fubini*); chapter 3 *Probabilidade e Medida*. The book covers measure and integration only, without Lᵖ, Hilbert-space or operator chapters, so it accompanies the Lebesgue lesson; the later lessons rely on the English sources and on the REAMAT Fourier book for Portuguese vocabulary.
+
+**Licence.** The author states Creative Commons Atribuição-NãoComercial-CompartilhaIgual 4.0 Internacional (CC BY-NC-SA 4.0). Keep author, licence and share-alike when adapting; nothing is copied here.
+
+**Inspection, 10 December 2026:** the author's page (edition, version, licence) and the repository's file listing and chapter source files (chapter and section headings) were read. The compiled PDF was not opened, so no page numbers are cited.
+
+**Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
+} r_6K0HNE7QSAQ3H1MW6240BCCRH8

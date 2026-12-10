@@ -17,7 +17,7 @@ pub use outbox::{
 pub use read::{
     after, after_in_root, all_by_hlc, auditable_record_fields, for_field, get_by_seq,
     latest_author_for_field, latest_hlc_for_field, latest_set_hlc_for_row, max_hlc, max_seq,
-    record_field_tips,
+    own_head, record_field_tips,
 };
 pub use retention::{PruneReport, prune, prune_batch, retention_floor};
 pub use scope::{

@@ -1,7 +1,7 @@
 use sqlx::{SqlitePool, query_as, query_scalar};
 
 use super::OpRow;
-use crate::StoreError;
+use crate::{StoreError, cells::LOCAL_CELL_SLUG};
 
 /// Reads general-feed operations for an Organ after the given sequence.
 pub async fn after(
@@ -92,6 +92,18 @@ pub async fn max_hlc(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     query_scalar("SELECT MAX(hlc) AS hlc FROM sync_op")
         .fetch_one(pool)
         .await
+}
+
+/// Returns the hybrid clock of the newest operation this Cell wrote itself, if it wrote any.
+/// Imported operations carry their author's Cell, so they leave it where it was.
+pub async fn own_head(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
+    query_scalar(
+        "SELECT MAX(hlc) AS hlc FROM sync_op
+          WHERE actor_cell = (SELECT uid FROM record WHERE slug = ? AND kind = 'device' LIMIT 1)",
+    )
+    .bind(LOCAL_CELL_SLUG)
+    .fetch_one(pool)
+    .await
 }
 
 /// Returns the largest stored sequence, or zero for an empty log.

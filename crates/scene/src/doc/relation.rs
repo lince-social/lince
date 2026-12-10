@@ -313,7 +313,7 @@ impl Diagnostic {
     /// The static message of the document error this diagnostic refuses an op with.
     fn refusal(&self) -> &'static str {
         match self {
-            Diagnostic::Incompatible { why, .. } => *why,
+            Diagnostic::Incompatible { why, .. } => why,
             Diagnostic::Loop { .. } => {
                 "a relation names a part other than its frame parent: an unsupported loop"
             }

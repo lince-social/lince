@@ -1,0 +1,13 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Basic Analysis II: Introduction to Real Analysis, Volume II — Jiří Lebl (@rca-source-lebl-2: 0, is #reference, #part-of @rca-sources) { r_6THMM9C3D3D8QN2ESFWJB9FYB3
+Jiří Lebl. *Basic Analysis II: Introduction to Real Analysis, Volume II*. Version 6.3, 15 May 2026 (from the sixth edition on, both volumes share one version number). English. [Author's book page](https://www.jirka.org/ra/) · [PDF of Volume II](https://www.jirka.org/ra/realanal2.pdf) · [web edition of both volumes](https://www.jirka.org/ra/html/) · [LaTeX source](https://github.com/jirilebl/ra).
+
+The continuation of the core source *Basic Analysis I* (which the Mathematics core already records and this subject reuses by link). Volume II's contents: 8 Several Variables and Partial Derivatives (8.1 Vector spaces, linear mappings, and convexity; 8.2 Analysis with vector spaces; 8.3 The derivative; 8.4 Continuity and the derivative; 8.5 Inverse and implicit function theorems; 8.6 Higher order derivatives); 9 One-dimensional Integrals in Several Variables (9.1 Differentiation under the integral; 9.2 Path integrals; 9.3 Path independence); 10 Multivariable Integral (10.1 Riemann integral over rectangles through 10.7 Change of variables, including 10.3 Outer measure and null sets and 10.6 Green's theorem); 11 Functions as Limits (11.1 Complex numbers; 11.2 Swapping limits; 11.3 Power series and analytic functions; 11.4 Complex exponential and trigonometric functions; 11.5 Maximum principle and the fundamental theorem of algebra; 11.6 Equicontinuity and the Arzelà–Ascoli theorem; 11.7 The Stone–Weierstrass theorem; 11.8 Fourier series).
+
+The round-2 lessons assign 8.5 (inverse and implicit functions), 11.2 (swapping limits), 11.5 (maximum principle and the fundamental theorem of algebra), 11.6 (Arzelà–Ascoli) and 11.7 (Stone–Weierstrass); chapter 10 and 11.8 serve round 3. Read with Volume I's chapters 6 and 7 at hand, which the round-2 lessons also assign.
+
+**Access and licence.** The copyright page reads © 2012–2026 Jiří Lebl and dual-licenses the book under CC BY-NC-SA 4.0 and CC BY-SA 4.0, either of which may be used; derivative works must keep at least one of them and be marked as derivatives. **Inspected 2026-12-10:** the author's page (titles, version, licences), the Volume II PDF's title page, copyright and licence page and table of contents, and the web edition's table of contents for both volumes. Section texts were read only where a lesson says so.
+
+**Return:** [Real and complex analysis sources — open books, two MIT courses and Portuguese notes](../Sources.lingua#r_2Z9R2A4MDP2PWY579Y5ST9GGPA).
+} r_6THMM9C3D3D8QN2ESFWJB9FYB3

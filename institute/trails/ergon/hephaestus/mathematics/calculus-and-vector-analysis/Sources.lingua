@@ -4,6 +4,7 @@ Import "sources/Active-Calculus-Boelkins.lingua"
 Import "sources/APEX-Calculus-Hartman.lingua"
 Import "sources/MIT-OCW-18-01SC-and-18-02SC.lingua"
 Import "sources/REAMAT-Calculo-UFRGS.lingua"
+Import "sources/CLP-4-Vector-Calculus-UBC.lingua"
 
 Calculus and vector analysis sources — open textbooks, courses and a Brazilian collaborative book (@cva-sources: 0, is #chapter, #part-of @calculus-and-vector-analysis) { r_ES0VKWCRAWDS7F23D0AJHM7QC1
 OpenStax's three volumes are the reading spine; Active Calculus supplies activities, APEX a second explanation, MIT's Scholar courses spoken lectures and graded problems, and REAMAT a Brazilian Portuguese text for every topic. The lessons add original explanations, checked worked examples and exercises. Source links do not add a Record to the `calculus-and-vector-analysis` learning selection.
@@ -13,6 +14,7 @@ OpenStax's three volumes are the reading spine; Active Calculus supplies activit
 - [APEX Calculus, edition 5 — Gregory Hartman and editors](sources/APEX-Calculus-Hartman.lingua#r_H6PFJBF27ET1M0C5FQW3KZG0W1)
 - [Single Variable Calculus 18.01SC and Multivariable Calculus 18.02SC, Fall 2010 — MIT OpenCourseWare](sources/MIT-OCW-18-01SC-and-18-02SC.lingua#r_HMYH43E4W0PNJBSQ5KGC7DAMN3)
 - [Cálculo: livros colaborativos do REAMAT — UFRGS](sources/REAMAT-Calculo-UFRGS.lingua#r_HW5XBJCC439HXGK7RS99MMEAD0)
+- [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y): a second treatment of line and surface integrals and the integral theorems, with full solutions (round 2).
 
 The shared Mathematics source [Basic Analysis I by Jiri Lebl](../sources/Basic-Analysis-I-by-Jiri-Lebl.lingua#r_00D018D5107F06EE77E9066592) supports the proofs that the core lessons give; it is linked rather than duplicated.
 

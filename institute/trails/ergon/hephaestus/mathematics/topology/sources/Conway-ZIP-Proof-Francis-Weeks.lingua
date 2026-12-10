@@ -1,0 +1,13 @@
+Import "../Topology.lingua"
+
+Conway's ZIP Proof — George K. Francis and Jeffrey R. Weeks (@topo-source-zip: 0, is #reference, #part-of @topo-sources) { r_7JP1TZM9WFRXAWG5ERBJXBVGKA
+George K. Francis and Jeffrey R. Weeks. "Conway's ZIP Proof". *The American Mathematical Monthly* 106 (5), May 1999, pages 393–399 (citation as given by a library catalogue record found by web search; the journal issue itself was not opened). The copy read is the 7-page version dated 28 December 2000 on George Francis's University of Illinois pages, where he notes that Weeks wrote the text and he drew the pictures. English. [Author's page for the article](https://gkfweb.math.illinois.edu/oldnew/zipproof/index.html) · [PDF on that page](https://gkfweb.math.illinois.edu/oldnew/zipproof/zipproof.pdf).
+
+A short, complete proof of the classification of compact surfaces, due to John H. Conway around 1992, which avoids the "standard form" manipulations of the Seifert–Threlfall proof. Its structure: surfaces (compact, possibly with boundary, not necessarily connected, assumed triangulated) are built from spheres by adding handles, crosshandles, crosscaps and perforations, using "zip-pairs" sewn along boundary circles; a surface made this way is called *ordinary*. A preliminary theorem shows every triangulated surface is ordinary: unzip all edges of the triangulation and re-zip them one at a time, with a lemma showing that each re-zipping keeps the surface ordinary. Two further lemmas show that a crosshandle is homeomorphic to two crosscaps, and (Dyck's theorem) that in the presence of a crosscap a handle is equivalent to a crosshandle. Together they give the classification: every connected closed surface is a sphere with handles or a sphere with crosscaps.
+
+The round-2 classification lesson follows this proof's structure in its own words and with its own figures-in-words; the triangulation investigation checks its predictions by computing Euler characteristics and orientability. The article does not prove that every surface can be triangulated (it says that proof is difficult) and states the theorem for surfaces already triangulated; the Lince lessons keep that assumption explicit.
+
+**Access and licence.** The author's page links the PDF without stating terms; the published version is in a journal of the Mathematical Association of America. Read and link; do not copy the text or the figures. **Inspected 2026-12-10:** the author's page and the full 7-page PDF (all sections, the three lemmas and the final theorem). The published journal version was not compared with this copy.
+
+**Return:** [Topology sources — free notes and books, an MIT course and Portuguese notes](../Sources.lingua#r_59H4YMR50KQXS8XMF008A2A9WC).
+} r_7JP1TZM9WFRXAWG5ERBJXBVGKA

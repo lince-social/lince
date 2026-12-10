@@ -8,6 +8,7 @@
 //! hides it and says so (`ShellEvent::PopupDismissed`), and it goes.
 
 use crate::model::Model;
+use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::{ItemId, Pose, Visible, WindowId, layer};

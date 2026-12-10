@@ -411,6 +411,8 @@ struct Window {
     parent: Option<SurfaceId>,
     /// Its app id, as its program set it (desktop automation's window list).
     app_id: Option<String>,
+    /// Where its popups may go, as last told to the Compositor (`Stage::window_popup_area`).
+    popup_area: Option<comp::Rect>,
 }
 
 /// The layer of a fullscreen window: above the canvas and the pinned controls, below the edit
@@ -1721,6 +1723,7 @@ impl Programs {
                             asked: None,
                             parent,
                             app_id: app_id.clone(),
+                            popup_area: None,
                         },
                     );
                 }
@@ -2086,6 +2089,24 @@ impl Programs {
 }
 
 impl Programs {
+    /// Where each shown window's popups may go (`Stage::window_popup_area`: the output's usable
+    /// rectangle in the window's coordinates while it shows axis-aligned in a flat view), told to
+    /// the Compositor when it changes, so a menu opened near the output's edge flips or slides
+    /// back onto it (`02d` §9.2). O(windows) a turn.
+    fn popup_areas<H: Host>(&mut self, stage: &Stage<H>) {
+        for (&root, w) in self.windows.iter_mut() {
+            let area = w.stage.and_then(|id| stage.window_popup_area(id)).map(|a| {
+                let (x0, y0) = (a[0].floor(), a[1].floor());
+                let (x1, y1) = ((a[0] + a[2]).ceil(), (a[1] + a[3]).ceil());
+                comp::Rect::new(x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32)
+            });
+            if area != w.popup_area {
+                w.popup_area = area;
+                self.comp.set_popup_constraint(root, area);
+            }
+        }
+    }
+
     /// The Stage's xkb state is the only one that interprets keys: programs get its keymap, given
     /// to the Compositor whenever its serial changes.
     fn forward_keymap<H: Host>(&mut self, stage: &Stage<H>) {
@@ -2171,6 +2192,7 @@ impl<H: Host> StageExtension<H> for Programs {
                 }
             );
         }
+        self.popup_areas(stage);
         if self.comp.dispatch().is_err() {
             self.stats.dispatch_errors += 1;
         }

@@ -1512,6 +1512,63 @@ impl<H: Host> Stage<H> {
         ])
     }
 
+    /// Where program window `window`'s popups may go (the Compositor's `set_popup_constraint`,
+    /// `02d` §9.2): the usable rectangle of the output that shows its workspace, in the window's
+    /// own logical px (its box's top-left corner at 0, 0), while a flat view shows it
+    /// axis-aligned; `None` while it is turned, in a 3D view or shown nowhere, when its program's
+    /// popups go where their positioners put them. A menu that would leave the output flips or
+    /// slides back inside it as its program allows (stage 026).
+    pub fn window_popup_area(&self, window: WindowId) -> Option<[f32; 4]> {
+        let row = self.window_row(window)?;
+        let ws = self.shell.placements.workspace[row as usize];
+        let o = self.output_of_workspace(ws)?;
+        let view = self
+            .outputs
+            .get(o)?
+            .views
+            .iter()
+            .rev()
+            .copied()
+            .find(|&v| {
+                self.shell.views[v as usize].workspace == ws
+                    && !self.shell.views[v as usize].preview
+            })?;
+        if self.spatial.view(view).is_some() {
+            return None;
+        }
+        let v = &self.shell.views[view as usize];
+        let r = self.shell.placements.root(row);
+        if v.camera.rot != 0.0
+            || r.m0[1] != 0.0
+            || r.m1[0] != 0.0
+            || r.m0[0] <= 0.0
+            || r.m1[1] <= 0.0
+        {
+            return None;
+        }
+        let origin = [
+            r.cell[0] as f64 * 64.0 + r.off[0] as f64,
+            r.cell[1] as f64 * 64.0 + r.off[1] as f64,
+        ];
+        let ppu = v.px_per_unit();
+        let scale = f64::from(v.px_per_logical.max(1e-3));
+        let t = v.target;
+        let at = [
+            (t.x0 as f64 + t.width() as f64 * 0.5 + (origin[0] - v.camera.centre[0]) * ppu) / scale,
+            (t.y0 as f64 + t.height() as f64 * 0.5 + (origin[1] - v.camera.centre[1]) * ppu)
+                / scale,
+        ];
+        let k = [r.m0[0] as f64 * ppu / scale, r.m1[1] as f64 * ppu / scale];
+        let area = self.screen_rect(o, CoverRect::Usable)?;
+        let local = [
+            ((area[0] as f64 - at[0]) / k[0]) as f32,
+            ((area[1] as f64 - at[1]) / k[1]) as f32,
+            (area[2] as f64 / k[0]) as f32,
+            (area[3] as f64 / k[1]) as f32,
+        ];
+        local.iter().all(|c| c.is_finite()).then_some(local)
+    }
+
     /// Places every open popup against its control (when the control moved): once per turn.
     pub(crate) fn place_popups(&mut self) {
         for k in 0..self.screen.popups.len() {

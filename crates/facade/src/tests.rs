@@ -115,11 +115,48 @@ async fn user(state: &State, name: &str, write: bool) -> store::auth::AuthUser {
         .unwrap()
 }
 
+/// Since 989f5585b a Role holding `record:read` reads every local Record that no visibility
+/// rule narrows. Sharing a Record with the fixture administrator narrows it, so any other
+/// Person reads it only once it is shared with them as well.
+async fn private(state: &State, target: &str) {
+    let admin = store::auth::user_by_username(&state.cell.store.pool, "fixture-admin")
+        .await
+        .unwrap()
+        .unwrap();
+    store::visibility::grant(&state.cell.store.pool, "actor", Some(&admin.uid), target)
+        .await
+        .unwrap();
+}
+
+/// Saves a Role policy whose grants are the Role's only write allowance: since 989f5585b
+/// (`record_policy`), a Role with a saved policy, which tag read rules create, writes only
+/// what its matching grants allow, and the read rules keep those grants.
+async fn grant_writes(state: &State, role: &str, grants: Vec<protein::authority::MutationGrant>) {
+    state
+        .cell
+        .engine
+        .act(
+            Action::SetRolePolicy {
+                role: role.into(),
+                policy: serde_json::to_value(protein::authority::RolePolicy {
+                    read: protein::Predicate::All(vec![]),
+                    grants,
+                })
+                .unwrap(),
+                expected_revision: 0,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn visibility_and_read_filters_gate_details_comments_and_writes() {
     let state = fixture().await;
     let shown = record(&state, "Shared").await;
     let hidden = record(&state, "Hidden").await;
+    private(&state, &hidden).await;
     let guest = user(&state, "reader", false).await;
     store::visibility::grant(&state.cell.store.pool, "actor", Some(&guest.uid), &shown)
         .await
@@ -185,6 +222,7 @@ async fn visibility_and_read_filters_gate_details_comments_and_writes() {
         .unwrap()
         .created
         .unwrap();
+    private(&state, &thread).await;
     state
         .cell
         .engine
@@ -241,6 +279,7 @@ async fn configuration_templates_and_management_enforce_permissions() {
     );
     let writer = user(&state, "writer", true).await;
     let hidden = record(&state, "Secret template").await;
+    private(&state, &hidden).await;
     let template = crate::settings::defaults();
     store::records::set_extension(
         &state.cell.store.pool,
@@ -818,10 +857,11 @@ async fn browser_login_signed_edit_live_updates_and_logout() {
     send(&mut socket, json!({"type":"signed_act","id":"move","session_id":move_intent.session_id,"session_challenge":move_intent.session_challenge,"sequence":3,"action_base64":move_intent.action_base64,"signature":move_intent.signature})).await;
     receive(&mut socket, "action_ok").await;
     let board = receive(&mut socket, "signals").await;
-    assert_eq!(board["signals"]["records"][0]["quantity"], 1.0);
+    // Record quantities are exact decimals, read back as strings.
+    assert_eq!(board["signals"]["records"][0]["quantity"], "1");
     send(&mut socket, json!({"type":"select","uid":target})).await;
     let view = receive(&mut socket, "signals").await;
-    assert_eq!(view["signals"]["record"]["quantity"], 1.0);
+    assert_eq!(view["signals"]["record"]["quantity"], "1");
     client
         .post(format!("{origin}/logout"))
         .header("Origin", &origin)
@@ -993,7 +1033,12 @@ async fn general_settings_use_shared_record_access_and_keep_public_login_labels(
 
 #[tokio::test]
 async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
-    use protein::{Predicate, read_rules::ReadRules};
+    use protein::{
+        Predicate,
+        authority::{MutationGrant, Operation, Property},
+        read_rules::ReadRules,
+    };
+    use std::collections::BTreeSet;
     let state = fixture().await;
     let editor = user(&state, "project-editor", true).await;
     let reader = user(&state, "project-reader", false).await;
@@ -1054,6 +1099,18 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
     )
     .await
     .unwrap();
+    grant_writes(
+        &state,
+        &editor.role,
+        vec![MutationGrant {
+            operation: Operation::Update,
+            selector: Predicate::All(vec![]),
+            properties: BTreeSet::from([Property::Quantity]),
+            assertions_add: vec![],
+            assertions_remove: vec![],
+        }],
+    )
+    .await;
     let rules = ReadRules {
         allow: Predicate::All(vec![Predicate::ConceptIn(project.clone())]),
         block: Predicate::Any(vec![Predicate::Not(Box::new(Predicate::ConceptIn(
@@ -1063,7 +1120,7 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
     let set = Action::SetRoleReadRules {
         role: editor.role.clone(),
         rules: rules.clone(),
-        expected_revision: 0,
+        expected_revision: 1,
     };
     assert!(allowed(&state, Some(&editor), "", &set).await.is_err());
     assert!(
@@ -1121,7 +1178,7 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
         records::snapshot(&state, Some(&editor), &good, "")
             .await
             .unwrap()["record"]["quantity"],
-        1.0
+        "1"
     );
     store::auth::set_user_role(&state.cell.store.pool, &reader.uid, editor.role_id)
         .await
@@ -1152,7 +1209,7 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
                     ]),
                     block: Predicate::Any(vec![]),
                 },
-                expected_revision: 1,
+                expected_revision: 2,
             },
             None,
         )
@@ -1186,7 +1243,7 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.revision, 2);
+    assert_eq!(stored.revision, 3);
     let policy: protein::authority::RolePolicy =
         serde_json::from_value(stored.policy.unwrap()).unwrap();
     ReadRules::from_predicate(policy.read).validate().unwrap();
@@ -1194,7 +1251,14 @@ async fn role_allow_and_block_rules_gate_reads_moves_and_role_changes() {
 
 #[tokio::test]
 async fn tagged_creation_is_visible_immediately_and_invalid_drafts_leave_no_record() {
-    use protein::{Predicate, read_rules::ReadRules};
+    use protein::{
+        Predicate,
+        authority::{
+            AssertionGrant, AssertionRole, AssertionTarget, MutationGrant, Operation, Property,
+        },
+        read_rules::ReadRules,
+    };
+    use std::collections::BTreeSet;
     let state = fixture().await;
     let editor = user(&state, "draft-editor", true).await;
     let project = store::concepts::ensure(&state.cell.store.pool, "project-a")
@@ -1203,13 +1267,37 @@ async fn tagged_creation_is_visible_immediately_and_invalid_drafts_leave_no_reco
     let done = store::concepts::ensure(&state.cell.store.pool, "done")
         .await
         .unwrap();
+    let tag = |predicate: &str| AssertionGrant {
+        predicate_uid: predicate.to_owned(),
+        role: AssertionRole::Ordinary,
+        target: AssertionTarget::Unary,
+        properties: BTreeSet::new(),
+    };
+    grant_writes(
+        &state,
+        &editor.role,
+        vec![MutationGrant {
+            operation: Operation::Create,
+            selector: Predicate::All(vec![]),
+            properties: BTreeSet::from([
+                Property::Kind,
+                Property::Head,
+                Property::Body,
+                Property::Quantity,
+                Property::Organ,
+            ]),
+            assertions_add: vec![tag(&project), tag(&done)],
+            assertions_remove: vec![],
+        }],
+    )
+    .await;
     state
         .cell
         .engine
         .act(
             Action::SetRoleReadRules {
                 role: editor.role.clone(),
-                expected_revision: 0,
+                expected_revision: 1,
                 rules: ReadRules {
                     allow: Predicate::All(vec![
                         Predicate::ConceptIn(project.clone()),
@@ -1262,7 +1350,7 @@ async fn tagged_creation_is_visible_immediately_and_invalid_drafts_leave_no_reco
         .unwrap();
     assert_eq!(full["record"]["head"], "New task");
     assert_eq!(full["record"]["body"], "Its description");
-    assert_eq!(full["record"]["quantity"], -2.0);
+    assert_eq!(full["record"]["quantity"], "-2");
     assert_eq!(full["assertions"].as_array().unwrap().len(), 2);
     assert_eq!(full["canedit"], true);
     let thread_action = Action::CreateThread {

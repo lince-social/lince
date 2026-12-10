@@ -19,7 +19,7 @@ use store::{
     role_policies,
     sqlx::{Error::Protocol, SqliteConnection, query_scalar},
     visibility::{role_targets, role_targets_on},
-    vocabulary::feature_read,
+    vocabulary::feature_binding,
 };
 
 const READ_PERMISSION: &str = "record:read";
@@ -111,8 +111,17 @@ pub(crate) async fn with_conversations(
     roots: &[String],
     ceiling: &HashSet<String>,
 ) -> Result<HashSet<String>, ProteinError> {
-    let threads = feature_read(&store.pool, "thread").await?;
-    let messages = feature_read(&store.pool, "message").await?;
+    // The concepts each feature accepts, not `feature_read`'s `feature:` selector token, which
+    // since 1883ec2b1 matched no stored assertion, so no conversation was ever admitted.
+    let mut accepted = Vec::new();
+    for feature in ["thread", "message"] {
+        let binding = feature_binding(&store.pool, feature).await?;
+        let mut concepts = binding.concept_uids;
+        concepts.push(binding.write_concept_uid);
+        accepted.push(to_string(&concepts).map_err(|error| Protocol(error.to_string()))?);
+    }
+    let [threads, messages] = <[String; 2]>::try_from(accepted)
+        .map_err(|_| Protocol("conversation features are incomplete".into()))?;
     let roots = to_string(roots).map_err(|error| Protocol(error.to_string()))?;
     let ceiling = to_string(ceiling).map_err(|error| Protocol(error.to_string()))?;
     Ok(query_scalar::<_, String>(
@@ -123,7 +132,8 @@ pub(crate) async fn with_conversations(
              JOIN record child ON child.uid = a.subject_uid
              WHERE a.retracted_at IS NULL AND child.deleted_at IS NULL
                AND a.subject_uid IN (SELECT value FROM json_each(?))
-               AND ((child.kind = 'thread' AND a.predicate_uid = ?) OR (child.kind = 'message' AND a.predicate_uid = ?))
+               AND ((child.kind = 'thread' AND a.predicate_uid IN (SELECT value FROM json_each(?)))
+                    OR (child.kind = 'message' AND a.predicate_uid IN (SELECT value FROM json_each(?))))
          ) SELECT uid FROM admitted",
     )
     .bind(roots)

@@ -1,0 +1,20 @@
+Import "Natural-hazards-and-disaster-science.lingua"
+Import "sources/Understanding-and-Addressing-Disaster-Risk-Wisner.lingua"
+Import "sources/EM-DAT-CRED.lingua"
+Import "sources/Lei-12608-Protecao-e-Defesa-Civil.lingua"
+Import "sources/CEMADEN.lingua"
+Import "sources/USGS-Landslide-Basics.lingua"
+
+Natural hazards sources — an open disaster-risk book, a disaster database, Brazilian law and monitoring, and an agency explainer (@haz-sources: 0, is #chapter, #part-of @natural-hazards-and-disaster-science) { r_60JKY3JVTR84NNRQM0FC3QXSN6
+Wisner and colleagues' open-access book carries the sustained reading and the central argument that risk is constructed by society as well as by physical processes. EM-DAT is the main international record of disasters, read here with its entry thresholds. Brazil's Lei 12.608/2012 and Cemaden give the Portuguese-language legal and operational frame. The USGS page is a primary agency explainer for landslides. The physical processes are read in the sibling subjects and their sources: earthquakes in [Earthquake Magnitude, Energy Release, and Shaking Intensity — USGS Earthquake Hazards Program](../geophysics/sources/USGS-Magnitude-Energy-and-Intensity.lingua#r_0T82CTBJRVQXBXZWZ9PENY86KD), rain and rivers in [Hydrology sources](../hydrology-and-water-science/Sources.lingua#r_2GF4MZFMVFCXGQS4DVFN2AKZP3), storms in [Meteorology sources](../meteorology-and-atmospheric-science/Sources.lingua#r_46GN75SHCPDTVKXR8NZGZHHW6W), and geological hazards in [Geology sources](../geology/Sources.lingua#r_3H47FYGCEYFZPW2VK77PMR0ECB).
+
+- [Understanding and Addressing Disaster Risk: Who Speaks? Who Suffers? — Wisner, Alcántara-Ayala, Gaillard, Kelman and Marchezini](sources/Understanding-and-Addressing-Disaster-Risk-Wisner.lingua#r_66A1D1DRHHGEMM6G9CJPCEDFDY)
+- [EM-DAT, the international disaster database — Centre for Research on the Epidemiology of Disasters, UCLouvain](sources/EM-DAT-CRED.lingua#r_67B5SXM3E1H5EY1Q76ARQHRXPB)
+- [Lei nº 12.608, de 10 de abril de 2012 — Política Nacional de Proteção e Defesa Civil](sources/Lei-12608-Protecao-e-Defesa-Civil.lingua#r_6AXEPENH1861D8BQSVKR458FZF)
+- [Cemaden — Centro Nacional de Monitoramento e Alertas de Desastres Naturais](sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG)
+- [Landslide Basics — USGS Landslide Hazards Program](sources/USGS-Landslide-Basics.lingua#r_6GRDKE0FGS71VEBKM9ZG51KM3W)
+
+All five were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: the Wisner book is CC BY-NC-ND 4.0, EM-DAT is open for non-commercial use under its terms, Brazilian legislation is public, Cemaden's site content is CC BY-ND 3.0, and USGS material is U.S. government work. The UNDRR terminology, the Sendai Framework, the PreventionWeb copy of At Risk, the Atlas Brasileiro de Desastres Naturais and several open hazards textbooks were sought, but their hosts refused automated access or no official copy was found, so none is assigned; the first lesson tells the reader to consult the UNDRR terminology directly. Books, databases and reports stay external; download them into your own study storage, never into this repository.
+
+**Return:** [Natural hazards and disaster science](Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_60JKY3JVTR84NNRQM0FC3QXSN6

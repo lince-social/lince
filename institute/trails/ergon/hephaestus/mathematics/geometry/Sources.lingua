@@ -3,6 +3,9 @@ Import "sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua"
 Import "sources/Geometry-with-Cosmic-Topology-Hitchman.lingua"
 Import "sources/Euclid-Elements-Clark-University.lingua"
 Import "sources/Encontros-de-Geometria-OBMEP.lingua"
+Import "sources/Calculus-Volume-3-OpenStax.lingua"
+Import "sources/Geometria-Analitica-e-Vetorial-Miranda-Grisi-Lodovici.lingua"
+Import "sources/Differential-Geometry-Shifrin.lingua"
 
 Geometry sources — open axiomatic texts, Euclid, and a Brazilian olympiad workbook (@geom-sources: 0, is #chapter, #part-of @geometry) { r_D9905GWC7P6T911N7EK1WJD002
 The round-1 lessons read a modern axiomatic text as the spine, Euclid for the historical method, a Brazilian workbook for an accessible start in Portuguese, and an open text on transformational and non-Euclidean geometry for the last lessons. Explanations, worked examples and exercises in the lessons are original.
@@ -11,6 +14,9 @@ The round-1 lessons read a modern axiomatic text as the spine, Euclid for the hi
 - [Geometry with an Introduction to Cosmic Topology — Michael P. Hitchman](sources/Geometry-with-Cosmic-Topology-Hitchman.lingua#r_73H8M9DQ91WS8TWNHTKSSR33W7) — CC BY-SA 4.0; Möbius transformations and the hyperbolic and elliptic planes.
 - [Euclid's Elements — online edition with commentary, Clark University](sources/Euclid-Elements-Clark-University.lingua#r_B8WFVQCECY5113194TS7ZQVXK8) — free to read, no stated licence for the modern translation and commentary; all thirteen books.
 - [Encontros de Geometria — Parte 1 — Cadar and Dutenhefner, OBMEP](sources/Encontros-de-Geometria-OBMEP.lingua#r_C2NRHD9PQ03YXYZD5S7APF9AGA) — free download, all rights reserved by IMPA; Portuguese; angles, triangles, parallels, circles, loci, areas, Pythagoras.
+- [Calculus Volume 3 — Strang, Herman and contributors, OpenStax](sources/Calculus-Volume-3-OpenStax.lingua#r_6H5GRJ9QGY2MGSDVB9TGK636M0) — CC BY-NC-SA 4.0; conic sections, quadric surfaces, space curves, arc length and curvature. Round 2.
+- [Geometria Analítica e Vetorial — Miranda, Grisi and Lodovici, UFABC](sources/Geometria-Analitica-e-Vetorial-Miranda-Grisi-Lodovici.lingua#r_7CTD4NPDQMEKBE23G8YE3C0AGJ) — CC BY-NC 4.0, in Portuguese; vectors, conics, quadrics and their classification, parametrised curves. Round 2.
+- [Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin](sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9) — free author-hosted text, all rights reserved except nominal-cost copies; curves, Frenet frame, surfaces, Gauss–Bonnet, hyperbolic geometry. Round 2.
 
 The shared [OpenStax Algebra and Trigonometry](../../inquiry/quantitative-literacy/sources/Algebra-and-Trigonometry.lingua#r_7FKH7S2VNZT97STHJ10KB186YX) source, already recorded for quantitative literacy, is reused for right-triangle trigonometry and is not duplicated here.
 

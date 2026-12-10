@@ -1,0 +1,13 @@
+Import "../Geometry.lingua"
+
+Calculus Volume 3 — Gilbert Strang, Edwin Herman and contributors, OpenStax (@geom-src-openstax-calc3: 0, is #reference, #part-of @geom-sources) { r_6H5GRJ9QGY2MGSDVB9TGK636M0
+Gilbert Strang (Massachusetts Institute of Technology) and Edwin "Jed" Herman (University of Wisconsin–Stevens Point), senior contributing authors, with further contributing authors listed in the preface. *Calculus Volume 3*. OpenStax, Rice University, Houston, Texas; publication date 30 March 2016. English. [Book, chapter 1](https://openstax.org/books/calculus-volume-3/pages/1-introduction) · [Section 3.3](https://openstax.org/books/calculus-volume-3/pages/3-3-arc-length-and-curvature).
+
+**Passages used.** Chapter 1 *Parametric Equations and Polar Coordinates* (1.5 *Conic Sections*); chapter 2 *Vectors in Space* (2.4 *The Cross Product*, 2.6 *Quadric Surfaces*, 2.7 *Cylindrical and Spherical Coordinates*); chapter 3 *Vector-Valued Functions* (3.1 *Vector-Valued Functions and Space Curves*, 3.3 *Arc Length and Curvature*, whose subsection on the normal and binormal vectors covers the Frenet frame). It is a computation-centred textbook with many worked examples and exercises, used here for the analytic lessons beside the more geometric texts.
+
+**Licence.** The pages state Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0), together with an OpenStax notice restricting the use of the book to train large language models without written permission. Nothing is copied here; the lessons give original explanations and point to sections.
+
+**Inspection, 10 December 2026:** the introductions of chapters 1–3 (section lists), section 3.3 and the preface (authors) were read. Other section bodies were not audited.
+
+**Return:** [Geometry sources — open axiomatic texts, Euclid, and a Brazilian olympiad workbook](../Sources.lingua#r_D9905GWC7P6T911N7EK1WJD002).
+} r_6H5GRJ9QGY2MGSDVB9TGK636M0

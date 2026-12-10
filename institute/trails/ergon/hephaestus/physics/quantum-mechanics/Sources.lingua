@@ -1,0 +1,24 @@
+Import "Quantum-mechanics.lingua"
+Import "sources/University-Physics-Volume-3-OpenStax.lingua"
+Import "sources/MIT-8-04-Quantum-Physics-I.lingua"
+Import "sources/Quantum-Mechanics-Tong.lingua"
+Import "sources/Introductory-Quantum-Mechanics-Fitzpatrick.lingua"
+Import "sources/Genese-da-Mecanica-Ondulatoria-Martins.lingua"
+Import "sources/Breve-historia-do-spin-Caruso-Oguri.lingua"
+Import "sources/CODATA-2022-Constants-NIST.lingua"
+
+Quantum mechanics sources — open books, courses, notes, Portuguese histories, and constants (@qm-sources: 0, is #chapter, #part-of @quantum-mechanics) { r_TKPNGM4RQYQ7A3Z9C6S6B6BD90
+The OpenStax modern-physics chapters are the accessible spine; MIT 8.04 supplies the undergraduate lecture course; Tong and Fitzpatrick supply concise and fuller written accounts; the two RBEF articles are the Portuguese historical companions; NIST CODATA supplies every constant. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the quantum-mechanics learning selection.
+
+- [University Physics Volume 3, modern physics chapters — Ling, Sanny, and Moebs, OpenStax](sources/University-Physics-Volume-3-OpenStax.lingua#r_JT9F9BQ61MCARMM5VVD2E82H63)
+- [Quantum Physics I, MIT 8.04 — Barton Zwiebach](sources/MIT-8-04-Quantum-Physics-I.lingua#r_KGNZE17WDTBEGEPAQ55SNJQHRE)
+- [Quantum Mechanics — David Tong, lecture notes](sources/Quantum-Mechanics-Tong.lingua#r_M5CWN7Z877VQJS11PC8B5KZ5WA)
+- [Introductory Quantum Mechanics — Richard Fitzpatrick, LibreTexts edition](sources/Introductory-Quantum-Mechanics-Fitzpatrick.lingua#r_N3RPMGZEJGB1X2K21SCAHX4TGJ)
+- [A gênese da Mecânica Ondulatória — Roberto de Andrade Martins](sources/Genese-da-Mecanica-Ondulatoria-Martins.lingua#r_N9R97HYQQ7B0GC0ATJPQFDC0C9)
+- [Uma breve história do spin — Francisco Caruso and Vitor Oguri](sources/Breve-historia-do-spin-Caruso-Oguri.lingua#r_PC3CMZ00QRXR38JA1076MAMW42)
+- [CODATA 2022 recommended values of the fundamental constants — NIST](sources/CODATA-2022-Constants-NIST.lingua#r_Q0F47H6PYRA3WRZNTBDKXBV3TA)
+
+All sources were checked on 10 December 2026 through their official pages, except Fitzpatrick’s, which was read through its LibreTexts edition because the author’s site failed a certificate check. PDFs were not opened in this round. The shared physics foundations also cite [Quantum Physics II by Barton Zwiebach MIT 8 05](../sources/Quantum-Physics-II-by-Barton-Zwiebach-MIT-8-05.lingua#r_0093B354ED191AE21C5AAA51E0), the natural continuation of 8.04. Books, notes and articles remain external links.
+
+**Return:** [Quantum mechanics](Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2).
+} r_TKPNGM4RQYQ7A3Z9C6S6B6BD90

@@ -1,0 +1,19 @@
+Import "../Quantum-mechanics.lingua"
+
+Light and matter evidence for quantum behaviour (@qm-evidence: 0, is #chapter, #part-of @quantum-mechanics, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_JT9F9BQ61MCARMM5VVD2E82H63", #source "../sources/MIT-8-04-Quantum-Physics-I.lingua#r_KGNZE17WDTBEGEPAQ55SNJQHRE", #source "../sources/CODATA-2022-Constants-NIST.lingua#r_Q0F47H6PYRA3WRZNTBDKXBV3TA", #quantum-mechanics "The-Schrodinger-equation-and-stationary-states.lingua#r_QHDSX32DJ603JGYVQKF5CX56Q8") { r_Q51AD37RNQ3RT61B96BEZ1R74N
+**Read:** [University Physics Volume 3, modern physics chapters — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_JT9F9BQ61MCARMM5VVD2E82H63), chapter 6 in full: 6.1 Blackbody Radiation through 6.6 Wave-Particle Duality; [Quantum Physics I, MIT 8.04 — Barton Zwiebach](../sources/MIT-8-04-Quantum-Physics-I.lingua#r_KGNZE17WDTBEGEPAQ55SNJQHRE), the notes Experiments with Photons and Particle Nature of Light and Wave Nature of Matter.
+
+Quantum mechanics was forced on physics by experiments that classical theory could not explain. The spectrum of thermal radiation needed Planck’s assumption that energy is exchanged in steps hf. In the photoelectric effect, light ejects electrons from a metal only above a threshold frequency, however intense the light below it; Einstein explained this with light quanta of energy hf, each giving its energy to one electron. Compton scattering showed that these quanta carry momentum h/λ. Light, known to interfere like a wave, also delivers energy and momentum in lumps.
+
+Matter does the converse. De Broglie proposed that a particle of momentum p has a wavelength λ = h/p, and electrons scattered from crystals were found to diffract exactly as waves of that wavelength would. Sent one at a time through a double slit, electrons arrive at single points, yet many arrivals build an interference pattern. Neither a classical particle nor a classical wave explains this; the quantum account assigns an amplitude whose square gives the probability of detection. The shared physics lesson [Begin quantum descriptions with preparation transformations and observed outcomes](../../core/Begin-quantum-descriptions-with-preparation-transformations-and-observed-outcomes.lingua#r_00B05CC7CF19E5F22AADA0F422) separates preparation, transformation and measured outcome in this way.
+
+**Worked example.** Light of 400 nm carries photons of hc/λ ≈ 3.10 eV. On a metal with a work function of 2.30 eV, an assumed value, the fastest electrons leave with 0.80 eV, and light longer than about 539 nm ejects none at all. An electron accelerated through 100 V has kinetic energy 100 eV and de Broglie wavelength h/√(2mE) ≈ 0.123 nm, comparable to atomic spacings in crystals, which is why electron diffraction works. Values checked in Python with CODATA 2022 constants.
+
+Keep the evidence separate from interpretations. These experiments establish quantization of energy exchange, wave-like propagation and particle-like detection. They do not by themselves decide what a wavefunction is, a debate that continues; the predictions used in this route are the same under the main interpretations.
+
+**Work:** compute the de Broglie wavelength of an electron at 1 eV and at 54 eV, and of a 0.1 kg ball at 10 m/s, and say why the ball shows no diffraction. Using a published table of work functions of your choice, predict the threshold wavelength for two metals and record the source. Then explain why increasing the intensity of red light does not eject electrons from a metal whose threshold is green.
+
+**Continue:** [The Schrödinger equation and stationary states](The-Schrodinger-equation-and-stationary-states.lingua#r_QHDSX32DJ603JGYVQKF5CX56Q8).
+
+**Return:** [Quantum mechanics](../Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2).
+} r_Q51AD37RNQ3RT61B96BEZ1R74N

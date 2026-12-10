@@ -31,6 +31,8 @@ Tick a subject's box in your document when it finishes a round, writing the roun
 - Calculations are checked independently.
 - No harmful operational detail, following **Sensitive material**. A sensitive stop stays as **TODO — sensitive data** on the entrance, with its reason.
 
+**Slug prefixes.** Every new `@slug` starts with a prefix made from the subject's name, at least four letters long (for example `optics-` and `optim-`, not `opt-` for both). Before landing, check that no `@slug` is defined twice anywhere under `institute/trails/ergon`: a publication keys Records by slug, and parallel work can pick the same short prefix.
+
 **Tests that count trail files.** `crates/resources/tests/ergon/*` (the long `ergon` test) asserts document and Record counts, for example Hephaestus' 3752 documents and 3763 Records, and the Earth composition. New lessons change those counts. **Claude** updates the counts after merging each round, from a dispatched long-test run. Codex does not edit them.
 
 **Landing.** Work goes on a branch named `trails-<side>-<area>` (for example `trails-codex-engineering`), cut from origin/main. Claude reviews it, runs the checks above, merges it into main and fixes the test counts. Nobody force-pushes main.

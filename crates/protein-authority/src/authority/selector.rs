@@ -358,4 +358,20 @@ impl<'a> Evaluation<'a> {
         let record = self.graph.record(uid)?;
         Ok(!record.deleted && self.readable(record, budget)?)
     }
+
+    /// Checks the Organ a Record is placed in. Role read rules select taggable Records, so they
+    /// do not hide an Organ; it must still be live and within the visibility ceiling. A
+    /// reference that is not an Organ is checked as any other reference.
+    pub(super) fn organ_available(
+        &self,
+        uid: &str,
+        budget: &mut Budget<'_>,
+    ) -> Result<bool, AuthorityError> {
+        let record = self.graph.record(uid)?;
+        if record.kind != RecordKind::Organ {
+            return self.reference_readable(uid, budget);
+        }
+        budget.step()?;
+        Ok(!record.deleted && self.ceiling.records.contains(&record.uid))
+    }
 }

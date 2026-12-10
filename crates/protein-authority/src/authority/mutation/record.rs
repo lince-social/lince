@@ -100,7 +100,7 @@ pub(super) fn authorize_prepared_record_change(
                 .as_ref()
                 .is_none_or(|uid| proposed.ceiling.places.contains(uid)),
             Property::Organ => match &after.organ_uid {
-                Some(uid) => proposed.reference_readable(uid, budget)?,
+                Some(uid) => proposed.organ_available(uid, budget)?,
                 None => true,
             },
             _ => true,

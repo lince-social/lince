@@ -326,7 +326,7 @@ pub fn two_bone(doc: &Document, chain: &Chain, target: [f64; 3]) -> Result<Solve
     }
     let Some((_, q)) = best else {
         // Both elbow solutions lie behind the limits.
-        let stretched = vec![wrap(heading - phi1), wrap(-phi2)];
+        let stretched = [wrap(heading - phi1), wrap(-phi2)];
         let clamped: Vec<f64> = stretched
             .iter()
             .zip(bounds(chain))

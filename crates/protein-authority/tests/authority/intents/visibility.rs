@@ -160,8 +160,9 @@ fn assertion_intent_selectors_use_real_graphs_and_validate_every_dependency() {
         check(&allowed, &before, &before, &intents),
         Err(AuthorityError::MissingDependency)
     );
-    allowed.grants[0].selector =
-        Predicate::Any(vec![all(), Predicate::TextContains("unsupported".into())]);
+    // Text, quantity, slug and unit selectors became supported in 989f5585b;
+    // a revision selector still is not.
+    allowed.grants[0].selector = Predicate::Any(vec![all(), Predicate::RevisionEq(1)]);
     assert_eq!(
         check(&allowed, &before, &before, &intents),
         Err(AuthorityError::UnsupportedPredicate)

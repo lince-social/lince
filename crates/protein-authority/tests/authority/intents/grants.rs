@@ -1,7 +1,11 @@
 use std::collections::BTreeSet;
 
-use protein_authority::authority::{
-    AssertionProperty, AssertionRole, AssertionTarget, AuthorityError, Operation, RolePolicy,
+use protein_authority::{
+    authority::{
+        AssertionProperty, AssertionRole, AssertionTarget, AuthorityError, Operation, Property,
+        RolePolicy,
+    },
+    query::Predicate,
 };
 
 use super::fixtures::{all, assertion, check, grant, graph, intent, policy, rule};
@@ -204,8 +208,11 @@ fn assertion_intent_quantity_round_trip_keeps_intermediate_attempts() {
     );
 }
 
+// Matching grants add up (989f5585b): a Record change, its footprint and its
+// assertion intents may draw on every grant whose operation and selectors
+// match, but never on a grant that does not match the Record.
 #[test]
-fn assertion_intent_same_record_grant_covers_scalar_actual_and_noop_assertion() {
+fn assertion_intent_matching_grants_add_scalar_actual_and_noop_assertion() {
     let before = graph();
     let mut after = before.clone();
     after.records[2].content.as_mut().unwrap().body = "Changed".into();
@@ -223,19 +230,24 @@ fn assertion_intent_same_record_grant_covers_scalar_actual_and_noop_assertion() 
         read: all(),
         grants: vec![scalar, assertion_only],
     };
+    let decision = check(&split, &before, &after, std::slice::from_ref(&attempted)).unwrap();
+    assert_eq!(decision[&r(3)].grant_index, 0);
+    assert_eq!(decision[&r(3)].properties, BTreeSet::from([Property::Body]));
+    split.grants[1].selector = Predicate::UidEq(r(5));
     assert_eq!(
         check(&split, &before, &after, std::slice::from_ref(&attempted)),
         Err(AuthorityError::Denied)
     );
-    split.grants.push(grant(Operation::Update));
+    split.grants[1].selector = all();
+    split.grants[1].operation = Operation::Create;
     assert_eq!(
-        check(&split, &before, &after, &[attempted]).unwrap()[&r(3)].grant_index,
-        2
+        check(&split, &before, &after, &[attempted]),
+        Err(AuthorityError::Denied)
     );
 }
 
 #[test]
-fn assertion_intent_cannot_borrow_between_record_grants_or_assertion_rules() {
+fn assertion_intent_matching_grants_and_rules_add_without_borrowing_other_targets() {
     let before = graph();
     let attempted = intent(
         Some(assertion(1)),
@@ -246,10 +258,12 @@ fn assertion_intent_cannot_borrow_between_record_grants_or_assertion_rules() {
     left.assertions_remove.clear();
     let mut right = grant(Operation::Update);
     right.assertions_add.clear();
-    let split = RolePolicy {
+    let mut split = RolePolicy {
         read: all(),
         grants: vec![left, right],
     };
+    assert!(check(&split, &before, &before, std::slice::from_ref(&attempted)).is_ok());
+    split.grants[1].selector = Predicate::UidEq(r(5));
     assert_eq!(
         check(&split, &before, &before, std::slice::from_ref(&attempted)),
         Err(AuthorityError::Denied)
@@ -260,6 +274,8 @@ fn assertion_intent_cannot_borrow_between_record_grants_or_assertion_rules() {
     let mut unit = quantity.clone();
     unit.properties = BTreeSet::from([AssertionProperty::Unit]);
     split.grants[0].assertions_add = vec![quantity, unit];
+    assert!(check(&split, &before, &before, std::slice::from_ref(&attempted)).is_ok());
+    split.grants[0].assertions_add[1].target = AssertionTarget::Record(r(5));
     assert_eq!(
         check(&split, &before, &before, &[attempted]),
         Err(AuthorityError::Denied)
@@ -267,7 +283,7 @@ fn assertion_intent_cannot_borrow_between_record_grants_or_assertion_rules() {
 }
 
 #[test]
-fn assertion_intent_all_transitions_require_one_grant_not_one_each() {
+fn assertion_intent_transitions_draw_on_every_matching_grant() {
     let mut before = graph();
     let mut second = assertion(2);
     second.predicate_uid = c(2);
@@ -290,16 +306,17 @@ fn assertion_intent_all_transitions_require_one_grant_not_one_each() {
     second
         .assertions_remove
         .retain(|rule| rule.predicate_uid == c(2));
+    let mut policy = RolePolicy {
+        read: all(),
+        grants: vec![first, second],
+    };
     assert_eq!(
-        check(
-            &RolePolicy {
-                read: all(),
-                grants: vec![first, second]
-            },
-            &before,
-            &before,
-            &intents
-        ),
+        check(&policy, &before, &before, &intents).unwrap()[&r(3)].grant_index,
+        0
+    );
+    policy.grants[1].selector = Predicate::UidEq(r(5));
+    assert_eq!(
+        check(&policy, &before, &before, &intents),
         Err(AuthorityError::Denied)
     );
 }

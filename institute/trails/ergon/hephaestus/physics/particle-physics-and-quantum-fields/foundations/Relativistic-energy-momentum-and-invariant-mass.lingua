@@ -1,0 +1,19 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+
+Relativistic energy, momentum, and invariant mass (@ppq-kinematics: 0, is #chapter, #part-of @particle-physics-and-quantum-fields, #source "../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C", #source "../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX", #particle-physics-and-quantum-fields "Quarks-leptons-and-force-carriers.lingua#r_7WWGDY1248J1YH4HW22HA7X5TF") { r_7ESXWEY71WAFB7XQXGCY55K96R
+**Read:** [Nuclear and Particle Physics — Niels Walet, LibreTexts](../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C), chapter 9 Relativistic Kinematics in full; [Review of Particle Physics, 2026 edition — Particle Data Group](../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX), the review Kinematics, its opening sections on Lorentz transformations and invariant mass.
+
+Particles in collisions move close to the speed of light, so their energy and momentum obey special relativity. For a free particle of mass m, energy E and momentum p, E² = (pc)² + (mc²)². The combination on the right does not change from one inertial frame to another: mass is invariant. For a system of several particles, add their energies and their momentum vectors; the invariant mass M of the system satisfies (Mc²)² = (ΣE)² − |Σp c|². It is the same in every frame and equals the rest energy of whatever particle decayed into them, if they came from one decay.
+
+Conservation of total energy and momentum, combined with invariance, solves many problems without detailed dynamics. In a decay at rest, the parent’s rest energy is shared among the products; in a collision, the energy available to create new particles is the invariant mass of the colliding pair, not the sum of the beam energies seen from a fixed target. The relativistic foundations are derived in [Derive a Lorentz boost and its invariant interval](../../core/Derive-a-Lorentz-boost-and-its-invariant-interval.lingua#r_005CCCB2ECA7D73A8802650C53) and [Connect relativistic momentum energy and electromagnetic frame changes](../../core/Connect-relativistic-momentum-energy-and-electromagnetic-frame-changes.lingua#r_00AA5B239C317ABD18D2FE89BC); this lesson uses their results.
+
+**Worked example.** A charged pion at rest decays into a muon and a neutrino. With mπ = 139.570 MeV, mμ = 105.658 MeV and a neutrino mass negligible here, momentum balance gives equal and opposite momenta, and energy balance gives p = (mπ² − mμ²)/(2mπ) ≈ 29.79 MeV/c. The muon’s kinetic energy is only about 4.12 MeV. Two photons of 62.5 GeV travelling in opposite directions have invariant mass 125.0 GeV, the mass of the Higgs boson; two photons of 50 and 80 GeV at 120° to each other have invariant mass about 109.5 GeV. Arithmetic checked in Python; the mass inputs are PDG values recalled for this round and are to be re-read on pdgLive in the work below.
+
+Invariant mass is the tool behind most particle discoveries: physicists combine the measured energies and momenta of decay products event by event and look for a peak at one mass, standing above a smooth background.
+
+**Work:** look up the charged-pion and muon masses on pdgLive, note the edition, and redo the pion decay. Then show that a single photon cannot decay into an electron–positron pair in empty space, using invariance alone. Finally, compute the invariant mass of two equal-energy beams colliding head on, and compare it with one beam on a stationary proton.
+
+**Continue:** [Quarks, leptons, and force carriers](Quarks-leptons-and-force-carriers.lingua#r_7WWGDY1248J1YH4HW22HA7X5TF).
+
+**Return:** [Particle physics and quantum fields](../Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+} r_7ESXWEY71WAFB7XQXGCY55K96R

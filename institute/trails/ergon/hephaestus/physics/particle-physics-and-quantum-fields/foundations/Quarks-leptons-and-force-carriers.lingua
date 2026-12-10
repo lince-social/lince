@@ -1,0 +1,19 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+
+Quarks, leptons, and force carriers (@ppq-catalogue: 0, is #chapter, #part-of @particle-physics-and-quantum-fields, #source "../sources/Modelo-Padrao-Moreira.lingua#r_55AAGN5AS2GY4MGHQ21MQ3PNS3", #source "../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C", #source "../sources/Particle-Adventure-PDG.lingua#r_54N9JGXA0ZFARGT49DKBNAABXB", #source "../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX", #particle-physics-and-quantum-fields "Conservation-laws-symmetries-and-allowed-reactions.lingua#r_897Z1B0SJ90VD4C3WHRZAHBHNR") { r_7WWGDY1248J1YH4HW22HA7X5TF
+**Read:** [O Modelo Padrão da Física de Partículas — Marco Antonio Moreira](../sources/Modelo-Padrao-Moreira.lingua#r_55AAGN5AS2GY4MGHQ21MQ3PNS3), the whole article; [Nuclear and Particle Physics — Niels Walet, LibreTexts](../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C), chapters 5 Basic Concepts of Theoretical Particle Physics and 6 The Four Fundamental Forces; [The Particle Adventure and A Aventura das Partículas — Particle Data Group](../sources/Particle-Adventure-PDG.lingua#r_54N9JGXA0ZFARGT49DKBNAABXB), the sections on what the world is made of and what holds it together; [Review of Particle Physics, 2026 edition — Particle Data Group](../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX), the review Quark model, its opening section.
+
+The Standard Model describes all known matter with two families of spin-½ particles, quarks and leptons, each in three generations. The first generation, the up and down quarks, the electron and the electron neutrino, builds ordinary matter. The second and third generations repeat the pattern with heavier, unstable partners: charm and strange, top and bottom quarks, the muon and tau with their neutrinos. Every particle has an antiparticle with opposite charges.
+
+Quarks carry fractional electric charge, +2/3 for up-type and −1/3 for down-type, in units of the proton charge. They are never seen alone. They bind into hadrons: baryons of three quarks, such as the proton (uud) and neutron (udd), and mesons of a quark and an antiquark, such as the pions. The binding is so strong that pulling quarks apart creates new quark–antiquark pairs rather than freeing them; this is confinement.
+
+Interactions are carried by spin-1 bosons: the photon for electromagnetism, eight gluons for the strong interaction, and the W⁺, W⁻ and Z for the weak interaction. The Higgs boson, spin 0, is the visible trace of the field that gives the W, the Z and the matter particles their masses in the model. Gravity is not part of the Standard Model.
+
+**Worked example.** The proton’s charge is 2/3 + 2/3 − 1/3 = +1 and the neutron’s 2/3 − 1/3 − 1/3 = 0. A positive pion is u plus anti-d, charge 2/3 + 1/3 = +1. A hypothetical uuu baryon has charge +2: it exists, as the Δ⁺⁺ resonance, and historically it pointed to an extra quantum number, colour, because three identical up quarks in the same state would otherwise violate the exclusion principle.
+
+**Work:** build a table of the twelve matter particles with charge, generation and an approximate mass from pdgLive. Find the quark content and charge of the K⁺, the Λ and the anti-proton. Then explain, using Moreira’s sections on the vacuum and on mass, why most of a proton’s mass does not come from the masses of its three quarks.
+
+**Continue:** [Conservation laws, symmetries, and allowed reactions](Conservation-laws-symmetries-and-allowed-reactions.lingua#r_897Z1B0SJ90VD4C3WHRZAHBHNR).
+
+**Return:** [Particle physics and quantum fields](../Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+} r_7WWGDY1248J1YH4HW22HA7X5TF

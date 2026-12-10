@@ -1,0 +1,19 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+
+Interactions, exchange, and diagrams as bookkeeping (@ppq-interactions: 0, is #chapter, #part-of @particle-physics-and-quantum-fields, #source "../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C", #source "../sources/Modelo-Padrao-Moreira.lingua#r_55AAGN5AS2GY4MGHQ21MQ3PNS3", #source "../sources/MIT-8-701-Nuclear-and-Particle-Physics.lingua#r_67V24TYYHTFKZYA02Y4YY9MXTT", #particle-physics-and-quantum-fields "Decays-lifetimes-and-cross-sections.lingua#r_90VVPN27NXT0H34CK0DFATYDN1") { r_8R791S7ANP3H59DJ1DZ5A9AG0E
+**Read:** [Nuclear and Particle Physics — Niels Walet, LibreTexts](../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C), chapter 6 The Four Fundamental Forces again, now for the exchange picture; [O Modelo Padrão da Física de Partículas — Marco Antonio Moreira](../sources/Modelo-Padrao-Moreira.lingua#r_55AAGN5AS2GY4MGHQ21MQ3PNS3), the sections Partículas nuas e vestidas and EDQ & CDQ; [Introduction to Nuclear and Particle Physics, MIT 8.701 — Markus Klute](../sources/MIT-8-701-Nuclear-and-Particle-Physics.lingua#r_67V24TYYHTFKZYA02Y4YY9MXTT), the video chapter Feynman Calculus, introduction only.
+
+In quantum field theory an interaction is a local coupling between fields. A useful picture, not a literal one, treats forces as exchanges of virtual bosons between particles. Feynman diagrams draw these exchanges: lines for particles, vertices where the interaction acts. Each diagram stands for a precise term in a calculation of probability amplitudes. In round 1, use them as bookkeeping: every vertex must conserve charge and the other conserved numbers, and each vertex contributes a factor of the coupling strength.
+
+The strengths differ greatly. The electromagnetic coupling is set by the fine-structure constant, α ≈ 1/137. The strong coupling is of order one at nuclear distances and weakens at high energies, a property called asymptotic freedom; this is why the quark model works at short distances and confinement at long ones. The weak interaction is weak at low energies mainly because its carriers are heavy. A heavy exchanged boson can only act over a short distance, roughly ħ/(mc), because borrowing its rest energy is allowed only briefly.
+
+**Worked example.** For the W boson, mc² ≈ 80.4 GeV, the range estimate is ħc/(mc²) = 197.327 MeV fm / 80 369 MeV ≈ 0.0025 fm, a few hundred times smaller than a proton, whose charge radius is about 0.84 fm. For the pion, 139.6 MeV, the same estimate gives about 1.4 fm, the observed range of the nuclear force between protons and neutrons; that was Yukawa’s argument for predicting the pion. Arithmetic checked in Python; the masses are recalled PDG values.
+
+Remember what the picture cannot do. Virtual particles are not observed between vertices; they are terms in a calculation. A diagram does not show the order of events in time in a fixed way, and at strong coupling the series of diagrams fails, as in the binding of quarks into hadrons.
+
+**Work:** draw the lowest-order diagram for electron–positron annihilation into a muon pair and check charge and lepton numbers at each vertex. Draw neutron decay at the quark level, showing a d quark turning into a u quark by emitting a W⁻. Estimate the range of the Z-mediated interaction and compare it with the W.
+
+**Continue:** [Decays, lifetimes, and cross sections](Decays-lifetimes-and-cross-sections.lingua#r_90VVPN27NXT0H34CK0DFATYDN1).
+
+**Return:** [Particle physics and quantum fields](../Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+} r_8R791S7ANP3H59DJ1DZ5A9AG0E

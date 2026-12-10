@@ -1,0 +1,19 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+
+Begin with constituents, interactions, and evidence (@ppq-question: 0, is #chapter, #part-of @particle-physics-and-quantum-fields, #source "../sources/Particle-Adventure-PDG.lingua#r_54N9JGXA0ZFARGT49DKBNAABXB", #source "../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C", #particle-physics-and-quantum-fields "Relativistic-energy-momentum-and-invariant-mass.lingua#r_7ESXWEY71WAFB7XQXGCY55K96R") { r_7AX1WARRVPJ4EG7110S0TPKF3R
+**Read:** [The Particle Adventure and A Aventura das Partículas — Particle Data Group](../sources/Particle-Adventure-PDG.lingua#r_54N9JGXA0ZFARGT49DKBNAABXB), the whole Portuguese tour or the English Standard Model tour; [Nuclear and Particle Physics — Niels Walet, LibreTexts](../sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C), chapter 1 A History of Particle Physics in full.
+
+Particle physics asks what matter is made of at the smallest scales reached so far, and how those pieces interact. The answer has been revised many times: atoms turned out to have nuclei, nuclei to have protons and neutrons, and these to have quarks. Calling something elementary means only that no internal structure has been found at the energies probed. Keep that humility; it is part of the evidence, not a disclaimer.
+
+The working units are chosen for the scale. Energy is measured in electronvolts: 1 eV is the energy an electron gains across one volt, 1.602 176 634 × 10⁻¹⁹ J, and particle physics uses MeV and GeV. Mass is quoted as rest energy mc², in MeV or GeV, and momentum as pc in the same units. Lengths are in femtometres, 1 fm = 10⁻¹⁵ m, about the size of a proton. Two combinations of constants do most of the conversion work: hc ≈ 1239.84 MeV fm and ħc ≈ 197.327 MeV fm.
+
+To see small things you need short wavelengths, and a short wavelength means a high momentum, by the de Broglie relation λ = h/p. **Worked example.** A particle with momentum 1 GeV/c has λ = hc/(pc) = 1239.84 MeV fm / 1000 MeV ≈ 1.24 fm, comparable to a proton. Probing a thousand times smaller needs about a thousand times the momentum, which is why the frontier of particle physics is also the frontier of accelerator energy. The arithmetic was checked in Python with the exact SI values of h, c and e.
+
+Evidence in particle physics is almost always indirect. Nobody sees a quark; experiments record tracks, energy deposits and timing signals in detectors and infer which particles produced them through a chain of models. A claim is only as good as that chain: calibration, background estimates and statistics. The [Begin with questions, evidence and reproducible claims](../../../inquiry/core/Questions-evidence-and-reproducible-claims.lingua#r_0148905A021EECB61916C70B2C) lesson gives the general frame; this subject applies it to detectors and collision records.
+
+**Work:** write a short account, in your own words, of three steps in the history of the atom’s structure, naming for each the experiment, what was measured and what was inferred. Then compute the de Broglie wavelength of a 10 GeV/c and a 6.5 TeV/c particle, and compare each with a proton’s size. Finally, explain why a higher-energy experiment does not by itself prove that a particle is elementary.
+
+**Continue:** [Relativistic energy, momentum, and invariant mass](Relativistic-energy-momentum-and-invariant-mass.lingua#r_7ESXWEY71WAFB7XQXGCY55K96R).
+
+**Return:** [Particle physics and quantum fields](../Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+} r_7AX1WARRVPJ4EG7110S0TPKF3R

@@ -7,6 +7,12 @@ Import "sources/CCD-Data-Reduction-Guide-Astropy.lingua"
 Import "sources/Gaia-Data-Release-3-ESA.lingua"
 Import "sources/Astronomical-Data-in-Python-Downey.lingua"
 Import "sources/MIT-Hands-On-Astronomy.lingua"
+Import "sources/Astronomical-Spectroscopy-Massey-Hanson.lingua"
+Import "sources/Adaptive-Optics-for-Astronomy-Davies-Kasper.lingua"
+Import "sources/Photutils-documentation.lingua"
+Import "sources/Astropy-Time-documentation.lingua"
+Import "sources/IERS-Bulletin-C.lingua"
+Import "sources/Observatorio-do-Pico-dos-Dias-LNA.lingua"
 
 Observational astronomy sources — open books, guides, data, and Portuguese texts (@obs-sources: 0, is #chapter, #part-of @observational-astronomy) { r_00D15MNMYKX7QPMBSJF5A092C3
 OpenStax Astronomy 2e is the accessible reading spine for the sky, light, and instruments. The UFRGS pages are the Portuguese companion and supply coordinates, sidereal time, extinction, and CCD processing; a Revista Brasileira de Ensino de Física article adds telescope building. The Stellarium guide supports practice with free planetarium software, the Astropy CCD guide supports image calibration with open code, Gaia Data Release 3 and Downey's notebooks support catalogue work, and MIT 12.409 gives a model observing course. Source links do not add a Record to the subject's learning selection.
@@ -19,8 +25,16 @@ OpenStax Astronomy 2e is the accessible reading spine for the sky, light, and in
 - [Gaia Data Release 3 — European Space Agency and the Gaia Data Processing and Analysis Consortium](sources/Gaia-Data-Release-3-ESA.lingua#r_2M12VZGJKYK6S0AGKXRC3MDN4S) — CC BY-NC 3.0 IGO.
 - [Astronomical Data in Python — Allen B. Downey](sources/Astronomical-Data-in-Python-Downey.lingua#r_2W5AFS13HMMN2H60FVAAH5B2ZP) — text CC BY 4.0, code MIT.
 - [Hands-On Astronomy, Observing Stars and Planets — James Elliot, MIT 12.409](sources/MIT-Hands-On-Astronomy.lingua#r_3FBB8CWTH5NKF0KH8EJNZY739F) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Astronomical Spectroscopy — Philip Massey and Margaret M. Hanson](sources/Astronomical-Spectroscopy-Massey-Hanson.lingua#r_61EQJBC0Y41YKW4VPKWQ4SHCWV) — arXiv, non-exclusive distribution licence; added in round 2.
+- [Adaptive Optics for Astronomy — R. Davies and M. Kasper](sources/Adaptive-Optics-for-Astronomy-Davies-Kasper.lingua#r_64ZVDZB8BZ17CK2DF37RESYBQG) — arXiv, non-exclusive distribution licence; added in round 2.
+- [Photutils documentation, version 3.1.1 — Astropy project](sources/Photutils-documentation.lingua#r_6A4398K130V2EJ4HGVGEW16PGA) — free software documentation, licence not stated on the pages read; added in round 2.
+- [astropy.time, Astropy v8.0.3 documentation — Astropy project](sources/Astropy-Time-documentation.lingua#r_6RX5B1P257F72C2GA41H4R66YK) — free software documentation; added in round 2.
+- [IERS Bulletin C — International Earth Rotation and Reference Systems Service](sources/IERS-Bulletin-C.lingua#r_7KPH9F3AV9TN77F0TVMT9TM6E5) — public notice; added in round 2.
+- [Observatório do Pico dos Dias — Laboratório Nacional de Astrofísica](sources/Observatorio-do-Pico-dos-Dias-LNA.lingua#r_7TF4Y87G18SJARBKCN78FEN974) — Portuguese, Brazilian government pages; added in round 2.
 
 All eight were opened on 2026-12-10 through their official pages; each Record says what was and was not seen. Philip Massey's IRAF guides to CCD reduction and photometry and Massey and Hanson's Astronomical Spectroscopy, arXiv:1010.5270, were found but their contents were not opened, so they are not listed; they are candidates for round 2. No open source seen states the CCD signal-to-noise equation or spectral resolving power, so the lessons derive them. Books, PDFs, software, and data stay external to this repository.
+
+*Round 2, 2026-12-10.* Six Records were added for the round-2 branches. Massey and Hanson's Astronomical Spectroscopy, found but not opened in round 1, has now been opened and its section list read, closing that gap; Massey's IRAF guides remain unopened and are not used. Davies and Kasper's review covers adaptive optics, the Photutils and astropy.time documentation give the free software for photometry and time scales, IERS Bulletin C gives the official leap-second status, and the LNA pages on the Observatório do Pico dos Dias add a Brazilian, Portuguese-language source on a national observing site.
 
 **Return:** [Observational astronomy](Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW).
 } r_00D15MNMYKX7QPMBSJF5A092C3

@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Mathematics in Lean — Jeremy Avigad and Patrick Massot (@mflp-mil: 0, is #reference, #part-of @mflp-sources) { r_0B4QP6SES57QT9GVS6J169N1A5
+Jeremy Avigad and Patrick Massot. **Mathematics in Lean**. Online book built with Sphinx; the documentation checked is labelled "Mathematics in Lean v4.34.0" and carries copyright years 2020–2025. English. [Online book](https://leanprover-community.github.io/mathematics_in_lean/) · [Repository with the exercise files](https://github.com/leanprover-community/mathematics_in_lean).
+
+**Licence:** the text is licensed under Creative Commons Attribution 4.0 (CC BY 4.0), as stated in the page footer; the repository's code is under the Apache License 2.0 (the repository LICENSE file was opened and begins with the Apache License, Version 2.0).
+
+**Inspected on 10 December 2026:** the front page with its full table of contents and footer. Chapters: 1 Introduction (1.1 Getting Started; 1.2 Overview); 2 Basics (2.1 Calculating; 2.2 Proving Identities in Algebraic Structures; 2.3 Using Theorems and Lemmas; 2.4 More examples using apply and rw; 2.5 Proving Facts about Algebraic Structures); 3 Logic (3.1 Implication and the Universal Quantifier; 3.2 The Existential Quantifier; 3.3 Negation; 3.4 Conjunction and Iff; 3.5 Disjunction; 3.6 Sequences and Convergence); 4 Sets and Functions (4.1 Sets; 4.2 Functions; 4.3 The Schröder-Bernstein Theorem); 5 Elementary Number Theory (5.1 Irrational Roots; 5.2 Induction and Recursion; 5.3 Infinitely Many Primes; 5.4 More Induction); 6 Discrete Mathematics; 7 Structures; 8 Hierarchies; 9 Groups and Rings; 10 Linear algebra; 11 Topology; 12 Differential Calculus; 13 Integration and Measure Theory. The chapter texts were not read for this Record.
+
+**How to use it:** the reading for the proof-assistant lesson. Chapters 2 and 3 show how the natural-deduction rules of this subject appear as Lean tactics; 4.3 formalizes the Schröder–Bernstein theorem met in round 1; 5.2–5.4 formalize induction. Installing Lean is required to do the exercises and is the reader's own decision; nothing is installed or downloaded by this trail.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_0B4QP6SES57QT9GVS6J169N1A5

@@ -1,0 +1,13 @@
+Import "../Atomic-and-molecular-physics.lingua"
+
+CODATA 2022 recommended values of the fundamental physical constants — NIST (@amp-codata: 0, is #reference, #part-of @amp-sources) { r_3WC55HWFVRW78V45M5J9PT3FPW
+NIST Physical Measurement Laboratory. The NIST Reference on Constants, Units, and Uncertainty, NIST Standard Reference Database 121, presenting the CODATA 2022 adjustment; last updated May 2024. English. [Constants home](https://physics.nist.gov/cuu/Constants/).
+
+Values used in round 1, each read from its NIST value page: Rydberg constant 10 973 731.568 157(12) m⁻¹; Rydberg energy 13.605 693 122 990(15) eV; fine-structure constant 7.297 352 5643(11) × 10⁻³; Bohr radius 5.291 772 105 44(82) × 10⁻¹¹ m; electron mass 9.109 383 7139(28) × 10⁻³¹ kg; and the exact SI values h = 6.626 070 15 × 10⁻³⁴ J Hz⁻¹, c = 299 792 458 m s⁻¹, e = 1.602 176 634 × 10⁻¹⁹ C. The proton mass, Bohr magneton, and Boltzmann constant used in the calculations are standard CODATA values; check them on the same site before reuse.
+
+The parenthesized digits are the standard uncertainty in the last digits. Exact values follow from the 2019 SI definitions. A calculation should state which adjustment it used.
+
+NIST data pages carry U.S. government terms; cite the adjustment and access date. Values and adjustment year checked on 2026-12-10.
+
+**Return:** [Atomic and molecular physics sources — open books, courses, and reference data](../Sources.lingua#r_1XBFF05838F0EAVADNR59P7Y9P).
+} r_3WC55HWFVRW78V45M5J9PT3FPW

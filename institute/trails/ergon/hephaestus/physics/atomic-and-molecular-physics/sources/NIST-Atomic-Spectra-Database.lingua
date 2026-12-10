@@ -1,0 +1,13 @@
+Import "../Atomic-and-molecular-physics.lingua"
+
+NIST Atomic Spectra Database, version 5.12 — Kramida, Ralchenko, Reader, and the NIST ASD Team (@amp-nist-asd: 0, is #reference, #part-of @amp-sources) { r_3B7TPJJDTCJPN76TB46Q6PE1SE
+A. Kramida, Yu. Ralchenko, J. Reader, and the NIST ASD Team. NIST Atomic Spectra Database (version 5.12), NIST Standard Reference Database 78. National Institute of Standards and Technology, Gaithersburg, MD, released 7 November 2024. DOI [10.18434/T4W30F](https://doi.org/10.18434/T4W30F). English. [Database home](https://www.nist.gov/pml/atomic-spectra-database) · [Search forms](https://physics.nist.gov/asd).
+
+The database holds evaluated energy levels, line wavelengths, transition probabilities, and ionization energies. Values used in round 1, read on 2026-12-10 from the ionization-energy form: H I 13.598434599702 eV, He I 24.587389011 eV, He II 54.4177655282 eV, Na I 5.13907696 eV. The companion NIST Handbook of Basic Atomic Spectroscopic Data, table of strong hydrogen lines, lists H-alpha at 6562.8518 Å in air.
+
+Use the database as the measured reference against which simple models are tested. Record the version and the access date with every value, because evaluated data are revised.
+
+The site states that the data are copyright by the U.S. Department of Commerce on behalf of the United States, with all rights reserved, and that NIST may charge for the data in the future. Cite values with the citation NIST gives; do not mirror the database. Version, citation, terms, and the listed values checked on 2026-12-10.
+
+**Return:** [Atomic and molecular physics sources — open books, courses, and reference data](../Sources.lingua#r_1XBFF05838F0EAVADNR59P7Y9P).
+} r_3B7TPJJDTCJPN76TB46Q6PE1SE

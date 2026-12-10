@@ -1,0 +1,11 @@
+Import "../Electrochemistry.lingua"
+
+Electrochemical Energy Systems — Martin Bazant, MIT 10.626, Spring 2014 (@ec-mit: 0, is #reference, #part-of @ec-sources) { r_2A16N4ETSA34X3HYAWHFHNXKDT
+Martin Z. Bazant. 10.626 Electrochemical Energy Systems, Spring 2014. MIT OpenCourseWare, Massachusetts Institute of Technology. English. [Course page](https://ocw.mit.edu/courses/10-626-electrochemical-energy-systems-spring-2014/) · [Lecture notes](https://ocw.mit.edu/courses/10-626-electrochemical-energy-systems-spring-2014/pages/lecture-notes/).
+
+A graduate course that builds electrochemistry from thermodynamics and transport. Its lecture list runs from Basic Physics of Galvanic Cells and Electrochemical Energy Storage, through Equivalent Circuit Dynamics and Impedance, Nernst Equation and Open Circuit Voltage, Fuel Cells and Batteries, Pourbaix Diagram, Li-ion Batteries and Pseudocapacitance, Faradaic Reactions, the Butler-Volmer Equation and Electrocatalysis, to Concentration Polarization, Transient Diffusion, Warburg Impedance, Forced Convection, Double Layers and Supercapacitors, Transport in Porous Media and Porous Electrodes. The route uses the sessions named in each lesson; the later sessions (concentrated solutions, phase transformations, porous electrodes) belong to round 2.
+
+The course page links CC BY-NC-SA 4.0 and notes that the scribed notes were written by students and are used with their permission. The course page and the full lecture-title list were inspected on 2026-12-10; the individual note PDFs were not opened, and only some sessions carry a PDF.
+
+**Return:** [Electrochemistry sources — an open textbook chapter, a graduate course, an analytical text, IUPAC terms, a corrosion package and Brazilian articles](../Sources.lingua#r_1WACPPBGXVD7WR0MB2510E49TH).
+} r_2A16N4ETSA34X3HYAWHFHNXKDT

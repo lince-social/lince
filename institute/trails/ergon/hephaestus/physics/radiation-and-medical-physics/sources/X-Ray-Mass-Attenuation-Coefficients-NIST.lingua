@@ -7,5 +7,7 @@ The data source for every attenuation calculation in this trail. Values read on 
 
 The pages carry "© 1989, 1990, 1996 copyright by the U.S. Secretary of Commerce", all rights reserved. Cite the database, its version and DOI; reproduce single values with attribution, and consult the tables directly rather than copying them here.
 
+*Round 2 additions, read on 2026-12-10* (μ/ρ, then μ_en/ρ, in cm²/g). [Water](https://physics.nist.gov/PhysRefData/XrayMassCoef/ComTab/water.html): 0.08 MeV 0.1837, 0.02597; 1.25 MeV 0.06323, 0.02965. [Dry air near sea level](https://physics.nist.gov/PhysRefData/XrayMassCoef/ComTab/air.html): 0.06 MeV 0.1875, 0.03041; 0.08 MeV 0.1662, 0.02407; 1.25 MeV 0.05687, 0.02666. [Cortical bone](https://physics.nist.gov/PhysRefData/XrayMassCoef/ComTab/bone.html): 0.08 MeV 0.2229, 0.06896. [Aluminium](https://physics.nist.gov/PhysRefData/XrayMassCoef/ElemTab/z13.html): 0.03 MeV 1.128; 0.06 MeV 0.2778; 0.08 MeV 0.2018; 0.1 MeV 0.1704. [Tungsten](https://physics.nist.gov/PhysRefData/XrayMassCoef/ElemTab/z74.html): K edge 0.0695250 MeV, L edges 0.0102068 to 0.0120998 MeV; μ/ρ 2.552 just below and 11.23 just above the K edge. Densities used with them: aluminium 2.699 g/cm³ and dry air 1.205 × 10⁻³ g/cm³ at 20 °C and 101.325 kPa; both are commonly quoted values, listed in the database's density tables, that were not re-read in round 2.
+
 **Return:** [Radiation and medical physics sources — textbooks, attenuation data, dosimetry and protection](../Sources.lingua#r_MQY3MRAV3M9PNWQAAF94EW5Q2J).
 } r_WPRTPHVQEQBSXVK9ENE4M3AKVN

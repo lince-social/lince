@@ -1,0 +1,11 @@
+Follow temperature along a unit (@chemical-and-process-engineering-follow-temperature-along-a-unit: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "couple-residence-time-to-a-tracer.lingua#r_3F86PHWA944N2QA3ENZ1QC28CZ") { r_7KKME1GBDJXW0P4CMAQ7HVSFSB
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Read the descriptions of counterflow and parallel-flow profiles.
+
+In parallel flow the hottest hot fluid meets the coldest cold fluid at one end. The local driving difference then shrinks. In counterflow the cold inlet is at the opposite end, redistributing the driving difference. Labelling all values at the left edge as inlets can make a correct diagram look impossible.
+
+**Work.** Sketch both arrangements with arrows. Decide whether hot 60→40 and cold 20→45 degrees can describe parallel flow without crossing, and give heat capacity rates compatible with energy balance.
+
+**Continue.** [Couple residence time to a tracer](couple-residence-time-to-a-tracer.lingua#r_3F86PHWA944N2QA3ENZ1QC28CZ)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_7KKME1GBDJXW0P4CMAQ7HVSFSB

@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Read the pore-volume basis (@petroleum-and-subsurface-engineering-read-the-pore-volume-basis: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #petroleum-and-subsurface-engineering "Reconcile-a-reserve-revision.lingua#r_7WW9W51CT0PNZ06PW4CQ3YYP1S") { r_7PP3CZVXWKMWZ5Y54RE3WC9QK4
+**Read.** [Estimating specific yield](sources/Drainage.lingua#r_05FS2P1NMMN0FMQF1SBKKCW5C1), the operational definition of porosity and specific retention.
+
+A fictional 1,000 cubic metres of rock at porosity 0.20 has 200 cubic metres of void volume. If half the voids contain water, the other half contains 100 cubic metres of other fluid at the stated conditions. That figure describes fluid in place; it does not establish the amount recoverable. Connectivity and the production scenario still matter.
+
+**Work.** Draw two pore systems with equal void volume and different connectivity. Identify the unmeasured assumption behind a recovery prediction.
+
+**Continue.** [Reconcile a reserve revision](Reconcile-a-reserve-revision.lingua#r_7WW9W51CT0PNZ06PW4CQ3YYP1S)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_7PP3CZVXWKMWZ5Y54RE3WC9QK4

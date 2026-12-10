@@ -1,0 +1,11 @@
+Map a response by mode (@acoustical-and-vibration-engineering-map-a-response-by-mode: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "../investigations/invert-a-measured-decay.lingua#r_0P90XN426PAYRR44D5AQ6F01WG") { r_7H7J4QZEMWCQBZ7D6Q1JVV3RNJ
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Read the two-degree-of-freedom and mode superposition chapters.
+
+For mode shapes (1,1) and (1,−1), a symmetric pair of equal forces has zero projection on the second shape. A sensor placed on a node likewise misses that shape even if another location moves strongly. Frequency alone is a poor target for condition monitoring if mode visibility changes after remounting.
+
+**Work.** Design two simulated forcing and sensing arrangements. Predict one missed mode and show how a second sensor restores observability.
+
+**Continue.** [Invert a measured decay](../investigations/invert-a-measured-decay.lingua#r_0P90XN426PAYRR44D5AQ6F01WG)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_7H7J4QZEMWCQBZ7D6Q1JVV3RNJ

@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Read a vapor-compression cycle (@refrigeration-cryogenics-and-cold-chains-read-a-vapor-compression-cycle: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #source "../../physics/thermodynamics-and-heat-transfer/cycles/Refrigerators-heat-pumps-and-real-fluid-states.lingua#r_1T8MW3VM9XZ6B9B53QWK6VRKG1", #refrigeration-cryogenics-and-cold-chains "Predict-a-product-transient.lingua#r_50EE2CSNXBT08J1PD6E182SZFK") { r_6RDRYXMR2A4MX3V049T9AJBQJG
+**Read.** Study [Refrigerators, heat pumps and real-fluid states](../../physics/thermodynamics-and-heat-transfer/cycles/Refrigerators-heat-pumps-and-real-fluid-states.lingua#r_1T8MW3VM9XZ6B9B53QWK6VRKG1), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For a steady illustrative cycle use specific enthalpies of 400, 440, 250 and 250 kJ/kg at evaporator outlet, compressor outlet, condenser outlet and valve outlet. Cooling per unit mass is 150, compressor input 40 and heat rejection 190 kJ/kg. These numbers illustrate conservation; they do not specify a refrigerant or installation.
+
+**Work.** Calculate the cooling coefficient of performance. Replace the actual compression with a hypothetical lower work requirement and identify which states and assumptions would have to change.
+
+**Continue.** [Predict a product transient](Predict-a-product-transient.lingua#r_50EE2CSNXBT08J1PD6E182SZFK)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_6RDRYXMR2A4MX3V049T9AJBQJG

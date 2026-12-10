@@ -1,0 +1,11 @@
+Specify a monitoring window (@construction-and-building-services-engineering-specify-a-monitoring-window: 0, is #chapter, #part-of "../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3", #construction-and-building-services-engineering "read-power-as-a-schedule.lingua#r_3WBVG0TVNP23ENQ0BQK623D0FM") { r_6E5F9JZZF9BY7TR7JWKV3KZB84
+**Read.** [Commissioning a building service](../sources/commissioning-a-building-service.lingua#r_5EPFC1V3S63A0V17NR08D5VY0A). Read Step 2 on functional test and monitoring plans.
+
+A daily mean of 21 degrees can combine eight hours at 19 degrees and eight at 23 with eight at 21. A constant 21 yields the same daily average. A metric limited to occupied hours would treat these histories differently. Timestamps must use the same local clock as booking records.
+
+**Work.** Plot two invented days with equal mean and different occupied conditions. Choose the smallest monitoring interval that still answers your question.
+
+**Continue.** [Read power as a schedule](read-power-as-a-schedule.lingua#r_3WBVG0TVNP23ENQ0BQK623D0FM)
+
+**Return.** [Construction and building services engineering](../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3)
+} r_6E5F9JZZF9BY7TR7JWKV3KZB84

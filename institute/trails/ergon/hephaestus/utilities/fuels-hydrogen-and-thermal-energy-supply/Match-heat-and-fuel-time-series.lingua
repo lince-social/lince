@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Match heat and fuel time series (@fuels-hydrogen-and-thermal-energy-supply-match-heat-and-fuel-time-series: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #fuels-hydrogen-and-thermal-energy-supply "Audit-a-supply-comparison.lingua#r_43AA3DXYPF7RFW5ZE1KXTJADSH") { r_2EPK5Y6TPSXHJGPJFJG5SM3QQ9
+**Read.** [Delivery and storage of natural gas](sources/Gas.lingua#r_61CQEGC66AX1VSVMWFR7E5335B), the explanation of daily and seasonal swings in gas demand.
+
+A district needs 40 MWh of useful heat on a mild day and 80 MWh on a cold day. At a fixed model heat conversion efficiency of 0.8, fuel inputs are 50 and 100 MWh. A contract supplying 75 MWh per day matches the two-day average. It can still leave customers short on the cold day if the district has no storage or supplementary supply. Start with the cold day and the required opening fuel inventory becomes visible.
+
+**Work.** Repeat with ten percent of plant output lost in heat distribution. State the delivery contract and inventory units explicitly. What records separate a low delivery day from a high demand day?
+
+**Continue.** [Audit a supply comparison](Audit-a-supply-comparison.lingua#r_43AA3DXYPF7RFW5ZE1KXTJADSH)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_2EPK5Y6TPSXHJGPJFJG5SM3QQ9

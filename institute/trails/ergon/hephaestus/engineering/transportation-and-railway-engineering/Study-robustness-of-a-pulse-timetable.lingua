@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Study robustness of a pulse timetable (@transportation-and-railway-engineering-study-robustness-of-a-pulse-timetable: 0, is #chapter, #part-of @transportation-and-railway-engineering, #source "../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-process-industry-network-and-scheduling-study.lingua#r_7YE7Q92PG3WT8Y743XF05AX74B", #transportation-and-railway-engineering "Review-a-corridor-renewal-decision.lingua#r_38C6R4PXH469JTHX38RRNBNC3B") { r_4RAH5Y8G2CD6DNEPYZ1GTYYG46
+**Read.** Study [Reproduce and extend a full process-industry supply optimisation study](../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-process-industry-network-and-scheduling-study.lingua#r_7YE7Q92PG3WT8Y743XF05AX74B), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A transfer timetable is a network of interdependent arrivals and departures. If arrival uncertainty is uniformly distributed from zero to six minutes late and transfer slack is four minutes, two thirds of arrivals meet the connection in this toy model. More slack increases success but also the waiting time of on-time passengers. Shared delays can invalidate independent-transfer probabilities.
+
+**Work.** Construct a two-transfer itinerary with correlated disturbances. Compare the exact joint success fraction to multiplying segment success rates. Investigate one alternative connection pattern and keep all operational clearances fixed externally.
+
+**Continue.** [Review a corridor renewal decision](Review-a-corridor-renewal-decision.lingua#r_38C6R4PXH469JTHX38RRNBNC3B)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_4RAH5Y8G2CD6DNEPYZ1GTYYG46

@@ -1,0 +1,11 @@
+Name the measured quantity (@biomedical-engineering-name-the-measured-quantity: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "pair-observations-in-time.lingua#r_4F1JBXFV37WW8TGFK5K2W54AMW") { r_7V46N949GH33PM69HJ59TY2P0C
+**Read.** [Paired measurements in an oximetry study](../sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH). Read Regulatory Science Challenge and identify the two measurement channels.
+
+A monitor displays an estimate computed from a sensor signal. A reference channel offers a separate estimate of the underlying quantity. Name the instrument, unit, location, time and reference before assigning an error. Comparing a displayed percentage to a pulse count per minute would join two different quantities simply because both came from the same probe.
+
+**Work.** Draw the sensor-to-display chain and label three places uncertainty enters. Use invented readings throughout this route.
+
+**Continue.** [Pair observations in time](pair-observations-in-time.lingua#r_4F1JBXFV37WW8TGFK5K2W54AMW)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_7V46N949GH33PM69HJ59TY2P0C

@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Connect refining and rehabilitation (@mineral-resources-extraction-and-refining-systems-connect-refining-and-rehabilitation: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #source "../../engineering/mining-and-mineral-engineering/lifecycle/Plan-closure-from-the-first-design-and-revise-with-evidence.lingua#r_5JNBRXVEJ85P5ZK044HDSF2KRC", #mineral-resources-extraction-and-refining-systems "Couple-grade-and-recovery-uncertainty.lingua#r_4AM0EVH0PAKEP2Y6PC6S692307") { r_5QKGSY1435EW7F44GDMABQD73X
+**Read.** Study [Make closure an evolving physical and working design throughout the mine life](../../engineering/mining-and-mineral-engineering/lifecycle/Plan-closure-from-the-first-design-and-revise-with-evidence.lingua#r_5JNBRXVEJ85P5ZK044HDSF2KRC), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Selling concentrate transfers material to a refinery while waste and closure work can remain at the production site. A financial comparison ending at first sale can therefore omit obligations. A schedule with ten annual monitoring visits followed by five less frequent visits still needs a host for records and a funding assumption.
+
+**Work.** Trace a fictional tonne of concentrate, its residue counterpart, transport and eventual closure evidence. Compare two scenarios with different recoveries and future monitoring requirements.
+
+**Continue.** [Couple grade and recovery uncertainty](Couple-grade-and-recovery-uncertainty.lingua#r_4AM0EVH0PAKEP2Y6PC6S692307)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_5QKGSY1435EW7F44GDMABQD73X

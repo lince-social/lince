@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Plan monitoring after change (@water-and-environmental-engineering-plan-monitoring-after-change: 0, is #chapter, #part-of @water-and-environmental-engineering, #water-and-environmental-engineering "Model-source-availability.lingua#r_68XAVV50T0WND5Y5A6S9JRN4ZT") { r_4V58DM8NEYWQB8SA05WVF5QQN1
+**Read.** [How streamflow is measured](sources/Streamflow.lingua#r_0EPQJND9DQGPM5FEGCX16B635Y), the discussion of erosion, deposition and repeated measurements.
+
+A field crew observes persistent disagreement between measured discharge and values from the old rating after a bed change. An offset sensor or a changed channel are both possible. A reference level check and a new velocity-area measurement address different hypotheses. Retain the old relation and its dates when revising the series.
+
+**Work.** Write a monitoring handover linking raw stage, field visits, rating version, affected dates and unresolved flows. Distinguish evidence for maintenance from evidence for a new rating.
+
+**Continue.** [Model source availability](Model-source-availability.lingua#r_68XAVV50T0WND5Y5A6S9JRN4ZT)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_4V58DM8NEYWQB8SA05WVF5QQN1

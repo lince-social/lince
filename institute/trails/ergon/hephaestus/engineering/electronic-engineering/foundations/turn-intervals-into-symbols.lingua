@@ -1,0 +1,11 @@
+Turn intervals into symbols (@electronic-engineering-turn-intervals-into-symbols: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM", #electronic-engineering "calculate-a-noise-margin.lingua#r_5N3HFR512DB34F34BKQ4QWFDFS") { r_0RKBSN26GP0Z0AS0S81EQHNCVG
+**Read.** [Signals and digital limits](../sources/signals-and-digital-limits.lingua#r_2V9ZVSAHSAQT16PA4Z0NA3JJVJ). Find the lecture’s legal input ranges.
+
+A fictional receiver accepts low at or below 0.7 V and high at or above 1.8 V. Samples of 0.6, 1.0 and 2.1 V therefore give low, unspecified and high. Unspecified means the interface contract cannot promise a symbol. Assigning the middle reading a third valid digital state would require another specification.
+
+**Work.** Classify five invented readings including both exact boundaries. Indicate which classifications depend on measurement uncertainty.
+
+**Continue.** [Calculate a noise margin](calculate-a-noise-margin.lingua#r_5N3HFR512DB34F34BKQ4QWFDFS)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_0RKBSN26GP0Z0AS0S81EQHNCVG

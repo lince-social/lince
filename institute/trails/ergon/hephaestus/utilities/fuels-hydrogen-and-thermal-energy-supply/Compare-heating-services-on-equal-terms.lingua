@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Compare heating services on equal terms (@fuels-hydrogen-and-thermal-energy-supply-compare-heating-services-on-equal-terms: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #source "../../physics/thermodynamics-and-heat-transfer/cycles/Cogeneration-cascades-and-thermal-storage-accounts.lingua#r_35K417BYMW9C4NMWQVF36K6A2K", #fuels-hydrogen-and-thermal-energy-supply "Count-network-and-inventory-limits.lingua#r_29083WCJXFK5ZHE8BXXV69MN3J") { r_5YSJZDCBP1WKS18CP0K26556B0
+**Read.** Study [Cogeneration, heat cascades and storage accounts](../../physics/thermodynamics-and-heat-transfer/cycles/Cogeneration-cascades-and-thermal-storage-accounts.lingua#r_35K417BYMW9C4NMWQVF36K6A2K), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A plant delivers 40 units of electricity and 45 units of heat from 100 fuel units. An 85 percent combined utilization is meaningful only for the portion of heat used at a suitable temperature and time. If useful demand accepts 30 heat units, combined delivered utilization becomes 70 percent.
+
+**Work.** Write separate electricity and useful-heat ledgers. Compare a storage option and a seasonal customer using the same hourly service requests.
+
+**Continue.** [Count network and inventory limits](Count-network-and-inventory-limits.lingua#r_29083WCJXFK5ZHE8BXXV69MN3J)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_5YSJZDCBP1WKS18CP0K26556B0

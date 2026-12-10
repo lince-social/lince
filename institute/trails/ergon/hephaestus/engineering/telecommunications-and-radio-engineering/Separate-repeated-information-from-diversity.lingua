@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Separate repeated information from diversity (@telecommunications-and-radio-engineering-separate-repeated-information-from-diversity: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #telecommunications-and-radio-engineering "Audit-a-communications-service.lingua#r_5EZWPNCHGNW98SPVJFTAFCRPN7") { r_0EG32CTJ9Z6FTR7RCT6PP8YTVF
+**Read.** [Radio station WWV](sources/WWV.lingua#r_1A9AN1HA7WBE4CC19WRWX9Z3PX), the reason for carrying the same information at several frequencies.
+
+Two paths can sometimes fail together. If each misses ten of 100 messages, combined reception can miss anywhere from zero to ten, depending on which messages were missed. Multiplying miss rates implicitly assumes independence. Keep message identifiers and timestamps to test coincidence.
+
+**Work.** Build two reception tables with identical individual miss counts and different combined outcomes. State the service metric that distinguishes them.
+
+**Continue.** [Audit a communications service](Audit-a-communications-service.lingua#r_5EZWPNCHGNW98SPVJFTAFCRPN7)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_0EG32CTJ9Z6FTR7RCT6PP8YTVF

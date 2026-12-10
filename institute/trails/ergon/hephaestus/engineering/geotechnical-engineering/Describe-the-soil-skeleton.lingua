@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Describe the soil skeleton (@geotechnical-engineering-describe-the-soil-skeleton: 0, is #chapter, #part-of @geotechnical-engineering, #geotechnical-engineering "Account-for-drainage.lingua#r_6J1K6R57R2QP4J1A13J6ABAK40") { r_1QBQ3HSXZ7W1PHKTJVDZFD47V4
+**Read.** [Estimating Specific Yield](sources/Yield.lingua#r_6N5W76VB6FWW48RAKYG1CQVXFE), equation 1 and the definition of porosity.
+
+Take a one-litre soil specimen with 0.65 litres of solids. Its void volume is 0.35 litres. Porosity is 0.35 of bulk volume, while void ratio divides by solids volume and is about 0.538. Pores can contain air, water or both. Confusing the two ratios gives inconsistent storage estimates.
+
+**Work.** For a two-litre sample at porosity 0.25 compute void volume and void ratio. Sketch partially saturated and saturated versions at equal porosity.
+
+**Continue.** [Account for drainage](Account-for-drainage.lingua#r_6J1K6R57R2QP4J1A13J6ABAK40)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_1QBQ3HSXZ7W1PHKTJVDZFD47V4

@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Predict a product transient (@refrigeration-cryogenics-and-cold-chains-predict-a-product-transient: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #source "../../physics/thermodynamics-and-heat-transfer/transients/Lumped-capacity-Biot-number-and-response-time.lingua#r_57VKB47NKFZ5FDGMVK9RAQ0WJ3", #refrigeration-cryogenics-and-cold-chains "Estimate-a-cold-hold-period.lingua#r_6YB96P1W0RB81RCRCBK382AS4M") { r_50EE2CSNXBT08J1PD6E182SZFK
+**Read.** Study [Lumped capacity, Biot number and response time](../../physics/thermodynamics-and-heat-transfer/transients/Lumped-capacity-Biot-number-and-response-time.lingua#r_57VKB47NKFZ5FDGMVK9RAQ0WJ3), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For a small nearly uniform body with constant heat transfer conditions, its temperature difference from the environment decays exponentially. After one time constant the remaining fraction is about 0.37. A large crate can have a warm core while its surface follows this estimate closely. Biot number compares internal and boundary thermal resistances.
+
+**Work.** Compare two packages with equal mass and different exposed area. Calculate the relative time constants under equal heat-transfer coefficients and specify a measurement that tests spatial uniformity.
+
+**Continue.** [Estimate a cold hold period](Estimate-a-cold-hold-period.lingua#r_6YB96P1W0RB81RCRCBK382AS4M)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_50EE2CSNXBT08J1PD6E182SZFK

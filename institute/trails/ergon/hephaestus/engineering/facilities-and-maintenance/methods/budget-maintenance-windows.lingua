@@ -1,0 +1,11 @@
+Budget maintenance windows (@facilities-and-maintenance-budget-maintenance-windows: 0, is #chapter, #part-of "../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28", #facilities-and-maintenance "balance-spares-and-recovery.lingua#r_2AMA0GKSSE8TF1DEFQSSMBKXM9") { r_44Z42M5YM918B3EMYWG7TEH9QD
+**Read.** [Maintenance programmes and observed condition](../sources/maintenance-programmes-and-observed-condition.lingua#r_3BEKBHKKC7YAQM9W78W9SFEPMN). Read 5.5 and 5.6 on organising a reliability-centred programme.
+
+A lab and its archive share one room cooling service. Two separate one-hour service outages interrupt both functions twice; bundling tasks might shorten disruption but requires both qualified crews and available spares. A shared upstream dependency defeats a nominally independent schedule.
+
+**Work.** Build a precedence table for both interventions with access, responsibility, restoration and service acceptance. Calculate earliest completion given one scarce technician.
+
+**Continue.** [Balance spares and recovery](balance-spares-and-recovery.lingua#r_2AMA0GKSSE8TF1DEFQSSMBKXM9)
+
+**Return.** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_44Z42M5YM918B3EMYWG7TEH9QD

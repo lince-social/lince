@@ -1,0 +1,11 @@
+Balance a component (@chemical-and-process-engineering-balance-a-component: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "follow-accumulation.lingua#r_6VDBJQGVRK95X5QVF7R3QQVX3S") { r_1HGYD50TB5AJB2YCQA7YCCR7X8
+**Read.** [Recycle mass balances](../sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F). Read the nonreactive balance objective and follow the Material Balances refresher.
+
+Mix 8 kg of water with 2 kg of a solution containing 10 percent salt by mass. Salt entering is 0.2 kg. Without losses the 10 kg mixture contains 2 percent salt by mass. The feed percentages cannot be averaged directly because the input masses differ.
+
+**Work.** Draw the balances for total, salt and water separately. Check whether all three are independent equations.
+
+**Continue.** [Follow accumulation](follow-accumulation.lingua#r_6VDBJQGVRK95X5QVF7R3QQVX3S)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_1HGYD50TB5AJB2YCQA7YCCR7X8

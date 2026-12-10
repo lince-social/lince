@@ -1,0 +1,10 @@
+Import "sources/exchanger-profiles-and-process-integration.lingua"
+Import "sources/recycle-mass-balances.lingua"
+
+Chemical and process engineering readings (@chemical-and-process-engineering-sources: 0, is #chapter, #part-of "Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ") { r_0N4ZP3CJFW6XDTM0GFQCXQAADC
+- [Recycle mass balances](sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F)
+
+- [Exchanger profiles and process integration](sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P)
+
+**Return.** [Chemical and process engineering](Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_0N4ZP3CJFW6XDTM0GFQCXQAADC

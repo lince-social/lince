@@ -1,0 +1,13 @@
+Interpret a service meter (@facilities-and-maintenance-interpret-a-service-meter: 0, is #chapter, #part-of "../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28", #facilities-and-maintenance "decide-when-to-replace.lingua#r_5FCS23H2QFC4Y0EZEN0BMFDWX0") { r_33Y7BRNHRA2NTSP0YQ03BK0SEM
+**Read.** [From building investigation to ongoing upkeep](../sources/from-building-investigation-to-ongoing-upkeep.lingua#r_6CC327KTDYSZ7C6E8J8S4MC8R5). Read the test-plan and estimates passage in Step 2.
+
+A digital service consumes 18 kWh over six hours, an average of 3 kW. A replacement is proposed because power is deemed excessive. Without workload, serving hours and equipment boundary the claim has no usable comparator. A larger workload could give a higher average yet lower energy per completed job.
+
+**Work.** Use the digital infrastructure branch to choose one service denominator and a facility boundary. Write what the next operator should record.
+
+**Branch.** [Digital infrastructure manufacture and operation](../digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+
+**Continue.** [Decide when to replace](decide-when-to-replace.lingua#r_5FCS23H2QFC4Y0EZEN0BMFDWX0)
+
+**Return.** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_33Y7BRNHRA2NTSP0YQ03BK0SEM

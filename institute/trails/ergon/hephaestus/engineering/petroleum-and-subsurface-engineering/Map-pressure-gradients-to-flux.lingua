@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Map pressure gradients to flux (@petroleum-and-subsurface-engineering-map-pressure-gradients-to-flux: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #source "../../physics/fluid-dynamics/viscous/Porous-flow-Darcy-flux-and-the-scale-of-a-permeability.lingua#r_6F57YVHJSPPTDA0FGV79KTX1QY", #petroleum-and-subsurface-engineering "Test-competing-subsurface-models.lingua#r_7W00NTVXAS5N0AJTEXANN19XGF") { r_29344GHWH56P5E2FT4WXJDXNHV
+**Read.** Study [Porous flow, Darcy flux and the scale of a permeability](../../physics/fluid-dynamics/viscous/Porous-flow-Darcy-flux-and-the-scale-of-a-permeability.lingua#r_6F57YVHJSPPTDA0FGV79KTX1QY), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+In a single-phase water analogue, hydraulic conductivity of 2 metres per day and hydraulic gradient 0.01 imply Darcy flux magnitude 0.02 metres per day. Average mobile-pore velocity is flux divided by effective porosity under the stated assumptions. A multiphase reservoir requires additional constitutive data.
+
+**Work.** Compute velocities for effective porosities 0.1 and 0.25. Draw two rock structures with the same bulk porosity but different connected flow paths and explain the scale limits.
+
+**Continue.** [Test competing subsurface models](Test-competing-subsurface-models.lingua#r_7W00NTVXAS5N0AJTEXANN19XGF)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_29344GHWH56P5E2FT4WXJDXNHV

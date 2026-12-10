@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Dispatch a finite store (@electricity-infrastructure-and-energy-storage-dispatch-a-finite-store: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #source "../../engineering/electrical-power-engineering/systems/Storage-power-energy-state-and-converter-interfaces.lingua#r_558Q64EG1RKH177QHXP6RYXA98", #electricity-infrastructure-and-energy-storage "Model-a-small-power-network.lingua#r_21WWBQ9WZWV8PAEZEBZQFFV0RW") { r_7CG211ESSQ0NA03K2P4MRWV122
+**Read.** Study [Storage power, energy, state and converter interfaces](../../engineering/electrical-power-engineering/systems/Storage-power-energy-state-and-converter-interfaces.lingua#r_558Q64EG1RKH177QHXP6RYXA98), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A store begins with 4 MWh internally, receives 2 MWh at 90 percent charging efficiency and delivers 1.8 MWh at 90 percent discharge efficiency. Closing internal energy is 4+1.8−2=3.8 MWh. Applying both efficiencies to every flow would understate usable inventory.
+
+**Work.** Trace four intervals with one charge-limit violation and one lower energy bound. Retain rejected energy and unmet demand as separate accounts.
+
+**Continue.** [Model a small power network](Model-a-small-power-network.lingua#r_21WWBQ9WZWV8PAEZEBZQFFV0RW)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_7CG211ESSQ0NA03K2P4MRWV122

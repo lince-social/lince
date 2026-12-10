@@ -1,0 +1,11 @@
+Challenge a remaining-life forecast (@batteries-and-electrochemical-energy-systems-challenge-a-remaining-life-forecast: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419") { r_3H58X84TQQVM442SZY7A2DB88P
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read the transport and equivalent-circuit passages and the secondary-use discussion.
+
+A capacity trend taken at different temperatures confounds changing test conditions with irreversible decline. A forecast trained only on units surviving to the last month also omits early failures. Review both data selection and physics before extrapolating. A different duty profile in second use changes the meaning of a passing result.
+
+**Work.** Reserve a late interval and an entire synthetic unit for independent validation. Quantify error, critique one bias and revise the forecast or explicitly withdraw it when it cannot be defended. Document what a future maintainer must measure.
+
+**Continue.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_3H58X84TQQVM442SZY7A2DB88P

@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Trace a cooling cycle (@refrigeration-cryogenics-and-cold-chains-trace-a-cooling-cycle: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #refrigeration-cryogenics-and-cold-chains "Compare-useful-cooling-and-work.lingua#r_4C3NHGRNBNT3CTKN7FNMS1FCDG") { r_5YH2GMJ9D3AWGV8DC9J31S1227
+**Read.** [First law for closed systems](sources/Balances.lingua#r_68GDW5E1BC08G0D3GTJ8M6PE7E), Example 1, diagram and final energy balance.
+
+Follow the working fluid around the full cycle. It returns to its initial state, while the cold space has given up heat and the warm space has received heat. With 8 kW removed and 3 kW of work supplied, 11 kW must be rejected at steady state. The warm side needs capacity as well as the cold side.
+
+**Work.** Draw three arrows around the machine. Move the boundary to include the cold room and identify which arrow becomes internal.
+
+**Continue.** [Compare useful cooling and work](Compare-useful-cooling-and-work.lingua#r_4C3NHGRNBNT3CTKN7FNMS1FCDG)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_5YH2GMJ9D3AWGV8DC9J31S1227

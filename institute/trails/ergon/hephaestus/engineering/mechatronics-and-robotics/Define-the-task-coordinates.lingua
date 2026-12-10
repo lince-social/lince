@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Define the task coordinates (@mechatronics-and-robotics-define-the-task-coordinates: 0, is #chapter, #part-of @mechatronics-and-robotics, #mechatronics-and-robotics "Estimate-reach.lingua#r_3Q9FR5DCZ2S25SQMM88M9BST84") { r_2H0TQEKGBJ7NNSMRKFM9EESSTE
+**Read.** [Task space and workspace](sources/Workspace.lingua#r_64327SXSCB3JKTR1V0AE7PZ5D3), the marker-on-board example in the transcript.
+
+A pen plotter needs a point on paper, described by two coordinates. Its motors may instead report belt lengths or angles. The task can remain identical while the mechanism changes. If a tool must also maintain orientation, a point on the page no longer fully specifies the task.
+
+**Work.** Draw two mechanisms that place a point in the plane. For each identify commanded variables, observed variables and one task the mechanism cannot perform.
+
+**Continue.** [Estimate reach](Estimate-reach.lingua#r_3Q9FR5DCZ2S25SQMM88M9BST84)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_2H0TQEKGBJ7NNSMRKFM9EESSTE

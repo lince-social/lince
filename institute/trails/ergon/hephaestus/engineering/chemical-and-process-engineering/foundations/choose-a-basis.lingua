@@ -1,0 +1,11 @@
+Choose a basis (@chemical-and-process-engineering-choose-a-basis: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "balance-a-component.lingua#r_1HGYD50TB5AJB2YCQA7YCCR7X8") { r_5HV9VNYCV9DHBMNJ1AFFVGMR5N
+**Read.** [Recycle mass balances](../sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F). Read the prerequisite Material Balances and identify what crosses the boundary.
+
+A tank receives 12 kg of solution during six minutes. This could be reported as an average 2 kg/min. Neither statement establishes a constant instantaneous flow. Adding an inventory in kilograms directly to a flow in kilograms per minute produces an undefined result until a time interval is chosen.
+
+**Work.** Express 30 kg delivered in 15 minutes as a rate. Sketch two different arrival histories with the same total mass.
+
+**Continue.** [Balance a component](balance-a-component.lingua#r_1HGYD50TB5AJB2YCQA7YCCR7X8)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_5HV9VNYCV9DHBMNJ1AFFVGMR5N

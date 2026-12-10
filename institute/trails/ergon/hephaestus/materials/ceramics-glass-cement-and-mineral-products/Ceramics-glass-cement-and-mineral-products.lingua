@@ -1,5 +1,56 @@
-Ceramics, glass, cement, and mineral products (@ceramics-glass-cement-and-mineral-products: 0, is #chapter, #outline) { r_3RDJQY81P7KTR82EDETYYE6S37
+Import "Scale-brittle-survival-by-stressed-volume.lingua"
+Import "Investigate-a-product-durability-claim.lingua"
+Import "Model-densification-and-yield.lingua"
+Import "Track-glass-thermal-history.lingua"
+Import "Distinguish-hydration-and-packing.lingua"
+Import "Distinguish-mineral-product-routes.lingua"
+Import "Allow-for-shrinkage.lingua"
+Import "Connect-size-and-volume.lingua"
+Import "Read-a-firing-defect.lingua"
+Import "Separate-glass-streams.lingua"
+Import "Verify-delivered-product.lingua"
+Import "Sources.lingua"
+
+Ceramics, glass, cement, and mineral products (@ceramics-glass-cement-and-mineral-products: 0, is #chapter, #ceramics-glass-cement-and-mineral-products "Distinguish-mineral-product-routes.lingua#r_3Z0NZ1W1VB4GQ2KNQ2EQA6NTBG") { r_3RDJQY81P7KTR82EDETYYE6S37
 This material investigates the production of mineral-based materials used in structures, optics, electronics, and industrial equipment. It connects feedstocks, formulation, furnaces, forming, firing, finishing, and quality with energy, refractories, machinery, and the properties demanded by different applications.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Distinguish mineral product routes](Distinguish-mineral-product-routes.lingua#r_3Z0NZ1W1VB4GQ2KNQ2EQA6NTBG) | the forming-to-firing sequence in §4.1.5 |
+| [Allow for shrinkage](Allow-for-shrinkage.lingua#r_3ZDH0GHPVKRZCH11HKPWWJZPZR) | the paragraph on oversizing the green body |
+| [Connect size and volume](Connect-size-and-volume.lingua#r_3226W80W7F6NH53H4PV0H3S7XF) | the distinction between reduction in volume and final dimensions |
+| [Read a firing defect](Read-a-firing-defect.lingua#r_22BF3MV81S132PMPB7FHHJDTS6) | the discussion of microstructure formed during firing |
+| [Separate glass streams](Separate-glass-streams.lingua#r_7QFX7K0YSG1Z41PY1B9715JGV0) | the Overview and Summary Table, product definitions |
+| [Verify delivered product](Verify-delivered-product.lingua#r_5WZS9ZAKCT8XG34M2XSRNHZ8AS) | the opening discussion of final geometry and machining cost |
+
+[Source editions and access](Sources.lingua#r_6CKSJAC06NYB9W3NJNMA2VZH1Y).
+
+The foundation relates shaping, firing, hydration, dimensional change, cullet recovery and product qualification. Continue across the mineral and material foundations. Glass and cement chemistry, fracture, emissions and independent process selection were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Model densification and yield](Model-densification-and-yield.lingua#r_3T9F5GBS2Z1N64FTD24N6GB6AT) | Sintering pressure assisted consolidation and grain growth |
+| [Track glass thermal history](Track-glass-thermal-history.lingua#r_7M89BTGP4HJ1KNV0KM4PXBFTJE) | Glass melting fining shaping and annealing |
+| [Distinguish hydration and packing](Distinguish-hydration-and-packing.lingua#r_23KJ42C41HB9FVN1NTDZ341HFA) | Cementitious materials hydration packing and curing |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Scale brittle survival by stressed volume](Scale-brittle-survival-by-stressed-volume.lingua#r_73C4NCWMD7EFGY79DY1EJB4ARM) | Brittle strength statistics and effective volume |
+| [Investigate a product durability claim](Investigate-a-product-durability-claim.lingua#r_0VSS60F8YY0MVBHJY17B3DJND0) | Advanced study of glass ceramic or cement durability |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#ceramics-glass-cement-and-mineral-products` predicate selects the lessons in reading order.
 } r_3RDJQY81P7KTR82EDETYYE6S37

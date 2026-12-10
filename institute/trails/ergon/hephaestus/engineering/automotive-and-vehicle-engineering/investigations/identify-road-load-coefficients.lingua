@@ -1,0 +1,11 @@
+Identify road-load coefficients (@automotive-and-vehicle-engineering-identify-road-load-coefficients: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "investigate-an-energy-and-ride-trade.lingua#r_703W9SB7QVMHA94AX4WZBS84CP") { r_6NCKGRQJRGY9SGKYKEYEET4PNK
+**Read.** [Tyre performance and service evidence](../sources/tyre-performance-and-service-evidence.lingua#r_0JA33DWEPMCSMM0J5Y7YRWWTHS). Read the rolling resistance and design trade-off passages alongside the trip energy model.
+
+Assume a level-road paper model F=a+bv². Synthetic resistance is 110 N at 10 m/s and 140 N at 20 m/s. Subtraction gives b=0.10 N·s²/m² and a=100 N. A constant headwind can distort this inference because drag depends on air-relative speed. Matching two points cannot validate a two-parameter model.
+
+**Work.** Predict force at a held-out 15 m/s, compare with invented 130 N and plot residuals. Fit a wind-dependent alternative and identify what extra observations make the coefficients distinguishable.
+
+**Continue.** [Investigate an energy and ride trade](investigate-an-energy-and-ride-trade.lingua#r_703W9SB7QVMHA94AX4WZBS84CP)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_6NCKGRQJRGY9SGKYKEYEET4PNK

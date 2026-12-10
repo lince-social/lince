@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Test the machined surface (@machine-tools-and-precision-production-infrastructure-test-the-machined-surface: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #source "../../engineering/mechanical-engineering-and-machine-design/manufacturing/Grinding-finishing-and-surface-integrity.lingua#r_12K4CHMHGKAMEDRWYQGS5P7FEB", #machine-tools-and-precision-production-infrastructure "Separate-geometric-and-thermal-error.lingua#r_55ZH5QXDSFJ010XCVDDCDSPKS7") { r_6X09NMA8017T2AJM9GXE7BGYYJ
+**Read.** Study [Grinding, finishing and surface integrity](../../engineering/mechanical-engineering-and-machine-design/manufacturing/Grinding-finishing-and-surface-integrity.lingua#r_12K4CHMHGKAMEDRWYQGS5P7FEB), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two surfaces can meet the same average roughness value while different directional marks alter sliding or sealing. Finishing history may also change the near-surface material. Identify the function before selecting a surface descriptor and sampling direction.
+
+**Work.** Design a comparison of two finishing routes at matched dimensions. Include direction, sample length, material condition and a functional test. Explain how an acceptable mean can coexist with one decisive local defect.
+
+**Continue.** [Separate geometric and thermal error](Separate-geometric-and-thermal-error.lingua#r_55ZH5QXDSFJ010XCVDDCDSPKS7)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_6X09NMA8017T2AJM9GXE7BGYYJ

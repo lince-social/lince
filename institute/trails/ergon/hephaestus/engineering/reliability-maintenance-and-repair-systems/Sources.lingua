@@ -1,0 +1,13 @@
+Import "sources/Lifetime.lingua"
+Import "sources/Censoring.lingua"
+Import "sources/Age.lingua"
+Import "sources/Exponential.lingua"
+Import "sources/Modes.lingua"
+
+Readings for reliability maintenance and repair systems (@reliability-maintenance-and-repair-systems-sources: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems) { r_7SWEZEGPNNAJVJWY0NYV1HS50K
+- [Repairable systems and lifetime distributions](sources/Lifetime.lingua#r_1TX2S3GXT56EXW4QSHR63TYZ9B)
+- [Censoring](sources/Censoring.lingua#r_1RJVQCAV0FF6N2QER919CYXAEH)
+- [Bathtub curve](sources/Age.lingua#r_13RDJR6MRMB6DP7HGNRJ23FWAM)
+- [Exponential model](sources/Exponential.lingua#r_7P90X78ZJS475BY1958Y9J7783)
+- [Competing risk model](sources/Modes.lingua#r_4DJ7EJC7GEH4QAJ08BKA340ACP)
+} r_7SWEZEGPNNAJVJWY0NYV1HS50K

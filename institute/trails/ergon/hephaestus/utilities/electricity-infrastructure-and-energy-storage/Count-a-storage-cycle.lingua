@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Count a storage cycle (@electricity-infrastructure-and-energy-storage-count-a-storage-cycle: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #electricity-infrastructure-and-energy-storage "Match-demand-to-duration.lingua#r_3Q7280YMB6KHBXXZM57RZHDPT8") { r_5T2Y573YJVVJDCCE9VYE01CFB5
+**Read.** [Energy storage for electricity generation](sources/Storage.lingua#r_1QT6XW1NVWFGY4QV9Y4GQ418E4), the pumped-storage description, from pumping to generation.
+
+Measure a cycle between equal reservoir levels with no natural inflow. Suppose pumping takes 100 MWh and later generation returns 78 MWh. Round-trip efficiency at these electrical meters is 78 percent. The difference of 22 MWh covers conversion and other losses inside the boundary. At the grid boundary, entering 78 as generation while omitting the earlier 100 as demand would create a fictitious energy source.
+
+**Work.** Reconcile the two meter readings on a daily ledger when pumping occurs before midnight and generation after it. Include a stored-energy term and state what more you would need to measure it.
+
+**Continue.** [Match demand to duration](Match-demand-to-duration.lingua#r_3Q7280YMB6KHBXXZM57RZHDPT8)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_5T2Y573YJVVJDCCE9VYE01CFB5

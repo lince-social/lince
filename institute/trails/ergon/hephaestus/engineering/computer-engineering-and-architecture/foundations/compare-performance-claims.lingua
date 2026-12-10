@@ -1,0 +1,11 @@
+Compare performance claims (@computer-engineering-and-architecture-compare-performance-claims: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "../methods/distinguish-latency-from-throughput.lingua#r_3KW5VRYG4KJN3CG58VQXAD3ERY") { r_7GW7K8H4XXVKTRK6E7JTK73ESQ
+**Read.** [Building a datapath and memory hierarchy](../sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB). Read lecture 14 where average latency enters the performance claim.
+
+With a one-cycle lookup plus nine extra cycles on a miss, four misses in twenty accesses incur 20 + 36 = 56 cycles. The mean is 2.8 cycles per access. If all misses occur together the same mean can accompany a much longer pause during one phase of work.
+
+**Work.** Give two traces with four misses and different orderings. Describe one service requirement the average cannot verify.
+
+**Continue.** [Distinguish latency from throughput](../methods/distinguish-latency-from-throughput.lingua#r_3KW5VRYG4KJN3CG58VQXAD3ERY)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_7GW7K8H4XXVKTRK6E7JTK73ESQ

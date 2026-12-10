@@ -1,0 +1,11 @@
+Pair observations in time (@biomedical-engineering-pair-observations-in-time: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "calculate-signed-error.lingua#r_4NN7PHF2X34BFXTCN5BNDEG61W") { r_4F1JBXFV37WW8TGFK5K2W54AMW
+**Read.** [Paired measurements in an oximetry study](../sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH). Read the sentence describing simultaneous measurements.
+
+A synthetic reference signal changes from 90 to 94 units over an interval. A device matches it at both endpoints. Pairing the last display with the first reference falsely produces an error of four units. Sampling time and display refresh time can differ; a common timestamp label alone does not establish alignment.
+
+**Work.** Draw a timing diagram with a two-sample moving average and label its effective delay after a sudden change.
+
+**Continue.** [Calculate signed error](calculate-signed-error.lingua#r_4NN7PHF2X34BFXTCN5BNDEG61W)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_4F1JBXFV37WW8TGFK5K2W54AMW

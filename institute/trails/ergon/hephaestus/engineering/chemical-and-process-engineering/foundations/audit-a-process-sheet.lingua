@@ -1,0 +1,11 @@
+Audit a process sheet (@chemical-and-process-engineering-audit-a-process-sheet: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "../methods/reconcile-the-heat-duty.lingua#r_385JMEJ8WJFJQGH5HQZQDM9K3E") { r_6283NBV195GDNPF0G7Z17XGN6X
+**Read.** [Recycle mass balances](../sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F). Read the instructions for solving the example before viewing the worked answer.
+
+A report lists fresh flow 6 kg/min, internal return 9, mixed flow 15, and final discharge 5. Around the mixer the values close. Around the whole process they leave a 1 kg/min residual. A rising inventory, an unlisted exit, and a biased meter are competing explanations. Choosing one prematurely would conceal the others.
+
+**Work.** Write a reconciliation memo requesting one observation per explanation. Predict the inventory trend over ten minutes if accumulation alone explains the residual.
+
+**Continue.** [Reconcile the heat duty](../methods/reconcile-the-heat-duty.lingua#r_385JMEJ8WJFJQGH5HQZQDM9K3E)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_6283NBV195GDNPF0G7Z17XGN6X

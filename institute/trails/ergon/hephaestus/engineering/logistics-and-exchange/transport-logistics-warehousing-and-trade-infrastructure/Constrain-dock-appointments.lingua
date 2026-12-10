@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Constrain dock appointments (@transport-logistics-warehousing-and-trade-infrastructure-constrain-dock-appointments: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #source "../../../materials/chemical-feedstocks-and-supply-systems/inventory/Working-capacity-shipment-sizes-and-receiving-windows.lingua#r_0GBGVZ3PMK40GFB457GW0MWQAK", #transport-logistics-warehousing-and-trade-infrastructure "Preserve-lot-identity-in-transit.lingua#r_5VDA4GBYT8T3TF4E7XQ1JBKVD9") { r_3VDB07V5YNN5MC2XFE30CTVDTJ
+**Read.** Study [Reconcile inventory policy with storage and transfer capacity](../../../materials/chemical-feedstocks-and-supply-systems/inventory/Working-capacity-shipment-sizes-and-receiving-windows.lingua#r_0GBGVZ3PMK40GFB457GW0MWQAK), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A depot has 30 usable positions, 18 occupied and a confirmed dispatch of 8 later today. An inbound batch of 16 fits after that dispatch but not before it. Treating today's total capacity as continuously available makes the plan infeasible. Delayed release or inspection can further reduce positions.
+
+**Work.** Make a time-indexed capacity ledger with late dispatch, partial unload and inspection hold. Compare reserving a second dock with changing the appointment.
+
+**Continue.** [Preserve lot identity in transit](Preserve-lot-identity-in-transit.lingua#r_5VDA4GBYT8T3TF4E7XQ1JBKVD9)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_3VDB07V5YNN5MC2XFE30CTVDTJ

@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Measure transport work (@transport-logistics-warehousing-and-trade-infrastructure-measure-transport-work: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #transport-logistics-warehousing-and-trade-infrastructure "Trace-dock-flow.lingua#r_2FY822932BDJZZ833KBT0R77DA") { r_3KADSTRGF4R5WDAFCEZCR6GHA7
+**Read.** [Freight Analysis Framework](sources/Freight-flows.lingua#r_2SNFAQE9F32MB97DK41CCSGX5V), the regional data description, especially ton-miles.
+
+Moving 8 tons for 50 miles gives 400 ton-miles. Moving a further 2 tons for 150 miles gives 300. The fleet total is 700 ton-miles, or 70 miles per ton moved. Averaging route lengths without weighting would give 100 miles. Neither figure determines time, cost or equipment required.
+
+**Work.** Compute passenger or freight work for an outbound load and an empty return. Show why the vehicle travels even when its payload work is zero.
+
+**Continue.** [Trace dock flow](Trace-dock-flow.lingua#r_2FY822932BDJZZ833KBT0R77DA)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_3KADSTRGF4R5WDAFCEZCR6GHA7

@@ -1,0 +1,7 @@
+Import "sources/Freight-flows.lingua"
+Import "sources/Inventory.lingua"
+
+Readings for transport logistics warehousing and trade infrastructure (@transport-logistics-warehousing-and-trade-infrastructure-sources: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure) { r_55NP1A8TMGS8SBH0Q7XK1RAJ3N
+- [Freight Analysis Framework](sources/Freight-flows.lingua#r_2SNFAQE9F32MB97DK41CCSGX5V)
+- [Inventory Analytics](sources/Inventory.lingua#r_4H72KTD39YH1FQGJ3S7MP9PSX8)
+} r_55NP1A8TMGS8SBH0Q7XK1RAJ3N

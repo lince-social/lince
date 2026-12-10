@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Assign stock to a promise (@logistics-and-exchange-assign-stock-to-a-promise: 0, is #chapter, #part-of @logistics-and-exchange, #logistics-and-exchange "Coordinate-an-exchange.lingua#r_2HH9S223FA2NED6B0F5GMP93WF") { r_24RKCXD52K00JBKTYTPC0JAC0C
+**Read.** [Supply — stock and replenishment](sources/Supply.lingua#r_0YEDZJPJ4RB54BKN6YG10FWWRW), the distinction between purchase need and physically measured water.
+
+A storeroom contains 20 units, three quarantined and ten reserved. Free stock is seven under a rule that forbids sale of reserved and quarantined goods. A supplier promises eight tomorrow. Listing 15 as available today confuses a promise with stock. A signed delivery note adds evidence of arrival; acceptance can still be pending.
+
+**Work.** Construct a table separating planned, confirmed, received, released and allocated units. Add a partial shipment and explain what can now be promised.
+
+**Continue.** [Coordinate an exchange](Coordinate-an-exchange.lingua#r_2HH9S223FA2NED6B0F5GMP93WF)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_24RKCXD52K00JBKTYTPC0JAC0C

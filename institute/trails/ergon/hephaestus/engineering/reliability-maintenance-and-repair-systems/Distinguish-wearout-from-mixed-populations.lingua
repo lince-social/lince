@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Distinguish wearout from mixed populations (@reliability-maintenance-and-repair-systems-distinguish-wearout-from-mixed-populations: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #source "../mechanical-engineering-and-machine-design/study/Advanced-study-of-failure-prognosis-and-restoration.lingua#r_61M6ZQR4JBTJDPTVZ714SYNQH0", #reliability-maintenance-and-repair-systems "Defend-a-maintenance-policy.lingua#r_5F01BZ77Y86ZSR3MEPF81PZBBS") { r_79VCATH6F5Y2VYKVXVV87ZACE6
+**Read.** Study [Advanced study of failure, prognosis and restoration](../mechanical-engineering-and-machine-design/study/Advanced-study-of-failure-prognosis-and-restoration.lingua#r_61M6ZQR4JBTJDPTVZ714SYNQH0), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A mixed fleet can show changing aggregate failure behavior even if each subgroup has constant hazard. If half the units have hazard 0.02 per hour and half 0.002, initial fleet hazard is 0.011. Early failures preferentially remove the high-hazard subgroup, lowering the hazard among survivors. A falling aggregate trend need not demonstrate that individual units improve with age.
+
+**Work.** Derive the mixture survival curve and the hazard conditional on survival to hour 100. Compare with a single exponential fitted to the initial rate and identify subgroup observations that would challenge the mixture explanation.
+
+**Continue.** [Defend a maintenance policy](Defend-a-maintenance-policy.lingua#r_5F01BZ77Y86ZSR3MEPF81PZBBS)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_79VCATH6F5Y2VYKVXVV87ZACE6

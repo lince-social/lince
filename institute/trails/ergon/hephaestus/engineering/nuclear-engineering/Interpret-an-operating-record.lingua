@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Interpret an operating record (@nuclear-engineering-interpret-an-operating-record: 0, is #chapter, #part-of @nuclear-engineering, #nuclear-engineering "Follow-material-after-service.lingua#r_7FK3V55G2JAMHBKSWSCKWJZWX5") { r_4YPSER1HK731XSDAGK9TABERBF
+**Read.** [What is nuclear energy](sources/Nuclear-energy.lingua#r_4CWJXPKA7E99169XDBVMBMMZAN), the description of electrical generation for consumers.
+
+A generator rated 100 MW delivers 1,800 MWh over a 24-hour window. Dividing by 2,400 MWh gives a capacity factor of 0.75. It might have run at 75 MW throughout or at 100 MW for 18 hours. The same integrated output cannot tell which maintenance or dispatch history occurred.
+
+**Work.** Construct two hourly histories that match the total. Specify observations needed to distinguish outages from deliberate reductions.
+
+**Continue.** [Follow material after service](Follow-material-after-service.lingua#r_7FK3V55G2JAMHBKSWSCKWJZWX5)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_4YPSER1HK731XSDAGK9TABERBF

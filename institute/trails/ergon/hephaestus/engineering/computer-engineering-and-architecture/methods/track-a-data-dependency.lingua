@@ -1,0 +1,11 @@
+Track a data dependency (@computer-engineering-and-architecture-track-a-data-dependency: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "count-parallel-work-and-shared-costs.lingua#r_370J5ZAZ5VE3ZQ2YR313QJMADE") { r_11VBNZGJ4D7R1M4YJFNP50S6ZE
+**Read.** [Pipelined execution and concurrency](../sources/pipelined-execution-and-concurrency.lingua#r_4SWZ6KCWNG1ZN5SA6A6G76GC0G). Read the lecture’s pipeline hazard discussion.
+
+Instruction A writes a register needed by B. If B reads before A writes back it can consume the old value. An interlock stalls B; a bypass can instead deliver the computed value when it exists. Both should preserve the same architecturally visible result. A load whose data arrives later can defeat a bypass that works for arithmetic.
+
+**Work.** Draw schedules with and without a bypass for an invented two-instruction trace. Specify exactly when a result becomes available.
+
+**Continue.** [Count parallel work and shared costs](count-parallel-work-and-shared-costs.lingua#r_370J5ZAZ5VE3ZQ2YR313QJMADE)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_11VBNZGJ4D7R1M4YJFNP50S6ZE

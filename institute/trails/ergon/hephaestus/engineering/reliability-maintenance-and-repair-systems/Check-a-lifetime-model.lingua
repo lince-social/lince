@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Check a lifetime model (@reliability-maintenance-and-repair-systems-check-a-lifetime-model: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #reliability-maintenance-and-repair-systems "Separate-competing-causes.lingua#r_78W0RNWN97CKSDPSD4C1GH0WRG") { r_654E3TQS3SJJ32WHC71M0B2A04
+**Read.** [Exponential model](sources/Exponential.lingua#r_7P90X78ZJS475BY1958Y9J7783), the reliability and mean equations.
+
+Suppose a population has constant hazard 0.01 per hour under specified use. The exponential model predicts survival to 50 h as exp(−0.5), about 0.607. Mean life is 100 h. At that mean age only exp(−1), about 0.368, remain. The mean cannot be read as a guaranteed replacement deadline. A wear mechanism that accelerates strongly with age challenges the constant-hazard premise.
+
+**Work.** Plot predicted survival at 0, 50, 100 and 200 h. Identify two operating histories with the same clock time but different exposure. Describe what evidence would challenge the model.
+
+**Continue.** [Separate competing causes](Separate-competing-causes.lingua#r_78W0RNWN97CKSDPSD4C1GH0WRG)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_654E3TQS3SJJ32WHC71M0B2A04

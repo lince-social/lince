@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Bound the response of a laminate (@polymers-rubber-composites-and-coatings-production-bound-the-response-of-a-laminate: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #source "../../engineering/materials-engineering/mechanical/Load-transfer-and-bounds-in-composite-materials.lingua#r_7N6P23V05RFHRV08YSNSTCQ05E", #polymers-rubber-composites-and-coatings-production "Evaluate-coating-adhesion-evidence.lingua#r_2XZEBH8760GH52R4EB6FNE45V4") { r_6ERFCE21HX08H9BQBW4YK3F80Q
+**Read.** Study [Load transfer and bounds in composite materials](../../engineering/materials-engineering/mechanical/Load-transfer-and-bounds-in-composite-materials.lingua#r_7N6P23V05RFHRV08YSNSTCQ05E), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For constituents with moduli 10 and 2 GPa at equal volume fraction, the iso-strain upper estimate is 6 GPa; the iso-stress lower estimate is 1/(0.5/10+0.5/2), about 3.33 GPa. These bounds describe idealized load sharing. Voids, geometry and imperfect interfaces change the physical question.
+
+**Work.** Calculate both bounds at 30 percent stiff phase. Sketch plausible layups and describe which coupon result would challenge the assumed constituent properties.
+
+**Continue.** [Evaluate coating adhesion evidence](Evaluate-coating-adhesion-evidence.lingua#r_2XZEBH8760GH52R4EB6FNE45V4)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_6ERFCE21HX08H9BQBW4YK3F80Q

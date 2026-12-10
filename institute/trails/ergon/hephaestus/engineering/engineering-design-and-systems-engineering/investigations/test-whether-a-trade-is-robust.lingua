@@ -1,0 +1,11 @@
+Test whether a trade is robust (@engineering-design-and-systems-engineering-test-whether-a-trade-is-robust: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "investigate-a-public-service-design.lingua#r_2WNR6X4S4WYVH2489AW7EQFJP3") { r_4ZRMDAPABY2FAS65YHJ8KNBM2P
+**Read.** [Technical management and decisions](../sources/technical-management-and-decisions.lingua#r_3GT3WFEB1606N4C66MSJ6YJH9J). Read the decision analysis and technical risk process descriptions.
+
+Suppose two designs have uncertain costs [90,120] and [100,110] units and equal verified function. Neither dominates across all combinations. Under independent interval uncertainty the worst extra cost from selecting the first is 20; for the second it is also 20. Correlated costs may shrink either regret. An unexamined probability distribution creates artificial confidence.
+
+**Work.** Draw joint scenarios yielding different minimax-regret rankings. State which cost uncertainties share drivers and which additional observation has the highest decision value.
+
+**Continue.** [Investigate a public-service design](investigate-a-public-service-design.lingua#r_2WNR6X4S4WYVH2489AW7EQFJP3)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_4ZRMDAPABY2FAS65YHJ8KNBM2P

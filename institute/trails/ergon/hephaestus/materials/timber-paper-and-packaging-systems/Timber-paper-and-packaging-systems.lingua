@@ -1,5 +1,56 @@
-Timber, paper, and packaging systems (@timber-paper-and-packaging-systems: 0, is #chapter, #outline) { r_1EK7CM15ZR70X480KKR4F150KT
+Import "Analyze-correlated-packaging-failures.lingua"
+Import "Defend-a-fibre-packaging-route.lingua"
+Import "Follow-gradients-in-drying.lingua"
+Import "Preserve-fibre-yield-and-quality.lingua"
+Import "Plan-a-returnable-package-pool.lingua"
+Import "Read-grain-and-growth-direction.lingua"
+Import "State-the-moisture-basis.lingua"
+Import "Carry-dimensions-into-packaging.lingua"
+Import "Distinguish-paper-uses.lingua"
+Import "Compare-pallet-reuse-and-chipping.lingua"
+Import "Read-paper-recovery-evidence.lingua"
+Import "Sources.lingua"
+
+Timber, paper, and packaging systems (@timber-paper-and-packaging-systems: 0, is #chapter, #timber-paper-and-packaging-systems "Read-grain-and-growth-direction.lingua#r_5ABPY4ZA5FDH0Y0JR5CWS4JGGR") { r_1EK7CM15ZR70X480KKR4F150KT
 This material follows forests and other fibre resources into structural wood, paper, and packaging. It connects resource management, harvesting, milling, pulping, forming, finishing, recovery, and transport, showing how material handling and preservation depend on often overlooked biological and industrial systems.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Read grain and growth direction](Read-grain-and-growth-direction.lingua#r_5ABPY4ZA5FDH0Y0JR5CWS4JGGR) | the radial and tangential shrinkage discussion |
+| [State the moisture basis](State-the-moisture-basis.lingua#r_788QVGMDEA61MVGGQB1YG0C0Z2) | chapter 4, moisture relations |
+| [Carry dimensions into packaging](Carry-dimensions-into-packaging.lingua#r_7B6S7YH54AQK8K97VVA4PWGXKG) | Figure 4–4 and accompanying shrinkage discussion |
+| [Distinguish paper uses](Distinguish-paper-uses.lingua#r_252PY0FVGD43MEW48HTWAK8NCG) | the introductory split between nondurable goods and packaging |
+| [Compare pallet reuse and chipping](Compare-pallet-reuse-and-chipping.lingua#r_35AB0Q2Z5GQPPC6Q1F289F0VX1) | the overview of pallet recycling and chipping |
+| [Read paper recovery evidence](Read-paper-recovery-evidence.lingua#r_1868SABBC2Z0JADCCPC3WQRTT8) | the 2018 table and the paragraph separating types of packaging |
+
+[Source editions and access](Sources.lingua#r_3C40YFCZMRWEBZ39GNVYQ07D4W).
+
+Foundation work links wood orientation, moisture, dimensional change, packaging function, pallets and recovered fibre. Continue across the other material families. Pulping, sheet formation, structural packaging tests and independent recovery design were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Follow gradients in drying](Follow-gradients-in-drying.lingua#r_2APGQ5M6A6BST4DJ4B8MVMARF2) | Wood drying bonding and engineered natural materials |
+| [Preserve fibre yield and quality](Preserve-fibre-yield-and-quality.lingua#r_1ZKEFY5TV3R4QE3EH0J9X76YX3) | Wood and composite recovery preserve some structure |
+| [Plan a returnable package pool](Plan-a-returnable-package-pool.lingua#r_0J0Z7RCSFGJBR5WGMKWMTYZ0H5) | Packages IBCs drums bags and the return system |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Analyze correlated packaging failures](Analyze-correlated-packaging-failures.lingua#r_1QJ50VEPMDZST936PW0AMJVB5K) | Advanced study of recovery and whole life functional equivalence |
+| [Defend a fibre packaging route](Defend-a-fibre-packaging-route.lingua#r_36MZQ4R3PRX0513G86T30KTPWR) | Wood drying bonding and engineered natural materials |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#timber-paper-and-packaging-systems` predicate selects the lessons in reading order.
 } r_1EK7CM15ZR70X480KKR4F150KT

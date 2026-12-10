@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Find the time-expanded bottleneck (@transport-logistics-warehousing-and-trade-infrastructure-find-the-time-expanded-bottleneck: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #source "../../../materials/chemical-feedstocks-and-supply-systems/planning/Source-terminal-user-networks-with-quality-and-time-constraints.lingua#r_39DS70JJPGT1WYXBF98RQG8D6Q", #transport-logistics-warehousing-and-trade-infrastructure "Audit-a-multimodal-delivery-promise.lingua#r_59RKMM6SX9MAE62RBCBKK4ZZKN") { r_6JTH9RWT9FS7G2XCCS1AFCRNTN
+**Read.** Study [Model a chemical network as feasible material paths and dated decisions](../../../materials/chemical-feedstocks-and-supply-systems/planning/Source-terminal-user-networks-with-quality-and-time-constraints.lingua#r_39DS70JJPGT1WYXBF98RQG8D6Q), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A terminal receives up to four units in each of two periods and dispatches up to three in each. Total dispatch cannot exceed six. If all outbound units must be available at the beginning of a period and no stock opens the horizon, at most three units leave within it. A static capacity sum misses the time-order restriction. Storage arcs in a time-expanded network represent carryover.
+
+**Work.** Draw both time layers explicitly, label capacity and transit duration, and give a cut that certifies the new bound. Show how one opening unit changes feasible allocation and how a customs hold changes the cut.
+
+**Continue.** [Audit a multimodal delivery promise](Audit-a-multimodal-delivery-promise.lingua#r_59RKMM6SX9MAE62RBCBKK4ZZKN)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_6JTH9RWT9FS7G2XCCS1AFCRNTN

@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Investigate nonlinear load estimates (@water-and-environmental-engineering-investigate-nonlinear-load-estimates: 0, is #chapter, #part-of @water-and-environmental-engineering, #source "../../utilities/water-and-sanitation/operations/From-the-water-to-the-measurement-used-in-a-decision.lingua#r_10B7MFX2X46JCS1C2WAKW0JECR", #water-and-environmental-engineering "Defend-a-catchment-to-service-claim.lingua#r_305DRE55ARYVTHRB5PNJS6MWXB") { r_57EF4AKY78G7NRV2EYAYQ5HE8Q
+**Read.** Study [From the water to the measurement used in a decision](../../utilities/water-and-sanitation/operations/From-the-water-to-the-measurement-used-in-a-decision.lingua#r_10B7MFX2X46JCS1C2WAKW0JECR), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For two equal intervals, flow rates of 1 and 3 units/time and concentrations of 3 and 1 mass units/volume give loads of 3 and 3. Multiplying mean flow 2 by mean concentration 2 gives 4 instead of the true time-mean load 3. Their covariance matters. Infrequent concentration samples can miss exactly the short periods carrying most mass.
+
+**Work.** Construct an example with positive covariance and a larger underestimate. Compare fixed-time and flow-proportional estimates under a stated sampling protocol, then test sensitivity to a missing flood interval.
+
+**Continue.** [Defend a catchment-to-service claim](Defend-a-catchment-to-service-claim.lingua#r_305DRE55ARYVTHRB5PNJS6MWXB)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_57EF4AKY78G7NRV2EYAYQ5HE8Q

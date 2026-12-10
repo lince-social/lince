@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Map errors across the handoff (@human-factors-and-safety-engineering-map-errors-across-the-handoff: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #source "../mining-and-mineral-engineering/operation/Human-work-exposure-skills-and-organizational-interfaces.lingua#r_01XGCN1DDMC661CP6V2PQM8T4P", #human-factors-and-safety-engineering "Separate-access-from-skill.lingua#r_48KEKN8NQFN10BD5248C003SWT") { r_529QQG28EWAYPBRFV743CTD7CB
+**Read.** Study [Account for the people and coordinated work required by the mine system](../mining-and-mineral-engineering/operation/Human-work-exposure-skills-and-organizational-interfaces.lingua#r_01XGCN1DDMC661CP6V2PQM8T4P), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+If two independent checks each miss a defect with probability 0.1, both miss it with probability 0.01. But when both workers read the same incorrect display, their errors can be coupled. Counting signatures as independent barriers can greatly overstate protection. Trace who supplied the information and how each check can challenge it.
+
+**Work.** Draw a causal diagram for a fictional packaging handoff. Identify a shared failure source and design a second check that uses genuinely different evidence.
+
+**Continue.** [Separate access from skill](Separate-access-from-skill.lingua#r_48KEKN8NQFN10BD5248C003SWT)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_529QQG28EWAYPBRFV743CTD7CB

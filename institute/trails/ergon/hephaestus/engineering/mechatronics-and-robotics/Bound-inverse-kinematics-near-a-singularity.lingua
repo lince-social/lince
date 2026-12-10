@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Bound inverse kinematics near a singularity (@mechatronics-and-robotics-bound-inverse-kinematics-near-a-singularity: 0, is #chapter, #part-of @mechatronics-and-robotics, #source "../mechanical-engineering-and-machine-design/study/Advanced-study-of-a-precision-mechanism-and-its-errors.lingua#r_622HG8157EVRX1HBNJC391HZ77", #mechatronics-and-robotics "Defend-a-pen-plotter-integration.lingua#r_3CVFTG743NV1B40Z2HYH72G27R") { r_59KC0E6RGKSBKDCXYYF9V2C6W5
+**Read.** Study [Advanced study of a precision mechanism and its errors](../mechanical-engineering-and-machine-design/study/Advanced-study-of-a-precision-mechanism-and-its-errors.lingua#r_622HG8157EVRX1HBNJC391HZ77), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+In suitably scaled local coordinates take a toy Jacobian diagonal with entries 1 and 0.01. To request tip velocity (0,1) the inverse asks for second joint rate 100. With a joint-rate limit of 5 the possible tip velocity in that direction is at most 0.05. A damped inverse can trade tracking error for bounded motion, but cannot create the missing velocity capability.
+
+**Work.** Compute the regularized second rate for a least-squares penalty 0.01 times squared joint rate. Vary the small diagonal entry toward zero, plot the residual and identify which coordinate scaling assumptions affect the comparison.
+
+**Continue.** [Defend a pen-plotter integration](Defend-a-pen-plotter-integration.lingua#r_3CVFTG743NV1B40Z2HYH72G27R)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_59KC0E6RGKSBKDCXYYF9V2C6W5

@@ -1,5 +1,56 @@
-Mechatronics and robotics (@mechatronics-and-robotics: 0, is #chapter, #outline) { r_6T9Y025RB9J1ASSBA96CA43ZVA
+Import "Bound-inverse-kinematics-near-a-singularity.lingua"
+Import "Defend-a-pen-plotter-integration.lingua"
+Import "Map-actuator-rate-to-tool-velocity.lingua"
+Import "Model-delayed-sensing.lingua"
+Import "Design-a-motion-test.lingua"
+Import "Define-the-task-coordinates.lingua"
+Import "Estimate-reach.lingua"
+Import "Convert-position-observations.lingua"
+Import "Detect-a-lost-motion-direction.lingua"
+Import "Draw-the-feedback-loop.lingua"
+Import "Evaluate-the-completed-motion.lingua"
+Import "Sources.lingua"
+
+Mechatronics and robotics (@mechatronics-and-robotics: 0, is #chapter, #mechatronics-and-robotics "Define-the-task-coordinates.lingua#r_2H0TQEKGBJ7NNSMRKFM9EESSTE") { r_6T9Y025RB9J1ASSBA96CA43ZVA
 Mechatronics combines mechanisms, electronics, sensing, and computation; robotics uses that integration to perform tasks through embodied systems. The material covers actuators, kinematics, dynamics, perception, motion planning, control, and integration, including practical requirements for calibration, power, maintenance, and interaction.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Define the task coordinates](Define-the-task-coordinates.lingua#r_2H0TQEKGBJ7NNSMRKFM9EESSTE) | the marker-on-board example in the transcript |
+| [Estimate reach](Estimate-reach.lingua#r_3Q9FR5DCZ2S25SQMM88M9BST84) | the distinction between task space and reachable workspace |
+| [Convert position observations](Convert-position-observations.lingua#r_2X2BFABT6G95VEW1R6ENGC0H0N) | the sensor and motor-encoder feedback description |
+| [Detect a lost motion direction](Detect-a-lost-motion-direction.lingua#r_5WGPWYRSWVYBXFDAFQT4EFG79C) | the paragraphs on Jacobian rank and singular configurations |
+| [Draw the feedback loop](Draw-the-feedback-loop.lingua#r_65HYMHJ96PZA555Z1E9QKE13T1) | the actuator, controller and sensor block diagram |
+| [Evaluate the completed motion](Evaluate-the-completed-motion.lingua#r_2FSQCH604HGZB3V9V2TR5EFRX3) | the comparison of motion and force objectives |
+
+[Source editions and access](Sources.lingua#r_5NNERPG35SG7Z1K80RKCGKQBZ7).
+
+Foundation work connects task, mechanism, workspace, sensing, differential motion and feedback. Continue across mechanical and controls foundations. Dynamics, estimation, planning, constrained control and independent integration were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Map actuator rate to tool velocity](Map-actuator-rate-to-tool-velocity.lingua#r_3WYAB71Q3XPWYK3Z8TH2SASR08) | Mobility constraints and singular configurations |
+| [Model delayed sensing](Model-delayed-sensing.lingua#r_1WA39ZYD2ZS40SJGQTTGCTDHE9) | Feedback bandwidth saturation and mechanical limits |
+| [Design a motion test](Design-a-motion-test.lingua#r_6R4X6D2MPE24Q6PS8655K3TXFW) | Cam motion laws contact and jerk |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Bound inverse kinematics near a singularity](Bound-inverse-kinematics-near-a-singularity.lingua#r_59KC0E6RGKSBKDCXYYF9V2C6W5) | Advanced study of a precision mechanism and its errors |
+| [Defend a pen-plotter integration](Defend-a-pen-plotter-integration.lingua#r_3CVFTG743NV1B40Z2HYH72G27R) | Compare feedback predictions with published and independent evidence |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#mechatronics-and-robotics` predicate selects the lessons in reading order.
 } r_6T9Y025RB9J1ASSBA96CA43ZVA

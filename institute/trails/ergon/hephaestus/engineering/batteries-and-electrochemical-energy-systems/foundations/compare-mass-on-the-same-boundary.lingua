@@ -1,0 +1,11 @@
+Compare mass on the same boundary (@batteries-and-electrochemical-energy-systems-compare-mass-on-the-same-boundary: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "close-a-round-trip.lingua#r_69VM171PYJ6A4665G6KT03EZGM") { r_2ANB9GZQFGRSHPTCRA76RV9A2M
+**Read.** [Storage properties and recovery](../sources/storage-properties-and-recovery.lingua#r_2S6TN6094EM38QH02NQ2JQYP43). Read the opening comparison in Lithium-Ion Batteries.
+
+A cell group stores 120 Wh in a mass of 0.8 kg. Add 0.4 kg for case and monitoring and the assembled system delivers at most 100 Wh/kg on the nominal basis. The cell-only value was 150 Wh/kg. A comparison mixing the two boundaries will favour one design on paper.
+
+**Work.** Repeat with a 10 percent reserve on nominal stored energy. List the masses and usable energy fraction your comparison would report.
+
+**Continue.** [Close a round trip](close-a-round-trip.lingua#r_69VM171PYJ6A4665G6KT03EZGM)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_2ANB9GZQFGRSHPTCRA76RV9A2M

@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Check the inspection process (@manufacturing-engineering-check-the-inspection-process: 0, is #chapter, #part-of @manufacturing-engineering, #manufacturing-engineering "Separate-spread-from-centering.lingua#r_6QHQ2XTJH552KPK8Y0Y3DHREYG") { r_3VK3TQ3AWMBCWGXH705YBPFRNY
+**Read.** [Controlling the measurement process](sources/Control.lingua#r_74EB8P527WP13KJ9HZDWB7E2EG), the check-standard paragraph.
+
+If a stable reference sleeve appears to grow after an instrument is replaced, changing the cutting process in response may spoil good parts. A check standard provides a time series under the measuring process alone. Suppose both the reference and the latest product shift by 0.03 mm. The shared shift warrants investigating measurement conditions. It does not prove that every part remained constant.
+
+**Work.** Construct a second case where only the product moves. List observations that discriminate among thermal change, a new lot and a gauge change. Preserve order and instrument identity.
+
+**Continue.** [Separate spread from centering](Separate-spread-from-centering.lingua#r_6QHQ2XTJH552KPK8Y0Y3DHREYG)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_3VK3TQ3AWMBCWGXH705YBPFRNY

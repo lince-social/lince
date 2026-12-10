@@ -1,0 +1,11 @@
+Design a source-path-receiver investigation (@acoustical-and-vibration-engineering-design-a-source-path-receiver-investigation: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "revise-the-monitoring-decision.lingua#r_7QJJ6TMFFBJ7XNF7D6ZQETY3PY") { r_408Q408MGGKHPRTV5XFJZVK2GA
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Read the linked vibration reduction unit and the source index’s sound field passages.
+
+A studio monitor reports a narrowband hum only when a stand touches one wall. Plausible paths include airborne transmission and structure-borne coupling. Moving the microphone changes both source distance and room response. Instead propose matched configurations that vary one path at a time, using archived or synthetic signals and independent position labels.
+
+**Work.** Deliver a diagram, competing hypotheses, sensor positions, sampling settings, band definition and simulation data from both hypotheses. Blind the case labels and state which observation discriminates, with one condition in which it fails.
+
+**Continue.** [Revise the monitoring decision](revise-the-monitoring-decision.lingua#r_7QJJ6TMFFBJ7XNF7D6ZQETY3PY)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_408Q408MGGKHPRTV5XFJZVK2GA

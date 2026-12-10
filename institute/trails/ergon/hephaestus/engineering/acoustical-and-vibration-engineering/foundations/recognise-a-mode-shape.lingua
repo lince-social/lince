@@ -1,0 +1,11 @@
+Recognise a mode shape (@acoustical-and-vibration-engineering-recognise-a-mode-shape: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "separate-absorption-from-enclosure.lingua#r_6NDPMXAHQS1MJCQAW5VRJRDKH9") { r_4JTK55N2D4PYGWWFFAA5PDWNSG
+**Read.** [Dynamics of coupled oscillators](../sources/dynamics-of-coupled-oscillators.lingua#r_37BNMV1E889EYPEVBSHFKJ4SP0). Locate the two-degree-of-freedom demonstration and the lecture chapters on initial conditions.
+
+Represent two equal moving platforms by their signed displacements. Suppose their measured mode shapes are (1,1) and (1,−1). One describes motion together and the other motion apart. The initial displacement (3,1) millimetres decomposes as 2(1,1) + 1(1,−1). During free motion each component evolves at its own natural frequency, so a later snapshot can have a different apparent shape.
+
+**Work.** Decompose (0,4) millimetres into these same shapes. Explain how sensor polarity could make together-motion appear to be apart-motion.
+
+**Continue.** [Separate absorption from enclosure](separate-absorption-from-enclosure.lingua#r_6NDPMXAHQS1MJCQAW5VRJRDKH9)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_4JTK55N2D4PYGWWFFAA5PDWNSG

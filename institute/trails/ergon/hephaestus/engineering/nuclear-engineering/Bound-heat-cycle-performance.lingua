@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Bound heat-cycle performance (@nuclear-engineering-bound-heat-cycle-performance: 0, is #chapter, #part-of @nuclear-engineering, #source "../../physics/thermodynamics-and-heat-transfer/entropy/Carnot-limits-and-thermodynamic-temperature.lingua#r_6R2GGRMXKFWVNTD3STTQ272GNC", #nuclear-engineering "Audit-public-lifecycle-evidence.lingua#r_0GKK03B620QZZF6NSMQD05SQ64") { r_1MRGF2D64X32EG97BFZDDZQ9QT
+**Read.** Study [Carnot limits and thermodynamic temperature](../../physics/thermodynamics-and-heat-transfer/entropy/Carnot-limits-and-thermodynamic-temperature.lingua#r_6R2GGRMXKFWVNTD3STTQ272GNC), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For an idealized secondary-cycle heat source at 550 K and sink at 300 K, a reversible upper efficiency is 1−300/550, about 0.455. A gross thermal-to-electric fraction of 0.33 lies below the bound. That comparison cannot identify where losses occur; multiple real cycles share the same two temperatures. Nor does it determine reactor operating parameters.
+
+**Work.** Repeat for sink temperature 310 K, then compare with a synthetic gross and net annual output ledger. Identify two explanations for falling net production consistent with an unchanged theoretical bound. Keep the heat source unspecified.
+
+**Continue.** [Audit public lifecycle evidence](Audit-public-lifecycle-evidence.lingua#r_0GKK03B620QZZF6NSMQD05SQ64)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_1MRGF2D64X32EG97BFZDDZQ9QT

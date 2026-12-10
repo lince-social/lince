@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Define a failure event (@reliability-maintenance-and-repair-systems-define-a-failure-event: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #reliability-maintenance-and-repair-systems "Keep-the-survivors.lingua#r_701CDNV7RRYC9B86WZATQEF59G") { r_44B6GZ716FEVJSV3DPK6N0RFF1
+**Read.** [Repairable systems and lifetime distributions](sources/Lifetime.lingua#r_1TX2S3GXT56EXW4QSHR63TYZ9B), the opening repairable-system and population definitions.
+
+A reading lamp can be repaired by replacing a switch. If the study follows lamps, two switch replacements on the same lamp are two events on one system. If it follows the original switches, only the first event can end the life of that original part. A ledger that loses the parent lamp identifier cannot reconstruct repeated failures of the same lamp. State the required function, the unit being followed and the clock before counting.
+
+**Work.** Design paired records for three lamps and their installed switches. Include one inspection that finds no fault and a second visit concerning the same unresolved fault. Decide how many failures the visits support.
+
+**Continue.** [Keep the survivors](Keep-the-survivors.lingua#r_701CDNV7RRYC9B86WZATQEF59G)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_44B6GZ716FEVJSV3DPK6N0RFF1

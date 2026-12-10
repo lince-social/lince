@@ -1,0 +1,9 @@
+Import "sources/Wood-handbook.lingua"
+Import "sources/Paper.lingua"
+Import "sources/Wood.lingua"
+
+Readings for timber paper and packaging systems (@timber-paper-and-packaging-systems-sources: 0, is #chapter, #part-of @timber-paper-and-packaging-systems) { r_3C40YFCZMRWEBZ39GNVYQ07D4W
+- [Wood Handbook chapter 4](sources/Wood-handbook.lingua#r_5GGYDRJ26TH402GTVRBWVJY6TT)
+- [Paper and paperboard in municipal solid waste](sources/Paper.lingua#r_3GXCAP0S6153HADTYB544K8VCS)
+- [Wood in municipal solid waste](sources/Wood.lingua#r_56V8JNW1HV7EK7PXZHN57ZEP0K)
+} r_3C40YFCZMRWEBZ39GNVYQ07D4W

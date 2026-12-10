@@ -126,6 +126,12 @@ Computing studies representations and effective procedures, their mathematical l
 
 **Start the Computer Science trail.** The study route follows the [Open Source Society University Computer Science curriculum](https://github.com/ossu/computer-science#curriculum). Begin with [Intro CS](Computing.lingua#r_0988F9C7E7F0C907687453F206), then work through the eight Core CS stages in OSSU’s order. Start with programming, math and tools, then move through systems, theory, security, applications and ethics. Once the core is complete, choose [Advanced CS electives](Computing.lingua#r_06FCB24EB3E626A078E490DD2C) that support your interests and finish with a [final project](Computing.lingua#r_082970A5E0AA9EF174E6C25617).
 
+**Questions to try after Intro CS.**
+
+- Where should another 5 go on a shelf already holding two copies? Trace the possible insertion points in [Find a boundary](algorithms-and-data-structures/Find-a-boundary.lingua#r_4XE2Z2PXMNRT6YAVQEQQZJQYPZ).
+- How can two readers reach different machines using the same atlas address? Follow a cached lookup in [Resolve a service name](computer-networks-and-internet-systems/lessons/Resolve-a-service-name.lingua#r_2DJ2WNM8SVGDEZYQ41CZBABENG).
+- What should a seed catalogue say about a photograph for a reader who cannot see it? Compare the jobs the picture does in [Write an alternative that serves the task](humancomputer-interaction-and-accessibility/lessons/Write-an-alternative-that-serves-the-task.lingua#r_0HEHFFV11JFKXHDKZEA3E3M6E4).
+
 Use the linked courses and their assignments as your primary study materials. Each stage points to the next one, with selected Lince investigations for additional practice. Complete the required Core CS courses, skipping only material you already know. Core math can run alongside the early programming courses as your preparation allows. Check the course prerequisites before moving ahead.
 
 **Hephaestus shared foundations**

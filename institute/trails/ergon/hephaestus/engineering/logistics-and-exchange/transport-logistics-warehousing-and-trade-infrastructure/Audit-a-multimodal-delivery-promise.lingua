@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Audit a multimodal delivery promise (@transport-logistics-warehousing-and-trade-infrastructure-audit-a-multimodal-delivery-promise: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #source "../../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-storage-transfer-and-intermodal-operations-study.lingua#r_55ZDA2AT41R6VN77YQG0S9GSVF") { r_59RKMM6SX9MAE62RBCBKK4ZZKN
+**Read.** Study [Analyse a complete chemical storage and transport operation](../../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-storage-transfer-and-intermodal-operations-study.lingua#r_55ZDA2AT41R6VN77YQG0S9GSVF), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A freight mode comparison needs a complete door-to-door service. Consolidation trades departure frequency against shipment size, terminal handling and storage. A cheaper linehaul figure cannot compensate automatically for missed customer windows. Keep cost, emissions, cargo condition and unmet service separate until a decision rule is stated.
+
+**Work.** Choose a public FAF origin-destination commodity pair, state the edition and limits of its aggregation, and design a fictional last-mile scenario. Compare two routes through a terminal and a disruption, reconcile custody counts and capacity, and obtain a critical review of one cost or service assumption. Revise the route or state why the evidence supports conditional alternatives.
+
+**Continue.** [Subject reading table](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_59RKMM6SX9MAE62RBCBKK4ZZKN

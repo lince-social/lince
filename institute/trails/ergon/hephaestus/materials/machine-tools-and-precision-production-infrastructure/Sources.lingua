@@ -1,0 +1,11 @@
+Import "sources/Study-design.lingua"
+Import "sources/Probe-study.lingua"
+Import "sources/Repeatability.lingua"
+Import "sources/Control.lingua"
+
+Readings for machine tools and precision production infrastructure (@machine-tools-and-precision-production-infrastructure-sources: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure) { r_1TZB3KT5F6A2MA418YFBDH693D
+- [Design considerations for a gauge study](sources/Study-design.lingua#r_5T7SB7YQGR9N07BB94H2ME75E1)
+- [Differences among gauges](sources/Probe-study.lingua#r_59SE661Q5WBH70WTKKKF59BQMK)
+- [Analysis of repeatability](sources/Repeatability.lingua#r_777E6FK8WKQ6KQWZ1QWETWJ4YN)
+- [Controlling the measurement process](sources/Control.lingua#r_1RZBT2FZT0Q9FRZMRMMT8KQVZ4)
+} r_1TZB3KT5F6A2MA418YFBDH693D

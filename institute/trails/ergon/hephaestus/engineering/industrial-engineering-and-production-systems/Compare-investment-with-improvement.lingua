@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Compare investment with improvement (@industrial-engineering-and-production-systems-compare-investment-with-improvement: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #source "../mechanical-engineering-and-machine-design/manufacturing/Make-buy-capacity-and-the-cost-of-useful-parts.lingua#r_3JKS2MK3JP6FKB4MENRQDSP6YH", #industrial-engineering-and-production-systems "Establish-a-bound-before-scheduling.lingua#r_40DRVNHFYMYE42BCAE79R1T082") { r_0VNQWMV5G20085C5C88PR3G8ZV
+**Read.** Study [Make, buy, capacity and the cost of useful parts](../mechanical-engineering-and-machine-design/manufacturing/Make-buy-capacity-and-the-cost-of-useful-parts.lingua#r_3JKS2MK3JP6FKB4MENRQDSP6YH), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A new station promises 100 units per shift at 95 percent acceptance, while a slower station offers 96 at 99 percent acceptance. Expected accepted counts are 95 and 95.04 under those assumptions. The near tie makes maintenance availability, operator workload and uncertainty in yield decisive.
+
+**Work.** Compute ranges using one percentage point either side of each yield. Present a decision table and propose a limited trial that would reduce the ranking uncertainty.
+
+**Continue.** [Establish a bound before scheduling](Establish-a-bound-before-scheduling.lingua#r_40DRVNHFYMYE42BCAE79R1T082)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_0VNQWMV5G20085C5C88PR3G8ZV

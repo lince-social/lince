@@ -1,0 +1,11 @@
+Calculate a harvest bottleneck (@agricultural-engineering-calculate-a-harvest-bottleneck: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "convert-moisture-bases.lingua#r_66FPPBGJ4C6CEA8T3AXSHTMFH7") { r_7619FFNDNEHCJ0EK9WKQ9963QY
+**Read.** [Grain handling and drying](../sources/grain-handling-and-drying.lingua#r_7V05RNWZ2BBVSW07MC6G3RGX59). Read chapter 4, Technical alternatives and Constraints.
+
+A fictional field crew harvests 1.2 tonnes per hour while transport clears 0.9. After four hours the waiting stock is 1.2 tonnes even if the harvest machine never stops. Matching peak machine capacity to mean truck capacity will hide this accumulation. Short outages can reverse the bottleneck later in the shift.
+
+**Work.** Draw cumulative arrival and clearance lines. Insert a one-hour truck outage and compute the peak buffer before harvest ends.
+
+**Continue.** [Convert moisture bases](convert-moisture-bases.lingua#r_66FPPBGJ4C6CEA8T3AXSHTMFH7)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_7619FFNDNEHCJ0EK9WKQ9963QY

@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Model variation at a bottleneck (@industrial-engineering-and-production-systems-model-variation-at-a-bottleneck: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #source "../mining-and-mineral-engineering/operation/Queues-bottlenecks-and-stochastic-system-capacity.lingua#r_7VKF3F1X78T6E5NJNV4SQYWBZX", #industrial-engineering-and-production-systems "Plan-a-family-of-products.lingua#r_24CND92NADAEFA6A4KF5YGQRHM") { r_6V7W92ZX43319DAGMB6KBQ95MW
+**Read.** Study [Explain waiting and bottlenecks through events, variation, and system boundaries](../mining-and-mineral-engineering/operation/Queues-bottlenecks-and-stochastic-system-capacity.lingua#r_7VKF3F1X78T6E5NJNV4SQYWBZX), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A station serving one item per minute can meet average arrivals of one per minute only under favorable timing. Six items arriving together create waiting even if no more arrive for six minutes. Mean processing time omits variation, starvation and blocked output. A buffer can absorb bursts while increasing time in process.
+
+**Work.** Simulate two six-minute arrival traces by hand. Record waiting separately from processing. Repeat with a one-item output buffer and identify where a station remains idle despite unfinished demand.
+
+**Continue.** [Plan a family of products](Plan-a-family-of-products.lingua#r_24CND92NADAEFA6A4KF5YGQRHM)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_6V7W92ZX43319DAGMB6KBQ95MW

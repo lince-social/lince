@@ -1,0 +1,11 @@
+Draw the system interface (@construction-and-building-services-engineering-draw-the-system-interface: 0, is #chapter, #part-of "../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3", #construction-and-building-services-engineering "specify-a-monitoring-window.lingua#r_6E5F9JZZF9BY7TR7JWKV3KZB84") { r_5JAGEQHBQKFZGXXQHK7SH5E5Y7
+**Read.** [Commissioning a building service](../sources/commissioning-a-building-service.lingua#r_5EPFC1V3S63A0V17NR08D5VY0A). Read Step 1 on compiling building and equipment documents.
+
+Map a room to its sensor, controller, distribution branch, common plant and outside boundary. A central sensor may read its target while one room receives little flow. One observation at the plant cannot localise the fault. Construction changes may also have left a drawing out of date.
+
+**Work.** Mark documented and observed connections separately. Name one field record that could reconcile a mismatch without speculative alterations.
+
+**Continue.** [Specify a monitoring window](specify-a-monitoring-window.lingua#r_6E5F9JZZF9BY7TR7JWKV3KZB84)
+
+**Return.** [Construction and building services engineering](../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3)
+} r_5JAGEQHBQKFZGXXQHK7SH5E5Y7

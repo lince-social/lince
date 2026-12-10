@@ -1,0 +1,11 @@
+Integrate a load trace (@digital-infrastructure-manufacture-and-operation-integrate-a-load-trace: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "compute-facility-overhead.lingua#r_038KM9WJJ9Z2HB338F1EMT8Z91") { r_79VCM5T2QQRJ5A0PWKK59QW6NX
+**Read.** [Energy boundaries in a data centre](../sources/energy-boundaries-in-a-data-centre.lingua#r_61Z4BS1AZ7BX7P0EF12RSBYCFM). Read section 8 on benchmarking intervals.
+
+A model rack draws 4 kW for six hours and 2 kW for eighteen. Daily IT energy is 24 + 36 = 60 kWh. Taking the unweighted average of the two powers would give 72 kWh and ignore unequal durations. Retain the raw interval lengths with the readings.
+
+**Work.** Reconstruct the total for a missing three-hour interval at an assumed 2–4 kW. Give bounds instead of a point estimate.
+
+**Continue.** [Compute facility overhead](compute-facility-overhead.lingua#r_038KM9WJJ9Z2HB338F1EMT8Z91)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_79VCM5T2QQRJ5A0PWKK59QW6NX

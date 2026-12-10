@@ -1,0 +1,11 @@
+Interpret a step response (@batteries-and-electrochemical-energy-systems-interpret-a-step-response: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "distinguish-diffusion-from-ohmic-loss.lingua#r_671R5D17BEB5HSYNS4X398D1FC") { r_4ZKZY1M5FHMZEGAYXPJTQ90RAN
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read lecture 4 on equivalent circuit dynamics.
+
+A source with open-circuit voltage 3.2 V produces 3.0 V immediately under a synthetic 2 A discharge step. The inferred instantaneous resistance is 0.1 ohm. A further gradual fall points to slower processes; representing it by another resistor alone loses its time dependence. Treat this as a model of a supplied trace.
+
+**Work.** Sketch terminal voltage during and after the step for a resistor-only and a resistor-plus-relaxation model. Identify a parameter the initial step cannot determine.
+
+**Continue.** [Distinguish diffusion from ohmic loss](distinguish-diffusion-from-ohmic-loss.lingua#r_671R5D17BEB5HSYNS4X398D1FC)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_4ZKZY1M5FHMZEGAYXPJTQ90RAN

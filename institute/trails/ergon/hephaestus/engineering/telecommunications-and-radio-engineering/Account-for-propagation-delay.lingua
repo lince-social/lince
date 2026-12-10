@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Account for propagation delay (@telecommunications-and-radio-engineering-account-for-propagation-delay: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #telecommunications-and-radio-engineering "Read-relative-signal-levels.lingua#r_7PHHYMMS3998CR7ZRS7MV76F5J") { r_09WDTX9RA5E90PVXZGD3K5WJEC
+**Read.** [NIST radio broadcasts frequently asked questions](sources/Timing.lingua#r_07E0A6K3Z8BZFKDEDCR9WMWZKG), the answer on received time accuracy.
+
+A fictional path of 900 km at approximately 300,000 km/s adds 0.003 s of travel time. An apparent receiver clock offset can combine that delay, variable path length and receiver processing. A precisely maintained transmitter cannot eliminate these downstream terms.
+
+**Work.** Compare two paths differing by 150 km. Quantify the delay difference and identify one receiver-side measurement needed for time transfer.
+
+**Continue.** [Read relative signal levels](Read-relative-signal-levels.lingua#r_7PHHYMMS3998CR7ZRS7MV76F5J)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_09WDTX9RA5E90PVXZGD3K5WJEC

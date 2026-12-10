@@ -1,0 +1,11 @@
+Count addressable words (@computer-engineering-and-architecture-count-addressable-words: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "trace-one-clock-edge.lingua#r_5YZZNY37BYDBXZSM9FYTVDE5WD") { r_1AQET1NSFGHXYKWJQ0ZVSF9YEN
+**Read.** [Building a datapath and memory hierarchy](../sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB). Read lecture 14 through the SRAM row decoder.
+
+A teaching store has sixteen rows of eight bits. Four address bits choose one of sixteen rows; each access returns eight bits. Total capacity is 128 bits. Doubling word width doubles capacity without changing the number of row addresses. Doubling row count instead adds one address bit.
+
+**Work.** Design two different 256-bit organisations. State what a single read returns for each.
+
+**Continue.** [Trace one clock edge](trace-one-clock-edge.lingua#r_5YZZNY37BYDBXZSM9FYTVDE5WD)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_1AQET1NSFGHXYKWJQ0ZVSF9YEN

@@ -1,0 +1,11 @@
+Interpret service records (@automotive-and-vehicle-engineering-interpret-service-records: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "../methods/allocate-a-road-load.lingua#r_2D79QB5G3WMAA42BK6GAXKBHVS") { r_7F2EPC7M8BNF1A4019FV5NYA6C
+**Read.** [An electric car as a power system](../sources/an-electric-car-as-a-power-system.lingua#r_1ABXXA00BVGEJZ6WH3DKSQ302F). Read Thermal system, auxiliary battery and DC/DC converter.
+
+A fleet reports normal wheel energy per kilometre but an increase in energy drawn from the charger on short cold routes. Cabin demand, thermal management and auxiliary replenishment are candidate explanations. Aggregate station records cannot distinguish them. Comparing trips with matched duration and environment makes the comparison more informative.
+
+**Work.** Design a log sheet for a fictional fleet that separates route, ambient conditions, duration, station energy and vehicle readings. Specify a finding that would change your initial explanation.
+
+**Continue.** [Allocate a road load](../methods/allocate-a-road-load.lingua#r_2D79QB5G3WMAA42BK6GAXKBHVS)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_7F2EPC7M8BNF1A4019FV5NYA6C

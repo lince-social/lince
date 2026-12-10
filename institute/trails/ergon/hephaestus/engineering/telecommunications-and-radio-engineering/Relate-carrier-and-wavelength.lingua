@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Relate carrier and wavelength (@telecommunications-and-radio-engineering-relate-carrier-and-wavelength: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #telecommunications-and-radio-engineering "Account-for-propagation-delay.lingua#r_09WDTX9RA5E90PVXZGD3K5WJEC") { r_66CVV1TBFX5T6HCRTBRRZQQA1K
+**Read.** [Radio station WWV](sources/WWV.lingua#r_1A9AN1HA7WBE4CC19WRWX9Z3PX), the list of WWV broadcast frequencies.
+
+For a propagation speed approximated by 300 million metres per second, a 10 MHz carrier has wavelength 30 m. At 5 MHz it is 60 m. Frequency identifies oscillation rate, not the rate at which new messages arrive. The same time information can be sent on multiple carriers.
+
+**Work.** Compute wavelengths at 2.5 and 15 MHz. Explain why these calculations do not by themselves predict reception at a particular site.
+
+**Continue.** [Account for propagation delay](Account-for-propagation-delay.lingua#r_09WDTX9RA5E90PVXZGD3K5WJEC)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_66CVV1TBFX5T6HCRTBRRZQQA1K

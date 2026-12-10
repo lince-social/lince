@@ -1,5 +1,56 @@
-Thermal and energy engineering (@thermal-and-energy-engineering: 0, is #chapter, #outline) { r_4NAAQXAJG8KPDKW1PH8696DQ6V
+Import "Separate-storage-from-conductance.lingua"
+Import "Defend-an-integrated-thermal-service.lingua"
+Import "Model-a-thermal-resistance-network.lingua"
+Import "Size-an-exchanger-against-service.lingua"
+Import "Compare-useful-work-potential.lingua"
+Import "Choose-a-thermal-service.lingua"
+Import "Balance-a-closed-body.lingua"
+Import "Connect-heat-to-temperature.lingua"
+Import "Account-for-a-heating-wall.lingua"
+Import "Distinguish-heat-recovery-from-output.lingua"
+Import "Reconcile-plant-meters.lingua"
+Import "Sources.lingua"
+
+Thermal and energy engineering (@thermal-and-energy-engineering: 0, is #chapter, #thermal-and-energy-engineering "Choose-a-thermal-service.lingua#r_55M9M1MYDD10DD9BKSGT2R2CH4") { r_4NAAQXAJG8KPDKW1PH8696DQ6V
 Thermal engineering designs systems that transfer heat, convert energy, or control temperature. This material connects engines, turbines, heat exchangers, boilers, refrigeration, heat pumps, and thermal storage with efficiency, materials, fluids, controls, and the maintenance required for dependable service.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Choose a thermal service](Choose-a-thermal-service.lingua#r_55M9M1MYDD10DD9BKSGT2R2CH4) | the system sketch and procedure after Figure 4.4.1 |
+| [Balance a closed body](Balance-a-closed-body.lingua#r_5NRJBEGWD76HYNY81ZNTJQ2F25) | Table 4.4.1 and the closed-system first law |
+| [Connect heat to temperature](Connect-heat-to-temperature.lingua#r_2MRYRCENMA2QYKSWQ4RT1251K3) | the discussion preceding Example 2 on internal energies of initial and final states |
+| [Account for a heating wall](Account-for-a-heating-wall.lingua#r_1ZMY4W8SS3AEEJFKR3XYC6YY9T) | the diagram procedure for marking boundary heat flow |
+| [Distinguish heat recovery from output](Distinguish-heat-recovery-from-output.lingua#r_2HZX0CYN3BZV5DCBTBCDRNBNAY) | Example 1, heat and work around a cycle |
+| [Reconcile plant meters](Reconcile-plant-meters.lingua#r_5AEBCSHA5CZHR7SA9VD6HQ13JS) | the sign convention and six-step solution procedure |
+
+[Source editions and access](Sources.lingua#r_4DEGEQDHE5XPP8Q6EDVQ13VC9A).
+
+The route covers service requirements, first-law accounting, material response, heat transfer, recovery and metering. Continue across the cooling and utility foundations. Exergy, cycles, exchanger networks, optimization and independent thermal design were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Model a thermal resistance network](Model-a-thermal-resistance-network.lingua#r_647JDW7M4M1PT6CK9EW8CNA6EA) | Plane walls composite layers and energy closure |
+| [Size an exchanger against service](Size-an-exchanger-against-service.lingua#r_2ETPNHV66BT6QRC0CV32FJ63NB) | Overall conductance capacity rates and temperature profiles |
+| [Compare useful work potential](Compare-useful-work-potential.lingua#r_633YQCAEX9MT9V14XAABFFT1Q0) | Exergy environment and available work |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Separate storage from conductance](Separate-storage-from-conductance.lingua#r_5M16H7V94SGK9GYQ1MVAHBHPVA) | Conductivity diffusivity capacity and the experiment that distinguishes them |
+| [Defend an integrated thermal service](Defend-an-integrated-thermal-service.lingua#r_0YP53WEREWAHQ1528CD514W3HX) | Independent thermal research with a reproducible question |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#thermal-and-energy-engineering` predicate selects the lessons in reading order.
 } r_4NAAQXAJG8KPDKW1PH8696DQ6V

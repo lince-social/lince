@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Defend a catchment-to-service claim (@water-and-environmental-engineering-defend-a-catchment-to-service-claim: 0, is #chapter, #part-of @water-and-environmental-engineering, #source "../../utilities/water-and-sanitation/distribution/A-versioned-network-study-with-independent-checks.lingua#r_7PXZ2663Z51EV44A7JGPVTMBW7") { r_305DRE55ARYVTHRB5PNJS6MWXB
+**Read.** Study [A versioned network study with independent checks](../../utilities/water-and-sanitation/distribution/A-versioned-network-study-with-independent-checks.lingua#r_7PXZ2663Z51EV44A7JGPVTMBW7), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Source flow, treatment yield and network delivery are separate stages. A model can successfully match basin storage while misallocating leakage and consumption downstream. Retain the measurements used to fit the model and a different set reserved to test it. Document unit conversions and recovery of internal return flows.
+
+**Work.** Choose a public streamgage series and a synthetic receiving utility. Reproduce its volume over a bounded period, pair it with a labeled constituent scenario, and compare two service or residual-management options. Revise the conclusion after a critic changes the rating or sampling assumption. Deliver the original data references, uncertainty range and unanswered public-health or site-design questions.
+
+**Continue.** [Subject reading table](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_305DRE55ARYVTHRB5PNJS6MWXB

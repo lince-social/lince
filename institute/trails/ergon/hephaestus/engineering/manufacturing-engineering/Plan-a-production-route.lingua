@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Plan a production route (@manufacturing-engineering-plan-a-production-route: 0, is #chapter, #part-of @manufacturing-engineering, #manufacturing-engineering "Trace-a-batch-through-rework.lingua#r_33SCWJYETM5EHEBXVQRVCQQKGY") { r_6SZXVNRF7V3AMKW02332XD7JMA
+**Read.** [Design considerations for a gauge study](sources/Study-design.lingua#r_7BSW5H6SAP3NNNK4415ZZN7VQD), the paragraph on selecting representative artifacts.
+
+A sleeve moves from stock to rough form, finish and inspection. Give each stage an input condition and an output that the next stage can use. If finishing requires an oversize blank and roughing has already removed too much material, inspection cannot put that stock back. For 50 blanks, suppose roughing rejects four and finishing rejects three more. The final yield before inspection is 43/50, or 86 percent. A check piece shaped unlike the sleeve may leave a fixturing error invisible.
+
+**Work.** Draw the route for a flat spacer with one hole. Mark a datum surface, a decision before the irreversible step, a rework path and a point at which the measuring method should be checked.
+
+**Continue.** [Trace a batch through rework](Trace-a-batch-through-rework.lingua#r_33SCWJYETM5EHEBXVQRVCQQKGY)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_6SZXVNRF7V3AMKW02332XD7JMA

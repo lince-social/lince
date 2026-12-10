@@ -1,0 +1,11 @@
+Convert depth into delivery volume (@agricultural-engineering-convert-depth-into-delivery-volume: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "move-from-reference-to-crop-demand.lingua#r_64MKMEG2FYYMXCN5XPAEBYZ16Z") { r_3ZFSB6K606Z776AZJGVB32ETBY
+**Read.** [Crop water demand and field storage](../sources/crop-water-demand-and-field-storage.lingua#r_68VTWH80MKHG2S28CPB21JB15E). Read chapter 1, Units and Table 1.
+
+Depth lets growers compare different field areas. On a 0.4 hectare plot, a 3 mm layer occupies 4,000 square metres times 0.003 metres, or 12 cubic metres. Written as a depth it describes coverage, yet a pump must deliver a volume. This conversion assumes uniform application. Runoff into the lowest bed can invalidate the uniform-depth interpretation.
+
+**Work.** Calculate the volume for a 1.5 mm layer on twice the area. Give an arrangement of catch cups that would expose a low bed receiving too much water.
+
+**Continue.** [Move from reference to crop demand](move-from-reference-to-crop-demand.lingua#r_64MKMEG2FYYMXCN5XPAEBYZ16Z)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_3ZFSB6K606Z776AZJGVB32ETBY

@@ -1,0 +1,11 @@
+Investigate a benign process network (@chemical-and-process-engineering-investigate-a-benign-process-network: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "critique-and-revise-a-process-choice.lingua#r_23S8MGSGV37BC7XGX5GZF55BWE") { r_75DW0S4AJN02EXFPCW4GX02BH4
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Read the module descriptions on exchanger controls and recycle balances.
+
+A food-grade water and salt recovery line mixes, circulates, separates and exchanges heat. A high recycle can improve recovery while increasing pump duty and residence time. Measured output purity alone cannot establish utility efficiency. Choose unit and plant boundaries, track a nonreactive tracer, and represent any transformation only by a supplied abstract yield.
+
+**Work.** Construct a steady-state and one transient dataset. Show independent total, component and energy balances, a thermodynamic feasibility check and a process-control response to one disturbance. Label assumptions, inventory, utilities, operator skills and recovery markets.
+
+**Continue.** [Critique and revise a process choice](critique-and-revise-a-process-choice.lingua#r_23S8MGSGV37BC7XGX5GZF55BWE)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_75DW0S4AJN02EXFPCW4GX02BH4

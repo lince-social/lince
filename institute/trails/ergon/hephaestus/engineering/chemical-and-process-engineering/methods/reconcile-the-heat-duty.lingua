@@ -1,0 +1,11 @@
+Reconcile the heat duty (@chemical-and-process-engineering-reconcile-the-heat-duty: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "follow-temperature-along-a-unit.lingua#r_7KKME1GBDJXW0P4CMAQ7HVSFSB") { r_385JMEJ8WJFJQGH5HQZQDM9K3E
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Read Description, identifying both heat capacity rates.
+
+Heat capacity rate equals mass flow times specific heat and has units W/K. A hot water stream with capacity rate 100 W/K cooling by 8 K releases 800 W. A cold stream at 200 W/K should then warm 4 K in an insulated steady exchanger. A smaller observed rise could indicate loss, storage or sensor bias.
+
+**Work.** Calculate the missing heat term for a measured 3 K rise. Design a second observation that could distinguish heat loss to the room from a flow error.
+
+**Continue.** [Follow temperature along a unit](follow-temperature-along-a-unit.lingua#r_7KKME1GBDJXW0P4CMAQ7HVSFSB)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_385JMEJ8WJFJQGH5HQZQDM9K3E

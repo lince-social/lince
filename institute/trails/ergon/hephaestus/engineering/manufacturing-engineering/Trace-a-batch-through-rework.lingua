@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Trace a batch through rework (@manufacturing-engineering-trace-a-batch-through-rework: 0, is #chapter, #part-of @manufacturing-engineering, #manufacturing-engineering "Check-the-inspection-process.lingua#r_3VK3TQ3AWMBCWGXH705YBPFRNY") { r_33SCWJYETM5EHEBXVQRVCQQKGY
+**Read.** [What is process capability](sources/Capability.lingua#r_6RQR5XBZAB5VACNNYXYCJEZAPE), the opening distinction between process output and specification limits.
+
+Keep counts of pieces separate from counts of operations. Of 80 spacers, 68 pass immediately, eight pass after rework and four become scrap. First-pass yield is 85 percent and delivered yield is 95 percent. Charging all 76 delivered pieces only one pass hides the labor and equipment time on the second operation. If each rework takes 5 minutes, the schedule owes another 40 minutes.
+
+**Work.** Construct a ledger for two batches with identical delivered yield and different rework loads. Identify which ledger predicts the higher queue at the finishing station.
+
+**Continue.** [Check the inspection process](Check-the-inspection-process.lingua#r_3VK3TQ3AWMBCWGXH705YBPFRNY)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_33SCWJYETM5EHEBXVQRVCQQKGY

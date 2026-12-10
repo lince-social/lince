@@ -1,0 +1,11 @@
+Plan inspection under repeated loading (@civil-and-structural-engineering-plan-inspection-under-repeated-loading: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "../investigations/verify-a-discretised-elastic-model.lingua#r_2QBYJVM023NR6SWGB6J5249SBW") { r_31SCN5AYHG3XRB642MQ7CPT59P
+**Read.** [Mechanics of material response](../sources/mechanics-of-material-response.lingua#r_40EDVS6FEYHW86ABK1XTYAYZQC). Read the guide entries on fatigue and fracture along with FHWA’s durability discussion.
+
+A structure may meet a one-time deflection criterion yet accumulate damage under repeated cycles. A crack observation depends on position, access, detection limit and previous baseline. A detailed numerical mesh can make a result appear precise while a missing connection or load sequence dominates uncertainty.
+
+**Work.** Write an inspection and renewal evidence plan for a paper bridge model. Distinguish a fatigue hypothesis, a connection movement hypothesis and what requires qualified site evaluation.
+
+**Continue.** [Verify a discretised elastic model](../investigations/verify-a-discretised-elastic-model.lingua#r_2QBYJVM023NR6SWGB6J5249SBW)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_31SCN5AYHG3XRB642MQ7CPT59P

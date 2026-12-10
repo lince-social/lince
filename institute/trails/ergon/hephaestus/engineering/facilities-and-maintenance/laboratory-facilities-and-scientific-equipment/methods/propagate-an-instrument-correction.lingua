@@ -1,0 +1,11 @@
+Propagate an instrument correction (@laboratory-facilities-and-scientific-equipment-propagate-an-instrument-correction: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "plan-the-room-and-sample-flow.lingua#r_2AHT5F8WNW5RKP4Q25079JZKQZ") { r_747JZJWJ1AGFNWGJTVRA4VK62D
+**Read.** [Evaluating measurement uncertainty](../sources/evaluating-measurement-uncertainty.lingua#r_2K16V8H91M4ZC6J1BRX2FKTT47). Read section 5 on combined standard uncertainty.
+
+Independent standard uncertainty components of 0.03 and 0.04 mm give √(0.03²+0.04²)=0.05 mm. A coverage factor two gives an expanded value 0.10 mm. This arithmetic assumes independence and an appropriate coverage interpretation. Two readings calibrated against the same reference can share uncertainty.
+
+**Work.** Repeat with perfectly positive correlation and identical sign. Identify which terms are common to all samples in a fictional batch.
+
+**Continue.** [Plan the room and sample flow](plan-the-room-and-sample-flow.lingua#r_2AHT5F8WNW5RKP4Q25079JZKQZ)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_747JZJWJ1AGFNWGJTVRA4VK62D

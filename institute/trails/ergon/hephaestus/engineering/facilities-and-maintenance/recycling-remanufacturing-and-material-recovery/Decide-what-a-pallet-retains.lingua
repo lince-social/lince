@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Decide what a pallet retains (@recycling-remanufacturing-and-material-recovery-decide-what-a-pallet-retains: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #recycling-remanufacturing-and-material-recovery "Challenge-a-reported-improvement.lingua#r_6T5FJQMZ2BYDVW1AAESM1VFGVF") { r_4JZ03X1MYHHSNG77SE0TB3PA0X
+**Read.** [EPA wood estimates](sources/Wood.lingua#r_427RJN6DR0BH5G0XN4VCGJ30BE), Overview, wood pallet paragraph and description of chipping.
+
+A depot can retain the function of a damaged wooden pallet by replacing a board, or recover wood by chipping the pallet. Record the output in units suited to the decision. A repaired pallet delivers another trip subject to inspection. Chips deliver a mass of material to a different user. For 20 returned pallets, suppose 12 pass inspection, five pass after repair and three go to a chip buyer. The depot releases 17 pallets. The mass sent for chipping stays unknown until weighed.
+
+**Work.** Sketch a receiving ledger that distinguishes condition, repair labor, replacement timber, release decision and chip dispatch. Which entry would let the next depot investigate a repeat defect?
+
+**Continue.** [Challenge a reported improvement](Challenge-a-reported-improvement.lingua#r_6T5FJQMZ2BYDVW1AAESM1VFGVF)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_4JZ03X1MYHHSNG77SE0TB3PA0X

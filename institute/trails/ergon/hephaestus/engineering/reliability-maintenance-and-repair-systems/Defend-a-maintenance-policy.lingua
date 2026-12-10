@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Defend a maintenance policy (@reliability-maintenance-and-repair-systems-defend-a-maintenance-policy: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #source "../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-common-dependency-and-restoration-study.lingua#r_1YMFKJT4EE1WG1J2SCQSCKP2WB") { r_5F01BZ77Y86ZSR3MEPF81PZBBS
+**Read.** Study [Investigate whether a chemical supply can survive and recover from disruption](../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-common-dependency-and-restoration-study.lingua#r_1YMFKJT4EE1WG1J2SCQSCKP2WB), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A stock of spares, a test station and a skilled repairer can form a common dependency across an otherwise redundant fleet. Effective availability depends on event timing and the route back to accepted service. Model a shared queue explicitly and compare interventions at equal service and cost assumptions.
+
+**Work.** Use a published maintenance history or a transparently synthetic ledger with censoring, repeat failures, parts delay and post-repair tests. Estimate survival or occurrence rates on the right population, compare two maintenance policies and validate a held-out interval. Obtain a critique of one independence assumption, revise the restoration model and preserve the decision range and unresolved risks.
+
+**Continue.** [Subject reading table](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_5F01BZ77Y86ZSR3MEPF81PZBBS

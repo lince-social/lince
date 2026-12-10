@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Separate access from skill (@human-factors-and-safety-engineering-separate-access-from-skill: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #source "../mechanical-engineering-and-machine-design/service/Human-access-stored-energy-and-isolation.lingua#r_0FD90Y234EJ4QAT78JTCYQNTEE", #human-factors-and-safety-engineering "Investigate-recurring-alarms.lingua#r_6CF4K2VDB4C3JJV34Z5D0HTGWM") { r_48KEKN8NQFN10BD5248C003SWT
+**Read.** Study [Human access, stored energy and isolation](../mechanical-engineering-and-machine-design/service/Human-access-stored-energy-and-isolation.lingua#r_0FD90Y234EJ4QAT78JTCYQNTEE), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A maintenance planner times a bench demonstration in good light with space on both sides. In the actual workplace an enclosure blocks one line of sight. The operator adapts by adding a mirror. Treating that workaround as a lack of skill would miss a design constraint. A task walkthrough should capture reach, posture, visibility, tools and team coordination.
+
+**Work.** Use a paper layout to compare two service access arrangements. State whose participation is needed to validate reach and visibility. Record one tradeoff introduced by moving a control.
+
+**Continue.** [Investigate recurring alarms](Investigate-recurring-alarms.lingua#r_6CF4K2VDB4C3JJV34Z5D0HTGWM)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_48KEKN8NQFN10BD5248C003SWT

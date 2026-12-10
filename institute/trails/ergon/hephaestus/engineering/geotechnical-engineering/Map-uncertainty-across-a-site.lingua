@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Map uncertainty across a site (@geotechnical-engineering-map-uncertainty-across-a-site: 0, is #chapter, #part-of @geotechnical-engineering, #geotechnical-engineering "Scale-a-discontinuity-survey.lingua#r_6MJM6JTZJDE64J07ZXYH4VRVDC") { r_5XX6K0YXM0Y4V0TPTR8KCTG86B
+**Read.** [Engineering Geology Field Manual, volume I](sources/Logging.lingua#r_5Y0Y3WH1KTAT58DB2R708EK0WN), the distinction between in-place condition and geologic interpretation.
+
+Three samples from a trench may agree on texture while a thin weak layer elsewhere controls deformation. Draw observed locations as points, interpreted boundaries as hypotheses and alternate boundaries where evidence is sparse. If a feature appears only in one disturbed sample, attach the sampling condition before using it to correlate the whole site.
+
+**Work.** Prepare a fictional map, section and evidence table. Identify one result that would cause you to redraw the section and explain why a site-specific foundation selection needs additional evidence.
+
+**Continue.** [Scale a discontinuity survey](Scale-a-discontinuity-survey.lingua#r_6MJM6JTZJDE64J07ZXYH4VRVDC)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_5XX6K0YXM0Y4V0TPTR8KCTG86B

@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Maintain a propulsion train (@marine-and-naval-engineering-maintain-a-propulsion-train: 0, is #chapter, #part-of @marine-and-naval-engineering, #source "../mechanical-engineering-and-machine-design/elements/Bearing-arrangements-location-floating-motion-and-preload.lingua#r_3B2TR4ZY9PNF0WB1BDDZ5YC2AN", #marine-and-naval-engineering "Compare-force-scaling-models.lingua#r_2S2MMC8HA3F34MCHREF7J0DG6X") { r_41C8WR86YGR7B6Y20FS5AH4HY5
+**Read.** Study [Bearing arrangements, location, floating motion and preload](../mechanical-engineering-and-machine-design/elements/Bearing-arrangements-location-floating-motion-and-preload.lingua#r_3B2TR4ZY9PNF0WB1BDDZ5YC2AN), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A shaft delivers torque and rotation while its supports locate it and allow thermal change. If supports constrain every axial movement, thermal growth may introduce forces that a rigid sketch hides. A measured shaft power of torque times angular speed, 80 N m times 20 rad/s, is 1.6 kW, before useful towing output.
+
+**Work.** Draw a civilian model propulsion train and identify measurement planes, loss routes and inspection access. Explain which observations distinguish increased resistance from reduced transmission efficiency.
+
+**Continue.** [Compare force scaling models](Compare-force-scaling-models.lingua#r_2S2MMC8HA3F34MCHREF7J0DG6X)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_41C8WR86YGR7B6Y20FS5AH4HY5

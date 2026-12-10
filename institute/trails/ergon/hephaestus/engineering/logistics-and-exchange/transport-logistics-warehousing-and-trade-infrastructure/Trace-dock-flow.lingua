@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Trace dock flow (@transport-logistics-warehousing-and-trade-infrastructure-trace-dock-flow: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #transport-logistics-warehousing-and-trade-infrastructure "Estimate-vehicle-cycles.lingua#r_3A3E08JHD93VF8S5K1DG2SVZ3C") { r_2FY822932BDJZZ833KBT0R77DA
+**Read.** [Inventory Analytics](sources/Inventory.lingua#r_4H72KTD39YH1FQGJ3S7MP9PSX8), chapter 2, the opening distinction between operating costs and lot size.
+
+A dock can receive 6 pallets per hour and put away 4. During a three-hour period of uninterrupted receipts, six pallets accumulate between the steps if they start empty and work continuously. A faster unloading team can lengthen this queue when storage handling stays fixed. Distinguish floor space for waiting from long-term storage positions.
+
+**Work.** Change the arrival schedule so all 18 pallets still arrive but the largest queue changes. Mark the required dispatch and receiving coordination.
+
+**Continue.** [Estimate vehicle cycles](Estimate-vehicle-cycles.lingua#r_3A3E08JHD93VF8S5K1DG2SVZ3C)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_2FY822932BDJZZ833KBT0R77DA

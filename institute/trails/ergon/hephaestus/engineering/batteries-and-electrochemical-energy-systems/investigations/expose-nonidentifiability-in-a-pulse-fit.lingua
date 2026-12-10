@@ -1,0 +1,11 @@
+Expose nonidentifiability in a pulse fit (@batteries-and-electrochemical-energy-systems-expose-nonidentifiability-in-a-pulse-fit: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "investigate-an-energy-storage-service.lingua#r_389JHJJ61KWEZR0PMS04PAE4QM") { r_52AFPFBHPCZNVWSJA0ZZBXNA6F
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read the equivalent-circuit and impedance assignments.
+
+A single relaxation time τ=RC can be produced by 1 ohm and 2 farads or by 2 ohms and 1 farad. The decay rate alone cannot choose between them. A known current step combined with voltage amplitude can add the missing information. At several frequencies diffusion may mimic part of a circuit response, so an equivalent component is a descriptive parameter.
+
+**Work.** Construct two synthetic responses with equal τ and different amplitudes. Fit a training segment, predict a different pulse duration and compare a diffusion-timescale alternative. Use only model output or published traces.
+
+**Continue.** [Investigate an energy-storage service](investigate-an-energy-storage-service.lingua#r_389JHJJ61KWEZR0PMS04PAE4QM)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_52AFPFBHPCZNVWSJA0ZZBXNA6F

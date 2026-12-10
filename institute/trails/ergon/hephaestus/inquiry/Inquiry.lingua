@@ -93,6 +93,12 @@ Import "core/Questions-evidence-and-reproducible-claims.lingua"
 Scientific inquiry and practice — questions, evidence and shared knowledge (@inquiry-map: 0, is #chapter, #inquiry "quantitative-literacy/Quantitative-literacy.lingua#r_4XVN56PQC13JGNFPV0CSGXDCZ2", #inquiry "metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5", #inquiry "reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ", #hephaestus-core "core/Questions-evidence-and-reproducible-claims.lingua#r_0148905A021EECB61916C70B2C", #contains "quantitative-and-computational-practice/Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00", #contains "reasoning-and-communication/Reasoning-and-communication.lingua#r_4HHN23A6WFE0YZ8394FZ4A5DTB", #contains "measurement-and-research/Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0", #contains "learning-and-teaching/Learning-and-teaching.lingua#r_1JERVDF9ND9GX4T1AGV0PE1HT3", #contains "knowledge-stewardship/Knowledge-stewardship.lingua#r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53") { r_75MNKZQKNB0XBG021SWWW2HASB
 **Begin the shared area core:** [Begin with questions, evidence and reproducible claims](core/Questions-evidence-and-reproducible-claims.lingua#r_0148905A021EECB61916C70B2C).
 
+**Choose a question about evidence.**
+
+- Which of two folding methods works better? Decide whether speed or accuracy matters in [Choose the response](measurement-and-research/research-design-and-experimentation/Choose-the-response.lingua#r_2VTB5C4QVWHEQ6TV5J7R5C1SJK).
+- Who can establish where a box of photographs came from? Reconstruct what the handover actually documents in [Record custody](knowledge-stewardship/Record-custody.lingua#r_6X1AJC3RJS36V1C033T8960KX0).
+- Can a learner use a definition when the example changes? Design a check in [Learn a distinction](learning-and-teaching/Learn-a-distinction.lingua#r_1RMMZQRP261NDD4R34P6JK210R).
+
 The area core is being developed across Hephaestus before further specialist extensions. Existing deeper trails remain available for reference; completing one does not complete this broader area.
 
 Begin with a question, make the terms and quantities explicit, examine the reasons or observations, and revise the answer when the evidence changes. These practices connect learning across fields.

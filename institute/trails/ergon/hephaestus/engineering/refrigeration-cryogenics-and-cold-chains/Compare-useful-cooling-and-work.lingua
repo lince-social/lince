@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Compare useful cooling and work (@refrigeration-cryogenics-and-cold-chains-compare-useful-cooling-and-work: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #refrigeration-cryogenics-and-cold-chains "Separate-stored-load-from-steady-load.lingua#r_58K52XPQMYHDHME9YW695STDDY") { r_4C3NHGRNBNT3CTKN7FNMS1FCDG
+**Read.** [First law for closed systems](sources/Balances.lingua#r_68GDW5E1BC08G0D3GTJ8M6PE7E), Example 1, quantities crossing the boundary.
+
+The cooling coefficient of performance is useful cooling divided by work input for the same interval. Removing 12 kWh using 4 kWh gives a value of 3. More than one unit of heat moves per unit of work because heat is taken from the refrigerated space. Ratings at different ambient temperatures need matching conditions.
+
+**Work.** Compare two machines drawing equal electricity but maintaining different room temperatures. State the missing data for a fair choice.
+
+**Continue.** [Separate stored load from steady load](Separate-stored-load-from-steady-load.lingua#r_58K52XPQMYHDHME9YW695STDDY)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_4C3NHGRNBNT3CTKN7FNMS1FCDG

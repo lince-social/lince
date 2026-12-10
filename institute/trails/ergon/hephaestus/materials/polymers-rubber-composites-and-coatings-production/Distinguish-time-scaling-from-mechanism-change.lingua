@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Distinguish time scaling from mechanism change (@polymers-rubber-composites-and-coatings-production-distinguish-time-scaling-from-mechanism-change: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #source "../../engineering/materials-engineering/mechanical/Master-curves-aging-and-extrapolation.lingua#r_7RA8RJXAW4CMZRNPGV9DY6BBTZ", #polymers-rubber-composites-and-coatings-production "Qualify-a-layered-product.lingua#r_6WDXEKEP09MQ106SMZQJ9HAEQ7") { r_6XBMHWQJFFX1YRJKX4NTF9GYW0
+**Read.** Study [Master curves, aging and extrapolation](../../engineering/materials-engineering/mechanical/Master-curves-aging-and-extrapolation.lingua#r_7RA8RJXAW4CMZRNPGV9DY6BBTZ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+If all relaxation times change by the same temperature-dependent factor, response curves can align by horizontally shifting the time axis. A second mechanism with a different temperature dependence can produce crossovers that no single shift aligns. Smooth overlap over a short interval may leave long-time behavior underdetermined.
+
+**Work.** Create two synthetic curves with one shared response feature and one non-shifting feature. Estimate a shift from the first, test it against the second, and compare the residuals against a two-process hypothesis. State why a successful short accelerated test alone cannot establish service life.
+
+**Continue.** [Qualify a layered product](Qualify-a-layered-product.lingua#r_6WDXEKEP09MQ106SMZQJ9HAEQ7)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_6XBMHWQJFFX1YRJKX4NTF9GYW0

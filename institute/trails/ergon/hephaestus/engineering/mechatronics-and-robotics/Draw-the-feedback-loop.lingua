@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Draw the feedback loop (@mechatronics-and-robotics-draw-the-feedback-loop: 0, is #chapter, #part-of @mechatronics-and-robotics, #mechatronics-and-robotics "Evaluate-the-completed-motion.lingua#r_2FSQCH604HGZB3V9V2TR5EFRX3") { r_65HYMHJ96PZA555Z1E9QKE13T1
+**Read.** [Control system overview](sources/Control.lingua#r_2EM15K5FB26MN0A3XEJQ9MW5NA), the actuator, controller and sensor block diagram.
+
+A fictional controller compares a commanded position of 20 mm with a measured 18 mm. The indicated error is +2 mm in the chosen coordinate direction. A biased sensor reporting 20 when actual position is 18 suppresses the apparent error. Increasing gain cannot correct a discrepancy the controller cannot observe.
+
+**Work.** Mark power, commands and measurements with distinct arrows. Design an independent position check and describe a bounded paper simulation with a saturated actuator.
+
+**Continue.** [Evaluate the completed motion](Evaluate-the-completed-motion.lingua#r_2FSQCH604HGZB3V9V2TR5EFRX3)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_65HYMHJ96PZA555Z1E9QKE13T1

@@ -1,0 +1,11 @@
+Map manufactured dependencies (@digital-infrastructure-manufacture-and-operation-map-manufactured-dependencies: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "reconcile-fan-energy-accounting.lingua#r_3WNRM53NDEW1ADKV8DF6G8C2CN") { r_13JQSHFHNRX5WB9VK452Q7ZF02
+**Read.** [Benchmarking useful computing work](../sources/benchmarking-useful-computing-work.lingua#r_3N5XKNH8C4HQC2BESY04DNC52M). Read the discussion of manufacturer collaboration and cooling inside IT equipment.
+
+A service runs on boards, memory, storage, power conversion and a cooling path. Replacing a server also changes firmware, spare inventory and heat distribution. A failure of a cheap fan can disable valuable hardware until a compatible part arrives. Distinguish part compatibility, tested software image and operator recovery skill.
+
+**Work.** Draw a dependency tree for a fictional reading-room catalogue and identify two interchangeable components and two single-source dependencies.
+
+**Continue.** [Reconcile fan energy accounting](reconcile-fan-energy-accounting.lingua#r_3WNRM53NDEW1ADKV8DF6G8C2CN)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_13JQSHFHNRX5WB9VK452Q7ZF02

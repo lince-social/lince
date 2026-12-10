@@ -1,0 +1,11 @@
+Review a service incident (@digital-infrastructure-manufacture-and-operation-review-a-service-incident: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "../investigations/decompose-an-efficiency-change.lingua#r_02J4TG3JQ8DF9Q5ZZ09CK2TZDM") { r_1GVFTPR0BT2XDJGC8CH1TW0QJ7
+**Read.** [Benchmarking useful computing work](../sources/benchmarking-useful-computing-work.lingua#r_3N5XKNH8C4HQC2BESY04DNC52M). Read the research overview on measuring workload alongside cooling response.
+
+A catalogue slows after a rack change. The power trace rises, storage retries rise and a cooling fan changes speed. Any could be consequence rather than cause. Synchronise clocks and compare rates per completed request. A parts ledger links hardware revisions to the event and to later preservation decisions.
+
+**Work.** Write a non-invasive retrospective from invented logs. Separate confirmed events, hypotheses, service impact, repair, spares and archival retention.
+
+**Continue.** [Decompose an efficiency change](../investigations/decompose-an-efficiency-change.lingua#r_02J4TG3JQ8DF9Q5ZZ09CK2TZDM)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_1GVFTPR0BT2XDJGC8CH1TW0QJ7

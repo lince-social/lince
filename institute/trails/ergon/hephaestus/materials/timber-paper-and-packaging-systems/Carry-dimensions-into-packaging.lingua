@@ -1,0 +1,13 @@
+Import "Timber-paper-and-packaging-systems.lingua"
+
+Carry dimensions into packaging (@timber-paper-and-packaging-systems-carry-dimensions-into-packaging: 0, is #chapter, #part-of @timber-paper-and-packaging-systems, #timber-paper-and-packaging-systems "Distinguish-paper-uses.lingua#r_252PY0FVGD43MEW48HTWAK8NCG") { r_7B6S7YH54AQK8K97VVA4PWGXKG
+**Read.** [Wood Handbook chapter 4](sources/Wood-handbook.lingua#r_5GGYDRJ26TH402GTVRBWVJY6TT), Figure 4–4 and accompanying shrinkage discussion.
+
+If a fictional panel changes width by 2 percent over a specified moisture interval, a 400 mm panel changes by 8 mm. The same percentage should not be automatically applied to its length or to a different species. Orientation, joint geometry and restraint can turn free movement into distortion.
+
+**Work.** Design a paper comparison of two panel orientations under the same assumed moisture cycle. State a measurement that tests the free-movement assumption.
+
+**Continue.** [Distinguish paper uses](Distinguish-paper-uses.lingua#r_252PY0FVGD43MEW48HTWAK8NCG)
+
+**Return.** [Timber paper and packaging systems](Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT)
+} r_7B6S7YH54AQK8K97VVA4PWGXKG

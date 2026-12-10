@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Scale a tow observation (@marine-and-naval-engineering-scale-a-tow-observation: 0, is #chapter, #part-of @marine-and-naval-engineering, #source "../../physics/fluid-dynamics/waves/Gravity-capillary-dispersion-phase-and-group-velocity.lingua#r_058JA47C7PH8ER8Y6YGQ4WQ2R9", #marine-and-naval-engineering "Maintain-a-propulsion-train.lingua#r_41C8WR86YGR7B6Y20FS5AH4HY5") { r_2GSYC46J14HMJBC61QGHA0CD9P
+**Read.** Study [Gravity–capillary dispersion, phase and group velocity](../../physics/fluid-dynamics/waves/Gravity-capillary-dispersion-phase-and-group-velocity.lingua#r_058JA47C7PH8ER8Y6YGQ4WQ2R9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Gravity-wave similarity in geometrically similar vessels uses speed divided by the square root of gravity times length. For a length ratio of four the corresponding speed ratio is two. In the same fluid the Reynolds-number ratio would then be eight. Equal wave similarity does not provide simultaneous viscous similarity.
+
+**Work.** Choose two model scales and compare the predicted speed and Reynolds ratios. Explain what correction or additional measurements would be necessary before extrapolating tow power.
+
+**Continue.** [Maintain a propulsion train](Maintain-a-propulsion-train.lingua#r_41C8WR86YGR7B6Y20FS5AH4HY5)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_2GSYC46J14HMJBC61QGHA0CD9P

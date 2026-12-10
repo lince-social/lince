@@ -1,0 +1,11 @@
+Critique the benchmark and revise the design (@computer-engineering-and-architecture-critique-the-benchmark-and-revise-the-design: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB") { r_76YQ2WNGQRFAKBB28MMD0T765D
+**Read.** [Pipelined execution and concurrency](../sources/pipelined-execution-and-concurrency.lingua#r_4SWZ6KCWNG1ZN5SA6A6G76GC0G). Read the execution and memory passages alongside the prerequisite on physical timing.
+
+A favourable benchmark fits entirely in cache, omits synchronisation and uses a low peripheral rate. A claim of general speedup needs another workload and a check on final results. Improved performance with corrupted data or increased thermal throttling is not an equivalent service.
+
+**Work.** Release the trace format, initial state, expected commits and independent checksum. Have a reviewer alter memory locality or add a dependency. Revise the prediction, identify the binding resource and specify a deployable configuration plus an outstanding silicon or thermal test.
+
+**Continue.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_76YQ2WNGQRFAKBB28MMD0T765D

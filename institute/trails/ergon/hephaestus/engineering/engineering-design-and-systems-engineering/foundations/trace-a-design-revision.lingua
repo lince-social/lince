@@ -1,0 +1,11 @@
+Trace a design revision (@engineering-design-and-systems-engineering-trace-a-design-revision: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "../methods/compare-feasible-alternatives.lingua#r_6N0F413YQX1D7TDTTNRPCB89DQ") { r_7JEQVRWR53KYQ2WYSEVA15K550
+**Read.** [Systems engineering handbook design and realization](../sources/systems-engineering-handbook-design-and-realization.lingua#r_53AA66EY0J6FBRRQPGC6ST4G6X). Read chapter 4.4 and chapter 5 on integration and transition.
+
+Changing from a backlit screen to a reflective display may improve energy margin while making evening visibility dependent on room lighting. Link the change to every affected assumption, requirement, test and operating instruction. A passing old energy result belongs to the old configuration.
+
+**Work.** Build a four-column trace from need to requirement to test to revision. Flag prior evidence that remains applicable and evidence requiring a fresh run.
+
+**Continue.** [Compare feasible alternatives](../methods/compare-feasible-alternatives.lingua#r_6N0F413YQX1D7TDTTNRPCB89DQ)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_7JEQVRWR53KYQ2WYSEVA15K550

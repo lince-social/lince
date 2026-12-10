@@ -1,0 +1,11 @@
+Investigate an external rehabilitation aid (@biomedical-engineering-investigate-an-external-rehabilitation-aid: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "revise-an-evaluation-after-a-subgroup-discrepancy.lingua#r_4RCKVWRDYZTSCNP7G3QHW84EXY") { r_4JAY1RXX4N48DZP6MR5KR6QM4M
+**Read.** [Imaging a boundary by its echo](../sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB). Read the difference between anatomical and functional measurements and the FDA study’s paired design.
+
+A fictional wearable measures joint angle through an external flexible element. The device is repeatable on its fixture but loses alignment when the model limb changes shape. Stiffness, skin-contact material evidence, mounting geometry, signal processing and operator placement are separate concerns. Smoothing the angle trace can mask a mounting slip while introducing display delay.
+
+**Work.** Produce a design review using only published or invented bench and phantom data. Set an intended function, compare two mount designs, quantify static and dynamic error on held-out traces, and write acceptance and maintenance criteria. Separate the evidence needed for a real clinical use.
+
+**Continue.** [Revise an evaluation after a subgroup discrepancy](revise-an-evaluation-after-a-subgroup-discrepancy.lingua#r_4RCKVWRDYZTSCNP7G3QHW84EXY)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_4JAY1RXX4N48DZP6MR5KR6QM4M

@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Model station service queues (@transportation-and-railway-engineering-model-station-service-queues: 0, is #chapter, #part-of @transportation-and-railway-engineering, #source "../mining-and-mineral-engineering/operation/Queues-bottlenecks-and-stochastic-system-capacity.lingua#r_7VKF3F1X78T6E5NJNV4SQYWBZX", #transportation-and-railway-engineering "Schedule-an-infrastructure-intervention.lingua#r_3GNC24WNJB36ZNT7Q2B9P5T1YX") { r_0B0DQEYHCN8E5TKV30P21HTNXQ
+**Read.** Study [Explain waiting and bottlenecks through events, variation, and system boundaries](../mining-and-mineral-engineering/operation/Queues-bottlenecks-and-stochastic-system-capacity.lingua#r_7VKF3F1X78T6E5NJNV4SQYWBZX), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Four trains reach a model station at minutes 0, 4, 8 and 12. If occupation takes six minutes and there is one abstract server, departures occur at 6, 12, 18 and 24. Waiting times grow despite unchanged individual service times. A second server may help only if the shared approaches permit it.
+
+**Work.** Compare uniform and clustered arrivals at equal totals. Treat signaling and safe separation as externally specified constraints and determine how they affect a mathematical upper bound.
+
+**Continue.** [Schedule an infrastructure intervention](Schedule-an-infrastructure-intervention.lingua#r_3GNC24WNJB36ZNT7Q2B9P5T1YX)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_0B0DQEYHCN8E5TKV30P21HTNXQ

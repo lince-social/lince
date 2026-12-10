@@ -1,0 +1,11 @@
+Verify an embedded interface (@computer-engineering-and-architecture-verify-an-embedded-interface: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "../investigations/prove-an-execution-trace-invariant.lingua#r_4S2C9AABXVKJPXAY09T9K4AH35") { r_0PAJAXE1WAQSNWG2EZFC60J7ND
+**Read.** [Pipelined execution and concurrency](../sources/pipelined-execution-and-concurrency.lingua#r_4SWZ6KCWNG1ZN5SA6A6G76GC0G). Read linked Devices and Interrupts and Concurrency and Synchronization.
+
+A model sensor writes a sample then sets a ready flag. Reading the flag and sample in the wrong order can pair a new notification with stale data. Clearly specify ownership and ordering across device and processor, including what happens when the consumer misses an interval. Clock, energy, thermal and test constraints follow the physical implementation.
+
+**Work.** Design a deterministic trace with two rapid arrivals and a delayed consumer. Specify expected output, lost-sample accounting and one manufacturing test for a stuck status signal.
+
+**Continue.** [Prove an execution trace invariant](../investigations/prove-an-execution-trace-invariant.lingua#r_4S2C9AABXVKJPXAY09T9K4AH35)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_0PAJAXE1WAQSNWG2EZFC60J7ND

@@ -1,0 +1,11 @@
+Decompose an efficiency change (@digital-infrastructure-manufacture-and-operation-decompose-an-efficiency-change: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "investigate-the-physical-lifecycle-of-an-archive.lingua#r_0RS3PEEG18PR86CGVTWQHJNB8Z") { r_02J4TG3JQ8DF9Q5ZZ09CK2TZDM
+**Read.** [Benchmarking useful computing work](../sources/benchmarking-useful-computing-work.lingua#r_3N5XKNH8C4HQC2BESY04DNC52M). Read the comparison of fan boundaries and computational performance along with annual PUE.
+
+Facility energy per useful job factors as facility/IT energy times IT energy/jobs. A 10 percent drop in the first factor and a 20 percent rise in the second produce a net multiplier 0.9×1.2=1.08. A headline declaring improved efficiency from the first factor alone would miss increased energy per delivered job. Shared service and failed jobs can further distort the denominator.
+
+**Work.** Construct two annual comparisons, one with workload held constant and one with a changed mix. Use consistent meter boundaries, define a useful job and state which conclusion survives reweighting.
+
+**Continue.** [Investigate the physical lifecycle of an archive](investigate-the-physical-lifecycle-of-an-archive.lingua#r_0RS3PEEG18PR86CGVTWQHJNB8Z)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_02J4TG3JQ8DF9Q5ZZ09CK2TZDM

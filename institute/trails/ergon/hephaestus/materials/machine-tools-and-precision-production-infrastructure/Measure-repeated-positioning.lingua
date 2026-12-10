@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Measure repeated positioning (@machine-tools-and-precision-production-infrastructure-measure-repeated-positioning: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #machine-tools-and-precision-production-infrastructure "Distinguish-wear-from-measurement-drift.lingua#r_2NJ61X484HKK0EXSZTZCVR1MC0") { r_2DWDDFJMB4KTG8P4VF7TDXWAM9
+**Read.** [Analysis of repeatability](sources/Repeatability.lingua#r_777E6FK8WKQ6KQWZ1QWETWJ4YN), the opening resistivity-probe example and discussion of repeated observations.
+
+Suppose a fictional moving stage reports deviations of −2, 0 and +2 micrometres after returning to the same nominal position. Their mean is zero. Sample standard deviation uses the squared deviations, divides by two degrees of freedom and takes a square root, giving 2 micrometres. Keeping direction of approach fixed isolates one source of variation; alternating directions can introduce a systematic reversal effect.
+
+**Work.** Make two sets with the same within-direction scatter but different means. Tabulate them separately and explain what a pooled sample would hide.
+
+**Continue.** [Distinguish wear from measurement drift](Distinguish-wear-from-measurement-drift.lingua#r_2NJ61X484HKK0EXSZTZCVR1MC0)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_2DWDDFJMB4KTG8P4VF7TDXWAM9

@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Distinguish evidence and assurance (@nuclear-engineering-distinguish-evidence-and-assurance: 0, is #chapter, #part-of @nuclear-engineering, #nuclear-engineering "Account-for-the-secondary-cycle.lingua#r_1W1WJDNCDJHZ8JNHPHXT9W1AM8") { r_4MDZ6NQ0BQWGTW1AJH59PBYC7S
+**Read.** [What is nuclear energy](sources/Nuclear-energy.lingua#r_4CWJXPKA7E99169XDBVMBMMZAN), the passages on protective systems and stored material.
+
+A diagram documents intended functions. Test records, maintenance histories and inspection findings provide different evidence about performance over time. A fictional annual report lists ten planned inspections and nine completed. The open item remains a question about coverage; its presence alone gives no probability of failure. A shutdown also changes heat production and service responsibilities over time.
+
+**Work.** Create a public-facing evidence table for a fictional generating facility. Identify claim, supporting record, date and uncertainty. Explain which claim needs independent review.
+
+**Continue.** [Account for the secondary cycle](Account-for-the-secondary-cycle.lingua#r_1W1WJDNCDJHZ8JNHPHXT9W1AM8)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_4MDZ6NQ0BQWGTW1AJH59PBYC7S

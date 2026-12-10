@@ -1,0 +1,11 @@
+Review an integration test (@aerospace-engineering-review-an-integration-test: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "../investigations/solve-a-nonlinear-thermal-equilibrium.lingua#r_1BPJRYH2K6A6H8MSZ8KT1E1GWS") { r_3GM96E337H2SK6CXZTT43Q7M58
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read the discussion of thermal-control components and performance within a spacecraft.
+
+A ground fixture can conduct heat through its mounting that a deployed assembly would reject mainly by radiation. A chamber record showing steady temperature is persuasive only when those extra paths are measured or bounded. Similarly, a glider tunnel test fixes aircraft position and support forces. Test articles and service vehicles share selected boundaries.
+
+**Work.** Draw a verification matrix for one structural, one thermal and one communications interface of a civilian observatory. Name the instrumentation, simulation assumption, and result requiring redesign.
+
+**Continue.** [Solve a nonlinear thermal equilibrium](../investigations/solve-a-nonlinear-thermal-equilibrium.lingua#r_1BPJRYH2K6A6H8MSZ8KT1E1GWS)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_3GM96E337H2SK6CXZTT43Q7M58

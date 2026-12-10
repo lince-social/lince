@@ -1,0 +1,11 @@
+Reconcile fan energy accounting (@digital-infrastructure-manufacture-and-operation-reconcile-fan-energy-accounting: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "plan-a-service-preserving-upgrade.lingua#r_0KP0QGZ0AXGGF1YBSX5NNPY451") { r_3WNRM53NDEW1ADKV8DF6G8C2CN
+**Read.** [Benchmarking useful computing work](../sources/benchmarking-useful-computing-work.lingua#r_3N5XKNH8C4HQC2BESY04DNC52M). Read the passage comparing TUE and PUE with embedded fans.
+
+Suppose annual facility input remains 120 units. Reclassifying 10 units of fan load from facility support into IT raises the reported IT denominator from 80 to 90. The facility ratio falls from 1.5 to 1.33 despite identical total energy and service. Boundary consistency is necessary for cross-site comparison.
+
+**Work.** Create an energy Sankey on paper for both classifications. State what meter or equipment documentation resolves the difference.
+
+**Continue.** [Plan a service-preserving upgrade](plan-a-service-preserving-upgrade.lingua#r_0KP0QGZ0AXGGF1YBSX5NNPY451)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_3WNRM53NDEW1ADKV8DF6G8C2CN

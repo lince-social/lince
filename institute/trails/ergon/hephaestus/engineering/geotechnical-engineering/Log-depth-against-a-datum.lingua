@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Log depth against a datum (@geotechnical-engineering-log-depth-against-a-datum: 0, is #chapter, #part-of @geotechnical-engineering, #geotechnical-engineering "Separate-observation-and-classification.lingua#r_0T323Q8PSKR80G4HNNKWM005S2") { r_7VBYJNT9QQQQZW89M5R7ZKXPXG
+**Read.** [Engineering Geology Field Manual, volume I](sources/Logging.lingua#r_5Y0Y3WH1KTAT58DB2R708EK0WN), the depth interval and in-place condition entries.
+
+A log from ground level 102 m places gravel 3 m below the surface. Its top is at elevation 99 m. Another hole at elevation 98 m encounters gravel at 2 m depth, or elevation 96 m. Equal material names do not prove a continuous layer. Plot each observation at its measured elevation first.
+
+**Work.** Sketch two cross-sections consistent with these observations. Place a third observation where it would best distinguish them.
+
+**Continue.** [Separate observation and classification](Separate-observation-and-classification.lingua#r_0T323Q8PSKR80G4HNNKWM005S2)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_7VBYJNT9QQQQZW89M5R7ZKXPXG

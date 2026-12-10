@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Distinguish transport from storage (@fuels-hydrogen-and-thermal-energy-supply-distinguish-transport-from-storage: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #fuels-hydrogen-and-thermal-energy-supply "Compare-hydrogen-pathways.lingua#r_3XM9DS9S0BXE99B0M2QWNDWRHR") { r_00SCQ6DZ36EBD9TKCHHEWTHST6
+**Read.** [Delivery and storage of natural gas](sources/Gas.lingua#r_61CQEGC66AX1VSVMWFR7E5335B), the transmission, mains and service-line paragraphs followed by the storage discussion.
+
+A store shifts supply across time. A transport link connects locations subject to a rate limit. Imagine constant fuel deliveries of 5 units per day and customer demands of 3, 7 and 5. A store starting empty ends each day holding 2, 0 and 0 units if it can accept and release 2 units per day. Its capacity requirement is 2 units, not the three-day demand of 15. The order of days matters.
+
+**Work.** Reverse the first two demands. Calculate the minimum opening stock and describe the difference between stock capacity and the daily delivery limit.
+
+**Continue.** [Compare hydrogen pathways](Compare-hydrogen-pathways.lingua#r_3XM9DS9S0BXE99B0M2QWNDWRHR)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_00SCQ6DZ36EBD9TKCHHEWTHST6

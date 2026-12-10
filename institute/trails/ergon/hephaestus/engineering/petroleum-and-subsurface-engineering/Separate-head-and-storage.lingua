@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Separate head and storage (@petroleum-and-subsurface-engineering-separate-head-and-storage: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #petroleum-and-subsurface-engineering "Track-responsibilities-through-closure.lingua#r_1TT3AWCHMEYWN9NX1BDZ19500C") { r_0AGAE9NJFZVMZDVJWATBSRPK74
+**Read.** [Estimating specific yield](sources/Drainage.lingua#r_05FS2P1NMMN0FMQF1SBKKCW5C1), the paragraph on the time and depth dependence of specific yield.
+
+In an unconfined groundwater analogy, a 1 m decline over 1,000 square metres with assumed specific yield 0.15 corresponds to 150 cubic metres drained. A pressure change in a confined formation cannot be treated as an equal drop in a free water surface. The analogy teaches why the reservoir boundary and storage mechanism must be specified.
+
+**Work.** Construct two interpretations of declining head. List one geometry observation and one fluid-volume observation needed before choosing a model.
+
+**Continue.** [Track responsibilities through closure](Track-responsibilities-through-closure.lingua#r_1TT3AWCHMEYWN9NX1BDZ19500C)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_0AGAE9NJFZVMZDVJWATBSRPK74

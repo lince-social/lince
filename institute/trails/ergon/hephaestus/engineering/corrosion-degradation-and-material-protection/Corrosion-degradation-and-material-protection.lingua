@@ -1,5 +1,55 @@
-Corrosion, degradation, and material protection (@corrosion-degradation-and-material-protection: 0, is #chapter, #outline) { r_60HNJRQPCFWC9FMQ7WBR4XM0ZA
+Import "investigations/infer-a-bound-from-mixed-mechanisms.lingua"
+Import "investigations/investigate-a-protection-scheme-in-service.lingua"
+Import "investigations/revise-a-lifetime-forecast.lingua"
+Import "methods/read-a-mixed-potential-plot.lingua"
+Import "methods/compare-reaction-and-transport-limitation.lingua"
+Import "methods/recognise-changes-in-a-protective-layer.lingua"
+Import "methods/bound-a-lifetime-claim.lingua"
+Import "foundations/describe-the-exposure.lingua"
+Import "foundations/trace-a-corrosion-cell.lingua"
+Import "foundations/measure-an-average-loss.lingua"
+Import "foundations/distinguish-local-penetration.lingua"
+Import "foundations/evaluate-a-barrier.lingua"
+Import "foundations/keep-evidence-with-the-asset.lingua"
+Import "Sources.lingua"
+
+Corrosion, degradation, and material protection (@corrosion-degradation-and-material-protection: 0, is #chapter, #contains "foundations/describe-the-exposure.lingua#r_0H7AZ66JJ6C88GN59ECCMTSH4K", #contains "foundations/trace-a-corrosion-cell.lingua#r_6H63GD8WVT97HHSSH1FDAT5H24", #contains "foundations/measure-an-average-loss.lingua#r_07CMJT0CFGAD3ME0TM7GM1G5SK", #contains "foundations/distinguish-local-penetration.lingua#r_14AR091WEMH9RKHTKHEJXCAPRB", #contains "foundations/evaluate-a-barrier.lingua#r_5VYGRSBDMYTMFAAFEKCMV5NA3F", #contains "foundations/keep-evidence-with-the-asset.lingua#r_2N2ZTR0C1VBY0SYN25D8QR43Z6", #contains "methods/read-a-mixed-potential-plot.lingua#r_5AY7BT07AX8JERQZ6DVPHT83DT", #contains "methods/compare-reaction-and-transport-limitation.lingua#r_0W3MXQKY71TRER55Y92X6TNBW7", #contains "methods/recognise-changes-in-a-protective-layer.lingua#r_2ECPDCPTHKP1VRJ9XAAJY2PGRZ", #contains "methods/bound-a-lifetime-claim.lingua#r_0Z3A9HWNAS715DF17WS9QB0G40", #contains "investigations/infer-a-bound-from-mixed-mechanisms.lingua#r_6A76D9DNFHMGZ8YFE5JWPN0325", #contains "investigations/investigate-a-protection-scheme-in-service.lingua#r_4DDKBVAZ0REHY8P1RT5SH4Z8EG", #contains "investigations/revise-a-lifetime-forecast.lingua#r_7CHQJH8WWFFBRB4602291SDZXF", #corrosion-degradation-and-material-protection "foundations/describe-the-exposure.lingua#r_0H7AZ66JJ6C88GN59ECCMTSH4K") { r_60HNJRQPCFWC9FMQ7WBR4XM0ZA
 Material durability concerns how useful properties change or are lost under operating and environmental conditions. This material connects corrosion, oxidation, chemical attack, ageing, wear, and interacting degradation mechanisms with coatings, protective treatments, material selection, inspection, and lifetime assessment, following the science of damage into the preservation of equipment and infrastructure.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Describe the exposure](foundations/describe-the-exposure.lingua#r_0H7AZ66JJ6C88GN59ECCMTSH4K) |
+| 2 | [Trace a corrosion cell](foundations/trace-a-corrosion-cell.lingua#r_6H63GD8WVT97HHSSH1FDAT5H24) |
+| 3 | [Measure an average loss](foundations/measure-an-average-loss.lingua#r_07CMJT0CFGAD3ME0TM7GM1G5SK) |
+| 4 | [Distinguish local penetration](foundations/distinguish-local-penetration.lingua#r_14AR091WEMH9RKHTKHEJXCAPRB) |
+| 5 | [Evaluate a barrier](foundations/evaluate-a-barrier.lingua#r_5VYGRSBDMYTMFAAFEKCMV5NA3F) |
+| 6 | [Keep evidence with the asset](foundations/keep-evidence-with-the-asset.lingua#r_2N2ZTR0C1VBY0SYN25D8QR43Z6) |
+
+[Corrosion, degradation, and material protection readings](Sources.lingua#r_5MNPN6WD46JMA9N4THPT06D3EV)
+
+**Completed foundation.** Separate environment, mechanism, damage morphology and evidence in a maintenance decision.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Read a mixed potential plot](methods/read-a-mixed-potential-plot.lingua#r_5AY7BT07AX8JERQZ6DVPHT83DT) |
+| 2 | [Compare reaction and transport limitation](methods/compare-reaction-and-transport-limitation.lingua#r_0W3MXQKY71TRER55Y92X6TNBW7) |
+| 3 | [Recognise changes in a protective layer](methods/recognise-changes-in-a-protective-layer.lingua#r_2ECPDCPTHKP1VRJ9XAAJY2PGRZ) |
+| 4 | [Bound a lifetime claim](methods/bound-a-lifetime-claim.lingua#r_0Z3A9HWNAS715DF17WS9QB0G40) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Infer a bound from mixed mechanisms](investigations/infer-a-bound-from-mixed-mechanisms.lingua#r_6A76D9DNFHMGZ8YFE5JWPN0325) |
+| 2 | [Investigate a protection scheme in service](investigations/investigate-a-protection-scheme-in-service.lingua#r_4DDKBVAZ0REHY8P1RT5SH4Z8EG) |
+| 3 | [Revise a lifetime forecast](investigations/revise-a-lifetime-forecast.lingua#r_7CHQJH8WWFFBRB4602291SDZXF) |
+
+**Completion and continuation.** Continue with electrochemical kinetics, tribocorrosion and spatially resolved inspection.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#corrosion-degradation-and-material-protection` predicate selects the lessons in reading order.
 } r_60HNJRQPCFWC9FMQ7WBR4XM0ZA

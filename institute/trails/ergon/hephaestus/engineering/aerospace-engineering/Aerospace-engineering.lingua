@@ -1,5 +1,57 @@
-Aerospace engineering (@aerospace-engineering: 0, is #chapter, #outline) { r_45KE700NMRT9R44R7ZDWQXE6G7
+Import "investigations/solve-a-nonlinear-thermal-equilibrium.lingua"
+Import "investigations/review-an-observation-mission-end-to-end.lingua"
+Import "investigations/critique-a-test-to-service-transfer.lingua"
+Import "methods/balance-a-spacecraft-thermal-node.lingua"
+Import "methods/model-a-thermal-contact.lingua"
+Import "methods/link-operating-modes-to-power.lingua"
+Import "methods/review-an-integration-test.lingua"
+Import "foundations/draw-forces-in-the-air-frame.lingua"
+Import "foundations/place-mass-along-a-cabin.lingua"
+Import "foundations/distinguish-balance-from-rest.lingua"
+Import "foundations/read-the-triangle-of-a-descent.lingua"
+Import "foundations/separate-air-motion-from-ground-motion.lingua"
+Import "foundations/audit-a-flight-comparison.lingua"
+Import "Sources.lingua"
+
+Aerospace engineering (@aerospace-engineering: 0, is #chapter, #contains "foundations/draw-forces-in-the-air-frame.lingua#r_72GEY3JPVT4F51PC64E6ZQ3A1W", #contains "foundations/place-mass-along-a-cabin.lingua#r_0AVBHXSK3NT17YZ5ZYP84CJZRG", #contains "foundations/distinguish-balance-from-rest.lingua#r_581N1KHS8TE6KE2KSTVZP4T48E", #contains "foundations/read-the-triangle-of-a-descent.lingua#r_0WRSMDWZEZR7ZBYJBMGVWATBW6", #contains "foundations/separate-air-motion-from-ground-motion.lingua#r_2YTAX62JK49KW1T3FPPREXSH04", #contains "foundations/audit-a-flight-comparison.lingua#r_017GRD0R5H3KDVGY2NBRQJ8ZEJ", #contains "methods/balance-a-spacecraft-thermal-node.lingua#r_6BY18WWH60VVXFYVF6F0GV6DWG", #contains "methods/model-a-thermal-contact.lingua#r_66K6XEXZEZPJV22E95N9WPAX9N", #contains "methods/link-operating-modes-to-power.lingua#r_47SME5STFP313B9GYNV37GB0ME", #contains "methods/review-an-integration-test.lingua#r_3GM96E337H2SK6CXZTT43Q7M58", #contains "investigations/solve-a-nonlinear-thermal-equilibrium.lingua#r_1BPJRYH2K6A6H8MSZ8KT1E1GWS", #contains "investigations/review-an-observation-mission-end-to-end.lingua#r_79KW8GF4PXXFZXZ72BHKSXDTZH", #contains "investigations/critique-a-test-to-service-transfer.lingua#r_1FV5VNY0839VK8QCK87JHZ1F7R", #aerospace-engineering "foundations/draw-forces-in-the-air-frame.lingua#r_72GEY3JPVT4F51PC64E6ZQ3A1W") { r_45KE700NMRT9R44R7ZDWQXE6G7
 Aerospace engineering designs systems that operate in the atmosphere or space. The material connects aerodynamics, structures, propulsion, flight dynamics, guidance, thermal systems, communication, and vehicle integration with the manufacturing, testing, ground facilities, and sustained operations that make flight possible.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Draw forces in the air frame](foundations/draw-forces-in-the-air-frame.lingua#r_72GEY3JPVT4F51PC64E6ZQ3A1W) |
+| 2 | [Place mass along a cabin](foundations/place-mass-along-a-cabin.lingua#r_0AVBHXSK3NT17YZ5ZYP84CJZRG) |
+| 3 | [Distinguish balance from rest](foundations/distinguish-balance-from-rest.lingua#r_581N1KHS8TE6KE2KSTVZP4T48E) |
+| 4 | [Read the triangle of a descent](foundations/read-the-triangle-of-a-descent.lingua#r_0WRSMDWZEZR7ZBYJBMGVWATBW6) |
+| 5 | [Separate air motion from ground motion](foundations/separate-air-motion-from-ground-motion.lingua#r_2YTAX62JK49KW1T3FPPREXSH04) |
+| 6 | [Audit a flight comparison](foundations/audit-a-flight-comparison.lingua#r_017GRD0R5H3KDVGY2NBRQJ8ZEJ) |
+
+[Aerospace engineering readings](Sources.lingua#r_1N4EP81DXQN5CAKKD39CH16X8H)
+
+**Completed foundation.** Use drawings and idealised civil glider records to connect loads, trim, trajectory and the limits of inference.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Balance a spacecraft thermal node](methods/balance-a-spacecraft-thermal-node.lingua#r_6BY18WWH60VVXFYVF6F0GV6DWG) |
+| 2 | [Model a thermal contact](methods/model-a-thermal-contact.lingua#r_66K6XEXZEZPJV22E95N9WPAX9N) |
+| 3 | [Link operating modes to power](methods/link-operating-modes-to-power.lingua#r_47SME5STFP313B9GYNV37GB0ME) |
+| 4 | [Review an integration test](methods/review-an-integration-test.lingua#r_3GM96E337H2SK6CXZTT43Q7M58) |
+
+
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Solve a nonlinear thermal equilibrium](investigations/solve-a-nonlinear-thermal-equilibrium.lingua#r_1BPJRYH2K6A6H8MSZ8KT1E1GWS) |
+| 2 | [Review an observation mission end to end](investigations/review-an-observation-mission-end-to-end.lingua#r_79KW8GF4PXXFZXZ72BHKSXDTZH) |
+| 3 | [Critique a test-to-service transfer](investigations/critique-a-test-to-service-transfer.lingua#r_1FV5VNY0839VK8QCK87JHZ1F7R) |
+
+**Completion and continuation.** Continue through spacecraft subsystem design or experimental aerodynamics using documented civilian mission and test records.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#aerospace-engineering` predicate selects the lessons in reading order.
 } r_45KE700NMRT9R44R7ZDWQXE6G7

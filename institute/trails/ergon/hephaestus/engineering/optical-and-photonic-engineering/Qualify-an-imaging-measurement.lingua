@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Qualify an imaging measurement (@optical-and-photonic-engineering-qualify-an-imaging-measurement: 0, is #chapter, #part-of @optical-and-photonic-engineering, #source "../../inquiry/metrology/applications/Optical-and-imaging-measurements.lingua#r_5N7AJNW24YZV9CGHHEB0S6283T", #optical-and-photonic-engineering "Compare-spectral-and-spatial-resolution-limits.lingua#r_4Y5S2VYHS59TWRR8ZGD5B1VKD1") { r_5CSDGMVQ7M4ZXKSV4B9FNB2RGS
+**Read.** Study [Optical power, spectra, images, and model-defined features](../../inquiry/metrology/applications/Optical-and-imaging-measurements.lingua#r_5N7AJNW24YZV9CGHHEB0S6283T), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Calibrate image scale from a traceable object in the same plane as the feature. A 5 mm reference covering 200 pixels gives 0.025 mm per pixel for that local mapping. A 41-pixel feature would be 1.025 mm before edge and calibration uncertainty. The scale can vary over a distorted field.
+
+**Work.** Create a calibration grid with off-center marks. Fit a scale at the center, test held-out points, and explain what data reveal rotation, distortion or a shifted object plane.
+
+**Continue.** [Compare spectral and spatial resolution limits](Compare-spectral-and-spatial-resolution-limits.lingua#r_4Y5S2VYHS59TWRR8ZGD5B1VKD1)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_5CSDGMVQ7M4ZXKSV4B9FNB2RGS

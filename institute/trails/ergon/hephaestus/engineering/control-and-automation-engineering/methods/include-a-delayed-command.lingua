@@ -1,0 +1,11 @@
+Include a delayed command (@control-and-automation-engineering-include-a-delayed-command: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q", #control-and-automation-engineering "choose-a-constrained-action.lingua#r_61VPTNQTHHG5GJC3XQVFKHYMZG") { r_6PSQAGR31VP1PY40AEAFAG8W8C
+**Read.** [Feedback principles and state models](../sources/feedback-principles-and-state-models.lingua#r_7ZRCM2Z7DRXFZKYN2BDJPJBEH8). Read the networked control supplement introduction alongside the sampled model.
+
+With a one-step delay, the plant receives the previous command. The vector of state and previous command now determines the next state. A test that treats a late packet as a fresh sample silently changes this model. Timestamp, sequence and fallback state become parts of control architecture.
+
+**Work.** Trace three intervals from x=1 and prior command zero under k=1, with plant multiplier 0.8. Compare to the immediate-command trace.
+
+**Continue.** [Choose a constrained action](choose-a-constrained-action.lingua#r_61VPTNQTHHG5GJC3XQVFKHYMZG)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_6PSQAGR31VP1PY40AEAFAG8W8C

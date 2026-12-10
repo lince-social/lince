@@ -1,5 +1,56 @@
-Marine and naval engineering (@marine-and-naval-engineering: 0, is #chapter, #outline) { r_4XE2TBQD7WFJH2NZEVDVHH59H9
+Import "Compare-force-scaling-models.lingua"
+Import "Defend-a-civilian-vessel-service-study.lingua"
+Import "Predict-initial-stability.lingua"
+Import "Scale-a-tow-observation.lingua"
+Import "Maintain-a-propulsion-train.lingua"
+Import "Find-displaced-volume.lingua"
+Import "Read-draft-and-loading.lingua"
+Import "Track-moments.lingua"
+Import "Relate-resistance-and-power.lingua"
+Import "Read-auxiliary-flow.lingua"
+Import "Plan-a-lifecycle-inspection.lingua"
+Import "Sources.lingua"
+
+Marine and naval engineering (@marine-and-naval-engineering: 0, is #chapter, #marine-and-naval-engineering "Find-displaced-volume.lingua#r_62TPFTQ4CRDEM016VT1FWBAA23") { r_4XE2TBQD7WFJH2NZEVDVHH59H9
 Marine engineering studies vessels, offshore systems, and the machinery and structures needed to work on water. The material connects buoyancy, stability, hydrodynamics, propulsion, power, materials, corrosion, navigation, and construction with shipyards, ports, inspection, and long-term maintenance.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Find displaced volume](Find-displaced-volume.lingua#r_62TPFTQ4CRDEM016VT1FWBAA23) | §14.4, the argument from pressure to buoyancy |
+| [Read draft and loading](Read-draft-and-loading.lingua#r_4SSEZ0Q6A58X6BPQZA0ZBEP4EZ) | §14.4, the floating-body explanation |
+| [Track moments](Track-moments.lingua#r_30DFA8Y0VG67DWFANCRB2GKEBZ) | the explanation of buoyant force from the displaced fluid |
+| [Relate resistance and power](Relate-resistance-and-power.lingua#r_672G5KYHB8H1CJ3WN9Z8KXFCV4) | §14.7, viscosity and flow resistance |
+| [Read auxiliary flow](Read-auxiliary-flow.lingua#r_15K7GKABEWF4AWHHZH4QXAJFBN) | §14.5, volume flow and cross-sectional mean velocity |
+| [Plan a lifecycle inspection](Plan-a-lifecycle-inspection.lingua#r_1JQ46ZP5R4GDN3E7JWX0R1VA7C) | §14.2 and §14.4, pressure and displacement |
+
+[Source editions and access](Sources.lingua#r_2YR73VYQES8BPJN3ZFEMENJZF0).
+
+The foundation covers displacement, load placement, resistance, auxiliary systems and inspection. Continue breadth first across the engineering foundations. Seakeeping, hull structures, propulsion models, port operations and independent civilian design were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Predict initial stability](Predict-initial-stability.lingua#r_2JJGX192G3CZNAY8GM8CDG64YJ) | Buoyancy floating equilibrium and small displacements |
+| [Scale a tow observation](Scale-a-tow-observation.lingua#r_2GSYC46J14HMJBC61QGHA0CD9P) | Gravity capillary dispersion phase and group velocity |
+| [Maintain a propulsion train](Maintain-a-propulsion-train.lingua#r_41C8WR86YGR7B6Y20FS5AH4HY5) | Bearing arrangements location floating motion and preload |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Compare force scaling models](Compare-force-scaling-models.lingua#r_2S2MMC8HA3F34MCHREF7J0DG6X) | Advanced free surface wave and hydraulic transition study |
+| [Defend a civilian vessel service study](Defend-a-civilian-vessel-service-study.lingua#r_21RNH7N8ZDEDRJG65MXQQHQFV5) | Advanced fluid network and machine operating study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#marine-and-naval-engineering` predicate selects the lessons in reading order.
 } r_4XE2TBQD7WFJH2NZEVDVHH59H9

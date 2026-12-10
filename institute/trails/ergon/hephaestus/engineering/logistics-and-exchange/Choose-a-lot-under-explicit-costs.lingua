@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Choose a lot under explicit costs (@logistics-and-exchange-choose-a-lot-under-explicit-costs: 0, is #chapter, #part-of @logistics-and-exchange, #source "../../materials/chemical-feedstocks-and-supply-systems/inventory/Deterministic-replenishment-and-the-economic-order-model.lingua#r_35550DET1TPPY9M2R2CD8V0VR2", #logistics-and-exchange "Assess-ordering-feedback.lingua#r_7BEH0FG5Z0HPZ2MZHYV3CCGFE1") { r_61MRTMYN9K8X309ZY17R297A98
+**Read.** Study [Derive a simple replenishment model before applying it to chemicals](../../materials/chemical-feedstocks-and-supply-systems/inventory/Deterministic-replenishment-and-the-economic-order-model.lingua#r_35550DET1TPPY9M2R2CD8V0VR2), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For steady demand D, ordering cost K per lot and holding cost h per unit-time, average cost excluding purchases is KD/Q + hQ/2 under instantaneous receipt and regular use. At D=100, K=2 and h=1 the continuous optimum is Q=20, where ordering and holding each cost 10 per time unit. Discrete packaging may rule out that quantity.
+
+**Work.** Compare feasible packs of 16 and 24. Add a storage ceiling, describe the revised choice and explain why a stockout would invalidate the cost expression.
+
+**Continue.** [Assess ordering feedback](Assess-ordering-feedback.lingua#r_7BEH0FG5Z0HPZ2MZHYV3CCGFE1)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_61MRTMYN9K8X309ZY17R297A98

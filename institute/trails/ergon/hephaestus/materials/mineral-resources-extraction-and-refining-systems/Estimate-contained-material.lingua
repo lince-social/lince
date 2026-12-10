@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Estimate contained material (@mineral-resources-extraction-and-refining-systems-estimate-contained-material: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #mineral-resources-extraction-and-refining-systems "Balance-a-separation.lingua#r_39DBKDF2P846ARY408Z96FVE8Z") { r_5RP9E9YQ8GTMFZ02HQKQXMYCPB
+**Read.** [Construction sand and gravel](sources/Gravel.lingua#r_4XJV84TXX6BKN04RNB7TRVJPMY), the distinction between different aggregate uses in the production paragraph.
+
+An ore's grade measures a constituent within feed. A hypothetical lot of 100 dry tonnes at 2 percent contained mineral holds 2 tonnes of that mineral. Tonnage of saleable concentrate depends on grade and recovery downstream. If the feed is actually wet, the dry tonnage must first be established.
+
+**Work.** Repeat for 100 wet tonnes at 10 percent water and a dry-basis grade of 2 percent. Explain how a sampling error propagates to the result.
+
+**Continue.** [Balance a separation](Balance-a-separation.lingua#r_39DBKDF2P846ARY408Z96FVE8Z)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_5RP9E9YQ8GTMFZ02HQKQXMYCPB

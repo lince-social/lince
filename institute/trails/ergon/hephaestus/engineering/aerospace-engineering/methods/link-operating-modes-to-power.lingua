@@ -1,0 +1,11 @@
+Link operating modes to power (@aerospace-engineering-link-operating-modes-to-power: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "review-an-integration-test.lingua#r_3GM96E337H2SK6CXZTT43Q7M58") { r_47SME5STFP313B9GYNV37GB0ME
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read active thermal control and compare the airborne force model from the foundation.
+
+An Earth-observation camera and a downlink transmitter operate at different times. In a 40-minute teaching interval the camera draws 6 W for ten minutes and communications draws 4 W for fifteen. Together they consume 2 Wh above the baseline. The same energy spread evenly gives a different peak temperature and power demand.
+
+**Work.** Build a mode table including ground reception availability, attitude constraints, data production and thermal recovery. Identify a pair of individually feasible modes that conflict in time.
+
+**Continue.** [Review an integration test](review-an-integration-test.lingua#r_3GM96E337H2SK6CXZTT43Q7M58)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_47SME5STFP313B9GYNV37GB0ME

@@ -1,0 +1,11 @@
+Critique and revise a process choice (@chemical-and-process-engineering-critique-and-revise-a-process-choice: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ") { r_23S8MGSGV37BC7XGX5GZF55BWE
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Revisit the two flow configurations and the module’s independent variables.
+
+A proposal claims an exchanger upgrade saves steam. The comparison mixes different throughputs and starting inventories. Normalise by useful product, reconstruct the boundary and test sensitivity to ambient loss and separation yield. If the inferred saving is smaller than meter uncertainty, the proposed change may require more evidence.
+
+**Work.** Ask a reviewer to reproduce one unit balance from the raw records. Reconcile their discrepancy, present a revised flowsheet and write the smallest independent test capable of changing the investment decision.
+
+**Continue.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_23S8MGSGV37BC7XGX5GZF55BWE

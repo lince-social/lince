@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Read a commodity account (@mineral-resources-extraction-and-refining-systems-read-a-commodity-account: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #mineral-resources-extraction-and-refining-systems "Estimate-contained-material.lingua#r_5RP9E9YQ8GTMFZ02HQKQXMYCPB") { r_4DS9AYFBSBMJQQFYKRMR3HA70Y
+**Read.** [Construction sand and gravel](sources/Gravel.lingua#r_4XJV84TXX6BKN04RNB7TRVJPMY), the unit heading and estimated production paragraph.
+
+The USGS construction aggregate series reports quantities in million metric tons unless otherwise indicated. A table cell of 2 would therefore denote two million metric tons. A quarry ledger may use wet tonnes at dispatch. A national estimate and a shipment ticket answer different questions even after unit conversion.
+
+**Work.** Give a data dictionary for a hypothetical production table, including reporting year, estimate status and dry or wet basis.
+
+**Continue.** [Estimate contained material](Estimate-contained-material.lingua#r_5RP9E9YQ8GTMFZ02HQKQXMYCPB)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_4DS9AYFBSBMJQQFYKRMR3HA70Y

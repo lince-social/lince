@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Track glass thermal history (@ceramics-glass-cement-and-mineral-products-track-glass-thermal-history: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #source "../../engineering/materials-engineering/processing/Glass-melting-fining-shaping-and-annealing.lingua#r_0PER8031SPHZTNYMHXY0WW3RYJ", #ceramics-glass-cement-and-mineral-products "Distinguish-hydration-and-packing.lingua#r_23KJ42C41HB9FVN1NTDZ341HFA") { r_7M89BTGP4HJ1KNV0KM4PXBFTJE
+**Read.** Study [Glass melting, fining, shaping and annealing](../../engineering/materials-engineering/processing/Glass-melting-fining-shaping-and-annealing.lingua#r_0PER8031SPHZTNYMHXY0WW3RYJ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A bottle wall can cool faster at the surface than the center. Unequal contraction can create residual stress even when the final dimensions pass inspection. Two nominally identical jars with different cooling histories may therefore require different evidence for service.
+
+**Work.** Draw temperature versus time at surface and core and identify the interval of largest gradients. Compare shape, residual stress and flaws as competing explanations for damage.
+
+**Continue.** [Distinguish hydration and packing](Distinguish-hydration-and-packing.lingua#r_23KJ42C41HB9FVN1NTDZ341HFA)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_7M89BTGP4HJ1KNV0KM4PXBFTJE

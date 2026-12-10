@@ -1,5 +1,56 @@
-Telecommunications and radio engineering (@telecommunications-and-radio-engineering: 0, is #chapter, #outline) { r_3YMDWQVN875TK5TB6JFFV243D6
+Import "Infer-delay-from-phase-with-ambiguity.lingua"
+Import "Assess-delivered-timing-and-data-service.lingua"
+Import "Model-reflected-pulses.lingua"
+Import "Interpret-antenna-gain.lingua"
+Import "Compare-information-and-noise.lingua"
+Import "Trace-a-time-broadcast.lingua"
+Import "Relate-carrier-and-wavelength.lingua"
+Import "Account-for-propagation-delay.lingua"
+Import "Read-relative-signal-levels.lingua"
+Import "Separate-repeated-information-from-diversity.lingua"
+Import "Audit-a-communications-service.lingua"
+Import "Sources.lingua"
+
+Telecommunications and radio engineering (@telecommunications-and-radio-engineering: 0, is #chapter, #telecommunications-and-radio-engineering "Trace-a-time-broadcast.lingua#r_4493E1DWYYDS6P1Q1PE44EE871") { r_3YMDWQVN875TK5TB6JFFV243D6
 Telecommunications engineering designs systems for exchanging information across distance. The material connects modulation, coding, radio-frequency circuits, antennas, propagation, optical links, networks, synchronisation, and link assessment with the equipment, sites, standards, and maintenance supporting dependable communication services.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Trace a time broadcast](Trace-a-time-broadcast.lingua#r_4493E1DWYYDS6P1Q1PE44EE871) | the opening description and Broadcast Frequencies |
+| [Relate carrier and wavelength](Relate-carrier-and-wavelength.lingua#r_66CVV1TBFX5T6HCRTBRRZQQA1K) | the list of WWV broadcast frequencies |
+| [Account for propagation delay](Account-for-propagation-delay.lingua#r_09WDTX9RA5E90PVXZGD3K5WJEC) | the answer on received time accuracy |
+| [Read relative signal levels](Read-relative-signal-levels.lingua#r_7PHHYMMS3998CR7ZRS7MV76F5J) | §2.1.4.5, receive gain and noise temperature |
+| [Separate repeated information from diversity](Separate-repeated-information-from-diversity.lingua#r_0EG32CTJ9Z6FTR7RCT6PP8YTVF) | the reason for carrying the same information at several frequencies |
+| [Audit a communications service](Audit-a-communications-service.lingua#r_5EZWPNCHGNW98SPVJFTAFCRPN7) | the discussion of telephone and radio delivery delays |
+
+[Source editions and access](Sources.lingua#r_67GYEY3XY28ZGDYPM8N1T3NC5X).
+
+The foundation covers information layers, carriers, timing, link accounting, diversity and service evidence. Continue across sensing and electrical foundations. Modulation, coding, propagation models, optical links and independent service evaluation were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Model reflected pulses](Model-reflected-pulses.lingua#r_74PDX99TS89NP0HHAZCQMW79JT) | Reflections input impedance standing waves and pulses |
+| [Interpret antenna gain](Interpret-antenna-gain.lingua#r_6V19ZE4T7F7QAGR4AY1ZNGSN93) | Antennas gain aperture efficiency and reciprocity |
+| [Compare information and noise](Compare-information-and-noise.lingua#r_4G39SRG1Q7GN33WT1FWBCAX8KM) | From fields to detector signals and noise |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Infer delay from phase with ambiguity](Infer-delay-from-phase-with-ambiguity.lingua#r_4GW76EEN1KRBRWPW6S5FYPAYZ5) | Reflections input impedance standing waves and pulses |
+| [Assess delivered timing and data service](Assess-delivered-timing-and-data-service.lingua#r_4XRBR25KRAX2VY0MS1EEEFQDQ2) | Advanced circuit to field and probe study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#telecommunications-and-radio-engineering` predicate selects the lessons in reading order.
 } r_3YMDWQVN875TK5TB6JFFV243D6

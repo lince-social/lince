@@ -1,0 +1,10 @@
+Import "sources/pipelined-execution-and-concurrency.lingua"
+Import "sources/building-a-datapath-and-memory-hierarchy.lingua"
+
+Computer engineering and architecture readings (@computer-engineering-and-architecture-sources: 0, is #chapter, #part-of "Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB") { r_7PGHVD56NX396T7XZEMH5WCZ0H
+- [Building a datapath and memory hierarchy](sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB)
+
+- [Pipelined execution and concurrency](sources/pipelined-execution-and-concurrency.lingua#r_4SWZ6KCWNG1ZN5SA6A6G76GC0G)
+
+**Return.** [Computer engineering and architecture](Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_7PGHVD56NX396T7XZEMH5WCZ0H

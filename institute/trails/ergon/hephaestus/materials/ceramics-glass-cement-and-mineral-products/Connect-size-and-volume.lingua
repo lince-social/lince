@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Connect size and volume (@ceramics-glass-cement-and-mineral-products-connect-size-and-volume: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #ceramics-glass-cement-and-mineral-products "Read-a-firing-defect.lingua#r_22BF3MV81S132PMPB7FHHJDTS6") { r_3226W80W7F6NH53H4PV0H3S7XF
+**Read.** [Dimensions and shrinkage](sources/Shrinkage.lingua#r_2PQT8J3Q38EAZD85RZCKPF1G39), the distinction between reduction in volume and final dimensions.
+
+A cube shrinking uniformly by 10 percent in every dimension retains 0.9 cubed, or 0.729, of its initial volume. If mass were constant the density would increase. Moisture or binder loss changes mass too, so dimensional evidence alone cannot establish the density history.
+
+**Work.** Construct two cubes with the same final size and different mass changes. Specify the measurements needed to estimate bulk density at each stage.
+
+**Continue.** [Read a firing defect](Read-a-firing-defect.lingua#r_22BF3MV81S132PMPB7FHHJDTS6)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_3226W80W7F6NH53H4PV0H3S7XF

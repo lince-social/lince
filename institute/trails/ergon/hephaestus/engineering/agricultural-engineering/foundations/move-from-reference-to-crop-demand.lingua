@@ -1,0 +1,11 @@
+Move from reference to crop demand (@agricultural-engineering-move-from-reference-to-crop-demand: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "close-a-root-zone-ledger.lingua#r_1067ZNM4ADS5BRZ4MD7H54M0PW") { r_64MKMEG2FYYMXCN5XPAEBYZ16Z
+**Read.** [Crop water demand and field storage](../sources/crop-water-demand-and-field-storage.lingua#r_68VTWH80MKHG2S28CPB21JB15E). Read the coefficient approach in chapter 5 alongside chapter 1, Figure 4.
+
+Reference evapotranspiration describes demand for a specified reference surface. A dimensionless crop coefficient translates the weather estimate to a particular growth stage under standard conditions. An invented coefficient of 0.75 and a reference rate of 4 mm/day give 3 mm/day. Substituting a coefficient from a mature crop could exaggerate demand in a newly planted plot.
+
+**Work.** Repeat for an invented coefficient of 1.1. List what you must know about crop stage and soil conditions before interpreting either result.
+
+**Continue.** [Close a root zone ledger](close-a-root-zone-ledger.lingua#r_1067ZNM4ADS5BRZ4MD7H54M0PW)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_64MKMEG2FYYMXCN5XPAEBYZ16Z

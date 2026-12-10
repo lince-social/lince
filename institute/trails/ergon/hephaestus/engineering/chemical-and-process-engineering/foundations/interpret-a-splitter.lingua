@@ -1,0 +1,11 @@
+Interpret a splitter (@chemical-and-process-engineering-interpret-a-splitter: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "audit-a-process-sheet.lingua#r_6283NBV195GDNPF0G7Z17XGN6X") { r_5QMS48PEV4RC0690K0QSB4383F
+**Read.** [Recycle mass balances](../sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F). Read the module’s linked Important Equations for a recycle flow sheet.
+
+At an ideal splitter a well-mixed 20 kg/min stream containing 1 percent salt sends one quarter of its mass to discharge. The discharge is 5 kg/min with 0.05 kg/min salt. The returning portion has the same composition because splitting paths alone supplies no separation mechanism.
+
+**Work.** Compare this to a separator that returns pure water. State which composition measurements would distinguish the two units.
+
+**Continue.** [Audit a process sheet](audit-a-process-sheet.lingua#r_6283NBV195GDNPF0G7Z17XGN6X)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_5QMS48PEV4RC0690K0QSB4383F

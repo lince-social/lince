@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Map actuator rate to tool velocity (@mechatronics-and-robotics-map-actuator-rate-to-tool-velocity: 0, is #chapter, #part-of @mechatronics-and-robotics, #source "../mechanical-engineering-and-machine-design/mechanisms/Mobility-constraints-and-singular-configurations.lingua#r_5QN68BWP4X15CN4TD82Q4CVGYF", #mechatronics-and-robotics "Model-delayed-sensing.lingua#r_1WA39ZYD2ZS40SJGQTTGCTDHE9") { r_3WYAB71Q3XPWYK3Z8TH2SASR08
+**Read.** Study [Mobility, constraints and singular configurations](../mechanical-engineering-and-machine-design/mechanisms/Mobility-constraints-and-singular-configurations.lingua#r_5QN68BWP4X15CN4TD82Q4CVGYF), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For a revolute link of radius 0.2 m, a small rotation of 0.01 rad moves the tip about 2 mm in the tangential direction. An encoder reading in joint units acquires task meaning through geometry. In a multiple-axis arm two different joint-rate combinations can give nearly the same tip velocity near a singularity.
+
+**Work.** Draw a two-link mechanism at two postures. Estimate its two velocity columns by small perturbations. Identify where inverting the map magnifies encoder error.
+
+**Continue.** [Model delayed sensing](Model-delayed-sensing.lingua#r_1WA39ZYD2ZS40SJGQTTGCTDHE9)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_3WYAB71Q3XPWYK3Z8TH2SASR08

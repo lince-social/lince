@@ -1,0 +1,11 @@
+Compare section orientation (@civil-and-structural-engineering-compare-section-orientation: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "extend-a-model-to-a-support.lingua#r_36EG8G42Q1V1RMAA03ZGQBDCT6") { r_32JWNP553CRG1SK0GH07R3FNXB
+**Read.** [Mechanics of material response](../sources/mechanics-of-material-response.lingua#r_40EDVS6FEYHW86ABK1XTYAYZQC). Read the beam bending modules.
+
+For a rectangular strip the second moment of area about its centroidal horizontal axis is width times depth cubed divided by twelve. Rotating a 2 by 8 mm section changes that moment by a factor of sixteen. With the same material and span, elastic bending deflection under the same load changes inversely with this stiffness factor.
+
+**Work.** Calculate both section moments. List reasons a connection or lateral instability might prevent the stronger orientation from delivering the predicted performance.
+
+**Continue.** [Extend a model to a support](extend-a-model-to-a-support.lingua#r_36EG8G42Q1V1RMAA03ZGQBDCT6)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_32JWNP553CRG1SK0GH07R3FNXB

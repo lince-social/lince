@@ -1,0 +1,11 @@
+Translate occupancy into an acceptance test (@construction-and-building-services-engineering-translate-occupancy-into-an-acceptance-test: 0, is #chapter, #part-of "../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3", #construction-and-building-services-engineering "draw-the-system-interface.lingua#r_5JAGEQHBQKFZGXXQHK7SH5E5Y7") { r_7RQH8AH5GQ9RZ2GW7Z20VFMHX9
+**Read.** [Commissioning a building service](../sources/commissioning-a-building-service.lingua#r_5EPFC1V3S63A0V17NR08D5VY0A). Read Step 1, especially resident knowledge and objectives.
+
+A room booking says occupied from 08:00. Its service schedule starts at 08:00 too, yet the first users report discomfort. The requirement concerns conditions at arrival. Starting equipment on time verifies a command, while a trace at the occupied location verifies the outcome.
+
+**Work.** Write one testable fictional acceptance criterion naming time, location, measured quantity and acceptable interval.
+
+**Continue.** [Draw the system interface](draw-the-system-interface.lingua#r_5JAGEQHBQKFZGXXQHK7SH5E5Y7)
+
+**Return.** [Construction and building services engineering](../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3)
+} r_7RQH8AH5GQ9RZ2GW7Z20VFMHX9

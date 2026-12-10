@@ -1,0 +1,11 @@
+Model lifecycle resources (@engineering-design-and-systems-engineering-model-lifecycle-resources: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "../investigations/test-whether-a-trade-is-robust.lingua#r_4ZRMDAPABY2FAS65YHJ8KNBM2P") { r_7Y706B9XE2QA84X0WJ53MZ5ZEC
+**Read.** [Technical management and decisions](../sources/technical-management-and-decisions.lingua#r_3GT3WFEB1606N4C66MSJ6YJH9J). Read technical planning and technical assessment.
+
+Suppose a repairable unit costs 100 resource units plus 10 per year for five years. A sealed unit costs 65 initially and needs replacement at year three for another 65. Ignoring discounting and downtime these totals are 150 and 130. A single 30-unit interruption changes their ordering. State ownership, time horizon and disposal assumptions.
+
+**Work.** Find the interruption cost at which the alternatives tie. Include training, spare transport, recovery and the burden on volunteers in a separate decision table.
+
+**Continue.** [Test whether a trade is robust](../investigations/test-whether-a-trade-is-robust.lingua#r_4ZRMDAPABY2FAS65YHJ8KNBM2P)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_7Y706B9XE2QA84X0WJ53MZ5ZEC

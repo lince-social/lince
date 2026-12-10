@@ -1,0 +1,11 @@
+Revise the monitoring decision (@acoustical-and-vibration-engineering-revise-the-monitoring-decision: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491") { r_7QJJ6TMFFBJ7XNF7D6ZQETY3PY
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Revisit mode visibility and the OSHA room-treatment discussion.
+
+A later measurement swaps the accelerometer mount and rotates the microphone. A difference at a targeted band may no longer belong to the machine. A useful maintenance decision must survive plausible calibration offsets, background shifts and missing channels. A retest can change the interpretation without changing the original record.
+
+**Work.** Package raw and processed traces, calibration history and a decision log another reader can reproduce. Have the reader challenge the weakest transfer path. Write a revised diagnosis, a criterion for revisiting it and a bounded continuation into room acoustics or machinery diagnostics.
+
+**Continue.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_7QJJ6TMFFBJ7XNF7D6ZQETY3PY

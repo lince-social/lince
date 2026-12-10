@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Investigate recurring alarms (@human-factors-and-safety-engineering-investigate-recurring-alarms: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #source "../../utilities/water-and-sanitation/operations/Operating-states-alarms-interlocks-and-recovery.lingua#r_76JBRQTMZ403412BCMHA8YXQ9A", #human-factors-and-safety-engineering "Separate-discrimination-from-response-policy.lingua#r_5T0CGGTY5EEAEFW38SPVDT7GP4") { r_6CF4K2VDB4C3JJV34Z5D0HTGWM
+**Read.** Study [Operating states, alarms, interlocks and recovery](../../utilities/water-and-sanitation/operations/Operating-states-alarms-interlocks-and-recovery.lingua#r_76JBRQTMZ403412BCMHA8YXQ9A), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+In a toy test, a display produces 20 notifications. Two require action, 15 repeat an already acknowledged condition and three concern a different job. The actionable share is 10 percent but removal of every infrequent alert could also remove the most important alert. Classify purpose, consequence, response opportunity and feedback separately.
+
+**Work.** Design a paper alert review and walkthrough. Include a quiet period and a busy interruption period. Specify detection, recovery time, missed transitions and workload measures.
+
+**Continue.** [Separate discrimination from response policy](Separate-discrimination-from-response-policy.lingua#r_5T0CGGTY5EEAEFW38SPVDT7GP4)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_6CF4K2VDB4C3JJV34Z5D0HTGWM

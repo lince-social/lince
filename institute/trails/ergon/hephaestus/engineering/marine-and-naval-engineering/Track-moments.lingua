@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Track moments (@marine-and-naval-engineering-track-moments: 0, is #chapter, #part-of @marine-and-naval-engineering, #marine-and-naval-engineering "Relate-resistance-and-power.lingua#r_672G5KYHB8H1CJ3WN9Z8KXFCV4") { r_30DFA8Y0VG67DWFANCRB2GKEBZ
+**Read.** [Archimedes principle and buoyancy](sources/Displacement.lingua#r_6R11M4W7YBX5S55KDS5SV8K7CR), the explanation of buoyant force from the displaced fluid.
+
+Moving a 10 kg parcel one metre changes the first moment of mass by 10 kg m without changing total mass. For a 200 kg toy vessel including the cargo, its center of mass moves 0.05 m. Static vertical force balance alone cannot establish the new attitude. The location of the displaced volume matters to the moment balance.
+
+**Work.** Draw the force lines before and after a transverse shift. Explain what additional geometry is needed to predict the angle.
+
+**Continue.** [Relate resistance and power](Relate-resistance-and-power.lingua#r_672G5KYHB8H1CJ3WN9Z8KXFCV4)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_30DFA8Y0VG67DWFANCRB2GKEBZ

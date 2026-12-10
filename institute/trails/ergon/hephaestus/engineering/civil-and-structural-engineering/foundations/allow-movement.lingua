@@ -1,0 +1,11 @@
+Allow movement (@civil-and-structural-engineering-allow-movement: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "measure-a-fit-up-error.lingua#r_7FHZ3ZEADY1GQCEJSMR9EXHMDH") { r_58YW79XA0PPFF48M6RVCA4MC9A
+**Read.** [Connections between bridge components](../sources/connections-between-bridge-components.lingua#r_53G865AF24Q4BBYCX3VWB2M1RM). Read the end of section 2.5.3 and section 2.5.4.
+
+A free one-metre teaching strip has an assumed thermal expansion coefficient of 12 millionths per degree Celsius. Warming by 20 degrees lengthens it by 0.24 mm. Restraining that movement changes the boundary condition and can introduce force. A length change alone gives no stress estimate until material stiffness and restraint are known.
+
+**Work.** Draw free and restrained configurations. List the assumptions you would need before attributing a measured reaction to temperature.
+
+**Continue.** [Measure a fit-up error](measure-a-fit-up-error.lingua#r_7FHZ3ZEADY1GQCEJSMR9EXHMDH)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_58YW79XA0PPFF48M6RVCA4MC9A

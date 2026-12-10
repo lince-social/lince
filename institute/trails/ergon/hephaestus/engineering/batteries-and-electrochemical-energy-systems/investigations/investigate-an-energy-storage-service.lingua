@@ -1,0 +1,11 @@
+Investigate an energy-storage service (@batteries-and-electrochemical-energy-systems-investigate-an-energy-storage-service: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "challenge-a-remaining-life-forecast.lingua#r_3H58X84TQQVM442SZY7A2DB88P") { r_389JHJJ61KWEZR0PMS04PAE4QM
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read open-circuit voltage, concentration polarisation and diffusion lectures alongside the recovery source.
+
+A service alternates a short peak and a long low-load interval. Two packs with equal nominal Wh can differ in voltage sag, internal heating, available energy at cutoff and usable lifetime. Compare matched load traces with a charge inventory and first-order thermal budget. A sourcing or production-lot change must remain visible when aggregating results.
+
+**Work.** Prepare a desktop qualification dossier for two fictional candidate packs. Include chemistry and manufacturing evidence boundaries, management signals, energy and power constraints, thermal uncertainty, test coverage and a recovery pathway. No physical cell testing is required.
+
+**Continue.** [Challenge a remaining-life forecast](challenge-a-remaining-life-forecast.lingua#r_3H58X84TQQVM442SZY7A2DB88P)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_389JHJJ61KWEZR0PMS04PAE4QM

@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Read a temperature history (@refrigeration-cryogenics-and-cold-chains-read-a-temperature-history: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #refrigeration-cryogenics-and-cold-chains "Evaluate-a-cooling-interruption.lingua#r_4SC8REQBR5P5F38YTK51QVJSVZ") { r_2FF90BTG1ZR4Q2P31ZD2VDRF1P
+**Read.** [First law for closed systems](sources/Balances.lingua#r_68GDW5E1BC08G0D3GTJ8M6PE7E), the procedure for identifying process paths and known states.
+
+Two fictional consignments arrive at the same measured temperature. One remained there for the entire journey; the other experienced an excursion before cooling again. End readings cannot recover the history. A logger reading every ten minutes can also miss a brief excursion. Product disposition requires the relevant product specification and a justified sensing location.
+
+**Work.** Construct two traces with identical ten-minute readings but different peaks. Document an uncertainty about duration and a handover question for the recipient.
+
+**Continue.** [Evaluate a cooling interruption](Evaluate-a-cooling-interruption.lingua#r_4SC8REQBR5P5F38YTK51QVJSVZ)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_2FF90BTG1ZR4Q2P31ZD2VDRF1P

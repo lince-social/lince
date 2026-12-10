@@ -1,0 +1,11 @@
+Compare reaction and transport limitation (@corrosion-degradation-and-material-protection-compare-reaction-and-transport-limitation: 0, is #chapter, #part-of "../Corrosion-degradation-and-material-protection.lingua#r_60HNJRQPCFWC9FMQ7WBR4XM0ZA", #corrosion-degradation-and-material-protection "recognise-changes-in-a-protective-layer.lingua#r_2ECPDCPTHKP1VRJ9XAAJY2PGRZ") { r_0W3MXQKY71TRER55Y92X6TNBW7
+**Read.** [Aqueous corrosion kinetics](../sources/aqueous-corrosion-kinetics.lingua#r_264M88JMXZHVQZXXDSJX4FZAWQ). Read Diffusion Limited Corrosion.
+
+Increasing driving force may increase charge-transfer rate until delivery of a reactant limits current. In a simple planar diffusion model, flux is proportional to concentration difference divided by boundary-layer thickness. Doubling that thickness at fixed difference halves limiting flux. Surface condition and flow history can then mimic an alloy difference.
+
+**Work.** Use two invented plateaus and two thickness estimates to test this scaling. State one observation that would favour a surface-reaction explanation instead.
+
+**Continue.** [Recognise changes in a protective layer](recognise-changes-in-a-protective-layer.lingua#r_2ECPDCPTHKP1VRJ9XAAJY2PGRZ)
+
+**Return.** [Corrosion, degradation, and material protection](../Corrosion-degradation-and-material-protection.lingua#r_60HNJRQPCFWC9FMQ7WBR4XM0ZA)
+} r_0W3MXQKY71TRER55Y92X6TNBW7

@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Compare decline forecasts with withheld observations (@petroleum-and-subsurface-engineering-compare-decline-forecasts-with-withheld-observations: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #source "../mining-and-mineral-engineering/evidence/Estimation-simulation-and-resource-uncertainty.lingua#r_76YQYSAEDVHX9K3MRFYXAMKG9D", #petroleum-and-subsurface-engineering "Review-a-public-basin-history.lingua#r_5FPD0BBWYTAXX9Q226HGR40R0P") { r_0PPTJGWV969CCXRZ0B42YYREH1
+**Read.** Study [Distinguish a best estimate from possible realizations and a reporting category](../mining-and-mineral-engineering/evidence/Estimation-simulation-and-resource-uncertainty.lingua#r_76YQYSAEDVHX9K3MRFYXAMKG9D), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Rates 100 and 80 in consecutive equal periods are consistent with both an exponential multiplier 0.8 and a linear decrease of 20. Their next predictions are 64 and 60. A third observation of 62, within measurement tolerance of both, cannot select the better long-horizon model. Reserve classification introduces additional economic assumptions beyond the flow extrapolation.
+
+**Work.** Fit and compare both models over an extended synthetic history, retain an unseen period and bound cumulative production under a nonnegative-rate restriction. State how a changed on-stream fraction could invalidate the fit.
+
+**Continue.** [Review a public basin history](Review-a-public-basin-history.lingua#r_5FPD0BBWYTAXX9Q226HGR40R0P)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_0PPTJGWV969CCXRZ0B42YYREH1

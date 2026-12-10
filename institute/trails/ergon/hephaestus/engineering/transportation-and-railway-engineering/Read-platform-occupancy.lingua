@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Read platform occupancy (@transportation-and-railway-engineering-read-platform-occupancy: 0, is #chapter, #part-of @transportation-and-railway-engineering, #transportation-and-railway-engineering "Represent-a-transfer.lingua#r_3WYVQTKA5S9RQCXGFDKRXDJVKZ") { r_2BXYJPYVK10FQX7JMC6DDKTQVS
+**Read.** [New York Penn Station Service Optimization Study](sources/Station.lingua#r_5XSSG5FEGT41EQS3XT83ZH4NDE), the comparison of track use and dwell across station types.
+
+If a model platform could host one train at a time, a stream occupying it for 12 minutes each would have a mathematical ceiling of five trains per hour, assuming immediate turnover. This bound excludes clearance, conflicting routes, variation and passenger access. It is a planning illustration, not an operating timetable.
+
+**Work.** Draw a 60-minute occupancy strip including two unequal dwell durations and unoccupied gaps. Identify the limiting interval and test a schedule with a longer passenger exchange.
+
+**Continue.** [Represent a transfer](Represent-a-transfer.lingua#r_3WYVQTKA5S9RQCXGFDKRXDJVKZ)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_2BXYJPYVK10FQX7JMC6DDKTQVS

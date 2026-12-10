@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Balance a closed body (@thermal-and-energy-engineering-balance-a-closed-body: 0, is #chapter, #part-of @thermal-and-energy-engineering, #thermal-and-energy-engineering "Connect-heat-to-temperature.lingua#r_2MRYRCENMA2QYKSWQ4RT1251K3") { r_5NRJBEGWD76HYNY81ZNTJQ2F25
+**Read.** [First law for closed systems](sources/Balances.lingua#r_5RHQE1MXS3VYSJQSHTDPG0FRPE), Table 4.4.1 and the closed-system first law.
+
+For a sealed rigid body at rest with negligible external work, adding 30 kJ and losing 8 kJ gives an internal-energy increase of 22 kJ. Heat describes a transfer during the interval. The final state alone does not reveal the separate incoming and outgoing transfers.
+
+**Work.** Construct two transfer histories that both increase internal energy by 22 kJ. Mark the extra meter needed to tell them apart.
+
+**Continue.** [Connect heat to temperature](Connect-heat-to-temperature.lingua#r_2MRYRCENMA2QYKSWQ4RT1251K3)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_5NRJBEGWD76HYNY81ZNTJQ2F25

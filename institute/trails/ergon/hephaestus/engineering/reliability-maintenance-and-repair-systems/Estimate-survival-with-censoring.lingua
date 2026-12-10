@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Estimate survival with censoring (@reliability-maintenance-and-repair-systems-estimate-survival-with-censoring: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #source "../materials-engineering/degradation/Service-history-functional-thresholds-and-censored-observations.lingua#r_4BSZAEH9KEQN98Z647VA0Z4WS9", #reliability-maintenance-and-repair-systems "Distinguish-condition-and-failure.lingua#r_65ND3RY5FZ7DE0BSRG5KY3PWQ5") { r_4MR1YBDYNME20S3E8D6678ME4S
+**Read.** Study [Service history, functional thresholds and censored observations](../materials-engineering/degradation/Service-history-functional-thresholds-and-censored-observations.lingua#r_4BSZAEH9KEQN98Z647VA0Z4WS9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Four components enter together. One fails at hour 2, a second is removed for unrelated reasons at hour 3 and another fails at hour 4. The risk sets at the two failures are four and two. The product-limit estimate after hour 4 is (3/4)(1/2)=0.375. Withdrawal carries information about exposure without being a failure.
+
+**Work.** Draw an event table and compare with a naive estimate that treats withdrawal as failure. Give an example of informative withdrawal that would make both interpretations questionable.
+
+**Continue.** [Distinguish condition and failure](Distinguish-condition-and-failure.lingua#r_65ND3RY5FZ7DE0BSRG5KY3PWQ5)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_4MR1YBDYNME20S3E8D6678ME4S

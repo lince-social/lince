@@ -1,0 +1,11 @@
+Look for error hidden in pooling (@biomedical-engineering-look-for-error-hidden-in-pooling: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "write-a-bounded-device-claim.lingua#r_2X7VHEHCGCJZ28PSMBKDTW951A") { r_1GJK5Q7G60MK69VADEDGDS47TY
+**Read.** [Paired measurements in an oximetry study](../sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH). Read the discussion of pigmentation, perfusion and probe placement.
+
+Suppose synthetic groups A and B each have four devices or sessions with mean errors +2 and −2 respectively. Equal weighting gives a pooled mean of zero despite opposite shifts. Group labels alone cannot establish the cause. A different probe model used only in one group would confound the comparison.
+
+**Work.** Draw a comparison table crossing group with probe model. Mark empty cells and say which contrasts the observations actually support.
+
+**Continue.** [Write a bounded device claim](write-a-bounded-device-claim.lingua#r_2X7VHEHCGCJZ28PSMBKDTW951A)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_1GJK5Q7G60MK69VADEDGDS47TY

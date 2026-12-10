@@ -1,5 +1,55 @@
-Biomedical engineering (@biomedical-engineering: 0, is #chapter, #outline) { r_0F36JJFT9DZWQ836TZ7SVR8SDK
+Import "investigations/estimate-a-parameter-with-a-nuisance-delay.lingua"
+Import "investigations/investigate-an-external-rehabilitation-aid.lingua"
+Import "investigations/revise-an-evaluation-after-a-subgroup-discrepancy.lingua"
+Import "methods/reconstruct-a-phantom-boundary.lingua"
+Import "methods/model-a-mechanical-interface.lingua"
+Import "methods/map-the-transduction-chain.lingua"
+Import "methods/review-a-device-for-its-intended-users.lingua"
+Import "foundations/name-the-measured-quantity.lingua"
+Import "foundations/pair-observations-in-time.lingua"
+Import "foundations/calculate-signed-error.lingua"
+Import "foundations/check-who-contributes-most-rows.lingua"
+Import "foundations/look-for-error-hidden-in-pooling.lingua"
+Import "foundations/write-a-bounded-device-claim.lingua"
+Import "Sources.lingua"
+
+Biomedical engineering (@biomedical-engineering: 0, is #chapter, #contains "foundations/name-the-measured-quantity.lingua#r_7V46N949GH33PM69HJ59TY2P0C", #contains "foundations/pair-observations-in-time.lingua#r_4F1JBXFV37WW8TGFK5K2W54AMW", #contains "foundations/calculate-signed-error.lingua#r_4NN7PHF2X34BFXTCN5BNDEG61W", #contains "foundations/check-who-contributes-most-rows.lingua#r_5GQGJY6YYRHBTANPRV40FY07H9", #contains "foundations/look-for-error-hidden-in-pooling.lingua#r_1GJK5Q7G60MK69VADEDGDS47TY", #contains "foundations/write-a-bounded-device-claim.lingua#r_2X7VHEHCGCJZ28PSMBKDTW951A", #contains "methods/reconstruct-a-phantom-boundary.lingua#r_5GBNWCM9Q4EE0B2XEWD7KT0268", #contains "methods/model-a-mechanical-interface.lingua#r_3Q9TBZJM5TDSH7F912FQ9BMPBD", #contains "methods/map-the-transduction-chain.lingua#r_1N11M3DTN0V308JXFPEGWY4VBG", #contains "methods/review-a-device-for-its-intended-users.lingua#r_5GCFDHT3CTJKCKZ2QWM0ZEZWWW", #contains "investigations/estimate-a-parameter-with-a-nuisance-delay.lingua#r_3S7SV44S5HZ3R1REW4Y9MSJW84", #contains "investigations/investigate-an-external-rehabilitation-aid.lingua#r_4JAY1RXX4N48DZP6MR5KR6QM4M", #contains "investigations/revise-an-evaluation-after-a-subgroup-discrepancy.lingua#r_4RCKVWRDYZTSCNP7G3QHW84EXY", #biomedical-engineering "foundations/name-the-measured-quantity.lingua#r_7V46N949GH33PM69HJ59TY2P0C") { r_0F36JJFT9DZWQ836TZ7SVR8SDK
 Biomedical engineering applies engineering methods to biological investigation and health-related technologies. The material connects biomechanics, biomaterials, instrumentation, imaging, physiological signals, devices, and rehabilitation with design verification, biological evidence, production quality, maintenance, and the professional contexts of their use.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Name the measured quantity](foundations/name-the-measured-quantity.lingua#r_7V46N949GH33PM69HJ59TY2P0C) |
+| 2 | [Pair observations in time](foundations/pair-observations-in-time.lingua#r_4F1JBXFV37WW8TGFK5K2W54AMW) |
+| 3 | [Calculate signed error](foundations/calculate-signed-error.lingua#r_4NN7PHF2X34BFXTCN5BNDEG61W) |
+| 4 | [Check who contributes most rows](foundations/check-who-contributes-most-rows.lingua#r_5GQGJY6YYRHBTANPRV40FY07H9) |
+| 5 | [Look for error hidden in pooling](foundations/look-for-error-hidden-in-pooling.lingua#r_1GJK5Q7G60MK69VADEDGDS47TY) |
+| 6 | [Write a bounded device claim](foundations/write-a-bounded-device-claim.lingua#r_2X7VHEHCGCJZ28PSMBKDTW951A) |
+
+[Biomedical engineering readings](Sources.lingua#r_7DXK8VJRGD3MXHS2KE11DZMJ60)
+
+**Completed foundation.** Evaluate a device claim using synthetic paired readings, timing, sampling and subgroup analysis.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Reconstruct a phantom boundary](methods/reconstruct-a-phantom-boundary.lingua#r_5GBNWCM9Q4EE0B2XEWD7KT0268) |
+| 2 | [Model a mechanical interface](methods/model-a-mechanical-interface.lingua#r_3Q9TBZJM5TDSH7F912FQ9BMPBD) |
+| 3 | [Map the transduction chain](methods/map-the-transduction-chain.lingua#r_1N11M3DTN0V308JXFPEGWY4VBG) |
+| 4 | [Review a device for its intended users](methods/review-a-device-for-its-intended-users.lingua#r_5GCFDHT3CTJKCKZ2QWM0ZEZWWW) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Estimate a parameter with a nuisance delay](investigations/estimate-a-parameter-with-a-nuisance-delay.lingua#r_3S7SV44S5HZ3R1REW4Y9MSJW84) |
+| 2 | [Investigate an external rehabilitation aid](investigations/investigate-an-external-rehabilitation-aid.lingua#r_4JAY1RXX4N48DZP6MR5KR6QM4M) |
+| 3 | [Revise an evaluation after a subgroup discrepancy](investigations/revise-an-evaluation-after-a-subgroup-discrepancy.lingua#r_4RCKVWRDYZTSCNP7G3QHW84EXY) |
+
+**Completion and continuation.** Continue with device verification, imaging reconstruction or rehabilitation biomechanics using appropriate phantom or published data.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#biomedical-engineering` predicate selects the lessons in reading order.
 } r_0F36JJFT9DZWQ836TZ7SVR8SDK

@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Calculate a chain efficiency (@fuels-hydrogen-and-thermal-energy-supply-calculate-a-chain-efficiency: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #fuels-hydrogen-and-thermal-energy-supply "Match-heat-and-fuel-time-series.lingua#r_2EPK5Y6TPSXHJGPJFJG5SM3QQ9") { r_6PMZA9G4JYMFHD1ZPAW0DQD5E6
+**Read.** [Hydrogen production](sources/Hydrogen.lingua#r_7ME2SSGKKEZ750ZYRDRBHSYE6W), the electrolysis paragraph and discussion of grid electricity.
+
+Assume 100 units of electrical energy enter a model converter, 70 units leave as fuel energy and 63 reach a user. Converter efficiency is 70/100. Delivery efficiency is 63/70. Multiplying them cancels the intermediate fuel quantity and gives 63/100. Adding the two percentages has no useful meaning. All fuel-energy entries must use a consistent heating-value convention and reporting basis.
+
+**Work.** Repeat with converter efficiency 0.65 and delivery efficiency 0.95. Work backwards from 100 units required at the customer. Record rounding only at the end.
+
+**Continue.** [Match heat and fuel time series](Match-heat-and-fuel-time-series.lingua#r_2EPK5Y6TPSXHJGPJFJG5SM3QQ9)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_6PMZA9G4JYMFHD1ZPAW0DQD5E6

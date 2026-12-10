@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Defend an integrated thermal service (@thermal-and-energy-engineering-defend-an-integrated-thermal-service: 0, is #chapter, #part-of @thermal-and-energy-engineering, #source "../../physics/thermodynamics-and-heat-transfer/research/Independent-thermal-research-with-a-reproducible-question.lingua#r_7J2R5MAJBHZ2TCY251SS2T4HA3") { r_0YP53WEREWAHQ1528CD514W3HX
+**Read.** Study [Independent thermal research with a reproducible question](../../physics/thermodynamics-and-heat-transfer/research/Independent-thermal-research-with-a-reproducible-question.lingua#r_7J2R5MAJBHZ2TCY251SS2T4HA3), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A redevelopment proposal needs a service target, a baseline and a comparison at equivalent duty. A claimed saving from heat recovery can disappear when source and sink schedules fail to overlap or the process requires a higher temperature. Validate energy closure and second-law feasibility separately.
+
+**Work.** Select a public or synthetic heating service. Compare insulation, exchanger recovery and storage using a shared time series and temperature requirements. Reconcile mass, energy and exergy, reserve an interval for validation and include maintenance access and degradation. Have a reviewer challenge one boundary condition. Revise the design and explain which measurement could still reverse the choice.
+
+**Continue.** [Subject reading table](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_0YP53WEREWAHQ1528CD514W3HX

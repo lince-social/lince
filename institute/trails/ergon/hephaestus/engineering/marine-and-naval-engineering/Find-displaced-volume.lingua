@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Find displaced volume (@marine-and-naval-engineering-find-displaced-volume: 0, is #chapter, #part-of @marine-and-naval-engineering, #marine-and-naval-engineering "Read-draft-and-loading.lingua#r_4SSEZ0Q6A58X6BPQZA0ZBEP4EZ") { r_62TPFTQ4CRDEM016VT1FWBAA23
+**Read.** [Archimedes principle and buoyancy](sources/Displacement.lingua#r_6R11M4W7YBX5S55KDS5SV8K7CR), §14.4, the argument from pressure to buoyancy.
+
+A floating object in calm water displaces its own mass of water. A 200 kg model pontoon therefore displaces 0.20 cubic metres in water of density 1,000 kg per cubic metre. Weight and buoyancy are forces, while displacement volume has cubic units. The total enclosed volume can exceed the submerged volume.
+
+**Work.** Sketch a rectangular model hull in section and shade only the submerged portion. Explain how changing fluid density affects the required volume at fixed mass.
+
+**Continue.** [Read draft and loading](Read-draft-and-loading.lingua#r_4SSEZ0Q6A58X6BPQZA0ZBEP4EZ)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_62TPFTQ4CRDEM016VT1FWBAA23

@@ -1,4 +1,17 @@
-Reliability, maintenance, and repair systems (@reliability-maintenance-and-repair-systems: 0, is #chapter, #outline) { r_58CEA376Z6V57FGDYJHR6N29QS
+Import "Distinguish-wearout-from-mixed-populations.lingua"
+Import "Defend-a-maintenance-policy.lingua"
+Import "Estimate-survival-with-censoring.lingua"
+Import "Distinguish-condition-and-failure.lingua"
+Import "Compare-restoration-policies.lingua"
+Import "Define-a-failure-event.lingua"
+Import "Keep-the-survivors.lingua"
+Import "Read-failure-risk-by-age.lingua"
+Import "Check-a-lifetime-model.lingua"
+Import "Separate-competing-causes.lingua"
+Import "Restore-service-and-measure-delay.lingua"
+Import "Sources.lingua"
+
+Reliability, maintenance, and repair systems (@reliability-maintenance-and-repair-systems: 0, is #chapter, #reliability-maintenance-and-repair-systems "Define-a-failure-event.lingua#r_44B6GZ716FEVJSV3DPK6N0RFF1") { r_58CEA376Z6V57FGDYJHR6N29QS
 Reliability, maintenance, and repair preserve or restore the useful performance of systems over time. The material connects failure modes, degradation, diagnostics, inspection, availability, and repair planning with technical documentation, skilled trades, workshops, spare-parts inventories, compatible replacements, fabrication, and logistics, showing how sustained capability depends on maintenance networks and feedback into design.
 
 **Common preparation developed:** [Continuing-service investigation](../core/Investigate-operating-histories-repair-resources-and-service-evidence.lingua) joins first-failure/availability distinctions, censored exposure, conditional cycle-average and shared-support arguments, finite repair resources, diagnosis and return evidence. Four original mechanical service Records are reused with their specialist routes preserved. The common paper/software model is not measured reliability or physical commissioning. Full mechanisms, survival analysis, repair optimization, maintenance networks and advanced practical formation remain pending.
@@ -6,4 +19,42 @@ Reliability, maintenance, and repair preserve or restore the useful performance 
 **Common preparation developed:** the [operating recovery lesson](../core/Recover-the-known-condition-rather-than-replaying-the-remembered-steps.lingua) distinguishes partly completed work, unresolved commands, physical observations and a defensible return condition. Its finite recovery-path proof assumes exact information and successful commands; real diagnosis, repair, isolation and return-to-service competence remain full branch work.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Define a failure event](Define-a-failure-event.lingua#r_44B6GZ716FEVJSV3DPK6N0RFF1) | the opening repairable-system and population definitions |
+| [Keep the survivors](Keep-the-survivors.lingua#r_701CDNV7RRYC9B86WZATQEF59G) | fixed-time tests and right censoring |
+| [Read failure risk by age](Read-failure-risk-by-age.lingua#r_0GGYGFETEDQ89X7YG3GKGDRBS8) | the month-by-month risk example |
+| [Check a lifetime model](Check-a-lifetime-model.lingua#r_654E3TQS3SJJ32WHC71M0B2A04) | the reliability and mean equations |
+| [Separate competing causes](Separate-competing-causes.lingua#r_78W0RNWN97CKSDPSD4C1GH0WRG) | the assumptions preceding the product rule |
+| [Restore service and measure delay](Restore-service-and-measure-delay.lingua#r_4FK2XHYN0BR7VTVPY4F0E8SER0) | the passage defining repair and the rate of occurrence of failure |
+
+[Source editions and access](Sources.lingua#r_7SWEZEGPNNAJVJWY0NYV1HS50K).
+
+The foundation covers definitions, censored exposure, age, model assumptions, causes and restoration. Continue across the facilities and maintenance foundations. Repair-process models, spare-parts planning, condition monitoring and independent policy comparison were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Estimate survival with censoring](Estimate-survival-with-censoring.lingua#r_4MR1YBDYNME20S3E8D6678ME4S) | Service history functional thresholds and censored observations |
+| [Distinguish condition and failure](Distinguish-condition-and-failure.lingua#r_65ND3RY5FZ7DE0BSRG5KY3PWQ5) | Condition observations diagnosis and prediction |
+| [Compare restoration policies](Compare-restoration-policies.lingua#r_5V2K3BN658V7C817WKMHJ9JMGF) | Maintenance condition spares and return to service |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Distinguish wearout from mixed populations](Distinguish-wearout-from-mixed-populations.lingua#r_79VCATH6F5Y2VYKVXVV87ZACE6) | Advanced study of failure prognosis and restoration |
+| [Defend a maintenance policy](Defend-a-maintenance-policy.lingua#r_5F01BZ77Y86ZSR3MEPF81PZBBS) | Advanced common dependency and restoration study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#reliability-maintenance-and-repair-systems` predicate selects the lessons in reading order.
 } r_58CEA376Z6V57FGDYJHR6N29QS

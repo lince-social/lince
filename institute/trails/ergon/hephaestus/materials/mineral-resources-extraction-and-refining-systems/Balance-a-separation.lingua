@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Balance a separation (@mineral-resources-extraction-and-refining-systems-balance-a-separation: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #mineral-resources-extraction-and-refining-systems "Trace-product-quality.lingua#r_75PB6MW0KY8PNBNCX91Z57EJ7N") { r_39DBKDF2P846ARY408Z96FVE8Z
+**Read.** [Construction sand and gravel](sources/Gravel.lingua#r_4XJV84TXX6BKN04RNB7TRVJPMY), the accounting basis for commodity production and use.
+
+A hypothetical feed contains 2 tonnes of valuable constituent. Recovering 80 percent into an 8-tonne concentrate captures 1.6 tonnes. Concentrate grade is 20 percent and 0.4 tonnes of constituent remain in other streams. Converting an 80 percent recovery into an 80 percent grade would radically misstate the product.
+
+**Work.** Reconcile feed, product and residue for a 100-tonne feed, then solve for the grade of the residue. State the assumptions on moisture and stock change.
+
+**Continue.** [Trace product quality](Trace-product-quality.lingua#r_75PB6MW0KY8PNBNCX91Z57EJ7N)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_39DBKDF2P846ARY408Z96FVE8Z

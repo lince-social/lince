@@ -1,0 +1,11 @@
+Infer a bound from mixed mechanisms (@corrosion-degradation-and-material-protection-infer-a-bound-from-mixed-mechanisms: 0, is #chapter, #part-of "../Corrosion-degradation-and-material-protection.lingua#r_60HNJRQPCFWC9FMQ7WBR4XM0ZA", #corrosion-degradation-and-material-protection "investigate-a-protection-scheme-in-service.lingua#r_4DDKBVAZ0REHY8P1RT5SH4Z8EG") { r_6A76D9DNFHMGZ8YFE5JWPN0325
+**Read.** [Aqueous corrosion kinetics](../sources/aqueous-corrosion-kinetics.lingua#r_264M88JMXZHVQZXXDSJX4FZAWQ). Read Diffusion Limited Corrosion and Passivation, then revisit local penetration.
+
+An average mass-loss measurement integrates current over area and time. One protected surface and a small active defect can produce the same mean loss as a uniformly mildly active surface. If all loss occurs on just 2 percent of the area, the equivalent local mean depth is fifty times the uniform estimate. Pit shape and hidden area remain unknown.
+
+**Work.** Derive the bound for a range of active-area fractions. Construct two hypothetical current distributions giving equal total loss and different penetration maps. State which observation would bound the active fraction.
+
+**Continue.** [Investigate a protection scheme in service](investigate-a-protection-scheme-in-service.lingua#r_4DDKBVAZ0REHY8P1RT5SH4Z8EG)
+
+**Return.** [Corrosion, degradation, and material protection](../Corrosion-degradation-and-material-protection.lingua#r_60HNJRQPCFWC9FMQ7WBR4XM0ZA)
+} r_6A76D9DNFHMGZ8YFE5JWPN0325

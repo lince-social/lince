@@ -1,0 +1,11 @@
+Distinguish diffusion from ohmic loss (@batteries-and-electrochemical-energy-systems-distinguish-diffusion-from-ohmic-loss: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "allocate-pack-uncertainty.lingua#r_78FKQ70F5CTW095545JB8X2Q3X") { r_671R5D17BEB5HSYNS4X398D1FC
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read lectures 25–27 on concentration polarisation, diffusion and impedance.
+
+The time for diffusion across length L scales as L²/D for fixed diffusivity D. Doubling the relevant path raises the characteristic time fourfold. A material change that raises stored energy can therefore impede short-duration power. A fitted timescale alone cannot identify which path length or diffusivity changed.
+
+**Work.** Compare two invented particles with equal L²/D but different dimensions. Name an independent observation that would distinguish them.
+
+**Continue.** [Allocate pack uncertainty](allocate-pack-uncertainty.lingua#r_78FKQ70F5CTW095545JB8X2Q3X)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_671R5D17BEB5HSYNS4X398D1FC

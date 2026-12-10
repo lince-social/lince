@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Separate glass streams (@ceramics-glass-cement-and-mineral-products-separate-glass-streams: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #ceramics-glass-cement-and-mineral-products "Verify-delivered-product.lingua#r_5WZS9ZAKCT8XG34M2XSRNHZ8AS") { r_7QFX7K0YSG1Z41PY1B9715JGV0
+**Read.** [Glass in municipal solid waste](sources/Glass.lingua#r_7PJXHH4D4ZFKX14YWTS5EDKRAB), the Overview and Summary Table, product definitions.
+
+Container glass appears alongside other glass in the national waste account. In a batch of recovered glass, source identity, composition and foreign inclusions can matter as much as recovered tonnage. If 500 kg arrives and 35 kg is sorted out, at most 465 kg remains available before further losses. That mass alone cannot certify compatibility with a particular melt.
+
+**Work.** Create a receiving and release ledger with sample identity and rejection reason. Name an observation needed before mixing two streams.
+
+**Continue.** [Verify delivered product](Verify-delivered-product.lingua#r_5WZS9ZAKCT8XG34M2XSRNHZ8AS)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_7QFX7K0YSG1Z41PY1B9715JGV0

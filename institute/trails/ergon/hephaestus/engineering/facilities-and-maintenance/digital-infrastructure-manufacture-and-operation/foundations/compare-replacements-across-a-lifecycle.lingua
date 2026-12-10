@@ -1,0 +1,11 @@
+Compare replacements across a lifecycle (@digital-infrastructure-manufacture-and-operation-compare-replacements-across-a-lifecycle: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "audit-annual-totals.lingua#r_6C6VADRD1KSR9BXK5T56K8AAG6") { r_1C4AR78A85TQMKTJ2DZ9448YXQ
+**Read.** [Energy boundaries in a data centre](../sources/energy-boundaries-in-a-data-centre.lingua#r_61Z4BS1AZ7BX7P0EF12RSBYCFM). Read section 8 on metric scope and what IT energy measures.
+
+A replacement saves 1 MWh of operating electricity per year but has an assumed 3 MWh of additional manufacturing energy on the same accounting basis. The simple energy payback is three years. Transport, repairable spares, expected lifetime and end-of-life handling can alter the comparison. A facility meter cannot supply manufacturing evidence.
+
+**Work.** Build two inventory columns for continued use and replacement. Flag assumptions requiring manufacturer or logistics records.
+
+**Continue.** [Audit annual totals](audit-annual-totals.lingua#r_6C6VADRD1KSR9BXK5T56K8AAG6)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_1C4AR78A85TQMKTJ2DZ9448YXQ

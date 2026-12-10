@@ -1,0 +1,12 @@
+Import "sources/mechanical-vibration-and-modal-response.lingua"
+Import "sources/noise-fields-and-engineering-controls.lingua"
+Import "sources/dynamics-of-coupled-oscillators.lingua"
+
+Acoustical and vibration engineering readings (@acoustical-and-vibration-engineering-sources: 0, is #chapter, #part-of "Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491") { r_7DKN2W0D6PBDN74CMWGRJQ75YR
+- [Noise fields and engineering controls](sources/noise-fields-and-engineering-controls.lingua#r_6D6AZJDCJ06XBGSGX2252MNHBY)
+- [Dynamics of coupled oscillators](sources/dynamics-of-coupled-oscillators.lingua#r_37BNMV1E889EYPEVBSHFKJ4SP0)
+
+- [Mechanical vibration and modal response](sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX)
+
+**Return.** [Acoustical and vibration engineering](Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_7DKN2W0D6PBDN74CMWGRJQ75YR

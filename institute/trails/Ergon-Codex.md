@@ -79,51 +79,51 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 
 ### Engineering — 36 subjects
 
-- [x] [Acoustical and vibration engineering](ergon/hephaestus/engineering/acoustical-and-vibration-engineering/Acoustical-and-vibration-engineering.lingua) `r_61FFYAAQ8MXSS0HCT5BND5Q491` R1
-- [x] [Aerospace engineering](ergon/hephaestus/engineering/aerospace-engineering/Aerospace-engineering.lingua) `r_45KE700NMRT9R44R7ZDWQXE6G7` R1
-- [x] [Agricultural engineering](ergon/hephaestus/engineering/agricultural-engineering/Agricultural-engineering.lingua) `r_3A4G0ZX7KFBE78766XRXZ8Q7AN` R1
-- [x] [Automotive and vehicle engineering](ergon/hephaestus/engineering/automotive-and-vehicle-engineering/Automotive-and-vehicle-engineering.lingua) `r_35TWD4NN42RDSCVRJ1YP0C47YQ` R1
-- [x] [Batteries and electrochemical energy systems](ergon/hephaestus/engineering/batteries-and-electrochemical-energy-systems/Batteries-and-electrochemical-energy-systems.lingua) `r_4ZQSGM9SAQTV827SQCE8Q1D419` R1
-- [x] [Biomedical engineering](ergon/hephaestus/engineering/biomedical-engineering/Biomedical-engineering.lingua) `r_0F36JJFT9DZWQ836TZ7SVR8SDK` R1
-- [x] [Chemical and process engineering](ergon/hephaestus/engineering/chemical-and-process-engineering/Chemical-and-process-engineering.lingua) `r_7JR1TSS73ENXHDTX07BZEZBNVJ` R1
-- [x] [Civil and structural engineering](ergon/hephaestus/engineering/civil-and-structural-engineering/Civil-and-structural-engineering.lingua) `r_2W2ZDGHB5D1F79MBF1B1QJNCK4` R1
-- [x] [Computer engineering and architecture](ergon/hephaestus/engineering/computer-engineering-and-architecture/Computer-engineering-and-architecture.lingua) `r_63J2PMJE6ZB6G4AC6XFP41TMVB` R1
-- [x] [Construction and building services engineering](ergon/hephaestus/engineering/construction-and-building-services-engineering/Construction-and-building-services-engineering.lingua) `r_7B7XA50X22S5KYZTH6GH7Z8MZ3` R1
-- [x] [Control and automation engineering](ergon/hephaestus/engineering/control-and-automation-engineering/Control-and-automation-engineering.lingua) `r_304XPQZYDDGR9S71QJV6RDTZ1Q` R1
-- [x] [Corrosion, degradation, and material protection](ergon/hephaestus/engineering/corrosion-degradation-and-material-protection/Corrosion-degradation-and-material-protection.lingua) `r_60HNJRQPCFWC9FMQ7WBR4XM0ZA` R1
-- [x] [Electronic engineering](ergon/hephaestus/engineering/electronic-engineering/Electronic-engineering.lingua) `r_3XDE57GNM183YEXKY3KJ9FDYAM` R1
-- [x] [Engineering design and systems engineering](ergon/hephaestus/engineering/engineering-design-and-systems-engineering/Engineering-design-and-systems-engineering.lingua) `r_5D5DKFNT3H92YSKQDMK57J8C5R` R1
-- [x] [Facilities and maintenance](ergon/hephaestus/engineering/facilities-and-maintenance/Facilities-and-maintenance.lingua) `r_6QB4YPHCAEQ6YT4X71ZT7SYD28` R1
-- [x] [Construction, housing, and production facilities](ergon/hephaestus/engineering/facilities-and-maintenance/construction-housing-and-production-facilities/Construction-housing-and-production-facilities.lingua) `r_50DH2REJNVWRJWE6TAVKG4G9VY` R1
-- [x] [Digital infrastructure manufacture and operation](ergon/hephaestus/engineering/facilities-and-maintenance/digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua) `r_76YZE6F8M0406MXGDC353TJBKQ` R1
-- [x] [Laboratory facilities and scientific equipment](ergon/hephaestus/engineering/facilities-and-maintenance/laboratory-facilities-and-scientific-equipment/Laboratory-facilities-and-scientific-equipment.lingua) `r_2Z45HQW78EK8ZB4CSZ8FHZSE3F` R1
-- [x] [Recycling, remanufacturing, and material recovery](ergon/hephaestus/engineering/facilities-and-maintenance/recycling-remanufacturing-and-material-recovery/Recycling-remanufacturing-and-material-recovery.lingua) `r_2W91J10QZNAGYA0V9EERXN18AK` R1
-- [x] [Geotechnical engineering](ergon/hephaestus/engineering/geotechnical-engineering/Geotechnical-engineering.lingua) `r_46GGRBHN61GRGGJGPG6Z0NJC2W` R1
-- [x] [Human factors and safety engineering](ergon/hephaestus/engineering/human-factors-and-safety-engineering/Human-factors-and-safety-engineering.lingua) `r_20YMRH70QKZP2DBCSG4QX28B0J` R1
-- [x] [Industrial engineering and production systems](ergon/hephaestus/engineering/industrial-engineering-and-production-systems/Industrial-engineering-and-production-systems.lingua) `r_5V6WZ1GTB8NKZKB28HBC9AC8P6` R1
-- [x] [Logistics and exchange](ergon/hephaestus/engineering/logistics-and-exchange/Logistics-and-exchange.lingua) `r_40D59MXC3BX7K9FEVGCRY5S6F1` R1
-- [x] [Transport, logistics, warehousing, and trade infrastructure](ergon/hephaestus/engineering/logistics-and-exchange/transport-logistics-warehousing-and-trade-infrastructure/Transport-logistics-warehousing-and-trade-infrastructure.lingua) `r_451QT681ESAD7CZ6W89GXF0AGV` R1
-- [x] [Manufacturing engineering](ergon/hephaestus/engineering/manufacturing-engineering/Manufacturing-engineering.lingua) `r_2TZNXHZF699S1XABAMCZHHWSS4` R1
-- [x] [Marine and naval engineering](ergon/hephaestus/engineering/marine-and-naval-engineering/Marine-and-naval-engineering.lingua) `r_4XE2TBQD7WFJH2NZEVDVHH59H9` R1
-- [x] [Mechatronics and robotics](ergon/hephaestus/engineering/mechatronics-and-robotics/Mechatronics-and-robotics.lingua) `r_6T9Y025RB9J1ASSBA96CA43ZVA` R1
-- [x] [Nuclear engineering](ergon/hephaestus/engineering/nuclear-engineering/Nuclear-engineering.lingua) `r_0MMHP26ZDCD0XRTXNF17H4G20Q` R1
-- [x] [Optical and photonic engineering](ergon/hephaestus/engineering/optical-and-photonic-engineering/Optical-and-photonic-engineering.lingua) `r_6JMHG14EQCFZYY1C4HTZS0BM99` R1
-- [x] [Petroleum and subsurface engineering](ergon/hephaestus/engineering/petroleum-and-subsurface-engineering/Petroleum-and-subsurface-engineering.lingua) `r_29TEEP8AT7CQ5Y5X6QM9QGSAKP` R1
-- [x] [Refrigeration, cryogenics, and cold chains](ergon/hephaestus/engineering/refrigeration-cryogenics-and-cold-chains/Refrigeration-cryogenics-and-cold-chains.lingua) `r_0CBJH3MH2T9K79WWSQ8HKQ8VCS` R1
-- [x] [Reliability, maintenance, and repair systems](ergon/hephaestus/engineering/reliability-maintenance-and-repair-systems/Reliability-maintenance-and-repair-systems.lingua) `r_58CEA376Z6V57FGDYJHR6N29QS` R1
-- [x] [Telecommunications and radio engineering](ergon/hephaestus/engineering/telecommunications-and-radio-engineering/Telecommunications-and-radio-engineering.lingua) `r_3YMDWQVN875TK5TB6JFFV243D6` R1
-- [x] [Thermal and energy engineering](ergon/hephaestus/engineering/thermal-and-energy-engineering/Thermal-and-energy-engineering.lingua) `r_4NAAQXAJG8KPDKW1PH8696DQ6V` R1
-- [x] [Transportation and railway engineering](ergon/hephaestus/engineering/transportation-and-railway-engineering/Transportation-and-railway-engineering.lingua) `r_1C2KRXY5TSE5HS3EJY5VM0KAG1` R1
-- [x] [Water and environmental engineering](ergon/hephaestus/engineering/water-and-environmental-engineering/Water-and-environmental-engineering.lingua) `r_0BZ54TBQY0HJWKEA0WPBZH512Z` R1
+- [x] [Acoustical and vibration engineering](ergon/hephaestus/engineering/acoustical-and-vibration-engineering/Acoustical-and-vibration-engineering.lingua) `r_61FFYAAQ8MXSS0HCT5BND5Q491` R3
+- [x] [Aerospace engineering](ergon/hephaestus/engineering/aerospace-engineering/Aerospace-engineering.lingua) `r_45KE700NMRT9R44R7ZDWQXE6G7` R3
+- [x] [Agricultural engineering](ergon/hephaestus/engineering/agricultural-engineering/Agricultural-engineering.lingua) `r_3A4G0ZX7KFBE78766XRXZ8Q7AN` R3
+- [x] [Automotive and vehicle engineering](ergon/hephaestus/engineering/automotive-and-vehicle-engineering/Automotive-and-vehicle-engineering.lingua) `r_35TWD4NN42RDSCVRJ1YP0C47YQ` R3
+- [x] [Batteries and electrochemical energy systems](ergon/hephaestus/engineering/batteries-and-electrochemical-energy-systems/Batteries-and-electrochemical-energy-systems.lingua) `r_4ZQSGM9SAQTV827SQCE8Q1D419` R3
+- [x] [Biomedical engineering](ergon/hephaestus/engineering/biomedical-engineering/Biomedical-engineering.lingua) `r_0F36JJFT9DZWQ836TZ7SVR8SDK` R3
+- [x] [Chemical and process engineering](ergon/hephaestus/engineering/chemical-and-process-engineering/Chemical-and-process-engineering.lingua) `r_7JR1TSS73ENXHDTX07BZEZBNVJ` R3
+- [x] [Civil and structural engineering](ergon/hephaestus/engineering/civil-and-structural-engineering/Civil-and-structural-engineering.lingua) `r_2W2ZDGHB5D1F79MBF1B1QJNCK4` R3
+- [x] [Computer engineering and architecture](ergon/hephaestus/engineering/computer-engineering-and-architecture/Computer-engineering-and-architecture.lingua) `r_63J2PMJE6ZB6G4AC6XFP41TMVB` R3
+- [x] [Construction and building services engineering](ergon/hephaestus/engineering/construction-and-building-services-engineering/Construction-and-building-services-engineering.lingua) `r_7B7XA50X22S5KYZTH6GH7Z8MZ3` R3
+- [x] [Control and automation engineering](ergon/hephaestus/engineering/control-and-automation-engineering/Control-and-automation-engineering.lingua) `r_304XPQZYDDGR9S71QJV6RDTZ1Q` R3
+- [x] [Corrosion, degradation, and material protection](ergon/hephaestus/engineering/corrosion-degradation-and-material-protection/Corrosion-degradation-and-material-protection.lingua) `r_60HNJRQPCFWC9FMQ7WBR4XM0ZA` R3
+- [x] [Electronic engineering](ergon/hephaestus/engineering/electronic-engineering/Electronic-engineering.lingua) `r_3XDE57GNM183YEXKY3KJ9FDYAM` R3
+- [x] [Engineering design and systems engineering](ergon/hephaestus/engineering/engineering-design-and-systems-engineering/Engineering-design-and-systems-engineering.lingua) `r_5D5DKFNT3H92YSKQDMK57J8C5R` R3
+- [x] [Facilities and maintenance](ergon/hephaestus/engineering/facilities-and-maintenance/Facilities-and-maintenance.lingua) `r_6QB4YPHCAEQ6YT4X71ZT7SYD28` R3
+- [x] [Construction, housing, and production facilities](ergon/hephaestus/engineering/facilities-and-maintenance/construction-housing-and-production-facilities/Construction-housing-and-production-facilities.lingua) `r_50DH2REJNVWRJWE6TAVKG4G9VY` R3
+- [x] [Digital infrastructure manufacture and operation](ergon/hephaestus/engineering/facilities-and-maintenance/digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua) `r_76YZE6F8M0406MXGDC353TJBKQ` R3
+- [x] [Laboratory facilities and scientific equipment](ergon/hephaestus/engineering/facilities-and-maintenance/laboratory-facilities-and-scientific-equipment/Laboratory-facilities-and-scientific-equipment.lingua) `r_2Z45HQW78EK8ZB4CSZ8FHZSE3F` R3
+- [x] [Recycling, remanufacturing, and material recovery](ergon/hephaestus/engineering/facilities-and-maintenance/recycling-remanufacturing-and-material-recovery/Recycling-remanufacturing-and-material-recovery.lingua) `r_2W91J10QZNAGYA0V9EERXN18AK` R3
+- [x] [Geotechnical engineering](ergon/hephaestus/engineering/geotechnical-engineering/Geotechnical-engineering.lingua) `r_46GGRBHN61GRGGJGPG6Z0NJC2W` R3
+- [x] [Human factors and safety engineering](ergon/hephaestus/engineering/human-factors-and-safety-engineering/Human-factors-and-safety-engineering.lingua) `r_20YMRH70QKZP2DBCSG4QX28B0J` R3
+- [x] [Industrial engineering and production systems](ergon/hephaestus/engineering/industrial-engineering-and-production-systems/Industrial-engineering-and-production-systems.lingua) `r_5V6WZ1GTB8NKZKB28HBC9AC8P6` R3
+- [x] [Logistics and exchange](ergon/hephaestus/engineering/logistics-and-exchange/Logistics-and-exchange.lingua) `r_40D59MXC3BX7K9FEVGCRY5S6F1` R3
+- [x] [Transport, logistics, warehousing, and trade infrastructure](ergon/hephaestus/engineering/logistics-and-exchange/transport-logistics-warehousing-and-trade-infrastructure/Transport-logistics-warehousing-and-trade-infrastructure.lingua) `r_451QT681ESAD7CZ6W89GXF0AGV` R3
+- [x] [Manufacturing engineering](ergon/hephaestus/engineering/manufacturing-engineering/Manufacturing-engineering.lingua) `r_2TZNXHZF699S1XABAMCZHHWSS4` R3
+- [x] [Marine and naval engineering](ergon/hephaestus/engineering/marine-and-naval-engineering/Marine-and-naval-engineering.lingua) `r_4XE2TBQD7WFJH2NZEVDVHH59H9` R3
+- [x] [Mechatronics and robotics](ergon/hephaestus/engineering/mechatronics-and-robotics/Mechatronics-and-robotics.lingua) `r_6T9Y025RB9J1ASSBA96CA43ZVA` R3
+- [x] [Nuclear engineering](ergon/hephaestus/engineering/nuclear-engineering/Nuclear-engineering.lingua) `r_0MMHP26ZDCD0XRTXNF17H4G20Q` R3
+- [x] [Optical and photonic engineering](ergon/hephaestus/engineering/optical-and-photonic-engineering/Optical-and-photonic-engineering.lingua) `r_6JMHG14EQCFZYY1C4HTZS0BM99` R3
+- [x] [Petroleum and subsurface engineering](ergon/hephaestus/engineering/petroleum-and-subsurface-engineering/Petroleum-and-subsurface-engineering.lingua) `r_29TEEP8AT7CQ5Y5X6QM9QGSAKP` R3
+- [x] [Refrigeration, cryogenics, and cold chains](ergon/hephaestus/engineering/refrigeration-cryogenics-and-cold-chains/Refrigeration-cryogenics-and-cold-chains.lingua) `r_0CBJH3MH2T9K79WWSQ8HKQ8VCS` R3
+- [x] [Reliability, maintenance, and repair systems](ergon/hephaestus/engineering/reliability-maintenance-and-repair-systems/Reliability-maintenance-and-repair-systems.lingua) `r_58CEA376Z6V57FGDYJHR6N29QS` R3
+- [x] [Telecommunications and radio engineering](ergon/hephaestus/engineering/telecommunications-and-radio-engineering/Telecommunications-and-radio-engineering.lingua) `r_3YMDWQVN875TK5TB6JFFV243D6` R3
+- [x] [Thermal and energy engineering](ergon/hephaestus/engineering/thermal-and-energy-engineering/Thermal-and-energy-engineering.lingua) `r_4NAAQXAJG8KPDKW1PH8696DQ6V` R3
+- [x] [Transportation and railway engineering](ergon/hephaestus/engineering/transportation-and-railway-engineering/Transportation-and-railway-engineering.lingua) `r_1C2KRXY5TSE5HS3EJY5VM0KAG1` R3
+- [x] [Water and environmental engineering](ergon/hephaestus/engineering/water-and-environmental-engineering/Water-and-environmental-engineering.lingua) `r_0BZ54TBQY0HJWKEA0WPBZH512Z` R3
 
 ### Materials and resources — 6 subjects
 
-- [x] [Ceramics, glass, cement, and mineral products](ergon/hephaestus/materials/ceramics-glass-cement-and-mineral-products/Ceramics-glass-cement-and-mineral-products.lingua) `r_3RDJQY81P7KTR82EDETYYE6S37` R1
-- [x] [Machine tools and precision production infrastructure](ergon/hephaestus/materials/machine-tools-and-precision-production-infrastructure/Machine-tools-and-precision-production-infrastructure.lingua) `r_54AAZ2Y0HK952ZRH8YCYBHJDPA` R1
-- [x] [Mineral resources, extraction, and refining systems](ergon/hephaestus/materials/mineral-resources-extraction-and-refining-systems/Mineral-resources-extraction-and-refining-systems.lingua) `r_1T654Z06ZJ9CA149M75XP0AF95` R1
-- [x] [Polymers, rubber, composites, and coatings production](ergon/hephaestus/materials/polymers-rubber-composites-and-coatings-production/Polymers-rubber-composites-and-coatings-production.lingua) `r_5QG0QPP2K5BB78CKWK6YFEYF5P` R1
+- [x] [Ceramics, glass, cement, and mineral products](ergon/hephaestus/materials/ceramics-glass-cement-and-mineral-products/Ceramics-glass-cement-and-mineral-products.lingua) `r_3RDJQY81P7KTR82EDETYYE6S37` R3
+- [x] [Machine tools and precision production infrastructure](ergon/hephaestus/materials/machine-tools-and-precision-production-infrastructure/Machine-tools-and-precision-production-infrastructure.lingua) `r_54AAZ2Y0HK952ZRH8YCYBHJDPA` R3
+- [x] [Mineral resources, extraction, and refining systems](ergon/hephaestus/materials/mineral-resources-extraction-and-refining-systems/Mineral-resources-extraction-and-refining-systems.lingua) `r_1T654Z06ZJ9CA149M75XP0AF95` R3
+- [x] [Polymers, rubber, composites, and coatings production](ergon/hephaestus/materials/polymers-rubber-composites-and-coatings-production/Polymers-rubber-composites-and-coatings-production.lingua) `r_5QG0QPP2K5BB78CKWK6YFEYF5P` R3
 - [x] [Textiles, clothing, and technical fabrics](ergon/hephaestus/materials/textiles-clothing-and-technical-fabrics/Textiles-clothing-and-technical-fabrics.lingua) `r_7J4PQT2PP272F5D218AYG8W3YQ` R3
-- [x] [Timber, paper, and packaging systems](ergon/hephaestus/materials/timber-paper-and-packaging-systems/Timber-paper-and-packaging-systems.lingua) `r_1EK7CM15ZR70X480KKR4F150KT` R1
+- [x] [Timber, paper, and packaging systems](ergon/hephaestus/materials/timber-paper-and-packaging-systems/Timber-paper-and-packaging-systems.lingua) `r_1EK7CM15ZR70X480KKR4F150KT` R3
 
 ### Production and quality — 3 subjects
 
@@ -133,8 +133,8 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 
 ### Energy and utilities — 2 subjects
 
-- [x] [Electricity infrastructure and energy storage](ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Electricity-infrastructure-and-energy-storage.lingua) `r_5WDHZ2EBHAKP6Y0H4DABH0MC5H` R1
-- [x] [Fuels, hydrogen, and thermal energy supply](ergon/hephaestus/utilities/fuels-hydrogen-and-thermal-energy-supply/Fuels-hydrogen-and-thermal-energy-supply.lingua) `r_7SK09P8H8A7Z0J80NTSFQX9H97` R1
+- [x] [Electricity infrastructure and energy storage](ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Electricity-infrastructure-and-energy-storage.lingua) `r_5WDHZ2EBHAKP6Y0H4DABH0MC5H` R3
+- [x] [Fuels, hydrogen, and thermal energy supply](ergon/hephaestus/utilities/fuels-hydrogen-and-thermal-energy-supply/Fuels-hydrogen-and-thermal-energy-supply.lingua) `r_7SK09P8H8A7Z0J80NTSFQX9H97` R3
 
 ### Inquiry — 10 subjects
 

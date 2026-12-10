@@ -1,5 +1,56 @@
-Geotechnical engineering (@geotechnical-engineering: 0, is #chapter, #outline) { r_46GGRBHN61GRGGJGPG6Z0NJC2W
+Import "Test-identifiability-of-subsurface-layers.lingua"
+Import "Review-a-public-ground-investigation.lingua"
+Import "Scale-a-discontinuity-survey.lingua"
+Import "Fit-a-conditional-strength-law.lingua"
+Import "Relate-settlement-to-layer-thickness.lingua"
+Import "Log-depth-against-a-datum.lingua"
+Import "Separate-observation-and-classification.lingua"
+Import "Describe-the-soil-skeleton.lingua"
+Import "Account-for-drainage.lingua"
+Import "Read-stress-through-water.lingua"
+Import "Map-uncertainty-across-a-site.lingua"
+Import "Sources.lingua"
+
+Geotechnical engineering (@geotechnical-engineering: 0, is #chapter, #geotechnical-engineering "Log-depth-against-a-datum.lingua#r_7VBYJNT9QQQQZW89M5R7ZKXPXG") { r_46GGRBHN61GRGGJGPG6Z0NJC2W
 Geotechnical engineering studies how soil, rock, and groundwater interact with constructed systems. This material connects site investigation, material behaviour, foundations, slopes, retaining structures, tunnels, and ground improvement, showing how subsurface uncertainty affects construction, mines, transport, and infrastructure maintenance.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Log depth against a datum](Log-depth-against-a-datum.lingua#r_7VBYJNT9QQQQZW89M5R7ZKXPXG) | the depth interval and in-place condition entries |
+| [Separate observation and classification](Separate-observation-and-classification.lingua#r_0T323Q8PSKR80G4HNNKWM005S2) | Reporting by Method of Classification |
+| [Describe the soil skeleton](Describe-the-soil-skeleton.lingua#r_1QBQ3HSXZ7W1PHKTJVDZFD47V4) | equation 1 and the definition of porosity |
+| [Account for drainage](Account-for-drainage.lingua#r_6J1K6R57R2QP4J1A13J6ABAK40) | the paragraph on release time and retention |
+| [Read stress through water](Read-stress-through-water.lingua#r_7H1KNNSWSTTHMWWGFM68H0SBYF) | the in-place moisture and structure entries |
+| [Map uncertainty across a site](Map-uncertainty-across-a-site.lingua#r_5XX6K0YXM0Y4V0TPTR8KCTG86B) | the distinction between in-place condition and geologic interpretation |
+
+[Source editions and access](Sources.lingua#r_00CDRSHVYFR84JRWZ6M9CBXQHS).
+
+The foundation covers site logs, classification, pore volumes, drainage, effective stress and investigation uncertainty. Continue with the related ground and water foundations. Settlement, shear tests, foundations, slope behavior and independent investigation were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Scale a discontinuity survey](Scale-a-discontinuity-survey.lingua#r_6MJM6JTZJDE64J07ZXYH4VRVDC) | Discontinuity surveys scale and kinematic possibility |
+| [Fit a conditional strength law](Fit-a-conditional-strength-law.lingua#r_42YXQ1BFTKTHYAF8GW64VQC9Q2) | Strength criteria effective stress and calibration |
+| [Relate settlement to layer thickness](Relate-settlement-to-layer-thickness.lingua#r_4RJ35FNK8GQ0HHG7NEXFTS375M) | Monitor ground response and update the model |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Test identifiability of subsurface layers](Test-identifiability-of-subsurface-layers.lingua#r_4HCN9049PRQ908219KH4X0F045) | Advanced ground model design and observational study |
+| [Review a public ground investigation](Review-a-public-ground-investigation.lingua#r_2YQB20BEZRJ0C0PA1338CZXQWA) | Sampling design support and material heterogeneity |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#geotechnical-engineering` predicate selects the lessons in reading order.
 } r_46GGRBHN61GRGGJGPG6Z0NJC2W

@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Infer delay from phase with ambiguity (@telecommunications-and-radio-engineering-infer-delay-from-phase-with-ambiguity: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #source "../../physics/electromagnetism/transmission/Reflections-input-impedance-standing-waves-and-pulses.lingua#r_2JK690XGY5MS28SAX3QQ9ZGFR9", #telecommunications-and-radio-engineering "Assess-delivered-timing-and-data-service.lingua#r_4XRBR25KRAX2VY0MS1EEEFQDQ2") { r_4GW76EEN1KRBRWPW6S5FYPAYZ5
+**Read.** Study [Reflections, input impedance and pulses](../../physics/electromagnetism/transmission/Reflections-input-impedance-standing-waves-and-pulses.lingua#r_2JK690XGY5MS28SAX3QQ9ZGFR9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For a delay τ at sinusoidal frequency f, phase changes by 2πfτ modulo 2π. At 1 MHz a full cycle is 1 microsecond. A measured half-cycle shift is consistent with 0.5, 1.5 and 2.5 microseconds and further possibilities. A second frequency or a pulse marker can restrict ambiguity only with a defined prior range and clock relation.
+
+**Work.** Construct two synthetic phase observations and identify all delays in a specified range that match within error. Compare with an independent pulse measurement including receiver latency. Explain which ambiguity survives a shared clock offset.
+
+**Continue.** [Assess delivered timing and data service](Assess-delivered-timing-and-data-service.lingua#r_4XRBR25KRAX2VY0MS1EEEFQDQ2)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_4GW76EEN1KRBRWPW6S5FYPAYZ5

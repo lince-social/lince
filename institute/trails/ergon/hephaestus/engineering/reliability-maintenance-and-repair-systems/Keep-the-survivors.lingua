@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Keep the survivors (@reliability-maintenance-and-repair-systems-keep-the-survivors: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #reliability-maintenance-and-repair-systems "Read-failure-risk-by-age.lingua#r_0GGYGFETEDQ89X7YG3GKGDRBS8") { r_701CDNV7RRYC9B86WZATQEF59G
+**Read.** [Censoring](sources/Censoring.lingua#r_1RJVQCAV0FF6N2QER919CYXAEH), fixed-time tests and right censoring.
+
+Four switches start together and are observed to 100 hours. Two fail at 30 and 70 hours. The two survivors each contribute 100 observed hours and an unknown eventual lifetime. Total exposure is 300 switch-hours. The mean of the two failed ages is 50 hours. It is a description of those two failures and cannot stand as the mean life of the original four.
+
+**Work.** Make an event-or-censor table. Repeat when a survivor leaves observation at hour 80 for an unrelated reason. Explain what changes if the item instead leaves because it started to malfunction.
+
+**Continue.** [Read failure risk by age](Read-failure-risk-by-age.lingua#r_0GGYGFETEDQ89X7YG3GKGDRBS8)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_701CDNV7RRYC9B86WZATQEF59G

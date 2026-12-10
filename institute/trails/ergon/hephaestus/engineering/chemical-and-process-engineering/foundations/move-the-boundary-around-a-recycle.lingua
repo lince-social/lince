@@ -1,0 +1,11 @@
+Move the boundary around a recycle (@chemical-and-process-engineering-move-the-boundary-around-a-recycle: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "interpret-a-splitter.lingua#r_5QMS48PEV4RC0690K0QSB4383F") { r_42MGB2A6Q7XD7KGHW397DY8371
+**Read.** [Recycle mass balances](../sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F). Read the module Overview and its nonreactive process objective.
+
+A circulating wash loop receives 5 kg/min of fresh water and returns 15 kg/min internally. The mixer sees 20 kg/min. The entire system sees only the fresh inflow and external exits. At steady inventory and with one outlet the external discharge is 5 kg/min. Counting the recycle as new water invents a supply.
+
+**Work.** Draw nested boundaries and tally every crossing with a sign. Repeat if the recycle falls to 10 kg/min while fresh flow remains unchanged.
+
+**Continue.** [Interpret a splitter](interpret-a-splitter.lingua#r_5QMS48PEV4RC0690K0QSB4383F)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_42MGB2A6Q7XD7KGHW397DY8371

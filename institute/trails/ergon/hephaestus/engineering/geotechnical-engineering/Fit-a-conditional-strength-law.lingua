@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Fit a conditional strength law (@geotechnical-engineering-fit-a-conditional-strength-law: 0, is #chapter, #part-of @geotechnical-engineering, #source "../mining-and-mineral-engineering/ground/Strength-criteria-effective-stress-and-calibration.lingua#r_60HM2VGMVX6V6HNKQG8K238QGZ", #geotechnical-engineering "Relate-settlement-to-layer-thickness.lingua#r_4RJ35FNK8GQ0HHG7NEXFTS375M") { r_42YXQ1BFTKTHYAF8GW64VQC9Q2
+**Read.** Study [Use strength models with the material, conditions, and data that support them](../mining-and-mineral-engineering/ground/Strength-criteria-effective-stress-and-calibration.lingua#r_60HM2VGMVX6V6HNKQG8K238QGZ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For hypothetical effective normal stresses of 50 and 100 kPa, shear strengths of 35 and 60 kPa fit a line with slope 0.5 and intercept 10 kPa. Extrapolation to tension or a changed drainage condition has no support from those two observations. An exact line through two points gives no estimate of scatter.
+
+**Work.** Add a third observation at 75 kPa, observed strength 42 kPa. Compare residuals and explain which specimens or conditions would justify separate domains.
+
+**Continue.** [Relate settlement to layer thickness](Relate-settlement-to-layer-thickness.lingua#r_4RJ35FNK8GQ0HHG7NEXFTS375M)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_42YXQ1BFTKTHYAF8GW64VQC9Q2

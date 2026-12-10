@@ -1,0 +1,11 @@
+Prove an execution trace invariant (@computer-engineering-and-architecture-prove-an-execution-trace-invariant: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "investigate-a-workload-on-competing-architectures.lingua#r_704P6XSS17HT4THW2BSS80G1FE") { r_4S2C9AABXVKJPXAY09T9K4AH35
+**Read.** [Pipelined execution and concurrency](../sources/pipelined-execution-and-concurrency.lingua#r_4SWZ6KCWNG1ZN5SA6A6G76GC0G). Read the pipeline hazard discussion and its treatment of control flow.
+
+A sequential processor defines the committed result after each architecturally visible instruction. A pipelined implementation may hold younger instructions in flight while a branch resolves. If a wrong-path write becomes visible, the architectural trace diverges even when final arithmetic happens to match later. Compare committed states rather than raw stage contents.
+
+**Work.** Construct a small load, add and branch program on paper with taken and untaken cases. Trace register and memory commits on two models, inject one missing cancellation and identify the first divergent commit.
+
+**Continue.** [Investigate a workload on competing architectures](investigate-a-workload-on-competing-architectures.lingua#r_704P6XSS17HT4THW2BSS80G1FE)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_4S2C9AABXVKJPXAY09T9K4AH35

@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Specify the finished feature (@manufacturing-engineering-specify-the-finished-feature: 0, is #chapter, #part-of @manufacturing-engineering, #manufacturing-engineering "Plan-a-production-route.lingua#r_6SZXVNRF7V3AMKW02332XD7JMA") { r_0AVFC65GRXEGM2YVM33N4QBWXF
+**Read.** [What is process capability](sources/Capability.lingua#r_6RQR5XBZAB5VACNNYXYCJEZAPE), the definitions of the upper and lower specification limits.
+
+A process turns blanks into sleeves. Suppose mating design requires an outside diameter between 19.90 and 20.10 mm. That interval describes allowable parts. It gives neither the tool setting nor the actual distribution of parts. A measured 20.07 is inside the interval on its face. Before release, a shop also needs a defined measurement and decision rule. Two people measuring different sections of a tapered sleeve can disagree while both report their readings accurately.
+
+**Work.** Write a drawing note for a toy cylinder identifying feature, unit, location and tolerance. Draw a tapered counterexample that exposes a missing detail.
+
+**Continue.** [Plan a production route](Plan-a-production-route.lingua#r_6SZXVNRF7V3AMKW02332XD7JMA)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_0AVFC65GRXEGM2YVM33N4QBWXF

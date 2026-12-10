@@ -1,0 +1,11 @@
+Follow accumulation (@chemical-and-process-engineering-follow-accumulation: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "move-the-boundary-around-a-recycle.lingua#r_42MGB2A6Q7XD7KGHW397DY8371") { r_6VDBJQGVRK95X5QVF7R3QQVX3S
+**Read.** [Recycle mass balances](../sources/recycle-mass-balances.lingua#r_7957EHN0HR5G8DYGVDQ0YPH56F). Read the material balance prerequisite again with the tank boundary in mind.
+
+A vessel begins with 20 kg. Average inlet and outlet rates are 3 and 2 kg/min for five minutes. Final inventory is 25 kg. A steady-state balance would wrongly force the rates to match. The changing total tells nothing by itself about composition if the entering solution differs from the contents.
+
+**Work.** Give a second pair of flows producing the same inventory change. Identify one additional observation needed to separate the two histories.
+
+**Continue.** [Move the boundary around a recycle](move-the-boundary-around-a-recycle.lingua#r_42MGB2A6Q7XD7KGHW397DY8371)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_6VDBJQGVRK95X5QVF7R3QQVX3S

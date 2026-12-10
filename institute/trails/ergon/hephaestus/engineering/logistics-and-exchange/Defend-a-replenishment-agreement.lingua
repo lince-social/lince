@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Defend a replenishment agreement (@logistics-and-exchange-defend-a-replenishment-agreement: 0, is #chapter, #part-of @logistics-and-exchange, #source "../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-expiry-forecast-and-replenishment-study.lingua#r_39C3V5HCC1HQQGCE7ZZ35QW13D") { r_21QE0XHM4ETRA1JAXQFN0XTES3
+**Read.** Study [Develop and test a chemical inventory policy against actual time and material states](../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-expiry-forecast-and-replenishment-study.lingua#r_39C3V5HCC1HQQGCE7ZZ35QW13D), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A buyer's policy depends on usable stock, release delays, case multiples and agreed service. A plan that authorizes an order does not prove delivery. Keep commitments and title transitions in a separate ledger from measured stock. A small worked proof of balance is needed before stochastic refinements mean anything.
+
+**Work.** Build an independent one-item study beginning from the local Supply trail, then add a dated receipt, adjustment, spoilage, backorder and lead-time uncertainty. Trace the quantities with a newcomer and an experienced stock keeper where available; record simulated reviews explicitly. Compare two feasible policies and revise instructions in response to a misunderstood term or an unsupported service claim.
+
+**Continue.** [Subject reading table](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_21QE0XHM4ETRA1JAXQFN0XTES3

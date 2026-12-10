@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Calculate a replenishment need (@logistics-and-exchange-calculate-a-replenishment-need: 0, is #chapter, #part-of @logistics-and-exchange, #logistics-and-exchange "Allow-for-delivery-time.lingua#r_4VZ8JGFG21HR2H01TSVB9YBM0B") { r_4NB48624S72AV4MV4M8JP4SEK3
+**Read.** [Supply — stock and replenishment](sources/Supply.lingua#r_0YEDZJPJ4RB54BKN6YG10FWWRW), the Buy Drinking Water Record and its two Karma rules.
+
+For target 6 L and observed stock 4.5 L, the missing amount is 1.5 L. Supply represents the need as −1.5 L. If the cupboard holds 7 L, the need is zero. Computing the same need twice should leave it at −1.5 while stock stays at 4.5. Adding another need on the second check would duplicate the order.
+
+**Work.** Trace the rules for starting stock 0, 4, 6 and 8 L. Then raise the target to 7 L. Explain when actual receipt makes the purchase need clear.
+
+**Continue.** [Allow for delivery time](Allow-for-delivery-time.lingua#r_4VZ8JGFG21HR2H01TSVB9YBM0B)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_4NB48624S72AV4MV4M8JP4SEK3

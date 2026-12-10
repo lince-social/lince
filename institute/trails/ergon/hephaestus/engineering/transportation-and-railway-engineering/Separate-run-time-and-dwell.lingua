@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Separate run time and dwell (@transportation-and-railway-engineering-separate-run-time-and-dwell: 0, is #chapter, #part-of @transportation-and-railway-engineering, #transportation-and-railway-engineering "Read-platform-occupancy.lingua#r_2BXYJPYVK10FQX7JMC6DDKTQVS") { r_2TWPF9456BXT0Z355WPG18QSNQ
+**Read.** [New York Penn Station Service Optimization Study](sources/Station.lingua#r_5XSSG5FEGT41EQS3XT83ZH4NDE), the definition of dwell and its relation to capacity.
+
+An observed journey covers three links in 8, 6 and 10 minutes with two intermediate stops of 2 minutes each. End-to-end time is 28 minutes. Shortening every link by 10 percent saves 2.4 minutes. Cutting the two dwells by half would save 2 minutes only if passenger service still fits.
+
+**Work.** Plot time against distance and label horizontal station intervals. Explain which observations are needed to test the assumed saving.
+
+**Continue.** [Read platform occupancy](Read-platform-occupancy.lingua#r_2BXYJPYVK10FQX7JMC6DDKTQVS)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_2TWPF9456BXT0Z355WPG18QSNQ

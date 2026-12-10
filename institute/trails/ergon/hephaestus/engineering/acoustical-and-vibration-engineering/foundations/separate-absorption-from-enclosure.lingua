@@ -1,0 +1,11 @@
+Separate absorption from enclosure (@acoustical-and-vibration-engineering-separate-absorption-from-enclosure: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "diagnose-a-change-after-maintenance.lingua#r_3GS2AHQRQYPT6JXT26F4W960QE") { r_6NDPMXAHQS1MJCQAW5VRJRDKH9
+**Read.** [Noise fields and engineering controls](../sources/noise-fields-and-engineering-controls.lingua#r_6D6AZJDCJ06XBGSGX2252MNHBY). Read Reducing Reverberation and Acoustical Enclosures.
+
+A room has a reflective wall behind the receiver. A porous panel on that wall takes energy out of repeated reflections. A sealed casing around the source instead interrupts the outgoing path. Predict the effect of removing either treatment at a nearby microphone and at a distant one. An access hatch creates a third path around the casing. Its seal must be replaced after servicing if the original acoustic result is to persist.
+
+**Work.** Draw the three routes on a plan. Annotate the observations you would request before selecting a panel, casing or hatch repair.
+
+**Continue.** [Diagnose a change after maintenance](diagnose-a-change-after-maintenance.lingua#r_3GS2AHQRQYPT6JXT26F4W960QE)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_6NDPMXAHQS1MJCQAW5VRJRDKH9

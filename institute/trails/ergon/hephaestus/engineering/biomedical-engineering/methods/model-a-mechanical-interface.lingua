@@ -1,0 +1,11 @@
+Model a mechanical interface (@biomedical-engineering-model-a-mechanical-interface: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "map-the-transduction-chain.lingua#r_1N11M3DTN0V308JXFPEGWY4VBG") { r_3Q9TBZJM5TDSH7F912FQ9BMPBD
+**Read.** [Imaging a boundary by its echo](../sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB). Read the functional imaging passage on relative stiffness.
+
+Two artificial pads compress by different amounts under the same nominal force. A softer material is one explanation. To compare elastic moduli rather than assembly stiffness, use stress (force per area) and strain (fractional length change). Different support or contact conditions can reverse a ranking based on displacement alone.
+
+**Work.** Use a 20 N load, 100 square millimetre area, 10 mm starting thickness and 1 mm compression. Estimate a secant modulus and list the assumptions that keep it a phantom result.
+
+**Continue.** [Map the transduction chain](map-the-transduction-chain.lingua#r_1N11M3DTN0V308JXFPEGWY4VBG)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_3Q9TBZJM5TDSH7F912FQ9BMPBD

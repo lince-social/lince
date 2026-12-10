@@ -1,0 +1,13 @@
+Import "Timber-paper-and-packaging-systems.lingua"
+
+Plan a returnable package pool (@timber-paper-and-packaging-systems-plan-a-returnable-package-pool: 0, is #chapter, #part-of @timber-paper-and-packaging-systems, #source "../chemical-feedstocks-and-supply-systems/storage/Packages-IBCs-drums-bags-and-the-return-system.lingua#r_751D7AQJ8V8K3CGTJDPFX953R3", #timber-paper-and-packaging-systems "Analyze-correlated-packaging-failures.lingua#r_1QJ50VEPMDZST936PW0AMJVB5K") { r_0J0Z7RCSFGJBR5WGMKWMTYZ0H5
+**Read.** Study [Follow the package through filling, delivery, use and return](../chemical-feedstocks-and-supply-systems/storage/Packages-IBCs-drums-bags-and-the-return-system.lingua#r_751D7AQJ8V8K3CGTJDPFX953R3), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A crate pool dispatches 12 crates per day and takes five days from dispatch through return and inspection. With steady deterministic flow at least 60 crates occupy that loop; repair stock and variation require more. Faster collection can reduce the pool size without changing payload capacity.
+
+**Work.** Compare two cycle-time histories, include one crate quarantined after inspection, and reconcile available, in transit and under repair.
+
+**Continue.** [Analyze correlated packaging failures](Analyze-correlated-packaging-failures.lingua#r_1QJ50VEPMDZST936PW0AMJVB5K)
+
+**Return.** [Timber paper and packaging systems](Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT)
+} r_0J0Z7RCSFGJBR5WGMKWMTYZ0H5

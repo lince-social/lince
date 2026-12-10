@@ -1,0 +1,12 @@
+Import "sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua"
+Import "sources/forces-on-an-airplane.lingua"
+Import "sources/measuring-glide-angle.lingua"
+
+Aerospace engineering readings (@aerospace-engineering-sources: 0, is #chapter, #part-of "Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7") { r_1N4EP81DXQN5CAKKD39CH16X8H
+- [Forces on an airplane](sources/forces-on-an-airplane.lingua#r_54902755ASHY6DP8VPS8FY77YT)
+- [Measuring glide angle](sources/measuring-glide-angle.lingua#r_4K9AWRNNVHYVYHZWZH0SE65R4S)
+
+- [Spacecraft heat paths and subsystem interfaces](sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY)
+
+**Return.** [Aerospace engineering](Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_1N4EP81DXQN5CAKKD39CH16X8H

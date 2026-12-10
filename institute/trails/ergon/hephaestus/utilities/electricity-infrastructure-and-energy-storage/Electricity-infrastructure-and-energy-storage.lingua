@@ -1,5 +1,56 @@
-Electricity infrastructure and energy storage (@electricity-infrastructure-and-energy-storage: 0, is #chapter, #outline) { r_5WDHZ2EBHAKP6Y0H4DABH0MC5H
+Import "Demonstrate-a-dispatch-feasibility-certificate.lingua"
+Import "Review-a-storage-investment.lingua"
+Import "Dispatch-a-finite-store.lingua"
+Import "Model-a-small-power-network.lingua"
+Import "Test-adequacy-over-time.lingua"
+Import "Trace-the-delivered-service.lingua"
+Import "Balance-an-hour.lingua"
+Import "Read-both-storage-ratings.lingua"
+Import "Count-a-storage-cycle.lingua"
+Import "Match-demand-to-duration.lingua"
+Import "Agree-on-a-planning-boundary.lingua"
+Import "Sources.lingua"
+
+Electricity infrastructure and energy storage (@electricity-infrastructure-and-energy-storage: 0, is #chapter, #electricity-infrastructure-and-energy-storage "Trace-the-delivered-service.lingua#r_5CGTGWHPP1P0DPETEPDYA19Z44") { r_5WDHZ2EBHAKP6Y0H4DABH0MC5H
 Electrical infrastructure connects energy resources to dependable power at the place of use. This material follows generation, renewable systems, transmission, distribution, conversion, storage, control, and repair, including the material supply chains, balancing services, and workforce needed to sustain electrical availability.
 
 **Parent:** [Utilities — water, energy and the services that sustain other work](../Utilities.lingua#r_23Z5YYXGRA1JDFD4BAM955JMNX).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Trace the delivered service](Trace-the-delivered-service.lingua#r_5CGTGWHPP1P0DPETEPDYA19Z44) | the passages describing transmission, transformers and distribution |
+| [Balance an hour](Balance-an-hour.lingua#r_4D3GYRTV3JB6R1XB1JCZK2V2J9) | the paragraphs on balancing authorities |
+| [Read both storage ratings](Read-both-storage-ratings.lingua#r_6A2Q9R1AY34NESDJ6FRZ785XSR) | the discussion of discharge duration |
+| [Count a storage cycle](Count-a-storage-cycle.lingua#r_5T2Y573YJVVJDCCE9VYE01CFB5) | the pumped-storage description, from pumping to generation |
+| [Match demand to duration](Match-demand-to-duration.lingua#r_3Q7280YMB6KHBXXZM57RZHDPT8) | the discussion of back-up power and duration categories |
+| [Agree on a planning boundary](Agree-on-a-planning-boundary.lingua#r_2JHNTAP34H8M5N81CAWQG15MQW) | the final discussion of grid improvements, routes and cost recovery |
+
+[Source editions and access](Sources.lingua#r_3VH5B6ZEEJ9MVDB0EXP54B29YF).
+
+The worked route covers delivery, interval balance, power and energy limits, losses and shared planning. Continue with the thermal supply foundation. Network models, reliability studies, market rules and independent investigations were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Dispatch a finite store](Dispatch-a-finite-store.lingua#r_7CG211ESSQ0NA03K2P4MRWV122) | Storage power energy state and converter interfaces |
+| [Model a small power network](Model-a-small-power-network.lingua#r_21WWBQ9WZWV8PAEZEBZQFFV0RW) | DC power flow is a linearized AC model |
+| [Test adequacy over time](Test-adequacy-over-time.lingua#r_6R9G649D1AQQ63A8WKC53PF9GE) | Adequacy energy limits and correlated failures |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Demonstrate a dispatch feasibility certificate](Demonstrate-a-dispatch-feasibility-certificate.lingua#r_7WK6677C2MMQHX357RJC014KDV) | Advanced chronological dispatch storage and reserve study |
+| [Review a storage investment](Review-a-storage-investment.lingua#r_6GSMB2NQERG8KAR8ZCR5TX03ZQ) | Advanced adequacy common cause and restoration study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#electricity-infrastructure-and-energy-storage` predicate selects the lessons in reading order.
 } r_5WDHZ2EBHAKP6Y0H4DABH0MC5H

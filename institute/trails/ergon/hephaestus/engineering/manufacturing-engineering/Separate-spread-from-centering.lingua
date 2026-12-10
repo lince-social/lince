@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Separate spread from centering (@manufacturing-engineering-separate-spread-from-centering: 0, is #chapter, #part-of @manufacturing-engineering, #manufacturing-engineering "Investigate-a-process-change.lingua#r_4Y7TSVHPGJ2DK6KK1QZ9Y39GAG") { r_6QHQ2XTJH552KPK8Y0Y3DHREYG
+**Read.** [What is process capability](sources/Capability.lingua#r_6RQR5XBZAB5VACNNYXYCJEZAPE), the definitions of Cp and Cpk.
+
+Assume a stable normal model for diameter with standard deviation 0.02 mm. Using limits 19.90 and 20.10, the tolerance width divided by six standard deviations is 0.20/0.12, about 1.67. If the mean is 20.07, only 0.03 mm separates it from the upper limit. Dividing by three standard deviations gives a limiting index of 0.50. Narrow scatter can coexist with an off-center process.
+
+**Work.** Calculate both indices for mean 19.96 with the same spread. Explain which index changes if a uniform offset affects all readings. Identify evidence needed before assuming stability.
+
+**Continue.** [Investigate a process change](Investigate-a-process-change.lingua#r_4Y7TSVHPGJ2DK6KK1QZ9Y39GAG)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_6QHQ2XTJH552KPK8Y0Y3DHREYG

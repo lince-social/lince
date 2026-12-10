@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Choose a recovery route (@polymers-rubber-composites-and-coatings-production-choose-a-recovery-route: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #polymers-rubber-composites-and-coatings-production "Match-time-scale-to-response.lingua#r_57SRAXG43JQVQYYFCXARTSRVR3") { r_63QTV32EXN23AHWV9WEZDAAD3D
+**Read.** [Plastics in municipal solid waste](sources/Plastics.lingua#r_7YEKC7CSDAX5VV41SEN070ED83), the distinction between resin types and product classes.
+
+Separate material identity, condition and the next product requirement. A blended 40 kg output obtained from 50 kg of collected plastic gives an 80 percent mass yield. It does not establish that all 40 kg meet a structural, color or coating specification. Rubber networks and fibre composites raise additional separation constraints.
+
+**Work.** Compare recovery of a single-resin container, a filled coating and a laminate. Record mass yield and a property test that decides which new use is credible.
+
+**Continue.** [Match time scale to response](Match-time-scale-to-response.lingua#r_57SRAXG43JQVQYYFCXARTSRVR3)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_63QTV32EXN23AHWV9WEZDAAD3D

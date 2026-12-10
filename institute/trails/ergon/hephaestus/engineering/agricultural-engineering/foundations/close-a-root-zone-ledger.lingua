@@ -1,0 +1,11 @@
+Close a root zone ledger (@agricultural-engineering-close-a-root-zone-ledger: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "match-delivery-time-to-field-need.lingua#r_16H4BF4204G4ZFRYJC6ETDSXFF") { r_1067ZNM4ADS5BRZ4MD7H54M0PW
+**Read.** [Crop water demand and field storage](../sources/crop-water-demand-and-field-storage.lingua#r_68VTWH80MKHG2S28CPB21JB15E). Find the water balance terms in chapter 8.
+
+Treat the root zone as a bucket. Starting storage of 30 mm gains 8 mm of infiltrated rain and loses 3 mm through ET and 2 mm below the root zone. Storage ends at 33 mm. Only rain actually entering the bucket belongs in the gain column. If a gauge reads 10 mm, the difference can reflect runoff or interception.
+
+**Work.** Draw the budget using arrows and signed values. If next day storage is measured at 31 mm, list two physical or measurement changes consistent with the discrepancy.
+
+**Continue.** [Match delivery time to field need](match-delivery-time-to-field-need.lingua#r_16H4BF4204G4ZFRYJC6ETDSXFF)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_1067ZNM4ADS5BRZ4MD7H54M0PW

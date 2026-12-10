@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Model densification and yield (@ceramics-glass-cement-and-mineral-products-model-densification-and-yield: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #source "../../engineering/materials-engineering/processing/Sintering-pressure-assisted-consolidation-and-grain-growth.lingua#r_6WNJVXXCXCATS1ZPKSG406FX8Y", #ceramics-glass-cement-and-mineral-products "Track-glass-thermal-history.lingua#r_7M89BTGP4HJ1KNV0KM4PXBFTJE") { r_3T9F5GBS2Z1N64FTD24N6GB6AT
+**Read.** Study [Sintering, pressure-assisted consolidation and grain growth](../../engineering/materials-engineering/processing/Sintering-pressure-assisted-consolidation-and-grain-growth.lingua#r_6WNJVXXCXCATS1ZPKSG406FX8Y), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A green specimen has volume 10 cubic centimetres and dry solid mass 20 g. A fired specimen retaining that mass in 8 cubic centimetres increases bulk density from 2 to 2.5 g per cubic centimetre. The pore fraction still needs a true solid density and evidence of phase change.
+
+**Work.** Use true densities of 3 and 3.2 in alternative scenarios. Calculate implied porosity and distinguish shrinkage, density and chemical mass change.
+
+**Continue.** [Track glass thermal history](Track-glass-thermal-history.lingua#r_7M89BTGP4HJ1KNV0KM4PXBFTJE)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_3T9F5GBS2Z1N64FTD24N6GB6AT

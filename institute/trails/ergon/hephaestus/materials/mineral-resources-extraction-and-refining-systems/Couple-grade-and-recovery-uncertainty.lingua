@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Couple grade and recovery uncertainty (@mineral-resources-extraction-and-refining-systems-couple-grade-and-recovery-uncertainty: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #source "../../engineering/mining-and-mineral-engineering/evidence/Geometallurgical-domains-and-recovery-evidence.lingua#r_0N5W3EQS3YYM40Z0MZC14BQYBR", #mineral-resources-extraction-and-refining-systems "Defend-a-delivered-mineral-system.lingua#r_3TFSTG6YGNPB361BBPK0KRC46A") { r_4AM0EVH0PAKEP2Y6PC6S692307
+**Read.** Study [Connect geological variability with process response through tested domains](../../engineering/mining-and-mineral-engineering/evidence/Geometallurgical-domains-and-recovery-evidence.lingua#r_0N5W3EQS3YYM40Z0MZC14BQYBR), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For equal masses of two feeds with grades 1 and 3 percent and recoveries 90 and 50 percent, expected recovered constituent per feed mass is (0.01×0.9+0.03×0.5)/2=0.012. Applying mean grade 0.02 times mean recovery 0.7 gives 0.014. Correlation between grade and recovery changes predicted output.
+
+**Work.** Construct a second case with positive grade-recovery covariance. Reconcile output in both domains, state the mass weighting and identify a sample plan that preserves associations for forecasting.
+
+**Continue.** [Defend a delivered mineral system](Defend-a-delivered-mineral-system.lingua#r_3TFSTG6YGNPB361BBPK0KRC46A)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_4AM0EVH0PAKEP2Y6PC6S692307

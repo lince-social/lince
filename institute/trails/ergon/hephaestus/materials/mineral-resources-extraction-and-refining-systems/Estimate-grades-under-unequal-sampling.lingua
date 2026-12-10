@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Estimate grades under unequal sampling (@mineral-resources-extraction-and-refining-systems-estimate-grades-under-unequal-sampling: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #source "../../engineering/mining-and-mineral-engineering/evidence/Spatial-continuity-declustering-and-geological-assumptions.lingua#r_10MVCKPNDF22PMZ7CT6MGP87N4", #mineral-resources-extraction-and-refining-systems "Reconcile-separation-data.lingua#r_2CN9DRVBE10Z44721W2ASAQ2F0") { r_2VXF7HH3BPZ5S8322PDPQXT9SE
+**Read.** Study [Model spatial continuity without mistaking sampling patterns for geology](../../engineering/mining-and-mineral-engineering/evidence/Spatial-continuity-declustering-and-geological-assumptions.lingua#r_10MVCKPNDF22PMZ7CT6MGP87N4), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two equally sized zones have mean grades 1 and 3 percent. Ten samples from the first and two from the second give a naive sample-count-weighted mean about 1.33 percent. Under equal zone masses the mass-weighted average is 2 percent. Declustering addresses unequal support but cannot invent unsampled geology.
+
+**Work.** Draw a sampling map producing this imbalance. Compare area and mass weighting and give an alternate plausible boundary that changes the estimate.
+
+**Continue.** [Reconcile separation data](Reconcile-separation-data.lingua#r_2CN9DRVBE10Z44721W2ASAQ2F0)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_2VXF7HH3BPZ5S8322PDPQXT9SE

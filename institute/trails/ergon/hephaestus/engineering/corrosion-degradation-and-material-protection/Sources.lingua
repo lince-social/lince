@@ -1,0 +1,10 @@
+Import "sources/aqueous-corrosion-kinetics.lingua"
+Import "sources/corrosion-mechanisms-and-prevention.lingua"
+
+Corrosion, degradation, and material protection readings (@corrosion-degradation-and-material-protection-sources: 0, is #chapter, #part-of "Corrosion-degradation-and-material-protection.lingua#r_60HNJRQPCFWC9FMQ7WBR4XM0ZA") { r_5MNPN6WD46JMA9N4THPT06D3EV
+- [Corrosion mechanisms and prevention](sources/corrosion-mechanisms-and-prevention.lingua#r_1QP3FKTZS33MKF5T0CFZ33WH7Q)
+
+- [Aqueous corrosion kinetics](sources/aqueous-corrosion-kinetics.lingua#r_264M88JMXZHVQZXXDSJX4FZAWQ)
+
+**Return.** [Corrosion, degradation, and material protection](Corrosion-degradation-and-material-protection.lingua#r_60HNJRQPCFWC9FMQ7WBR4XM0ZA)
+} r_5MNPN6WD46JMA9N4THPT06D3EV

@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Plan a maintenance window (@transportation-and-railway-engineering-plan-a-maintenance-window: 0, is #chapter, #part-of @transportation-and-railway-engineering, #transportation-and-railway-engineering "Read-survey-geometry-and-alignment.lingua#r_2QR91KGHW0P2GRV4D3TXAZXN05") { r_4VFQ8GGN7ZYX9P35M1PPJA7RD3
+**Read.** [New York Penn Station Service Optimization Study](sources/Station.lingua#r_5XSSG5FEGT41EQS3XT83ZH4NDE), the contrast between services and operating periods.
+
+In a paper timetable two station tracks take four equal visits each during a period. With one track unavailable, putting all eight on the other requires at least their total occupied time. Eight visits of ten minutes cannot fit into a 60-minute window even with zero gaps. Alternatives include retiming, changing stopping patterns or extending the work period.
+
+**Work.** Develop two feasible abstract schedules with a stated turnaround allowance. Compare passenger waiting, maintenance access and the promises changed. Document assumptions that would need operator review.
+
+**Continue.** [Read survey geometry and alignment](Read-survey-geometry-and-alignment.lingua#r_2QR91KGHW0P2GRV4D3TXAZXN05)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_4VFQ8GGN7ZYX9P35M1PPJA7RD3

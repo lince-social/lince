@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Compare order policies (@logistics-and-exchange-compare-order-policies: 0, is #chapter, #part-of @logistics-and-exchange, #logistics-and-exchange "Assign-stock-to-a-promise.lingua#r_24RKCXD52K00JBKTYTPC0JAC0C") { r_4CXV56PC4WXGDWWEBM1BJQ0ZM9
+**Read.** [Inventory Analytics](sources/Inventory.lingua#r_55FDBD929WH20NFK5GFD9DVG49), the distinction between ordering costs and lot-size choice.
+
+Suppose one trip costs 12 units regardless of load and the shop consumes 24 packs a month. Ordering 6 at a time needs four trips, costing 48. Ordering 12 needs two trips, costing 24. Larger lots occupy storage longer. With uniform demand and immediate replenishment, average cycle stock is half the lot, so the average doubles from 3 to 6 packs.
+
+**Work.** Calculate the monthly per-pack holding charge at which the two policies tie. Name two real constraints that invalidate the assumed instantaneous replenishment.
+
+**Continue.** [Assign stock to a promise](Assign-stock-to-a-promise.lingua#r_24RKCXD52K00JBKTYTPC0JAC0C)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_4CXV56PC4WXGDWWEBM1BJQ0ZM9

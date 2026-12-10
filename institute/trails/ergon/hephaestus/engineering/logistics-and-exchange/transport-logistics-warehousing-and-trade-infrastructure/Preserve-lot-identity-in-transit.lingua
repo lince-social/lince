@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Preserve lot identity in transit (@transport-logistics-warehousing-and-trade-infrastructure-preserve-lot-identity-in-transit: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #source "../../../materials/chemical-feedstocks-and-supply-systems/traceability/Lots-stream-intervals-blending-splitting-and-repacking.lingua#r_02433VTTSE10EK51S7YEJ9KJ5Y", #transport-logistics-warehousing-and-trade-infrastructure "Plan-around-connected-capacity.lingua#r_68BDRJR8YWZNGGGV23AWEPAJXW") { r_5VDA4GBYT8T3TF4E7XQ1JBKVD9
+**Read.** Study [Preserve the genealogy of material that is split, blended or repacked](../../../materials/chemical-feedstocks-and-supply-systems/traceability/Lots-stream-intervals-blending-splitting-and-repacking.lingua#r_02433VTTSE10EK51S7YEJ9KJ5Y), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Splitting a lot of 60 cartons into two trucks of 35 and 25 creates two dispatch records pointing to one original lot. Consolidating the 25 with a second lot later requires retaining both parent identities. A single replacement label can erase traceability even if mass balances perfectly.
+
+**Work.** Trace a receiving rejection backward through a split and merge. Calculate the smallest defensible hold quantity with and without the parent identifiers.
+
+**Continue.** [Plan around connected capacity](Plan-around-connected-capacity.lingua#r_68BDRJR8YWZNGGGV23AWEPAJXW)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_5VDA4GBYT8T3TF4E7XQ1JBKVD9

@@ -1,5 +1,57 @@
-Automotive and vehicle engineering (@automotive-and-vehicle-engineering: 0, is #chapter, #outline) { r_35TWD4NN42RDSCVRJ1YP0C47YQ
+Import "investigations/identify-road-load-coefficients.lingua"
+Import "investigations/investigate-an-energy-and-ride-trade.lingua"
+Import "investigations/audit-the-fleet-decision.lingua"
+Import "methods/allocate-a-road-load.lingua"
+Import "methods/relate-suspension-to-contact.lingua"
+Import "methods/compare-braking-and-steering-demands.lingua"
+Import "methods/trace-a-vehicle-configuration.lingua"
+Import "foundations/trace-a-trip-through-components.lingua"
+Import "foundations/distinguish-torque-from-power.lingua"
+Import "foundations/price-a-hill-in-energy.lingua"
+Import "foundations/account-for-regenerative-braking.lingua"
+Import "foundations/measure-charging-at-two-boundaries.lingua"
+Import "foundations/interpret-service-records.lingua"
+Import "Sources.lingua"
+
+Automotive and vehicle engineering (@automotive-and-vehicle-engineering: 0, is #chapter, #contains "foundations/trace-a-trip-through-components.lingua#r_039B54HZX9C4YTCA7JJBWF1RN4", #contains "foundations/distinguish-torque-from-power.lingua#r_30K1Q6331CT1YPGHGYHQQ854JG", #contains "foundations/price-a-hill-in-energy.lingua#r_4ZX76Z2HW69YRTR9NEK9ZS49GC", #contains "foundations/account-for-regenerative-braking.lingua#r_6M91W04FHQPDE1DAPH3R6MNPFF", #contains "foundations/measure-charging-at-two-boundaries.lingua#r_56EMJHFA8YAZKD2E1AFZM366J7", #contains "foundations/interpret-service-records.lingua#r_7F2EPC7M8BNF1A4019FV5NYA6C", #contains "methods/allocate-a-road-load.lingua#r_2D79QB5G3WMAA42BK6GAXKBHVS", #contains "methods/relate-suspension-to-contact.lingua#r_5A7KSEPRG5JV7K729RSHD6SKY0", #contains "methods/compare-braking-and-steering-demands.lingua#r_3DQNGWAFZ3F5XH0NQQYRBWQYAD", #contains "methods/trace-a-vehicle-configuration.lingua#r_46QRGQYY4E5QN8FCCAXXWRPZNX", #contains "investigations/identify-road-load-coefficients.lingua#r_6NCKGRQJRGY9SGKYKEYEET4PNK", #contains "investigations/investigate-an-energy-and-ride-trade.lingua#r_703W9SB7QVMHA94AX4WZBS84CP", #contains "investigations/audit-the-fleet-decision.lingua#r_26XDKYN557AV7Q77HQJZXE1V1V", #automotive-and-vehicle-engineering "foundations/trace-a-trip-through-components.lingua#r_039B54HZX9C4YTCA7JJBWF1RN4") { r_35TWD4NN42RDSCVRJ1YP0C47YQ
 Vehicle engineering integrates propulsion, structures, suspension, steering, braking, electronics, control, and human interaction into mobile machines. The material connects design and testing with manufacturing, energy supply, serviceability, component replacement, and the operating conditions that determine actual vehicle performance.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Trace a trip through components](foundations/trace-a-trip-through-components.lingua#r_039B54HZX9C4YTCA7JJBWF1RN4) |
+| 2 | [Distinguish torque from power](foundations/distinguish-torque-from-power.lingua#r_30K1Q6331CT1YPGHGYHQQ854JG) |
+| 3 | [Price a hill in energy](foundations/price-a-hill-in-energy.lingua#r_4ZX76Z2HW69YRTR9NEK9ZS49GC) |
+| 4 | [Account for regenerative braking](foundations/account-for-regenerative-braking.lingua#r_6M91W04FHQPDE1DAPH3R6MNPFF) |
+| 5 | [Measure charging at two boundaries](foundations/measure-charging-at-two-boundaries.lingua#r_56EMJHFA8YAZKD2E1AFZM366J7) |
+| 6 | [Interpret service records](foundations/interpret-service-records.lingua#r_7F2EPC7M8BNF1A4019FV5NYA6C) |
+
+[Automotive and vehicle engineering readings](Sources.lingua#r_093XBG793KS5NG2YXBHK6YKKTE)
+
+**Completed foundation.** Follow a civil vehicle through charging, travel and braking using powers and energies.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Allocate a road load](methods/allocate-a-road-load.lingua#r_2D79QB5G3WMAA42BK6GAXKBHVS) |
+| 2 | [Relate suspension to contact](methods/relate-suspension-to-contact.lingua#r_5A7KSEPRG5JV7K729RSHD6SKY0) |
+| 3 | [Compare braking and steering demands](methods/compare-braking-and-steering-demands.lingua#r_3DQNGWAFZ3F5XH0NQQYRBWQYAD) |
+| 4 | [Trace a vehicle configuration](methods/trace-a-vehicle-configuration.lingua#r_46QRGQYY4E5QN8FCCAXXWRPZNX) |
+
+
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Identify road-load coefficients](investigations/identify-road-load-coefficients.lingua#r_6NCKGRQJRGY9SGKYKEYEET4PNK) |
+| 2 | [Investigate an energy and ride trade](investigations/investigate-an-energy-and-ride-trade.lingua#r_703W9SB7QVMHA94AX4WZBS84CP) |
+| 3 | [Audit the fleet decision](investigations/audit-the-fleet-decision.lingua#r_26XDKYN557AV7Q77HQJZXE1V1V) |
+
+**Completion and continuation.** Continue with vehicle dynamics, occupant systems and manufacturing qualification using published test data and traceable component specifications.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#automotive-and-vehicle-engineering` predicate selects the lessons in reading order.
 } r_35TWD4NN42RDSCVRJ1YP0C47YQ

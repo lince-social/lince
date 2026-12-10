@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Design a motion test (@mechatronics-and-robotics-design-a-motion-test: 0, is #chapter, #part-of @mechatronics-and-robotics, #source "../mechanical-engineering-and-machine-design/mechanisms/Cam-motion-laws-contact-and-jerk.lingua#r_2STDE1FSJGESYEMJARPXKJS5KY", #mechatronics-and-robotics "Bound-inverse-kinematics-near-a-singularity.lingua#r_59KC0E6RGKSBKDCXYYF9V2C6W5") { r_6R4X6D2MPE24Q6PS8655K3TXFW
+**Read.** Study [Cam motion laws, contact and jerk](../mechanical-engineering-and-machine-design/mechanisms/Cam-motion-laws-contact-and-jerk.lingua#r_2STDE1FSJGESYEMJARPXKJS5KY), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two reference motions can share endpoints and travel time but differ in velocity and acceleration. An abrupt reversal demands a large change of velocity in little time. A smoother command may reduce vibration but still exceed available torque under a heavy load.
+
+**Work.** Compare piecewise constant-speed and ramped-speed commands with the same displacement. Plot position, velocity and acceleration. Include power limitations, command saturation and an independent test of line quality.
+
+**Continue.** [Bound inverse kinematics near a singularity](Bound-inverse-kinematics-near-a-singularity.lingua#r_59KC0E6RGKSBKDCXYYF9V2C6W5)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_6R4X6D2MPE24Q6PS8655K3TXFW

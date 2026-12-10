@@ -1,0 +1,11 @@
+Trace a trip through components (@automotive-and-vehicle-engineering-trace-a-trip-through-components: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "distinguish-torque-from-power.lingua#r_30K1Q6331CT1YPGHGYHQQ854JG") { r_039B54HZX9C4YTCA7JJBWF1RN4
+**Read.** [An electric car as a power system](../sources/an-electric-car-as-a-power-system.lingua#r_1ABXXA00BVGEJZ6WH3DKSQ302F). Read Traction battery pack, Electric traction motor and Transmission.
+
+Follow the conversion chain from stored electrical energy to shaft motion to the road. A log reporting 15 kWh drawn and 12 kWh delivered at the wheels implies 3 kWh went elsewhere within that boundary. Auxiliary consumption and conversion losses both matter. A wheel meter alone cannot allocate those 3 kWh.
+
+**Work.** Draw measurement boundaries around the pack and wheels. Identify one extra channel needed to separate auxiliary use.
+
+**Continue.** [Distinguish torque from power](distinguish-torque-from-power.lingua#r_30K1Q6331CT1YPGHGYHQQ854JG)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_039B54HZX9C4YTCA7JJBWF1RN4

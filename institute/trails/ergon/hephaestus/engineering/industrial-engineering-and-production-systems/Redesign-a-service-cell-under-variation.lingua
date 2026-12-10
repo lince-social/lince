@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Redesign a service cell under variation (@industrial-engineering-and-production-systems-redesign-a-service-cell-under-variation: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #source "../mining-and-mineral-engineering/operation/Queues-bottlenecks-and-stochastic-system-capacity.lingua#r_7VKF3F1X78T6E5NJNV4SQYWBZX") { r_527YT2XVJFSS11R8SVY5DKTVGH
+**Read.** Study [Explain waiting and bottlenecks through events, variation, and system boundaries](../mining-and-mineral-engineering/operation/Queues-bottlenecks-and-stochastic-system-capacity.lingua#r_7VKF3F1X78T6E5NJNV4SQYWBZX), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An improvement must survive variability in arrivals, repairs, staffing and quality. Faster processing with lower first-pass yield can move a queue downstream. Simulate named events or use a transparent time-indexed table with the same arrivals for each policy. Reporting only averages can conceal an extreme late job or an overloaded worker.
+
+**Work.** Choose a benign production or public service process. Build a baseline and two candidate changes, reconcile released work and WIP, audit labor and delay and reserve a trace for validation. Have a reviewer introduce an interruption or urgent job. Revise the recommended change, identify who bears any extra workload and archive the reproducible schedule.
+
+**Continue.** [Subject reading table](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_527YT2XVJFSS11R8SVY5DKTVGH

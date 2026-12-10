@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Separate blur and sampling (@optical-and-photonic-engineering-separate-blur-and-sampling: 0, is #chapter, #part-of @optical-and-photonic-engineering, #optical-and-photonic-engineering "Check-spectral-focus.lingua#r_71JFKH3NV8YBEZD2C3F2NMEYR3") { r_1GMZGA3V8C87WDDXYCCZEXYCSY
+**Read.** [Circular apertures and resolution](sources/Resolution.lingua#r_2MCFRKJQ1PR1HHQVBFSPEPCD3Y), figure 4.17 and the circular aperture discussion.
+
+Two nearby points produce overlapping diffraction patterns. Under the circular-aperture Rayleigh model the limiting angle scales as wavelength divided by diameter. Doubling aperture diameter at fixed wavelength halves that angular scale. Adding more pixels cannot recover contrast already absent from the optical image.
+
+**Work.** Design two tests: one to probe point separation optically and one to probe pixel sampling. Predict when improvements to only one stage stop helping.
+
+**Continue.** [Check spectral focus](Check-spectral-focus.lingua#r_71JFKH3NV8YBEZD2C3F2NMEYR3)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_1GMZGA3V8C87WDDXYCCZEXYCSY

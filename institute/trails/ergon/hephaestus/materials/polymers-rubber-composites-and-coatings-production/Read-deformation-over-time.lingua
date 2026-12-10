@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Read deformation over time (@polymers-rubber-composites-and-coatings-production-read-deformation-over-time: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #polymers-rubber-composites-and-coatings-production "Describe-a-composite.lingua#r_61CH61X4KQJH2GF5K5GFY4RAVB") { r_3R5MYDBR5NSSTMSX6S57T4105S
+**Read.** [Polymer Physics, lecture notes](sources/Chains.lingua#r_7DKEWAXM9TYY2RGGWBHM57PH6Z), the lecture sequence on polymer mechanical response.
+
+A rubber strip extends from 100 to 110 mm under a prescribed load. Engineering strain is 0.10. If it continues to stretch at the same load, the time of reading becomes part of the result. Immediate unloading and delayed recovery tell different things about elasticity and time-dependent response.
+
+**Work.** Sketch displacement during loading, holding, unloading and recovery. Mark the observations needed to distinguish fast recovery from permanent set.
+
+**Continue.** [Describe a composite](Describe-a-composite.lingua#r_61CH61X4KQJH2GF5K5GFY4RAVB)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_3R5MYDBR5NSSTMSX6S57T4105S

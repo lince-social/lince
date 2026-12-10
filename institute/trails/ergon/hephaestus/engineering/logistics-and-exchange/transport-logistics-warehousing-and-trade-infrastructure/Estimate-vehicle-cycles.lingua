@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Estimate vehicle cycles (@transport-logistics-warehousing-and-trade-infrastructure-estimate-vehicle-cycles: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #transport-logistics-warehousing-and-trade-infrastructure "Reconcile-the-handoff.lingua#r_717FH3WGGMZV5A3EWJ2R9Q7K0A") { r_3A3E08JHD93VF8S5K1DG2SVZ3C
+**Read.** [Freight Analysis Framework](sources/Freight-flows.lingua#r_2SNFAQE9F32MB97DK41CCSGX5V), the modal and regional flow description.
+
+A fictional truck spends 40 minutes traveling out, 20 unloading, 40 returning and 20 loading. That gives two hours per cycle. Over an eight-hour window it can complete four cycles if there are no breaks or delays. At three pallets per load its modeled throughput is twelve pallets. Ignoring the return doubles the implied travel productivity.
+
+**Work.** Recompute when loading overlaps other work but unloading cannot overlap. State which intervals are actually on the critical path of one vehicle.
+
+**Continue.** [Reconcile the handoff](Reconcile-the-handoff.lingua#r_717FH3WGGMZV5A3EWJ2R9Q7K0A)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_3A3E08JHD93VF8S5K1DG2SVZ3C

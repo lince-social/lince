@@ -1,4 +1,19 @@
-Engineering design and systems engineering (@engineering-design-and-systems-engineering: 0, is #chapter, #outline) { r_5D5DKFNT3H92YSKQDMK57J8C5R
+Import "investigations/test-whether-a-trade-is-robust.lingua"
+Import "investigations/investigate-a-public-service-design.lingua"
+Import "investigations/conduct-a-change-review.lingua"
+Import "methods/compare-feasible-alternatives.lingua"
+Import "methods/model-interfaces-in-failures.lingua"
+Import "methods/control-a-baseline.lingua"
+Import "methods/model-lifecycle-resources.lingua"
+Import "foundations/elicit-an-operational-need.lingua"
+Import "foundations/give-a-requirement-a-test.lingua"
+Import "foundations/allocate-a-resource-budget.lingua"
+Import "foundations/define-an-interface.lingua"
+Import "foundations/distinguish-verification-and-validation.lingua"
+Import "foundations/trace-a-design-revision.lingua"
+Import "Sources.lingua"
+
+Engineering design and systems engineering (@engineering-design-and-systems-engineering: 0, is #chapter, #contains "foundations/elicit-an-operational-need.lingua#r_1J080AK26KTJ9PZ8BKWESHDXE1", #contains "foundations/give-a-requirement-a-test.lingua#r_5H9G51J4P17YGJ6MA6NNR74VEQ", #contains "foundations/allocate-a-resource-budget.lingua#r_2NS6V2ZKGDDFEFE37JG44F8NR2", #contains "foundations/define-an-interface.lingua#r_2TAE6SRNRPP24CVRSQ2WNQ735R", #contains "foundations/distinguish-verification-and-validation.lingua#r_6RQ7M7X80N2HN15T1J651M6F5G", #contains "foundations/trace-a-design-revision.lingua#r_7JEQVRWR53KYQ2WYSEVA15K550", #contains "methods/compare-feasible-alternatives.lingua#r_6N0F413YQX1D7TDTTNRPCB89DQ", #contains "methods/model-interfaces-in-failures.lingua#r_3HA3B5CVWDJ3FM9902PS3MS8PG", #contains "methods/control-a-baseline.lingua#r_0VKHEXQVA758S1SXCQBKC9GD25", #contains "methods/model-lifecycle-resources.lingua#r_7Y706B9XE2QA84X0WJ53MZ5ZEC", #contains "investigations/test-whether-a-trade-is-robust.lingua#r_4ZRMDAPABY2FAS65YHJ8KNBM2P", #contains "investigations/investigate-a-public-service-design.lingua#r_2WNR6X4S4WYVH2489AW7EQFJP3", #contains "investigations/conduct-a-change-review.lingua#r_4TDYS6SNEG7N553VX6Y89DXFW2", #engineering-design-and-systems-engineering "foundations/elicit-an-operational-need.lingua#r_1J080AK26KTJ9PZ8BKWESHDXE1") { r_5D5DKFNT3H92YSKQDMK57J8C5R
 Engineering design translates needs into systems that can be built, operated, and maintained. This material connects requirements, alternatives, interfaces, modelling, trade-offs, verification, validation, and lifecycle planning, explaining how specialised contributions become a coherent system with explicit performance and resource boundaries.
 
 **Common preparation developed:** the eighth engineering block connects [operating service and its observation window](../core/Define-the-service-window-before-calculating-availability.lingua) to shared dependencies, restoration resources and changed configuration. Original calculations and an evidence investigation prepare entry to continuing-service design; the full systems-engineering scope remains pending.
@@ -6,4 +21,39 @@ Engineering design translates needs into systems that can be built, operated, an
 **Common preparation developed:** the [major-discipline entry lesson](../core/Connect-operating-evidence-to-the-major-engineering-disciplines.lingua) explicitly connects civil, chemical, materials, mechanical/electrical and production questions to existing common theory and evidence. This preserves the breadth-first hierarchy and identifies branch-specific premises; it does not complete any branch.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Elicit an operational need](foundations/elicit-an-operational-need.lingua#r_1J080AK26KTJ9PZ8BKWESHDXE1) |
+| 2 | [Give a requirement a test](foundations/give-a-requirement-a-test.lingua#r_5H9G51J4P17YGJ6MA6NNR74VEQ) |
+| 3 | [Allocate a resource budget](foundations/allocate-a-resource-budget.lingua#r_2NS6V2ZKGDDFEFE37JG44F8NR2) |
+| 4 | [Define an interface](foundations/define-an-interface.lingua#r_2TAE6SRNRPP24CVRSQ2WNQ735R) |
+| 5 | [Distinguish verification and validation](foundations/distinguish-verification-and-validation.lingua#r_6RQ7M7X80N2HN15T1J651M6F5G) |
+| 6 | [Trace a design revision](foundations/trace-a-design-revision.lingua#r_7JEQVRWR53KYQ2WYSEVA15K550) |
+
+[Engineering design and systems engineering readings](Sources.lingua#r_2ATVXGNZ91HTHQG8MZNC6EDYS2)
+
+**Completed foundation.** Carry a portable library service from stakeholder need to allocated requirements, integration evidence and revision.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Compare feasible alternatives](methods/compare-feasible-alternatives.lingua#r_6N0F413YQX1D7TDTTNRPCB89DQ) |
+| 2 | [Model interfaces in failures](methods/model-interfaces-in-failures.lingua#r_3HA3B5CVWDJ3FM9902PS3MS8PG) |
+| 3 | [Control a baseline](methods/control-a-baseline.lingua#r_0VKHEXQVA758S1SXCQBKC9GD25) |
+| 4 | [Model lifecycle resources](methods/model-lifecycle-resources.lingua#r_7Y706B9XE2QA84X0WJ53MZ5ZEC) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Test whether a trade is robust](investigations/test-whether-a-trade-is-robust.lingua#r_4ZRMDAPABY2FAS65YHJ8KNBM2P) |
+| 2 | [Investigate a public-service design](investigations/investigate-a-public-service-design.lingua#r_2WNR6X4S4WYVH2489AW7EQFJP3) |
+| 3 | [Conduct a change review](investigations/conduct-a-change-review.lingua#r_4TDYS6SNEG7N553VX6Y89DXFW2) |
+
+**Completion and continuation.** Continue with model-based architecture, reliability engineering or lifecycle decision analysis in a chosen domain.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#engineering-design-and-systems-engineering` predicate selects the lessons in reading order.
 } r_5D5DKFNT3H92YSKQDMK57J8C5R

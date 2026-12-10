@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Match demand to duration (@electricity-infrastructure-and-energy-storage-match-demand-to-duration: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #electricity-infrastructure-and-energy-storage "Agree-on-a-planning-boundary.lingua#r_2JHNTAP34H8M5N81CAWQG15MQW") { r_3Q7280YMB6KHBXXZM57RZHDPT8
+**Read.** [Energy storage for electricity generation](sources/Storage.lingua#r_1QT6XW1NVWFGY4QV9Y4GQ418E4), the discussion of back-up power and duration categories.
+
+A hypothetical archive needs 0.4 MW to support essential loads for six hours and 1.0 MW for the first half-hour, inclusive of that essential load. Required usable energy is 0.5 plus 2.2, or 2.7 MWh, while maximum required output is 1 MW. A 0.8 MW unit with 4 MWh cannot meet the first interval. This is a screening calculation using prescribed loads. It assumes availability and says nothing about actual connection or protection.
+
+**Work.** Draw the load rectangles. Propose two schedules with the same required energy and different peaks. State which measurement would distinguish them in an archive survey.
+
+**Continue.** [Agree on a planning boundary](Agree-on-a-planning-boundary.lingua#r_2JHNTAP34H8M5N81CAWQG15MQW)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_3Q7280YMB6KHBXXZM57RZHDPT8

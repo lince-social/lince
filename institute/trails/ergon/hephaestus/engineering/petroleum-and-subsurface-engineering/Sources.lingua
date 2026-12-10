@@ -1,0 +1,7 @@
+Import "sources/Reserves.lingua"
+Import "sources/Drainage.lingua"
+
+Readings for petroleum and subsurface engineering (@petroleum-and-subsurface-engineering-sources: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering) { r_2N85DECFSV6FKTAR293M6GX9DS
+- [Reserve table definitions and explanatory notes](sources/Reserves.lingua#r_7E9WE7W3M5CQR01NN3CP57MH9D)
+- [Estimating specific yield](sources/Drainage.lingua#r_05FS2P1NMMN0FMQF1SBKKCW5C1)
+} r_2N85DECFSV6FKTAR293M6GX9DS

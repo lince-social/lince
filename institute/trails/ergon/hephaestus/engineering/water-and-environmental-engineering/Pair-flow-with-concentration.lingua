@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Pair flow with concentration (@water-and-environmental-engineering-pair-flow-with-concentration: 0, is #chapter, #part-of @water-and-environmental-engineering, #water-and-environmental-engineering "Plan-monitoring-after-change.lingua#r_4V58DM8NEYWQB8SA05WVF5QQN1") { r_1MXSW5K6CFRS6W6X3B0W9QPPZD
+**Read.** [How streamflow is measured](sources/Streamflow.lingua#r_0EPQJND9DQGPM5FEGCX16B635Y), the account of time-indexed discharge.
+
+A stream carrying 2 cubic metres per second at 3 milligrams per litre conveys 6 grams per second of a dissolved constituent. A rain event can dilute concentration while raising mass flow. Comparing two concentration readings alone can then reverse the ranking of loads.
+
+**Work.** Construct two equal-duration periods with lower concentration and higher load in the second. Reconcile total mass with the time series.
+
+**Continue.** [Plan monitoring after change](Plan-monitoring-after-change.lingua#r_4V58DM8NEYWQB8SA05WVF5QQN1)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_1MXSW5K6CFRS6W6X3B0W9QPPZD

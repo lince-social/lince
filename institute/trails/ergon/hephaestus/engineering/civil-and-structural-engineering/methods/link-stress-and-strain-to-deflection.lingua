@@ -1,0 +1,11 @@
+Link stress and strain to deflection (@civil-and-structural-engineering-link-stress-and-strain-to-deflection: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "compare-section-orientation.lingua#r_32JWNP553CRG1SK0GH07R3FNXB") { r_5KYZH8X44E1V85XTEMDXF96X8X
+**Read.** [Mechanics of material response](../sources/mechanics-of-material-response.lingua#r_40EDVS6FEYHW86ABK1XTYAYZQC). Read the uniaxial loading modules.
+
+A uniform teaching bar of 100 square millimetres carrying 100 N has mean axial stress 1 MPa. With assumed elastic modulus 2 GPa, strain is 0.0005 and a 1 m length extends 0.5 mm. These steps connect load, section, material response and serviceability. Eccentric loading invalidates uniform axial stress.
+
+**Work.** Calculate what doubles when length doubles at fixed force and area. Explain how an independent displacement measurement could test the assumed modulus.
+
+**Continue.** [Compare section orientation](compare-section-orientation.lingua#r_32JWNP553CRG1SK0GH07R3FNXB)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_5KYZH8X44E1V85XTEMDXF96X8X

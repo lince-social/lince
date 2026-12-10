@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Draw the imaging task (@optical-and-photonic-engineering-draw-the-imaging-task: 0, is #chapter, #part-of @optical-and-photonic-engineering, #optical-and-photonic-engineering "Locate-the-image-plane.lingua#r_3JXB3NZGMNG8DJ9CWRTH6N9CPZ") { r_6WAJ9P1T8MK9DRTNN1SRVBVSD7
+**Read.** [Thin lenses](sources/Lenses.lingua#r_64BD1W0D1ENX5JQR9BYE4FK4AN), the optical axis and converging-lens ray diagram.
+
+A camera for reading a printed label needs a field wide enough to cover the label, sufficient detail to distinguish letters and signal high enough for the exposure time. Drawing the object, lens and sensor identifies three different constraints. Focusing on one central point does not establish edge sharpness or adequate coverage.
+
+**Work.** Describe an acceptance target with center and edge marks. State the object distance, illumination and observation that would count as a readable result.
+
+**Continue.** [Locate the image plane](Locate-the-image-plane.lingua#r_3JXB3NZGMNG8DJ9CWRTH6N9CPZ)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_6WAJ9P1T8MK9DRTNN1SRVBVSD7

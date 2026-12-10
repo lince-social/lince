@@ -1,0 +1,11 @@
+Recognise actuator limits (@control-and-automation-engineering-recognise-actuator-limits: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q", #control-and-automation-engineering "compare-disturbance-and-tracking-tests.lingua#r_0870GTWR4MDFGBSVD64PM2T57J") { r_7H89Q1GXCWZN9K20B63E0906N1
+**Read.** [Feedback and a model disturbance](../sources/feedback-and-a-model-disturbance.lingua#r_5T7SM84TEAHAZGHEZ0M7V56N7A). Inspect the anti-windup entries in MATLAB files.
+
+A simulated actuator accepts commands between zero and one. A controller asking for 1.4 receives only one. If the model keeps accumulating positive error it can continue asking for maximum output after the reference has dropped. Commanded and applied values must both be logged to diagnose this delay.
+
+**Work.** Trace a clipped command sequence 0.6,1.4,1.2,0.9. Compare commanded and realised sums; explain why integral memory matters.
+
+**Continue.** [Compare disturbance and tracking tests](compare-disturbance-and-tracking-tests.lingua#r_0870GTWR4MDFGBSVD64PM2T57J)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_7H89Q1GXCWZN9K20B63E0906N1

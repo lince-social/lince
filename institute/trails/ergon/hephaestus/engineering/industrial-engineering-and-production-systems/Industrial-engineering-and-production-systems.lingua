@@ -1,5 +1,56 @@
-Industrial engineering and production systems (@industrial-engineering-and-production-systems: 0, is #chapter, #outline) { r_5V6WZ1GTB8NKZKB28HBC9AC8P6
+Import "Establish-a-bound-before-scheduling.lingua"
+Import "Redesign-a-service-cell-under-variation.lingua"
+Import "Model-variation-at-a-bottleneck.lingua"
+Import "Plan-a-family-of-products.lingua"
+Import "Compare-investment-with-improvement.lingua"
+Import "Trace-the-production-system.lingua"
+Import "Find-the-binding-operation.lingua"
+Import "Reconcile-work-in-progress.lingua"
+Import "Schedule-unlike-jobs.lingua"
+Import "Design-a-handoff-around-people.lingua"
+Import "Test-an-improvement.lingua"
+Import "Sources.lingua"
+
+Industrial engineering and production systems (@industrial-engineering-and-production-systems: 0, is #chapter, #industrial-engineering-and-production-systems "Trace-the-production-system.lingua#r_5AGN0C08CT0ZZJVN5WMFA2HNA2") { r_5V6WZ1GTB8NKZKB28HBC9AC8P6
 Industrial engineering organises people, equipment, information, and materials into productive systems. The material connects operations research, facility layout, production planning, ergonomics, quality, inventory, scheduling, and improvement, showing how individual technical processes become coordinated work at meaningful scale.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Trace the production system](Trace-the-production-system.lingua#r_5AGN0C08CT0ZZJVN5WMFA2HNA2) | Box C, job design and organizational coordination |
+| [Find the binding operation](Find-the-binding-operation.lingua#r_4MSN8YHQD9J6CSTBZ58PN8HYPW) | the dwell and throughput comparison as a service-system example |
+| [Reconcile work in progress](Reconcile-work-in-progress.lingua#r_36Q0NRXRPQF7CT5SWJZMMR8WAC) | Box C, work planning and coordination |
+| [Schedule unlike jobs](Schedule-unlike-jobs.lingua#r_7PAMAQFQ6NNRRMXRB4W9V67EGR) | the comparison of commuter and intercity dwell durations |
+| [Design a handoff around people](Design-a-handoff-around-people.lingua#r_38TJZQFW6MJ4FPW26ZYSCFFCDQ) | Box C, interruptions and responsibilities |
+| [Test an improvement](Test-an-improvement.lingua#r_5N24A64RBC8HTTFNBX348QFDKE) | Box C, management response and coordination |
+
+[Source editions and access](Sources.lingua#r_27KWQ15BY3VMP4MXWPYQYNV2AE).
+
+The foundation covers process routes, bottlenecks, queues, inventory, schedules and human work. Continue across adjacent manufacturing and logistics foundations. Optimization, stochastic lines, facility planning and independent system redesign were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Model variation at a bottleneck](Model-variation-at-a-bottleneck.lingua#r_6V7W92ZX43319DAGMB6KBQ95MW) | Queues bottlenecks and stochastic system capacity |
+| [Plan a family of products](Plan-a-family-of-products.lingua#r_24CND92NADAEFA6A4KF5YGQRHM) | Campaigns changeovers co products and user demand |
+| [Compare investment with improvement](Compare-investment-with-improvement.lingua#r_0VNQWMV5G20085C5C88PR3G8ZV) | Make buy capacity and the cost of useful parts |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Establish a bound before scheduling](Establish-a-bound-before-scheduling.lingua#r_40DRVNHFYMYE42BCAE79R1T082) | Advanced process industry network and scheduling study |
+| [Redesign a service cell under variation](Redesign-a-service-cell-under-variation.lingua#r_527YT2XVJFSS11R8SVY5DKTVGH) | Queues bottlenecks and stochastic system capacity |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#industrial-engineering-and-production-systems` predicate selects the lessons in reading order.
 } r_5V6WZ1GTB8NKZKB28HBC9AC8P6

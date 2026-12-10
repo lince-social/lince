@@ -1,0 +1,11 @@
+Measure charging at two boundaries (@automotive-and-vehicle-engineering-measure-charging-at-two-boundaries: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "interpret-service-records.lingua#r_7F2EPC7M8BNF1A4019FV5NYA6C") { r_56EMJHFA8YAZKD2E1AFZM366J7
+**Read.** [An electric car as a power system](../sources/an-electric-car-as-a-power-system.lingua#r_1ABXXA00BVGEJZ6WH3DKSQ302F). Read Charge port and Onboard charger.
+
+A station registers 20 kWh delivered during a session. Pack energy rises 17 kWh and thermal conditioning runs. The ratio 17/20 measures session energy retention under those conditions. Calling it charger efficiency alone silently places conditioning, accessory demand and pack losses inside the charger.
+
+**Work.** A second session delivers 10 kWh with an 8 kWh stored increase. Compute a combined ratio using totals. Explain why a simple average can differ.
+
+**Continue.** [Interpret service records](interpret-service-records.lingua#r_7F2EPC7M8BNF1A4019FV5NYA6C)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_56EMJHFA8YAZKD2E1AFZM366J7

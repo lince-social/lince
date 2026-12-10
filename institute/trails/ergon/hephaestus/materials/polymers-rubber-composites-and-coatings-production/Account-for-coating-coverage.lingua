@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Account for coating coverage (@polymers-rubber-composites-and-coatings-production-account-for-coating-coverage: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #polymers-rubber-composites-and-coatings-production "Challenge-an-aging-claim.lingua#r_3SYBBSMGE4S4QYN3QKJKMC60D4") { r_2BC3Q2MF6RXCZHKAM2XT7HNMYW
+**Read.** [Service life prediction of polymeric components for reliable power systems](sources/Weathering.lingua#r_0X1X2P5N705T8J3W25TB3RGVVF), the project description of polymeric films and their test conditions.
+
+A uniform 100 micrometre dry coating over 2 square metres occupies 0.0002 cubic metres, or 0.2 L. Wet application volume may exceed this because some components leave during drying. A nominal average thickness can hide bare spots or edge thinning. Qualify the volume balance and coverage separately.
+
+**Work.** Calculate the minimum wet volume for assumed dry-volume fraction 0.4 with no transfer losses. Draw a sampling pattern that could reveal thin edges.
+
+**Continue.** [Challenge an aging claim](Challenge-an-aging-claim.lingua#r_3SYBBSMGE4S4QYN3QKJKMC60D4)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_2BC3Q2MF6RXCZHKAM2XT7HNMYW

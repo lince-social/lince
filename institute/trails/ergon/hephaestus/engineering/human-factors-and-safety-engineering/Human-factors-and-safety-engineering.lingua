@@ -1,7 +1,58 @@
-Human factors and safety engineering (@human-factors-and-safety-engineering: 0, is #chapter, #outline) { r_20YMRH70QKZP2DBCSG4QX28B0J
+Import "Separate-discrimination-from-response-policy.lingua"
+Import "Investigate-recovery-during-interrupted-work.lingua"
+Import "Map-errors-across-the-handoff.lingua"
+Import "Separate-access-from-skill.lingua"
+Import "Investigate-recurring-alarms.lingua"
+Import "Observe-the-task.lingua"
+Import "Distinguish-slips-and-mistakes.lingua"
+Import "Design-for-interruption.lingua"
+Import "Measure-workload-over-time.lingua"
+Import "Trace-organizational-contributors.lingua"
+Import "Evaluate-a-redesign.lingua"
+Import "Sources.lingua"
+
+Human factors and safety engineering (@human-factors-and-safety-engineering: 0, is #chapter, #human-factors-and-safety-engineering "Observe-the-task.lingua#r_40YWR8P0KGDM8EQYGH4N8MYJER") { r_20YMRH70QKZP2DBCSG4QX28B0J
 This field studies interactions among people, tasks, equipment, organisations, and operating conditions. The material connects ergonomics, interface design, workload, error, hazards, system analysis, and learning from incidents, treating dependable operation as a property of the whole working arrangement.
 
 **Common preparation developed:** the [people and operation review](../core/Review-operating-evidence-recovery-handover-and-discipline-entry.lingua) joins task context, operating-state evidence, error mechanisms, recovery and handover with the shared computing/inquiry formation. HSE/NASA passages support original paper scenarios and evaluation plans. No participant observation, human-error probability, physical protection or professional qualification is claimed; the full field remains pending.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Observe the task](Observe-the-task.lingua#r_40YWR8P0KGDM8EQYGH4N8MYJER) | Box C, job factors |
+| [Distinguish slips and mistakes](Distinguish-slips-and-mistakes.lingua#r_3XPVT2NNP7WBW3GVDYXPJJR1HF) | Figure 2, errors branch |
+| [Design for interruption](Design-for-interruption.lingua#r_064S89H4NP2Q2H8RFQCFRYG5AE) | Box C, disturbances and unclear instructions |
+| [Measure workload over time](Measure-workload-over-time.lingua#r_7RWMEVBY7VBD26ENVQ9C9Y0PQB) | Box C, workload and planning |
+| [Trace organizational contributors](Trace-organizational-contributors.lingua#r_4VAED833S4J81AY2ZXYDH8K4N6) | Box C, the organization and management entries |
+| [Evaluate a redesign](Evaluate-a-redesign.lingua#r_6MPS66R5G3Y6164R14PDQ4XZS9) | Figure 2 and the preceding factor groups |
+
+[Source editions and access](Sources.lingua#r_6WK7TG3MREDPFXKP7V1ZYFM6WJ).
+
+The foundation covers task observation, error types, workload, handoffs and evaluation. Continue across the nearby production-system foundations. Anthropometry, participatory design, incident analysis and independent evaluation were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Map errors across the handoff](Map-errors-across-the-handoff.lingua#r_529QQG28EWAYPBRFV743CTD7CB) | Human work exposure skills and organizational interfaces |
+| [Separate access from skill](Separate-access-from-skill.lingua#r_48KEKN8NQFN10BD5248C003SWT) | Human access stored energy and isolation |
+| [Investigate recurring alarms](Investigate-recurring-alarms.lingua#r_6CF4K2VDB4C3JJV34Z5D0HTGWM) | Operating states alarms interlocks and recovery |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Separate discrimination from response policy](Separate-discrimination-from-response-policy.lingua#r_5T0CGGTY5EEAEFW38SPVDT7GP4) | Sampling and censoring |
+| [Investigate recovery during interrupted work](Investigate-recovery-during-interrupted-work.lingua#r_66T45XFX8K308MAMZSEZSP2SKQ) | Failure investigation preserves chronology and alternatives |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#human-factors-and-safety-engineering` predicate selects the lessons in reading order.
 } r_20YMRH70QKZP2DBCSG4QX28B0J

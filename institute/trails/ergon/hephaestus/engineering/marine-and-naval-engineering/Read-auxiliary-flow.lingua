@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Read auxiliary flow (@marine-and-naval-engineering-read-auxiliary-flow: 0, is #chapter, #part-of @marine-and-naval-engineering, #marine-and-naval-engineering "Plan-a-lifecycle-inspection.lingua#r_1JQ46ZP5R4GDN3E7JWX0R1VA7C") { r_15K7GKABEWF4AWHHZH4QXAJFBN
+**Read.** [Fluid mechanics, chapter summary](sources/Fluids.lingua#r_0EJFBYV62G4ZVG7ZGTY4ZSBB2C), §14.5, volume flow and cross-sectional mean velocity.
+
+An onboard cooling circuit carries 0.002 cubic metres per second through 0.001 square metres of internal area. Mean speed is 2 m/s. A maintenance record saying the motor ran proves neither delivered volume nor heat removed. A restriction can affect flow while electrical input remains measurable.
+
+**Work.** Draw the auxiliary service boundary and name separate observations for volume flow, temperature change and power input. List one measurement that would reveal fouling.
+
+**Continue.** [Plan a lifecycle inspection](Plan-a-lifecycle-inspection.lingua#r_1JQ46ZP5R4GDN3E7JWX0R1VA7C)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_15K7GKABEWF4AWHHZH4QXAJFBN

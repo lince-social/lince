@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Compare useful work potential (@thermal-and-energy-engineering-compare-useful-work-potential: 0, is #chapter, #part-of @thermal-and-energy-engineering, #source "../../physics/thermodynamics-and-heat-transfer/entropy/Exergy-environment-and-available-work.lingua#r_6R6JQK4K8HBTMWSMMWT5MVMF67", #thermal-and-energy-engineering "Separate-storage-from-conductance.lingua#r_5M16H7V94SGK9GYQ1MVAHBHPVA") { r_633YQCAEX9MT9V14XAABFFT1Q0
+**Read.** Study [Exergy, the environment and available work](../../physics/thermodynamics-and-heat-transfer/entropy/Exergy-environment-and-available-work.lingua#r_6R6JQK4K8HBTMWSMMWT5MVMF67), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For an ideal reservoir transferring 100 kJ at 400 K to an environment at 300 K, an upper bound of 25 kJ could become work in a reversible engine. A real process gives less. Energy bookkeeping still totals 100 kJ; exergy introduces an environmental reference and a physical limit on use.
+
+**Work.** Repeat at 320 K and compare the ranking of two heat sources by available energy and ideal work. Explain why an actual nearby heat demand can change the design choice.
+
+**Continue.** [Separate storage from conductance](Separate-storage-from-conductance.lingua#r_5M16H7V94SGK9GYQ1MVAHBHPVA)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_633YQCAEX9MT9V14XAABFFT1Q0

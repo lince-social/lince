@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Evaluate the completed motion (@mechatronics-and-robotics-evaluate-the-completed-motion: 0, is #chapter, #part-of @mechatronics-and-robotics, #mechatronics-and-robotics "Map-actuator-rate-to-tool-velocity.lingua#r_3WYAB71Q3XPWYK3Z8TH2SASR08") { r_2FSQCH604HGZB3V9V2TR5EFRX3
+**Read.** [Control system overview](sources/Control.lingua#r_2EM15K5FB26MN0A3XEJQ9MW5NA), the comparison of motion and force objectives.
+
+A pen reaches the correct coordinates yet leaves a broken line. Position history alone cannot establish contact or marking quality. Define acceptance in task terms: path deviation, continuity of the mark, time and recovery after a pause. If 8 of 10 drawings pass, retain failure descriptions as well as the fraction.
+
+**Work.** Compare two simulated controllers using identical reference paths and one changed load. Include a calibration check, a maintenance clue and a case in which revising the task definition matters more than tuning.
+
+**Continue.** [Map actuator rate to tool velocity](Map-actuator-rate-to-tool-velocity.lingua#r_3WYAB71Q3XPWYK3Z8TH2SASR08)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_2FSQCH604HGZB3V9V2TR5EFRX3

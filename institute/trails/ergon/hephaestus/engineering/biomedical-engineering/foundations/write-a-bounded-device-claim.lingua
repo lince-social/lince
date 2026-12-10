@@ -1,0 +1,11 @@
+Write a bounded device claim (@biomedical-engineering-write-a-bounded-device-claim: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "../methods/reconstruct-a-phantom-boundary.lingua#r_5GBNWCM9Q4EE0B2XEWD7KT0268") { r_2X7VHEHCGCJZ28PSMBKDTW951A
+**Read.** [Paired measurements in an oximetry study](../sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH). Read the eligibility and setting paragraph at the end of the project description.
+
+Evidence collected in a specified population under a specified reference protocol supports a claim within that setting. A synthetic test on archived pairs leaves unanswered how operators place the probe, what missing readings mean and how performance transfers elsewhere. Separately document missing displays rather than silently dropping them.
+
+**Work.** Write a two-sentence evaluation claim for a fictional sensor followed by its three largest evidence gaps. Define a revision you would make if all missing readings came from one condition.
+
+**Continue.** [Reconstruct a phantom boundary](../methods/reconstruct-a-phantom-boundary.lingua#r_5GBNWCM9Q4EE0B2XEWD7KT0268)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_2X7VHEHCGCJZ28PSMBKDTW951A

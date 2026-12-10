@@ -1,0 +1,11 @@
+Estimate a parameter with a nuisance delay (@biomedical-engineering-estimate-a-parameter-with-a-nuisance-delay: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "investigate-an-external-rehabilitation-aid.lingua#r_4JAY1RXX4N48DZP6MR5KR6QM4M") { r_3S7SV44S5HZ3R1REW4Y9MSJW84
+**Read.** [Imaging a boundary by its echo](../sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB). Read the pulse-return construction and revisit paired measurement timing.
+
+In a calibration phantom the round-trip time follows t=t₀+2d/c. For reflectors 15 mm apart with a 20 microsecond separation in arrival times, subtraction cancels the electronic delay and gives c=1,500 m/s. A single reflector cannot separate c from t₀. Material variability and coupling affect transfer from a calibration phantom to another medium.
+
+**Work.** Generate synthetic echoes from three known depths, hide one and fit the speed and offset from the other two. Compare predicted and observed arrival times and bound the effect of timing quantisation.
+
+**Continue.** [Investigate an external rehabilitation aid](investigate-an-external-rehabilitation-aid.lingua#r_4JAY1RXX4N48DZP6MR5KR6QM4M)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_3S7SV44S5HZ3R1REW4Y9MSJW84

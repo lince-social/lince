@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Read a scale in context (@machine-tools-and-precision-production-infrastructure-read-a-scale-in-context: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #machine-tools-and-precision-production-infrastructure "Measure-repeated-positioning.lingua#r_2DWDDFJMB4KTG8P4VF7TDXWAM9") { r_39EG2Q7B4NY3PNW16P9FAQWCY2
+**Read.** [Differences among gauges](sources/Probe-study.lingua#r_59SE661Q5WBH70WTKKKF59BQMK), the data collection and data reduction paragraphs.
+
+Two gauges give 10.02 and 10.06 mm on one reference. Their mean is 10.04 mm and their departures from that mean are −0.02 and +0.02. This establishes disagreement between them. If both share the same offset, pairwise differences cannot detect it. An independently assigned reference value and its uncertainty would change what could be concluded about accuracy.
+
+**Work.** Construct two pairs of readings with identical differences and different means. Sketch how the record would distinguish a correction to a reading from adjustment of a machine.
+
+**Continue.** [Measure repeated positioning](Measure-repeated-positioning.lingua#r_2DWDDFJMB4KTG8P4VF7TDXWAM9)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_39EG2Q7B4NY3PNW16P9FAQWCY2

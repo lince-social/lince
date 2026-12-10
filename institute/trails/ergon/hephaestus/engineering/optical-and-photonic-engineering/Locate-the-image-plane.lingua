@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Locate the image plane (@optical-and-photonic-engineering-locate-the-image-plane: 0, is #chapter, #part-of @optical-and-photonic-engineering, #optical-and-photonic-engineering "Choose-sensor-coverage.lingua#r_4NRWTMKRZ88KQXCP6K0FW5V1FB") { r_3JXB3NZGMNG8DJ9CWRTH6N9CPZ
+**Read.** [Thin lenses](sources/Lenses.lingua#r_64BD1W0D1ENX5JQR9BYE4FK4AN), the thin-lens equation and ray construction.
+
+A thin converging lens with focal length 50 mm views an object 150 mm away. The inverse image distance is 1/50 minus 1/150, or 1/75 per mm. The ideal image lies 75 mm behind the lens. Rays from one object point meet there under the paraxial approximation.
+
+**Work.** Draw two principal rays and solve for an object at 100 mm. Explain why a screen at the old distance becomes blurred.
+
+**Continue.** [Choose sensor coverage](Choose-sensor-coverage.lingua#r_4NRWTMKRZ88KQXCP6K0FW5V1FB)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_3JXB3NZGMNG8DJ9CWRTH6N9CPZ

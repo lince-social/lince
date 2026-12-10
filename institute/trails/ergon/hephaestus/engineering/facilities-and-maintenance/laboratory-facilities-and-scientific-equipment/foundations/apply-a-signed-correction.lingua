@@ -1,0 +1,11 @@
+Apply a signed correction (@laboratory-facilities-and-scientific-equipment-apply-a-signed-correction: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "separate-spread-and-bias.lingua#r_0QBW7A7MFBD97R7F5TG3D64G2T") { r_07GFA8P2HFK5FXSTN25FD7ZZYS
+**Read.** [Traceability of laboratory results](../sources/traceability-of-laboratory-results.lingua#r_0CYZ0V44QCH1KT5Q3XVE4S4RTP). Read the policy on documentation supporting a measurement result.
+
+An indicator displays 10.08 mm on a reference assigned 10.00 mm. Its indication error at that point is +0.08 mm. The corresponding correction is −0.08 mm. A nearby 10.11 mm reading becomes 10.03 mm if that same correction applies under the relevant conditions. Extrapolation far from the comparison point needs additional evidence.
+
+**Work.** Calculate the corrected value for 10.05 mm. Name two changes that would make applying the correction questionable.
+
+**Continue.** [Separate spread and bias](separate-spread-and-bias.lingua#r_0QBW7A7MFBD97R7F5TG3D64G2T)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_07GFA8P2HFK5FXSTN25FD7ZZYS

@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Plan long-horizon institutional records (@nuclear-engineering-plan-long-horizon-institutional-records: 0, is #chapter, #part-of @nuclear-engineering, #source "../../materials/chemical-feedstocks-and-supply-systems/traceability/Provenance-links-and-the-limits-of-a-trusted-document.lingua#r_4JTFSAF00SFZ8AAZY837B4T53P", #nuclear-engineering "Bound-heat-cycle-performance.lingua#r_1MRGF2D64X32EG97BFZDDZQ9QT") { r_1RZ0N53WXC5PRN697Y5PXKKNP4
+**Read.** Study [Distinguish a trustworthy information history from a qualified material](../../materials/chemical-feedstocks-and-supply-systems/traceability/Provenance-links-and-the-limits-of-a-trusted-document.lingua#r_4JTFSAF00SFZ8AAZY837B4T53P), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A facility history combines design revisions, test certificates, maintenance events and a continuing inventory. A digitally intact record can faithfully reproduce an incorrect original. Compare independent counts and contemporaneous records before promoting an inference to a verified state. Preserve superseded interpretations so an auditor can reconstruct each decision.
+
+**Work.** Design a public, fictional stewardship handover after an organizational change. Trace one asset through two revisions and one independent check, then identify a remaining claim the records cannot establish.
+
+**Continue.** [Bound heat-cycle performance](Bound-heat-cycle-performance.lingua#r_1MRGF2D64X32EG97BFZDDZQ9QT)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_1RZ0N53WXC5PRN697Y5PXKKNP4

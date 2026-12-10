@@ -1,0 +1,11 @@
+Keep service output visible (@digital-infrastructure-manufacture-and-operation-keep-service-output-visible: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "compare-replacements-across-a-lifecycle.lingua#r_1C4AR78A85TQMKTJ2DZ9448YXQ") { r_4TH75ZTZKXW9SGN1C20Z9W4PPA
+**Read.** [Energy boundaries in a data centre](../sources/energy-boundaries-in-a-data-centre.lingua#r_61Z4BS1AZ7BX7P0EF12RSBYCFM). Read the passage recommending utilisation measures alongside energy metrics.
+
+Two sites each draw 60 MWh for IT. The first completes one million identical tasks and the second completes two million. Their energy per completed task differs by a factor of two even if their PUEs are identical. Job quality and completion criteria must be held fixed for that comparison.
+
+**Work.** Compare a workload with many retried jobs to one with no retries. Choose a useful-work denominator and justify how you count failed attempts.
+
+**Continue.** [Compare replacements across a lifecycle](compare-replacements-across-a-lifecycle.lingua#r_1C4AR78A85TQMKTJ2DZ9448YXQ)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_4TH75ZTZKXW9SGN1C20Z9W4PPA

@@ -1,0 +1,11 @@
+Investigate replacement of a laboratory service (@laboratory-facilities-and-scientific-equipment-investigate-replacement-of-a-laboratory-service: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "revise-a-disputed-measurement-record.lingua#r_36XEGX8WDPSCXE1S2EGYKQC8VR") { r_6KW19PE1Y3MZB2N37GZH69E0J3
+**Read.** [Evaluating measurement uncertainty](../sources/evaluating-measurement-uncertainty.lingua#r_2K16V8H91M4ZC6J1BRX2FKTT47). Read the uncertainty and traceability sources with the room and sample-flow lessons.
+
+A dimensional laboratory replaces an indicator and shifts its fixture to a different room. A check object agrees on average yet its spread increases. Candidate causes include operator technique, support, temperature and new-instrument behaviour. Procurement records and calibration certificates alone cannot establish comparability of past and future measurements.
+
+**Work.** Design an inert-artefact comparison with crossed operator, room and instrument conditions using synthetic or archived results. Construct a traceability chain, uncertainty budget, sample custody record, downtime plan and spare/repair options. Withhold an object for independent prediction.
+
+**Continue.** [Revise a disputed measurement record](revise-a-disputed-measurement-record.lingua#r_36XEGX8WDPSCXE1S2EGYKQC8VR)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_6KW19PE1Y3MZB2N37GZH69E0J3

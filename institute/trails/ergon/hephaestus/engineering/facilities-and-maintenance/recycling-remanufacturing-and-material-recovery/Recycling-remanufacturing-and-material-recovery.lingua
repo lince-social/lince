@@ -1,5 +1,56 @@
-Recycling, remanufacturing, and material recovery (@recycling-remanufacturing-and-material-recovery: 0, is #chapter, #outline) { r_2W91J10QZNAGYA0V9EERXN18AK
+Import "Infer-the-hidden-sorting-matrix.lingua"
+Import "Assess-a-remanufacturing-offer.lingua"
+Import "Separate-recovery-from-purity.lingua"
+Import "Retain-component-function.lingua"
+Import "Compare-virgin-displacement.lingua"
+Import "Draw-the-collection-boundary.lingua"
+Import "Follow-discarded-glass.lingua"
+Import "Choose-a-recovery-denominator.lingua"
+Import "Track-service-before-disposal.lingua"
+Import "Decide-what-a-pallet-retains.lingua"
+Import "Challenge-a-reported-improvement.lingua"
+Import "Sources.lingua"
+
+Recycling, remanufacturing, and material recovery (@recycling-remanufacturing-and-material-recovery: 0, is #chapter, #recycling-remanufacturing-and-material-recovery "Draw-the-collection-boundary.lingua#r_3876S9MRYQXZSECXQV2R82XVVP") { r_2W91J10QZNAGYA0V9EERXN18AK
 Material recovery investigates how used products and waste streams can return to useful service or production. This material connects collection, sorting, characterisation, disassembly, separation, reprocessing, remanufacture, and quality, including the limits created by contamination, degradation, mixed materials, and energy requirements.
 
 **Parent:** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Draw the collection boundary](Draw-the-collection-boundary.lingua#r_3876S9MRYQXZSECXQV2R82XVVP) | The Current National Picture, paragraphs defining MSW and its exclusions |
+| [Follow discarded glass](Follow-discarded-glass.lingua#r_255V44SRY1ZFEFT38WDE16KQPW) | Summary Table and Graph, final column and unit heading |
+| [Choose a recovery denominator](Choose-a-recovery-denominator.lingua#r_2GCCT0384Z4Z8DJMBZC2GDVDRF) | Overview, container recycling paragraph, then the generated and recycled rows |
+| [Track service before disposal](Track-service-before-disposal.lingua#r_3ZMCDRTFPJ38SMAMWM6Q5Q9R3V) | Overview, the two paragraphs discussing reuse |
+| [Decide what a pallet retains](Decide-what-a-pallet-retains.lingua#r_4JZ03X1MYHHSNG77SE0TB3PA0X) | Overview, wood pallet paragraph and description of chipping |
+| [Challenge a reported improvement](Challenge-a-reported-improvement.lingua#r_6T5FJQMZ2BYDVW1AAESM1VFGVF) | The Current National Picture, footnote on the 2017–2018 change |
+
+[Source editions and access](Sources.lingua#r_0YQ9CJ587Z1F5T2VBB6EN1QASQ).
+
+The six foundation lessons cover material balances, service life and the interpretation of recovery statistics. Continue breadth first through the neighboring facilities subjects. Sorting physics, remanufacturing acceptance tests, contractual quality and independent design remain for later blocks.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Separate recovery from purity](Separate-recovery-from-purity.lingua#r_4G229JWD3MMN4V3KBQ4SFD0HST) | Separation contamination and the fate of constituents |
+| [Retain component function](Retain-component-function.lingua#r_19J2SHC5QTZH3S4SPZR2G1ZRAD) | Disassembly reuse and material recovery |
+| [Compare virgin displacement](Compare-virgin-displacement.lingua#r_72GSXAV0VBBZTGGSS93KV232JE) | Collection recovery and substitution are different rates |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Infer the hidden sorting matrix](Infer-the-hidden-sorting-matrix.lingua#r_791TQZ230W3A8RTATF5WFD9JS8) | Sensor based sorting observability and rejection |
+| [Assess a remanufacturing offer](Assess-a-remanufacturing-offer.lingua#r_58PKVK8W5YTZR25MX1RE0GD4YD) | Advanced study of recovery and whole life functional equivalence |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#recycling-remanufacturing-and-material-recovery` predicate selects the lessons in reading order.
 } r_2W91J10QZNAGYA0V9EERXN18AK

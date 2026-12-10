@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Locate and control distortion (@manufacturing-engineering-locate-and-control-distortion: 0, is #chapter, #part-of @manufacturing-engineering, #source "../mechanical-engineering-and-machine-design/manufacturing/Workholding-location-clamping-and-distortion.lingua#r_0A9GZWVQRY4GJDY5QR8BQRSBTW", #manufacturing-engineering "Link-inspection-to-correction.lingua#r_3ASKBBGFMD87MA7Z4YQJ6Q2CCN") { r_6RG07Y8YK165TJ6E5ZK5E0AG1H
+**Read.** Study [Workholding, location, clamping and distortion](../mechanical-engineering-and-machine-design/manufacturing/Workholding-location-clamping-and-distortion.lingua#r_0A9GZWVQRY4GJDY5QR8BQRSBTW), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A thin plate measures flat while clamped and bows on release. The inspection reproduced the machining constraint rather than the service condition. Datum selection and release order can change measured shape without changing removed material.
+
+**Work.** Draw constraint directions, proposed datums and inspection points for a simple flat part. Predict one observation that distinguishes fixture deformation from permanent distortion.
+
+**Continue.** [Link inspection to correction](Link-inspection-to-correction.lingua#r_3ASKBBGFMD87MA7Z4YQJ6Q2CCN)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_6RG07Y8YK165TJ6E5ZK5E0AG1H

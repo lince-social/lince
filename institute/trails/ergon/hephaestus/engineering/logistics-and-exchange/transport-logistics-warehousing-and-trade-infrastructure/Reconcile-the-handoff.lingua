@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Reconcile the handoff (@transport-logistics-warehousing-and-trade-infrastructure-reconcile-the-handoff: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #transport-logistics-warehousing-and-trade-infrastructure "Compare-freight-options.lingua#r_7DN6CWKF1YDR90YDA9G8EBRNTR") { r_717FH3WGGMZV5A3EWJ2R9Q7K0A
+**Read.** [Freight Analysis Framework](sources/Freight-flows.lingua#r_2SNFAQE9F32MB97DK41CCSGX5V), the description of commodity and origin-destination estimates.
+
+A seller dispatches 100 cartons. A carrier acknowledges 100 collected, while the receiver counts 98 intact and two damaged. The delivered physical count is 100 and the usable count is 98. A change of title or custodian has its own event time. A regional freight statistic cannot settle this delivery claim.
+
+**Work.** Design three linked records for dispatch, custody transfer and receipt. Include one exception and state which party can verify it.
+
+**Continue.** [Compare freight options](Compare-freight-options.lingua#r_7DN6CWKF1YDR90YDA9G8EBRNTR)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_717FH3WGGMZV5A3EWJ2R9Q7K0A

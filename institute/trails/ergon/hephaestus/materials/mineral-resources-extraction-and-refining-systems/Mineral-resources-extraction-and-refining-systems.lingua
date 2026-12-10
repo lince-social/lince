@@ -1,5 +1,56 @@
-Mineral resources, extraction, and refining systems (@mineral-resources-extraction-and-refining-systems: 0, is #chapter, #outline) { r_1T654Z06ZJ9CA149M75XP0AF95
+Import "Couple-grade-and-recovery-uncertainty.lingua"
+Import "Defend-a-delivered-mineral-system.lingua"
+Import "Estimate-grades-under-unequal-sampling.lingua"
+Import "Reconcile-separation-data.lingua"
+Import "Connect-refining-and-rehabilitation.lingua"
+Import "Read-a-commodity-account.lingua"
+Import "Estimate-contained-material.lingua"
+Import "Balance-a-separation.lingua"
+Import "Trace-product-quality.lingua"
+Import "Count-downstream-yield.lingua"
+Import "Compare-material-supply-options.lingua"
+Import "Sources.lingua"
+
+Mineral resources, extraction, and refining systems (@mineral-resources-extraction-and-refining-systems: 0, is #chapter, #mineral-resources-extraction-and-refining-systems "Read-a-commodity-account.lingua#r_4DS9AYFBSBMJQQFYKRMR3HA70Y") { r_1T654Z06ZJ9CA149M75XP0AF95
 This material follows mineral resources from geological evidence to usable feedstocks. It connects exploration, extraction, concentration, refining, resource quality, water, energy, equipment, transport, and waste, revealing the dependencies that lie beneath manufactured objects and specialised scientific materials.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Read a commodity account](Read-a-commodity-account.lingua#r_4DS9AYFBSBMJQQFYKRMR3HA70Y) | the unit heading and estimated production paragraph |
+| [Estimate contained material](Estimate-contained-material.lingua#r_5RP9E9YQ8GTMFZ02HQKQXMYCPB) | the distinction between different aggregate uses in the production paragraph |
+| [Balance a separation](Balance-a-separation.lingua#r_39DBKDF2P846ARY408Z96FVE8Z) | the accounting basis for commodity production and use |
+| [Trace product quality](Trace-product-quality.lingua#r_75PB6MW0KY8PNBNCX91Z57EJ7N) | the list of concrete, road base, fill and other uses |
+| [Count downstream yield](Count-downstream-yield.lingua#r_4CKR451ZBDZG99TV9S611SDS9N) | the paragraph on domestic production and use |
+| [Compare material supply options](Compare-material-supply-options.lingua#r_5G978DGV4X5XN2Q1PWJ7NQHSSD) | the distinction between production, consumption and imports in the summary |
+
+[Source editions and access](Sources.lingua#r_5Q53E1Y1PQPXB7JQ6HTT1CTHRZ).
+
+The foundation covers commodity reporting, grade, recovery, qualification, refining yield and delivered material. Continue into the existing mining and mineral engineering route. Resource estimation, flowsheet selection, rehabilitation and independent comparisons were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Estimate grades under unequal sampling](Estimate-grades-under-unequal-sampling.lingua#r_2VXF7HH3BPZ5S8322PDPQXT9SE) | Spatial continuity declustering and geological assumptions |
+| [Reconcile separation data](Reconcile-separation-data.lingua#r_2CN9DRVBE10Z44721W2ASAQ2F0) | An inspectable two product balance |
+| [Connect refining and rehabilitation](Connect-refining-and-rehabilitation.lingua#r_5QKGSY1435EW7F44GDMABQD73X) | Plan closure from the first design and revise with evidence |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Couple grade and recovery uncertainty](Couple-grade-and-recovery-uncertainty.lingua#r_4AM0EVH0PAKEP2Y6PC6S692307) | Geometallurgical domains and recovery evidence |
+| [Defend a delivered mineral system](Defend-a-delivered-mineral-system.lingua#r_3TFSTG6YGNPB361BBPK0KRC46A) | Independent mining and mineral engineering scholarship |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#mineral-resources-extraction-and-refining-systems` predicate selects the lessons in reading order.
 } r_1T654Z06ZJ9CA149M75XP0AF95

@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Distinguish wear from measurement drift (@machine-tools-and-precision-production-infrastructure-distinguish-wear-from-measurement-drift: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #machine-tools-and-precision-production-infrastructure "Compare-configurations-fairly.lingua#r_0CZTYH2XPGHZC6JB7RRXXQMDAC") { r_2NJ61X484HKK0EXSZTZCVR1MC0
+**Read.** [Controlling the measurement process](sources/Control.lingua#r_1RZBT2FZT0Q9FRZMRMMT8KQVZ4), the discussion of tracking a check standard.
+
+A sequence of diameters drifts upward by 0.01 mm per batch. A worn tool, a moving fixture or a drifting instrument could each alter the observed trace. Interleave a stable reference measurement and record tool and fixture changes. If the reference drifts along with the parts, the instrument or its environment enters the investigation. A stable reference checked at one size still leaves other sizes untested.
+
+**Work.** Draw a time chart with a gradual trend and a sudden offset. Propose a separate confirming observation for each explanation, including one check at a second dimension.
+
+**Continue.** [Compare configurations fairly](Compare-configurations-fairly.lingua#r_0CZTYH2XPGHZC6JB7RRXXQMDAC)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_2NJ61X484HKK0EXSZTZCVR1MC0

@@ -1,5 +1,56 @@
-Transport, logistics, warehousing, and trade infrastructure (@transport-logistics-warehousing-and-trade-infrastructure: 0, is #chapter, #outline) { r_451QT681ESAD7CZ6W89GXF0AGV
+Import "Find-the-time-expanded-bottleneck.lingua"
+Import "Audit-a-multimodal-delivery-promise.lingua"
+Import "Constrain-dock-appointments.lingua"
+Import "Preserve-lot-identity-in-transit.lingua"
+Import "Plan-around-connected-capacity.lingua"
+Import "Describe-a-shipment.lingua"
+Import "Measure-transport-work.lingua"
+Import "Trace-dock-flow.lingua"
+Import "Estimate-vehicle-cycles.lingua"
+Import "Reconcile-the-handoff.lingua"
+Import "Compare-freight-options.lingua"
+Import "Sources.lingua"
+
+Transport, logistics, warehousing, and trade infrastructure (@transport-logistics-warehousing-and-trade-infrastructure: 0, is #chapter, #transport-logistics-warehousing-and-trade-infrastructure "Describe-a-shipment.lingua#r_2XMS336B22H27J857C5VNB4QCV") { r_451QT681ESAD7CZ6W89GXF0AGV
 Logistics moves and holds resources so they are available in the required place, condition, and time. This material connects ports, roads, rail, shipping, air transport, warehouses, packaging, tracking, inventory, and coordination, revealing how physical exchange sustains geographically specialised production.
 
 **Parent:** [Logistics and exchange](../Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Describe a shipment](Describe-a-shipment.lingua#r_2XMS336B22H27J857C5VNB4QCV) | the overview of origin, destination, type and mode |
+| [Measure transport work](Measure-transport-work.lingua#r_3KADSTRGF4R5WDAFCEZCR6GHA7) | the regional data description, especially ton-miles |
+| [Trace dock flow](Trace-dock-flow.lingua#r_2FY822932BDJZZ833KBT0R77DA) | chapter 2, the opening distinction between operating costs and lot size |
+| [Estimate vehicle cycles](Estimate-vehicle-cycles.lingua#r_3A3E08JHD93VF8S5K1DG2SVZ3C) | the modal and regional flow description |
+| [Reconcile the handoff](Reconcile-the-handoff.lingua#r_717FH3WGGMZV5A3EWJ2R9Q7K0A) | the description of commodity and origin-destination estimates |
+| [Compare freight options](Compare-freight-options.lingua#r_7DN6CWKF1YDR90YDA9G8EBRNTR) | the base-year and forecast descriptions |
+
+[Source editions and access](Sources.lingua#r_55NP1A8TMGS8SBH0Q7XK1RAJ3N).
+
+Foundation work covers shipments, transport work, handling queues, vehicle cycles, custody and modal comparison. Continue into the logistics area orientation. Network design, terminal layouts, trade documentation and independent planning were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Constrain dock appointments](Constrain-dock-appointments.lingua#r_3VDB07V5YNN5MC2XFE30CTVDTJ) | Working capacity shipment sizes and receiving windows |
+| [Preserve lot identity in transit](Preserve-lot-identity-in-transit.lingua#r_5VDA4GBYT8T3TF4E7XQ1JBKVD9) | Lots stream intervals blending splitting and repacking |
+| [Plan around connected capacity](Plan-around-connected-capacity.lingua#r_68BDRJR8YWZNGGGV23AWEPAJXW) | Source terminal user networks with quality and time constraints |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Find the time-expanded bottleneck](Find-the-time-expanded-bottleneck.lingua#r_6JTH9RWT9FS7G2XCCS1AFCRNTN) | Source terminal user networks with quality and time constraints |
+| [Audit a multimodal delivery promise](Audit-a-multimodal-delivery-promise.lingua#r_59RKMM6SX9MAE62RBCBKK4ZZKN) | Advanced storage transfer and intermodal operations study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#transport-logistics-warehousing-and-trade-infrastructure` predicate selects the lessons in reading order.
 } r_451QT681ESAD7CZ6W89GXF0AGV

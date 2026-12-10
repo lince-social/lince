@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Compare spectral and spatial resolution limits (@optical-and-photonic-engineering-compare-spectral-and-spatial-resolution-limits: 0, is #chapter, #part-of @optical-and-photonic-engineering, #source "../../physics/electromagnetism/transmission/Layered-dielectrics-interference-and-transfer-matrices.lingua#r_2C4CFNY2E9JFY0YTQDWT4AREM4", #optical-and-photonic-engineering "Review-an-optical-instrument-claim.lingua#r_2WNA1PPR18W9MA1T3SRVJTF485") { r_4Y5S2VYHS59TWRR8ZGD5B1VKD1
+**Read.** Study [Layered dielectrics, interference and transfer matrices](../../physics/electromagnetism/transmission/Layered-dielectrics-interference-and-transfer-matrices.lingua#r_2C4CFNY2E9JFY0YTQDWT4AREM4), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A coating can improve transmission in one spectral band and reduce it elsewhere. Interference depends on optical thickness, wavelength and incidence angle. For a simple normal-incidence quarter-wave design at a vacuum wavelength of 600 nm and index 1.5, thickness is 100 nm. Meeting that nominal thickness cannot establish broadband imaging performance or tolerance to oblique incidence.
+
+**Work.** Combine a synthetic illumination spectrum, detector response and measured or modeled transmission curve. Shift layer thickness by 5 percent and compare integrated signal and focus. State where the monochromatic or independent-ray assumptions break down.
+
+**Continue.** [Review an optical instrument claim](Review-an-optical-instrument-claim.lingua#r_2WNA1PPR18W9MA1T3SRVJTF485)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_4Y5S2VYHS59TWRR8ZGD5B1VKD1

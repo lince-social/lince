@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Compare virgin displacement (@recycling-remanufacturing-and-material-recovery-compare-virgin-displacement: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #source "../../materials-engineering/recovery/Collection-recovery-and-substitution-are-different-rates.lingua#r_72W9AK0WQ2W5VC105JH2K8XJ83", #recycling-remanufacturing-and-material-recovery "Infer-the-hidden-sorting-matrix.lingua#r_791TQZ230W3A8RTATF5WFD9JS8") { r_72GSXAV0VBBZTGGSS93KV232JE
+**Read.** Study [Collection, recovery and substitution are different rates](../../materials-engineering/recovery/Collection-recovery-and-substitution-are-different-rates.lingua#r_72W9AK0WQ2W5VC105JH2K8XJ83), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Suppose 100 units discarded give 70 collected, 56 processed and 42 qualifying for the original service. If one qualified unit offsets 0.8 virgin units under a stated scenario, displacement is 33.6 units. The substitution factor is an assumption about use and market demand. It cannot be measured by weighing the original discard.
+
+**Work.** Compare two end markets at equal function and service life. Draw a sensitivity plot over substitution factor and identify the observation that would support its range.
+
+**Continue.** [Infer the hidden sorting matrix](Infer-the-hidden-sorting-matrix.lingua#r_791TQZ230W3A8RTATF5WFD9JS8)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_72GSXAV0VBBZTGGSS93KV232JE

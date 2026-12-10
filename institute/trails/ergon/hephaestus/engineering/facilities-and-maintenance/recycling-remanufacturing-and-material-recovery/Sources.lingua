@@ -1,0 +1,11 @@
+Import "sources/National.lingua"
+Import "sources/Glass.lingua"
+Import "sources/Textiles.lingua"
+Import "sources/Wood.lingua"
+
+Readings for recycling remanufacturing and material recovery (@recycling-remanufacturing-and-material-recovery-sources: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery) { r_0YQ9CJ587Z1F5T2VBB6EN1QASQ
+- [EPA national municipal waste estimates](sources/National.lingua#r_6V6GZHK6K106MD6BWQMCHWDTXJ)
+- [EPA glass estimates](sources/Glass.lingua#r_3S1XPP5Y0A0MKEBM7CNSXNQWW7)
+- [EPA textile estimates](sources/Textiles.lingua#r_2RH31MQG24Y49R0A230F0C71M7)
+- [EPA wood estimates](sources/Wood.lingua#r_427RJN6DR0BH5G0XN4VCGJ30BE)
+} r_0YQ9CJ587Z1F5T2VBB6EN1QASQ

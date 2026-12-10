@@ -1,0 +1,11 @@
+Separate air motion from ground motion (@aerospace-engineering-separate-air-motion-from-ground-motion: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "audit-a-flight-comparison.lingua#r_017GRD0R5H3KDVGY2NBRQJ8ZEJ") { r_2YTAX62JK49KW1T3FPPREXSH04
+**Read.** [Measuring glide angle](../sources/measuring-glide-angle.lingua#r_4K9AWRNNVHYVYHZWZH0SE65R4S). Read the constant-velocity condition in Flight Path.
+
+A hypothetical glider moves horizontally through the air at 6 m/s and sinks at 0.5 m/s. Its air-relative glide ratio is 12. In a uniform 2 m/s headwind its horizontal ground speed becomes 4 m/s, giving a ground glide ratio of 8. Comparing two ground tracks without a wind observation can therefore misidentify a weather change as an aerodynamic improvement.
+
+**Work.** Repeat for a tailwind of 2 m/s. Specify which velocity a camera fixed to the ground measures.
+
+**Continue.** [Audit a flight comparison](audit-a-flight-comparison.lingua#r_017GRD0R5H3KDVGY2NBRQJ8ZEJ)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_2YTAX62JK49KW1T3FPPREXSH04

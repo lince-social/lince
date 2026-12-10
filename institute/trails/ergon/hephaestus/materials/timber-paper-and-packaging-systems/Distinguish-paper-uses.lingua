@@ -1,0 +1,13 @@
+Import "Timber-paper-and-packaging-systems.lingua"
+
+Distinguish paper uses (@timber-paper-and-packaging-systems-distinguish-paper-uses: 0, is #chapter, #part-of @timber-paper-and-packaging-systems, #timber-paper-and-packaging-systems "Compare-pallet-reuse-and-chipping.lingua#r_35AB0Q2Z5GQPPC6Q1F289F0VX1") { r_252PY0FVGD43MEW48HTWAK8NCG
+**Read.** [Paper and paperboard in municipal solid waste](sources/Paper.lingua#r_3GXCAP0S6153HADTYB544K8VCS), the introductory split between nondurable goods and packaging.
+
+A shipment of corrugated boxes and a shipment of tissue are both paper products. Their service, contamination and recovery routes differ. Suppose a distributor sells 100 kg of boxes and 50 kg of tissue. Combining these as 150 kg is valid for a mass ledger but obscures the intended product mix.
+
+**Work.** Construct an inventory by mass and a second by delivered packaging service. Explain why a lighter box that leads to more damaged contents needs system-level assessment.
+
+**Continue.** [Compare pallet reuse and chipping](Compare-pallet-reuse-and-chipping.lingua#r_35AB0Q2Z5GQPPC6Q1F289F0VX1)
+
+**Return.** [Timber paper and packaging systems](Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT)
+} r_252PY0FVGD43MEW48HTWAK8NCG

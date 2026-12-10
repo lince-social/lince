@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Assess ordering feedback (@logistics-and-exchange-assess-ordering-feedback: 0, is #chapter, #part-of @logistics-and-exchange, #source "../../materials/chemical-feedstocks-and-supply-systems/planning/Orders-consumption-visibility-and-feedback-across-parties.lingua#r_7Q48XAW5X86H5DGJ3QW9XV6CAR", #logistics-and-exchange "Fit-forecast-error-to-a-service-rule.lingua#r_649VK0GCN9MPBXCY51YMF2HZ9D") { r_7BEH0FG5Z0HPZ2MZHYV3CCGFE1
+**Read.** Study [Explain how replenishment decisions change the information seen upstream](../../materials/chemical-feedstocks-and-supply-systems/planning/Orders-consumption-visibility-and-feedback-across-parties.lingua#r_7Q48XAW5X86H5DGJ3QW9XV6CAR), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A distributor receives an order for 30 after three days of ten-unit customer demand. A supplier observing only the order sequence sees a spike rather than steady consumption. Forecasting from orders without accounting for grouping can inflate apparent variance. Late replenishment can amplify this further if buyers reorder for the same unmet need.
+
+**Work.** Construct a six-day history of consumption, order, delivery and backlog. Demonstrate a duplicate replenishment decision; then revise the information exchanged to prevent it.
+
+**Continue.** [Fit forecast error to a service rule](Fit-forecast-error-to-a-service-rule.lingua#r_649VK0GCN9MPBXCY51YMF2HZ9D)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_7BEH0FG5Z0HPZ2MZHYV3CCGFE1

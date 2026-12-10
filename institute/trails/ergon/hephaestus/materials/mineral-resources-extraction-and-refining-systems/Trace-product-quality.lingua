@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Trace product quality (@mineral-resources-extraction-and-refining-systems-trace-product-quality: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #mineral-resources-extraction-and-refining-systems "Count-downstream-yield.lingua#r_4CKR451ZBDZG99TV9S611SDS9N") { r_75PB6MW0KY8PNBNCX91Z57EJ7N
+**Read.** [Construction sand and gravel](sources/Gravel.lingua#r_4XJV84TXX6BKN04RNB7TRVJPMY), the list of concrete, road base, fill and other uses.
+
+A product meeting one size distribution may suit fill but fail a customer's specification for a different use. Separate produced, tested, accepted and dispatched stock. If 600 tonnes are produced and 90 are held for retesting, only 510 tonnes are available for an order before other reservations.
+
+**Work.** Design a lot record that links sample, test basis, intended use and release decision. Show how blending two unverified lots can obscure a rejected lot.
+
+**Continue.** [Count downstream yield](Count-downstream-yield.lingua#r_4CKR451ZBDZG99TV9S611SDS9N)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_75PB6MW0KY8PNBNCX91Z57EJ7N

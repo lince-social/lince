@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Investigate a process change (@manufacturing-engineering-investigate-a-process-change: 0, is #chapter, #part-of @manufacturing-engineering, #manufacturing-engineering "Choose-the-stock-and-route.lingua#r_354NCE6E1GQG3X0A1GSR1D8STC") { r_4Y7TSVHPGJ2DK6KK1QZ9Y39GAG
+**Read.** [Design considerations for a gauge study](sources/Study-design.lingua#r_7BSW5H6SAP3NNNK4415ZZN7VQD), the choices of artifacts, operators and configurations.
+
+Two production shifts report different diameters. If one shift always uses gauge A and the other uses B, a shift effect and an instrument effect appear together. Measure the same reference artifacts with both gauges on both shifts and preserve the configuration with each observation. With three artifacts, two gauges and two shifts there are twelve distinct combinations before repetitions. This test can reveal disagreement; an external reference is needed to establish absolute accuracy.
+
+**Work.** Draft a shop handover with the measurement sequence, how to handle an interrupted run, and two possible outcomes requiring different follow-up. Add a process change log and a retained sample from each lot.
+
+**Continue.** [Choose the stock and route](Choose-the-stock-and-route.lingua#r_354NCE6E1GQG3X0A1GSR1D8STC)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_4Y7TSVHPGJ2DK6KK1QZ9Y39GAG

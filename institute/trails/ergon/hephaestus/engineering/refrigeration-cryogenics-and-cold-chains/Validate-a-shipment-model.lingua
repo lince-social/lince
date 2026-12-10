@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Validate a shipment model (@refrigeration-cryogenics-and-cold-chains-validate-a-shipment-model: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #source "../../physics/thermodynamics-and-heat-transfer/research/Independent-thermal-research-with-a-reproducible-question.lingua#r_7J2R5MAJBHZ2TCY251SS2T4HA3") { r_4P3N2MC0EYJKQ456SE82S760WN
+**Read.** Study [Independent thermal research with a reproducible question](../../physics/thermodynamics-and-heat-transfer/research/Independent-thermal-research-with-a-reproducible-question.lingua#r_7J2R5MAJBHZ2TCY251SS2T4HA3), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A temperature logger at the cabinet wall can respond more quickly than a packed product core. Two models matching air temperature may disagree about product history if their heat capacities or internal resistances differ. Hold back a second sensor trace or an interval for validation before selecting a model.
+
+**Work.** Develop a fictional cold shipment with passive and active alternatives, a phase-change allowance and a documented transfer delay. Compare lumped and two-node models against synthetic or public observations, including sensor lag. Have a peer challenge an excursion inference, revise it, and report how the exercise differs from qualification of food, medicines or a cryogenic installation.
+
+**Continue.** [Subject reading table](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_4P3N2MC0EYJKQ456SE82S760WN

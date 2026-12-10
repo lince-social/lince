@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Model delayed sensing (@mechatronics-and-robotics-model-delayed-sensing: 0, is #chapter, #part-of @mechatronics-and-robotics, #source "../mechanical-engineering-and-machine-design/service/Feedback-bandwidth-saturation-and-mechanical-limits.lingua#r_4F4CYDB278NVVPGHT553C9ESKM", #mechatronics-and-robotics "Design-a-motion-test.lingua#r_6R4X6D2MPE24Q6PS8655K3TXFW") { r_1WA39ZYD2ZS40SJGQTTGCTDHE9
+**Read.** Study [Feedback, bandwidth, saturation and mechanical limits](../mechanical-engineering-and-machine-design/service/Feedback-bandwidth-saturation-and-mechanical-limits.lingua#r_4F4CYDB278NVVPGHT553C9ESKM), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A cart traveling at 0.1 m/s moves 5 mm during a 50 ms sensing delay. A controller reacting to that delayed reading acts on an old position even if the sensor is perfectly calibrated. Actuator saturation can add another tracking error with a different signature.
+
+**Work.** Construct a sampled position history for a paper model. Compare a constant offset and a constant delay at two speeds. Explain how an independent reference can distinguish them.
+
+**Continue.** [Design a motion test](Design-a-motion-test.lingua#r_6R4X6D2MPE24Q6PS8655K3TXFW)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_1WA39ZYD2ZS40SJGQTTGCTDHE9

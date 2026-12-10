@@ -1,0 +1,9 @@
+Import "sources/Capability.lingua"
+Import "sources/Study-design.lingua"
+Import "sources/Control.lingua"
+
+Readings for manufacturing engineering (@manufacturing-engineering-sources: 0, is #chapter, #part-of @manufacturing-engineering) { r_2JJBETE1H2X1K7RBCM98PW4Z61
+- [What is process capability](sources/Capability.lingua#r_6RQR5XBZAB5VACNNYXYCJEZAPE)
+- [Design considerations for a gauge study](sources/Study-design.lingua#r_7BSW5H6SAP3NNNK4415ZZN7VQD)
+- [Controlling the measurement process](sources/Control.lingua#r_74EB8P527WP13KJ9HZDWB7E2EG)
+} r_2JJBETE1H2X1K7RBCM98PW4Z61

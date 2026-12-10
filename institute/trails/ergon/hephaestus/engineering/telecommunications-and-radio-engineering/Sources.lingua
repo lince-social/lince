@@ -1,0 +1,9 @@
+Import "sources/WWV.lingua"
+Import "sources/Timing.lingua"
+Import "sources/Satellite.lingua"
+
+Readings for telecommunications and radio engineering (@telecommunications-and-radio-engineering-sources: 0, is #chapter, #part-of @telecommunications-and-radio-engineering) { r_67GYEY3XY28ZGDYPM8N1T3NC5X
+- [Radio station WWV](sources/WWV.lingua#r_1A9AN1HA7WBE4CC19WRWX9Z3PX)
+- [NIST radio broadcasts frequently asked questions](sources/Timing.lingua#r_07E0A6K3Z8BZFKDEDCR9WMWZKG)
+- [Handbook on Satellite Communications](sources/Satellite.lingua#r_6GC5F6BY4CC4H7G3NF7T59884H)
+} r_67GYEY3XY28ZGDYPM8N1T3NC5X

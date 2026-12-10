@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Relate settlement to layer thickness (@geotechnical-engineering-relate-settlement-to-layer-thickness: 0, is #chapter, #part-of @geotechnical-engineering, #source "../mining-and-mineral-engineering/ground/Monitor-ground-response-and-update-the-model.lingua#r_031R2XG88PEQPGZH6A41J50TY4", #geotechnical-engineering "Test-identifiability-of-subsurface-layers.lingua#r_4HCN9049PRQ908219KH4X0F045") { r_4RJ35FNK8GQ0HHG7NEXFTS375M
+**Read.** Study [Design observations that can test a ground model and inform a response](../mining-and-mineral-engineering/ground/Monitor-ground-response-and-update-the-model.lingua#r_031R2XG88PEQPGZH6A41J50TY4), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An assumed vertical strain of 0.5 percent through a uniform 2 m layer produces 10 mm shortening. A reference mark attached to that layer cannot distinguish settlement below the mark from movement of the measuring instrument. A time series of pore pressure and displacement can distinguish candidate consolidation histories.
+
+**Work.** Construct two layer profiles yielding the same final settlement but different time histories. Specify a reference and monitoring interval able to separate them and describe a result that invalidates the model.
+
+**Continue.** [Test identifiability of subsurface layers](Test-identifiability-of-subsurface-layers.lingua#r_4HCN9049PRQ908219KH4X0F045)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_4RJ35FNK8GQ0HHG7NEXFTS375M

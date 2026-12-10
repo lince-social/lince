@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Audit public lifecycle evidence (@nuclear-engineering-audit-public-lifecycle-evidence: 0, is #chapter, #part-of @nuclear-engineering, #source "../electrical-power-engineering/research/Advanced-power-quality-and-metering-study.lingua#r_5XPWCSB9NRQ7JQPPF46FJWR8C3") { r_0GKK03B620QZZF6NSMQD05SQ64
+**Read.** Study [Advanced power quality and metering study](../electrical-power-engineering/research/Advanced-power-quality-and-metering-study.lingua#r_5XPWCSB9NRQ7JQPPF46FJWR8C3), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Generation claims, maintenance claims and stewardship claims need different independent evidence. Annual output can be verified against public generation reports, but cannot by itself verify radiation protection, inspection completion or long-term record custody. Build a claim register with provenance and dates attached to each observation; keep the technical work at public aggregate level.
+
+**Work.** Select a civilian plant's public annual output series and an independently issued regulatory or stewardship report. Reconcile gross or net output definitions, capacity factor and missing months. Compare two explanations of a change, record what would distinguish them, and revise your report after a reader checks the provenance and uncertainty. Continue with public thermal and lifecycle analysis within the sensitive boundary.
+
+**Continue.** [Subject reading table](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_0GKK03B620QZZF6NSMQD05SQ64

@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Restore service and measure delay (@reliability-maintenance-and-repair-systems-restore-service-and-measure-delay: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #reliability-maintenance-and-repair-systems "Estimate-survival-with-censoring.lingua#r_4MR1YBDYNME20S3E8D6678ME4S") { r_4FK2XHYN0BR7VTVPY4F0E8SER0
+**Read.** [Repairable systems and lifetime distributions](sources/Lifetime.lingua#r_1TX2S3GXT56EXW4QSHR63TYZ9B), the passage defining repair and the rate of occurrence of failure.
+
+A repaired copier is scheduled for 40 hours of service. Two disjoint outages last 2 and 3 hours. It delivered 35 hours of availability, or 87.5 percent of the schedule. A single five-hour outage gives the same availability with fewer events. Split the lost hours into detection, diagnosis, waiting for a part, repair and acceptance test before deciding whether to stock a spare or improve fault detection.
+
+**Work.** Develop a handover for a repair queue. Include repeat fault identifiers, a release test, waiting time and scheduled time. Show a case in which a shorter repair has little effect on availability because the part arrives late.
+
+**Continue.** [Estimate survival with censoring](Estimate-survival-with-censoring.lingua#r_4MR1YBDYNME20S3E8D6678ME4S)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_4FK2XHYN0BR7VTVPY4F0E8SER0

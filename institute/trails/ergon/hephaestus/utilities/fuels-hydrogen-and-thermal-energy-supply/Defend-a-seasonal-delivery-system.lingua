@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Defend a seasonal delivery system (@fuels-hydrogen-and-thermal-energy-supply-defend-a-seasonal-delivery-system: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #source "../../physics/thermodynamics-and-heat-transfer/cycles/Cogeneration-cascades-and-thermal-storage-accounts.lingua#r_35K417BYMW9C4NMWQVF36K6A2K") { r_67MA6W99XWKRNMCZ28VS5EKT8D
+**Read.** Study [Cogeneration, heat cascades and storage accounts](../../physics/thermodynamics-and-heat-transfer/cycles/Cogeneration-cascades-and-thermal-storage-accounts.lingua#r_35K417BYMW9C4NMWQVF36K6A2K), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A fuel contract, thermal network and storage service form one delivery chain only over compatible locations, grades, temperatures and times. A reserve useful in winter can remain inaccessible during a transport interruption. Held inventory and deliverable power are therefore separate evidence claims.
+
+**Work.** Construct a public-data or synthetic winter demand history and compare a delivered fuel route, a hydrogen-carrier scenario and direct heat or heat recovery on equal useful service. Reconcile upstream energy, stock, losses, peak rate and interruption recovery. Show sensitivity to supply intensity and timing, invite criticism of the boundary and revise the decision and monitoring record.
+
+**Continue.** [Subject reading table](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_67MA6W99XWKRNMCZ28VS5EKT8D

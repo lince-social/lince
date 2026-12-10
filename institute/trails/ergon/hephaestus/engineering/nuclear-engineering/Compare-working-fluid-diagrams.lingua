@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Compare working-fluid diagrams (@nuclear-engineering-compare-working-fluid-diagrams: 0, is #chapter, #part-of @nuclear-engineering, #nuclear-engineering "Read-net-and-gross-output.lingua#r_300WC7TBH5WH4VAV7615WJ8PBG") { r_5V3QQDK63SVYY76YH015THPD3F
+**Read.** [What is nuclear energy](sources/Nuclear-energy.lingua#r_4CWJXPKA7E99169XDBVMBMMZAN), the boiling-water and pressurized-water explanations.
+
+A schematic can couple two circuits by heat transfer while keeping their fluid inventories separate. In the two-loop case mark one color per fluid path and use a different arrow for heat. A question about where water travels and one about where energy travels then have different answers.
+
+**Work.** Draw abstract one-loop and two-loop heat-engine diagrams. Mark the component where a mass-flow arrow must stop although a heat-transfer arrow continues.
+
+**Continue.** [Read net and gross output](Read-net-and-gross-output.lingua#r_300WC7TBH5WH4VAV7615WJ8PBG)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_5V3QQDK63SVYY76YH015THPD3F

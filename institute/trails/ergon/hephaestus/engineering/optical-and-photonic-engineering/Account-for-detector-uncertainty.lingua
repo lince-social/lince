@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Account for detector uncertainty (@optical-and-photonic-engineering-account-for-detector-uncertainty: 0, is #chapter, #part-of @optical-and-photonic-engineering, #source "../../physics/electromagnetism/measurement/From-fields-to-detector-signals-and-noise.lingua#r_3FQB4EV0F0QVWBSE9QBZDHT7AH", #optical-and-photonic-engineering "Qualify-an-imaging-measurement.lingua#r_5CSDGMVQ7M4ZXKSV4B9FNB2RGS") { r_4CGMTESHH9QXV5K0A7SEN764KG
+**Read.** Study [From fields to detector signals and noise](../../physics/electromagnetism/measurement/From-fields-to-detector-signals-and-noise.lingua#r_3FQB4EV0F0QVWBSE9QBZDHT7AH), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A detector records 2,100 counts in an exposure and an independent dark frame gives 100 counts with equal exposure. The net estimate is 2,000. For independent Poisson counts the variance of their difference is their summed expected counts. Subtracting background does not subtract its statistical uncertainty.
+
+**Work.** Compare equal and unequal dark exposures. Calculate the approximate signal-to-noise ratio for the equal-exposure example and identify non-Poisson effects that would undermine it.
+
+**Continue.** [Qualify an imaging measurement](Qualify-an-imaging-measurement.lingua#r_5CSDGMVQ7M4ZXKSV4B9FNB2RGS)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_4CGMTESHH9QXV5K0A7SEN764KG

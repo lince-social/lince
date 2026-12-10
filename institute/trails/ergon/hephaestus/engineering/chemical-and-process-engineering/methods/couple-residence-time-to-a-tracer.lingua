@@ -1,0 +1,11 @@
+Couple residence time to a tracer (@chemical-and-process-engineering-couple-residence-time-to-a-tracer: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "combine-transformations-and-separations.lingua#r_7CY0K3X0MKWEEBG2PWJ6G4H60P") { r_3F86PHWA944N2QA3ENZ1QC28CZ
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Compare the normalized-position description with the foundation recycle boundary.
+
+For a perfectly mixed 12 L vessel with 3 L/min through-flow, mean residence time is four minutes. After a harmless tracer step, the ideal fraction of the final signal reached at one time constant is 1−exp(−1), about 0.63. Early breakthrough can indicate bypass or incomplete mixing; it cannot identify geometry alone.
+
+**Work.** Compare the ideal response with an invented trace and a plug-flow delay. Explain what a real steady inventory measurement can and cannot distinguish.
+
+**Continue.** [Combine transformations and separations](combine-transformations-and-separations.lingua#r_7CY0K3X0MKWEEBG2PWJ6G4H60P)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_3F86PHWA944N2QA3ENZ1QC28CZ

@@ -1,0 +1,11 @@
+Write an uncertainty budget (@laboratory-facilities-and-scientific-equipment-write-an-uncertainty-budget: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "propagate-an-instrument-correction.lingua#r_747JZJWJ1AGFNWGJTVRA4VK62D") { r_5XXSZNVGAP5QESG8B327CVRMYF
+**Read.** [Evaluating measurement uncertainty](../sources/evaluating-measurement-uncertainty.lingua#r_2K16V8H91M4ZC6J1BRX2FKTT47). Read sections 3 and 4 on evaluating components.
+
+The spread across repeated readings and a reference certificate can both contribute to a result. Evaluation method differs, yet each contribution must be expressed in compatible units before combination. A sensitivity coefficient converts an uncertainty in an input to its contribution to the result. A common offset shared by all readings cannot be averaged away.
+
+**Work.** Document symbol, unit, evidence, distribution and sensitivity for a fictional length measurement with temperature correction.
+
+**Continue.** [Propagate an instrument correction](propagate-an-instrument-correction.lingua#r_747JZJWJ1AGFNWGJTVRA4VK62D)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_5XXSZNVGAP5QESG8B327CVRMYF

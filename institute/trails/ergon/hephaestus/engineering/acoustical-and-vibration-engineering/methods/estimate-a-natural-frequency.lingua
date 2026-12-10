@@ -1,0 +1,11 @@
+Estimate a natural frequency (@acoustical-and-vibration-engineering-estimate-a-natural-frequency: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "distinguish-isolation-from-damping.lingua#r_36BDRV87F7SBY0JY57ETPDR0KZ") { r_11TSNVQ7PWT5RVAWD5EVMDW8JF
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Read the Mechanical Vibration unit on free response.
+
+An ideal undamped mass m displaced by x from equilibrium experiences a spring force −kx. Balancing force with mass times acceleration gives a sinusoid with angular frequency √(k/m). With m=2 kg and k=200 N/m this is 10 radians per second, or 1.59 Hz. Added mass lowers the resonance while added stiffness raises it.
+
+**Work.** Predict and sketch displacement for double mass and for double stiffness from the same starting displacement. Identify the boundary at which a single spring no longer represents the mounting.
+
+**Continue.** [Distinguish isolation from damping](distinguish-isolation-from-damping.lingua#r_36BDRV87F7SBY0JY57ETPDR0KZ)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_11TSNVQ7PWT5RVAWD5EVMDW8JF

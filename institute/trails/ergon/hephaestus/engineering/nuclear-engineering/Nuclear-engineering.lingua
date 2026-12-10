@@ -1,5 +1,56 @@
-Nuclear engineering (@nuclear-engineering: 0, is #chapter, #outline) { r_0MMHP26ZDCD0XRTXNF17H4G20Q
+Import "Bound-heat-cycle-performance.lingua"
+Import "Audit-public-lifecycle-evidence.lingua"
+Import "Account-for-the-secondary-cycle.lingua"
+Import "Interpret-instruments-and-uncertainty.lingua"
+Import "Plan-long-horizon-institutional-records.lingua"
+Import "Follow-the-energy-conversions.lingua"
+Import "Compare-working-fluid-diagrams.lingua"
+Import "Read-net-and-gross-output.lingua"
+Import "Interpret-an-operating-record.lingua"
+Import "Follow-material-after-service.lingua"
+Import "Distinguish-evidence-and-assurance.lingua"
+Import "Sources.lingua"
+
+Nuclear engineering (@nuclear-engineering: 0, is #chapter, #nuclear-engineering "Follow-the-energy-conversions.lingua#r_4BQVFTAMGHHS4VZQN41432KQBC") { r_0MMHP26ZDCD0XRTXNF17H4G20Q
 Nuclear engineering applies nuclear processes and radiation to energy, research, and other technologies. The material connects reactor physics, heat removal, materials, shielding, instrumentation, fuel cycles, and facility systems with testing, inspection, operation, waste management, and the institutions sustaining nuclear work.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Follow the energy conversions](Follow-the-energy-conversions.lingua#r_4BQVFTAMGHHS4VZQN41432KQBC) | the opening explanation of nuclear heat and turbine generation |
+| [Compare working-fluid diagrams](Compare-working-fluid-diagrams.lingua#r_5V3QQDK63SVYY76YH015THPD3F) | the boiling-water and pressurized-water explanations |
+| [Read net and gross output](Read-net-and-gross-output.lingua#r_300WC7TBH5WH4VAV7615WJ8PBG) | the turbine and generator description |
+| [Interpret an operating record](Interpret-an-operating-record.lingua#r_4YPSER1HK731XSDAGK9TABERBF) | the description of electrical generation for consumers |
+| [Follow material after service](Follow-material-after-service.lingua#r_7FK3V55G2JAMHBKSWSCKWJZWX5) | the description of used fuel storage |
+| [Distinguish evidence and assurance](Distinguish-evidence-and-assurance.lingua#r_4MDZ6NQ0BQWGTW1AJH59PBYC7S) | the passages on protective systems and stored material |
+
+[Source editions and access](Sources.lingua#r_163KHV06VFXDV1E67ACQ1BEAAR).
+
+Foundation work covers energy conversion, system boundaries, performance metrics, stewardship and assurance. Continue breadth first through the other energy subjects. Institutional oversight, materials degradation, published heat-transfer studies and independent lifecycle comparisons were identified in the foundation plan. TODO — sensitive data: reactor manipulation, sensitive fuel-cycle operations and weapons-relevant design calculations are outside this learning route. Public energy accounts and stewardship evidence remain available.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Account for the secondary cycle](Account-for-the-secondary-cycle.lingua#r_1W1WJDNCDJHZ8JNHPHXT9W1AM8) | Rankine steam cycles reheat and regeneration |
+| [Interpret instruments and uncertainty](Interpret-instruments-and-uncertainty.lingua#r_67PPAFK2ZJ91WNMJ1WDNHGVD9Y) | Temperature and thermal response |
+| [Plan long-horizon institutional records](Plan-long-horizon-institutional-records.lingua#r_1RZ0N53WXC5PRN697Y5PXKKNP4) | Provenance links and the limits of a trusted document |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Bound heat-cycle performance](Bound-heat-cycle-performance.lingua#r_1MRGF2D64X32EG97BFZDDZQ9QT) | Carnot limits and thermodynamic temperature |
+| [Audit public lifecycle evidence](Audit-public-lifecycle-evidence.lingua#r_0GKK03B620QZZF6NSMQD05SQ64) | Advanced power quality and metering study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#nuclear-engineering` predicate selects the lessons in reading order.
 } r_0MMHP26ZDCD0XRTXNF17H4G20Q

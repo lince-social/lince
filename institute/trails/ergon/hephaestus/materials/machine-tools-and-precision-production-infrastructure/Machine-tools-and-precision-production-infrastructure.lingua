@@ -1,4 +1,17 @@
-Machine tools and precision production infrastructure (@machine-tools-and-precision-production-infrastructure: 0, is #chapter, #outline) { r_54AAZ2Y0HK952ZRH8YCYBHJDPA
+Import "Separate-geometric-and-thermal-error.lingua"
+Import "Defend-an-acceptance-envelope.lingua"
+Import "Close-the-machine-error-loop.lingua"
+Import "Accumulate-tolerances-responsibly.lingua"
+Import "Test-the-machined-surface.lingua"
+Import "Name-the-measured-feature.lingua"
+Import "Read-a-scale-in-context.lingua"
+Import "Measure-repeated-positioning.lingua"
+Import "Distinguish-wear-from-measurement-drift.lingua"
+Import "Compare-configurations-fairly.lingua"
+Import "Design-an-acceptance-study.lingua"
+Import "Sources.lingua"
+
+Machine tools and precision production infrastructure (@machine-tools-and-precision-production-infrastructure: 0, is #chapter, #machine-tools-and-precision-production-infrastructure "Name-the-measured-feature.lingua#r_1M90KN4889B6T004XWNVWQ4EZN") { r_54AAZ2Y0HK952ZRH8YCYBHJDPA
 Precision production depends on machines capable of creating and checking the components of other machines. This material connects cutting, grinding, forming, toolmaking, bearings, drives, fixtures, metrology, calibration, and repair, exposing the recursive problem of producing and maintaining the means of production.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
@@ -6,4 +19,42 @@ Precision production depends on machines capable of creating and checking the co
 **Development scope — From mineral resources to precision machinery.**
 
 This route follows the dependencies connecting geological resources to machines capable of accurate manufacturing. It joins extraction, metallurgy, energy, machine tools, bearings, controls, metrology, skilled trades, and repair, identifying the initial equipment and external contributions needed to bootstrap a productive workshop.
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Name the measured feature](Name-the-measured-feature.lingua#r_1M90KN4889B6T004XWNVWQ4EZN) | the selection of artifacts and levels |
+| [Read a scale in context](Read-a-scale-in-context.lingua#r_39EG2Q7B4NY3PNW16P9FAQWCY2) | the data collection and data reduction paragraphs |
+| [Measure repeated positioning](Measure-repeated-positioning.lingua#r_2DWDDFJMB4KTG8P4VF7TDXWAM9) | the opening resistivity-probe example and discussion of repeated observations |
+| [Distinguish wear from measurement drift](Distinguish-wear-from-measurement-drift.lingua#r_2NJ61X484HKK0EXSZTZCVR1MC0) | the discussion of tracking a check standard |
+| [Compare configurations fairly](Compare-configurations-fairly.lingua#r_0CZTYH2XPGHZC6JB7RRXXQMDAC) | the table of differences and the interpretation following it |
+| [Design an acceptance study](Design-an-acceptance-study.lingua#r_19HSQQMH159CJBA48VXS37BFX8) | the selection of gauges, operators and parameter levels |
+
+[Source editions and access](Sources.lingua#r_1TZB3KT5F6A2MA418YFBDH693D).
+
+The foundation establishes geometry, paired measurements, repeatability, drift, fixturing and acceptance studies. Next compare manufacturing and measurement foundations. Machine kinematics, stiffness, thermal compensation and independent process qualification were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Close the machine error loop](Close-the-machine-error-loop.lingua#r_02HVCSYJFBF723K4VYCCC8GTGZ) | Useful point error budgets and thermal growth |
+| [Accumulate tolerances responsibly](Accumulate-tolerances-responsibly.lingua#r_76H3EY0V19AHE7W939CT8SG9RJ) | Tolerance stacks correlation and assembly yield |
+| [Test the machined surface](Test-the-machined-surface.lingua#r_6X09NMA8017T2AJM9GXE7BGYYJ) | Grinding finishing and surface integrity |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Separate geometric and thermal error](Separate-geometric-and-thermal-error.lingua#r_55ZH5QXDSFJ010XCVDDCDSPKS7) | Advanced study of thermal structural and measurement loops |
+| [Defend an acceptance envelope](Defend-an-acceptance-envelope.lingua#r_5VFV2634BNHPG8RBRBKW2ZQBR4) | Advanced study of a precision mechanism and its errors |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#machine-tools-and-precision-production-infrastructure` predicate selects the lessons in reading order.
 } r_54AAZ2Y0HK952ZRH8YCYBHJDPA

@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Relate resistance and power (@marine-and-naval-engineering-relate-resistance-and-power: 0, is #chapter, #part-of @marine-and-naval-engineering, #marine-and-naval-engineering "Read-auxiliary-flow.lingua#r_15K7GKABEWF4AWHHZH4QXAJFBN") { r_672G5KYHB8H1CJ3WN9Z8KXFCV4
+**Read.** [Fluid mechanics, chapter summary](sources/Fluids.lingua#r_0EJFBYV62G4ZVG7ZGTY4ZSBB2C), §14.7, viscosity and flow resistance.
+
+A tow test on a small model records 12 N steady towing force at 1.5 m/s. The power supplied to overcome resistance at that condition is 18 W. This is effective towing power; propulsion input must also cover conversion losses. Neither the force nor the speed alone fixes the required input.
+
+**Work.** Recompute shaft input for assumed propulsion efficiency 0.6. Describe why multiplying the result by a geometric scale factor alone is insufficient for full-size prediction.
+
+**Continue.** [Read auxiliary flow](Read-auxiliary-flow.lingua#r_15K7GKABEWF4AWHHZH4QXAJFBN)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_672G5KYHB8H1CJ3WN9Z8KXFCV4

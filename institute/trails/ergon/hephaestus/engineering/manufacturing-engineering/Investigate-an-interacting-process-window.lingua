@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Investigate an interacting process window (@manufacturing-engineering-investigate-an-interacting-process-window: 0, is #chapter, #part-of @manufacturing-engineering, #source "../mechanical-engineering-and-machine-design/study/Advanced-study-of-process-variation-and-assembly-function.lingua#r_3VSEQQWX9D03SN91Q6Y34Q1Q77", #manufacturing-engineering "Qualify-a-process-change.lingua#r_5NW7CRNRDY0D7FCG277BSQA5ZG") { r_6QFPBCC72YJ741DRP9GQS8AA18
+**Read.** Study [Advanced study of process variation and assembly function](../mechanical-engineering-and-machine-design/study/Advanced-study-of-process-variation-and-assembly-function.lingua#r_3VSEQQWX9D03SN91Q6Y34Q1Q77), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+In a two-factor trial, changing a setting can have opposite effects at different material conditions. Suppose baseline defect counts are 2 and 8 in equal-sized lots for materials A and B; at the changed setting they become 5 and 3. The combined count falls from 10 to 8 yet A worsens. A single average hides interaction and may lead to the wrong setting for A.
+
+**Work.** Build a two-by-two table, calculate simple effects and their difference, then propose randomization, blocking and replications. Reserve a lot for an independent run and identify an unmeasured lot characteristic that would defeat the inference.
+
+**Continue.** [Qualify a process change](Qualify-a-process-change.lingua#r_5NW7CRNRDY0D7FCG277BSQA5ZG)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_6QFPBCC72YJ741DRP9GQS8AA18

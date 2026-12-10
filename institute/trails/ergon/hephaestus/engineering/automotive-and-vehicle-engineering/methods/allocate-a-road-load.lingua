@@ -1,0 +1,11 @@
+Allocate a road load (@automotive-and-vehicle-engineering-allocate-a-road-load: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "relate-suspension-to-contact.lingua#r_5A7KSEPRG5JV7K729RSHD6SKY0") { r_2D79QB5G3WMAA42BK6GAXKBHVS
+**Read.** [Tyre performance and service evidence](../sources/tyre-performance-and-service-evidence.lingua#r_0JA33DWEPMCSMM0J5Y7YRWWTHS). Read Tire Design and Rolling Resistance.
+
+An invented 1,000 kg vehicle on level ground with rolling coefficient 0.01 encounters about 98 N rolling resistance. Over 1 km this needs roughly 98 kJ at the wheels. Aerodynamic drag, acceleration and powertrain losses have separate terms. A tyre-only improvement changes a fraction of trip demand.
+
+**Work.** Construct a two-route energy table varying speed but holding distance fixed. State which terms are speed dependent in your model.
+
+**Continue.** [Relate suspension to contact](relate-suspension-to-contact.lingua#r_5A7KSEPRG5JV7K729RSHD6SKY0)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_2D79QB5G3WMAA42BK6GAXKBHVS

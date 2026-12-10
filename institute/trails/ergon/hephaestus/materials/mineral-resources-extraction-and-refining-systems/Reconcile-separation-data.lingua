@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Reconcile separation data (@mineral-resources-extraction-and-refining-systems-reconcile-separation-data: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #source "../../engineering/mining-and-mineral-engineering/processing/An-inspectable-two-product-balance.lingua#r_4AH5WS3QE1Z40WJ55RQ4XBHYQ2", #mineral-resources-extraction-and-refining-systems "Connect-refining-and-rehabilitation.lingua#r_5QKGSY1435EW7F44GDMABQD73X") { r_2CN9DRVBE10Z44721W2ASAQ2F0
+**Read.** Study [Solve a dry-solids two-product balance and preserve wet/dry meaning](../../engineering/mining-and-mineral-engineering/processing/An-inspectable-two-product-balance.lingua#r_4AH5WS3QE1Z40WJ55RQ4XBHYQ2), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A two-product separator receives 100 tonnes at 2 percent grade. Concentrate assay is 10 percent and residue assay 1 percent. Writing concentrate mass C gives 2=0.10C+0.01(100−C), hence C about 11.11 tonnes. If the scale reports 13 tonnes, not all measurements can be exact.
+
+**Work.** Use the other observations to predict the conflicting scale reading and residue grade independently. State what uncertainty or sampling information is needed before adjusting any reading.
+
+**Continue.** [Connect refining and rehabilitation](Connect-refining-and-rehabilitation.lingua#r_5QKGSY1435EW7F44GDMABQD73X)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_2CN9DRVBE10Z44721W2ASAQ2F0

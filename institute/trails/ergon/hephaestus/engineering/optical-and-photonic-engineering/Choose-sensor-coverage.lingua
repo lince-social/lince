@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Choose sensor coverage (@optical-and-photonic-engineering-choose-sensor-coverage: 0, is #chapter, #part-of @optical-and-photonic-engineering, #optical-and-photonic-engineering "Separate-blur-and-sampling.lingua#r_1GMZGA3V8C87WDDXYCCZEXYCSY") { r_4NRWTMKRZ88KQXCP6K0FW5V1FB
+**Read.** [Thin lenses](sources/Lenses.lingua#r_64BD1W0D1ENX5JQR9BYE4FK4AN), the image-size and magnification relationship.
+
+For image distance 75 mm and object distance 150 mm the magnitude of magnification is 0.5. A 20 mm label occupies 10 mm of sensor width under this ideal mapping. A sensor only 8 mm wide cannot capture the full label in that orientation. Pixel count alone says nothing about physical coverage.
+
+**Work.** Compare cropping, greater object distance and a larger sensor. Identify which changes also affect sampling of small lettering.
+
+**Continue.** [Separate blur and sampling](Separate-blur-and-sampling.lingua#r_1GMZGA3V8C87WDDXYCCZEXYCSY)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_4NRWTMKRZ88KQXCP6K0FW5V1FB

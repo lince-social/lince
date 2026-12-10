@@ -1,0 +1,11 @@
+Solve a nonlinear thermal equilibrium (@aerospace-engineering-solve-a-nonlinear-thermal-equilibrium: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "review-an-observation-mission-end-to-end.lingua#r_79KW8GF4PXXFZXZ72BHKSXDTZH") { r_1BPJRYH2K6A6H8MSZ8KT1E1GWS
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read the chapter’s passive thermal control and radiator discussion.
+
+For a teaching surface radiating to a cold background, emitted power scales as emissivity times area times absolute temperature to the fourth power. At fixed load, reducing effective emissivity by half raises equilibrium temperature by 2 to the one-quarter power, about 1.19 times. Applying the ratio to degrees Celsius instead of kelvin gives a physically meaningless result. Real view factors and external radiation enter the balance.
+
+**Work.** Build a dimensionally labelled one-node model for a fictional civilian camera. Compare a linearised prediction to the fourth-power result after a small change and a large change. State the range in which the approximation is acceptable.
+
+**Continue.** [Review an observation mission end to end](review-an-observation-mission-end-to-end.lingua#r_79KW8GF4PXXFZXZ72BHKSXDTZH)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_1BPJRYH2K6A6H8MSZ8KT1E1GWS

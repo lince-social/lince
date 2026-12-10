@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Verify delivered product (@ceramics-glass-cement-and-mineral-products-verify-delivered-product: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #ceramics-glass-cement-and-mineral-products "Model-densification-and-yield.lingua#r_3T9F5GBS2Z1N64FTD24N6GB6AT") { r_5WZS9ZAKCT8XG34M2XSRNHZ8AS
+**Read.** [Dimensions and shrinkage](sources/Shrinkage.lingua#r_2PQT8J3Q38EAZD85RZCKPF1G39), the opening discussion of final geometry and machining cost.
+
+A site orders 1,000 paving units. Suppose 980 pass geometry checks but only 970 of those have required process and acceptance records. The released count is 970 under that two-part rule. For a cementitious product, the age and curing history associated with test results are essential context. A ceramic grade certificate answers a different question.
+
+**Work.** Write separate acceptance questions for a tile, a jar and a paving unit. Show which failures can be observed visually and which require supporting tests or process evidence.
+
+**Continue.** [Model densification and yield](Model-densification-and-yield.lingua#r_3T9F5GBS2Z1N64FTD24N6GB6AT)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_5WZS9ZAKCT8XG34M2XSRNHZ8AS

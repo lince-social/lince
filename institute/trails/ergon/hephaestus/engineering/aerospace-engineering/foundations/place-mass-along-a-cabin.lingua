@@ -1,0 +1,11 @@
+Place mass along a cabin (@aerospace-engineering-place-mass-along-a-cabin: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "distinguish-balance-from-rest.lingua#r_581N1KHS8TE6KE2KSTVZP4T48E") { r_0AVBHXSK3NT17YZ5ZYP84CJZRG
+**Read.** [Forces on an airplane](../sources/forces-on-an-airplane.lingua#r_54902755ASHY6DP8VPS8FY77YT). Read Weight, particularly the passage about weight distribution.
+
+A cabin model has 3 kg at the zero mark and 1 kg at a station 0.8 m aft. A single equivalent mass belongs at (3×0 + 1×0.8)/4 = 0.2 m. Moving the smaller mass changes the turning tendency around a fixed support even though total weight stays constant. A maintenance record must therefore identify where a replacement part goes as well as how much it weighs.
+
+**Work.** Move the smaller mass to 0.4 m and locate the new centre. Check your answer by balancing the two moments around it.
+
+**Continue.** [Distinguish balance from rest](distinguish-balance-from-rest.lingua#r_581N1KHS8TE6KE2KSTVZP4T48E)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_0AVBHXSK3NT17YZ5ZYP84CJZRG

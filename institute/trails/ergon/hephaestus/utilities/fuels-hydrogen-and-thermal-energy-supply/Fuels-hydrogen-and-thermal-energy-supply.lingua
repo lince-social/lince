@@ -1,5 +1,56 @@
-Fuels, hydrogen, and thermal energy supply (@fuels-hydrogen-and-thermal-energy-supply: 0, is #chapter, #outline) { r_7SK09P8H8A7Z0J80NTSFQX9H97
+Import "Derive-a-supply-threshold.lingua"
+Import "Defend-a-seasonal-delivery-system.lingua"
+Import "Compare-heating-services-on-equal-terms.lingua"
+Import "Count-network-and-inventory-limits.lingua"
+Import "Evaluate-embodied-upstream-burdens.lingua"
+Import "Follow-a-fuel-to-a-service.lingua"
+Import "Distinguish-transport-from-storage.lingua"
+Import "Compare-hydrogen-pathways.lingua"
+Import "Calculate-a-chain-efficiency.lingua"
+Import "Match-heat-and-fuel-time-series.lingua"
+Import "Audit-a-supply-comparison.lingua"
+Import "Sources.lingua"
+
+Fuels, hydrogen, and thermal energy supply (@fuels-hydrogen-and-thermal-energy-supply: 0, is #chapter, #fuels-hydrogen-and-thermal-energy-supply "Follow-a-fuel-to-a-service.lingua#r_29NMX5B7DE9FTP4V955ACK63F3") { r_7SK09P8H8A7Z0J80NTSFQX9H97
 This material studies systems supplying combustible fuels, hydrogen, and useful heat. It connects extraction or production, refining, biomass conversion, geothermal resources, transport, storage, distribution, and end-use equipment with material requirements, energy balances, maintenance, and dependence on shared infrastructure.
 
 **Parent:** [Utilities — water, energy and the services that sustain other work](../Utilities.lingua#r_23Z5YYXGRA1JDFD4BAM955JMNX).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Follow a fuel to a service](Follow-a-fuel-to-a-service.lingua#r_29NMX5B7DE9FTP4V955ACK63F3) | the generalized flow diagram and first two paragraphs on processing |
+| [Distinguish transport from storage](Distinguish-transport-from-storage.lingua#r_00SCQ6DZ36EBD9TKCHHEWTHST6) | the transmission, mains and service-line paragraphs followed by the storage discussion |
+| [Compare hydrogen pathways](Compare-hydrogen-pathways.lingua#r_3XM9DS9S0BXE99B0M2QWNDWRHR) | the introductory paragraphs and the paragraph on electricity for electrolysis |
+| [Calculate a chain efficiency](Calculate-a-chain-efficiency.lingua#r_6PMZA9G4JYMFHD1ZPAW0DQD5E6) | the electrolysis paragraph and discussion of grid electricity |
+| [Match heat and fuel time series](Match-heat-and-fuel-time-series.lingua#r_2EPK5Y6TPSXHJGPJFJG5SM3QQ9) | the explanation of daily and seasonal swings in gas demand |
+| [Audit a supply comparison](Audit-a-supply-comparison.lingua#r_43AA3DXYPF7RFW5ZE1KXTJADSH) | the production pathways introduction and sources of electricity discussion |
+
+[Source editions and access](Sources.lingua#r_0R78HHG6YN443WR3E1AG2ZBPXY).
+
+The foundation links service, infrastructure, stock and flow, upstream energy and delivered heat. Advance next across the other utility foundations. Seasonal storage models, supply contracts, thermal network analysis and independent assessment were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Compare heating services on equal terms](Compare-heating-services-on-equal-terms.lingua#r_5YSJZDCBP1WKS18CP0K26556B0) | Cogeneration cascades and thermal storage accounts |
+| [Count network and inventory limits](Count-network-and-inventory-limits.lingua#r_29083WCJXFK5ZHE8BXXV69MN3J) | Source terminal user networks with quality and time constraints |
+| [Evaluate embodied upstream burdens](Evaluate-embodied-upstream-burdens.lingua#r_5KQ0MJMPPV59QTQPNJF4FGSF2Z) | Lifecycle material energy water and work accounts |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Derive a supply threshold](Derive-a-supply-threshold.lingua#r_453Z87C8NP26AQWW1DYA2XCPM8) | Advanced common dependency and restoration study |
+| [Defend a seasonal delivery system](Defend-a-seasonal-delivery-system.lingua#r_67MA6W99XWKRNMCZ28VS5EKT8D) | Cogeneration cascades and thermal storage accounts |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#fuels-hydrogen-and-thermal-energy-supply` predicate selects the lessons in reading order.
 } r_7SK09P8H8A7Z0J80NTSFQX9H97

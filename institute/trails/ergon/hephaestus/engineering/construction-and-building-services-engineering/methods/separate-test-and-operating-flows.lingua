@@ -1,0 +1,11 @@
+Separate test and operating flows (@construction-and-building-services-engineering-separate-test-and-operating-flows: 0, is #chapter, #part-of "../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3", #construction-and-building-services-engineering "connect-fabric-and-services.lingua#r_1M6R9H3QKAFE6KWQR9VJCE61E6") { r_4F0R6ZTV6Y5ENQGG9HGPGZ1VSK
+**Read.** [Services in a measured test house](../sources/services-in-a-measured-test-house.lingua#r_05ANBNV9N90N00WT0W1WN3WSXV). Read the abstract’s pressurisation and ventilation sentences.
+
+A building can have a measured air-change rate at a specified test pressure and a different ventilation rate during occupancy. Treating these as interchangeable confuses the boundary condition. For a fictional 300 cubic metre room and an operating supply of 30 cubic metres per hour the nominal replacement rate is 0.1 per hour. Mixing may be incomplete.
+
+**Work.** Plot an exponential dilution for perfect mixing and a delayed response for a stagnant corner. Identify one test that distinguishes them on archived traces.
+
+**Continue.** [Connect fabric and services](connect-fabric-and-services.lingua#r_1M6R9H3QKAFE6KWQR9VJCE61E6)
+
+**Return.** [Construction and building services engineering](../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3)
+} r_4F0R6ZTV6Y5ENQGG9HGPGZ1VSK

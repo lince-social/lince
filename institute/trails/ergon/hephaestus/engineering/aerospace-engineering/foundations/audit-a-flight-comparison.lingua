@@ -1,0 +1,11 @@
+Audit a flight comparison (@aerospace-engineering-audit-a-flight-comparison: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "../methods/balance-a-spacecraft-thermal-node.lingua#r_6BY18WWH60VVXFYVF6F0GV6DWG") { r_017GRD0R5H3KDVGY2NBRQJ8ZEJ
+**Read.** [Measuring glide angle](../sources/measuring-glide-angle.lingua#r_4K9AWRNNVHYVYHZWZH0SE65R4S). Read the paragraph about observing a constant height above the dune.
+
+A set of paper-glider traces has horizontal runs of 4.0, 4.6 and 3.7 m for nominally identical drops. The mean is 4.1 m, but the 0.9 m span also matters. If one run contains a turn, its distance projected onto the measuring line shrinks. Keeping all runs and flagging the turn preserves evidence a summary average conceals.
+
+**Work.** Design a paper-only comparison of two sets of traces. Specify a steady segment, the coordinate origin and an exclusion rule before examining the second set. Explain what the traces cannot establish about a full-size aircraft.
+
+**Continue.** [Balance a spacecraft thermal node](../methods/balance-a-spacecraft-thermal-node.lingua#r_6BY18WWH60VVXFYVF6F0GV6DWG)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_017GRD0R5H3KDVGY2NBRQJ8ZEJ

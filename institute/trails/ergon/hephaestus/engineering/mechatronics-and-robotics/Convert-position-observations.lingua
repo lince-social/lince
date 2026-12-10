@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Convert position observations (@mechatronics-and-robotics-convert-position-observations: 0, is #chapter, #part-of @mechatronics-and-robotics, #mechatronics-and-robotics "Detect-a-lost-motion-direction.lingua#r_5WGPWYRSWVYBXFDAFQT4EFG79C") { r_2X2BFABT6G95VEW1R6ENGC0H0N
+**Read.** [Control system overview](sources/Control.lingua#r_2EM15K5FB26MN0A3XEJQ9MW5NA), the sensor and motor-encoder feedback description.
+
+A toy axis gives 1,000 encoder counts per revolution and drives 20 mm of travel per revolution in an ideal transmission. A change of 150 counts means 3 mm of modeled travel. An offset leaves this displacement unchanged but changes absolute position. Backlash can also separate motor motion from carriage motion.
+
+**Work.** Construct a calibration with observations in both directions. Show one dataset consistent with a constant offset and another requiring a direction-dependent explanation.
+
+**Continue.** [Detect a lost motion direction](Detect-a-lost-motion-direction.lingua#r_5WGPWYRSWVYBXFDAFQT4EFG79C)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_2X2BFABT6G95VEW1R6ENGC0H0N

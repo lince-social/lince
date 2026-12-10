@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Plan a lifecycle inspection (@marine-and-naval-engineering-plan-a-lifecycle-inspection: 0, is #chapter, #part-of @marine-and-naval-engineering, #marine-and-naval-engineering "Predict-initial-stability.lingua#r_2JJGX192G3CZNAY8GM8CDG64YJ") { r_1JQ46ZP5R4GDN3E7JWX0R1VA7C
+**Read.** [Fluid mechanics, chapter summary](sources/Fluids.lingua#r_0EJFBYV62G4ZVG7ZGTY4ZSBB2C), §14.2 and §14.4, pressure and displacement.
+
+An inspection log shows rising draft across three visits. Cargo mass, water density, sensor datum and hull water ingress are alternative explanations. For a constant waterplane area 2 square metres, a 5 mm rise corresponds to 0.010 cubic metres in a level model. Check loading and density before interpreting this as new mass.
+
+**Work.** Prepare a handover for a civilian service pontoon with observed draft, cargo, date, reference marks and uncertainty. Identify which additional observation discriminates between two causes.
+
+**Continue.** [Predict initial stability](Predict-initial-stability.lingua#r_2JJGX192G3CZNAY8GM8CDG64YJ)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_1JQ46ZP5R4GDN3E7JWX0R1VA7C

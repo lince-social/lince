@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Separate storage from conductance (@thermal-and-energy-engineering-separate-storage-from-conductance: 0, is #chapter, #part-of @thermal-and-energy-engineering, #source "../../physics/thermodynamics-and-heat-transfer/measurement/Conductivity-diffusivity-capacity-and-the-experiment-that-distinguishes-them.lingua#r_4MJYXPQ8QBZ4JQSN3F48JK50V6", #thermal-and-energy-engineering "Defend-an-integrated-thermal-service.lingua#r_0YP53WEREWAHQ1528CD514W3HX") { r_5M16H7V94SGK9GYQ1MVAHBHPVA
+**Read.** Study [Conductivity, diffusivity, capacity and distinguishable measurements](../../physics/thermodynamics-and-heat-transfer/measurement/Conductivity-diffusivity-capacity-and-the-experiment-that-distinguishes-them.lingua#r_4MJYXPQ8QBZ4JQSN3F48JK50V6), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A single cooling curve of a uniform body can identify a time constant C/G where C is heat capacity and G thermal conductance. Doubling both leaves the curve unchanged under the same normalized initial condition. A steady test with known input power provides an independent estimate of G and can break the degeneracy. Heat leaks and sensor lag may add unmodeled states.
+
+**Work.** Derive the exponential response from the energy balance and construct two parameter sets giving identical decay. Use a synthetic steady heater test to identify each. Introduce a sensor lag and show why the first few readings alone can mislead.
+
+**Continue.** [Defend an integrated thermal service](Defend-an-integrated-thermal-service.lingua#r_0YP53WEREWAHQ1528CD514W3HX)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_5M16H7V94SGK9GYQ1MVAHBHPVA

@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Model uncertain lead-time demand (@logistics-and-exchange-model-uncertain-lead-time-demand: 0, is #chapter, #part-of @logistics-and-exchange, #source "../../materials/chemical-feedstocks-and-supply-systems/inventory/An-inspectable-exact-replenishment-demand-distribution.lingua#r_6EXE7DWBBK7BSDWM5675JY6X4H", #logistics-and-exchange "Choose-a-lot-under-explicit-costs.lingua#r_61MRTMYN9K8X309ZY17R297A98") { r_6BFFW2VR96H8PVEMEDAZDQHR7B
+**Read.** Study [Calculate an exact finite replenishment-demand distribution and test it independently](../../materials/chemical-feedstocks-and-supply-systems/inventory/An-inspectable-exact-replenishment-demand-distribution.lingua#r_6EXE7DWBBK7BSDWM5675JY6X4H), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Suppose independent daily demand is either 0 or 2 with equal probability and replenishment takes two days. Summing both days gives outcomes 0, 2 and 4 with probabilities 1/4, 1/2 and 1/4. Stock of two covers the whole interval with probability 3/4. A positive correlation changes the answer even with unchanged daily averages.
+
+**Work.** Enumerate the four outcomes and compute expected unfilled units. Repeat for perfectly correlated daily demand and distinguish fill fraction from complete-order probability.
+
+**Continue.** [Choose a lot under explicit costs](Choose-a-lot-under-explicit-costs.lingua#r_61MRTMYN9K8X309ZY17R297A98)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_6BFFW2VR96H8PVEMEDAZDQHR7B

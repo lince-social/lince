@@ -1,5 +1,56 @@
-Petroleum and subsurface engineering (@petroleum-and-subsurface-engineering: 0, is #chapter, #outline) { r_29TEEP8AT7CQ5Y5X6QM9QGSAKP
+Import "Compare-decline-forecasts-with-withheld-observations.lingua"
+Import "Review-a-public-basin-history.lingua"
+Import "Map-pressure-gradients-to-flux.lingua"
+Import "Test-competing-subsurface-models.lingua"
+Import "Plan-the-post-service-boundary.lingua"
+Import "Separate-stocks-from-rates.lingua"
+Import "Read-the-pore-volume-basis.lingua"
+Import "Reconcile-a-reserve-revision.lingua"
+Import "Read-a-production-trend.lingua"
+Import "Separate-head-and-storage.lingua"
+Import "Track-responsibilities-through-closure.lingua"
+Import "Sources.lingua"
+
+Petroleum and subsurface engineering (@petroleum-and-subsurface-engineering: 0, is #chapter, #petroleum-and-subsurface-engineering "Separate-stocks-from-rates.lingua#r_5Z2FZQV6WBR3EXPQAJ9MWX8X90") { r_29TEEP8AT7CQ5Y5X6QM9QGSAKP
 Subsurface engineering develops and manages systems interacting with underground formations and fluids. This material connects reservoirs, wells, drilling, production, geomechanics, flow, monitoring, and closure with energy resources, geothermal systems, storage, environmental conditions, and specialised surface infrastructure.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Separate stocks from rates](Separate-stocks-from-rates.lingua#r_5Z2FZQV6WBR3EXPQAJ9MWX8X90) | the entries for production and discovered reserves |
+| [Read the pore-volume basis](Read-the-pore-volume-basis.lingua#r_7PP3CZVXWKMWZ5Y54RE3WC9QK4) | the operational definition of porosity and specific retention |
+| [Reconcile a reserve revision](Reconcile-a-reserve-revision.lingua#r_7WW9W51CT0PNZ06PW4CQ3YYP1S) | the distinctions among discoveries, revisions and production |
+| [Read a production trend](Read-a-production-trend.lingua#r_1YH0AKVPEV2JAVGW9XT6807C8G) | the note on production estimates and survey basis |
+| [Separate head and storage](Separate-head-and-storage.lingua#r_0AGAE9NJFZVMZDVJWATBSRPK74) | the paragraph on the time and depth dependence of specific yield |
+| [Track responsibilities through closure](Track-responsibilities-through-closure.lingua#r_1TT3AWCHMEYWN9NX1BDZ19500C) | the definitions distinguishing changes to reserves from physical production |
+
+[Source editions and access](Sources.lingua#r_2N85DECFSV6FKTAR293M6GX9DS).
+
+Foundation lessons distinguish quantities, pore systems, reserves, forecasts, groundwater analogies and closure records. Continue across related ground and water foundations. Fluid-property models, reservoir simulation, lifecycle economics and independent public-data investigation were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Map pressure gradients to flux](Map-pressure-gradients-to-flux.lingua#r_29344GHWH56P5E2FT4WXJDXNHV) | Porous flow Darcy flux and the scale of a permeability |
+| [Test competing subsurface models](Test-competing-subsurface-models.lingua#r_7W00NTVXAS5N0AJTEXANN19XGF) | Estimation simulation and resource uncertainty |
+| [Plan the post-service boundary](Plan-the-post-service-boundary.lingua#r_4SX1YNB8W9R100XB6YVB740F4Q) | Post closure water ground monitoring and continuing work |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Compare decline forecasts with withheld observations](Compare-decline-forecasts-with-withheld-observations.lingua#r_0PPTJGWV969CCXRZ0B42YYREH1) | Estimation simulation and resource uncertainty |
+| [Review a public basin history](Review-a-public-basin-history.lingua#r_5FPD0BBWYTAXX9Q226HGR40R0P) | Post closure water ground monitoring and continuing work |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#petroleum-and-subsurface-engineering` predicate selects the lessons in reading order.
 } r_29TEEP8AT7CQ5Y5X6QM9QGSAKP

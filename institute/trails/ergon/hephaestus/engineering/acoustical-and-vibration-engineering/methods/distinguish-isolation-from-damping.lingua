@@ -1,0 +1,11 @@
+Distinguish isolation from damping (@acoustical-and-vibration-engineering-distinguish-isolation-from-damping: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "sample-a-sensor-trace.lingua#r_1HA6XB9S3SEFZWKTJ9YQ8WVMTR") { r_36BDRV87F7SBY0JY57ETPDR0KZ
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Read the next unit on reducing problem vibration.
+
+A compliant support changes a natural frequency. A dissipative element changes how quickly free oscillations decay. With observed same-sign peaks 8, 4 and 2 mm one period apart, the log decrement is ln(2) each period. Equal decrements support a simple exponential envelope. They reveal nothing about source strength without an independent input.
+
+**Work.** Compare the ratios for peaks 8, 5 and 2. Which distinction between excitation and dissipation would a stopped-drive trace help resolve?
+
+**Continue.** [Sample a sensor trace](sample-a-sensor-trace.lingua#r_1HA6XB9S3SEFZWKTJ9YQ8WVMTR)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_36BDRV87F7SBY0JY57ETPDR0KZ

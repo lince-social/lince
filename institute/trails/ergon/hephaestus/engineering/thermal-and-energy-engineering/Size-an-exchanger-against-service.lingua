@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Size an exchanger against service (@thermal-and-energy-engineering-size-an-exchanger-against-service: 0, is #chapter, #part-of @thermal-and-energy-engineering, #source "../../physics/thermodynamics-and-heat-transfer/heat-exchangers/Overall-conductance-capacity-rates-and-temperature-profiles.lingua#r_3TFZHJ9FQPK90ZVH0Q5YYS3R80", #thermal-and-energy-engineering "Compare-useful-work-potential.lingua#r_633YQCAEX9MT9V14XAABFFT1Q0") { r_2ETPNHV66BT6QRC0CV32FJ63NB
+**Read.** Study [Overall conductance, capacity rates and exchanger profiles](../../physics/thermodynamics-and-heat-transfer/heat-exchangers/Overall-conductance-capacity-rates-and-temperature-profiles.lingua#r_3TFZHJ9FQPK90ZVH0Q5YYS3R80), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A hot stream with capacity rate 2 kW/K cools by 10 K, providing 20 kW. A cold stream of 4 kW/K would warm by 5 K at equal transfer and negligible loss. Matched energy balances alone do not establish a feasible temperature profile everywhere or a sufficient exchanger area.
+
+**Work.** Choose inlet temperatures and sketch co-current and countercurrent profiles. Calculate the end temperature differences and name measurements that distinguish fouling from flow maldistribution.
+
+**Continue.** [Compare useful work potential](Compare-useful-work-potential.lingua#r_633YQCAEX9MT9V14XAABFFT1Q0)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_2ETPNHV66BT6QRC0CV32FJ63NB

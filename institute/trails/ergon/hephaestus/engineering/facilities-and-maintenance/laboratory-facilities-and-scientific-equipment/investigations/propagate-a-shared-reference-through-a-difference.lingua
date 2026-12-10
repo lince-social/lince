@@ -1,0 +1,11 @@
+Propagate a shared reference through a difference (@laboratory-facilities-and-scientific-equipment-propagate-a-shared-reference-through-a-difference: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "investigate-replacement-of-a-laboratory-service.lingua#r_6KW19PE1Y3MZB2N37GZH69E0J3") { r_79CSAADDYQCZ07VD2KHQZXWAH3
+**Read.** [Evaluating measurement uncertainty](../sources/evaluating-measurement-uncertainty.lingua#r_2K16V8H91M4ZC6J1BRX2FKTT47). Read section 5 on combination and the reporting guidance.
+
+Two lengths are both measured with a common additive reference offset. In their difference the offset cancels if its sign and magnitude are indeed common. Independent random reading terms of 0.02 mm each combine to about 0.028 mm for the difference. Treating all uncertainty as independent can overstate this particular difference while understating uncertainty in an average.
+
+**Work.** Write separate equations for a difference and a mean. Compare covariance propagation with the independent assumption, then simulate a time-varying reference to show when cancellation fails.
+
+**Continue.** [Investigate replacement of a laboratory service](investigate-replacement-of-a-laboratory-service.lingua#r_6KW19PE1Y3MZB2N37GZH69E0J3)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_79CSAADDYQCZ07VD2KHQZXWAH3

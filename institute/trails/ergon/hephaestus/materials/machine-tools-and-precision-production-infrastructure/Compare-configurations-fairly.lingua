@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Compare configurations fairly (@machine-tools-and-precision-production-infrastructure-compare-configurations-fairly: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #machine-tools-and-precision-production-infrastructure "Design-an-acceptance-study.lingua#r_19HSQQMH159CJBA48VXS37BFX8") { r_0CZTYH2XPGHZC6JB7RRXXQMDAC
+**Read.** [Differences among gauges](sources/Probe-study.lingua#r_59SE661Q5WBH70WTKKKF59BQMK), the table of differences and the interpretation following it.
+
+In the NIST wafer example, each probe is compared to the average for the same artifact. This controls one source of disagreement: wafers can have different values. Reuse the logic for fixture designs. On one part, A and B read 30.01 and 30.03 mm. On another, they read 32.00 and 32.02 mm. The within-part difference is +0.02 mm for B in both cases even though the parts themselves differ by nearly two millimetres.
+
+**Work.** Add a third part that reverses the difference. Plot paired readings or differences, then explain what an average would miss and which physical feature you would inspect.
+
+**Continue.** [Design an acceptance study](Design-an-acceptance-study.lingua#r_19HSQQMH159CJBA48VXS37BFX8)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_0CZTYH2XPGHZC6JB7RRXXQMDAC

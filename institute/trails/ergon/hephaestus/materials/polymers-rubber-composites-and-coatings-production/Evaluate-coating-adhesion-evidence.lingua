@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Evaluate coating adhesion evidence (@polymers-rubber-composites-and-coatings-production-evaluate-coating-adhesion-evidence: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #source "../../engineering/materials-engineering/processing/Coatings-surface-preparation-and-adhesion.lingua#r_2SGHT8AR57NW4E9RYXVE8NYE7A", #polymers-rubber-composites-and-coatings-production "Distinguish-time-scaling-from-mechanism-change.lingua#r_6XBMHWQJFFX1YRJKX4NTF9GYW0") { r_2XZEBH8760GH52R4EB6FNE45V4
+**Read.** Study [Coatings, surface preparation and adhesion](../../engineering/materials-engineering/processing/Coatings-surface-preparation-and-adhesion.lingua#r_2SGHT8AR57NW4E9RYXVE8NYE7A), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+If a coating detaches during a test, the failure plane may be at the substrate interface, inside the coating or in the fixture adhesive. Equal measured peak forces can therefore compare different failure mechanisms. Dividing by area gives nominal stress but does not identify the weakest interface.
+
+**Work.** Create a specimen log with surface preparation, cure, area, loading rate, observations of the failure plane and censored tests. Explain what would justify combining two series.
+
+**Continue.** [Distinguish time scaling from mechanism change](Distinguish-time-scaling-from-mechanism-change.lingua#r_6XBMHWQJFFX1YRJKX4NTF9GYW0)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_2XZEBH8760GH52R4EB6FNE45V4

@@ -1,0 +1,11 @@
+Distinguish verification and validation (@engineering-design-and-systems-engineering-distinguish-verification-and-validation: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "trace-a-design-revision.lingua#r_7JEQVRWR53KYQ2WYSEVA15K550") { r_6RQ7M7X80N2HN15T1J651M6F5G
+**Read.** [Systems engineering handbook design and realization](../sources/systems-engineering-handbook-design-and-realization.lingua#r_53AA66EY0J6FBRRQPGC6ST4G6X). Read 5.3 on verification and 5.4 on intended use.
+
+A bench test confirms that the notice updates in 90 seconds. That verifies the time requirement in its stated conditions. At a rehearsal a wheelchair user cannot see the display behind shelving. The verified component has failed to serve an intended reader. Document both outcomes so the requirement set can be improved.
+
+**Work.** Write a verification result and a validation observation for the same feature. Identify which design decision each should reopen.
+
+**Continue.** [Trace a design revision](trace-a-design-revision.lingua#r_7JEQVRWR53KYQ2WYSEVA15K550)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_6RQ7M7X80N2HN15T1J651M6F5G

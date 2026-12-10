@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Distinguish slips and mistakes (@human-factors-and-safety-engineering-distinguish-slips-and-mistakes: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #human-factors-and-safety-engineering "Design-for-interruption.lingua#r_064S89H4NP2Q2H8RFQCFRYG5AE") { r_3XPVT2NNP7WBW3GVDYXPJJR1HF
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_5GVEE2JBYXSSF5DR2J3A9CBDTG), Figure 2, errors branch.
+
+A worker intends to print a shelf label but chooses the adjacent button for a receipt. Another correctly chooses the receipt button because the training example incorrectly called it a shelf label. The resulting pages look identical. Evidence about intention and the decision rule supports different explanations and different changes.
+
+**Work.** Describe a lapse that produces the same unwanted page. Describe the evidence that would separate the explanations without guessing intent.
+
+**Continue.** [Design for interruption](Design-for-interruption.lingua#r_064S89H4NP2Q2H8RFQCFRYG5AE)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_3XPVT2NNP7WBW3GVDYXPJJR1HF

@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Integrate across a section (@water-and-environmental-engineering-integrate-across-a-section: 0, is #chapter, #part-of @water-and-environmental-engineering, #water-and-environmental-engineering "Use-a-local-rating.lingua#r_70RKVY49HJP9P459J0JX9VJ95C") { r_58RXPM9R9YA493JP19TMVWRT47
+**Read.** [How streamflow is measured](sources/Streamflow.lingua#r_0EPQJND9DQGPM5FEGCX16B635Y), the description of physical discharge measurements.
+
+Divide a simplified channel into two strips of areas 2 and 3 square metres. Mean velocities of 0.5 and 0.2 m/s give flows of 1.0 and 0.6 cubic metres per second. The whole-section rate is 1.6. An unweighted mean of the two velocities multiplied by total area gives 1.75 and overweights the faster strip.
+
+**Work.** Divide the larger strip into two identical sub-strips. Show which calculation is invariant under this change.
+
+**Continue.** [Use a local rating](Use-a-local-rating.lingua#r_70RKVY49HJP9P459J0JX9VJ95C)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_58RXPM9R9YA493JP19TMVWRT47

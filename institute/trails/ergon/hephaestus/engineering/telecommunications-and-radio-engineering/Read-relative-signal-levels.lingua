@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Read relative signal levels (@telecommunications-and-radio-engineering-read-relative-signal-levels: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #telecommunications-and-radio-engineering "Separate-repeated-information-from-diversity.lingua#r_0EG32CTJ9Z6FTR7RCT6PP8YTVF") { r_7PHHYMMS3998CR7ZRS7MV76F5J
+**Read.** [Handbook on Satellite Communications](sources/Satellite.lingua#r_6GC5F6BY4CC4H7G3NF7T59884H), §2.1.4.5, receive gain and noise temperature.
+
+Power ratios can be written as ten times the base-ten logarithm of a ratio. A tenfold power reduction is −10 dB. Two such independent stage losses combine to a hundredfold reduction or −20 dB. A received level alone omits receiver noise, bandwidth and the decision the receiver needs to make.
+
+**Work.** Make a relative link ledger with a gain of 6 dB and two losses of 3 and 10 dB. Distinguish a ratio in dB from a power referred to 1 mW.
+
+**Continue.** [Separate repeated information from diversity](Separate-repeated-information-from-diversity.lingua#r_0EG32CTJ9Z6FTR7RCT6PP8YTVF)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_7PHHYMMS3998CR7ZRS7MV76F5J

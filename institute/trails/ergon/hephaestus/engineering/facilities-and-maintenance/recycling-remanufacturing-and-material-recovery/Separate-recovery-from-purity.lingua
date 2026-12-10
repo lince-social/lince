@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Separate recovery from purity (@recycling-remanufacturing-and-material-recovery-separate-recovery-from-purity: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #source "../../materials-engineering/recovery/Separation-contamination-and-the-fate-of-constituents.lingua#r_70Z0S39C3JWGWSK23PYBRQZWB4", #recycling-remanufacturing-and-material-recovery "Retain-component-function.lingua#r_19J2SHC5QTZH3S4SPZR2G1ZRAD") { r_4G229JWD3MMN4V3KBQ4SFD0HST
+**Read.** Study [Separation, contamination and the fate of constituents](../../materials-engineering/recovery/Separation-contamination-and-the-fate-of-constituents.lingua#r_70Z0S39C3JWGWSK23PYBRQZWB4), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A sorter returns 45 kg target with 5 kg non-target from feed containing 60 kg target and 40 kg non-target. Product purity is 90 percent, target recovery 75 percent. Both denominators matter when choosing a second separation pass. A second pass may improve purity but discard some usable material.
+
+**Work.** Draw a two-product, two-constituent table. Apply a second-pass target retention of 0.9 and contaminant retention of 0.2. Report both combined metrics and identify a specification that reverses the preferred decision.
+
+**Continue.** [Retain component function](Retain-component-function.lingua#r_19J2SHC5QTZH3S4SPZR2G1ZRAD)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_4G229JWD3MMN4V3KBQ4SFD0HST

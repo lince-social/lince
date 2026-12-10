@@ -1,0 +1,11 @@
+Choose a maintenance policy per failure (@facilities-and-maintenance-choose-a-maintenance-policy-per-failure: 0, is #chapter, #part-of "../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28", #facilities-and-maintenance "interpret-a-condition-indicator.lingua#r_5F3HYC2NZDXJFN174WKPPFT3KJ") { r_0VQHYWRHKTXZC0161RQ7RZQW6X
+**Read.** [Maintenance programmes and observed condition](../sources/maintenance-programmes-and-observed-condition.lingua#r_3BEKBHKKC7YAQM9W78W9SFEPMN). Read 5.2–5.5, comparing reactive, scheduled, condition-based and reliability-centred choices.
+
+A low-consequence lamp has an immediately visible failure and a stocked replacement. A reference instrument can drift unnoticed and invalidate weeks of records. The two cases call for different policies even when replacement costs match. Detection delay and consequence belong beside part price.
+
+**Work.** Classify one failure in each facility branch by detectability, consequence, opportunity to detect trend, and stock availability. Document why two policies differ.
+
+**Continue.** [Interpret a condition indicator](interpret-a-condition-indicator.lingua#r_5F3HYC2NZDXJFN174WKPPFT3KJ)
+
+**Return.** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_0VQHYWRHKTXZC0161RQ7RZQW6X

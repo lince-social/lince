@@ -1,0 +1,9 @@
+Import "sources/Chains.lingua"
+Import "sources/Weathering.lingua"
+Import "sources/Plastics.lingua"
+
+Readings for polymers rubber composites and coatings production (@polymers-rubber-composites-and-coatings-production-sources: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production) { r_4K6PV45Y7Q6X0G2K5VPYWX2WJK
+- [Polymer Physics, lecture notes](sources/Chains.lingua#r_7DKEWAXM9TYY2RGGWBHM57PH6Z)
+- [Service life prediction of polymeric components for reliable power systems](sources/Weathering.lingua#r_0X1X2P5N705T8J3W25TB3RGVVF)
+- [Plastics in municipal solid waste](sources/Plastics.lingua#r_7YEKC7CSDAX5VV41SEN070ED83)
+} r_4K6PV45Y7Q6X0G2K5VPYWX2WJK

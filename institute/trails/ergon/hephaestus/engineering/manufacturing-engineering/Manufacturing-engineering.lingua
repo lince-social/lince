@@ -1,5 +1,56 @@
-Manufacturing engineering (@manufacturing-engineering: 0, is #chapter, #outline) { r_2TZNXHZF699S1XABAMCZHHWSS4
+Import "Investigate-an-interacting-process-window.lingua"
+Import "Qualify-a-process-change.lingua"
+Import "Choose-the-stock-and-route.lingua"
+Import "Locate-and-control-distortion.lingua"
+Import "Link-inspection-to-correction.lingua"
+Import "Specify-the-finished-feature.lingua"
+Import "Plan-a-production-route.lingua"
+Import "Trace-a-batch-through-rework.lingua"
+Import "Check-the-inspection-process.lingua"
+Import "Separate-spread-from-centering.lingua"
+Import "Investigate-a-process-change.lingua"
+Import "Sources.lingua"
+
+Manufacturing engineering (@manufacturing-engineering: 0, is #chapter, #manufacturing-engineering "Specify-the-finished-feature.lingua#r_0AVFC65GRXEGM2YVM33N4QBWXF") { r_2TZNXHZF699S1XABAMCZHHWSS4
 Manufacturing engineering designs the processes and systems that turn designs into repeatable physical outputs. The material connects forming, machining, joining, additive methods, tooling, automation, metrology, process capability, and production flow, relating individual operations to throughput, yield, quality, and maintainable facilities.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Specify the finished feature](Specify-the-finished-feature.lingua#r_0AVFC65GRXEGM2YVM33N4QBWXF) | the definitions of the upper and lower specification limits |
+| [Plan a production route](Plan-a-production-route.lingua#r_6SZXVNRF7V3AMKW02332XD7JMA) | the paragraph on selecting representative artifacts |
+| [Trace a batch through rework](Trace-a-batch-through-rework.lingua#r_33SCWJYETM5EHEBXVQRVCQQKGY) | the opening distinction between process output and specification limits |
+| [Check the inspection process](Check-the-inspection-process.lingua#r_3VK3TQ3AWMBCWGXH705YBPFRNY) | the check-standard paragraph |
+| [Separate spread from centering](Separate-spread-from-centering.lingua#r_6QHQ2XTJH552KPK8Y0Y3DHREYG) | the definitions of Cp and Cpk |
+| [Investigate a process change](Investigate-a-process-change.lingua#r_4Y7TSVHPGJ2DK6KK1QZ9Y39GAG) | the choices of artifacts, operators and configurations |
+
+[Source editions and access](Sources.lingua#r_2JJBETE1H2X1K7RBCM98PW4Z61).
+
+Foundation work connects specification, routing, yield, inspection and process variation. Continue across the machine-tool and production-system foundations. Forming, joining, process selection, automation and independent design were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Choose the stock and route](Choose-the-stock-and-route.lingua#r_354NCE6E1GQG3X0A1GSR1D8STC) | Plan the process chain from required function |
+| [Locate and control distortion](Locate-and-control-distortion.lingua#r_6RG07Y8YK165TJ6E5ZK5E0AG1H) | Workholding location clamping and distortion |
+| [Link inspection to correction](Link-inspection-to-correction.lingua#r_3ASKBBGFMD87MA7Z4YQJ6Q2CCN) | Process variation capability and corrective action |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Investigate an interacting process window](Investigate-an-interacting-process-window.lingua#r_6QFPBCC72YJ741DRP9GQS8AA18) | Advanced study of process variation and assembly function |
+| [Qualify a process change](Qualify-a-process-change.lingua#r_5NW7CRNRDY0D7FCG277BSQA5ZG) | Advanced process change failure and corrective evidence study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#manufacturing-engineering` predicate selects the lessons in reading order.
 } r_2TZNXHZF699S1XABAMCZHHWSS4

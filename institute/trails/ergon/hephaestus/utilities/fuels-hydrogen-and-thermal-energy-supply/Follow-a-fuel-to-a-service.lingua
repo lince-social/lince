@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Follow a fuel to a service (@fuels-hydrogen-and-thermal-energy-supply-follow-a-fuel-to-a-service: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #fuels-hydrogen-and-thermal-energy-supply "Distinguish-transport-from-storage.lingua#r_00SCQ6DZ36EBD9TKCHHEWTHST6") { r_29NMX5B7DE9FTP4V955ACK63F3
+**Read.** [Delivery and storage of natural gas](sources/Gas.lingua#r_61CQEGC66AX1VSVMWFR7E5335B), the generalized flow diagram and first two paragraphs on processing.
+
+A gas bill measures delivery at a customer boundary. Useful heat crosses another boundary inside a building. A ledger for a fictional heating network starts with 100 MWh of delivered fuel, records 85 MWh leaving the heating plant as useful network heat, then records 76 MWh arriving at customers. The 15 and 9 MWh gaps occur in different parts of the chain. Combining the two hides which operator can investigate each.
+
+**Work.** Draw a three-meter diagram and label the commodity at each meter. Compute plant efficiency, network delivery fraction and whole-chain efficiency.
+
+**Continue.** [Distinguish transport from storage](Distinguish-transport-from-storage.lingua#r_00SCQ6DZ36EBD9TKCHHEWTHST6)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_29NMX5B7DE9FTP4V955ACK63F3

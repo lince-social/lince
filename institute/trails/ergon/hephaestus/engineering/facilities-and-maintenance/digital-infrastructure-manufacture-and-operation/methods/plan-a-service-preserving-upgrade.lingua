@@ -1,0 +1,11 @@
+Plan a service-preserving upgrade (@digital-infrastructure-manufacture-and-operation-plan-a-service-preserving-upgrade: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "review-a-service-incident.lingua#r_1GVFTPR0BT2XDJGC8CH1TW0QJ7") { r_0KP0QGZ0AXGGF1YBSX5NNPY451
+**Read.** [Benchmarking useful computing work](../sources/benchmarking-useful-computing-work.lingua#r_3N5XKNH8C4HQC2BESY04DNC52M). Read the discussion of workload and computational performance.
+
+An archive has three storage replicas. An upgrade that temporarily removes one leaves two only if both are current and readable. A green status light does not establish recovery of the files and index together. Verification requires a restore to an independent test location and comparison with a known inventory.
+
+**Work.** Build a timeline for an offline tabletop upgrade. Include recovery point, software version, restore evidence, capacity reserve and the decision to pause.
+
+**Continue.** [Review a service incident](review-a-service-incident.lingua#r_1GVFTPR0BT2XDJGC8CH1TW0QJ7)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_0KP0QGZ0AXGGF1YBSX5NNPY451

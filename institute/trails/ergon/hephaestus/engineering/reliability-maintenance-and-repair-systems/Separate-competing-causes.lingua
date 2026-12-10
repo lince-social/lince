@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Separate competing causes (@reliability-maintenance-and-repair-systems-separate-competing-causes: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #reliability-maintenance-and-repair-systems "Restore-service-and-measure-delay.lingua#r_4FK2XHYN0BR7VTVPY4F0E8SER0") { r_78W0RNWN97CKSDPSD4C1GH0WRG
+**Read.** [Competing risk model](sources/Modes.lingua#r_4DJ7EJC7GEH4QAJ08BKA340ACP), the assumptions preceding the product rule.
+
+Suppose a component stops when either of two independent failure mechanisms occurs. For a specified service interval, the survival probabilities against those mechanisms are 0.98 and 0.95. The probability of surviving both is 0.931. Calling the failure probability 0.02 + 0.05 double-counts the overlap in the latent events. A common moisture exposure can make both mechanisms more likely together and undermine independence.
+
+**Work.** Draw a two-by-two outcome table and mark its overlap. Keep the marginal probabilities fixed and change the overlap. Show which combined survival values remain possible.
+
+**Continue.** [Restore service and measure delay](Restore-service-and-measure-delay.lingua#r_4FK2XHYN0BR7VTVPY4F0E8SER0)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_78W0RNWN97CKSDPSD4C1GH0WRG

@@ -1,0 +1,11 @@
+Read the triangle of a descent (@aerospace-engineering-read-the-triangle-of-a-descent: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "separate-air-motion-from-ground-motion.lingua#r_2YTAX62JK49KW1T3FPPREXSH04") { r_0WRSMDWZEZR7ZBYJBMGVWATBW6
+**Read.** [Measuring glide angle](../sources/measuring-glide-angle.lingua#r_4K9AWRNNVHYVYHZWZH0SE65R4S). Read Flight Path and both trigonometric definitions.
+
+A paper glider in still air loses 0.6 m in a horizontal run of 4.8 m. Dividing the run by the drop gives eight horizontal metres per vertical metre. Its descent angle is arctan(0.6/4.8), about 7.1 degrees. A tape laid along the sloping path measures a different side of the triangle. Replacing the run with this length introduces a systematic error.
+
+**Work.** Draw the measured triangle. Use the Pythagorean relation to find the sloping distance, then recover the angle using sine.
+
+**Continue.** [Separate air motion from ground motion](separate-air-motion-from-ground-motion.lingua#r_2YTAX62JK49KW1T3FPPREXSH04)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_0WRSMDWZEZR7ZBYJBMGVWATBW6

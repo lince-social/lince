@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Use a local rating (@water-and-environmental-engineering-use-a-local-rating: 0, is #chapter, #part-of @water-and-environmental-engineering, #water-and-environmental-engineering "Balance-a-storage-basin.lingua#r_7FQ6C3FZC87XSQZD8MXD8FGZAM") { r_70RKVY49HJP9P459J0JX9VJ95C
+**Read.** [How streamflow is measured](sources/Streamflow.lingua#r_0EPQJND9DQGPM5FEGCX16B635Y), the stage–discharge relation section.
+
+An invented station has paired observations of 1 m with 2 cubic metres per second and 2 m with 6. Linear interpolation gives 4 at 1.5 m only under a local linear assumption. A measurement at 3 m lies beyond the observed interval. Floods can also reshape the channel and invalidate the old relation.
+
+**Work.** Plot the two points, then draw two smooth curves through them that disagree outside the interval. Request an additional observation for each uncertainty.
+
+**Continue.** [Balance a storage basin](Balance-a-storage-basin.lingua#r_7FQ6C3FZC87XSQZD8MXD8FGZAM)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_70RKVY49HJP9P459J0JX9VJ95C

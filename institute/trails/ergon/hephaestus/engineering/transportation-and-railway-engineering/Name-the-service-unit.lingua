@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Name the service unit (@transportation-and-railway-engineering-name-the-service-unit: 0, is #chapter, #part-of @transportation-and-railway-engineering, #transportation-and-railway-engineering "Separate-run-time-and-dwell.lingua#r_2TWPF9456BXT0Z355WPG18QSNQ") { r_29FMYF83QVYWAWKBH2CTQPQ358
+**Read.** [Freight Analysis Framework](sources/FAF.lingua#r_46TRZTYE8H377JR93R2AFDZDCZ), the regional data description and ton-miles measure.
+
+A train carrying 50 people over 10 km supplies 500 passenger-km. If 20 leave halfway and nobody boards, it supplies 50 times 5 plus 30 times 5, or 400 passenger-km. Vehicle distance stays 10 km in both cases. Service quality also depends on when people need to arrive.
+
+**Work.** Draw a two-stop load profile with both boardings and alightings. Reconcile passengers counted at stations with total passenger-distance.
+
+**Continue.** [Separate run time and dwell](Separate-run-time-and-dwell.lingua#r_2TWPF9456BXT0Z355WPG18QSNQ)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_29FMYF83QVYWAWKBH2CTQPQ358

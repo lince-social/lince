@@ -1,5 +1,55 @@
-Laboratory facilities and scientific equipment (@laboratory-facilities-and-scientific-equipment: 0, is #chapter, #outline) { r_2Z45HQW78EK8ZB4CSZ8FHZSE3F
+Import "investigations/propagate-a-shared-reference-through-a-difference.lingua"
+Import "investigations/investigate-replacement-of-a-laboratory-service.lingua"
+Import "investigations/revise-a-disputed-measurement-record.lingua"
+Import "methods/write-an-uncertainty-budget.lingua"
+Import "methods/propagate-an-instrument-correction.lingua"
+Import "methods/plan-the-room-and-sample-flow.lingua"
+Import "methods/procure-a-maintainable-instrument.lingua"
+Import "foundations/specify-the-measurand.lingua"
+Import "foundations/build-the-comparison-chain.lingua"
+Import "foundations/apply-a-signed-correction.lingua"
+Import "foundations/separate-spread-and-bias.lingua"
+Import "foundations/compare-uncertainty-with-the-need.lingua"
+Import "foundations/reopen-results-after-equipment-change.lingua"
+Import "Sources.lingua"
+
+Laboratory facilities and scientific equipment (@laboratory-facilities-and-scientific-equipment: 0, is #chapter, #contains "foundations/specify-the-measurand.lingua#r_5EQAH3R90H9R1YPD2F5FQTXQGC", #contains "foundations/build-the-comparison-chain.lingua#r_2A5CTFE315BA42CSZ8ZZ46AY95", #contains "foundations/apply-a-signed-correction.lingua#r_07GFA8P2HFK5FXSTN25FD7ZZYS", #contains "foundations/separate-spread-and-bias.lingua#r_0QBW7A7MFBD97R7F5TG3D64G2T", #contains "foundations/compare-uncertainty-with-the-need.lingua#r_0YRR48X9ZK142ZAMP3BWGEJD57", #contains "foundations/reopen-results-after-equipment-change.lingua#r_05WT960WXBHMGHKXM2Q511X10R", #contains "methods/write-an-uncertainty-budget.lingua#r_5XXSZNVGAP5QESG8B327CVRMYF", #contains "methods/propagate-an-instrument-correction.lingua#r_747JZJWJ1AGFNWGJTVRA4VK62D", #contains "methods/plan-the-room-and-sample-flow.lingua#r_2AHT5F8WNW5RKP4Q25079JZKQZ", #contains "methods/procure-a-maintainable-instrument.lingua#r_0R3H5YAHACRM7BK6YZWJ5B79QK", #contains "investigations/propagate-a-shared-reference-through-a-difference.lingua#r_79CSAADDYQCZ07VD2KHQZXWAH3", #contains "investigations/investigate-replacement-of-a-laboratory-service.lingua#r_6KW19PE1Y3MZB2N37GZH69E0J3", #contains "investigations/revise-a-disputed-measurement-record.lingua#r_36XEGX8WDPSCXE1S2EGYKQC8VR", #laboratory-facilities-and-scientific-equipment "foundations/specify-the-measurand.lingua#r_5EQAH3R90H9R1YPD2F5FQTXQGC") { r_2Z45HQW78EK8ZB4CSZ8FHZSE3F
 Laboratories are maintained systems of instruments, workspaces, utilities, supplies, methods, and skilled people. This material connects facility planning, apparatus, calibration, shared services, sample handling, equipment procurement, repair, and records, explaining what is required to keep scientific investigation possible over time.
 
 **Parent:** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28).
+| Step | Reading and work |
+|---|---|
+| 1 | [Specify the measurand](foundations/specify-the-measurand.lingua#r_5EQAH3R90H9R1YPD2F5FQTXQGC) |
+| 2 | [Build the comparison chain](foundations/build-the-comparison-chain.lingua#r_2A5CTFE315BA42CSZ8ZZ46AY95) |
+| 3 | [Apply a signed correction](foundations/apply-a-signed-correction.lingua#r_07GFA8P2HFK5FXSTN25FD7ZZYS) |
+| 4 | [Separate spread and bias](foundations/separate-spread-and-bias.lingua#r_0QBW7A7MFBD97R7F5TG3D64G2T) |
+| 5 | [Compare uncertainty with the need](foundations/compare-uncertainty-with-the-need.lingua#r_0YRR48X9ZK142ZAMP3BWGEJD57) |
+| 6 | [Reopen results after equipment change](foundations/reopen-results-after-equipment-change.lingua#r_05WT960WXBHMGHKXM2Q511X10R) |
+
+[Laboratory facilities and scientific equipment readings](Sources.lingua#r_1MXD3PWRT5WFRKA42792J20B7F)
+
+**Completed foundation.** Document how a dimensional laboratory result is obtained, corrected, qualified and handed over.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Write an uncertainty budget](methods/write-an-uncertainty-budget.lingua#r_5XXSZNVGAP5QESG8B327CVRMYF) |
+| 2 | [Propagate an instrument correction](methods/propagate-an-instrument-correction.lingua#r_747JZJWJ1AGFNWGJTVRA4VK62D) |
+| 3 | [Plan the room and sample flow](methods/plan-the-room-and-sample-flow.lingua#r_2AHT5F8WNW5RKP4Q25079JZKQZ) |
+| 4 | [Procure a maintainable instrument](methods/procure-a-maintainable-instrument.lingua#r_0R3H5YAHACRM7BK6YZWJ5B79QK) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Propagate a shared reference through a difference](investigations/propagate-a-shared-reference-through-a-difference.lingua#r_79CSAADDYQCZ07VD2KHQZXWAH3) |
+| 2 | [Investigate replacement of a laboratory service](investigations/investigate-replacement-of-a-laboratory-service.lingua#r_6KW19PE1Y3MZB2N37GZH69E0J3) |
+| 3 | [Revise a disputed measurement record](investigations/revise-a-disputed-measurement-record.lingua#r_36XEGX8WDPSCXE1S2EGYKQC8VR) |
+
+**Completion and continuation.** Continue with laboratory planning, measurement assurance, uncertainty modelling or instrumentation lifecycle management.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#laboratory-facilities-and-scientific-equipment` predicate selects the lessons in reading order.
 } r_2Z45HQW78EK8ZB4CSZ8FHZSE3F

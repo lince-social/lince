@@ -1,0 +1,11 @@
+Critique a test-to-service transfer (@aerospace-engineering-critique-a-test-to-service-transfer: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7") { r_1FV5VNY0839VK8QCK87JHZ1F7R
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read the chapter overview and revisit the terrestrial glider comparison.
+
+A thermal chamber test met one limit but the fixture supplied a parallel cooling path. A second test changes fixture conductance, and the prediction now depends strongly on a parameter never measured in flight. Likewise ground video measures air-relative glide only when wind is accounted for. Both claims illustrate how an unobserved boundary invalidates a transfer.
+
+**Work.** Choose either case and seek a second independent published reference or dataset. Reproduce one predicted quantity, vary the disputed boundary and revise the mission claim. Preserve the test configuration, uncertainty and a recovery plan for missing ground support.
+
+**Continue.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_1FV5VNY0839VK8QCK87JHZ1F7R

@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Evaluate a cooling interruption (@refrigeration-cryogenics-and-cold-chains-evaluate-a-cooling-interruption: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #refrigeration-cryogenics-and-cold-chains "Read-a-vapor-compression-cycle.lingua#r_6RDRYXMR2A4MX3V049T9AJBQJG") { r_4SC8REQBR5P5F38YTK51QVJSVZ
+**Read.** [First law for closed systems](sources/Balances.lingua#r_68GDW5E1BC08G0D3GTJ8M6PE7E), the system-boundary and energy-storage terms.
+
+During an interruption a fictional cabinet receives a steady 60 W heat leak. In half an hour it gains 108 kJ. An assumed effective heat capacity of 36 kJ/K would imply a 3 K rise under uniform conditions. Door opening, phase change and temperature gradients can invalidate this prediction. At cryogenic temperatures a change of phase can dominate the account.
+
+**Work.** Compare an insulated shipment and an active cabinet for a two-stage transfer. Include available monitoring, responsibility during transfer, restart evidence and a sensitivity to the assumed leak.
+
+**Continue.** [Read a vapor-compression cycle](Read-a-vapor-compression-cycle.lingua#r_6RDRYXMR2A4MX3V049T9AJBQJG)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_4SC8REQBR5P5F38YTK51QVJSVZ

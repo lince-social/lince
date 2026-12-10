@@ -1,0 +1,11 @@
+Close a round trip (@batteries-and-electrochemical-energy-systems-close-a-round-trip: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "interpret-a-capacity-trend.lingua#r_41892DD1YH2R99FM2807PB15D7") { r_69VM171PYJ6A4665G6KT03EZGM
+**Read.** [Storage properties and recovery](../sources/storage-properties-and-recovery.lingua#r_2S6TN6094EM38QH02NQ2JQYP43). Read the discussion of efficiency and self-discharge in Types of Energy Storage Systems.
+
+An invented test returns a store to its starting state after receiving 60 Wh and delivering 48 Wh. Electrical round-trip efficiency is 80 percent. The result combines charge and discharge effects. If the final state differs from the start, a fraction of the apparent loss may still be stored.
+
+**Work.** Compare an immediate test and a test with a long dwell. Specify what environmental and terminal conditions must match for a meaningful comparison.
+
+**Continue.** [Interpret a capacity trend](interpret-a-capacity-trend.lingua#r_41892DD1YH2R99FM2807PB15D7)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_69VM171PYJ6A4665G6KT03EZGM

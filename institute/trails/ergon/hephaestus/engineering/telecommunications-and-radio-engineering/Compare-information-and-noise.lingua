@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Compare information and noise (@telecommunications-and-radio-engineering-compare-information-and-noise: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #source "../../physics/electromagnetism/measurement/From-fields-to-detector-signals-and-noise.lingua#r_3FQB4EV0F0QVWBSE9QBZDHT7AH", #telecommunications-and-radio-engineering "Infer-delay-from-phase-with-ambiguity.lingua#r_4GW76EEN1KRBRWPW6S5FYPAYZ5") { r_4G39SRG1Q7GN33WT1FWBCAX8KM
+**Read.** Study [From fields to detector signals and noise](../../physics/electromagnetism/measurement/From-fields-to-detector-signals-and-noise.lingua#r_3FQB4EV0F0QVWBSE9QBZDHT7AH), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For fixed signal power and flat noise spectral density, doubling equivalent receiver bandwidth doubles the integrated noise power. Narrowing bandwidth indefinitely can distort the wanted symbols. A useful receiver comparison therefore fixes a service, symbol timing and an acceptable error rate.
+
+**Work.** Construct a table for two bandwidths and two symbol rates using invented data. Include payload throughput after framing and error checks and state the measurement needed to separate channel failures from decoder failures.
+
+**Continue.** [Infer delay from phase with ambiguity](Infer-delay-from-phase-with-ambiguity.lingua#r_4GW76EEN1KRBRWPW6S5FYPAYZ5)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_4G39SRG1Q7GN33WT1FWBCAX8KM

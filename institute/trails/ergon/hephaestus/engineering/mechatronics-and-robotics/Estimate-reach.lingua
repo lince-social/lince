@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Estimate reach (@mechatronics-and-robotics-estimate-reach: 0, is #chapter, #part-of @mechatronics-and-robotics, #mechatronics-and-robotics "Convert-position-observations.lingua#r_2X2BFABT6G95VEW1R6ENGC0H0N") { r_3Q9FR5DCZ2S25SQMM88M9BST84
+**Read.** [Task space and workspace](sources/Workspace.lingua#r_64327SXSCB3JKTR1V0AE7PZ5D3), the distinction between task space and reachable workspace.
+
+Two ideal planar links of lengths 0.3 and 0.2 m cannot reach farther than 0.5 m from their common base or closer than 0.1 m if joints rotate freely. Joint stops may shrink that annulus. A rectangular drawing area can extend beyond the workspace even when its center is reachable.
+
+**Work.** Place four paper targets at chosen distances and classify reachability by geometry. Explain why a target inside the radius bounds may still fail with limited joints.
+
+**Continue.** [Convert position observations](Convert-position-observations.lingua#r_2X2BFABT6G95VEW1R6ENGC0H0N)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_3Q9FR5DCZ2S25SQMM88M9BST84

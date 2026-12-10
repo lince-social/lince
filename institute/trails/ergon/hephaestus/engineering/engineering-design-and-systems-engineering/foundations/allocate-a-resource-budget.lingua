@@ -1,0 +1,11 @@
+Allocate a resource budget (@engineering-design-and-systems-engineering-allocate-a-resource-budget: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "define-an-interface.lingua#r_2TAE6SRNRPP24CVRSQ2WNQ735R") { r_2NS6V2ZKGDDFEFE37JG44F8NR2
+**Read.** [Systems engineering handbook design and realization](../sources/systems-engineering-handbook-design-and-realization.lingua#r_53AA66EY0J6FBRRQPGC6ST4G6X). Read 4.3, especially derived technical requirements.
+
+A 24 Wh usable energy budget for four hours permits 6 W average demand. Allocating 3 W to display, 1 W to control and 1 W to storage leaves 1 W reserve. Meeting every local allocation helps only if their interfaces and simultaneous operating states match the original assumptions.
+
+**Work.** Reallocate for a six-hour mission. Record the trade between brightness, updates and duration without silently changing the original need.
+
+**Continue.** [Define an interface](define-an-interface.lingua#r_2TAE6SRNRPP24CVRSQ2WNQ735R)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_2NS6V2ZKGDDFEFE37JG44F8NR2

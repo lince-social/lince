@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Trace organizational contributors (@human-factors-and-safety-engineering-trace-organizational-contributors: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #human-factors-and-safety-engineering "Evaluate-a-redesign.lingua#r_6MPS66R5G3Y6164R14PDQ4XZS9") { r_4VAED833S4J81AY2ZXYDH8K4N6
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_5GVEE2JBYXSSF5DR2J3A9CBDTG), Box C, the organization and management entries.
+
+Two departments both believe the other checks returned items before release. A missed check can occur even when each follows its own instructions. Sketch the handoff with a named owner, an observable release condition and a way for the receiver to report uncertainty. The question is where evidence of completion becomes available.
+
+**Work.** Write a no-blame event timeline. For each claim distinguish a timestamped observation from a possible explanation. Propose an organizational change and a check for new burdens.
+
+**Continue.** [Evaluate a redesign](Evaluate-a-redesign.lingua#r_6MPS66R5G3Y6164R14PDQ4XZS9)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_4VAED833S4J81AY2ZXYDH8K4N6

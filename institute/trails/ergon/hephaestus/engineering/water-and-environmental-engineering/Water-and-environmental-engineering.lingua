@@ -1,5 +1,56 @@
-Water and environmental engineering (@water-and-environmental-engineering: 0, is #chapter, #outline) { r_0BZ54TBQY0HJWKEA0WPBZH512Z
+Import "Investigate-nonlinear-load-estimates.lingua"
+Import "Defend-a-catchment-to-service-claim.lingua"
+Import "Model-source-availability.lingua"
+Import "Track-a-network-balance.lingua"
+Import "Follow-solids-and-return-water.lingua"
+Import "Read-a-water-observation.lingua"
+Import "Integrate-across-a-section.lingua"
+Import "Use-a-local-rating.lingua"
+Import "Balance-a-storage-basin.lingua"
+Import "Pair-flow-with-concentration.lingua"
+Import "Plan-monitoring-after-change.lingua"
+Import "Sources.lingua"
+
+Water and environmental engineering (@water-and-environmental-engineering: 0, is #chapter, #water-and-environmental-engineering "Read-a-water-observation.lingua#r_3H20HFAPG5GKEQCGPZ3HSX0WF5") { r_0BZ54TBQY0HJWKEA0WPBZH512Z
 Water and environmental engineering design systems that manage water, wastes, pollutants, and environmental conditions. The material connects treatment, conveyance, drainage, sanitation, monitoring, and resource recovery with process design, infrastructure operation, and the scientific evidence supporting their intended performance.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Read a water observation](Read-a-water-observation.lingua#r_3H20HFAPG5GKEQCGPZ3HSX0WF5) | the explanation of measured stage and estimated discharge |
+| [Integrate across a section](Integrate-across-a-section.lingua#r_58RXPM9R9YA493JP19TMVWRT47) | the description of physical discharge measurements |
+| [Use a local rating](Use-a-local-rating.lingua#r_70RKVY49HJP9P459J0JX9VJ95C) | the stage–discharge relation section |
+| [Balance a storage basin](Balance-a-storage-basin.lingua#r_7FQ6C3FZC87XSQZD8MXD8FGZAM) | the distinction between instantaneous rate and discharge record |
+| [Pair flow with concentration](Pair-flow-with-concentration.lingua#r_1MXSW5K6CFRS6W6X3B0W9QPPZD) | the account of time-indexed discharge |
+| [Plan monitoring after change](Plan-monitoring-after-change.lingua#r_4V58DM8NEYWQB8SA05WVF5QQN1) | the discussion of erosion, deposition and repeated measurements |
+
+[Source editions and access](Sources.lingua#r_1MCAYPVVRZQNMN3MCZDGKEAJB7).
+
+Foundation lessons cover gauging, calibration, volume and constituent balances, and monitoring. Continue into the neighboring water and sanitation route. Treatment processes, catchment design, risk and independent environmental assessment were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Model source availability](Model-source-availability.lingua#r_68XAVV50T0WND5Y5A6S9JRN4ZT) | Chronology low flow and the water that is available |
+| [Track a network balance](Track-a-network-balance.lingua#r_6BPHVRQX3C0G9CTZY1J2CK2225) | Water losses metering and repair priorities |
+| [Follow solids and return water](Follow-solids-and-return-water.lingua#r_6D3AT9406APRJ905PY21WR1Y5F) | A whole plant account keeps internal returns internal |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Investigate nonlinear load estimates](Investigate-nonlinear-load-estimates.lingua#r_57EF4AKY78G7NRV2EYAYQ5HE8Q) | From the water to the measurement used in a decision |
+| [Defend a catchment-to-service claim](Defend-a-catchment-to-service-claim.lingua#r_305DRE55ARYVTHRB5PNJS6MWXB) | A versioned network study with independent checks |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#water-and-environmental-engineering` predicate selects the lessons in reading order.
 } r_0BZ54TBQY0HJWKEA0WPBZH512Z

@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Model source availability (@water-and-environmental-engineering-model-source-availability: 0, is #chapter, #part-of @water-and-environmental-engineering, #source "../../utilities/water-and-sanitation/source-water/Chronology-low-flow-and-the-water-that-is-available.lingua#r_5AQS99X6KYXV8BQAGKE4PRQ41M", #water-and-environmental-engineering "Track-a-network-balance.lingua#r_6BPHVRQX3C0G9CTZY1J2CK2225") { r_68XAVV50T0WND5Y5A6S9JRN4ZT
+**Read.** Study [Chronology, low flow and the water that is available](../../utilities/water-and-sanitation/source-water/Chronology-low-flow-and-the-water-that-is-available.lingua#r_5AQS99X6KYXV8BQAGKE4PRQ41M), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Flows of 1, 5 and 6 volume units per day average 4. A fixed demand of 4 per day balances over three days but fails on the first without initial storage. Reordering the days changes the storage needed although the unordered flow distribution is identical.
+
+**Work.** Trace both orders, reserve an environmental bypass flow and show where a previously feasible demand becomes infeasible.
+
+**Continue.** [Track a network balance](Track-a-network-balance.lingua#r_6BPHVRQX3C0G9CTZY1J2CK2225)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_68XAVV50T0WND5Y5A6S9JRN4ZT

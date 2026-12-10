@@ -1,0 +1,11 @@
+Size for duration and peak (@batteries-and-electrochemical-energy-systems-size-for-duration-and-peak: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "compare-mass-on-the-same-boundary.lingua#r_2ANB9GZQFGRSHPTCRA76RV9A2M") { r_3QD1ATZ07TA9EZ88P6Q50CVZ64
+**Read.** [Storage properties and recovery](../sources/storage-properties-and-recovery.lingua#r_2S6TN6094EM38QH02NQ2JQYP43). Compare the ultracapacitor passage to the lithium-ion passage.
+
+A service drawing 100 W for half an hour asks for 50 Wh. A 300 W ten-second peak needs only 0.83 Wh, yet a store limited to 150 W cannot alone meet that peak. Choosing by energy alone ignores the delivery rate.
+
+**Work.** Draw the two demands on power versus time axes. Identify the area representing energy and label the binding constraint in each case.
+
+**Continue.** [Compare mass on the same boundary](compare-mass-on-the-same-boundary.lingua#r_2ANB9GZQFGRSHPTCRA76RV9A2M)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_3QD1ATZ07TA9EZ88P6Q50CVZ64

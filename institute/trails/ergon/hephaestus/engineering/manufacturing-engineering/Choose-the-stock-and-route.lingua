@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Choose the stock and route (@manufacturing-engineering-choose-the-stock-and-route: 0, is #chapter, #part-of @manufacturing-engineering, #source "../mechanical-engineering-and-machine-design/manufacturing/Plan-the-process-chain-from-required-function.lingua#r_35THW33JT9E3Z5G0H2RCGJT9NC", #manufacturing-engineering "Locate-and-control-distortion.lingua#r_6RG07Y8YK165TJ6E5ZK5E0AG1H") { r_354NCE6E1GQG3X0A1GSR1D8STC
+**Read.** Study [Plan the process chain from required function](../mechanical-engineering-and-machine-design/manufacturing/Plan-the-process-chain-from-required-function.lingua#r_35THW33JT9E3Z5G0H2RCGJT9NC), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A bracket made from a 1.2 kg blank yields a 0.8 kg part, so net material yield is two thirds before rejects. A near-net blank of 0.9 kg improves mass yield but may impose a different tolerance or surface preparation step. Counting recovered chips as saleable parts would confuse material recovery and functional output.
+
+**Work.** Compare two routes at equal accepted part count. Include setup, cycle time, first-pass yield and the fate of scrap. Identify a tolerance that is expensive in one route.
+
+**Continue.** [Locate and control distortion](Locate-and-control-distortion.lingua#r_6RG07Y8YK165TJ6E5ZK5E0AG1H)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_354NCE6E1GQG3X0A1GSR1D8STC

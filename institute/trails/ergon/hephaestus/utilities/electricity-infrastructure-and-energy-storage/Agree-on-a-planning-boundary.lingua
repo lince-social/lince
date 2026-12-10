@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Agree on a planning boundary (@electricity-infrastructure-and-energy-storage-agree-on-a-planning-boundary: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #electricity-infrastructure-and-energy-storage "Dispatch-a-finite-store.lingua#r_7CG211ESSQ0NA03K2P4MRWV122") { r_2JHNTAP34H8M5N81CAWQG15MQW
+**Read.** [How electricity is delivered to consumers](sources/Delivery.lingua#r_68BDS2XC1XD208X0N3GFP6403Q), the final discussion of grid improvements, routes and cost recovery.
+
+A proposed shared line could carry power between two fictional districts with peaks at different times. District A peaks at 6 MW while B uses 2 MW. When B peaks at 5 MW, A uses 3 MW. The sum of district peaks is 11 MW but the highest simultaneous load in these two observations is 8 MW. Planning from just two observations leaves uncertainty about other hours, losses and outages. Benefits also cross administrative boundaries.
+
+**Work.** Give a planning group the observed coincidence table and one unobserved scenario that would reverse its ranking of options. Specify the additional load history, maintenance constraints and stakeholder input needed for a revised comparison.
+
+**Continue.** [Dispatch a finite store](Dispatch-a-finite-store.lingua#r_7CG211ESSQ0NA03K2P4MRWV122)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_2JHNTAP34H8M5N81CAWQG15MQW

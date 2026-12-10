@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Test identifiability of subsurface layers (@geotechnical-engineering-test-identifiability-of-subsurface-layers: 0, is #chapter, #part-of @geotechnical-engineering, #source "../mining-and-mineral-engineering/research/Advanced-ground-model-design-and-observational-study.lingua#r_7WBJ5RG8F7YE3J2DP6KK1KCFTQ", #geotechnical-engineering "Review-a-public-ground-investigation.lingua#r_2YQB20BEZRJ0C0PA1338CZXQWA") { r_4HCN9049PRQ908219KH4X0F045
+**Read.** Study [Compare ground mechanisms and design predictions against independent observations](../mining-and-mineral-engineering/research/Advanced-ground-model-design-and-observational-study.lingua#r_7WBJ5RG8F7YE3J2DP6KK1KCFTQ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A surface displacement is an integral of strain over depth. A 1 m layer shortening 1 percent and a 5 m layer shortening 0.2 percent both produce 10 mm. One surface datum therefore cannot identify both layer thickness and compressibility. A deeper marker or an independent boundary observation can change this inverse problem.
+
+**Work.** Derive a family of two-layer strain solutions matching one reading. Select an additional measurement, predict both models before inspecting it, and explain what remains unidentifiable if the marker shares the moving reference.
+
+**Continue.** [Review a public ground investigation](Review-a-public-ground-investigation.lingua#r_2YQB20BEZRJ0C0PA1338CZXQWA)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_4HCN9049PRQ908219KH4X0F045

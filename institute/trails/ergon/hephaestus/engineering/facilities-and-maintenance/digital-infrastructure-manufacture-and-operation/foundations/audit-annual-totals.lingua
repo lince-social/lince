@@ -1,0 +1,11 @@
+Audit annual totals (@digital-infrastructure-manufacture-and-operation-audit-annual-totals: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "../methods/map-manufactured-dependencies.lingua#r_13JQSHFHNRX5WB9VK452Q7ZF02") { r_6C6VADRD1KSR9BXK5T56K8AAG6
+**Read.** [Energy boundaries in a data centre](../sources/energy-boundaries-in-a-data-centre.lingua#r_61Z4BS1AZ7BX7P0EF12RSBYCFM). Read why section 8.1 uses annual measurements.
+
+One month at a constant room load occurs in cool weather with low cooling demand. Annualising this one observation would miss summer operation. Changes in job mix can shift both IT energy and cooling. Temperature, workload and equipment changes need timestamps shared with the energy series.
+
+**Work.** Design a monthly audit table with coverage, meter boundary and useful work. Give a defensible action when one monthly meter value is missing.
+
+**Continue.** [Map manufactured dependencies](../methods/map-manufactured-dependencies.lingua#r_13JQSHFHNRX5WB9VK452Q7ZF02)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_6C6VADRD1KSR9BXK5T56K8AAG6

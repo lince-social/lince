@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Read stress through water (@geotechnical-engineering-read-stress-through-water: 0, is #chapter, #part-of @geotechnical-engineering, #geotechnical-engineering "Map-uncertainty-across-a-site.lingua#r_5XX6K0YXM0Y4V0TPTR8KCTG86B") { r_7H1KNNSWSTTHMWWGFM68H0SBYF
+**Read.** [Engineering Geology Field Manual, volume I](sources/Logging.lingua#r_5Y0Y3WH1KTAT58DB2R708EK0WN), the in-place moisture and structure entries.
+
+In a simple saturated soil column, effective vertical stress equals total vertical stress minus pore water pressure. At a point with total stress 80 kPa and pore pressure 30 kPa the skeleton carries 50 kPa in this model. If pore pressure rises 10 kPa at unchanged total stress, effective stress falls to 40 kPa. A water observation needs a depth and time to support this account.
+
+**Work.** Construct a second case with simultaneous loading and water pressure change that keeps effective stress fixed. List the observations needed before associating a ground movement with either change.
+
+**Continue.** [Map uncertainty across a site](Map-uncertainty-across-a-site.lingua#r_5XX6K0YXM0Y4V0TPTR8KCTG86B)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_7H1KNNSWSTTHMWWGFM68H0SBYF

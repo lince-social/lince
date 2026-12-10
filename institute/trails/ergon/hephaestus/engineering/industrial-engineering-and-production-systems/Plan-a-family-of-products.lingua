@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Plan a family of products (@industrial-engineering-and-production-systems-plan-a-family-of-products: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #source "../../materials/chemical-feedstocks-and-supply-systems/planning/Campaigns-changeovers-co-products-and-user-demand.lingua#r_6PQ79DBR4J7WBVMCB30J1HN4C9", #industrial-engineering-and-production-systems "Compare-investment-with-improvement.lingua#r_0VNQWMV5G20085C5C88PR3G8ZV") { r_24CND92NADAEFA6A4KF5YGQRHM
+**Read.** Study [Coordinate chemical production and distribution without losing process feasibility](../../materials/chemical-feedstocks-and-supply-systems/planning/Campaigns-changeovers-co-products-and-user-demand.lingua#r_6PQ79DBR4J7WBVMCB30J1HN4C9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two products share a workstation. Each switch of type costs ten minutes. A sequence AABB uses one switch while ABAB uses three, saving 20 minutes in the first schedule for equal run work. Grouping jobs can increase the wait for urgent B orders. Due dates and starting setup decide whether the change is worthwhile.
+
+**Work.** Construct a small job schedule with release times and due dates. Compare completion, lateness and setup minutes and show how one changed due date alters the conclusion.
+
+**Continue.** [Compare investment with improvement](Compare-investment-with-improvement.lingua#r_0VNQWMV5G20085C5C88PR3G8ZV)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_24CND92NADAEFA6A4KF5YGQRHM

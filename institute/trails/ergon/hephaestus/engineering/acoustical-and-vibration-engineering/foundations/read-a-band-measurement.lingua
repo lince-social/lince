@@ -1,0 +1,11 @@
+Read a band measurement (@acoustical-and-vibration-engineering-read-a-band-measurement: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "recognise-a-mode-shape.lingua#r_4JTK55N2D4PYGWWFFAA5PDWNSG") { r_7TZ8WSVV6RE4E6206P9W90EYQ2
+**Read.** [Noise fields and engineering controls](../sources/noise-fields-and-engineering-controls.lingua#r_6D6AZJDCJ06XBGSGX2252MNHBY). Read Filtering and Table II-1. Locate both edges of the nominal 500 Hz band.
+
+A meter reports most energy in the 500 Hz band. Both a 410 Hz tone and a 620 Hz tone fit between its nominal edges, 354 and 707 Hz. A single band reading cannot identify either tone by itself. A narrower filter can distinguish closer frequencies at the cost of additional measurements. Record band limits and weighting with each reading to make a later comparison interpretable.
+
+**Work.** Assign 300, 460 and 750 Hz to nominal octave bands using the table. State what a change in weighting would prevent you from comparing directly.
+
+**Continue.** [Recognise a mode shape](recognise-a-mode-shape.lingua#r_4JTK55N2D4PYGWWFFAA5PDWNSG)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_7TZ8WSVV6RE4E6206P9W90EYQ2

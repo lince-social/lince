@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Follow the energy conversions (@nuclear-engineering-follow-the-energy-conversions: 0, is #chapter, #part-of @nuclear-engineering, #nuclear-engineering "Compare-working-fluid-diagrams.lingua#r_5V3QQDK63SVYY76YH015THPD3F") { r_4BQVFTAMGHHS4VZQN41432KQBC
+**Read.** [What is nuclear energy](sources/Nuclear-energy.lingua#r_4CWJXPKA7E99169XDBVMBMMZAN), the opening explanation of nuclear heat and turbine generation.
+
+Separate source, heat transport, mechanical work and electrical output. In a fictional balance, 300 units of heat supplied to a power cycle and 90 units of electrical output leave 210 units for rejection and other losses at steady state. The accounting model concerns heat conversion and has no reactor design parameters.
+
+**Work.** Draw a boundary around the power cycle and a second around the generator. Say which arrows become internal as the boundary expands.
+
+**Continue.** [Compare working-fluid diagrams](Compare-working-fluid-diagrams.lingua#r_5V3QQDK63SVYY76YH015THPD3F)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_4BQVFTAMGHHS4VZQN41432KQBC

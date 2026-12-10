@@ -1,0 +1,10 @@
+Import "sources/design-for-adaptation-and-material-recovery.lingua"
+Import "sources/durability-by-design.lingua"
+
+Construction, housing, and production facilities readings (@construction-housing-and-production-facilities-sources: 0, is #chapter, #part-of "Construction-housing-and-production-facilities.lingua#r_50DH2REJNVWRJWE6TAVKG4G9VY") { r_39H92BHY5YSQZ6T6175WZDPV9F
+- [Durability by design](sources/durability-by-design.lingua#r_06R31VKAF6TB24PJJSD685G9MW)
+
+- [Design for adaptation and material recovery](sources/design-for-adaptation-and-material-recovery.lingua#r_5H1Y3BXVVX1S578TC3K4G9GHCB)
+
+**Return.** [Construction, housing, and production facilities](Construction-housing-and-production-facilities.lingua#r_50DH2REJNVWRJWE6TAVKG4G9VY)
+} r_39H92BHY5YSQZ6T6175WZDPV9F

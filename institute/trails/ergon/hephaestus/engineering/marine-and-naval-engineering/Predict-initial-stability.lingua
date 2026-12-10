@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Predict initial stability (@marine-and-naval-engineering-predict-initial-stability: 0, is #chapter, #part-of @marine-and-naval-engineering, #source "../../physics/fluid-dynamics/statics/Buoyancy-floating-equilibrium-and-small-displacements.lingua#r_4BR14XK13BE96AV41F3P76D8GK", #marine-and-naval-engineering "Scale-a-tow-observation.lingua#r_2GSYC46J14HMJBC61QGHA0CD9P") { r_2JJGX192G3CZNAY8GM8CDG64YJ
+**Read.** Study [Buoyancy, floating equilibrium and small displacements](../../physics/fluid-dynamics/statics/Buoyancy-floating-equilibrium-and-small-displacements.lingua#r_4BR14XK13BE96AV41F3P76D8GK), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Initial stability concerns the change of moment under a small heel. In a model with positive metacentric height GM, the small-angle restoring moment magnitude is approximately weight times GM times angle in radians. A 2 kN weight, GM of 0.2 m and angle 0.05 rad give about 0.020 kN m. This local model cannot establish behavior at a large heel.
+
+**Work.** Trace the displaced wedge of a rectangular pontoon on a sketch. Compare the effect of moving the same parcel upward and horizontally and report which terms are affected.
+
+**Continue.** [Scale a tow observation](Scale-a-tow-observation.lingua#r_2GSYC46J14HMJBC61QGHA0CD9P)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_2JJGX192G3CZNAY8GM8CDG64YJ

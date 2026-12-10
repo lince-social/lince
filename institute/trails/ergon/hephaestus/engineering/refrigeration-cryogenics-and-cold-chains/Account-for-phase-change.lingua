@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Account for phase change (@refrigeration-cryogenics-and-cold-chains-account-for-phase-change: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #refrigeration-cryogenics-and-cold-chains "Read-a-temperature-history.lingua#r_2FF90BTG1ZR4Q2P31ZD2VDRF1P") { r_4G1KXW8VKZF68Y54TS43QP0CH8
+**Read.** [First law for closed systems](sources/Balances.lingua#r_68GDW5E1BC08G0D3GTJ8M6PE7E), Example 2, identifying initial and final thermodynamic states.
+
+A model thermal pack absorbs 180 kJ per kilogram while changing phase at nearly constant temperature. A 2 kg pack can absorb 360 kJ in that transition. At 10 W constant heat entry this lasts 36,000 s, or ten hours, from the start of the idealized transition. Temperature alone can conceal how much capacity remains.
+
+**Work.** Repeat at twice the heat leak with half the pack initially melted. Identify conditions omitted from the simple estimate.
+
+**Continue.** [Read a temperature history](Read-a-temperature-history.lingua#r_2FF90BTG1ZR4Q2P31ZD2VDRF1P)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_4G1KXW8VKZF68Y54TS43QP0CH8

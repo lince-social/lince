@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Connect heat to temperature (@thermal-and-energy-engineering-connect-heat-to-temperature: 0, is #chapter, #part-of @thermal-and-energy-engineering, #thermal-and-energy-engineering "Account-for-a-heating-wall.lingua#r_1ZMY4W8SS3AEEJFKR3XYC6YY9T") { r_2MRYRCENMA2QYKSWQ4RT1251K3
+**Read.** [First law for closed systems](sources/Balances.lingua#r_5RHQE1MXS3VYSJQSHTDPG0FRPE), the discussion preceding Example 2 on internal energies of initial and final states.
+
+Over a limited temperature range assume a body of mass 2 kg has constant specific heat 4 kJ per kilogram per kelvin. A 24 kJ energy increase raises its temperature by 3 K if no phase change occurs. A single temperature probe represents the body only if gradients are negligible.
+
+**Work.** Repeat for two equal masses at different temperatures, then explain when one average reading would conceal an important local value.
+
+**Continue.** [Account for a heating wall](Account-for-a-heating-wall.lingua#r_1ZMY4W8SS3AEEJFKR3XYC6YY9T)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_2MRYRCENMA2QYKSWQ4RT1251K3

@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Test an improvement (@industrial-engineering-and-production-systems-test-an-improvement: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #industrial-engineering-and-production-systems "Model-variation-at-a-bottleneck.lingua#r_6V7W92ZX43319DAGMB6KBQ95MW") { r_5N24A64RBC8HTTFNBX348QFDKE
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_0Y1PMGCYE5RWWZZ4F44FK9ZCKG), Box C, management response and coordination.
+
+A trial raises released books from 24 to 30 per day. A before-and-after comparison gives a 25 percent increase. If the second day had mostly minor repairs or an extra worker, the trial cannot identify the change responsible. Retain job mix, staff-hours, rework and opening backlog alongside output.
+
+**Work.** Propose a repeatable two-period trial, identify a condition that would invalidate it and explain how the team should revise its decision when throughput rises but defects also increase.
+
+**Continue.** [Model variation at a bottleneck](Model-variation-at-a-bottleneck.lingua#r_6V7W92ZX43319DAGMB6KBQ95MW)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_5N24A64RBC8HTTFNBX348QFDKE

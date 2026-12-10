@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Read survey geometry and alignment (@transportation-and-railway-engineering-read-survey-geometry-and-alignment: 0, is #chapter, #part-of @transportation-and-railway-engineering, #source "../../../gaia/earth/geology/field/Coordinates-datums-and-terrain-data.lingua#r_53936KRB4P2H90E3R2F9CNJRAJ", #transportation-and-railway-engineering "Model-station-service-queues.lingua#r_0B0DQEYHCN8E5TKV30P21HTNXQ") { r_2QR91KGHW0P2GRV4D3TXAZXN05
+**Read.** Study [Preserve coordinate, elevation, and terrain-data meaning](../../../gaia/earth/geology/field/Coordinates-datums-and-terrain-data.lingua#r_53936KRB4P2H90E3R2F9CNJRAJ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two route profiles use different elevation datums. A constant 1 m offset cancels in slope computed within one profile but creates an artificial step where the profiles meet. A 4 m rise over 400 m horizontal distance has grade 1 percent. Reference consistency matters before comparing construction quantities.
+
+**Work.** Draw two candidate alignments between the same terminals. Compare grade, length and terrain uncertainty without deriving a real operating limit.
+
+**Continue.** [Model station service queues](Model-station-service-queues.lingua#r_0B0DQEYHCN8E5TKV30P21HTNXQ)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_2QR91KGHW0P2GRV4D3TXAZXN05

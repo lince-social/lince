@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Design for interruption (@human-factors-and-safety-engineering-design-for-interruption: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #human-factors-and-safety-engineering "Measure-workload-over-time.lingua#r_7RWMEVBY7VBD26ENVQ9C9Y0PQB") { r_064S89H4NP2Q2H8RFQCFRYG5AE
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_5GVEE2JBYXSSF5DR2J3A9CBDTG), Box C, disturbances and unclear instructions.
+
+A filing queue has five cards. A clerk returns from an interruption with no record of the last completed card. Rechecking all five can recover state, but the queue now relies on memory or repeated work. A visible completed tray and one active slot change the task so position survives an interruption.
+
+**Work.** Run two paper walkthroughs with interruptions at different points. Count duplicate actions and missed cards. Describe a case where the tray labels alone are ambiguous.
+
+**Continue.** [Measure workload over time](Measure-workload-over-time.lingua#r_7RWMEVBY7VBD26ENVQ9C9Y0PQB)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_064S89H4NP2Q2H8RFQCFRYG5AE

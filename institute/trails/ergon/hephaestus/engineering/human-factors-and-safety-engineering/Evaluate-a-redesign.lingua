@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Evaluate a redesign (@human-factors-and-safety-engineering-evaluate-a-redesign: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #human-factors-and-safety-engineering "Map-errors-across-the-handoff.lingua#r_529QQG28EWAYPBRFV743CTD7CB") { r_6MPS66R5G3Y6164R14PDQ4XZS9
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_5GVEE2JBYXSSF5DR2J3A9CBDTG), Figure 2 and the preceding factor groups.
+
+A larger label may reduce selection slips while adding clutter that slows scanning. Suppose the old layout yields three errors in 30 fictional trials and the new one one in 30. The observed proportions are 10 percent and about 3.3 percent. With a small practice-sensitive sample this does not isolate the layout effect.
+
+**Work.** Plan a counterbalanced paper trial with representative users, equal task sets, a recovery measure and a record of unintended difficulty. Specify a revision if speed improves but recovery worsens.
+
+**Continue.** [Map errors across the handoff](Map-errors-across-the-handoff.lingua#r_529QQG28EWAYPBRFV743CTD7CB)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_6MPS66R5G3Y6164R14PDQ4XZS9

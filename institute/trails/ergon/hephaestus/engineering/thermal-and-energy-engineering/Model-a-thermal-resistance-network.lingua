@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Model a thermal resistance network (@thermal-and-energy-engineering-model-a-thermal-resistance-network: 0, is #chapter, #part-of @thermal-and-energy-engineering, #source "../../physics/thermodynamics-and-heat-transfer/conduction/Plane-walls-composite-layers-and-energy-closure.lingua#r_4J8Z4W7NZGZ0N1MCE66CAGQHJF", #thermal-and-energy-engineering "Size-an-exchanger-against-service.lingua#r_2ETPNHV66BT6QRC0CV32FJ63NB") { r_647JDW7M4M1PT6CK9EW8CNA6EA
+**Read.** Study [Plane walls, composite layers and energy closure](../../physics/thermodynamics-and-heat-transfer/conduction/Plane-walls-composite-layers-and-energy-closure.lingua#r_4J8Z4W7NZGZ0N1MCE66CAGQHJF), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two planar layers with resistances 0.10 and 0.20 K/W carry the same steady heat rate with insulated edges and no internal generation. Under a 15 K difference, heat rate is 50 W. Temperature drops are 5 and 10 K. If an interface adds 0.05 K/W, fitting a one-layer model may falsely attribute the reduced rate to bulk conductivity.
+
+**Work.** Construct the interface temperature profile. Use two thicknesses to distinguish bulk from contact resistance and describe an experiment where heat leaks defeat that inference.
+
+**Continue.** [Size an exchanger against service](Size-an-exchanger-against-service.lingua#r_2ETPNHV66BT6QRC0CV32FJ63NB)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_647JDW7M4M1PT6CK9EW8CNA6EA

@@ -1,0 +1,11 @@
+Count parallel work and shared costs (@computer-engineering-and-architecture-count-parallel-work-and-shared-costs: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "verify-an-embedded-interface.lingua#r_0PAJAXE1WAQSNWG2EZFC60J7ND") { r_370J5ZAZ5VE3ZQ2YR313QJMADE
+**Read.** [Pipelined execution and concurrency](../sources/pipelined-execution-and-concurrency.lingua#r_4SWZ6KCWNG1ZN5SA6A6G76GC0G). Read the linked Parallel Processing lecture and revisit memory bandwidth.
+
+A workload spends 20 percent of its original time in serial setup and 80 percent in four equal independent chunks. Even with zero communication cost four workers need 0.2 + 0.8/4 = 0.4 of the original time. Additional memory traffic can raise that lower bound. Raw core count does not measure speedup.
+
+**Work.** Add a 0.1 transfer cost and compare predicted speedup to the ideal. Identify one measurement that would distinguish transfer from load imbalance.
+
+**Continue.** [Verify an embedded interface](verify-an-embedded-interface.lingua#r_0PAJAXE1WAQSNWG2EZFC60J7ND)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_370J5ZAZ5VE3ZQ2YR313QJMADE

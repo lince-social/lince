@@ -1,0 +1,11 @@
+Investigate the physical lifecycle of an archive (@digital-infrastructure-manufacture-and-operation-investigate-the-physical-lifecycle-of-an-archive: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "audit-incident-closure-and-preservation.lingua#r_1EZWBNZXMYRWJWX3VPNHNXFMQG") { r_0RS3PEEG18PR86CGVTWQHJNB8Z
+**Read.** [Benchmarking useful computing work](../sources/benchmarking-useful-computing-work.lingua#r_3N5XKNH8C4HQC2BESY04DNC52M). Read the facility-energy and computational-hardware sources together.
+
+A reading-room archive must preserve content across a hardware replacement while continuing service. The replacement changes cooling demand, component compatibility, power supply, software versions, storage format and recovery skill. A hypothetical energy payback depends on utilisation and the embodied energy boundary. Recoverability requires evidence of a verified restoration, not only multiple copies.
+
+**Work.** Develop an offline simulation or paper rehearsal with workload, configuration, data inventory, restoration checks, network dependency map, component sourcing and recovery ledger. Compare replacement, repair and temporary spare use under one interrupted migration.
+
+**Continue.** [Audit incident closure and preservation](audit-incident-closure-and-preservation.lingua#r_1EZWBNZXMYRWJWX3VPNHNXFMQG)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_0RS3PEEG18PR86CGVTWQHJNB8Z

@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Coordinate an exchange (@logistics-and-exchange-coordinate-an-exchange: 0, is #chapter, #part-of @logistics-and-exchange, #logistics-and-exchange "Model-uncertain-lead-time-demand.lingua#r_6BFFW2VR96H8PVEMEDAZDQHR7B") { r_2HH9S223FA2NED6B0F5GMP93WF
+**Read.** [Freight Analysis Framework](sources/Freight-flows.lingua#r_4ZAZJZ5VMYGVFYFR0KPMBD8QAZ), the regional freight overview and dimensions of a flow.
+
+A supply exchange asks who needs what, at which place, by when, and who confirms receipt. A buyer needs eight cases by Friday. A seller offers ten available Thursday but a carrier has space for six. The first shipment can contain six; a second arrangement must cover two. Seller availability alone cannot support the eight-case commitment.
+
+**Work.** Use the transport branch to compare split dispatch and delayed delivery. Draft an exchange record with the agreed quantity, date, unit, custodian and discrepancy process. Ask a newcomer and a stock keeper to independently reconstruct the closing balance and note what wording they need.
+
+**Continue.** [Model uncertain lead-time demand](Model-uncertain-lead-time-demand.lingua#r_6BFFW2VR96H8PVEMEDAZDQHR7B)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_2HH9S223FA2NED6B0F5GMP93WF

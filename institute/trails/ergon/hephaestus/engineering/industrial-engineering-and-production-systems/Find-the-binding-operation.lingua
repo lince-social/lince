@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Find the binding operation (@industrial-engineering-and-production-systems-find-the-binding-operation: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #industrial-engineering-and-production-systems "Reconcile-work-in-progress.lingua#r_36Q0NRXRPQF7CT5SWJZMMR8WAC") { r_4MSN8YHQD9J6CSTBZ58PN8HYPW
+**Read.** [New York Penn Station Service Optimization Study](sources/Station.lingua#r_3P08NZ63X823N779Y48415TRN7), the dwell and throughput comparison as a service-system example.
+
+A repair cell can sort 12 books, repair 6 and inspect 10 per hour. With one visit to each operation and no interruptions, sustained throughput cannot exceed 6 per hour. Adding a second inspector cannot change the repair limit. Rework can further reduce finished output per repair visit.
+
+**Work.** Model one additional repair visit per five finished books. Recompute an upper bound and identify a change that could relax it.
+
+**Continue.** [Reconcile work in progress](Reconcile-work-in-progress.lingua#r_36Q0NRXRPQF7CT5SWJZMMR8WAC)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_4MSN8YHQD9J6CSTBZ58PN8HYPW

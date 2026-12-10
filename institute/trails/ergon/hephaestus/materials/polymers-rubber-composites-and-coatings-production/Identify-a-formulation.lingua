@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Identify a formulation (@polymers-rubber-composites-and-coatings-production-identify-a-formulation: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #polymers-rubber-composites-and-coatings-production "Read-deformation-over-time.lingua#r_3R5MYDBR5NSSTMSX6S57T4105S") { r_22FKMBEP5WYRVJXTV0WHJ60R1M
+**Read.** [Polymer Physics, lecture notes](sources/Chains.lingua#r_7DKEWAXM9TYY2RGGWBHM57PH6Z), the first lecture introduction and notes on hard and soft solids.
+
+A polymer name identifies only part of an article. Fillers, additives, processing history and geometry can change performance. In a hypothetical 100 kg batch, 65 kg of resin and 35 kg of filler give a 35 percent filler mass fraction. Its volume fraction needs component densities. Label a supplier grade and condition before comparing test results.
+
+**Work.** Construct two batches with equal filler mass fraction and different filler density. Show why the dispersed volume differs.
+
+**Continue.** [Read deformation over time](Read-deformation-over-time.lingua#r_3R5MYDBR5NSSTMSX6S57T4105S)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_22FKMBEP5WYRVJXTV0WHJ60R1M

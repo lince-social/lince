@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Read a production trend (@petroleum-and-subsurface-engineering-read-a-production-trend: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #petroleum-and-subsurface-engineering "Separate-head-and-storage.lingua#r_0AGAE9NJFZVMZDVJWATBSRPK74") { r_1YH0AKVPEV2JAVGW9XT6807C8G
+**Read.** [Reserve table definitions and explanatory notes](sources/Reserves.lingua#r_7E9WE7W3M5CQR01NN3CP57MH9D), the note on production estimates and survey basis.
+
+Three equal periods produce 100, 90 and 81 units. The observed ratio of adjacent periods is 0.9. Extending this ratio once predicts 72.9. A changed operating schedule or revised reporting boundary can create a similar decline. Fit a second model with a fixed decrement and expose its different prediction.
+
+**Work.** Compare the two extrapolations after three additional periods. State which measured histories could distinguish a formation change from a shorter on-stream time.
+
+**Continue.** [Separate head and storage](Separate-head-and-storage.lingua#r_0AGAE9NJFZVMZDVJWATBSRPK74)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_1YH0AKVPEV2JAVGW9XT6807C8G

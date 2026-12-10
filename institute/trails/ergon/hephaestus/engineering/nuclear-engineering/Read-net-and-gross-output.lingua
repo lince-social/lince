@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Read net and gross output (@nuclear-engineering-read-net-and-gross-output: 0, is #chapter, #part-of @nuclear-engineering, #nuclear-engineering "Interpret-an-operating-record.lingua#r_4YPSER1HK731XSDAGK9TABERBF") { r_300WC7TBH5WH4VAV7615WJ8PBG
+**Read.** [What is nuclear energy](sources/Nuclear-energy.lingua#r_4CWJXPKA7E99169XDBVMBMMZAN), the turbine and generator description.
+
+A fictional plant has 90 MW gross electrical output and uses 5 MW internally over a steady hour. Net delivery is 85 MWh during that hour. Comparing gross output to a customer's meter leaves auxiliaries and network losses inside the difference. Name the meters before comparing performance.
+
+**Work.** Compute net efficiency using 300 MW thermal input. Recompute if auxiliaries rise by 2 MW at constant gross output and explain where the difference appears.
+
+**Continue.** [Interpret an operating record](Interpret-an-operating-record.lingua#r_4YPSER1HK731XSDAGK9TABERBF)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_300WC7TBH5WH4VAV7615WJ8PBG

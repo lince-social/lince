@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Infer the hidden sorting matrix (@recycling-remanufacturing-and-material-recovery-infer-the-hidden-sorting-matrix: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #source "../../mining-and-mineral-engineering/processing/Sensor-based-sorting-observability-and-rejection.lingua#r_1C2JP9GAXHD912MVT0WS8Q071G", #recycling-remanufacturing-and-material-recovery "Assess-a-remanufacturing-offer.lingua#r_58PKVK8W5YTZR25MX1RE0GD4YD") { r_791TQZ230W3A8RTATF5WFD9JS8
+**Read.** Study [Test sensor-based sorting against measured particles and the complete feed account](../../mining-and-mineral-engineering/processing/Sensor-based-sorting-observability-and-rejection.lingua#r_1C2JP9GAXHD912MVT0WS8Q071G), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A blended product reading alone cannot reveal how much of each feed constituent entered the reject. Parameterize a two-constituent separation by the retention probability for each. A test on a single known mixture supplies one total-yield equation for two unknowns. A second mixture can identify them only if its composition differs. With target fractions 0.8 and 0.2 and total retentions 0.74 and 0.26, solving the two linear equations gives target retention 0.9 and non-target retention 0.1.
+
+**Work.** Derive the two equations. Plot possible pairs with one mixture and show why two nearly identical mixtures give an unstable estimate. Design a blinded holdout mixture and specify how to check physical bounds.
+
+**Continue.** [Assess a remanufacturing offer](Assess-a-remanufacturing-offer.lingua#r_58PKVK8W5YTZR25MX1RE0GD4YD)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_791TQZ230W3A8RTATF5WFD9JS8

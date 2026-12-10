@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Compare material supply options (@mineral-resources-extraction-and-refining-systems-compare-material-supply-options: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #mineral-resources-extraction-and-refining-systems "Estimate-grades-under-unequal-sampling.lingua#r_2VXF7HH3BPZ5S8322PDPQXT9SE") { r_5G978DGV4X5XN2Q1PWJ7NQHSSD
+**Read.** [Construction sand and gravel](sources/Gravel.lingua#r_4XJV84TXX6BKN04RNB7TRVJPMY), the distinction between production, consumption and imports in the summary.
+
+A nearby lower-grade source can require more processed feed and less freight than a distant richer source. A fair comparison chooses equal delivered product quality. For 10 tonnes of contained output at perfect recovery, 5 percent feed requires 200 tonnes while 10 percent requires 100. This comparison alone ignores all transport, residues and site effects.
+
+**Work.** Add one assumed recovery and one transport distance per option. Make the common product basis explicit and list a condition under which the ranking reverses.
+
+**Continue.** [Estimate grades under unequal sampling](Estimate-grades-under-unequal-sampling.lingua#r_2VXF7HH3BPZ5S8322PDPQXT9SE)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_5G978DGV4X5XN2Q1PWJ7NQHSSD

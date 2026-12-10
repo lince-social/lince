@@ -1,0 +1,11 @@
+Read a transfer curve (@electronic-engineering-read-a-transfer-curve: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM", #electronic-engineering "trace-two-inversions.lingua#r_333RWSV6FX68K3BMWK64KFM16K") { r_40T1EY61A9YV52T5ZGVGMX7NTW
+**Read.** [Signals and digital limits](../sources/signals-and-digital-limits.lingua#r_2V9ZVSAHSAQT16PA4Z0NA3JJVJ). Read the paragraphs selecting low-output and high-input thresholds from the inverter curve.
+
+A table of measured input-output pairs is a sampled transfer curve. A legal low input must produce a legal high output over its entire specified range. One successful point at the centre cannot establish behaviour at the limits. Testing several points narrows uncertainty but still depends on interpolation assumptions.
+
+**Work.** Draw two curves that agree at three test points and differ between them. Specify what monotonicity would allow you to infer.
+
+**Continue.** [Trace two inversions](trace-two-inversions.lingua#r_333RWSV6FX68K3BMWK64KFM16K)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_40T1EY61A9YV52T5ZGVGMX7NTW

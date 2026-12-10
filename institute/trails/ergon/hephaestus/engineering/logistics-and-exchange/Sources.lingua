@@ -1,0 +1,9 @@
+Import "sources/Supply.lingua"
+Import "sources/Inventory.lingua"
+Import "sources/Freight-flows.lingua"
+
+Readings for logistics and exchange (@logistics-and-exchange-sources: 0, is #chapter, #part-of @logistics-and-exchange) { r_6JT3TVD69TSY8VJD8JG1YSTE71
+- [Supply — stock and replenishment](sources/Supply.lingua#r_0YEDZJPJ4RB54BKN6YG10FWWRW)
+- [Inventory Analytics](sources/Inventory.lingua#r_55FDBD929WH20NFK5GFD9DVG49)
+- [Freight Analysis Framework](sources/Freight-flows.lingua#r_4ZAZJZ5VMYGVFYFR0KPMBD8QAZ)
+} r_6JT3TVD69TSY8VJD8JG1YSTE71

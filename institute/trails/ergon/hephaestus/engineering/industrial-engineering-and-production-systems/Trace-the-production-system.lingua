@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Trace the production system (@industrial-engineering-and-production-systems-trace-the-production-system: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #industrial-engineering-and-production-systems "Find-the-binding-operation.lingua#r_4MSN8YHQD9J6CSTBZ58PN8HYPW") { r_5AGN0C08CT0ZZJVN5WMFA2HNA2
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_0Y1PMGCYE5RWWZZ4F44FK9ZCKG), Box C, job design and organizational coordination.
+
+A book repair cell accepts damaged books, sorts them, repairs covers and inspects the result. One book can return to repair after inspection. A count of repairs includes repeats. Counting released books measures a different output. Link each operation to its book ID to follow rework, labor and waiting.
+
+**Work.** Draw the route with its rework loop. Define the entry and exit events and state how a partially finished book appears on a shift handover.
+
+**Continue.** [Find the binding operation](Find-the-binding-operation.lingua#r_4MSN8YHQD9J6CSTBZ58PN8HYPW)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_5AGN0C08CT0ZZJVN5WMFA2HNA2

@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Separate observation and classification (@geotechnical-engineering-separate-observation-and-classification: 0, is #chapter, #part-of @geotechnical-engineering, #geotechnical-engineering "Describe-the-soil-skeleton.lingua#r_1QBQ3HSXZ7W1PHKTJVDZFD47V4") { r_0T323Q8PSKR80G4HNNKWM005S2
+**Read.** [Engineering Geology Field Manual, volume I](sources/Logging.lingua#r_5Y0Y3WH1KTAT58DB2R708EK0WN), Reporting by Method of Classification.
+
+Visual estimates and laboratory measurements sample different parts of a deposit. A sample marked 60 percent sand by visual estimate can yield a different laboratory fraction. Retaining both and their bases makes disagreement inspectable. Replacing the field number erases information about the original exposure.
+
+**Work.** Make a log with interval, sample identity, estimated fractions and laboratory fractions. Propose a reason for disagreement that does not require either observer to be wrong.
+
+**Continue.** [Describe the soil skeleton](Describe-the-soil-skeleton.lingua#r_1QBQ3HSXZ7W1PHKTJVDZFD47V4)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_0T323Q8PSKR80G4HNNKWM005S2

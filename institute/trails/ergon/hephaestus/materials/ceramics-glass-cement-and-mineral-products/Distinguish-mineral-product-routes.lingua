@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Distinguish mineral product routes (@ceramics-glass-cement-and-mineral-products-distinguish-mineral-product-routes: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #ceramics-glass-cement-and-mineral-products "Allow-for-shrinkage.lingua#r_3ZDH0GHPVKRZCH11HKPWWJZPZR") { r_3Z0NZ1W1VB4GQ2KNQ2EQA6NTBG
+**Read.** [Dimensions and shrinkage](sources/Shrinkage.lingua#r_2PQT8J3Q38EAZD85RZCKPF1G39), the forming-to-firing sequence in §4.1.5.
+
+A ceramic cup changes from a shaped powder body to a consolidated solid during firing. A glass jar takes shape as a viscous melt cools. A cement-based paving block develops binding products as cement reacts with water. The same final dimension can therefore depend on a different physical history in each route.
+
+**Work.** Draw three state sequences. Identify the first stage in each at which a dimension can be measured and a later stage at which it can still change.
+
+**Continue.** [Allow for shrinkage](Allow-for-shrinkage.lingua#r_3ZDH0GHPVKRZCH11HKPWWJZPZR)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_3Z0NZ1W1VB4GQ2KNQ2EQA6NTBG

@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Audit a communications service (@telecommunications-and-radio-engineering-audit-a-communications-service: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #telecommunications-and-radio-engineering "Model-reflected-pulses.lingua#r_74PDX99TS89NP0HHAZCQMW79JT") { r_5EZWPNCHGNW98SPVJFTAFCRPN7
+**Read.** [NIST radio broadcasts frequently asked questions](sources/Timing.lingua#r_07E0A6K3Z8BZFKDEDCR9WMWZKG), the discussion of telephone and radio delivery delays.
+
+Delivering 99 of 100 time messages is different from delivering 99 within their permitted delay. Suppose 96 arrive on time, three arrive late and one is absent. Raw delivery is 99 percent while timely delivery is 96 percent. A display that silently reuses the old message can hide the difference.
+
+**Work.** Draft an observation report with received power, valid decode, arrival time, reference uncertainty and missing values. Explain which maintenance question each field helps resolve.
+
+**Continue.** [Model reflected pulses](Model-reflected-pulses.lingua#r_74PDX99TS89NP0HHAZCQMW79JT)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_5EZWPNCHGNW98SPVJFTAFCRPN7

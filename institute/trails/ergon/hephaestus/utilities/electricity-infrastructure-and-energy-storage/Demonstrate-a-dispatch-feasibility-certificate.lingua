@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Demonstrate a dispatch feasibility certificate (@electricity-infrastructure-and-energy-storage-demonstrate-a-dispatch-feasibility-certificate: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #source "../../engineering/electrical-power-engineering/research/Advanced-chronological-dispatch-storage-and-reserve-study.lingua#r_2CYRYB70Q4YNZYTC4GS5K0MJ9B", #electricity-infrastructure-and-energy-storage "Review-a-storage-investment.lingua#r_6GSMB2NQERG8KAR8ZCR5TX03ZQ") { r_7WK6677C2MMQHX357RJC014KDV
+**Read.** Study [Advanced chronological dispatch, storage and reserves](../../engineering/electrical-power-engineering/research/Advanced-chronological-dispatch-storage-and-reserve-study.lingua#r_2CYRYB70Q4YNZYTC4GS5K0MJ9B), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A fully charged store of 6 MWh usable output with a 2 MW limit can cover loads of 2, 2 and 2 MW for three hours, but it cannot cover loads of 1, 1 and 4 MW even though total energy is identical. Cumulative-energy and instantaneous-power inequalities provide independent feasibility checks. Transmission constraints and reserves can narrow the feasible set further.
+
+**Work.** Derive upper and lower state bounds for a sequence with asymmetric charge/discharge losses and no simultaneous charge and discharge. Verify one candidate schedule by a second calculation and construct a counterexample to a screening rule using daily energy only.
+
+**Continue.** [Review a storage investment](Review-a-storage-investment.lingua#r_6GSMB2NQERG8KAR8ZCR5TX03ZQ)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_7WK6677C2MMQHX357RJC014KDV

@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Count network and inventory limits (@fuels-hydrogen-and-thermal-energy-supply-count-network-and-inventory-limits: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #source "../../materials/chemical-feedstocks-and-supply-systems/planning/Source-terminal-user-networks-with-quality-and-time-constraints.lingua#r_39DS70JJPGT1WYXBF98RQG8D6Q", #fuels-hydrogen-and-thermal-energy-supply "Evaluate-embodied-upstream-burdens.lingua#r_5KQ0MJMPPV59QTQPNJF4FGSF2Z") { r_29083WCJXFK5ZHE8BXXV69MN3J
+**Read.** Study [Model a chemical network as feasible material paths and dated decisions](../../materials/chemical-feedstocks-and-supply-systems/planning/Source-terminal-user-networks-with-quality-and-time-constraints.lingua#r_39DS70JJPGT1WYXBF98RQG8D6Q), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two depots each hold 50 energy units. A downstream network has only 30 units per day of transfer capability to the customer. Even 100 units of stock cannot meet one day's request for 40 through that route. Product grade and acceptance can further restrict substitution.
+
+**Work.** Draw inventory nodes, transfer arcs and time steps. Reallocate two days of supply under an interruption and identify whether stock, route or service timing binds.
+
+**Continue.** [Evaluate embodied upstream burdens](Evaluate-embodied-upstream-burdens.lingua#r_5KQ0MJMPPV59QTQPNJF4FGSF2Z)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_29083WCJXFK5ZHE8BXXV69MN3J

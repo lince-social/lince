@@ -1,0 +1,10 @@
+Import "sources/cell-thermodynamics-and-equivalent-circuits.lingua"
+Import "sources/storage-properties-and-recovery.lingua"
+
+Batteries and electrochemical energy systems readings (@batteries-and-electrochemical-energy-systems-sources: 0, is #chapter, #part-of "Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419") { r_1Y85EFFY8NP6MPYY3PW3Y4YNBA
+- [Storage properties and recovery](sources/storage-properties-and-recovery.lingua#r_2S6TN6094EM38QH02NQ2JQYP43)
+
+- [Cell thermodynamics and equivalent circuits](sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49)
+
+**Return.** [Batteries and electrochemical energy systems](Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_1Y85EFFY8NP6MPYY3PW3Y4YNBA

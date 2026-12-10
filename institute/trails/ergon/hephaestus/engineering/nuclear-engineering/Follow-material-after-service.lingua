@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Follow material after service (@nuclear-engineering-follow-material-after-service: 0, is #chapter, #part-of @nuclear-engineering, #nuclear-engineering "Distinguish-evidence-and-assurance.lingua#r_4MDZ6NQ0BQWGTW1AJH59PBYC7S") { r_7FK3V55G2JAMHBKSWSCKWJZWX5
+**Read.** [What is nuclear energy](sources/Nuclear-energy.lingua#r_4CWJXPKA7E99169XDBVMBMMZAN), the description of used fuel storage.
+
+A fuel assembly removed from service remains a physical item requiring an identified custodian and a long-lived record. Count, location, identity, inspection evidence and dates answer different questions. Suppose a fictional register opens with 20 items, receives four and documents transfer of three. It should close at 21. A count alone cannot reconcile duplicate IDs.
+
+**Work.** Draw a lifecycle ledger with independent verification at transfer and an explicit unresolved discrepancy. Use fictional identifiers and consider how to preserve records after a software change.
+
+**Continue.** [Distinguish evidence and assurance](Distinguish-evidence-and-assurance.lingua#r_4MDZ6NQ0BQWGTW1AJH59PBYC7S)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_7FK3V55G2JAMHBKSWSCKWJZWX5

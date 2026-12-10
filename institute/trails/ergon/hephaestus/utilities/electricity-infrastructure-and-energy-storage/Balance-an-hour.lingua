@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Balance an hour (@electricity-infrastructure-and-energy-storage-balance-an-hour: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #electricity-infrastructure-and-energy-storage "Read-both-storage-ratings.lingua#r_6A2Q9R1AY34NESDJ6FRZ785XSR") { r_4D3GYRTV3JB6R1XB1JCZK2V2J9
+**Read.** [How electricity is delivered to consumers](sources/Delivery.lingua#r_68BDS2XC1XD208X0N3GFP6403Q), the paragraphs on balancing authorities.
+
+Take a region with constant generation of 8 MW and imports of 2 MW for one hour. Set losses and exports to zero in this first model. The region can supply a constant 10 MW load, delivering 10 MWh. If demand climbs to 12 MW for the final quarter-hour, the missing energy is 2 MW times 0.25 h, or 0.5 MWh. A source available only after that interval cannot meet it, even if its daily energy total is large.
+
+**Work.** Make a table of quarter-hour power and energy. Repeat for a 15-minute increase of 4 MW followed by a 15-minute decrease of 4 MW. Explain why the daily total can hide both events.
+
+**Continue.** [Read both storage ratings](Read-both-storage-ratings.lingua#r_6A2Q9R1AY34NESDJ6FRZ785XSR)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_4D3GYRTV3JB6R1XB1JCZK2V2J9

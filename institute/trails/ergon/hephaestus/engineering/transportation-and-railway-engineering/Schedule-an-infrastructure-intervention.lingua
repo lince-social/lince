@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Schedule an infrastructure intervention (@transportation-and-railway-engineering-schedule-an-infrastructure-intervention: 0, is #chapter, #part-of @transportation-and-railway-engineering, #source "../mechanical-engineering-and-machine-design/service/Maintenance-intervals-access-and-functional-evidence.lingua#r_0GJDWMZFSFC6Y6DYH6G07BP5F1", #transportation-and-railway-engineering "Study-robustness-of-a-pulse-timetable.lingua#r_4RAH5Y8G2CD6DNEPYZ1GTYYG46") { r_3GNC24WNJB36ZNT7Q2B9P5T1YX
+**Read.** Study [Maintenance intervals, access and functional evidence](../mechanical-engineering-and-machine-design/service/Maintenance-intervals-access-and-functional-evidence.lingua#r_0GJDWMZFSFC6Y6DYH6G07BP5F1), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A four-hour closure window includes access and return-to-service activities. If those reserve 30 and 45 minutes respectively, only 165 minutes remain for scheduled work. A plan that books four hours of hands-on work has silently removed verification from the schedule.
+
+**Work.** Draw a dependency chart for a fictional platform resurfacing project including accessible passenger routing and release evidence. Model a late material delivery and compare deferral with a shorter work package.
+
+**Continue.** [Study robustness of a pulse timetable](Study-robustness-of-a-pulse-timetable.lingua#r_4RAH5Y8G2CD6DNEPYZ1GTYYG46)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_3GNC24WNJB36ZNT7Q2B9P5T1YX

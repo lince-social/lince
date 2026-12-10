@@ -1,0 +1,11 @@
+Allocate pack uncertainty (@batteries-and-electrochemical-energy-systems-allocate-pack-uncertainty: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "../investigations/expose-nonidentifiability-in-a-pulse-fit.lingua#r_52AFPFBHPCZNVWSJA0ZZBXNA6F") { r_78FKQ70F5CTW095545JB8X2Q3X
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read lecture 3 on storage, then return to the foundation source on second use.
+
+Two series modules of 10 and 8 Ah carry the same current. With identical starting charge fractions, the smaller unit reaches its usable limit sooner; summing Ah would misrepresent the chain. Capacity, temperature and provenance must be recorded by unit. Manufacturing variation and sensor drift can resemble ageing in group averages.
+
+**Work.** Construct a paper-only qualification matrix for two production lots. Include input material traceability, unresolved thermal evidence, a maintenance decision and an end-of-life route.
+
+**Continue.** [Expose nonidentifiability in a pulse fit](../investigations/expose-nonidentifiability-in-a-pulse-fit.lingua#r_52AFPFBHPCZNVWSJA0ZZBXNA6F)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_78FKQ70F5CTW095545JB8X2Q3X

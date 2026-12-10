@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Read failure risk by age (@reliability-maintenance-and-repair-systems-read-failure-risk-by-age: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #reliability-maintenance-and-repair-systems "Check-a-lifetime-model.lingua#r_654E3TQS3SJJ32WHC71M0B2A04") { r_0GGYGFETEDQ89X7YG3GKGDRBS8
+**Read.** [Bathtub curve](sources/Age.lingua#r_13RDJR6MRMB6DP7HGNRJ23FWAM), the month-by-month risk example.
+
+An initial cohort of 100 rollers has ten first failures during month one and nine during month two. With complete observation, 90 are still at risk at the beginning of month two. Each month therefore has the same conditional failure fraction, 10 percent. Its denominator declines with surviving members. The total first-failure fraction by the end is 19 percent. Neither pair of counts establishes a wearout trend on its own.
+
+**Work.** Construct another cohort with fewer failures in the second month but a higher conditional fraction. Explain what exposure data you would request if units entered service on different dates.
+
+**Continue.** [Check a lifetime model](Check-a-lifetime-model.lingua#r_654E3TQS3SJJ32WHC71M0B2A04)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_0GGYGFETEDQ89X7YG3GKGDRBS8

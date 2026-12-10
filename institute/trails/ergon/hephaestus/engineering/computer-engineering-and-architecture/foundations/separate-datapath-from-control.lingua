@@ -1,0 +1,11 @@
+Separate datapath from control (@computer-engineering-and-architecture-separate-datapath-from-control: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "count-traffic-and-useful-work.lingua#r_0R19WVVA6WPSMM50VZA1QHT1NE") { r_0RHCW9WGFCQBDH0TZPD06WF308
+**Read.** [Building a datapath and memory hierarchy](../sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB). Read lecture 9 on the multiplexers selecting the next register values.
+
+A multiplexer chooses which candidate value reaches a register. In an initialise state choose zero, in an accumulate state choose the adder, in a hold state choose the existing value. The adder can compute continuously even when its output is ignored. The control decision determines whether the result becomes visible state.
+
+**Work.** Create a three-row table listing state, selected value and permitted transition. Identify what happens if the hold selection is omitted.
+
+**Continue.** [Count traffic and useful work](count-traffic-and-useful-work.lingua#r_0R19WVVA6WPSMM50VZA1QHT1NE)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_0RHCW9WGFCQBDH0TZPD06WF308

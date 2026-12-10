@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Follow discarded glass (@recycling-remanufacturing-and-material-recovery-follow-discarded-glass: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #recycling-remanufacturing-and-material-recovery "Choose-a-recovery-denominator.lingua#r_2GCCT0384Z4Z8DJMBZC2GDVDRF") { r_255V44SRY1ZFEFT38WDE16KQPW
+**Read.** [EPA glass estimates](sources/Glass.lingua#r_3S1XPP5Y0A0MKEBM7CNSXNQWW7), Summary Table and Graph, final column and unit heading.
+
+Write one row for each destination and keep a common unit. In thousands of US short tons, the glass estimates for 2018 give 3,060 recycled, 1,640 assigned to combustion with energy recovery, and 7,550 landfilled. Together these account for 12,250 generated. The combustion category describes the destination of a waste stream containing glass. Counting its glass mass as fuel would turn a material account into an unsupported energy claim.
+
+**Work.** Reconcile the 2017 column. Calculate how many tons would disappear from your ledger if you silently read thousands as units. Explain what a dash permits you to claim.
+
+**Continue.** [Choose a recovery denominator](Choose-a-recovery-denominator.lingua#r_2GCCT0384Z4Z8DJMBZC2GDVDRF)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_255V44SRY1ZFEFT38WDE16KQPW

@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Match time scale to response (@polymers-rubber-composites-and-coatings-production-match-time-scale-to-response: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #source "../../engineering/materials-engineering/mechanical/Dynamic-mechanical-response-storage-and-loss.lingua#r_06PB96QSNZJP5MJRDRMW3720DY", #polymers-rubber-composites-and-coatings-production "Bound-the-response-of-a-laminate.lingua#r_6ERFCE21HX08H9BQBW4YK3F80Q") { r_57SRAXG43JQVQYYFCXARTSRVR3
+**Read.** Study [Dynamic mechanical response, storage and loss](../../engineering/materials-engineering/mechanical/Dynamic-mechanical-response-storage-and-loss.lingua#r_06PB96QSNZJP5MJRDRMW3720DY), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An oscillatory test separates the in-phase storage response from the out-of-phase loss response. For storage modulus 100 and loss modulus 20 in the same units, loss tangent is 0.2. Equal storage stiffness says little about dissipation if the loss moduli differ. Compare temperature, frequency and strain amplitude before comparing grades.
+
+**Work.** Construct two material spectra with a crossover at the service frequency. Explain why a fast test cannot alone rank the materials under a sustained load.
+
+**Continue.** [Bound the response of a laminate](Bound-the-response-of-a-laminate.lingua#r_6ERFCE21HX08H9BQBW4YK3F80Q)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_57SRAXG43JQVQYYFCXARTSRVR3

@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Represent a transfer (@transportation-and-railway-engineering-represent-a-transfer: 0, is #chapter, #part-of @transportation-and-railway-engineering, #transportation-and-railway-engineering "Compare-freight-and-passenger-demand.lingua#r_6F92A0A5NW3EEAW2AA8X8J53KQ") { r_3WYVQTKA5S9RQCXGFDKRXDJVKZ
+**Read.** [New York Penn Station Service Optimization Study](sources/Station.lingua#r_5XSSG5FEGT41EQS3XT83ZH4NDE), the passage relating clearance to platform geometry.
+
+A connection supplies no useful itinerary unless a traveler can traverse the station between arrival and departure. A fictional transfer allows seven minutes. If the measured walk is four minutes and a lift queue adds four, the connection is missed by one minute. A timetable using only an average walk hides the accessible route.
+
+**Work.** Build two station paths and add distributions of transfer time rather than a single shortest time. Identify one improvement whose benefit depends on approach direction.
+
+**Continue.** [Compare freight and passenger demand](Compare-freight-and-passenger-demand.lingua#r_6F92A0A5NW3EEAW2AA8X8J53KQ)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_3WYVQTKA5S9RQCXGFDKRXDJVKZ

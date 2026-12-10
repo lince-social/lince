@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Detect a lost motion direction (@mechatronics-and-robotics-detect-a-lost-motion-direction: 0, is #chapter, #part-of @mechatronics-and-robotics, #mechatronics-and-robotics "Draw-the-feedback-loop.lingua#r_65HYMHJ96PZA555Z1E9QKE13T1") { r_5WGPWYRSWVYBXFDAFQT4EFG79C
+**Read.** [Singularities](sources/Jacobian.lingua#r_1RY2DDS3ASTDQEG01VF8G0GAQS), the paragraphs on Jacobian rank and singular configurations.
+
+At full extension a two-link planar arm can move its tip sideways to first order by rotating its joints, but it cannot generate first-order velocity farther along the extended line. A target may be reachable while some instantaneous motion directions are unavailable there. Counting joints alone misses this local change.
+
+**Work.** Use two cardboard strips on paper or a sketch. Compare tip displacement for a small rotation at a bent and a straight posture. State which approximation is local.
+
+**Continue.** [Draw the feedback loop](Draw-the-feedback-loop.lingua#r_65HYMHJ96PZA555Z1E9QKE13T1)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_5WGPWYRSWVYBXFDAFQT4EFG79C

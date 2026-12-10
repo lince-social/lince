@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Scale brittle survival by stressed volume (@ceramics-glass-cement-and-mineral-products-scale-brittle-survival-by-stressed-volume: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #source "../../engineering/materials-engineering/mechanical/Brittle-strength-statistics-and-effective-volume.lingua#r_25682GXNPKXGRZVRQRV5C7JX7Q", #ceramics-glass-cement-and-mineral-products "Investigate-a-product-durability-claim.lingua#r_0VSS60F8YY0MVBHJY17B3DJND0") { r_73C4NCWMD7EFGY79DY1EJB4ARM
+**Read.** Study [Brittle strength statistics and effective volume](../../engineering/materials-engineering/mechanical/Brittle-strength-statistics-and-effective-volume.lingua#r_25682GXNPKXGRZVRQRV5C7JX7Q), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+If equal small volumes survive independently at the same stress with probability p, a specimen with n such volumes survives with probability p to the power n. At p=0.99 and n=10 the model gives about 0.904. Surface flaws, stress gradients and shared processing history make the equal-independent-volume premise testable rather than automatic.
+
+**Work.** Derive the weakest-link scaling and compare a volume-controlled flaw hypothesis with a surface-controlled alternative for two geometries. State what specimen preparation and fractography evidence would separate the models.
+
+**Continue.** [Investigate a product durability claim](Investigate-a-product-durability-claim.lingua#r_0VSS60F8YY0MVBHJY17B3DJND0)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_73C4NCWMD7EFGY79DY1EJB4ARM

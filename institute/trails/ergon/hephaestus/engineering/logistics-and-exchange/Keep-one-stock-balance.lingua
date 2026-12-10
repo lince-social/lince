@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Keep one stock balance (@logistics-and-exchange-keep-one-stock-balance: 0, is #chapter, #part-of @logistics-and-exchange, #logistics-and-exchange "Calculate-a-replenishment-need.lingua#r_4NB48624S72AV4MV4M8JP4SEK3") { r_2RPKD1J7X200DYM9V4PCGD5JY0
+**Read.** [Supply — stock and replenishment](sources/Supply.lingua#r_0YEDZJPJ4RB54BKN6YG10FWWRW), the Drinking Water and Wanted Drinking Water Supply Records.
+
+Begin with four litres in the cupboard. Receive three, use two and spill half a litre. The physical closing stock is 4.5 litres. Record the spill separately from consumption so a later forecast can distinguish use from loss. A purchase request alone changes none of these quantities.
+
+**Work.** Make a table with opening stock, received, issued, lost and closing stock for three days. Count the cupboard on day three and post a separately labelled adjustment for a discrepancy.
+
+**Continue.** [Calculate a replenishment need](Calculate-a-replenishment-need.lingua#r_4NB48624S72AV4MV4M8JP4SEK3)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_2RPKD1J7X200DYM9V4PCGD5JY0

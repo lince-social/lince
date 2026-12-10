@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Balance a storage basin (@water-and-environmental-engineering-balance-a-storage-basin: 0, is #chapter, #part-of @water-and-environmental-engineering, #water-and-environmental-engineering "Pair-flow-with-concentration.lingua#r_1MXSW5K6CFRS6W6X3B0W9QPPZD") { r_7FQ6C3FZC87XSQZD8MXD8FGZAM
+**Read.** [How streamflow is measured](sources/Streamflow.lingua#r_0EPQJND9DQGPM5FEGCX16B635Y), the distinction between instantaneous rate and discharge record.
+
+At constant inflow 4 and outflow 3 cubic metres per second a basin stores 600 cubic metres in ten minutes when other flows are negligible. Water level rise also depends on basin area. Rain and seepage become important if their volumes approach the imbalance.
+
+**Work.** Write a ten-minute ledger including a measured storage change of 480 cubic metres. Quantify the residual and list two alternative sources of it.
+
+**Continue.** [Pair flow with concentration](Pair-flow-with-concentration.lingua#r_1MXSW5K6CFRS6W6X3B0W9QPPZD)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_7FQ6C3FZC87XSQZD8MXD8FGZAM

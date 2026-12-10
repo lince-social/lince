@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Bound refrigeration work across temperature lifts (@refrigeration-cryogenics-and-cold-chains-bound-refrigeration-work-across-temperature-lifts: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #source "../../physics/thermodynamics-and-heat-transfer/research/Power-refrigeration-and-heat-recovery-with-exergy.lingua#r_2ZR3C2WQWDCT24TMZEKT9MCTFV", #refrigeration-cryogenics-and-cold-chains "Validate-a-shipment-model.lingua#r_4P3N2MC0EYJKQ456SE82S760WN") { r_07G0RNNGJMTS5XAZX229QEDTX9
+**Read.** Study [Advanced study: power, refrigeration and heat recovery with exergy](../../physics/thermodynamics-and-heat-transfer/research/Power-refrigeration-and-heat-recovery-with-exergy.lingua#r_2ZR3C2WQWDCT24TMZEKT9MCTFV), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For reservoirs at 270 and 300 K the reversible refrigeration coefficient of performance is 270/(300−270)=9. If the cold reservoir is 90 K with the same warm sink, it falls to about 0.429. Removing 1 kW at the colder level therefore requires at least about 2.33 kW work even before real losses. A real fluid cycle also needs valid phase and property models.
+
+**Work.** Compare a single ideal stage with two reversible stages at an intermediate temperature. Use energy conservation on the interstage heat transfer and show that staging cannot beat the overall reversible limit. Identify real losses staging might affect.
+
+**Continue.** [Validate a shipment model](Validate-a-shipment-model.lingua#r_4P3N2MC0EYJKQ456SE82S760WN)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_07G0RNNGJMTS5XAZX229QEDTX9

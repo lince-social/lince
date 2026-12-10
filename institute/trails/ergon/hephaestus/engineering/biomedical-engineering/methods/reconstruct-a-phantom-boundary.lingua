@@ -1,0 +1,11 @@
+Reconstruct a phantom boundary (@biomedical-engineering-reconstruct-a-phantom-boundary: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "model-a-mechanical-interface.lingua#r_3Q9TBZJM5TDSH7F912FQ9BMPBD") { r_5GBNWCM9Q4EE0B2XEWD7KT0268
+**Read.** [Imaging a boundary by its echo](../sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB). Read the pulse-return description in How does it work?
+
+A synthetic echo from a flat reflector arrives 40 microseconds after emission. At an assumed sound speed of 1,500 m/s the distance is 1,500×0.000040/2 = 0.03 m. The factor of two accounts for the return journey. Using the wrong speed scales every reconstructed depth even with a perfect clock.
+
+**Work.** Recompute at a speed 5 percent lower. Distinguish systematic scale error from a fixed timing offset using two reference depths.
+
+**Continue.** [Model a mechanical interface](model-a-mechanical-interface.lingua#r_3Q9TBZJM5TDSH7F912FQ9BMPBD)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_5GBNWCM9Q4EE0B2XEWD7KT0268

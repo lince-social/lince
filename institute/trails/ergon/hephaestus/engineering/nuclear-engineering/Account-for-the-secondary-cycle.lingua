@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Account for the secondary cycle (@nuclear-engineering-account-for-the-secondary-cycle: 0, is #chapter, #part-of @nuclear-engineering, #source "../../physics/thermodynamics-and-heat-transfer/cycles/Rankine-steam-cycles-reheat-and-regeneration.lingua#r_3RNA0PVT68CQJEJT4XQK1MJ45E", #nuclear-engineering "Interpret-instruments-and-uncertainty.lingua#r_67PPAFK2ZJ91WNMJ1WDNHGVD9Y") { r_1W1WJDNCDJHZ8JNHPHXT9W1AM8
+**Read.** Study [Rankine steam cycles, reheat and regeneration](../../physics/thermodynamics-and-heat-transfer/cycles/Rankine-steam-cycles-reheat-and-regeneration.lingua#r_3RNA0PVT68CQJEJT4XQK1MJ45E), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+On a conventional steam-cycle diagram a turbine produces work, a condenser rejects heat and a feed pump consumes work. If gross turbine work is 35 units, pump and auxiliary demand 3, and supplied heat 100, net electrical-equivalent output under ideal conversion is 32. Distinguish that estimate from a metered net plant result.
+
+**Work.** Construct a heat and work ledger for a fictional thermal power station. Sensitize one condenser assumption and keep the reactor as an external, unspecified heat source.
+
+**Continue.** [Interpret instruments and uncertainty](Interpret-instruments-and-uncertainty.lingua#r_67PPAFK2ZJ91WNMJ1WDNHGVD9Y)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_1W1WJDNCDJHZ8JNHPHXT9W1AM8

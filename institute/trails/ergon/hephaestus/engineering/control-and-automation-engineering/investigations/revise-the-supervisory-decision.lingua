@@ -1,0 +1,11 @@
+Revise the supervisory decision (@control-and-automation-engineering-revise-the-supervisory-decision: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q") { r_6JBANCF99E9YAY9SCN3NX3BQKV
+**Read.** [Feedback principles and state models](../sources/feedback-principles-and-state-models.lingua#r_7ZRCM2Z7DRXFZKYN2BDJPJBEH8). Read the robustness discussion attached to the book’s running example.
+
+A controller tuned on one simulated plant passes nominal tests and fails when time constant and sensor delay shift together. Altering gain may improve one corner while harming another. An uncertainty grid and preserved counterexample give a more defensible operating envelope than a best-case trace.
+
+**Work.** Package equations, parameters, test vectors and expected trajectories. Ask another reader to reproduce the failure. Revise the controller or narrow the declared operating envelope and specify a test that could invalidate the revision. Keep the exercise in simulation.
+
+**Continue.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_6JBANCF99E9YAY9SCN3NX3BQKV

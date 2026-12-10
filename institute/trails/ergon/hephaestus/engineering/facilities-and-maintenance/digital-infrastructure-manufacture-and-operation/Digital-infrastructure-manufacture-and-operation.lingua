@@ -1,5 +1,55 @@
-Digital infrastructure manufacture and operation (@digital-infrastructure-manufacture-and-operation: 0, is #chapter, #outline) { r_76YZE6F8M0406MXGDC353TJBKQ
+Import "investigations/decompose-an-efficiency-change.lingua"
+Import "investigations/investigate-the-physical-lifecycle-of-an-archive.lingua"
+Import "investigations/audit-incident-closure-and-preservation.lingua"
+Import "methods/map-manufactured-dependencies.lingua"
+Import "methods/reconcile-fan-energy-accounting.lingua"
+Import "methods/plan-a-service-preserving-upgrade.lingua"
+Import "methods/review-a-service-incident.lingua"
+Import "foundations/locate-the-meter-boundary.lingua"
+Import "foundations/integrate-a-load-trace.lingua"
+Import "foundations/compute-facility-overhead.lingua"
+Import "foundations/keep-service-output-visible.lingua"
+Import "foundations/compare-replacements-across-a-lifecycle.lingua"
+Import "foundations/audit-annual-totals.lingua"
+Import "Sources.lingua"
+
+Digital infrastructure manufacture and operation (@digital-infrastructure-manufacture-and-operation: 0, is #chapter, #contains "foundations/locate-the-meter-boundary.lingua#r_4CG386RGXZKVZB4BH4QEZRDBY1", #contains "foundations/integrate-a-load-trace.lingua#r_79VCM5T2QQRJ5A0PWKK59QW6NX", #contains "foundations/compute-facility-overhead.lingua#r_038KM9WJJ9Z2HB338F1EMT8Z91", #contains "foundations/keep-service-output-visible.lingua#r_4TH75ZTZKXW9SGN1C20Z9W4PPA", #contains "foundations/compare-replacements-across-a-lifecycle.lingua#r_1C4AR78A85TQMKTJ2DZ9448YXQ", #contains "foundations/audit-annual-totals.lingua#r_6C6VADRD1KSR9BXK5T56K8AAG6", #contains "methods/map-manufactured-dependencies.lingua#r_13JQSHFHNRX5WB9VK452Q7ZF02", #contains "methods/reconcile-fan-energy-accounting.lingua#r_3WNRM53NDEW1ADKV8DF6G8C2CN", #contains "methods/plan-a-service-preserving-upgrade.lingua#r_0KP0QGZ0AXGGF1YBSX5NNPY451", #contains "methods/review-a-service-incident.lingua#r_1GVFTPR0BT2XDJGC8CH1TW0QJ7", #contains "investigations/decompose-an-efficiency-change.lingua#r_02J4TG3JQ8DF9Q5ZZ09CK2TZDM", #contains "investigations/investigate-the-physical-lifecycle-of-an-archive.lingua#r_0RS3PEEG18PR86CGVTWQHJNB8Z", #contains "investigations/audit-incident-closure-and-preservation.lingua#r_1EZWBNZXMYRWJWX3VPNHNXFMQG", #digital-infrastructure-manufacture-and-operation "foundations/locate-the-meter-boundary.lingua#r_4CG386RGXZKVZB4BH4QEZRDBY1") { r_76YZE6F8M0406MXGDC353TJBKQ
 Digital infrastructure combines manufactured computing equipment with networks, facilities, power, cooling, storage, software, and ongoing operational work. This material follows those dependencies through deployment, monitoring, upgrades, incident response, replacement, and preservation, showing the material systems behind apparently intangible digital services.
 
 **Parent:** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28).
+| Step | Reading and work |
+|---|---|
+| 1 | [Locate the meter boundary](foundations/locate-the-meter-boundary.lingua#r_4CG386RGXZKVZB4BH4QEZRDBY1) |
+| 2 | [Integrate a load trace](foundations/integrate-a-load-trace.lingua#r_79VCM5T2QQRJ5A0PWKK59QW6NX) |
+| 3 | [Compute facility overhead](foundations/compute-facility-overhead.lingua#r_038KM9WJJ9Z2HB338F1EMT8Z91) |
+| 4 | [Keep service output visible](foundations/keep-service-output-visible.lingua#r_4TH75ZTZKXW9SGN1C20Z9W4PPA) |
+| 5 | [Compare replacements across a lifecycle](foundations/compare-replacements-across-a-lifecycle.lingua#r_1C4AR78A85TQMKTJ2DZ9448YXQ) |
+| 6 | [Audit annual totals](foundations/audit-annual-totals.lingua#r_6C6VADRD1KSR9BXK5T56K8AAG6) |
+
+[Digital infrastructure manufacture and operation readings](Sources.lingua#r_2T913CN7MWQQ07CT1A726PFT2C)
+
+**Completed foundation.** Connect hardware, power, cooling and completed service using energy and workload records.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Map manufactured dependencies](methods/map-manufactured-dependencies.lingua#r_13JQSHFHNRX5WB9VK452Q7ZF02) |
+| 2 | [Reconcile fan energy accounting](methods/reconcile-fan-energy-accounting.lingua#r_3WNRM53NDEW1ADKV8DF6G8C2CN) |
+| 3 | [Plan a service-preserving upgrade](methods/plan-a-service-preserving-upgrade.lingua#r_0KP0QGZ0AXGGF1YBSX5NNPY451) |
+| 4 | [Review a service incident](methods/review-a-service-incident.lingua#r_1GVFTPR0BT2XDJGC8CH1TW0QJ7) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Decompose an efficiency change](investigations/decompose-an-efficiency-change.lingua#r_02J4TG3JQ8DF9Q5ZZ09CK2TZDM) |
+| 2 | [Investigate the physical lifecycle of an archive](investigations/investigate-the-physical-lifecycle-of-an-archive.lingua#r_0RS3PEEG18PR86CGVTWQHJNB8Z) |
+| 3 | [Audit incident closure and preservation](investigations/audit-incident-closure-and-preservation.lingua#r_1EZWBNZXMYRWJWX3VPNHNXFMQG) |
+
+**Completion and continuation.** Continue with service operation, manufacturing lifecycle inventories or long-term digital preservation.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#digital-infrastructure-manufacture-and-operation` predicate selects the lessons in reading order.
 } r_76YZE6F8M0406MXGDC353TJBKQ

@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Describe a composite (@polymers-rubber-composites-and-coatings-production-describe-a-composite: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #polymers-rubber-composites-and-coatings-production "Account-for-coating-coverage.lingua#r_2BC3Q2MF6RXCZHKAM2XT7HNMYW") { r_61CH61X4KQJH2GF5K5GFY4RAVB
+**Read.** [Polymer Physics, lecture notes](sources/Chains.lingua#r_7DKEWAXM9TYY2RGGWBHM57PH6Z), the lecture sequence on structure and properties.
+
+A composite combines constituents and an interface. Parallel continuous fibres can carry a different share of a tensile load from transverse or chopped fibres. In a coupon with 30 cubic centimetres of fibre and 70 of matrix the nominal fibre volume fraction is 0.30 only if no voids are present. Additional void volume changes the denominator.
+
+**Work.** Draw two layups with equal volume fractions and different orientation. Explain which loading direction distinguishes them.
+
+**Continue.** [Account for coating coverage](Account-for-coating-coverage.lingua#r_2BC3Q2MF6RXCZHKAM2XT7HNMYW)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_61CH61X4KQJH2GF5K5GFY4RAVB

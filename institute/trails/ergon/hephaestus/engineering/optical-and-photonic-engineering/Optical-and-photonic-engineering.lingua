@@ -1,5 +1,56 @@
-Optical and photonic engineering (@optical-and-photonic-engineering: 0, is #chapter, #outline) { r_6JMHG14EQCFZYY1C4HTZS0BM99
+Import "Compare-spectral-and-spatial-resolution-limits.lingua"
+Import "Review-an-optical-instrument-claim.lingua"
+Import "Follow-power-through-an-interface.lingua"
+Import "Account-for-detector-uncertainty.lingua"
+Import "Qualify-an-imaging-measurement.lingua"
+Import "Draw-the-imaging-task.lingua"
+Import "Locate-the-image-plane.lingua"
+Import "Choose-sensor-coverage.lingua"
+Import "Separate-blur-and-sampling.lingua"
+Import "Check-spectral-focus.lingua"
+Import "Qualify-the-instrument.lingua"
+Import "Sources.lingua"
+
+Optical and photonic engineering (@optical-and-photonic-engineering: 0, is #chapter, #optical-and-photonic-engineering "Draw-the-imaging-task.lingua#r_6WAJ9P1T8MK9DRTNN1SRVBVSD7") { r_6JMHG14EQCFZYY1C4HTZS0BM99
 Optical engineering turns properties of light into useful instruments and systems. The material connects optical design, sources, detectors, coatings, fibres, imaging, lasers, alignment, and testing with fabrication and environmental constraints, showing how physical principles become dependable optical products.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Draw the imaging task](Draw-the-imaging-task.lingua#r_6WAJ9P1T8MK9DRTNN1SRVBVSD7) | the optical axis and converging-lens ray diagram |
+| [Locate the image plane](Locate-the-image-plane.lingua#r_3JXB3NZGMNG8DJ9CWRTH6N9CPZ) | the thin-lens equation and ray construction |
+| [Choose sensor coverage](Choose-sensor-coverage.lingua#r_4NRWTMKRZ88KQXCP6K0FW5V1FB) | the image-size and magnification relationship |
+| [Separate blur and sampling](Separate-blur-and-sampling.lingua#r_1GMZGA3V8C87WDDXYCCZEXYCSY) | figure 4.17 and the circular aperture discussion |
+| [Check spectral focus](Check-spectral-focus.lingua#r_71JFKH3NV8YBEZD2C3F2NMEYR3) | the chromatic aberration discussion |
+| [Qualify the instrument](Qualify-the-instrument.lingua#r_3N7JHFMZ5TJTJG5CJF0NAHMNHB) | the comparison of point-source separations around the resolution limit |
+
+[Source editions and access](Sources.lingua#r_2YQTKG6ABS4TGX75BJZ82HRXVY).
+
+The route covers imaging requirements, conjugates, field, diffraction, illumination and qualification. Continue across the sensing and materials foundations. Fibre devices, coatings, detectors, tolerancing and independent optical design were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Follow power through an interface](Follow-power-through-an-interface.lingua#r_043TWK28HPXPKZKBQ9Q212SRRY) | Fresnel reflection refraction and Brewster angle |
+| [Account for detector uncertainty](Account-for-detector-uncertainty.lingua#r_4CGMTESHH9QXV5K0A7SEN764KG) | From fields to detector signals and noise |
+| [Qualify an imaging measurement](Qualify-an-imaging-measurement.lingua#r_5CSDGMVQ7M4ZXKSV4B9FNB2RGS) | Optical and imaging measurements |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Compare spectral and spatial resolution limits](Compare-spectral-and-spatial-resolution-limits.lingua#r_4Y5S2VYHS59TWRR8ZGD5B1VKD1) | Layered dielectrics interference and transfer matrices |
+| [Review an optical instrument claim](Review-an-optical-instrument-claim.lingua#r_2WNA1PPR18W9MA1T3SRVJTF485) | Uncertainty model discrepancy and an electromagnetic claim |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#optical-and-photonic-engineering` predicate selects the lessons in reading order.
 } r_6JMHG14EQCFZYY1C4HTZS0BM99

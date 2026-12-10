@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Follow solids and return water (@water-and-environmental-engineering-follow-solids-and-return-water: 0, is #chapter, #part-of @water-and-environmental-engineering, #source "../../utilities/water-and-sanitation/residuals/A-whole-plant-account-keeps-internal-returns-internal.lingua#r_5FGS6C0E9B8BJJPXSPEX4B6DXJ", #water-and-environmental-engineering "Investigate-nonlinear-load-estimates.lingua#r_57EF4AKY78G7NRV2EYAYQ5HE8Q") { r_6D3AT9406APRJ905PY21WR1Y5F
+**Read.** Study [A whole-plant account keeps internal returns internal](../../utilities/water-and-sanitation/residuals/A-whole-plant-account-keeps-internal-returns-internal.lingua#r_5FGS6C0E9B8BJJPXSPEX4B6DXJ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An illustrative water-treatment train receives 10 kg dry suspended solids. A separator captures 8, but a return stream brings 1 of these back into the train. Counting 8 as permanent removal while also counting the 1 as newly entering from the watershed double-counts internal flow. Keep whole-facility and unit-process ledgers separate.
+
+**Work.** Draw both boundaries. Add water content to the removed solids and calculate wet shipment mass at a stated solids fraction. Identify the environmental destinations still missing from the diagram.
+
+**Continue.** [Investigate nonlinear load estimates](Investigate-nonlinear-load-estimates.lingua#r_57EF4AKY78G7NRV2EYAYQ5HE8Q)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_6D3AT9406APRJ905PY21WR1Y5F

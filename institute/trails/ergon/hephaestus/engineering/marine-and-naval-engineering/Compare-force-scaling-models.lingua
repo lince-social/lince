@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Compare force scaling models (@marine-and-naval-engineering-compare-force-scaling-models: 0, is #chapter, #part-of @marine-and-naval-engineering, #source "../../physics/fluid-dynamics/research/Advanced-free-surface-wave-and-hydraulic-transition-study.lingua#r_7D92P33JB08JEJ18AW6GX5H46J", #marine-and-naval-engineering "Defend-a-civilian-vessel-service-study.lingua#r_21RNH7N8ZDEDRJG65MXQQHQFV5") { r_2S2MMC8HA3F34MCHREF7J0DG6X
+**Read.** Study [Advanced free-surface wave and hydraulic-transition study](../../physics/fluid-dynamics/research/Advanced-free-surface-wave-and-hydraulic-transition-study.lingua#r_7D92P33JB08JEJ18AW6GX5H46J), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For geometrically similar models at matched Froude number, speed scales with the square root of length. An inertial force scale proportional to density times speed squared times area then scales as length cubed at equal density. Scaling every resistance contribution by this rule assumes identical dimensionless resistance coefficients, which can fail for viscous effects. A single tow point cannot separate wave-making and frictional contributions.
+
+**Work.** Construct two decompositions of the same measured tow force and extrapolate each to a four-times-longer model. State what additional speed sweep or boundary-layer evidence could discriminate between them. Label physical measurements separately from dimensional predictions.
+
+**Continue.** [Defend a civilian vessel service study](Defend-a-civilian-vessel-service-study.lingua#r_21RNH7N8ZDEDRJG65MXQQHQFV5)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_2S2MMC8HA3F34MCHREF7J0DG6X

@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Read a water observation (@water-and-environmental-engineering-read-a-water-observation: 0, is #chapter, #part-of @water-and-environmental-engineering, #water-and-environmental-engineering "Integrate-across-a-section.lingua#r_58RXPM9R9YA493JP19TMVWRT47") { r_3H20HFAPG5GKEQCGPZ3HSX0WF5
+**Read.** [How streamflow is measured](sources/Streamflow.lingua#r_0EPQJND9DQGPM5FEGCX16B635Y), the explanation of measured stage and estimated discharge.
+
+A level sensor reports the water surface relative to a local datum. A reading of 1.5 m is not a flow of 1.5 cubic metres per second. Two channels can have equal surface levels and very different cross-sections and velocities. Keep site, datum and time with every observation.
+
+**Work.** Construct a log for two gauges whose zeros are at different elevations. Show how a missing datum invalidates a water-surface comparison.
+
+**Continue.** [Integrate across a section](Integrate-across-a-section.lingua#r_58RXPM9R9YA493JP19TMVWRT47)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_3H20HFAPG5GKEQCGPZ3HSX0WF5

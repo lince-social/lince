@@ -1,0 +1,10 @@
+Import "sources/mechanics-of-material-response.lingua"
+Import "sources/connections-between-bridge-components.lingua"
+
+Civil and structural engineering readings (@civil-and-structural-engineering-sources: 0, is #chapter, #part-of "Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4") { r_7Z5H1RSD0F629TARH3PGB9ACHS
+- [Connections between bridge components](sources/connections-between-bridge-components.lingua#r_53G865AF24Q4BBYCX3VWB2M1RM)
+
+- [Mechanics of material response](sources/mechanics-of-material-response.lingua#r_40EDVS6FEYHW86ABK1XTYAYZQC)
+
+**Return.** [Civil and structural engineering](Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_7Z5H1RSD0F629TARH3PGB9ACHS

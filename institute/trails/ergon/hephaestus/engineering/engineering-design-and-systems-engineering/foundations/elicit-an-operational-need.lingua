@@ -1,0 +1,11 @@
+Elicit an operational need (@engineering-design-and-systems-engineering-elicit-an-operational-need: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "give-a-requirement-a-test.lingua#r_5H9G51J4P17YGJ6MA6NNR74VEQ") { r_1J080AK26KTJ9PZ8BKWESHDXE1
+**Read.** [Systems engineering handbook design and realization](../sources/systems-engineering-handbook-design-and-realization.lingua#r_53AA66EY0J6FBRRQPGC6ST4G6X). Read chapter 4.1 on stakeholder expectations.
+
+A small library wants to display notices during an outage. Readers want legible notices while staff need to update them. A large bright screen satisfies one interpretation yet might exhaust the available backup supply. Capture audience, task, environment and duration before choosing a device.
+
+**Work.** Write two short operating scenarios and name a stakeholder whose requirement neither scenario yet captures.
+
+**Continue.** [Give a requirement a test](give-a-requirement-a-test.lingua#r_5H9G51J4P17YGJ6MA6NNR74VEQ)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_1J080AK26KTJ9PZ8BKWESHDXE1

@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Review a public ground investigation (@geotechnical-engineering-review-a-public-ground-investigation: 0, is #chapter, #part-of @geotechnical-engineering, #source "../mining-and-mineral-engineering/evidence/Sampling-design-support-and-material-heterogeneity.lingua#r_6G69EKR23DGV02YYHKMNNTZF0W") { r_2YQB20BEZRJ0C0PA1338CZXQWA
+**Read.** Study [Design sampling for the material population and decision being investigated](../mining-and-mineral-engineering/evidence/Sampling-design-support-and-material-heterogeneity.lingua#r_6G69EKR23DGV02YYHKMNNTZF0W), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A public boring log is a sequence of observations at specific depths under a stated method. A model section is an interpretation between those observations. Grade its conclusions separately by direct observations, corroboration and interpolation. An engineering decision that depends on the least constrained interval merits a targeted follow-up even if the section looks smooth.
+
+**Work.** Select published ground logs or construct a clearly marked synthetic training set. Prepare two rival sections, an effective-stress and settlement sensitivity table, and an observational plan. Ask another reader to classify which boundaries are directly observed. Revise the section, preserve the rejected interpretation and state which design claims require professional site evidence.
+
+**Continue.** [Subject reading table](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_2YQB20BEZRJ0C0PA1338CZXQWA

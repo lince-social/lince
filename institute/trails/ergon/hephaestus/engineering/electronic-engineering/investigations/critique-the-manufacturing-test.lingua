@@ -1,0 +1,11 @@
+Critique the manufacturing test (@electronic-engineering-critique-the-manufacturing-test: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM") { r_4RTWCB8XXHWM2GHHT42QBX93J3
+**Read.** [Filtering and conversion in a measurement chain](../sources/filtering-and-conversion-in-a-measurement-chain.lingua#r_15RSVBETXWX603YBWSBYWVNA7B). Read the component-selection discussion, including distortion and the effect of channel matching.
+
+A production check applies one steady input at room temperature. It can verify an offset limit yet miss gain compression, frequency response, phase mismatch, thermal drift and a damaged shield or return path. Test time itself is a production constraint. A service replacement may also introduce a component with a different tolerance.
+
+**Work.** Select a small set of traceable test vectors that distinguishes the simulated fault classes. Ask a reviewer to introduce an unseen component change, revise the test coverage and record which high-frequency and oscillator properties still require specialist measurements.
+
+**Continue.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_4RTWCB8XXHWM2GHHT42QBX93J3

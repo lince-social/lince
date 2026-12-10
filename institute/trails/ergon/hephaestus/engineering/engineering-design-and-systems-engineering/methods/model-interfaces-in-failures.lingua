@@ -1,0 +1,11 @@
+Model interfaces in failures (@engineering-design-and-systems-engineering-model-interfaces-in-failures: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "control-a-baseline.lingua#r_0VKHEXQVA758S1SXCQBKC9GD25") { r_3HA3B5CVWDJ3FM9902PS3MS8PG
+**Read.** [Technical management and decisions](../sources/technical-management-and-decisions.lingua#r_3GT3WFEB1606N4C66MSJ6YJH9J). Read technical risk and interface management.
+
+Two independent supplies each unavailable with probability 0.1 would both be unavailable with probability 0.01. If they share an upstream switch, independence fails. A diagram with two boxes can misrepresent a single dependency. Test power, information, access and human response chains for common causes.
+
+**Work.** Draw an alternative architecture and an event tree. State exactly which quantities need observations before a reliability estimate can be defended.
+
+**Continue.** [Control a baseline](control-a-baseline.lingua#r_0VKHEXQVA758S1SXCQBKC9GD25)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_3HA3B5CVWDJ3FM9902PS3MS8PG

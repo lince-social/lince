@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Trace a time broadcast (@telecommunications-and-radio-engineering-trace-a-time-broadcast: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #telecommunications-and-radio-engineering "Relate-carrier-and-wavelength.lingua#r_66CVV1TBFX5T6HCRTBRRZQQA1K") { r_4493E1DWYYDS6P1Q1PE44EE871
+**Read.** [Radio station WWV](sources/WWV.lingua#r_1A9AN1HA7WBE4CC19WRWX9Z3PX), the opening description and Broadcast Frequencies.
+
+A time message has several layers. UTC provides a reference, a broadcast encodes the information, a carrier carries it and a receiver interprets it. A correctly generated timestamp can arrive late. A received tick can also be strong enough to hear while an associated code is unreadable.
+
+**Work.** Draw source, encoder, propagation path, receiver and displayed time. Assign one distinct error to each layer.
+
+**Continue.** [Relate carrier and wavelength](Relate-carrier-and-wavelength.lingua#r_66CVV1TBFX5T6HCRTBRRZQQA1K)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_4493E1DWYYDS6P1Q1PE44EE871

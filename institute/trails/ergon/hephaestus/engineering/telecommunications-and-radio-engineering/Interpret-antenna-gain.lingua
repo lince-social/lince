@@ -1,0 +1,13 @@
+Import "Telecommunications-and-radio-engineering.lingua"
+
+Interpret antenna gain (@telecommunications-and-radio-engineering-interpret-antenna-gain: 0, is #chapter, #part-of @telecommunications-and-radio-engineering, #source "../../physics/electromagnetism/radiation/Antennas-gain-aperture-efficiency-and-reciprocity.lingua#r_1578RDNQH3K3RR4GWDMHGP292K", #telecommunications-and-radio-engineering "Compare-information-and-noise.lingua#r_4G39SRG1Q7GN33WT1FWBCAX8KM") { r_6V19ZE4T7F7QAGR4AY1ZNGSN93
+**Read.** Study [Antennas, gain, aperture, efficiency and reciprocity](../../physics/electromagnetism/radiation/Antennas-gain-aperture-efficiency-and-reciprocity.lingua#r_1578RDNQH3K3RR4GWDMHGP292K), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An antenna redistributes radiation over angle, and losses affect the power actually radiated. An increase of 3 dB in gain in one direction roughly doubles received power there under unchanged conditions; it says little about another direction. A diversity comparison also depends on polarization and correlation.
+
+**Work.** Using a fictional indoor telemetry receiver, compare two nominal antennas over a table of orientations. Separate received level, noise, delivered data and missing packets.
+
+**Continue.** [Compare information and noise](Compare-information-and-noise.lingua#r_4G39SRG1Q7GN33WT1FWBCAX8KM)
+
+**Return.** [Telecommunications and radio engineering](Telecommunications-and-radio-engineering.lingua#r_3YMDWQVN875TK5TB6JFFV243D6)
+} r_6V19ZE4T7F7QAGR4AY1ZNGSN93

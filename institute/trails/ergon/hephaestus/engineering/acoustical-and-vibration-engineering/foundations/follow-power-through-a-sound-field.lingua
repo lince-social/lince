@@ -1,0 +1,11 @@
+Follow power through a sound field (@acoustical-and-vibration-engineering-follow-power-through-a-sound-field: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "read-a-band-measurement.lingua#r_7TZ8WSVV6RE4E6206P9W90EYQ2") { r_6K75WGQMHDZFEJ9CGKFW1PCED4
+**Read.** [Noise fields and engineering controls](../sources/noise-fields-and-engineering-controls.lingua#r_6D6AZJDCJ06XBGSGX2252MNHBY). Compare Figures 4 and 5 with the paragraph on the radiating sphere.
+
+An ideal point source spreads constant acoustic power across a sphere. At triple the radius, nine times as much area shares that power. Intensity at the receiver drops to one ninth. Its level therefore changes by 10 log10(1/9), about −9.54 dB. This prediction needs negligible reflection and absorption. In a room a distant microphone also collects energy that has reflected from walls.
+
+**Work.** Plot predicted relative intensity at distances 1, 2 and 3 metres. Mark one assumption a ceiling would compromise.
+
+**Continue.** [Read a band measurement](read-a-band-measurement.lingua#r_7TZ8WSVV6RE4E6206P9W90EYQ2)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_6K75WGQMHDZFEJ9CGKFW1PCED4

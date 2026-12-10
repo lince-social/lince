@@ -1,0 +1,13 @@
+Import "Nuclear-engineering.lingua"
+
+Interpret instruments and uncertainty (@nuclear-engineering-interpret-instruments-and-uncertainty: 0, is #chapter, #part-of @nuclear-engineering, #source "../../inquiry/metrology/applications/Temperature-and-thermal-response.lingua#r_480AQX951V9NFA6AB86KJA1QZD", #nuclear-engineering "Plan-long-horizon-institutional-records.lingua#r_1RZ0N53WXC5PRN697Y5PXKKNP4") { r_67PPAFK2ZJ91WNMJ1WDNHGVD9Y
+**Read.** Study [Temperature of what, when, and under which thermal conditions?](../../inquiry/metrology/applications/Temperature-and-thermal-response.lingua#r_480AQX951V9NFA6AB86KJA1QZD), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A thermal measurement may lag a changing fluid. In a first-order sensor model a step reaches about 63 percent after one time constant. Two sensors with different time constants can disagree during a transient despite agreeing after equilibration. A plant-level historical trend needs its measurement interval and response assumptions.
+
+**Work.** Generate fictional sensor traces for the same benign cooling-water temperature step at two time constants. Compare apparent peak and delay, and identify what a stable calibration check misses.
+
+**Continue.** [Plan long-horizon institutional records](Plan-long-horizon-institutional-records.lingua#r_1RZ0N53WXC5PRN697Y5PXKKNP4)
+
+**Return.** [Nuclear engineering](Nuclear-engineering.lingua#r_0MMHP26ZDCD0XRTXNF17H4G20Q)
+} r_67PPAFK2ZJ91WNMJ1WDNHGVD9Y

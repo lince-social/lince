@@ -1,0 +1,11 @@
+Infer an overall heat transfer coefficient (@chemical-and-process-engineering-infer-an-overall-heat-transfer-coefficient: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "investigate-a-benign-process-network.lingua#r_75DW0S4AJN02EXFPCW4GX02BH4") { r_7F7W5036KFH28BAKK0VM4N0NVP
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Read the description of U and the two fluid temperature profiles.
+
+For constant properties a steady exchanger model uses Q=UA times a logarithmic mean temperature difference. With positive end differences 20 and 10 K the mean is (20−10)/ln(20/10)=14.43 K. For 720 W the inferred conductance UA is about 49.9 W/K. Endpoint differences must correspond to the correct flow arrangement. Similar Q can arise from different area and fouling resistance.
+
+**Work.** Generate two exchanger records with the same UA and different area or resistance. Predict one outlet temperature after changing a capacity rate, and state what observation could distinguish fouling from a biased flow meter.
+
+**Continue.** [Investigate a benign process network](investigate-a-benign-process-network.lingua#r_75DW0S4AJN02EXFPCW4GX02BH4)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_7F7W5036KFH28BAKK0VM4N0NVP

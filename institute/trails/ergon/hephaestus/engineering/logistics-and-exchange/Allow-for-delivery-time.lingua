@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Allow for delivery time (@logistics-and-exchange-allow-for-delivery-time: 0, is #chapter, #part-of @logistics-and-exchange, #logistics-and-exchange "Compare-order-policies.lingua#r_4CXV56PC4WXGDWWEBM1BJQ0ZM9") { r_4VZ8JGFG21HR2H01TSVB9YBM0B
+**Read.** [Inventory Analytics](sources/Inventory.lingua#r_55FDBD929WH20NFK5GFD9DVG49), the deterministic setting of chapter 2.
+
+A shop uses two packs daily. If delivery takes three days and the shop starts with six usable packs, they cover the modeled lead-time demand exactly. An order due in three days is a scheduled receipt. It cannot supply the counter today. State the ordering and delivery times because same-day event ordering can change whether a shortage occurs.
+
+**Work.** Trace starting stock 6 and 5 with receipt immediately after the third daily issue. Add a one-day delay and calculate unmet demand separately from physical stock.
+
+**Continue.** [Compare order policies](Compare-order-policies.lingua#r_4CXV56PC4WXGDWWEBM1BJQ0ZM9)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_4VZ8JGFG21HR2H01TSVB9YBM0B

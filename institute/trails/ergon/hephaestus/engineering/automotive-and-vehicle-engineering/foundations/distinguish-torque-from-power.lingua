@@ -1,0 +1,11 @@
+Distinguish torque from power (@automotive-and-vehicle-engineering-distinguish-torque-from-power: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "price-a-hill-in-energy.lingua#r_4ZX76Z2HW69YRTR9NEK9ZS49GC") { r_30K1Q6331CT1YPGHGYHQQ854JG
+**Read.** [An electric car as a power system](../sources/an-electric-car-as-a-power-system.lingua#r_1ABXXA00BVGEJZ6WH3DKSQ302F). Read the motor and power electronics controller entries.
+
+Torque describes a turning effort. Mechanical power multiplies torque by angular speed in radians per second. A shaft turning at 100 radians per second under 30 newton metres transmits 3,000 watts. The same torque at rest transmits zero mechanical power although the motor may consume electricity.
+
+**Work.** Compare two operating points with the same power and different shaft speeds. Explain how a gear ratio changes torque and speed in an ideal transmission.
+
+**Continue.** [Price a hill in energy](price-a-hill-in-energy.lingua#r_4ZX76Z2HW69YRTR9NEK9ZS49GC)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_30K1Q6331CT1YPGHGYHQQ854JG

@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Account for drainage (@geotechnical-engineering-account-for-drainage: 0, is #chapter, #part-of @geotechnical-engineering, #geotechnical-engineering "Read-stress-through-water.lingua#r_7H1KNNSWSTTHMWWGFM68H0SBYF") { r_6J1K6R57R2QP4J1A13J6ABAK40
+**Read.** [Estimating Specific Yield](sources/Yield.lingua#r_6N5W76VB6FWW48RAKYG1CQVXFE), the paragraph on release time and retention.
+
+A saturated cubic metre with porosity 0.35 contains 0.35 cubic metres of water. If specific retention is 0.20, gravity drainage eventually releases 0.15 cubic metres in this model. A short observation could measure less because drainage takes time. A high pore fraction alone cannot establish how rapidly a deposit drains.
+
+**Work.** Compare two materials with equal porosity and different retention. Give a time-series observation that would distinguish delayed drainage from a smaller final yield.
+
+**Continue.** [Read stress through water](Read-stress-through-water.lingua#r_7H1KNNSWSTTHMWWGFM68H0SBYF)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_6J1K6R57R2QP4J1A13J6ABAK40

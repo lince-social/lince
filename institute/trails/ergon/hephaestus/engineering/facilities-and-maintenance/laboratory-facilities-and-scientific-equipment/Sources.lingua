@@ -1,0 +1,10 @@
+Import "sources/evaluating-measurement-uncertainty.lingua"
+Import "sources/traceability-of-laboratory-results.lingua"
+
+Laboratory facilities and scientific equipment readings (@laboratory-facilities-and-scientific-equipment-sources: 0, is #chapter, #part-of "Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F") { r_1MXD3PWRT5WFRKA42792J20B7F
+- [Traceability of laboratory results](sources/traceability-of-laboratory-results.lingua#r_0CYZ0V44QCH1KT5Q3XVE4S4RTP)
+
+- [Evaluating measurement uncertainty](sources/evaluating-measurement-uncertainty.lingua#r_2K16V8H91M4ZC6J1BRX2FKTT47)
+
+**Return.** [Laboratory facilities and scientific equipment](Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_1MXD3PWRT5WFRKA42792J20B7F

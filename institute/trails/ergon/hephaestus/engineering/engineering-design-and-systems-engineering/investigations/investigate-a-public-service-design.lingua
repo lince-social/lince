@@ -1,0 +1,11 @@
+Investigate a public-service design (@engineering-design-and-systems-engineering-investigate-a-public-service-design: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "conduct-a-change-review.lingua#r_4TDYS6SNEG7N553VX6Y89DXFW2") { r_2WNR6X4S4WYVH2489AW7EQFJP3
+**Read.** [Technical management and decisions](../sources/technical-management-and-decisions.lingua#r_3GT3WFEB1606N4C66MSJ6YJH9J). Read the handbook chapters on expectations, decomposition, integration and transition.
+
+A small library needs durable notices, archive recovery and accessible use during service interruptions. Stakeholders disagree about update speed, legibility, longevity and volunteer workload. A high weighted score cannot waive a hard accessibility constraint. A serviceable design connects operator tasks, power, data, display, spares and disposal to tests.
+
+**Work.** Independently elicit needs from a fictional stakeholder set, compare at least two feasible architectures and derive interface and subsystem budgets. Provide lifecycle costs, an uncertainty model, verification matrix and an intended-use rehearsal. Give each unresolved assumption an owner.
+
+**Continue.** [Conduct a change review](conduct-a-change-review.lingua#r_4TDYS6SNEG7N553VX6Y89DXFW2)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_2WNR6X4S4WYVH2489AW7EQFJP3

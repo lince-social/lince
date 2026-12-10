@@ -1,0 +1,13 @@
+Import "Timber-paper-and-packaging-systems.lingua"
+
+Analyze correlated packaging failures (@timber-paper-and-packaging-systems-analyze-correlated-packaging-failures: 0, is #chapter, #part-of @timber-paper-and-packaging-systems, #source "../../engineering/materials-engineering/study/Advanced-study-of-recovery-and-whole-life-functional-equivalence.lingua#r_1GK297HPGAR04W9W368BXG1HR8", #timber-paper-and-packaging-systems "Defend-a-fibre-packaging-route.lingua#r_36MZQ4R3PRX0513G86T30KTPWR") { r_1QJ50VEPMDZST936PW0AMJVB5K
+**Read.** Study [Advanced study of recovery and whole-life functional equivalence](../../engineering/materials-engineering/study/Advanced-study-of-recovery-and-whole-life-functional-equivalence.lingua#r_1GK297HPGAR04W9W368BXG1HR8), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A pool of returnable crates depends on the distribution of service lives. For independent per-trip survival 0.9 and retirement after at most five trips, expected completed or attempted first-through-fifth uses under a start-of-trip eligibility model sum to 1+0.9+0.81+0.729+0.6561≈4.095. Dividing manufacture by five assumes every crate reaches every trip. Shared rain exposure or handling can correlate failures across an entire load.
+
+**Work.** Derive the expected eligible uses, define when a delivery counts as successful, then recompute if failure occurs before completion instead of after service. Compare equal wood mass with unequal useful payload delivery.
+
+**Continue.** [Defend a fibre packaging route](Defend-a-fibre-packaging-route.lingua#r_36MZQ4R3PRX0513G86T30KTPWR)
+
+**Return.** [Timber paper and packaging systems](Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT)
+} r_1QJ50VEPMDZST936PW0AMJVB5K

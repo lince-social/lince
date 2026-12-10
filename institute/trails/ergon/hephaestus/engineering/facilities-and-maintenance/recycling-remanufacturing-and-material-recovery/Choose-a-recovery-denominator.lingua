@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Choose a recovery denominator (@recycling-remanufacturing-and-material-recovery-choose-a-recovery-denominator: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #recycling-remanufacturing-and-material-recovery "Track-service-before-disposal.lingua#r_3ZMCDRTFPJ38SMAMWM6Q5Q9R3V") { r_2GCCT0384Z4Z8DJMBZC2GDVDRF
+**Read.** [EPA glass estimates](sources/Glass.lingua#r_3S1XPP5Y0A0MKEBM7CNSXNQWW7), Overview, container recycling paragraph, then the generated and recycled rows.
+
+A recovery percentage needs a named population. Dividing 3,060 by 12,250 gives approximately 25.0 percent for all municipal glass in the 2018 table. EPA separately reports 31.3 percent for containers. The same weight of recovered jars can be a different share of containers and of all glass. A sorter evaluating one type of cullet needs a third denominator, the mass of eligible material actually entering that sorter.
+
+**Work.** A hypothetical load of 100 kg contains 80 kg of eligible glass. The recovered stream is 75 kg, including 3 kg of contaminants. Compute eligible glass recovery and output purity. Explain which measure matters to a customer with a contamination limit.
+
+**Continue.** [Track service before disposal](Track-service-before-disposal.lingua#r_3ZMCDRTFPJ38SMAMWM6Q5Q9R3V)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_2GCCT0384Z4Z8DJMBZC2GDVDRF

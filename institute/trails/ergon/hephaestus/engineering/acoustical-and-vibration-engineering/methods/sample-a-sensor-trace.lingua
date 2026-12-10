@@ -1,0 +1,11 @@
+Sample a sensor trace (@acoustical-and-vibration-engineering-sample-a-sensor-trace: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "map-a-response-by-mode.lingua#r_7H7J4QZEMWCQBZ7D6Q1JVV3RNJ") { r_1HA6XB9S3SEFZWKTJ9YQ8WVMTR
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Return to the vibrating string demonstration and the OSHA band reading.
+
+At 100 samples per second a sampled cosine at 70 Hz has the same sample values as one at 30 Hz. Both advance to the same cosine values modulo one turn and reflection. A peak at 30 Hz therefore cannot identify the original tone unless bandwidth was limited before sampling. A mounting resonance can add another ambiguity.
+
+**Work.** Tabulate the first five samples for both candidates and choose a second sampling rate that distinguishes them. Specify where a filter belongs in the measurement chain.
+
+**Continue.** [Map a response by mode](map-a-response-by-mode.lingua#r_7H7J4QZEMWCQBZ7D6Q1JVV3RNJ)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_1HA6XB9S3SEFZWKTJ9YQ8WVMTR

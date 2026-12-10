@@ -1,0 +1,11 @@
+Relate terminal work to chemistry (@batteries-and-electrochemical-energy-systems-relate-terminal-work-to-chemistry: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "interpret-a-step-response.lingua#r_4ZKZY1M5FHMZEGAYXPJTQ90RAN") { r_1X4JYHSSJGXCZNWYEF3HSSNKZC
+**Read.** [Cell thermodynamics and equivalent circuits](../sources/cell-thermodynamics-and-equivalent-circuits.lingua#r_28SAAASB647FFN97YR7M810C49). Read lecture 2 on galvanic cells and lecture 9 on open-circuit voltage.
+
+The ideal maximum electrical work from a reversible reaction equals the decrease in Gibbs free energy. For n electrons per reaction unit, voltage is −ΔG/(nF), where F is charge per mole of electrons. An invented −193 kJ/mol for n=2 gives about 1.00 V using F≈96.5 kC/mol. Load losses reduce terminal voltage during discharge.
+
+**Work.** Check dimensions and compute an ideal voltage for half the energy change with the same n. Give a reason an observed loaded voltage would disagree.
+
+**Continue.** [Interpret a step response](interpret-a-step-response.lingua#r_4ZKZY1M5FHMZEGAYXPJTQ90RAN)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_1X4JYHSSJGXCZNWYEF3HSSNKZC

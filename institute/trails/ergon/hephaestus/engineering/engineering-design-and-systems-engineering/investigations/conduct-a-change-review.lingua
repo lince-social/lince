@@ -1,0 +1,11 @@
+Conduct a change review (@engineering-design-and-systems-engineering-conduct-a-change-review: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R") { r_4TDYS6SNEG7N553VX6Y89DXFW2
+**Read.** [Technical management and decisions](../sources/technical-management-and-decisions.lingua#r_3GT3WFEB1606N4C66MSJ6YJH9J). Read configuration management and validation through transition.
+
+A new stakeholder requires multilingual content while the display specification and stored archive assume a limited font. A local change to font rendering affects memory, update time, layout and recovery. Previously verified timing and usability evidence has a configuration boundary. A decision record must retain the rejected alternative and the conditions under which it deserves reconsideration.
+
+**Work.** Ask a reviewer to change one stakeholder constraint after your initial baseline. Trace effects, reallocate budgets, repeat the affected tests and submit a revised decision with dissent, evidence and the next scheduled reevaluation.
+
+**Continue.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_4TDYS6SNEG7N553VX6Y89DXFW2

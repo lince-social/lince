@@ -1,0 +1,11 @@
+Procure a maintainable instrument (@laboratory-facilities-and-scientific-equipment-procure-a-maintainable-instrument: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "../investigations/propagate-a-shared-reference-through-a-difference.lingua#r_79CSAADDYQCZ07VD2KHQZXWAH3") { r_0R3H5YAHACRM7BK6YZWJ5B79QK
+**Read.** [Evaluating measurement uncertainty](../sources/evaluating-measurement-uncertainty.lingua#r_2K16V8H91M4ZC6J1BRX2FKTT47). Read the guidance on reporting uncertainty and compare it to the traceability policy.
+
+An instrument with tenfold finer display steps may not improve the total result when fixture and environment dominate. Procurement must consider reference artefacts, training, maintenance access, utilities, replacement lead time and transferable data formats. A demonstration on a vendor’s fixture leaves an installation question open.
+
+**Work.** Prepare a commissioning trial and uncertainty budget for two fictional options. Calculate whether improving only the indicator term changes the decision.
+
+**Continue.** [Propagate a shared reference through a difference](../investigations/propagate-a-shared-reference-through-a-difference.lingua#r_79CSAADDYQCZ07VD2KHQZXWAH3)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_0R3H5YAHACRM7BK6YZWJ5B79QK

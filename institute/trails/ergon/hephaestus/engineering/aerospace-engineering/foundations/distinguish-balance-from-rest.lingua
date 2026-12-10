@@ -1,0 +1,11 @@
+Distinguish balance from rest (@aerospace-engineering-distinguish-balance-from-rest: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "read-the-triangle-of-a-descent.lingua#r_0WRSMDWZEZR7ZBYJBMGVWATBW6") { r_581N1KHS8TE6KE2KSTVZP4T48E
+**Read.** [Forces on an airplane](../sources/forces-on-an-airplane.lingua#r_54902755ASHY6DP8VPS8FY77YT). Read the closing paragraphs of Thrust.
+
+In steady, level, straight flight assume lift and weight are vertical and thrust and drag horizontal. A toy model with weight 4 N, lift 4 N, thrust 0.6 N and drag 0.6 N has zero net force. It can be moving steadily. Increasing drag to 0.8 N temporarily leaves a rearward 0.2 N resultant. The new speed then changes drag, so assuming that imbalance persists indefinitely is unwarranted.
+
+**Work.** Draw both force polygons. Identify the missing information needed to turn the instantaneous imbalance into an acceleration.
+
+**Continue.** [Read the triangle of a descent](read-the-triangle-of-a-descent.lingua#r_0WRSMDWZEZR7ZBYJBMGVWATBW6)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_581N1KHS8TE6KE2KSTVZP4T48E

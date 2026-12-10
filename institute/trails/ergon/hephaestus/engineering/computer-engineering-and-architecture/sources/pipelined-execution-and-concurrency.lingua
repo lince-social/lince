@@ -1,0 +1,5 @@
+Pipelined execution and concurrency (@computer-engineering-and-architecture-pipelined-execution-and-concurrency: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB") { r_4SWZ6KCWNG1ZN5SA6A6G76GC0G
+Chris Terman, Computation Structures, English lecture 15 and linked computer organisation lectures 18–21. Read the [pipeline lecture](https://computationstructures.org/lectures/pbeta/pbeta.html) from instruction fetch through pipeline hazards. © MIT EECS, public HTML under site terms. Further assignments concern devices, synchronisation and parallel work.
+
+**Return.** [Sources](../Sources.lingua#r_7PGHVD56NX396T7XZEMH5WCZ0H)
+} r_4SWZ6KCWNG1ZN5SA6A6G76GC0G

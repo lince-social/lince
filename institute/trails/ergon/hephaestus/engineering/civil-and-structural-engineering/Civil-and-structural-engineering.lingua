@@ -1,4 +1,19 @@
-Civil and structural engineering (@civil-and-structural-engineering: 0, is #chapter, #outline) { r_2W2ZDGHB5D1F79MBF1B1QJNCK4
+Import "investigations/verify-a-discretised-elastic-model.lingua"
+Import "investigations/investigate-renewal-of-a-model-structure.lingua"
+Import "investigations/critique-a-serviceability-claim.lingua"
+Import "methods/link-stress-and-strain-to-deflection.lingua"
+Import "methods/compare-section-orientation.lingua"
+Import "methods/extend-a-model-to-a-support.lingua"
+Import "methods/plan-inspection-under-repeated-loading.lingua"
+Import "foundations/trace-an-upright-load.lingua"
+Import "foundations/balance-a-span.lingua"
+Import "foundations/allow-movement.lingua"
+Import "foundations/measure-a-fit-up-error.lingua"
+Import "foundations/compare-time-and-durability-claims.lingua"
+Import "foundations/review-a-connection-data-sheet.lingua"
+Import "Sources.lingua"
+
+Civil and structural engineering (@civil-and-structural-engineering: 0, is #chapter, #contains "foundations/trace-an-upright-load.lingua#r_1TBAPFE9FJ137B5Q0XJC643N88", #contains "foundations/balance-a-span.lingua#r_3YYRVWJ9NQ0JEV6G3P5A6WQ9T3", #contains "foundations/allow-movement.lingua#r_58YW79XA0PPFF48M6RVCA4MC9A", #contains "foundations/measure-a-fit-up-error.lingua#r_7FHZ3ZEADY1GQCEJSMR9EXHMDH", #contains "foundations/compare-time-and-durability-claims.lingua#r_4XCWECQMK7Y71B10VE3JZR18B0", #contains "foundations/review-a-connection-data-sheet.lingua#r_4AT8EXXFYG83EAF88GBVEPMP5Z", #contains "methods/link-stress-and-strain-to-deflection.lingua#r_5KYZH8X44E1V85XTEMDXF96X8X", #contains "methods/compare-section-orientation.lingua#r_32JWNP553CRG1SK0GH07R3FNXB", #contains "methods/extend-a-model-to-a-support.lingua#r_36EG8G42Q1V1RMAA03ZGQBDCT6", #contains "methods/plan-inspection-under-repeated-loading.lingua#r_31SCN5AYHG3XRB642MQ7CPT59P", #contains "investigations/verify-a-discretised-elastic-model.lingua#r_2QBYJVM023NR6SWGB6J5249SBW", #contains "investigations/investigate-renewal-of-a-model-structure.lingua#r_5R6SGDRVG3AVKK653T3EZ63M52", #contains "investigations/critique-a-serviceability-claim.lingua#r_0H11CJVE2HFESWCKAH796NDCWZ", #civil-and-structural-engineering "foundations/trace-an-upright-load.lingua#r_1TBAPFE9FJ137B5Q0XJC643N88") { r_2W2ZDGHB5D1F79MBF1B1QJNCK4
 Civil engineering creates and maintains built infrastructure; structural engineering investigates how structures carry loads and remain serviceable. The material connects mechanics, materials, structural systems, analysis, construction, inspection, and renewal with the facilities and public works supporting everyday life and technical production.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
@@ -6,4 +21,39 @@ Civil engineering creates and maintains built infrastructure; structural enginee
 **Development scope — From basic materials to buildings and transport.**
 
 This route follows the production systems behind usable places and connections between them. It joins minerals, metals, cement, glass, polymers, timber, construction equipment, vehicles, roads, railways, ports, utilities, inspection, and renewal, making the infrastructure of collective technical work visible.
+| Step | Reading and work |
+|---|---|
+| 1 | [Trace an upright load](foundations/trace-an-upright-load.lingua#r_1TBAPFE9FJ137B5Q0XJC643N88) |
+| 2 | [Balance a span](foundations/balance-a-span.lingua#r_3YYRVWJ9NQ0JEV6G3P5A6WQ9T3) |
+| 3 | [Allow movement](foundations/allow-movement.lingua#r_58YW79XA0PPFF48M6RVCA4MC9A) |
+| 4 | [Measure a fit-up error](foundations/measure-a-fit-up-error.lingua#r_7FHZ3ZEADY1GQCEJSMR9EXHMDH) |
+| 5 | [Compare time and durability claims](foundations/compare-time-and-durability-claims.lingua#r_4XCWECQMK7Y71B10VE3JZR18B0) |
+| 6 | [Review a connection data sheet](foundations/review-a-connection-data-sheet.lingua#r_4AT8EXXFYG83EAF88GBVEPMP5Z) |
+
+[Civil and structural engineering readings](Sources.lingua#r_7Z5H1RSD0F629TARH3PGB9ACHS)
+
+**Completed foundation.** Interpret support reactions, thermal movement, fit-up and lifecycle evidence on ideal models.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Link stress and strain to deflection](methods/link-stress-and-strain-to-deflection.lingua#r_5KYZH8X44E1V85XTEMDXF96X8X) |
+| 2 | [Compare section orientation](methods/compare-section-orientation.lingua#r_32JWNP553CRG1SK0GH07R3FNXB) |
+| 3 | [Extend a model to a support](methods/extend-a-model-to-a-support.lingua#r_36EG8G42Q1V1RMAA03ZGQBDCT6) |
+| 4 | [Plan inspection under repeated loading](methods/plan-inspection-under-repeated-loading.lingua#r_31SCN5AYHG3XRB642MQ7CPT59P) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Verify a discretised elastic model](investigations/verify-a-discretised-elastic-model.lingua#r_2QBYJVM023NR6SWGB6J5249SBW) |
+| 2 | [Investigate renewal of a model structure](investigations/investigate-renewal-of-a-model-structure.lingua#r_5R6SGDRVG3AVKK653T3EZ63M52) |
+| 3 | [Critique a serviceability claim](investigations/critique-a-serviceability-claim.lingua#r_0H11CJVE2HFESWCKAH796NDCWZ) |
+
+**Completion and continuation.** Continue with mechanics of materials, soil–structure interaction and asset-specific inspection or renewal studies.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#civil-and-structural-engineering` predicate selects the lessons in reading order.
 } r_2W2ZDGHB5D1F79MBF1B1QJNCK4

@@ -1,0 +1,7 @@
+Import "sources/Station.lingua"
+Import "sources/FAF.lingua"
+
+Readings for transportation and railway engineering (@transportation-and-railway-engineering-sources: 0, is #chapter, #part-of @transportation-and-railway-engineering) { r_5MAVRWJAM577BV9G8EGTRYRFHZ
+- [New York Penn Station Service Optimization Study](sources/Station.lingua#r_5XSSG5FEGT41EQS3XT83ZH4NDE)
+- [Freight Analysis Framework](sources/FAF.lingua#r_46TRZTYE8H377JR93R2AFDZDCZ)
+} r_5MAVRWJAM577BV9G8EGTRYRFHZ

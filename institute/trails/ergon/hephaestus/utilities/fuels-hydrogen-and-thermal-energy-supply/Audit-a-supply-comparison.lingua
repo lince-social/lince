@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Audit a supply comparison (@fuels-hydrogen-and-thermal-energy-supply-audit-a-supply-comparison: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #fuels-hydrogen-and-thermal-energy-supply "Compare-heating-services-on-equal-terms.lingua#r_5YSJZDCBP1WKS18CP0K26556B0") { r_43AA3DXYPF7RFW5ZE1KXTJADSH
+**Read.** [Hydrogen production](sources/Hydrogen.lingua#r_7ME2SSGKKEZ750ZYRDRBHSYE6W), the production pathways introduction and sources of electricity discussion.
+
+Two reports announce equal delivered hydrogen masses but use different boundaries. One ends at the plant gate. The other includes delivery. If both measure 50 energy units of manufacturing inputs but only the second additionally records 8 transport units, a ranking of 50 versus 58 compares different inventories. Restate the first as 50 plus unknown delivery before drawing a conclusion. For useful heat, conversion and distribution add two further stages.
+
+**Work.** Construct a one-page comparison for useful heat delivered over a winter week. Request the missing boundary data, include a high-demand sensitivity case and identify who can validate each meter.
+
+**Continue.** [Compare heating services on equal terms](Compare-heating-services-on-equal-terms.lingua#r_5YSJZDCBP1WKS18CP0K26556B0)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_43AA3DXYPF7RFW5ZE1KXTJADSH

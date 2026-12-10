@@ -1,0 +1,11 @@
+Review a device for its intended users (@biomedical-engineering-review-a-device-for-its-intended-users: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "../investigations/estimate-a-parameter-with-a-nuisance-delay.lingua#r_3S7SV44S5HZ3R1REW4Y9MSJW84") { r_5GCFDHT3CTJKCKZ2QWM0ZEZWWW
+**Read.** [Imaging a boundary by its echo](../sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB). Read the distinction between anatomical and functional information and revisit the FDA study design.
+
+A rehabilitation engineer may need repeatability across repeated measurements of joint movement. Matching a reference at one static angle tests only part of that claim. Movement, mounting, material comfort, cleaning and servicing introduce different evidence needs. A manufacturing lot change can affect more than its nominal dimensions.
+
+**Work.** Prepare a verification matrix for a fictional external joint-angle trainer. Separate phantom testing, volunteer usability evidence that would require professional oversight, and quality records. Use only simulated or published data.
+
+**Continue.** [Estimate a parameter with a nuisance delay](../investigations/estimate-a-parameter-with-a-nuisance-delay.lingua#r_3S7SV44S5HZ3R1REW4Y9MSJW84)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_5GCFDHT3CTJKCKZ2QWM0ZEZWWW

@@ -1,0 +1,13 @@
+Import "Mechatronics-and-robotics.lingua"
+
+Defend a pen-plotter integration (@mechatronics-and-robotics-defend-a-pen-plotter-integration: 0, is #chapter, #part-of @mechatronics-and-robotics, #source "../core/Compare-feedback-predictions-with-published-and-independent-evidence.lingua#r_007495D7B0A939ABFEED33FBC3") { r_3CVFTG743NV1B40Z2HYH72G27R
+**Read.** Study [Compare feedback predictions with published and independent evidence](../core/Compare-feedback-predictions-with-published-and-independent-evidence.lingua#r_007495D7B0A939ABFEED33FBC3), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A complete robot claim connects trajectory planning, geometry, sensing delay, power and observable tool performance. Test controller changes against the same target path, initial state and actuator limits. A plausible simulated trajectory may still be inconsistent with the encoder scale or with the page coordinate frame.
+
+**Work.** Create an independent paper or software plotter model, calibrate it using three fiducials and validate against additional points. Include a singular or unreachable target, sensor bias and an interruption. Compare two trajectories, quantify path and marking errors, collect a critical review and revise either the calibration or the claimed task envelope. Document simulator assumptions and physical evidence still required.
+
+**Continue.** [Subject reading table](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+
+**Return.** [Mechatronics and robotics](Mechatronics-and-robotics.lingua#r_6T9Y025RB9J1ASSBA96CA43ZVA)
+} r_3CVFTG743NV1B40Z2HYH72G27R

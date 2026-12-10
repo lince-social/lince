@@ -1,0 +1,11 @@
+Interpret proportional action (@control-and-automation-engineering-interpret-proportional-action: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q", #control-and-automation-engineering "accumulate-error-in-time.lingua#r_1KP4MKZ08CZK92T4FZ9YA47WSN") { r_5V3A53WZJYF1DG94STMA76Y3BY
+**Read.** [Feedback and a model disturbance](../sources/feedback-and-a-model-disturbance.lingua#r_5T7SM84TEAHAZGHEZ0M7V56N7A). Read the Introduction on using current error.
+
+For a toy steady plant y=u−1 and control law u=2(4−y), substitution yields 3y=7, hence y=7/3. A persistent error is needed to generate the command. Higher gain reduces offset in this static example. A static equation says nothing about transient oscillation or delays.
+
+**Work.** Solve for gain four. Contrast the remaining error with the gain-two case and state the missing dynamic information.
+
+**Continue.** [Accumulate error in time](accumulate-error-in-time.lingua#r_1KP4MKZ08CZK92T4FZ9YA47WSN)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_5V3A53WZJYF1DG94STMA76Y3BY

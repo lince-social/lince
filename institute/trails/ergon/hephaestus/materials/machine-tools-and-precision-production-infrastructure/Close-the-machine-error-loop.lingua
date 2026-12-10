@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Close the machine error loop (@machine-tools-and-precision-production-infrastructure-close-the-machine-error-loop: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #source "../../engineering/mechanical-engineering-and-machine-design/design/Useful-point-error-budgets-and-thermal-growth.lingua#r_26T2TJ8X977GFHW5Y0T2C7WBS6", #machine-tools-and-precision-production-infrastructure "Accumulate-tolerances-responsibly.lingua#r_76H3EY0V19AHE7W939CT8SG9RJ") { r_02HVCSYJFBF723K4VYCCC8GTGZ
+**Read.** Study [Useful-point error budgets and thermal growth](../../engineering/mechanical-engineering-and-machine-design/design/Useful-point-error-budgets-and-thermal-growth.lingua#r_26T2TJ8X977GFHW5Y0T2C7WBS6), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A 0.5 m metrology loop with effective expansion coefficient 12 micrometres per metre per kelvin grows by 12 micrometres for a 2 K increase. Growth contributes to useful-point error only to the extent that it lies outside the feedback measurement. A cooler scale and warmer workpiece need separate terms.
+
+**Work.** Draw the structural and measurement loops for a table axis. Predict the sign of an observed shift when only the scale warms, then specify an independent artifact check.
+
+**Continue.** [Accumulate tolerances responsibly](Accumulate-tolerances-responsibly.lingua#r_76H3EY0V19AHE7W939CT8SG9RJ)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_02HVCSYJFBF723K4VYCCC8GTGZ

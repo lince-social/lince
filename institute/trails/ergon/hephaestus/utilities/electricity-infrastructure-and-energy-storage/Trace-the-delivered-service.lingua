@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Trace the delivered service (@electricity-infrastructure-and-energy-storage-trace-the-delivered-service: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #electricity-infrastructure-and-energy-storage "Balance-an-hour.lingua#r_4D3GYRTV3JB6R1XB1JCZK2V2J9") { r_5CGTGWHPP1P0DPETEPDYA19Z44
+**Read.** [How electricity is delivered to consumers](sources/Delivery.lingua#r_68BDS2XC1XD208X0N3GFP6403Q), the passages describing transmission, transformers and distribution.
+
+Follow one fictional delivery from a generator to a library. A meter measures electrical energy at a specified point. A transformer changes the voltage at which power moves. A distributor operates the local wires even if someone else sells the library its electricity. On a drawing, a line from supplier to library might therefore mean a contract or a physical connection. Show these in separate layers to keep the evidence for each claim clear.
+
+**Work.** Draw both layers. Place a meter and a maintenance responsibility on the physical layer and a billed quantity on the contract layer. Identify one item neither drawing alone establishes.
+
+**Continue.** [Balance an hour](Balance-an-hour.lingua#r_4D3GYRTV3JB6R1XB1JCZK2V2J9)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_5CGTGWHPP1P0DPETEPDYA19Z44

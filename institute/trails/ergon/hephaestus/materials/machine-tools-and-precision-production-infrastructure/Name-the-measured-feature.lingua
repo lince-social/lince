@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Name the measured feature (@machine-tools-and-precision-production-infrastructure-name-the-measured-feature: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #machine-tools-and-precision-production-infrastructure "Read-a-scale-in-context.lingua#r_39EG2Q7B4NY3PNW16P9FAQWCY2") { r_1M90KN4889B6T004XWNVWQ4EZN
+**Read.** [Design considerations for a gauge study](sources/Study-design.lingua#r_5T7SB7YQGR9N07BB94H2ME75E1), the selection of artifacts and levels.
+
+A lathe operator faces an inspection request for a cylindrical shaft. A nominal diameter alone leaves several observations possible. A barrel-shaped shaft may give different diameters near the ends and midpoint. A circular section and an oval section can share one measured width. Sketch the datum, measurement locations and orientations before deciding what a reading means. A shop can exchange the same drawing while silently measuring different features.
+
+**Work.** Draw a section for which a single diameter observation passes a nominal limit while a second orientation fails it. Specify the observation missing from the first report.
+
+**Continue.** [Read a scale in context](Read-a-scale-in-context.lingua#r_39EG2Q7B4NY3PNW16P9FAQWCY2)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_1M90KN4889B6T004XWNVWQ4EZN

@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Describe a shipment (@transport-logistics-warehousing-and-trade-infrastructure-describe-a-shipment: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #transport-logistics-warehousing-and-trade-infrastructure "Measure-transport-work.lingua#r_3KADSTRGF4R5WDAFCEZCR6GHA7") { r_2XMS336B22H27J857C5VNB4QCV
+**Read.** [Freight Analysis Framework](sources/Freight-flows.lingua#r_2SNFAQE9F32MB97DK41CCSGX5V), the overview of origin, destination, type and mode.
+
+The same 10 tonnes of paper can appear once in a shipment table and twice in a leg table when transferred between truck and train. A shipment is the movement from original shipper to final receiver. A leg belongs to one segment. Give the transfer a shared shipment ID before combining records.
+
+**Work.** Draw an origin, terminal and destination. Construct separate shipment and leg tables and identify a tempting total that counts the cargo twice.
+
+**Continue.** [Measure transport work](Measure-transport-work.lingua#r_3KADSTRGF4R5WDAFCEZCR6GHA7)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_2XMS336B22H27J857C5VNB4QCV

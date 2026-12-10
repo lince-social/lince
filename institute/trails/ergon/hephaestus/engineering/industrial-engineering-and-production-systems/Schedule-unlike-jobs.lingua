@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Schedule unlike jobs (@industrial-engineering-and-production-systems-schedule-unlike-jobs: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #industrial-engineering-and-production-systems "Design-a-handoff-around-people.lingua#r_38TJZQFW6MJ4FPW26ZYSCFFCDQ") { r_7PAMAQFQ6NNRRMXRB4W9V67EGR
+**Read.** [New York Penn Station Service Optimization Study](sources/Station.lingua#r_3P08NZ63X823N779Y48415TRN7), the comparison of commuter and intercity dwell durations.
+
+A workbench has three waiting repairs of 1, 3 and 6 hours. In that order the completion times are 1, 4 and 10 hours. In reverse they are 6, 9 and 10. Total work is identical while mean completion time changes from 5 to about 8.33 hours. Due dates or precedence may make another sequence preferable.
+
+**Work.** Give the long repair an early delivery promise. Compare lateness and mean completion time for both orders and identify the tradeoff for a dispatcher.
+
+**Continue.** [Design a handoff around people](Design-a-handoff-around-people.lingua#r_38TJZQFW6MJ4FPW26ZYSCFFCDQ)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_7PAMAQFQ6NNRRMXRB4W9V67EGR

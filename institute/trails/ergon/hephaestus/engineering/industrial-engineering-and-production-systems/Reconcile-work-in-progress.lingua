@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Reconcile work in progress (@industrial-engineering-and-production-systems-reconcile-work-in-progress: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #industrial-engineering-and-production-systems "Schedule-unlike-jobs.lingua#r_7PAMAQFQ6NNRRMXRB4W9V67EGR") { r_36Q0NRXRPQF7CT5SWJZMMR8WAC
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_0Y1PMGCYE5RWWZZ4F44FK9ZCKG), Box C, work planning and coordination.
+
+Twenty books wait at shift start. Thirty arrive and 36 leave finished. Fourteen remain if there are no scraps or transfers. A worker counting only books on carts misses those on benches. Define the inventory boundary before claiming that six books disappeared.
+
+**Work.** Produce an hourly work-in-progress ledger including a scrap and a transfer. Show physical counts separately from material reservations.
+
+**Continue.** [Schedule unlike jobs](Schedule-unlike-jobs.lingua#r_7PAMAQFQ6NNRRMXRB4W9V67EGR)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_36Q0NRXRPQF7CT5SWJZMMR8WAC

@@ -1,0 +1,11 @@
+Balance a spacecraft thermal node (@aerospace-engineering-balance-a-spacecraft-thermal-node: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "model-a-thermal-contact.lingua#r_66K6XEXZEZPJV22E95N9WPAX9N") { r_6BY18WWH60VVXFYVF6F0GV6DWG
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read the opening treatment of the space thermal environment.
+
+A fictional observatory component receives 8 W from electronics and 2 W by conduction while radiating 7 W to its surroundings. Net input is 3 W. With effective heat capacity 600 J/K, a constant imbalance would raise temperature by 0.3 K per minute initially. Radiation changes with temperature, limiting this local linear extrapolation.
+
+**Work.** Draw the node and choose a second node to represent its mount. State the additional property needed to compute the exchanged heat.
+
+**Continue.** [Model a thermal contact](model-a-thermal-contact.lingua#r_66K6XEXZEZPJV22E95N9WPAX9N)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_6BY18WWH60VVXFYVF6F0GV6DWG

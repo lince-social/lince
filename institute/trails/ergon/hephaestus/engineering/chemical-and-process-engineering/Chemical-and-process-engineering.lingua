@@ -1,5 +1,55 @@
-Chemical and process engineering (@chemical-and-process-engineering: 0, is #chapter, #outline) { r_7JR1TSS73ENXHDTX07BZEZBNVJ
+Import "investigations/infer-an-overall-heat-transfer-coefficient.lingua"
+Import "investigations/investigate-a-benign-process-network.lingua"
+Import "investigations/critique-and-revise-a-process-choice.lingua"
+Import "methods/reconcile-the-heat-duty.lingua"
+Import "methods/follow-temperature-along-a-unit.lingua"
+Import "methods/couple-residence-time-to-a-tracer.lingua"
+Import "methods/combine-transformations-and-separations.lingua"
+Import "foundations/choose-a-basis.lingua"
+Import "foundations/balance-a-component.lingua"
+Import "foundations/follow-accumulation.lingua"
+Import "foundations/move-the-boundary-around-a-recycle.lingua"
+Import "foundations/interpret-a-splitter.lingua"
+Import "foundations/audit-a-process-sheet.lingua"
+Import "Sources.lingua"
+
+Chemical and process engineering (@chemical-and-process-engineering: 0, is #chapter, #contains "foundations/choose-a-basis.lingua#r_5HV9VNYCV9DHBMNJ1AFFVGMR5N", #contains "foundations/balance-a-component.lingua#r_1HGYD50TB5AJB2YCQA7YCCR7X8", #contains "foundations/follow-accumulation.lingua#r_6VDBJQGVRK95X5QVF7R3QQVX3S", #contains "foundations/move-the-boundary-around-a-recycle.lingua#r_42MGB2A6Q7XD7KGHW397DY8371", #contains "foundations/interpret-a-splitter.lingua#r_5QMS48PEV4RC0690K0QSB4383F", #contains "foundations/audit-a-process-sheet.lingua#r_6283NBV195GDNPF0G7Z17XGN6X", #contains "methods/reconcile-the-heat-duty.lingua#r_385JMEJ8WJFJQGH5HQZQDM9K3E", #contains "methods/follow-temperature-along-a-unit.lingua#r_7KKME1GBDJXW0P4CMAQ7HVSFSB", #contains "methods/couple-residence-time-to-a-tracer.lingua#r_3F86PHWA944N2QA3ENZ1QC28CZ", #contains "methods/combine-transformations-and-separations.lingua#r_7CY0K3X0MKWEEBG2PWJ6G4H60P", #contains "investigations/infer-an-overall-heat-transfer-coefficient.lingua#r_7F7W5036KFH28BAKK0VM4N0NVP", #contains "investigations/investigate-a-benign-process-network.lingua#r_75DW0S4AJN02EXFPCW4GX02BH4", #contains "investigations/critique-and-revise-a-process-choice.lingua#r_23S8MGSGV37BC7XGX5GZF55BWE", #chemical-and-process-engineering "foundations/choose-a-basis.lingua#r_5HV9VNYCV9DHBMNJ1AFFVGMR5N") { r_7JR1TSS73ENXHDTX07BZEZBNVJ
 Process engineering turns transformations and separations into functioning production systems. The material connects balances, transport, thermodynamics, reaction engineering, unit operations, plant design, control, and process integration, following materials and energy through facilities whose operation depends on coordinated equipment and utilities.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Choose a basis](foundations/choose-a-basis.lingua#r_5HV9VNYCV9DHBMNJ1AFFVGMR5N) |
+| 2 | [Balance a component](foundations/balance-a-component.lingua#r_1HGYD50TB5AJB2YCQA7YCCR7X8) |
+| 3 | [Follow accumulation](foundations/follow-accumulation.lingua#r_6VDBJQGVRK95X5QVF7R3QQVX3S) |
+| 4 | [Move the boundary around a recycle](foundations/move-the-boundary-around-a-recycle.lingua#r_42MGB2A6Q7XD7KGHW397DY8371) |
+| 5 | [Interpret a splitter](foundations/interpret-a-splitter.lingua#r_5QMS48PEV4RC0690K0QSB4383F) |
+| 6 | [Audit a process sheet](foundations/audit-a-process-sheet.lingua#r_6283NBV195GDNPF0G7Z17XGN6X) |
+
+[Chemical and process engineering readings](Sources.lingua#r_0N4ZP3CJFW6XDTM0GFQCXQAADC)
+
+**Completed foundation.** Reconcile mass, component, transient and recycle balances for a benign water process.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Reconcile the heat duty](methods/reconcile-the-heat-duty.lingua#r_385JMEJ8WJFJQGH5HQZQDM9K3E) |
+| 2 | [Follow temperature along a unit](methods/follow-temperature-along-a-unit.lingua#r_7KKME1GBDJXW0P4CMAQ7HVSFSB) |
+| 3 | [Couple residence time to a tracer](methods/couple-residence-time-to-a-tracer.lingua#r_3F86PHWA944N2QA3ENZ1QC28CZ) |
+| 4 | [Combine transformations and separations](methods/combine-transformations-and-separations.lingua#r_7CY0K3X0MKWEEBG2PWJ6G4H60P) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Infer an overall heat transfer coefficient](investigations/infer-an-overall-heat-transfer-coefficient.lingua#r_7F7W5036KFH28BAKK0VM4N0NVP) |
+| 2 | [Investigate a benign process network](investigations/investigate-a-benign-process-network.lingua#r_75DW0S4AJN02EXFPCW4GX02BH4) |
+| 3 | [Critique and revise a process choice](investigations/critique-and-revise-a-process-choice.lingua#r_23S8MGSGV37BC7XGX5GZF55BWE) |
+
+**Completion and continuation.** Continue with transport modelling, reaction engineering or process integration using benign model systems and independently verified balances.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#chemical-and-process-engineering` predicate selects the lessons in reading order.
 } r_7JR1TSS73ENXHDTX07BZEZBNVJ

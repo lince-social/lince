@@ -1,5 +1,57 @@
-Batteries and electrochemical energy systems (@batteries-and-electrochemical-energy-systems: 0, is #chapter, #outline) { r_4ZQSGM9SAQTV827SQCE8Q1D419
+Import "investigations/expose-nonidentifiability-in-a-pulse-fit.lingua"
+Import "investigations/investigate-an-energy-storage-service.lingua"
+Import "investigations/challenge-a-remaining-life-forecast.lingua"
+Import "methods/relate-terminal-work-to-chemistry.lingua"
+Import "methods/interpret-a-step-response.lingua"
+Import "methods/distinguish-diffusion-from-ohmic-loss.lingua"
+Import "methods/allocate-pack-uncertainty.lingua"
+Import "foundations/convert-charge-to-energy.lingua"
+Import "foundations/size-for-duration-and-peak.lingua"
+Import "foundations/compare-mass-on-the-same-boundary.lingua"
+Import "foundations/close-a-round-trip.lingua"
+Import "foundations/interpret-a-capacity-trend.lingua"
+Import "foundations/trace-a-second-use-decision.lingua"
+Import "Sources.lingua"
+
+Batteries and electrochemical energy systems (@batteries-and-electrochemical-energy-systems: 0, is #chapter, #contains "foundations/convert-charge-to-energy.lingua#r_4S91MWYK032VYWAH3XJVWJ07KD", #contains "foundations/size-for-duration-and-peak.lingua#r_3QD1ATZ07TA9EZ88P6Q50CVZ64", #contains "foundations/compare-mass-on-the-same-boundary.lingua#r_2ANB9GZQFGRSHPTCRA76RV9A2M", #contains "foundations/close-a-round-trip.lingua#r_69VM171PYJ6A4665G6KT03EZGM", #contains "foundations/interpret-a-capacity-trend.lingua#r_41892DD1YH2R99FM2807PB15D7", #contains "foundations/trace-a-second-use-decision.lingua#r_2PTVPFW5R3X0S0Z1CYXWX5JS0H", #contains "methods/relate-terminal-work-to-chemistry.lingua#r_1X4JYHSSJGXCZNWYEF3HSSNKZC", #contains "methods/interpret-a-step-response.lingua#r_4ZKZY1M5FHMZEGAYXPJTQ90RAN", #contains "methods/distinguish-diffusion-from-ohmic-loss.lingua#r_671R5D17BEB5HSYNS4X398D1FC", #contains "methods/allocate-pack-uncertainty.lingua#r_78FKQ70F5CTW095545JB8X2Q3X", #contains "investigations/expose-nonidentifiability-in-a-pulse-fit.lingua#r_52AFPFBHPCZNVWSJA0ZZBXNA6F", #contains "investigations/investigate-an-energy-storage-service.lingua#r_389JHJJ61KWEZR0PMS04PAE4QM", #contains "investigations/challenge-a-remaining-life-forecast.lingua#r_3H58X84TQQVM442SZY7A2DB88P", #batteries-and-electrochemical-energy-systems "foundations/convert-charge-to-energy.lingua#r_4S91MWYK032VYWAH3XJVWJ07KD") { r_4ZQSGM9SAQTV827SQCE8Q1D419
 Electrochemical energy systems convert and store energy through coupled chemical and electrical processes. This material follows active materials, electrolytes, cells, manufacturing, characterisation, and qualification into packs, management electronics, power integration, thermal behaviour, ageing, maintenance, and recovery, connecting electrochemical principles with the material supply chains and operating requirements of practical energy storage.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Convert charge to energy](foundations/convert-charge-to-energy.lingua#r_4S91MWYK032VYWAH3XJVWJ07KD) |
+| 2 | [Size for duration and peak](foundations/size-for-duration-and-peak.lingua#r_3QD1ATZ07TA9EZ88P6Q50CVZ64) |
+| 3 | [Compare mass on the same boundary](foundations/compare-mass-on-the-same-boundary.lingua#r_2ANB9GZQFGRSHPTCRA76RV9A2M) |
+| 4 | [Close a round trip](foundations/close-a-round-trip.lingua#r_69VM171PYJ6A4665G6KT03EZGM) |
+| 5 | [Interpret a capacity trend](foundations/interpret-a-capacity-trend.lingua#r_41892DD1YH2R99FM2807PB15D7) |
+| 6 | [Trace a second use decision](foundations/trace-a-second-use-decision.lingua#r_2PTVPFW5R3X0S0Z1CYXWX5JS0H) |
+
+[Batteries and electrochemical energy systems readings](Sources.lingua#r_1Y85EFFY8NP6MPYY3PW3Y4YNBA)
+
+**Completed foundation.** Interpret supplied battery records by capacity, power, losses, ageing and recovery boundaries.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Relate terminal work to chemistry](methods/relate-terminal-work-to-chemistry.lingua#r_1X4JYHSSJGXCZNWYEF3HSSNKZC) |
+| 2 | [Interpret a step response](methods/interpret-a-step-response.lingua#r_4ZKZY1M5FHMZEGAYXPJTQ90RAN) |
+| 3 | [Distinguish diffusion from ohmic loss](methods/distinguish-diffusion-from-ohmic-loss.lingua#r_671R5D17BEB5HSYNS4X398D1FC) |
+| 4 | [Allocate pack uncertainty](methods/allocate-pack-uncertainty.lingua#r_78FKQ70F5CTW095545JB8X2Q3X) |
+
+
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Expose nonidentifiability in a pulse fit](investigations/expose-nonidentifiability-in-a-pulse-fit.lingua#r_52AFPFBHPCZNVWSJA0ZZBXNA6F) |
+| 2 | [Investigate an energy-storage service](investigations/investigate-an-energy-storage-service.lingua#r_389JHJJ61KWEZR0PMS04PAE4QM) |
+| 3 | [Challenge a remaining-life forecast](investigations/challenge-a-remaining-life-forecast.lingua#r_3H58X84TQQVM442SZY7A2DB88P) |
+
+**Completion and continuation.** Continue with impedance inversion, transport models or industrial lifecycle assessment using archived evidence.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#batteries-and-electrochemical-energy-systems` predicate selects the lessons in reading order.
 } r_4ZQSGM9SAQTV827SQCE8Q1D419

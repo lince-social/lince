@@ -1,5 +1,56 @@
-Transportation and railway engineering (@transportation-and-railway-engineering: 0, is #chapter, #outline) { r_1C2KRXY5TSE5HS3EJY5VM0KAG1
+Import "Study-robustness-of-a-pulse-timetable.lingua"
+Import "Review-a-corridor-renewal-decision.lingua"
+Import "Read-survey-geometry-and-alignment.lingua"
+Import "Model-station-service-queues.lingua"
+Import "Schedule-an-infrastructure-intervention.lingua"
+Import "Name-the-service-unit.lingua"
+Import "Separate-run-time-and-dwell.lingua"
+Import "Read-platform-occupancy.lingua"
+Import "Represent-a-transfer.lingua"
+Import "Compare-freight-and-passenger-demand.lingua"
+Import "Plan-a-maintenance-window.lingua"
+Import "Sources.lingua"
+
+Transportation and railway engineering (@transportation-and-railway-engineering: 0, is #chapter, #transportation-and-railway-engineering "Name-the-service-unit.lingua#r_29FMYF83QVYWAWKBH2CTQPQ358") { r_1C2KRXY5TSE5HS3EJY5VM0KAG1
 Transportation engineering designs movement systems, their infrastructure, and their operation. This material connects roads, railways, traffic, track, signalling, terminals, capacity, scheduling, and infrastructure renewal, showing how vehicles and networks become dependable services for people, materials, and production.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Name the service unit](Name-the-service-unit.lingua#r_29FMYF83QVYWAWKBH2CTQPQ358) | the regional data description and ton-miles measure |
+| [Separate run time and dwell](Separate-run-time-and-dwell.lingua#r_2TWPF9456BXT0Z355WPG18QSNQ) | the definition of dwell and its relation to capacity |
+| [Read platform occupancy](Read-platform-occupancy.lingua#r_2BXYJPYVK10FQX7JMC6DDKTQVS) | the comparison of track use and dwell across station types |
+| [Represent a transfer](Represent-a-transfer.lingua#r_3WYVQTKA5S9RQCXGFDKRXDJVKZ) | the passage relating clearance to platform geometry |
+| [Compare freight and passenger demand](Compare-freight-and-passenger-demand.lingua#r_6F92A0A5NW3EEAW2AA8X8J53KQ) | the mode, commodity and flow dimensions |
+| [Plan a maintenance window](Plan-a-maintenance-window.lingua#r_4VFQ8GGN7ZYX9P35M1PPJA7RD3) | the contrast between services and operating periods |
+
+[Source editions and access](Sources.lingua#r_5MAVRWJAM577BV9G8EGTRYRFHZ).
+
+Foundation lessons connect passenger and freight measures, dwell, platform occupancy, accessible transfers and renewal. Continue across transport and logistics foundations. Track structure, operations models, signalling principles and independent network design were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Read survey geometry and alignment](Read-survey-geometry-and-alignment.lingua#r_2QR91KGHW0P2GRV4D3TXAZXN05) | Coordinates datums and terrain data |
+| [Model station service queues](Model-station-service-queues.lingua#r_0B0DQEYHCN8E5TKV30P21HTNXQ) | Queues bottlenecks and stochastic system capacity |
+| [Schedule an infrastructure intervention](Schedule-an-infrastructure-intervention.lingua#r_3GNC24WNJB36ZNT7Q2B9P5T1YX) | Maintenance intervals access and functional evidence |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Study robustness of a pulse timetable](Study-robustness-of-a-pulse-timetable.lingua#r_4RAH5Y8G2CD6DNEPYZ1GTYYG46) | Advanced process industry network and scheduling study |
+| [Review a corridor renewal decision](Review-a-corridor-renewal-decision.lingua#r_38C6R4PXH469JTHX38RRNBNC3B) | Road rail and route dependent material delivery |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#transportation-and-railway-engineering` predicate selects the lessons in reading order.
 } r_1C2KRXY5TSE5HS3EJY5VM0KAG1

@@ -1,0 +1,11 @@
+Give a requirement a test (@engineering-design-and-systems-engineering-give-a-requirement-a-test: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "allocate-a-resource-budget.lingua#r_2NS6V2ZKGDDFEFE37JG44F8NR2") { r_5H9G51J4P17YGJ6MA6NNR74VEQ
+**Read.** [Systems engineering handbook design and realization](../sources/systems-engineering-handbook-design-and-realization.lingua#r_53AA66EY0J6FBRRQPGC6ST4G6X). Read the technical requirements process in chapter 4.2.
+
+“Easy to update” gives two reviewers little basis for agreement. A fictional requirement asks a trained volunteer to replace one notice within three minutes using a prepared file during a power outage. That statement names the operator, starting condition, action and measurable outcome. It still leaves accessibility and recovery open.
+
+**Work.** Propose a companion requirement for an interrupted update. Identify what evidence would count as a failed test.
+
+**Continue.** [Allocate a resource budget](allocate-a-resource-budget.lingua#r_2NS6V2ZKGDDFEFE37JG44F8NR2)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_5H9G51J4P17YGJ6MA6NNR74VEQ

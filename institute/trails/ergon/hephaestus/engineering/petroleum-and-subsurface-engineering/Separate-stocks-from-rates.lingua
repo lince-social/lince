@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Separate stocks from rates (@petroleum-and-subsurface-engineering-separate-stocks-from-rates: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #petroleum-and-subsurface-engineering "Read-the-pore-volume-basis.lingua#r_7PP3CZVXWKMWZ5Y54RE3WC9QK4") { r_5Z2FZQV6WBR3EXPQAJ9MWX8X90
+**Read.** [Reserve table definitions and explanatory notes](sources/Reserves.lingua#r_7E9WE7W3M5CQR01NN3CP57MH9D), the entries for production and discovered reserves.
+
+A reservoir report can list an estimated recoverable stock and the volume produced during a period. A rate of 100 volume units per day for 30 days yields 3,000 units. Comparing 100 directly with 3,000 ignores the time axis. Specify surface or reservoir conditions before comparing fluid volumes.
+
+**Work.** Make a ledger that includes opening estimate, period production and ending estimate. Add a unit and reporting basis to every column.
+
+**Continue.** [Read the pore-volume basis](Read-the-pore-volume-basis.lingua#r_7PP3CZVXWKMWZ5Y54RE3WC9QK4)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_5Z2FZQV6WBR3EXPQAJ9MWX8X90

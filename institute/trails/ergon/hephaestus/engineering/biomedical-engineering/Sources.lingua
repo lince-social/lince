@@ -1,0 +1,10 @@
+Import "sources/imaging-a-boundary-by-its-echo.lingua"
+Import "sources/paired-measurements-in-an-oximetry-study.lingua"
+
+Biomedical engineering readings (@biomedical-engineering-sources: 0, is #chapter, #part-of "Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK") { r_7DXK8VJRGD3MXHS2KE11DZMJ60
+- [Paired measurements in an oximetry study](sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH)
+
+- [Imaging a boundary by its echo](sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB)
+
+**Return.** [Biomedical engineering](Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_7DXK8VJRGD3MXHS2KE11DZMJ60

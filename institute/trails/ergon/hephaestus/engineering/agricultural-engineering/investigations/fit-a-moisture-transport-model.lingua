@@ -1,0 +1,11 @@
+Fit a moisture transport model (@agricultural-engineering-fit-a-moisture-transport-model: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "investigate-a-farm-bottleneck-across-seasons.lingua#r_1YRG732NZ43VF3KFEHNSS9RKY8") { r_4K3W9TYNBWPJ43HH1B21FATZMC
+**Read.** [Grain handling and drying](../sources/grain-handling-and-drying.lingua#r_7V05RNWZ2BBVSW07MC6G3RGX59). Read the single-layer drying curve and its discussion of changing rate.
+
+A simple model predicts water above equilibrium decreases as exp(−kt). Suppose excess water halves every two hours. Then k≈0.347 per hour. This predicts the same fractional loss each interval. Internal gradients, air humidity and uneven flow can spoil that assumption when moving from a single layer to a deep bed. A wet-basis percentage also changes denominator during drying.
+
+**Work.** Fit an exponential and a constant-rate alternative on three invented weighings. Withhold a fourth, compare predictions on a dry-solids basis and specify an observation that tests spatial nonuniformity.
+
+**Continue.** [Investigate a farm bottleneck across seasons](investigate-a-farm-bottleneck-across-seasons.lingua#r_1YRG732NZ43VF3KFEHNSS9RKY8)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_4K3W9TYNBWPJ43HH1B21FATZMC

@@ -1,0 +1,11 @@
+Accumulate error in time (@control-and-automation-engineering-accumulate-error-in-time: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q", #control-and-automation-engineering "recognise-actuator-limits.lingua#r_7H89Q1GXCWZN9K20B63E0906N1") { r_1KP4MKZ08CZK92T4FZ9YA47WSN
+**Read.** [Feedback and a model disturbance](../sources/feedback-and-a-model-disturbance.lingua#r_5T7SM84TEAHAZGHEZ0M7V56N7A). Read about the integral of error in Introduction.
+
+An integral term adds signed error times sample interval. If errors are 2,1,−1 over three one-second intervals, accumulated error is 2 unit-seconds. The same samples spaced half a second apart produce half that integral. An implementation that just counts samples changes when its clock changes.
+
+**Work.** Compute both traces and add a fourth negative sample. Explain how a nonzero accumulated term can sustain an output when current error is zero.
+
+**Continue.** [Recognise actuator limits](recognise-actuator-limits.lingua#r_7H89Q1GXCWZN9K20B63E0906N1)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_1KP4MKZ08CZK92T4FZ9YA47WSN

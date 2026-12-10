@@ -1,0 +1,11 @@
+Count traffic and useful work (@computer-engineering-and-architecture-count-traffic-and-useful-work: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "trace-locality.lingua#r_01TATVEG161MFMD5MA0QG21RZK") { r_0R19WVVA6WPSMM50VZA1QHT1NE
+**Read.** [Building a datapath and memory hierarchy](../sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB). Read lecture 14 on instruction fetching and the memory bottleneck.
+
+A model sums 100 four-byte inputs with one load per input. That is at least 400 data bytes before instruction fetches and output. A memory channel delivering 200 bytes per microsecond imposes a two-microsecond lower bound under this model. Overlap can hide latency but cannot exceed peak transfer bandwidth.
+
+**Work.** Recalculate for twice the input width. List two reasons measured traffic could exceed the lower bound.
+
+**Continue.** [Trace locality](trace-locality.lingua#r_01TATVEG161MFMD5MA0QG21RZK)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_0R19WVVA6WPSMM50VZA1QHT1NE

@@ -1,0 +1,9 @@
+Import "sources/Workspace.lingua"
+Import "sources/Jacobian.lingua"
+Import "sources/Control.lingua"
+
+Readings for mechatronics and robotics (@mechatronics-and-robotics-sources: 0, is #chapter, #part-of @mechatronics-and-robotics) { r_5NNERPG35SG7Z1K80RKCGKQBZ7
+- [Task space and workspace](sources/Workspace.lingua#r_64327SXSCB3JKTR1V0AE7PZ5D3)
+- [Singularities](sources/Jacobian.lingua#r_1RY2DDS3ASTDQEG01VF8G0GAQS)
+- [Control system overview](sources/Control.lingua#r_2EM15K5FB26MN0A3XEJQ9MW5NA)
+} r_5NNERPG35SG7Z1K80RKCGKQBZ7

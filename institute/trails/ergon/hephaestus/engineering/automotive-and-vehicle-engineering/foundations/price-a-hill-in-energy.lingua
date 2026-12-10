@@ -1,0 +1,11 @@
+Price a hill in energy (@automotive-and-vehicle-engineering-price-a-hill-in-energy: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "account-for-regenerative-braking.lingua#r_6M91W04FHQPDE1DAPH3R6MNPFF") { r_4ZX76Z2HW69YRTR9NEK9ZS49GC
+**Read.** [An electric car as a power system](../sources/an-electric-car-as-a-power-system.lingua#r_1ABXXA00BVGEJZ6WH3DKSQ302F). Read the traction motor and pack entries again. Follow mechanical energy beyond the transmission.
+
+Raising an 800 kg model vehicle 20 m stores roughly 157 kJ of gravitational energy using 9.81 metres per second squared. This is only 0.044 kWh. Rolling losses, drag and conversion losses add to the climb demand. The elevation term depends on the end heights regardless of route length.
+
+**Work.** Compare two roads with the same climb and different lengths. Write which energy terms you expect to change.
+
+**Continue.** [Account for regenerative braking](account-for-regenerative-braking.lingua#r_6M91W04FHQPDE1DAPH3R6MNPFF)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_4ZX76Z2HW69YRTR9NEK9ZS49GC

@@ -1,0 +1,11 @@
+Calculate signed error (@biomedical-engineering-calculate-signed-error: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "check-who-contributes-most-rows.lingua#r_5GQGJY6YYRHBTANPRV40FY07H9") { r_4NN7PHF2X34BFXTCN5BNDEG61W
+**Read.** [Paired measurements in an oximetry study](../sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH). Read the project goal on level of error.
+
+For paired invented device and reference values (93,92), (95,93), (90,91), subtract reference from device. The errors are +1,+2,−1 percentage points. The mean signed error is +2/3 points, while the mean absolute error is 4/3 points. Opposite signs cancel in the first statistic. Neither number establishes clinical suitability.
+
+**Work.** Construct a second set with zero mean signed error and a larger mean absolute error. Label the subtraction direction.
+
+**Continue.** [Check who contributes most rows](check-who-contributes-most-rows.lingua#r_5GQGJY6YYRHBTANPRV40FY07H9)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_4NN7PHF2X34BFXTCN5BNDEG61W

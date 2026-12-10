@@ -1,9 +1,24 @@
+Import "investigations/account-for-censored-service-histories.lingua"
+Import "investigations/investigate-a-fault-across-two-services.lingua"
+Import "investigations/revise-the-upkeep-policy-after-handover.lingua"
+Import "methods/choose-a-maintenance-policy-per-failure.lingua"
+Import "methods/interpret-a-condition-indicator.lingua"
+Import "methods/budget-maintenance-windows.lingua"
+Import "methods/balance-spares-and-recovery.lingua"
+Import "foundations/define-the-service-before-the-asset.lingua"
+Import "foundations/trace-a-fault-across-rooms.lingua"
+Import "foundations/interpret-a-service-meter.lingua"
+Import "foundations/decide-when-to-replace.lingua"
+Import "foundations/prioritise-a-work-order.lingua"
+Import "foundations/close-and-reopen-a-maintenance-case.lingua"
+Import "Sources.lingua"
+
 Import "laboratory-facilities-and-scientific-equipment/Laboratory-facilities-and-scientific-equipment.lingua"
 Import "construction-housing-and-production-facilities/Construction-housing-and-production-facilities.lingua"
 Import "recycling-remanufacturing-and-material-recovery/Recycling-remanufacturing-and-material-recovery.lingua"
 Import "digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua"
 
-Facilities and maintenance (@facilities-and-maintenance: 0, is #chapter, #outline, #contains "laboratory-facilities-and-scientific-equipment/Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #contains "construction-housing-and-production-facilities/Construction-housing-and-production-facilities.lingua#r_50DH2REJNVWRJWE6TAVKG4G9VY", #contains "recycling-remanufacturing-and-material-recovery/Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK", #contains "digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ") { r_6QB4YPHCAEQ6YT4X71ZT7SYD28
+Facilities and maintenance (@facilities-and-maintenance: 0, is #chapter, #contains "laboratory-facilities-and-scientific-equipment/Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #contains "construction-housing-and-production-facilities/Construction-housing-and-production-facilities.lingua#r_50DH2REJNVWRJWE6TAVKG4G9VY", #contains "recycling-remanufacturing-and-material-recovery/Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK", #contains "digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #contains "foundations/define-the-service-before-the-asset.lingua#r_7Z6ZSN49XFKXK9GF5876V232PB", #contains "foundations/trace-a-fault-across-rooms.lingua#r_3QZTDXGV5XD9J8SX6C95TP8VAS", #contains "foundations/interpret-a-service-meter.lingua#r_33Y7BRNHRA2NTSP0YQ03BK0SEM", #contains "foundations/decide-when-to-replace.lingua#r_5FCS23H2QFC4Y0EZEN0BMFDWX0", #contains "foundations/prioritise-a-work-order.lingua#r_67AJ46WKE7GTTRAB4C70VETWCG", #contains "foundations/close-and-reopen-a-maintenance-case.lingua#r_4G5YGARC6F7DHW9GEFZJ6H5QYK", #contains "methods/choose-a-maintenance-policy-per-failure.lingua#r_0VQHYWRHKTXZC0161RQ7RZQW6X", #contains "methods/interpret-a-condition-indicator.lingua#r_5F3HYC2NZDXJFN174WKPPFT3KJ", #contains "methods/budget-maintenance-windows.lingua#r_44Z42M5YM918B3EMYWG7TEH9QD", #contains "methods/balance-spares-and-recovery.lingua#r_2AMA0GKSSE8TF1DEFQSSMBKXM9", #contains "investigations/account-for-censored-service-histories.lingua#r_634JVB26GAKQP8MEAZDT1PRRPT", #contains "investigations/investigate-a-fault-across-two-services.lingua#r_59FPJV6W1V80P0PQ9ZR7CJJRCZ", #contains "investigations/revise-the-upkeep-policy-after-handover.lingua#r_10EEZ6RV6Z91KC7GHXTNK7E43M", #facilities-and-maintenance "foundations/define-the-service-before-the-asset.lingua#r_7Z6ZSN49XFKXK9GF5876V232PB") { r_6QB4YPHCAEQ6YT4X71ZT7SYD28
 Maintain a selected tool, room, facility, or digital service; document a fault and hand over upkeep. Start with the specific equipment and observations; add its relevant mechanics, electricity, materials, computing, or inspection methods rather than all engineering.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
@@ -14,4 +29,40 @@ Maintain a selected tool, room, facility, or digital service; document a fault a
 - [Construction, housing, and production facilities](construction-housing-and-production-facilities/Construction-housing-and-production-facilities.lingua#r_50DH2REJNVWRJWE6TAVKG4G9VY)
 - [Recycling, remanufacturing, and material recovery](recycling-remanufacturing-and-material-recovery/Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
 - [Digital infrastructure manufacture and operation](digital-infrastructure-manufacture-and-operation/Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+
+| Step | Reading and work |
+|---|---|
+| 1 | [Define the service before the asset](foundations/define-the-service-before-the-asset.lingua#r_7Z6ZSN49XFKXK9GF5876V232PB) |
+| 2 | [Trace a fault across rooms](foundations/trace-a-fault-across-rooms.lingua#r_3QZTDXGV5XD9J8SX6C95TP8VAS) |
+| 3 | [Interpret a service meter](foundations/interpret-a-service-meter.lingua#r_33Y7BRNHRA2NTSP0YQ03BK0SEM) |
+| 4 | [Decide when to replace](foundations/decide-when-to-replace.lingua#r_5FCS23H2QFC4Y0EZEN0BMFDWX0) |
+| 5 | [Prioritise a work order](foundations/prioritise-a-work-order.lingua#r_67AJ46WKE7GTTRAB4C70VETWCG) |
+| 6 | [Close and reopen a maintenance case](foundations/close-and-reopen-a-maintenance-case.lingua#r_4G5YGARC6F7DHW9GEFZJ6H5QYK) |
+
+[Facilities and maintenance readings](Sources.lingua#r_3BJ048S9P0SQPH1M7P85XG7FTD)
+
+**Completed foundation.** Select a facility branch, map dependencies, record evidence and hand over a repair decision.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Choose a maintenance policy per failure](methods/choose-a-maintenance-policy-per-failure.lingua#r_0VQHYWRHKTXZC0161RQ7RZQW6X) |
+| 2 | [Interpret a condition indicator](methods/interpret-a-condition-indicator.lingua#r_5F3HYC2NZDXJFN174WKPPFT3KJ) |
+| 3 | [Budget maintenance windows](methods/budget-maintenance-windows.lingua#r_44Z42M5YM918B3EMYWG7TEH9QD) |
+| 4 | [Balance spares and recovery](methods/balance-spares-and-recovery.lingua#r_2AMA0GKSSE8TF1DEFQSSMBKXM9) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Account for censored service histories](investigations/account-for-censored-service-histories.lingua#r_634JVB26GAKQP8MEAZDT1PRRPT) |
+| 2 | [Investigate a fault across two services](investigations/investigate-a-fault-across-two-services.lingua#r_59FPJV6W1V80P0PQ9ZR7CJJRCZ) |
+| 3 | [Revise the upkeep policy after handover](investigations/revise-the-upkeep-policy-after-handover.lingua#r_10EEZ6RV6Z91KC7GHXTNK7E43M) |
+
+**Completion and continuation.** Continue in the chosen laboratory, construction, digital or recovery branch with a documented asset-specific investigation.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#facilities-and-maintenance` predicate selects the lessons in reading order.
 } r_6QB4YPHCAEQ6YT4X71ZT7SYD28

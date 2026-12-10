@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Plan around connected capacity (@transport-logistics-warehousing-and-trade-infrastructure-plan-around-connected-capacity: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #source "../../../materials/chemical-feedstocks-and-supply-systems/planning/Source-terminal-user-networks-with-quality-and-time-constraints.lingua#r_39DS70JJPGT1WYXBF98RQG8D6Q", #transport-logistics-warehousing-and-trade-infrastructure "Find-the-time-expanded-bottleneck.lingua#r_6JTH9RWT9FS7G2XCCS1AFCRNTN") { r_68BDRJR8YWZNGGGV23AWEPAJXW
+**Read.** Study [Model a chemical network as feasible material paths and dated decisions](../../../materials/chemical-feedstocks-and-supply-systems/planning/Source-terminal-user-networks-with-quality-and-time-constraints.lingua#r_39DS70JJPGT1WYXBF98RQG8D6Q), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Routes A–B–D and A–C–D appear independent until both require the same terminal crane. Sending six loads by either path cannot satisfy a deadline if the shared crane can handle only five loads in that interval. Network drawings need resources and time windows as well as arcs.
+
+**Work.** Build a two-period flow plan under both crane and truck limits. Compare demand shifted to a later period with added capacity and state the service promise each changes.
+
+**Continue.** [Find the time-expanded bottleneck](Find-the-time-expanded-bottleneck.lingua#r_6JTH9RWT9FS7G2XCCS1AFCRNTN)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_68BDRJR8YWZNGGGV23AWEPAJXW

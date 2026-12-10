@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Compare restoration policies (@reliability-maintenance-and-repair-systems-compare-restoration-policies: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #source "../mining-and-mineral-engineering/operation/Maintenance-condition-spares-and-return-to-service.lingua#r_0T3Y0YNBQ4XF6C6J2Q8KQ70MXH", #reliability-maintenance-and-repair-systems "Distinguish-wearout-from-mixed-populations.lingua#r_79VCATH6F5Y2VYKVXVV87ZACE6") { r_5V2K3BN658V7C817WKMHJ9JMGF
+**Read.** Study [Connect maintenance strategy with condition evidence, work, and production](../mining-and-mineral-engineering/operation/Maintenance-condition-spares-and-return-to-service.lingua#r_0T3Y0YNBQ4XF6C6J2Q8KQ70MXH), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+At a depot, failures arrive twice per month on average. A spare might shorten each wait by three days, for a rough saving of six equipment-days per month if spare supply never overlaps or depletes. A shared procurement disruption breaks that independence. Include downtime waiting for release testing as well as hands-on repair.
+
+**Work.** Create two demand sequences with the same monthly count, one clustered and one dispersed. Compare one spare and two spares under a stated restock lead time and retained functional tests.
+
+**Continue.** [Distinguish wearout from mixed populations](Distinguish-wearout-from-mixed-populations.lingua#r_79VCATH6F5Y2VYKVXVV87ZACE6)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_5V2K3BN658V7C817WKMHJ9JMGF

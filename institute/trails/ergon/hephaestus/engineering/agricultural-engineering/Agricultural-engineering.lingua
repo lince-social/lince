@@ -1,5 +1,57 @@
-Agricultural engineering (@agricultural-engineering: 0, is #chapter, #outline) { r_3A4G0ZX7KFBE78766XRXZ8Q7AN
+Import "investigations/fit-a-moisture-transport-model.lingua"
+Import "investigations/investigate-a-farm-bottleneck-across-seasons.lingua"
+Import "investigations/revise-a-mechanisation-choice.lingua"
+Import "methods/calculate-a-harvest-bottleneck.lingua"
+Import "methods/convert-moisture-bases.lingua"
+Import "methods/separate-heat-supply-from-transport.lingua"
+Import "methods/coordinate-storage-and-upkeep.lingua"
+Import "foundations/draw-the-field-water-boundary.lingua"
+Import "foundations/convert-depth-into-delivery-volume.lingua"
+Import "foundations/move-from-reference-to-crop-demand.lingua"
+Import "foundations/close-a-root-zone-ledger.lingua"
+Import "foundations/match-delivery-time-to-field-need.lingua"
+Import "foundations/reconcile-a-farm-handover.lingua"
+Import "Sources.lingua"
+
+Agricultural engineering (@agricultural-engineering: 0, is #chapter, #contains "foundations/draw-the-field-water-boundary.lingua#r_4MFMCCVHN7N5V4F7F3ZHH57AMX", #contains "foundations/convert-depth-into-delivery-volume.lingua#r_3ZFSB6K606Z776AZJGVB32ETBY", #contains "foundations/move-from-reference-to-crop-demand.lingua#r_64MKMEG2FYYMXCN5XPAEBYZ16Z", #contains "foundations/close-a-root-zone-ledger.lingua#r_1067ZNM4ADS5BRZ4MD7H54M0PW", #contains "foundations/match-delivery-time-to-field-need.lingua#r_16H4BF4204G4ZFRYJC6ETDSXFF", #contains "foundations/reconcile-a-farm-handover.lingua#r_3MF595F3PYHG04VEWC27RERJ2C", #contains "methods/calculate-a-harvest-bottleneck.lingua#r_7619FFNDNEHCJ0EK9WKQ9963QY", #contains "methods/convert-moisture-bases.lingua#r_66FPPBGJ4C6CEA8T3AXSHTMFH7", #contains "methods/separate-heat-supply-from-transport.lingua#r_1V2FZW145HRW889A8A7KB8R1EG", #contains "methods/coordinate-storage-and-upkeep.lingua#r_2PFN8TT6KFFHSNH29221Y5A1CS", #contains "investigations/fit-a-moisture-transport-model.lingua#r_4K3W9TYNBWPJ43HH1B21FATZMC", #contains "investigations/investigate-a-farm-bottleneck-across-seasons.lingua#r_1YRG732NZ43VF3KFEHNSS9RKY8", #contains "investigations/revise-a-mechanisation-choice.lingua#r_0TH7806RRDPBARSRQGNQHW8GJE", #agricultural-engineering "foundations/draw-the-field-water-boundary.lingua#r_4MFMCCVHN7N5V4F7F3ZHH57AMX") { r_3A4G0ZX7KFBE78766XRXZ8Q7AN
 Agricultural engineering designs machinery, structures, energy, water, and process systems for biological production. The material connects irrigation, mechanisation, controlled environments, harvesting, handling, storage, and automation with crops, soils, animals, local conditions, and the maintenance capacity of farms.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Draw the field water boundary](foundations/draw-the-field-water-boundary.lingua#r_4MFMCCVHN7N5V4F7F3ZHH57AMX) |
+| 2 | [Convert depth into delivery volume](foundations/convert-depth-into-delivery-volume.lingua#r_3ZFSB6K606Z776AZJGVB32ETBY) |
+| 3 | [Move from reference to crop demand](foundations/move-from-reference-to-crop-demand.lingua#r_64MKMEG2FYYMXCN5XPAEBYZ16Z) |
+| 4 | [Close a root zone ledger](foundations/close-a-root-zone-ledger.lingua#r_1067ZNM4ADS5BRZ4MD7H54M0PW) |
+| 5 | [Match delivery time to field need](foundations/match-delivery-time-to-field-need.lingua#r_16H4BF4204G4ZFRYJC6ETDSXFF) |
+| 6 | [Reconcile a farm handover](foundations/reconcile-a-farm-handover.lingua#r_3MF595F3PYHG04VEWC27RERJ2C) |
+
+[Agricultural engineering readings](Sources.lingua#r_1XRTJ217PCT6B0MXMF3R9XJV5T)
+
+**Completed foundation.** Trace water from the intake to a crop, reconcile a storage budget and identify a delivery bottleneck.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Calculate a harvest bottleneck](methods/calculate-a-harvest-bottleneck.lingua#r_7619FFNDNEHCJ0EK9WKQ9963QY) |
+| 2 | [Convert moisture bases](methods/convert-moisture-bases.lingua#r_66FPPBGJ4C6CEA8T3AXSHTMFH7) |
+| 3 | [Separate heat supply from transport](methods/separate-heat-supply-from-transport.lingua#r_1V2FZW145HRW889A8A7KB8R1EG) |
+| 4 | [Coordinate storage and upkeep](methods/coordinate-storage-and-upkeep.lingua#r_2PFN8TT6KFFHSNH29221Y5A1CS) |
+
+
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Fit a moisture transport model](investigations/fit-a-moisture-transport-model.lingua#r_4K3W9TYNBWPJ43HH1B21FATZMC) |
+| 2 | [Investigate a farm bottleneck across seasons](investigations/investigate-a-farm-bottleneck-across-seasons.lingua#r_1YRG732NZ43VF3KFEHNSS9RKY8) |
+| 3 | [Revise a mechanisation choice](investigations/revise-a-mechanisation-choice.lingua#r_0TH7806RRDPBARSRQGNQHW8GJE) |
+
+**Completion and continuation.** Continue with locally calibrated soil-machine models, controlled-environment balances or postharvest storage design.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#agricultural-engineering` predicate selects the lessons in reading order.
 } r_3A4G0ZX7KFBE78766XRXZ8Q7AN

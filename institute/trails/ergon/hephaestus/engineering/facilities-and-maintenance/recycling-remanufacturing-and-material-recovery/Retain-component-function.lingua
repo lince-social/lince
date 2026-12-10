@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Retain component function (@recycling-remanufacturing-and-material-recovery-retain-component-function: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #source "../../mechanical-engineering-and-machine-design/service/Disassembly-reuse-and-material-recovery.lingua#r_0VT0VXMB3D4PXCRTJFPCQYXWFQ", #recycling-remanufacturing-and-material-recovery "Compare-virgin-displacement.lingua#r_72GSXAV0VBBZTGGSS93KV232JE") { r_19J2SHC5QTZH3S4SPZR2G1ZRAD
+**Read.** Study [Disassembly, reuse and material recovery](../../mechanical-engineering-and-machine-design/service/Disassembly-reuse-and-material-recovery.lingua#r_0VT0VXMB3D4PXCRTJFPCQYXWFQ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A used assembly can yield a serviceable motor, usable housing metal and a reject. A mass ledger treats all outputs in kilograms; a remanufacturing decision counts inspected functions with a stated remaining duty. Six recovered motors from eight assemblies matter differently if only four pass a load test.
+
+**Work.** Build a component tree and assign an observable acceptance test to each reuse claim. Show how a damaged connector could reduce functional yield without appreciably changing recovered mass.
+
+**Continue.** [Compare virgin displacement](Compare-virgin-displacement.lingua#r_72GSXAV0VBBZTGGSS93KV232JE)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_19J2SHC5QTZH3S4SPZR2G1ZRAD

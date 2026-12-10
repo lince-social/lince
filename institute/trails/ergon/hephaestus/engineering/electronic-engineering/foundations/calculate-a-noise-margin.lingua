@@ -1,0 +1,11 @@
+Calculate a noise margin (@electronic-engineering-calculate-a-noise-margin: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM", #electronic-engineering "read-a-transfer-curve.lingua#r_40T1EY61A9YV52T5ZGVGMX7NTW") { r_5N3HFR512DB34F34BKQ4QWFDFS
+**Read.** [Signals and digital limits](../sources/signals-and-digital-limits.lingua#r_2V9ZVSAHSAQT16PA4Z0NA3JJVJ). Read the final worked inverter example on four thresholds.
+
+Suppose a driver guarantees a low of at most 0.3 V and a high of at least 2.2 V. With the preceding receiver, adverse disturbances can consume 0.4 V of margin on either side. These are static bounds. A time-varying crossing also needs to meet timing assumptions.
+
+**Work.** Repeat if the high output limit falls to 2.0 V. Label which side now limits the connection.
+
+**Continue.** [Read a transfer curve](read-a-transfer-curve.lingua#r_40T1EY61A9YV52T5ZGVGMX7NTW)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_5N3HFR512DB34F34BKQ4QWFDFS

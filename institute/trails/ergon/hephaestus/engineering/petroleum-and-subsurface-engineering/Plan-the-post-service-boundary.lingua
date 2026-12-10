@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Plan the post-service boundary (@petroleum-and-subsurface-engineering-plan-the-post-service-boundary: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #source "../mining-and-mineral-engineering/lifecycle/Post-closure-water-ground-monitoring-and-continuing-work.lingua#r_27R2N7NJMBPNJDA0JHMD51F2A9", #petroleum-and-subsurface-engineering "Compare-decline-forecasts-with-withheld-observations.lingua#r_0PPTJGWV969CCXRZ0B42YYREH1") { r_4SX1YNB8W9R100XB6YVB740F4Q
+**Read.** Study [Account for the work and knowledge a closed mine can continue to require](../mining-and-mineral-engineering/lifecycle/Post-closure-water-ground-monitoring-and-continuing-work.lingua#r_27R2N7NJMBPNJDA0JHMD51F2A9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An annual average can hide seasonality, a changed instrument or a delayed response. A fictional monitoring pair reads 12 and 15 units before a shared sensor correction of +2. The difference of three remains, while both absolute readings change. A compliance or environmental claim may depend on one or the other.
+
+**Work.** Draft a closed-site observation plan using public environmental indicators, with baseline, comparison point, season, uncertainty and successor custodian. Compare two explanations before attributing a trend.
+
+**Continue.** [Compare decline forecasts with withheld observations](Compare-decline-forecasts-with-withheld-observations.lingua#r_0PPTJGWV969CCXRZ0B42YYREH1)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_4SX1YNB8W9R100XB6YVB740F4Q

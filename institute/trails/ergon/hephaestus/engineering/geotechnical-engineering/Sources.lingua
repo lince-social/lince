@@ -1,0 +1,7 @@
+Import "sources/Logging.lingua"
+Import "sources/Yield.lingua"
+
+Readings for geotechnical engineering (@geotechnical-engineering-sources: 0, is #chapter, #part-of @geotechnical-engineering) { r_00CDRSHVYFR84JRWZ6M9CBXQHS
+- [Engineering Geology Field Manual, volume I](sources/Logging.lingua#r_5Y0Y3WH1KTAT58DB2R708EK0WN)
+- [Estimating Specific Yield](sources/Yield.lingua#r_6N5W76VB6FWW48RAKYG1CQVXFE)
+} r_00CDRSHVYFR84JRWZ6M9CBXQHS

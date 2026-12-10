@@ -1,0 +1,13 @@
+Import "Recycling-remanufacturing-and-material-recovery.lingua"
+
+Draw the collection boundary (@recycling-remanufacturing-and-material-recovery-draw-the-collection-boundary: 0, is #chapter, #part-of @recycling-remanufacturing-and-material-recovery, #recycling-remanufacturing-and-material-recovery "Follow-discarded-glass.lingua#r_255V44SRY1ZFEFT38WDE16KQPW") { r_3876S9MRYQXZSECXQV2R82XVVP
+**Read.** [EPA national municipal waste estimates](sources/National.lingua#r_6V6GZHK6K106MD6BWQMCHWDTXJ), The Current National Picture, paragraphs defining MSW and its exclusions.
+
+Draw a gate around the collection system. An old chair crosses it when a household discards it. A builder can place demolished roof beams in the same landfill, yet the EPA municipal series excludes construction debris. A weighbridge ticket proves arrival at a place. It takes an origin and a classification to assign that load to the series. Suppose the tickets show 7 tonnes of household goods and 5 of demolition material. Calling the full 12 municipal inflow overstates the eligible 7 by 5.
+
+**Work.** Classify a pallet discarded by a shop, demolition lumber, and a chair passed directly to another family. For each, name the boundary crossed or the fact still needed.
+
+**Continue.** [Follow discarded glass](Follow-discarded-glass.lingua#r_255V44SRY1ZFEFT38WDE16KQPW)
+
+**Return.** [Recycling remanufacturing and material recovery](Recycling-remanufacturing-and-material-recovery.lingua#r_2W91J10QZNAGYA0V9EERXN18AK)
+} r_3876S9MRYQXZSECXQV2R82XVVP

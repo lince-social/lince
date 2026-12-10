@@ -1,0 +1,11 @@
+Check who contributes most rows (@biomedical-engineering-check-who-contributes-most-rows: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "look-for-error-hidden-in-pooling.lingua#r_1GJK5Q7G60MK69VADEDGDS47TY") { r_5GQGJY6YYRHBTANPRV40FY07H9
+**Read.** [Paired measurements in an oximetry study](../sources/paired-measurements-in-an-oximetry-study.lingua#r_7KQR4XEPSWT6BAGXT82Y5EZJBH). Read the passage listing populations and probe sites.
+
+One synthetic subject supplies 10 readings at +1 error and another supplies one reading at −2. Averaging all observations gives 8/11; averaging each subject’s mean gives −0.5. Both calculations describe something real, but the first weights subjects by the number of available records.
+
+**Work.** Make a small table showing both denominators. Explain why random splitting of readings from one subject across two evaluation sets can overstate generalisation.
+
+**Continue.** [Look for error hidden in pooling](look-for-error-hidden-in-pooling.lingua#r_1GJK5Q7G60MK69VADEDGDS47TY)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_5GQGJY6YYRHBTANPRV40FY07H9

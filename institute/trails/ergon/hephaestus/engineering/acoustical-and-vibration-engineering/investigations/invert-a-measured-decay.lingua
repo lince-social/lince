@@ -1,0 +1,11 @@
+Invert a measured decay (@acoustical-and-vibration-engineering-invert-a-measured-decay: 0, is #chapter, #part-of "../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491", #acoustical-and-vibration-engineering "design-a-source-path-receiver-investigation.lingua#r_408Q408MGGKHPRTV5XFJZVK2GA") { r_0P90XN426PAYRR44D5AQ6F01WG
+**Read.** [Mechanical vibration and modal response](../sources/mechanical-vibration-and-modal-response.lingua#r_5FGNPSKS41JWDZYXQAH5C6B6YX). Read the damping and modal response units and return to the foundations on bandwidth.
+
+A damped single-mode fit predicts A(t)=A₀ exp(−bt). Peaks of 8 and 4 mm separated by 0.4 s give b=ln(2)/0.4≈1.73 per second. Predict the peak after another 0.4 s before reading a synthetic held-out value of 2.7 mm. The residual is evidence against this particular fit. Multiple modes can produce beating that resembles a change of damping.
+
+**Work.** Fit both a one-mode decay and a two-frequency superposition to a short invented record. Reserve the final third for prediction. Report parameter uncertainty and why a visually good fit can leave the modes unidentified.
+
+**Continue.** [Design a source-path-receiver investigation](design-a-source-path-receiver-investigation.lingua#r_408Q408MGGKHPRTV5XFJZVK2GA)
+
+**Return.** [Acoustical and vibration engineering](../Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491)
+} r_0P90XN426PAYRR44D5AQ6F01WG

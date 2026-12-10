@@ -1,0 +1,11 @@
+Compare feasible alternatives (@engineering-design-and-systems-engineering-compare-feasible-alternatives: 0, is #chapter, #part-of "../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R", #engineering-design-and-systems-engineering "model-interfaces-in-failures.lingua#r_3HA3B5CVWDJ3FM9902PS3MS8PG") { r_6N0F413YQX1D7TDTTNRPCB89DQ
+**Read.** [Technical management and decisions](../sources/technical-management-and-decisions.lingua#r_3GT3WFEB1606N4C66MSJ6YJH9J). Read the technical decision analysis process.
+
+Two feasible displays score 3 and 5 on readability and 5 and 2 on energy endurance. Weights 0.6 and 0.4 give scores 3.8 and 3.8. This tie signals dependence on stakeholder priorities and score construction. A supposedly mandatory criterion cannot be rescued by compensating scores on optional attributes.
+
+**Work.** Vary the readability weight. Derive the crossover and show how an absolute endurance constraint changes the feasible set.
+
+**Continue.** [Model interfaces in failures](model-interfaces-in-failures.lingua#r_3HA3B5CVWDJ3FM9902PS3MS8PG)
+
+**Return.** [Engineering design and systems engineering](../Engineering-design-and-systems-engineering.lingua#r_5D5DKFNT3H92YSKQDMK57J8C5R)
+} r_6N0F413YQX1D7TDTTNRPCB89DQ

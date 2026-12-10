@@ -1,0 +1,11 @@
+Invert a room decay test (@construction-and-building-services-engineering-invert-a-room-decay-test: 0, is #chapter, #part-of "../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3", #construction-and-building-services-engineering "investigate-a-building-service-conflict.lingua#r_50733HHGJPJNCP5KXBGT1PQVCA") { r_6A86WC9P5AMCRYFEGKTKHV8092
+**Read.** [Services in a measured test house](../sources/services-in-a-measured-test-house.lingua#r_05ANBNV9N90N00WT0W1WN3WSXV). Read the test-house ventilation discussion, distinguishing operating ventilation and pressurisation.
+
+Under perfect mixing a harmless synthetic tracer excess decays as exp(−Qt/V). In a 100 cubic metre model room a halving time of one hour implies Q≈69.3 cubic metres per hour. A changing background or second communicating room can produce curvature in a logarithmic plot. Fitting a single slope to both phases may conceal an envelope or distribution problem.
+
+**Work.** Generate a one-zone and a two-zone trace and fit only their early segments. Predict a later reading and report the residual pattern that would challenge a single-zone interpretation.
+
+**Continue.** [Investigate a building-service conflict](investigate-a-building-service-conflict.lingua#r_50733HHGJPJNCP5KXBGT1PQVCA)
+
+**Return.** [Construction and building services engineering](../Construction-and-building-services-engineering.lingua#r_7B7XA50X22S5KYZTH6GH7Z8MZ3)
+} r_6A86WC9P5AMCRYFEGKTKHV8092

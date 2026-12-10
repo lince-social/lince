@@ -1,5 +1,56 @@
-Refrigeration, cryogenics, and cold chains (@refrigeration-cryogenics-and-cold-chains: 0, is #chapter, #outline) { r_0CBJH3MH2T9K79WWSQ8HKQ8VCS
+Import "Bound-refrigeration-work-across-temperature-lifts.lingua"
+Import "Validate-a-shipment-model.lingua"
+Import "Read-a-vapor-compression-cycle.lingua"
+Import "Predict-a-product-transient.lingua"
+Import "Estimate-a-cold-hold-period.lingua"
+Import "Trace-a-cooling-cycle.lingua"
+Import "Compare-useful-cooling-and-work.lingua"
+Import "Separate-stored-load-from-steady-load.lingua"
+Import "Account-for-phase-change.lingua"
+Import "Read-a-temperature-history.lingua"
+Import "Evaluate-a-cooling-interruption.lingua"
+Import "Sources.lingua"
+
+Refrigeration, cryogenics, and cold chains (@refrigeration-cryogenics-and-cold-chains: 0, is #chapter, #refrigeration-cryogenics-and-cold-chains "Trace-a-cooling-cycle.lingua#r_5YH2GMJ9D3AWGV8DC9J31S1227") { r_0CBJH3MH2T9K79WWSQ8HKQ8VCS
 Refrigeration and cryogenics create and maintain low-temperature conditions; cold chains preserve those conditions across production, storage, transport, and use. This material connects cycles, refrigerants, compressors, heat exchangers, insulation, cryogenic fluids, monitoring, energy, and maintenance with the requirements of food, biological materials, laboratories, industrial gases, and scientific instruments.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Trace a cooling cycle](Trace-a-cooling-cycle.lingua#r_5YH2GMJ9D3AWGV8DC9J31S1227) | Example 1, diagram and final energy balance |
+| [Compare useful cooling and work](Compare-useful-cooling-and-work.lingua#r_4C3NHGRNBNT3CTKN7FNMS1FCDG) | Example 1, quantities crossing the boundary |
+| [Separate stored load from steady load](Separate-stored-load-from-steady-load.lingua#r_58K52XPQMYHDHME9YW695STDDY) | the closed-system balance and condition for negligible motion |
+| [Account for phase change](Account-for-phase-change.lingua#r_4G1KXW8VKZF68Y54TS43QP0CH8) | Example 2, identifying initial and final thermodynamic states |
+| [Read a temperature history](Read-a-temperature-history.lingua#r_2FF90BTG1ZR4Q2P31ZD2VDRF1P) | the procedure for identifying process paths and known states |
+| [Evaluate a cooling interruption](Evaluate-a-cooling-interruption.lingua#r_4SC8REQBR5P5F38YTK51QVJSVZ) | the system-boundary and energy-storage terms |
+
+[Source editions and access](Sources.lingua#r_3J7PNQSEPCE8B9STZRMEQ1RSVC).
+
+The foundation follows refrigeration energy, product load, phase change, temperature history and service interruptions. Continue across the thermal and transport foundations. Real-fluid cycles, cryogenic property models and independent cold-chain validation were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Read a vapor-compression cycle](Read-a-vapor-compression-cycle.lingua#r_6RDRYXMR2A4MX3V049T9AJBQJG) | Refrigerators heat pumps and real fluid states |
+| [Predict a product transient](Predict-a-product-transient.lingua#r_50EE2CSNXBT08J1PD6E182SZFK) | Lumped capacity Biot number and response time |
+| [Estimate a cold hold period](Estimate-a-cold-hold-period.lingua#r_6YB96P1W0RB81RCRCBK382AS4M) | Sensible latent and reactive thermal storage |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Bound refrigeration work across temperature lifts](Bound-refrigeration-work-across-temperature-lifts.lingua#r_07G0RNNGJMTS5XAZX229QEDTX9) | Power refrigeration and heat recovery with exergy |
+| [Validate a shipment model](Validate-a-shipment-model.lingua#r_4P3N2MC0EYJKQ456SE82S760WN) | Independent thermal research with a reproducible question |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#refrigeration-cryogenics-and-cold-chains` predicate selects the lessons in reading order.
 } r_0CBJH3MH2T9K79WWSQ8HKQ8VCS

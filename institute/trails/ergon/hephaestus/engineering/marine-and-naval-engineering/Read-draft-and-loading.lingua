@@ -1,0 +1,13 @@
+Import "Marine-and-naval-engineering.lingua"
+
+Read draft and loading (@marine-and-naval-engineering-read-draft-and-loading: 0, is #chapter, #part-of @marine-and-naval-engineering, #marine-and-naval-engineering "Track-moments.lingua#r_30DFA8Y0VG67DWFANCRB2GKEBZ") { r_4SSEZ0Q6A58X6BPQZA0ZBEP4EZ
+**Read.** [Archimedes principle and buoyancy](sources/Displacement.lingua#r_6R11M4W7YBX5S55KDS5SV8K7CR), §14.4, the floating-body explanation.
+
+A rectangular model with vertical sides and constant waterplane area 2 square metres takes on 20 kg of model cargo. The extra displaced volume in fresh water is 0.020 cubic metres. Mean draft rises by 0.010 m if the model stays level. A hull with a varying waterplane area needs a different calculation.
+
+**Work.** Repeat for 40 kg with half the area. Give a counterexample involving off-center cargo where mean draft misses the important effect.
+
+**Continue.** [Track moments](Track-moments.lingua#r_30DFA8Y0VG67DWFANCRB2GKEBZ)
+
+**Return.** [Marine and naval engineering](Marine-and-naval-engineering.lingua#r_4XE2TBQD7WFJH2NZEVDVHH59H9)
+} r_4SSEZ0Q6A58X6BPQZA0ZBEP4EZ

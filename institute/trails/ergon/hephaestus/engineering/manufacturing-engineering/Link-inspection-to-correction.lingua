@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Link inspection to correction (@manufacturing-engineering-link-inspection-to-correction: 0, is #chapter, #part-of @manufacturing-engineering, #source "../mechanical-engineering-and-machine-design/manufacturing/Process-variation-capability-and-corrective-action.lingua#r_0DRWSXYX0WX5P7MRJE8D46Y9M4", #manufacturing-engineering "Investigate-an-interacting-process-window.lingua#r_6QFPBCC72YJ741DRP9GQS8AA18") { r_3ASKBBGFMD87MA7Z4YQJ6Q2CCN
+**Read.** Study [Process variation, capability and corrective action](../mechanical-engineering-and-machine-design/manufacturing/Process-variation-capability-and-corrective-action.lingua#r_0DRWSXYX0WX5P7MRJE8D46Y9M4), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A process yields a tight cluster early and a shifted cluster late. The pooled mean can match the nominal dimension even when the late parts violate a limit. Time order and batch identity distinguish a drifting tool from broad random variation. Re-centering on the pooled average can worsen the late condition.
+
+**Work.** Build two ten-item sequences with identical sorted values but different temporal order. Compare run plots, propose one check standard, and name a correction that would be premature without it.
+
+**Continue.** [Investigate an interacting process window](Investigate-an-interacting-process-window.lingua#r_6QFPBCC72YJ741DRP9GQS8AA18)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_3ASKBBGFMD87MA7Z4YQJ6Q2CCN

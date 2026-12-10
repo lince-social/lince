@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Distinguish hydration and packing (@ceramics-glass-cement-and-mineral-products-distinguish-hydration-and-packing: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #source "../../engineering/materials-engineering/processing/Cementitious-materials-hydration-packing-and-curing.lingua#r_4W2FRYNVAWC89ZV8KB49M0PAA1", #ceramics-glass-cement-and-mineral-products "Scale-brittle-survival-by-stressed-volume.lingua#r_73C4NCWMD7EFGY79DY1EJB4ARM") { r_23KJ42C41HB9FVN1NTDZ341HFA
+**Read.** Study [Cementitious materials, hydration, packing and curing](../../engineering/materials-engineering/processing/Cementitious-materials-hydration-packing-and-curing.lingua#r_4W2FRYNVAWC89ZV8KB49M0PAA1), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A model mix with 200 kg water and 400 kg binder has water-to-binder mass ratio 0.5. Aggregate moisture adds water unless accounted for separately. A change of 20 kg free water shifts the ratio to 0.55. Identical nominal recipes can produce different states and cured performance.
+
+**Work.** Build an aggregate-moisture correction worksheet using a dry reference. Design a comparison that distinguishes packing, curing history and sampling effects without equating a trial with structural acceptance.
+
+**Continue.** [Scale brittle survival by stressed volume](Scale-brittle-survival-by-stressed-volume.lingua#r_73C4NCWMD7EFGY79DY1EJB4ARM)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_23KJ42C41HB9FVN1NTDZ341HFA

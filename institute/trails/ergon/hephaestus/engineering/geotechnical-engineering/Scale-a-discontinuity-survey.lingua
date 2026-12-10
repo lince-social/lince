@@ -1,0 +1,13 @@
+Import "Geotechnical-engineering.lingua"
+
+Scale a discontinuity survey (@geotechnical-engineering-scale-a-discontinuity-survey: 0, is #chapter, #part-of @geotechnical-engineering, #source "../mining-and-mineral-engineering/ground/Discontinuity-surveys-scale-and-kinematic-possibility.lingua#r_09SPXAY2V59ZXX3XA7PFFAFMMT", #geotechnical-engineering "Fit-a-conditional-strength-law.lingua#r_42YXQ1BFTKTHYAF8GW64VQC9Q2") { r_6MJM6JTZJDE64J07ZXYH4VRVDC
+**Read.** Study [Measure structures and distinguish kinematic possibility from stability](../mining-and-mineral-engineering/ground/Discontinuity-surveys-scale-and-kinematic-possibility.lingua#r_09SPXAY2V59ZXX3XA7PFFAFMMT), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A vertical core may intersect almost no vertical joints even when they are common. A mapping line crossing joints obliquely gives a different apparent spacing from one normal to them. A section can therefore look competent because of the observation direction. Identify the sampled length, orientation and censoring at the exposure limits.
+
+**Work.** Sketch two parallel joint sets on paper. Count intersections along two differently oriented scanlines of equal length. Propose a second observation direction and distinguish a possible sliding geometry from a stability assessment.
+
+**Continue.** [Fit a conditional strength law](Fit-a-conditional-strength-law.lingua#r_42YXQ1BFTKTHYAF8GW64VQC9Q2)
+
+**Return.** [Geotechnical engineering](Geotechnical-engineering.lingua#r_46GGRBHN61GRGGJGPG6Z0NJC2W)
+} r_6MJM6JTZJDE64J07ZXYH4VRVDC

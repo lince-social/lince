@@ -1,0 +1,11 @@
+Account for censored service histories (@facilities-and-maintenance-account-for-censored-service-histories: 0, is #chapter, #part-of "../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28", #facilities-and-maintenance "investigate-a-fault-across-two-services.lingua#r_59FPJV6W1V80P0PQ9ZR7CJJRCZ") { r_634JVB26GAKQP8MEAZDT1PRRPT
+**Read.** [Maintenance programmes and observed condition](../sources/maintenance-programmes-and-observed-condition.lingua#r_3BEKBHKKC7YAQM9W78W9SFEPMN). Read the reliability-centred maintenance sections and compare service records from the child branches.
+
+In a fictional cohort three units fail after 2, 4 and 6 months and two are still working after 6 months. Averaging only the three failed lifetimes produces 4 months and discards 12 months of exposure. Under a constant-hazard model, three events over 24 unit-months estimate 0.125 failures per unit-month. Heterogeneous duty or ageing can invalidate the model.
+
+**Work.** Create a second dataset with identical total exposure and events but early clustering. Explain why the simple rate cannot choose an inspection interval without consequence, detectability and age information.
+
+**Continue.** [Investigate a fault across two services](investigate-a-fault-across-two-services.lingua#r_59FPJV6W1V80P0PQ9ZR7CJJRCZ)
+
+**Return.** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_634JVB26GAKQP8MEAZDT1PRRPT

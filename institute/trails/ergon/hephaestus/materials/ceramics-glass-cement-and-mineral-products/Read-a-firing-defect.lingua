@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Read a firing defect (@ceramics-glass-cement-and-mineral-products-read-a-firing-defect: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #ceramics-glass-cement-and-mineral-products "Separate-glass-streams.lingua#r_7QFX7K0YSG1Z41PY1B9715JGV0") { r_22BF3MV81S132PMPB7FHHJDTS6
+**Read.** [Dimensions and shrinkage](sources/Shrinkage.lingua#r_2PQT8J3Q38EAZD85RZCKPF1G39), the discussion of microstructure formed during firing.
+
+One edge of a test tile shrinks more than the other. A final length within tolerance can coexist with unacceptable bow. Inspect thickness and flatness at several locations and preserve which face was supported. The same distortion might originate in uneven green density or a later thermal gradient.
+
+**Work.** Create a pair of competing explanations and a measurement before firing that would discriminate between them.
+
+**Continue.** [Separate glass streams](Separate-glass-streams.lingua#r_7QFX7K0YSG1Z41PY1B9715JGV0)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_22BF3MV81S132PMPB7FHHJDTS6

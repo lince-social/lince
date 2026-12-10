@@ -1,0 +1,11 @@
+Trace locality (@computer-engineering-and-architecture-trace-locality: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "compare-performance-claims.lingua#r_7GW7K8H4XXVKTRK6E7JTK73ESQ") { r_01TATVEG161MFMD5MA0QG21RZK
+**Read.** [Building a datapath and memory hierarchy](../sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB). Read lecture 14 on combining small fast and large slow memories.
+
+A one-line toy cache holds the last word read, initially empty. Accesses A,A,B,B,A produce misses on the first, third and fifth accesses. Two hits show temporal reuse; an alternating A,B trace of the same length misses on every access under this rule. Real cache lines may hold adjacent words.
+
+**Work.** Trace A,B,A,A,B. Specify the initial cache state and show why the hit rate is a property of the workload and the cache together.
+
+**Continue.** [Compare performance claims](compare-performance-claims.lingua#r_7GW7K8H4XXVKTRK6E7JTK73ESQ)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_01TATVEG161MFMD5MA0QG21RZK

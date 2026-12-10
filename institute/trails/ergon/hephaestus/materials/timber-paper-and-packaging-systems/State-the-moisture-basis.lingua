@@ -1,0 +1,13 @@
+Import "Timber-paper-and-packaging-systems.lingua"
+
+State the moisture basis (@timber-paper-and-packaging-systems-state-the-moisture-basis: 0, is #chapter, #part-of @timber-paper-and-packaging-systems, #timber-paper-and-packaging-systems "Carry-dimensions-into-packaging.lingua#r_7B6S7YH54AQK8K97VVA4PWGXKG") { r_788QVGMDEA61MVGGQB1YG0C0Z2
+**Read.** [Wood Handbook chapter 4](sources/Wood-handbook.lingua#r_5GGYDRJ26TH402GTVRBWVJY6TT), chapter 4, moisture relations.
+
+A sample weighing 120 g before drying and 100 g oven dry contains 20 g of water. Moisture content on the wood dry-mass basis is 20 percent; water is about 16.7 percent of the initial wet mass. A transport invoice based on wet mass does not directly measure fibre delivered.
+
+**Work.** Reconcile two loads with equal wet mass but dry-basis moisture contents of 10 and 20 percent. Specify which basis is useful for a fibre balance.
+
+**Continue.** [Carry dimensions into packaging](Carry-dimensions-into-packaging.lingua#r_7B6S7YH54AQK8K97VVA4PWGXKG)
+
+**Return.** [Timber paper and packaging systems](Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT)
+} r_788QVGMDEA61MVGGQB1YG0C0Z2

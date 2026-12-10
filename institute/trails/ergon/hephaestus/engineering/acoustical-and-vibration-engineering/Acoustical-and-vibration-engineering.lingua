@@ -1,5 +1,57 @@
-Acoustical and vibration engineering (@acoustical-and-vibration-engineering: 0, is #chapter, #outline) { r_61FFYAAQ8MXSS0HCT5BND5Q491
+Import "investigations/invert-a-measured-decay.lingua"
+Import "investigations/design-a-source-path-receiver-investigation.lingua"
+Import "investigations/revise-the-monitoring-decision.lingua"
+Import "methods/estimate-a-natural-frequency.lingua"
+Import "methods/distinguish-isolation-from-damping.lingua"
+Import "methods/sample-a-sensor-trace.lingua"
+Import "methods/map-a-response-by-mode.lingua"
+Import "foundations/count-cycles-before-naming-a-tone.lingua"
+Import "foundations/follow-power-through-a-sound-field.lingua"
+Import "foundations/read-a-band-measurement.lingua"
+Import "foundations/recognise-a-mode-shape.lingua"
+Import "foundations/separate-absorption-from-enclosure.lingua"
+Import "foundations/diagnose-a-change-after-maintenance.lingua"
+Import "Sources.lingua"
+
+Acoustical and vibration engineering (@acoustical-and-vibration-engineering: 0, is #chapter, #contains "foundations/count-cycles-before-naming-a-tone.lingua#r_0PH6VQ0MX9JEVT9FKAHN3N5R98", #contains "foundations/follow-power-through-a-sound-field.lingua#r_6K75WGQMHDZFEJ9CGKFW1PCED4", #contains "foundations/read-a-band-measurement.lingua#r_7TZ8WSVV6RE4E6206P9W90EYQ2", #contains "foundations/recognise-a-mode-shape.lingua#r_4JTK55N2D4PYGWWFFAA5PDWNSG", #contains "foundations/separate-absorption-from-enclosure.lingua#r_6NDPMXAHQS1MJCQAW5VRJRDKH9", #contains "foundations/diagnose-a-change-after-maintenance.lingua#r_3GS2AHQRQYPT6JXT26F4W960QE", #contains "methods/estimate-a-natural-frequency.lingua#r_11TSNVQ7PWT5RVAWD5EVMDW8JF", #contains "methods/distinguish-isolation-from-damping.lingua#r_36BDRV87F7SBY0JY57ETPDR0KZ", #contains "methods/sample-a-sensor-trace.lingua#r_1HA6XB9S3SEFZWKTJ9YQ8WVMTR", #contains "methods/map-a-response-by-mode.lingua#r_7H7J4QZEMWCQBZ7D6Q1JVV3RNJ", #contains "investigations/invert-a-measured-decay.lingua#r_0P90XN426PAYRR44D5AQ6F01WG", #contains "investigations/design-a-source-path-receiver-investigation.lingua#r_408Q408MGGKHPRTV5XFJZVK2GA", #contains "investigations/revise-the-monitoring-decision.lingua#r_7QJJ6TMFFBJ7XNF7D6ZQETY3PY", #acoustical-and-vibration-engineering "foundations/count-cycles-before-naming-a-tone.lingua#r_0PH6VQ0MX9JEVT9FKAHN3N5R98") { r_61FFYAAQ8MXSS0HCT5BND5Q491
 This field designs systems whose sound or mechanical vibration must be controlled or deliberately produced. The material connects sources, structures, rooms, isolation, damping, transducers, measurement, and signal processing with applications in buildings, machinery, transport, instruments, and industrial condition monitoring.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Count cycles before naming a tone](foundations/count-cycles-before-naming-a-tone.lingua#r_0PH6VQ0MX9JEVT9FKAHN3N5R98) |
+| 2 | [Follow power through a sound field](foundations/follow-power-through-a-sound-field.lingua#r_6K75WGQMHDZFEJ9CGKFW1PCED4) |
+| 3 | [Read a band measurement](foundations/read-a-band-measurement.lingua#r_7TZ8WSVV6RE4E6206P9W90EYQ2) |
+| 4 | [Recognise a mode shape](foundations/recognise-a-mode-shape.lingua#r_4JTK55N2D4PYGWWFFAA5PDWNSG) |
+| 5 | [Separate absorption from enclosure](foundations/separate-absorption-from-enclosure.lingua#r_6NDPMXAHQS1MJCQAW5VRJRDKH9) |
+| 6 | [Diagnose a change after maintenance](foundations/diagnose-a-change-after-maintenance.lingua#r_3GS2AHQRQYPT6JXT26F4W960QE) |
+
+[Acoustical and vibration engineering readings](Sources.lingua#r_7DKN2W0D6PBDN74CMWGRJQ75YR)
+
+**Completed foundation.** Trace a disturbance from its mechanical source to the receiver and distinguish spectral, spatial and temporal evidence.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Estimate a natural frequency](methods/estimate-a-natural-frequency.lingua#r_11TSNVQ7PWT5RVAWD5EVMDW8JF) |
+| 2 | [Distinguish isolation from damping](methods/distinguish-isolation-from-damping.lingua#r_36BDRV87F7SBY0JY57ETPDR0KZ) |
+| 3 | [Sample a sensor trace](methods/sample-a-sensor-trace.lingua#r_1HA6XB9S3SEFZWKTJ9YQ8WVMTR) |
+| 4 | [Map a response by mode](methods/map-a-response-by-mode.lingua#r_7H7J4QZEMWCQBZ7D6Q1JVV3RNJ) |
+
+
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Invert a measured decay](investigations/invert-a-measured-decay.lingua#r_0P90XN426PAYRR44D5AQ6F01WG) |
+| 2 | [Design a source-path-receiver investigation](investigations/design-a-source-path-receiver-investigation.lingua#r_408Q408MGGKHPRTV5XFJZVK2GA) |
+| 3 | [Revise the monitoring decision](investigations/revise-the-monitoring-decision.lingua#r_7QJJ6TMFFBJ7XNF7D6ZQETY3PY) |
+
+**Completion and continuation.** Continue with modal identification on published multi-sensor data or room impulse-response analysis. Physical deployment requires its own instrumentation and exposure review.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#acoustical-and-vibration-engineering` predicate selects the lessons in reading order.
 } r_61FFYAAQ8MXSS0HCT5BND5Q491

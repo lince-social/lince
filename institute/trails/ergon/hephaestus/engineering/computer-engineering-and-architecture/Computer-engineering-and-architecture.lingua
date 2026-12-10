@@ -1,5 +1,55 @@
-Computer engineering and architecture (@computer-engineering-and-architecture: 0, is #chapter, #outline) { r_63J2PMJE6ZB6G4AC6XFP41TMVB
+Import "investigations/prove-an-execution-trace-invariant.lingua"
+Import "investigations/investigate-a-workload-on-competing-architectures.lingua"
+Import "investigations/critique-the-benchmark-and-revise-the-design.lingua"
+Import "methods/distinguish-latency-from-throughput.lingua"
+Import "methods/track-a-data-dependency.lingua"
+Import "methods/count-parallel-work-and-shared-costs.lingua"
+Import "methods/verify-an-embedded-interface.lingua"
+Import "foundations/count-addressable-words.lingua"
+Import "foundations/trace-one-clock-edge.lingua"
+Import "foundations/separate-datapath-from-control.lingua"
+Import "foundations/count-traffic-and-useful-work.lingua"
+Import "foundations/trace-locality.lingua"
+Import "foundations/compare-performance-claims.lingua"
+Import "Sources.lingua"
+
+Computer engineering and architecture (@computer-engineering-and-architecture: 0, is #chapter, #contains "foundations/count-addressable-words.lingua#r_1AQET1NSFGHXYKWJQ0ZVSF9YEN", #contains "foundations/trace-one-clock-edge.lingua#r_5YZZNY37BYDBXZSM9FYTVDE5WD", #contains "foundations/separate-datapath-from-control.lingua#r_0RHCW9WGFCQBDH0TZPD06WF308", #contains "foundations/count-traffic-and-useful-work.lingua#r_0R19WVVA6WPSMM50VZA1QHT1NE", #contains "foundations/trace-locality.lingua#r_01TATVEG161MFMD5MA0QG21RZK", #contains "foundations/compare-performance-claims.lingua#r_7GW7K8H4XXVKTRK6E7JTK73ESQ", #contains "methods/distinguish-latency-from-throughput.lingua#r_3KW5VRYG4KJN3CG58VQXAD3ERY", #contains "methods/track-a-data-dependency.lingua#r_11VBNZGJ4D7R1M4YJFNP50S6ZE", #contains "methods/count-parallel-work-and-shared-costs.lingua#r_370J5ZAZ5VE3ZQ2YR313QJMADE", #contains "methods/verify-an-embedded-interface.lingua#r_0PAJAXE1WAQSNWG2EZFC60J7ND", #contains "investigations/prove-an-execution-trace-invariant.lingua#r_4S2C9AABXVKJPXAY09T9K4AH35", #contains "investigations/investigate-a-workload-on-competing-architectures.lingua#r_704P6XSS17HT4THW2BSS80G1FE", #contains "investigations/critique-the-benchmark-and-revise-the-design.lingua#r_76YQ2WNGQRFAKBB28MMD0T765D", #computer-engineering-and-architecture "foundations/count-addressable-words.lingua#r_1AQET1NSFGHXYKWJQ0ZVSF9YEN") { r_63J2PMJE6ZB6G4AC6XFP41TMVB
 Computer engineering and architecture organise digital hardware and software into useful computing systems. This material connects Boolean logic, state machines, instruction sets, processors, memory hierarchies, interconnects, parallelism, embedded platforms, and operating environments with verification, performance, power, thermal limits, manufacture, and testing, explaining how computation becomes physically realised and deployable equipment.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Count addressable words](foundations/count-addressable-words.lingua#r_1AQET1NSFGHXYKWJQ0ZVSF9YEN) |
+| 2 | [Trace one clock edge](foundations/trace-one-clock-edge.lingua#r_5YZZNY37BYDBXZSM9FYTVDE5WD) |
+| 3 | [Separate datapath from control](foundations/separate-datapath-from-control.lingua#r_0RHCW9WGFCQBDH0TZPD06WF308) |
+| 4 | [Count traffic and useful work](foundations/count-traffic-and-useful-work.lingua#r_0R19WVVA6WPSMM50VZA1QHT1NE) |
+| 5 | [Trace locality](foundations/trace-locality.lingua#r_01TATVEG161MFMD5MA0QG21RZK) |
+| 6 | [Compare performance claims](foundations/compare-performance-claims.lingua#r_7GW7K8H4XXVKTRK6E7JTK73ESQ) |
+
+[Computer engineering and architecture readings](Sources.lingua#r_7PGHVD56NX396T7XZEMH5WCZ0H)
+
+**Completed foundation.** Connect representation, registers and memory traffic to observable program behaviour.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Distinguish latency from throughput](methods/distinguish-latency-from-throughput.lingua#r_3KW5VRYG4KJN3CG58VQXAD3ERY) |
+| 2 | [Track a data dependency](methods/track-a-data-dependency.lingua#r_11VBNZGJ4D7R1M4YJFNP50S6ZE) |
+| 3 | [Count parallel work and shared costs](methods/count-parallel-work-and-shared-costs.lingua#r_370J5ZAZ5VE3ZQ2YR313QJMADE) |
+| 4 | [Verify an embedded interface](methods/verify-an-embedded-interface.lingua#r_0PAJAXE1WAQSNWG2EZFC60J7ND) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Prove an execution trace invariant](investigations/prove-an-execution-trace-invariant.lingua#r_4S2C9AABXVKJPXAY09T9K4AH35) |
+| 2 | [Investigate a workload on competing architectures](investigations/investigate-a-workload-on-competing-architectures.lingua#r_704P6XSS17HT4THW2BSS80G1FE) |
+| 3 | [Critique the benchmark and revise the design](investigations/critique-the-benchmark-and-revise-the-design.lingua#r_76YQ2WNGQRFAKBB28MMD0T765D) |
+
+**Completion and continuation.** Continue with formal verification, multicore memory systems, real-time analysis or fabrication test.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#computer-engineering-and-architecture` predicate selects the lessons in reading order.
 } r_63J2PMJE6ZB6G4AC6XFP41TMVB

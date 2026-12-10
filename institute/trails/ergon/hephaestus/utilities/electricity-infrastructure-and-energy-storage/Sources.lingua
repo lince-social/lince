@@ -1,0 +1,7 @@
+Import "sources/Delivery.lingua"
+Import "sources/Storage.lingua"
+
+Readings for electricity infrastructure and energy storage (@electricity-infrastructure-and-energy-storage-sources: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage) { r_3VH5B6ZEEJ9MVDB0EXP54B29YF
+- [How electricity is delivered to consumers](sources/Delivery.lingua#r_68BDS2XC1XD208X0N3GFP6403Q)
+- [Energy storage for electricity generation](sources/Storage.lingua#r_1QT6XW1NVWFGY4QV9Y4GQ418E4)
+} r_3VH5B6ZEEJ9MVDB0EXP54B29YF

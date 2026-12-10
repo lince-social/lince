@@ -1,0 +1,11 @@
+Report an interface failure (@electronic-engineering-report-an-interface-failure: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM", #electronic-engineering "../methods/choose-a-gain-and-headroom-budget.lingua#r_4XFRRT5AVY3RGPS3G6VSF7B9G8") { r_338GDYSGY19FSFAZVEE8P4M1EB
+**Read.** [Signals and digital limits](../sources/signals-and-digital-limits.lingua#r_2V9ZVSAHSAQT16PA4Z0NA3JJVJ). Read the lecture’s final legality check on the voltage transfer curve.
+
+A prototype logs one uncertain logic reading during a supply dip. Competing explanations include a genuine signal crossing, a shifted reference and a measurement channel with insufficient bandwidth. The receiving device’s specification and simultaneous traces at both ends determine which explanations can be separated.
+
+**Work.** Write a paper review of the trace, marking guaranteed, ambiguous and unobserved intervals. Request one additional measurement and predict how it would revise the diagnosis.
+
+**Continue.** [Choose a gain and headroom budget](../methods/choose-a-gain-and-headroom-budget.lingua#r_4XFRRT5AVY3RGPS3G6VSF7B9G8)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_338GDYSGY19FSFAZVEE8P4M1EB

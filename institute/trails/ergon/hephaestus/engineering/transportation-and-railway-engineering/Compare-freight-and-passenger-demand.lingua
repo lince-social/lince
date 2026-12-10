@@ -1,0 +1,13 @@
+Import "Transportation-and-railway-engineering.lingua"
+
+Compare freight and passenger demand (@transportation-and-railway-engineering-compare-freight-and-passenger-demand: 0, is #chapter, #part-of @transportation-and-railway-engineering, #transportation-and-railway-engineering "Plan-a-maintenance-window.lingua#r_4VFQ8GGN7ZYX9P35M1PPJA7RD3") { r_6F92A0A5NW3EEAW2AA8X8J53KQ
+**Read.** [Freight Analysis Framework](sources/FAF.lingua#r_46TRZTYE8H377JR93R2AFDZDCZ), the mode, commodity and flow dimensions.
+
+Passenger service is often measured per rider and time of day, while freight demand may be grouped by mass and lane. Annual tonnage cannot identify the mix of trains in a peak hour. Even two 100-ton shipments might occupy one or two train paths depending on consolidation and routing.
+
+**Work.** For a fictional corridor compare a weekly consolidated freight move with five smaller moves. Draw the service promises and note the data needed to estimate conflicts.
+
+**Continue.** [Plan a maintenance window](Plan-a-maintenance-window.lingua#r_4VFQ8GGN7ZYX9P35M1PPJA7RD3)
+
+**Return.** [Transportation and railway engineering](Transportation-and-railway-engineering.lingua#r_1C2KRXY5TSE5HS3EJY5VM0KAG1)
+} r_6F92A0A5NW3EEAW2AA8X8J53KQ

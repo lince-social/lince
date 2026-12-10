@@ -1,0 +1,11 @@
+Model a thermal contact (@aerospace-engineering-model-a-thermal-contact: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "link-operating-modes-to-power.lingua#r_47SME5STFP313B9GYNV37GB0ME") { r_66K6XEXZEZPJV22E95N9WPAX9N
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read passive thermal control passages on conduction paths.
+
+An instrument pedestal carries heat across a contact whose measured conductance is 0.5 W/K. At a steady 4 W transfer the predicted drop is 8 K. A joint added during manufacture can change conductance without altering the external outline. An assembly-level test must therefore reproduce contact conditions as well as external temperature.
+
+**Work.** Compare the prediction with 5 K observed and identify two rival explanations. Propose a second observation that distinguishes them.
+
+**Continue.** [Link operating modes to power](link-operating-modes-to-power.lingua#r_47SME5STFP313B9GYNV37GB0ME)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_66K6XEXZEZPJV22E95N9WPAX9N

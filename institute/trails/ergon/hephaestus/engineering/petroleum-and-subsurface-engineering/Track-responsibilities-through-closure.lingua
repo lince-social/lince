@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Track responsibilities through closure (@petroleum-and-subsurface-engineering-track-responsibilities-through-closure: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #petroleum-and-subsurface-engineering "Map-pressure-gradients-to-flux.lingua#r_29344GHWH56P5E2FT4WXJDXNHV") { r_1TT3AWCHMEYWN9NX1BDZ19500C
+**Read.** [Reserve table definitions and explanatory notes](sources/Reserves.lingua#r_7E9WE7W3M5CQR01NN3CP57MH9D), the definitions distinguishing changes to reserves from physical production.
+
+A forecast that reaches zero economic reserves does not establish that fluids, equipment or monitoring obligations have disappeared. Separate a financial classification, a physical asset inventory and an environmental observation history. A monitor reading can also change because the reference datum changed. Retaining its history makes later comparisons interpretable.
+
+**Work.** Design a paper handover for a former fictional site, with source provenance, contact responsibilities and a criterion for escalating an unexpected observation. Avoid assigning a site-specific action from incomplete data.
+
+**Continue.** [Map pressure gradients to flux](Map-pressure-gradients-to-flux.lingua#r_29344GHWH56P5E2FT4WXJDXNHV)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_1TT3AWCHMEYWN9NX1BDZ19500C

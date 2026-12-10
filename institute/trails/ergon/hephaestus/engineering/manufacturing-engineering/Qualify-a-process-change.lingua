@@ -1,0 +1,13 @@
+Import "Manufacturing-engineering.lingua"
+
+Qualify a process change (@manufacturing-engineering-qualify-a-process-change: 0, is #chapter, #part-of @manufacturing-engineering, #source "../../chemistry/industrial-chemistry/research/Advanced-process-change-failure-and-corrective-evidence-study.lingua#r_2341K8NSCA0H62J1KSEDPMD239") { r_5NW7CRNRDY0D7FCG277BSQA5ZG
+**Read.** Study [Explain a chemical-process failure or change through competing causal mechanisms](../../chemistry/industrial-chemistry/research/Advanced-process-change-failure-and-corrective-evidence-study.lingua#r_2341K8NSCA0H62J1KSEDPMD239), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A proposed new route must preserve geometry, fit, surface condition and production evidence across lots. Inspections on only surviving parts can inflate apparent quality if failed parts were discarded before the study. Keep every trial unit with its outcome and allocate rework, energy and setup to accepted units.
+
+**Work.** Choose a benign component and two plausible process chains. Produce a drawing, datum scheme, process map, yield and bottleneck account, inspection plan and failure ledger. Challenge the preferred route using a different demand level and material lot, then revise with a peer's objection. Clearly separate calculated capability from evidence demonstrated on a physical process.
+
+**Continue.** [Subject reading table](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+
+**Return.** [Manufacturing engineering](Manufacturing-engineering.lingua#r_2TZNXHZF699S1XABAMCZHHWSS4)
+} r_5NW7CRNRDY0D7FCG277BSQA5ZG

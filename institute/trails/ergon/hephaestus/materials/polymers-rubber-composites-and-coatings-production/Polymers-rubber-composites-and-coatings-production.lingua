@@ -1,5 +1,56 @@
-Polymers, rubber, composites, and coatings production (@polymers-rubber-composites-and-coatings-production: 0, is #chapter, #outline) { r_5QG0QPP2K5BB78CKWK6YFEYF5P
+Import "Distinguish-time-scaling-from-mechanism-change.lingua"
+Import "Qualify-a-layered-product.lingua"
+Import "Match-time-scale-to-response.lingua"
+Import "Bound-the-response-of-a-laminate.lingua"
+Import "Evaluate-coating-adhesion-evidence.lingua"
+Import "Identify-a-formulation.lingua"
+Import "Read-deformation-over-time.lingua"
+Import "Describe-a-composite.lingua"
+Import "Account-for-coating-coverage.lingua"
+Import "Challenge-an-aging-claim.lingua"
+Import "Choose-a-recovery-route.lingua"
+Import "Sources.lingua"
+
+Polymers, rubber, composites, and coatings production (@polymers-rubber-composites-and-coatings-production: 0, is #chapter, #polymers-rubber-composites-and-coatings-production "Identify-a-formulation.lingua#r_22FKMBEP5WYRVJXTV0WHJ60R1M") { r_5QG0QPP2K5BB78CKWK6YFEYF5P
 This material follows synthetic and natural materials into plastics, elastomers, composites, coatings, and adhesives. It connects feedstocks, formulation, processing, reinforcement, curing, finishing, testing, and degradation with the machines and utilities required to produce and maintain useful material performance.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Identify a formulation](Identify-a-formulation.lingua#r_22FKMBEP5WYRVJXTV0WHJ60R1M) | the first lecture introduction and notes on hard and soft solids |
+| [Read deformation over time](Read-deformation-over-time.lingua#r_3R5MYDBR5NSSTMSX6S57T4105S) | the lecture sequence on polymer mechanical response |
+| [Describe a composite](Describe-a-composite.lingua#r_61CH61X4KQJH2GF5K5GFY4RAVB) | the lecture sequence on structure and properties |
+| [Account for coating coverage](Account-for-coating-coverage.lingua#r_2BC3Q2MF6RXCZHKAM2XT7HNMYW) | the project description of polymeric films and their test conditions |
+| [Challenge an aging claim](Challenge-an-aging-claim.lingua#r_3SYBBSMGE4S4QYN3QKJKMC60D4) | the passages on simultaneous environmental stressors and field samples |
+| [Choose a recovery route](Choose-a-recovery-route.lingua#r_63QTV32EXN23AHWV9WEZDAAD3D) | the distinction between resin types and product classes |
+
+[Source editions and access](Sources.lingua#r_4K6PV45Y7Q6X0G2K5VPYWX2WJK).
+
+Foundation work connects composition, time response, reinforcement, coatings, exposure and recovery. Continue across the other material families. Rheology, processing windows, adhesion, degradation models and independent material qualification were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Match time scale to response](Match-time-scale-to-response.lingua#r_57SRAXG43JQVQYYFCXARTSRVR3) | Dynamic mechanical response storage and loss |
+| [Bound the response of a laminate](Bound-the-response-of-a-laminate.lingua#r_6ERFCE21HX08H9BQBW4YK3F80Q) | Load transfer and bounds in composite materials |
+| [Evaluate coating adhesion evidence](Evaluate-coating-adhesion-evidence.lingua#r_2XZEBH8760GH52R4EB6FNE45V4) | Coatings surface preparation and adhesion |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Distinguish time scaling from mechanism change](Distinguish-time-scaling-from-mechanism-change.lingua#r_6XBMHWQJFFX1YRJKX4NTF9GYW0) | Master curves aging and extrapolation |
+| [Qualify a layered product](Qualify-a-layered-product.lingua#r_6WDXEKEP09MQ106SMZQJ9HAEQ7) | Advanced study of polymer aging and outdoor life |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#polymers-rubber-composites-and-coatings-production` predicate selects the lessons in reading order.
 } r_5QG0QPP2K5BB78CKWK6YFEYF5P

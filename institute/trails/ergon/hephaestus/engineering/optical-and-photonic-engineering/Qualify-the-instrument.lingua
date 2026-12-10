@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Qualify the instrument (@optical-and-photonic-engineering-qualify-the-instrument: 0, is #chapter, #part-of @optical-and-photonic-engineering, #optical-and-photonic-engineering "Follow-power-through-an-interface.lingua#r_043TWK28HPXPKZKBQ9Q212SRRY") { r_3N7JHFMZ5TJTJG5CJF0NAHMNHB
+**Read.** [Circular apertures and resolution](sources/Resolution.lingua#r_2MCFRKJQ1PR1HHQVBFSPEPCD3Y), the comparison of point-source separations around the resolution limit.
+
+A fixture passed once at the center of the field does not qualify the assembly over field, wavelength and mechanical changes. Sample the center and four corners at two temperatures in a model test. That gives ten location-temperature conditions before replicates. Keep the target, alignment history and raw image identity with each result.
+
+**Work.** Draft a qualification table, separate a real alignment shift from target placement error, and write a maintenance recheck after the lens is removed and returned.
+
+**Continue.** [Follow power through an interface](Follow-power-through-an-interface.lingua#r_043TWK28HPXPKZKBQ9Q212SRRY)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_3N7JHFMZ5TJTJG5CJF0NAHMNHB

@@ -1,0 +1,11 @@
+Convert charge to energy (@batteries-and-electrochemical-energy-systems-convert-charge-to-energy: 0, is #chapter, #part-of "../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419", #batteries-and-electrochemical-energy-systems "size-for-duration-and-peak.lingua#r_3QD1ATZ07TA9EZ88P6Q50CVZ64") { r_4S91MWYK032VYWAH3XJVWJ07KD
+**Read.** [Storage properties and recovery](../sources/storage-properties-and-recovery.lingua#r_2S6TN6094EM38QH02NQ2JQYP43). Read Lithium-Ion Batteries and note the comparison per mass and volume.
+
+A laboratory report lists 2 ampere-hours discharged at a mean terminal voltage of 3 volts. An ampere-hour measures charge. Multiplication by the charge-weighted mean voltage yields 6 watt-hours of electrical energy. Nominal voltage gives only an estimate when the discharge voltage changes appreciably.
+
+**Work.** For two equal one-ampere-hour intervals at 3.4 and 2.8 volts, sum the energies and calculate the matching mean voltage.
+
+**Continue.** [Size for duration and peak](size-for-duration-and-peak.lingua#r_3QD1ATZ07TA9EZ88P6Q50CVZ64)
+
+**Return.** [Batteries and electrochemical energy systems](../Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419)
+} r_4S91MWYK032VYWAH3XJVWJ07KD

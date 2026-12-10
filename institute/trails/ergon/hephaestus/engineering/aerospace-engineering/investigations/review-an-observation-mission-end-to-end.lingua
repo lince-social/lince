@@ -1,0 +1,11 @@
+Review an observation mission end to end (@aerospace-engineering-review-an-observation-mission-end-to-end: 0, is #chapter, #part-of "../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7", #aerospace-engineering "critique-a-test-to-service-transfer.lingua#r_1FV5VNY0839VK8QCK87JHZ1F7R") { r_79KW8GF4PXXFZXZ72BHKSXDTZH
+**Read.** [Spacecraft heat paths and subsystem interfaces](../sources/spacecraft-heat-paths-and-subsystem-interfaces.lingua#r_2SHHWKZB0YDHQQZMNBMPTBT8EY). Read thermal control in conjunction with the flight and subsystem foundation cases.
+
+A mapping instrument collects 12 data units per minute for ten minutes. A receive window clearing 15 units per minute for six minutes leaves 30 units onboard per cycle. Increasing acquisition without changing contact, storage or power accumulates a backlog. Attitude during downlink can also alter illumination and thermal load. An improved isolated camera can thus reduce delivered useful observations.
+
+**Work.** Deliver a mission timeline, orientation and ground-station assumptions, mass and power ledgers, thermal bounds, data inventory and integration-test matrix. Include structural and propulsion interface evidence as documented constraints. Use civilian observations and supplied performance specifications only.
+
+**Continue.** [Critique a test-to-service transfer](critique-a-test-to-service-transfer.lingua#r_1FV5VNY0839VK8QCK87JHZ1F7R)
+
+**Return.** [Aerospace engineering](../Aerospace-engineering.lingua#r_45KE700NMRT9R44R7ZDWQXE6G7)
+} r_79KW8GF4PXXFZXZ72BHKSXDTZH

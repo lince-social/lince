@@ -1,5 +1,55 @@
-Construction and building services engineering (@construction-and-building-services-engineering: 0, is #chapter, #outline) { r_7B7XA50X22S5KYZTH6GH7Z8MZ3
+Import "investigations/invert-a-room-decay-test.lingua"
+Import "investigations/investigate-a-building-service-conflict.lingua"
+Import "investigations/revise-the-handover-against-occupant-evidence.lingua"
+Import "methods/separate-test-and-operating-flows.lingua"
+Import "methods/connect-fabric-and-services.lingua"
+Import "methods/coordinate-construction-interfaces.lingua"
+Import "methods/compare-simulated-and-occupied-performance.lingua"
+Import "foundations/translate-occupancy-into-an-acceptance-test.lingua"
+Import "foundations/draw-the-system-interface.lingua"
+Import "foundations/specify-a-monitoring-window.lingua"
+Import "foundations/read-power-as-a-schedule.lingua"
+Import "foundations/retest-the-same-complaint.lingua"
+Import "foundations/hand-over-seasonal-work.lingua"
+Import "Sources.lingua"
+
+Construction and building services engineering (@construction-and-building-services-engineering: 0, is #chapter, #contains "foundations/translate-occupancy-into-an-acceptance-test.lingua#r_7RQH8AH5GQ9RZ2GW7Z20VFMHX9", #contains "foundations/draw-the-system-interface.lingua#r_5JAGEQHBQKFZGXXQHK7SH5E5Y7", #contains "foundations/specify-a-monitoring-window.lingua#r_6E5F9JZZF9BY7TR7JWKV3KZB84", #contains "foundations/read-power-as-a-schedule.lingua#r_3WBVG0TVNP23ENQ0BQK623D0FM", #contains "foundations/retest-the-same-complaint.lingua#r_3M22A3HWTG6TKMK5WZGE0D6HG6", #contains "foundations/hand-over-seasonal-work.lingua#r_1FTP6BS83SRT9XR5EGAQDNRB7R", #contains "methods/separate-test-and-operating-flows.lingua#r_4F0R6ZTV6Y5ENQGG9HGPGZ1VSK", #contains "methods/connect-fabric-and-services.lingua#r_1M6R9H3QKAFE6KWQR9VJCE61E6", #contains "methods/coordinate-construction-interfaces.lingua#r_3WNAMXT3MP6MNRARK7FEXFZ57F", #contains "methods/compare-simulated-and-occupied-performance.lingua#r_4Z3Z2MXVJCM1J0GTTRPD5A1FP1", #contains "investigations/invert-a-room-decay-test.lingua#r_6A86WC9P5AMCRYFEGKTKHV8092", #contains "investigations/investigate-a-building-service-conflict.lingua#r_50733HHGJPJNCP5KXBGT1PQVCA", #contains "investigations/revise-the-handover-against-occupant-evidence.lingua#r_2YN8ZWDMMV0XJE4T9VE7HNFG0T", #construction-and-building-services-engineering "foundations/translate-occupancy-into-an-acceptance-test.lingua#r_7RQH8AH5GQ9RZ2GW7Z20VFMHX9") { r_7B7XA50X22S5KYZTH6GH7Z8MZ3
 This material studies how buildings and facilities are assembled and made usable. It connects construction methods, project coordination, envelopes, heating, cooling, ventilation, lighting, fire protection, and service distribution with commissioning and upkeep, exposing the systems behind productive indoor environments.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Translate occupancy into an acceptance test](foundations/translate-occupancy-into-an-acceptance-test.lingua#r_7RQH8AH5GQ9RZ2GW7Z20VFMHX9) |
+| 2 | [Draw the system interface](foundations/draw-the-system-interface.lingua#r_5JAGEQHBQKFZGXXQHK7SH5E5Y7) |
+| 3 | [Specify a monitoring window](foundations/specify-a-monitoring-window.lingua#r_6E5F9JZZF9BY7TR7JWKV3KZB84) |
+| 4 | [Read power as a schedule](foundations/read-power-as-a-schedule.lingua#r_3WBVG0TVNP23ENQ0BQK623D0FM) |
+| 5 | [Retest the same complaint](foundations/retest-the-same-complaint.lingua#r_3M22A3HWTG6TKMK5WZGE0D6HG6) |
+| 6 | [Hand over seasonal work](foundations/hand-over-seasonal-work.lingua#r_1FTP6BS83SRT9XR5EGAQDNRB7R) |
+
+[Construction and building services engineering readings](Sources.lingua#r_2Q4J7K9HR9Q1M7GBW7WNTV4C0C)
+
+**Completed foundation.** Follow an occupied-room comfort complaint from owner intent through measurement, retest and seasonal handover.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Separate test and operating flows](methods/separate-test-and-operating-flows.lingua#r_4F0R6ZTV6Y5ENQGG9HGPGZ1VSK) |
+| 2 | [Connect fabric and services](methods/connect-fabric-and-services.lingua#r_1M6R9H3QKAFE6KWQR9VJCE61E6) |
+| 3 | [Coordinate construction interfaces](methods/coordinate-construction-interfaces.lingua#r_3WNAMXT3MP6MNRARK7FEXFZ57F) |
+| 4 | [Compare simulated and occupied performance](methods/compare-simulated-and-occupied-performance.lingua#r_4Z3Z2MXVJCM1J0GTTRPD5A1FP1) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Invert a room decay test](investigations/invert-a-room-decay-test.lingua#r_6A86WC9P5AMCRYFEGKTKHV8092) |
+| 2 | [Investigate a building-service conflict](investigations/investigate-a-building-service-conflict.lingua#r_50733HHGJPJNCP5KXBGT1PQVCA) |
+| 3 | [Revise the handover against occupant evidence](investigations/revise-the-handover-against-occupant-evidence.lingua#r_2YN8ZWDMMV0XJE4T9VE7HNFG0T) |
+
+**Completion and continuation.** Continue with building performance simulation, building-envelope measurement and occupied-building commissioning.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#construction-and-building-services-engineering` predicate selects the lessons in reading order.
 } r_7B7XA50X22S5KYZTH6GH7Z8MZ3

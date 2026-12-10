@@ -1,0 +1,7 @@
+Import "sources/Gas.lingua"
+Import "sources/Hydrogen.lingua"
+
+Readings for fuels hydrogen and thermal energy supply (@fuels-hydrogen-and-thermal-energy-supply-sources: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply) { r_0R78HHG6YN443WR3E1AG2ZBPXY
+- [Delivery and storage of natural gas](sources/Gas.lingua#r_61CQEGC66AX1VSVMWFR7E5335B)
+- [Hydrogen production](sources/Hydrogen.lingua#r_7ME2SSGKKEZ750ZYRDRBHSYE6W)
+} r_0R78HHG6YN443WR3E1AG2ZBPXY

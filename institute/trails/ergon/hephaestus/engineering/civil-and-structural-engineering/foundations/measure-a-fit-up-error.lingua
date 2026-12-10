@@ -1,0 +1,11 @@
+Measure a fit-up error (@civil-and-structural-engineering-measure-a-fit-up-error: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "compare-time-and-durability-claims.lingua#r_4XCWECQMK7Y71B10VE3JZR18B0") { r_7FHZ3ZEADY1GQCEJSMR9EXHMDH
+**Read.** [Connections between bridge components](../sources/connections-between-bridge-components.lingua#r_53G865AF24Q4BBYCX3VWB2M1RM). Read section 2.5.5 on tolerance and grade adjustment.
+
+Two fabricated model pieces nominally meet at a height of 100 mm. One end measures 100.6 and the mating end 99.7 mm from a shared datum. The mismatch is 0.9 mm. A second crew using a different datum could report both parts within its own target and still leave a misfit.
+
+**Work.** Specify a common datum and sign convention. Add ±0.1 mm uncertainty per reading and give the worst-case mismatch interval.
+
+**Continue.** [Compare time and durability claims](compare-time-and-durability-claims.lingua#r_4XCWECQMK7Y71B10VE3JZR18B0)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_7FHZ3ZEADY1GQCEJSMR9EXHMDH

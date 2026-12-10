@@ -1,0 +1,11 @@
+Map the transduction chain (@biomedical-engineering-map-the-transduction-chain: 0, is #chapter, #part-of "../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK", #biomedical-engineering "review-a-device-for-its-intended-users.lingua#r_5GCFDHT3CTJKCKZ2QWM0ZEZWWW") { r_1N11M3DTN0V308JXFPEGWY4VBG
+**Read.** [Imaging a boundary by its echo](../sources/imaging-a-boundary-by-its-echo.lingua#r_7MDX2BS6ZACDNTYVC44KNN8AZB). Read the piezoelectric and echo-detection passages.
+
+A transducer changes an electrical pulse into motion and a returning mechanical signal into voltage. Displayed brightness also depends on gain, processing and coupling. A weak patch in a phantom image might indicate contact variation, signal loss or a genuine target. Holding the processing fixed allows one variable to be investigated.
+
+**Work.** Draw two independent tests using archived phantom images, one varying coupling and one varying orientation. State the result expected if loss follows the probe rather than the target.
+
+**Continue.** [Review a device for its intended users](review-a-device-for-its-intended-users.lingua#r_5GCFDHT3CTJKCKZ2QWM0ZEZWWW)
+
+**Return.** [Biomedical engineering](../Biomedical-engineering.lingua#r_0F36JJFT9DZWQ836TZ7SVR8SDK)
+} r_1N11M3DTN0V308JXFPEGWY4VBG

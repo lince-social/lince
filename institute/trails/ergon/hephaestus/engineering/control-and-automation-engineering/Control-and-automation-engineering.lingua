@@ -1,5 +1,55 @@
-Control and automation engineering (@control-and-automation-engineering: 0, is #chapter, #outline) { r_304XPQZYDDGR9S71QJV6RDTZ1Q
+Import "investigations/test-the-poles-of-a-delayed-loop.lingua"
+Import "investigations/investigate-a-delayed-sensor-system.lingua"
+Import "investigations/revise-the-supervisory-decision.lingua"
+Import "methods/locate-a-stability-boundary.lingua"
+Import "methods/estimate-a-hidden-state.lingua"
+Import "methods/include-a-delayed-command.lingua"
+Import "methods/choose-a-constrained-action.lingua"
+Import "foundations/identify-a-feedback-loop.lingua"
+Import "foundations/separate-a-state-from-a-command.lingua"
+Import "foundations/interpret-proportional-action.lingua"
+Import "foundations/accumulate-error-in-time.lingua"
+Import "foundations/recognise-actuator-limits.lingua"
+Import "foundations/compare-disturbance-and-tracking-tests.lingua"
+Import "Sources.lingua"
+
+Control and automation engineering (@control-and-automation-engineering: 0, is #chapter, #contains "foundations/identify-a-feedback-loop.lingua#r_4PPGT2TGNDSW3RPYMKRJVT17DG", #contains "foundations/separate-a-state-from-a-command.lingua#r_3JDZCFZW2RRFAV50MGC1H45AH7", #contains "foundations/interpret-proportional-action.lingua#r_5V3A53WZJYF1DG94STMA76Y3BY", #contains "foundations/accumulate-error-in-time.lingua#r_1KP4MKZ08CZK92T4FZ9YA47WSN", #contains "foundations/recognise-actuator-limits.lingua#r_7H89Q1GXCWZN9K20B63E0906N1", #contains "foundations/compare-disturbance-and-tracking-tests.lingua#r_0870GTWR4MDFGBSVD64PM2T57J", #contains "methods/locate-a-stability-boundary.lingua#r_3G50CCNQ5FV8A81S5AY89H63J3", #contains "methods/estimate-a-hidden-state.lingua#r_0SKQX4K403SA3ZK0DWA8C9M78W", #contains "methods/include-a-delayed-command.lingua#r_6PSQAGR31VP1PY40AEAFAG8W8C", #contains "methods/choose-a-constrained-action.lingua#r_61VPTNQTHHG5GJC3XQVFKHYMZG", #contains "investigations/test-the-poles-of-a-delayed-loop.lingua#r_535RFF23GYSXK4VT8E0EP90VT3", #contains "investigations/investigate-a-delayed-sensor-system.lingua#r_4QSJKVRAAFTW1GACQ91VYYKHEV", #contains "investigations/revise-the-supervisory-decision.lingua#r_6JBANCF99E9YAY9SCN3NX3BQKV", #control-and-automation-engineering "foundations/identify-a-feedback-loop.lingua#r_4PPGT2TGNDSW3RPYMKRJVT17DG") { r_304XPQZYDDGR9S71QJV6RDTZ1Q
 Control engineering shapes system behaviour through measurement, models, decisions, and actuation. This material connects feedback, stability, estimation, optimisation, industrial control, and automation architecture, explaining how physical processes and digital systems interact under uncertainty, delay, faults, and changing operating conditions.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
+| Step | Reading and work |
+|---|---|
+| 1 | [Identify a feedback loop](foundations/identify-a-feedback-loop.lingua#r_4PPGT2TGNDSW3RPYMKRJVT17DG) |
+| 2 | [Separate a state from a command](foundations/separate-a-state-from-a-command.lingua#r_3JDZCFZW2RRFAV50MGC1H45AH7) |
+| 3 | [Interpret proportional action](foundations/interpret-proportional-action.lingua#r_5V3A53WZJYF1DG94STMA76Y3BY) |
+| 4 | [Accumulate error in time](foundations/accumulate-error-in-time.lingua#r_1KP4MKZ08CZK92T4FZ9YA47WSN) |
+| 5 | [Recognise actuator limits](foundations/recognise-actuator-limits.lingua#r_7H89Q1GXCWZN9K20B63E0906N1) |
+| 6 | [Compare disturbance and tracking tests](foundations/compare-disturbance-and-tracking-tests.lingua#r_0870GTWR4MDFGBSVD64PM2T57J) |
+
+[Control and automation engineering readings](Sources.lingua#r_06SVACV77FENJ8TYN1HG9E1Z9F)
+
+**Completed foundation.** Predict closed-loop behaviour from measured error, disturbance, integration, saturation and sampling.
+
+**Methods and major branches.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Locate a stability boundary](methods/locate-a-stability-boundary.lingua#r_3G50CCNQ5FV8A81S5AY89H63J3) |
+| 2 | [Estimate a hidden state](methods/estimate-a-hidden-state.lingua#r_0SKQX4K403SA3ZK0DWA8C9M78W) |
+| 3 | [Include a delayed command](methods/include-a-delayed-command.lingua#r_6PSQAGR31VP1PY40AEAFAG8W8C) |
+| 4 | [Choose a constrained action](methods/choose-a-constrained-action.lingua#r_61VPTNQTHHG5GJC3XQVFKHYMZG) |
+
+**Advanced and independent work.**
+
+| Study | Reading and investigation |
+|---|---|
+| 1 | [Test the poles of a delayed loop](investigations/test-the-poles-of-a-delayed-loop.lingua#r_535RFF23GYSXK4VT8E0EP90VT3) |
+| 2 | [Investigate a delayed sensor system](investigations/investigate-a-delayed-sensor-system.lingua#r_4QSJKVRAAFTW1GACQ91VYYKHEV) |
+| 3 | [Revise the supervisory decision](investigations/revise-the-supervisory-decision.lingua#r_6JBANCF99E9YAY9SCN3NX3BQKV) |
+
+**Completion and continuation.** Continue with nonlinear control, optimisation, estimation or fault-tolerant automation.
+
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+
+The `#control-and-automation-engineering` predicate selects the lessons in reading order.
 } r_304XPQZYDDGR9S71QJV6RDTZ1Q

@@ -1,0 +1,11 @@
+Convert moisture bases (@agricultural-engineering-convert-moisture-bases: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "separate-heat-supply-from-transport.lingua#r_1V2FZW145HRW889A8A7KB8R1EG") { r_66FPPBGJ4C6CEA8T3AXSHTMFH7
+**Read.** [Grain handling and drying](../sources/grain-handling-and-drying.lingua#r_7V05RNWZ2BBVSW07MC6G3RGX59). Read Drying principles before the drying-rate curve.
+
+A 100 kg lot at 20 percent moisture on a wet basis contains 80 kg dry solids. To reach a hypothetical 10 percent wet-basis accounting point with no loss of solids, final mass is 80/0.9 = 88.89 kg. Water removed is 11.11 kg. These values illustrate a balance, with no storage suitability implied.
+
+**Work.** Convert both moisture contents to dry basis. Recalculate if 2 kg of dry solids are lost during transfer and explain why the weighbridge alone cannot separate those losses.
+
+**Continue.** [Separate heat supply from transport](separate-heat-supply-from-transport.lingua#r_1V2FZW145HRW889A8A7KB8R1EG)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_66FPPBGJ4C6CEA8T3AXSHTMFH7

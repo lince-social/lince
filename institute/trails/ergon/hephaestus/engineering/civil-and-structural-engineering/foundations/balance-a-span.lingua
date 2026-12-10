@@ -1,0 +1,11 @@
+Balance a span (@civil-and-structural-engineering-balance-a-span: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "allow-movement.lingua#r_58YW79XA0PPFF48M6RVCA4MC9A") { r_3YYRVWJ9NQ0JEV6G3P5A6WQ9T3
+**Read.** [Connections between bridge components](../sources/connections-between-bridge-components.lingua#r_53G865AF24Q4BBYCX3VWB2M1RM). Read 2.5.3 and distinguish an ideal pin from a moment connection.
+
+Represent a weightless horizontal strip spanning 2 m on two simple supports. A downward 12 N weight at midspan produces symmetric 6 N support reactions. Move it 0.5 m from the left end. Moment balance about the left gives the right reaction as 12×0.5/2 = 3 N. The remaining 9 N is carried at the left.
+
+**Work.** Move the weight to the right quarter point and repeat both force and moment checks. State one reason a real span departs from the model.
+
+**Continue.** [Allow movement](allow-movement.lingua#r_58YW79XA0PPFF48M6RVCA4MC9A)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_3YYRVWJ9NQ0JEV6G3P5A6WQ9T3

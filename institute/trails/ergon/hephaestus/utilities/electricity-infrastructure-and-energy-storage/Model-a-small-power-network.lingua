@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Model a small power network (@electricity-infrastructure-and-energy-storage-model-a-small-power-network: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #source "../../engineering/electrical-power-engineering/optimization/DC-power-flow-is-a-linearized-AC-model.lingua#r_6M4N4JTZ8K5KVRD8EAS9B67V7B", #electricity-infrastructure-and-energy-storage "Test-adequacy-over-time.lingua#r_6R9G649D1AQQ63A8WKC53PF9GE") { r_21WWBQ9WZWV8PAEZEBZQFFV0RW
+**Read.** Study [DC power flow is a linearized AC model](../../engineering/electrical-power-engineering/optimization/DC-power-flow-is-a-linearized-AC-model.lingua#r_6M4N4JTZ8K5KVRD8EAS9B67V7B), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+In a lossless linearized model two parallel paths between the same buses share the same angle difference. If one has twice the reactance of the other, it carries half as much flow under these assumptions. Total transfer of 90 MW splits into 60 and 30 MW. A capacity sum cannot guarantee every branch remains below its limit.
+
+**Work.** Construct a three-node paper network and apply nodal balance. Compare a change in load location with a change in total load and state which voltage and loss effects the simplification omits.
+
+**Continue.** [Test adequacy over time](Test-adequacy-over-time.lingua#r_6R9G649D1AQQ63A8WKC53PF9GE)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_21WWBQ9WZWV8PAEZEBZQFFV0RW

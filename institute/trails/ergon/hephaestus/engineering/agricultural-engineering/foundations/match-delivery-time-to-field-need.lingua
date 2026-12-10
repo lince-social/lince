@@ -1,0 +1,11 @@
+Match delivery time to field need (@agricultural-engineering-match-delivery-time-to-field-need: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "reconcile-a-farm-handover.lingua#r_3MF595F3PYHG04VEWC27RERJ2C") { r_16H4BF4204G4ZFRYJC6ETDSXFF
+**Read.** [Crop water demand and field storage](../sources/crop-water-demand-and-field-storage.lingua#r_68VTWH80MKHG2S28CPB21JB15E). Return to chapter 1, Table 1 and Management and environmental conditions.
+
+Suppose 12 cubic metres must remain in the intended root zone and only three quarters of diverted water reaches it. Required diversion is 12/0.75 = 16 cubic metres. A measured steady delivery of 2 cubic metres per hour needs eight hours. A machine able to run six hours cannot meet that demand under these assumptions. A larger motor would achieve little if the restriction were an upstream allocation.
+
+**Work.** Recalculate for 80 percent delivery. Identify one way to separate a distribution loss from an inaccurate intake meter.
+
+**Continue.** [Reconcile a farm handover](reconcile-a-farm-handover.lingua#r_3MF595F3PYHG04VEWC27RERJ2C)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_16H4BF4204G4ZFRYJC6ETDSXFF

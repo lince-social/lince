@@ -1,0 +1,11 @@
+Investigate a fault across two services (@facilities-and-maintenance-investigate-a-fault-across-two-services: 0, is #chapter, #part-of "../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28", #facilities-and-maintenance "revise-the-upkeep-policy-after-handover.lingua#r_10EEZ6RV6Z91KC7GHXTNK7E43M") { r_59FPJV6W1V80P0PQ9ZR7CJJRCZ
+**Read.** [Maintenance programmes and observed condition](../sources/maintenance-programmes-and-observed-condition.lingua#r_3BEKBHKKC7YAQM9W78W9SFEPMN). Read chapter 6 on condition monitoring and choose two child branches from the entrance.
+
+A room-temperature excursion affects both a dimensional measurement queue and the archive server supporting it. Common time, service boundaries, calibration, stored samples and restoration checks all matter. A single untested theory about cooling could hide independent sensor and power problems. A response should preserve data, access and accountability during the investigation.
+
+**Work.** Develop a desktop incident dossier with two competing causal models, original synthetic logs, timestamps, configuration, asset dependencies and service consequences. Prioritise the work, choose the next discriminating observation and name qualified roles needed for any real intervention.
+
+**Continue.** [Revise the upkeep policy after handover](revise-the-upkeep-policy-after-handover.lingua#r_10EEZ6RV6Z91KC7GHXTNK7E43M)
+
+**Return.** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_59FPJV6W1V80P0PQ9ZR7CJJRCZ

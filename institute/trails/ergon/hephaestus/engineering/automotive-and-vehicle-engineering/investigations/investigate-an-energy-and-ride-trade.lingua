@@ -1,0 +1,11 @@
+Investigate an energy and ride trade (@automotive-and-vehicle-engineering-investigate-an-energy-and-ride-trade: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "audit-the-fleet-decision.lingua#r_26XDKYN557AV7Q77HQJZXE1V1V") { r_703W9SB7QVMHA94AX4WZBS84CP
+**Read.** [Tyre performance and service evidence](../sources/tyre-performance-and-service-evidence.lingua#r_0JA33DWEPMCSMM0J5Y7YRWWTHS). Read the tyre design passage across durability, wet and dry traction, handling and comfort.
+
+A vehicle operating on two routes can save energy on a smooth road and transmit larger shocks on a rough route. A mean trip statistic can hide the rough route if fleet mileage is uneven. Compare wheel demand, pack demand, braking recovery, ride spectrum, steering and service records for equivalent payload and route. Treat physical safety qualification as separate professional evidence.
+
+**Work.** Choose a fictional public shuttle. Write a requirement matrix covering occupants, propulsion, braking, suspension, steering, interfaces, assembly and repair. Analyse supplied or synthetic records, reserve a route for validation and state which claims the records cannot test.
+
+**Continue.** [Audit the fleet decision](audit-the-fleet-decision.lingua#r_26XDKYN557AV7Q77HQJZXE1V1V)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_703W9SB7QVMHA94AX4WZBS84CP

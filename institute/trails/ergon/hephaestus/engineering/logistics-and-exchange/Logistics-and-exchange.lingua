@@ -1,6 +1,19 @@
+Import "Fit-forecast-error-to-a-service-rule.lingua"
+Import "Defend-a-replenishment-agreement.lingua"
+Import "Model-uncertain-lead-time-demand.lingua"
+Import "Choose-a-lot-under-explicit-costs.lingua"
+Import "Assess-ordering-feedback.lingua"
+Import "Keep-one-stock-balance.lingua"
+Import "Calculate-a-replenishment-need.lingua"
+Import "Allow-for-delivery-time.lingua"
+Import "Compare-order-policies.lingua"
+Import "Assign-stock-to-a-promise.lingua"
+Import "Coordinate-an-exchange.lingua"
+Import "Sources.lingua"
+
 Import "transport-logistics-warehousing-and-trade-infrastructure/Transport-logistics-warehousing-and-trade-infrastructure.lingua"
 
-Logistics and exchange (@logistics-and-exchange: 0, is #chapter, #outline, #contains "transport-logistics-warehousing-and-trade-infrastructure/Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV") { r_40D59MXC3BX7K9FEVGCRY5S6F1
+Logistics and exchange (@logistics-and-exchange: 0, is #chapter, #contains "transport-logistics-warehousing-and-trade-infrastructure/Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV", #logistics-and-exchange "Keep-one-stock-balance.lingua#r_2RPKD1J7X200DYM9V4PCGD5JY0") { r_40D59MXC3BX7K9FEVGCRY5S6F1
 Keep reliable stock; follow replenishment; plan movement and capacity; coordinate an exchange. Begin with arithmetic, units, balances, and lead time. Uncertain demand adds probability; optimisation adds its own methods; CAD is needed only if the selected design work actually uses it.
 
 **Parent:** [Engineering — systems, design, construction, and operation](../Engineering.lingua#r_5DA6VY09MAD2N8D9SH0FFJVV68).
@@ -14,4 +27,42 @@ Keep reliable stock; follow replenishment; plan movement and capacity; coordinat
 Place this route under Logistics and exchange, with a secondary entrance from Quantitative and computational practice. Its first outcome is a worked stock balance for one item and an explained replenishment calculation. Start with counting or measured amounts, arithmetic, consistent units, and a table; teach missing notation alongside. Link the existing Supply Trail as an example and explain its calculation and assumptions. Use worked tables to explain the calculation and its assumptions.
 
 Use worked receipts, issues, losses, adjustments, a target, and lead time. Separate planned orders, confirmed arrivals, and actual observations. Probability is preparation for a later uncertain-demand branch; graphs and optimisation are preparation for particular network or scheduling methods. Warehouse design can add geometry and CAD separately. The philosophical thread is what counts as stock, a need, ownership, loss, or evidence that an item has arrived. Check the route with a newcomer and an experienced stock keeper; neither should inherit a product-design curriculum.
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Keep one stock balance](Keep-one-stock-balance.lingua#r_2RPKD1J7X200DYM9V4PCGD5JY0) | the Drinking Water and Wanted Drinking Water Supply Records |
+| [Calculate a replenishment need](Calculate-a-replenishment-need.lingua#r_4NB48624S72AV4MV4M8JP4SEK3) | the Buy Drinking Water Record and its two Karma rules |
+| [Allow for delivery time](Allow-for-delivery-time.lingua#r_4VZ8JGFG21HR2H01TSVB9YBM0B) | the deterministic setting of chapter 2 |
+| [Compare order policies](Compare-order-policies.lingua#r_4CXV56PC4WXGDWWEBM1BJQ0ZM9) | the distinction between ordering costs and lot-size choice |
+| [Assign stock to a promise](Assign-stock-to-a-promise.lingua#r_24RKCXD52K00JBKTYTPC0JAC0C) | the distinction between purchase need and physically measured water |
+| [Coordinate an exchange](Coordinate-an-exchange.lingua#r_2HH9S223FA2NED6B0F5GMP93WF) | the regional freight overview and dimensions of a flow |
+
+[Source editions and access](Sources.lingua#r_6JT3TVD69TSY8VJD8JG1YSTE71).
+
+The orientation joins the child transport route to the Supply example with worked stock, need and replenishment calculations. Continue across the other area foundations. Stochastic replenishment, optimization, advanced exchange and learner walkthroughs were identified in the foundation plan.
+
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+
+**Methods and practice**
+
+| Study | Connected reading |
+|---|---|
+| [Model uncertain lead-time demand](Model-uncertain-lead-time-demand.lingua#r_6BFFW2VR96H8PVEMEDAZDQHR7B) | An inspectable exact replenishment demand distribution |
+| [Choose a lot under explicit costs](Choose-a-lot-under-explicit-costs.lingua#r_61MRTMYN9K8X309ZY17R297A98) | Deterministic replenishment and the economic order model |
+| [Assess ordering feedback](Assess-ordering-feedback.lingua#r_7BEH0FG5Z0HPZ2MZHYV3CCGFE1) | Orders consumption visibility and feedback across parties |
+
+The advanced investigations below follow these methods.
+
+**Advanced investigation, review and revision**
+
+| Study | Connected reading |
+|---|---|
+| [Fit forecast error to a service rule](Fit-forecast-error-to-a-service-rule.lingua#r_649VK0GCN9MPBXCY51YMF2HZ9D) | Consumption order history forecasting and backtesting |
+| [Defend a replenishment agreement](Defend-a-replenishment-agreement.lingua#r_21QE0XHM4ETRA1JAXQFN0XTES3) | Advanced expiry forecast and replenishment study |
+
+The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+
+The `#logistics-and-exchange` predicate selects the lessons in reading order.
 } r_40D59MXC3BX7K9FEVGCRY5S6F1

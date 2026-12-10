@@ -1,0 +1,13 @@
+Import "Reliability-maintenance-and-repair-systems.lingua"
+
+Distinguish condition and failure (@reliability-maintenance-and-repair-systems-distinguish-condition-and-failure: 0, is #chapter, #part-of @reliability-maintenance-and-repair-systems, #source "../mechanical-engineering-and-machine-design/service/Condition-observations-diagnosis-and-prediction.lingua#r_4PJF2YX9VDRZMDF31M6C290BEP", #reliability-maintenance-and-repair-systems "Compare-restoration-policies.lingua#r_5V2K3BN658V7C817WKMHJ9JMGF") { r_65ND3RY5FZ7DE0BSRG5KY3PWQ5
+**Read.** Study [Condition observations, diagnosis and prediction](../mechanical-engineering-and-machine-design/service/Condition-observations-diagnosis-and-prediction.lingua#r_4PJF2YX9VDRZMDF31M6C290BEP), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Two bearings with equal vibration readings can differ in condition if their speed, load or sensor placement differs. A threshold defines a maintenance signal, not a mechanism. For a fictional review of 10 flagged items, three verified defects give positive predictive value 0.3, while sensitivity requires data on missed defects too.
+
+**Work.** Construct two confusion matrices with the same flagged results and different sensitivity. Propose an inspection sampling design that avoids verifying flagged units alone.
+
+**Continue.** [Compare restoration policies](Compare-restoration-policies.lingua#r_5V2K3BN658V7C817WKMHJ9JMGF)
+
+**Return.** [Reliability maintenance and repair systems](Reliability-maintenance-and-repair-systems.lingua#r_58CEA376Z6V57FGDYJHR6N29QS)
+} r_65ND3RY5FZ7DE0BSRG5KY3PWQ5

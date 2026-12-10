@@ -1,0 +1,10 @@
+Import "sources/maintenance-programmes-and-observed-condition.lingua"
+Import "sources/from-building-investigation-to-ongoing-upkeep.lingua"
+
+Facilities and maintenance readings (@facilities-and-maintenance-sources: 0, is #chapter, #part-of "Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28") { r_3BJ048S9P0SQPH1M7P85XG7FTD
+- [From building investigation to ongoing upkeep](sources/from-building-investigation-to-ongoing-upkeep.lingua#r_6CC327KTDYSZ7C6E8J8S4MC8R5)
+
+- [Maintenance programmes and observed condition](sources/maintenance-programmes-and-observed-condition.lingua#r_3BEKBHKKC7YAQM9W78W9SFEPMN)
+
+**Return.** [Facilities and maintenance](Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_3BJ048S9P0SQPH1M7P85XG7FTD

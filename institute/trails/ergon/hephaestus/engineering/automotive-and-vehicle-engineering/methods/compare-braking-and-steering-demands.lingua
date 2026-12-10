@@ -1,0 +1,11 @@
+Compare braking and steering demands (@automotive-and-vehicle-engineering-compare-braking-and-steering-demands: 0, is #chapter, #part-of "../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ", #automotive-and-vehicle-engineering "trace-a-vehicle-configuration.lingua#r_46QRGQYY4E5QN8FCCAXXWRPZNX") { r_3DQNGWAFZ3F5XH0NQQYRBWQYAD
+**Read.** [Tyre performance and service evidence](../sources/tyre-performance-and-service-evidence.lingua#r_0JA33DWEPMCSMM0J5Y7YRWWTHS). Read the treatment of wet and dry traction in Tire Design.
+
+In a paper friction-circle model the available resultant contact force is 5 arbitrary units. A lateral demand of 4 leaves at most 3 longitudinal units because 3²+4²=5². Separate tests that establish a maximum of 5 in each direction cannot justify their simultaneous use. Surface and load variability limit the model.
+
+**Work.** Plot an invented combined-demand trace within the circle. Explain why this model cannot set safe real-world driving limits.
+
+**Continue.** [Trace a vehicle configuration](trace-a-vehicle-configuration.lingua#r_46QRGQYY4E5QN8FCCAXXWRPZNX)
+
+**Return.** [Automotive and vehicle engineering](../Automotive-and-vehicle-engineering.lingua#r_35TWD4NN42RDSCVRJ1YP0C47YQ)
+} r_3DQNGWAFZ3F5XH0NQQYRBWQYAD

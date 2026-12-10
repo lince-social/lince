@@ -1,0 +1,11 @@
+Locate the meter boundary (@digital-infrastructure-manufacture-and-operation-locate-the-meter-boundary: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "integrate-a-load-trace.lingua#r_79VCM5T2QQRJ5A0PWKK59QW6NX") { r_4CG386RGXZKVZB4BH4QEZRDBY1
+**Read.** [Energy boundaries in a data centre](../sources/energy-boundaries-in-a-data-centre.lingua#r_61Z4BS1AZ7BX7P0EF12RSBYCFM). Read section 8.1, especially the numerator and denominator.
+
+A server room shares a building with offices. A whole-building meter includes office lighting, while a rack meter counts only selected hardware. Dividing those two values mixes boundaries. Inventory the server room, supporting services and shared equipment before assigning a facility ratio.
+
+**Work.** Sketch meters and shared loads for the building. Mark one assumption necessary to allocate a shared chiller.
+
+**Continue.** [Integrate a load trace](integrate-a-load-trace.lingua#r_79VCM5T2QQRJ5A0PWKK59QW6NX)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_4CG386RGXZKVZB4BH4QEZRDBY1

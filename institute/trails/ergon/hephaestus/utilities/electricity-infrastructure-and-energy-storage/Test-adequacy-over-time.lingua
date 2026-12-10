@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Test adequacy over time (@electricity-infrastructure-and-energy-storage-test-adequacy-over-time: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #source "../../engineering/electrical-power-engineering/planning/Adequacy-energy-limits-and-correlated-failures.lingua#r_1A4E6T6AW67E09WQ2C1NPRH3Y7", #electricity-infrastructure-and-energy-storage "Demonstrate-a-dispatch-feasibility-certificate.lingua#r_7WK6677C2MMQHX357RJC014KDV") { r_6R9G649D1AQQ63A8WKC53PF9GE
+**Read.** Study [Adequacy, energy limits and correlated failures](../../engineering/electrical-power-engineering/planning/Adequacy-energy-limits-and-correlated-failures.lingua#r_1A4E6T6AW67E09WQ2C1NPRH3Y7), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A 10 MW store with 20 MWh available can cover a 5 MW shortfall for four hours under the stated output basis. Two separate three-hour shortfalls exhaust it if intervening charging is unavailable. Counting each event independently would overstate adequacy. Shared weather conditions can also correlate supply shortfalls.
+
+**Work.** Create a two-day load and supply series with matching total energy but different shortfall sequences. Compare energy unserved, peak shortfall and recovery time.
+
+**Continue.** [Demonstrate a dispatch feasibility certificate](Demonstrate-a-dispatch-feasibility-certificate.lingua#r_7WK6677C2MMQHX357RJC014KDV)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_6R9G649D1AQQ63A8WKC53PF9GE

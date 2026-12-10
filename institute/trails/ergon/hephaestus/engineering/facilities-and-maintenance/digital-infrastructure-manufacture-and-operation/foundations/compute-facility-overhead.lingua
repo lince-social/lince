@@ -1,0 +1,11 @@
+Compute facility overhead (@digital-infrastructure-manufacture-and-operation-compute-facility-overhead: 0, is #chapter, #part-of "../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ", #digital-infrastructure-manufacture-and-operation "keep-service-output-visible.lingua#r_4TH75ZTZKXW9SGN1C20Z9W4PPA") { r_038KM9WJJ9Z2HB338F1EMT8Z91
+**Read.** [Energy boundaries in a data centre](../sources/energy-boundaries-in-a-data-centre.lingua#r_61Z4BS1AZ7BX7P0EF12RSBYCFM). Read the PUE equation in 8.1.
+
+Annual IT input is 60 MWh and total facility input is 90 MWh in an invented site. PUE is 1.5; supporting systems consume 30 MWh. One cannot assign all of that difference to cooling. Distribution losses and lighting may share the same boundary.
+
+**Work.** Allocate the 30 MWh among three plausible categories, then identify which submeter readings would test the allocation.
+
+**Continue.** [Keep service output visible](keep-service-output-visible.lingua#r_4TH75ZTZKXW9SGN1C20Z9W4PPA)
+
+**Return.** [Digital infrastructure manufacture and operation](../Digital-infrastructure-manufacture-and-operation.lingua#r_76YZE6F8M0406MXGDC353TJBKQ)
+} r_038KM9WJJ9Z2HB338F1EMT8Z91

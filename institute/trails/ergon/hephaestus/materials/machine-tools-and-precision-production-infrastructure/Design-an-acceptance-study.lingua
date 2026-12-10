@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Design an acceptance study (@machine-tools-and-precision-production-infrastructure-design-an-acceptance-study: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #machine-tools-and-precision-production-infrastructure "Close-the-machine-error-loop.lingua#r_02HVCSYJFBF723K4VYCCC8GTGZ") { r_19HSQQMH159CJBA48VXS37BFX8
+**Read.** [Design considerations for a gauge study](sources/Study-design.lingua#r_5T7SB7YQGR9N07BB94H2ME75E1), the selection of gauges, operators and parameter levels.
+
+Test a claim about a measuring station over the conditions where the station will be used. Three traveling artifacts spanning the working range, two trained operators, two gauges and two repeats require 24 readings if every combination is used. Label the artifacts, randomize order within feasible blocks and retain individual readings. Fixed ordering can make warm-up drift look like a size effect. Repeats taken seconds apart do not establish long-term stability.
+
+**Work.** Prepare a run sheet and write the acceptance question before seeing results. Specify a second-day check, an independent reference, a decision for disagreement and a responsible maintainer.
+
+**Continue.** [Close the machine error loop](Close-the-machine-error-loop.lingua#r_02HVCSYJFBF723K4VYCCC8GTGZ)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_19HSQQMH159CJBA48VXS37BFX8

@@ -1,0 +1,13 @@
+Import "Polymers-rubber-composites-and-coatings-production.lingua"
+
+Qualify a layered product (@polymers-rubber-composites-and-coatings-production-qualify-a-layered-product: 0, is #chapter, #part-of @polymers-rubber-composites-and-coatings-production, #source "../../engineering/materials-engineering/study/Advanced-study-of-polymer-aging-and-outdoor-life.lingua#r_7JFQVSY2PPPC6G6AYVVNWECSSQ") { r_6WDXEKEP09MQ106SMZQJ9HAEQ7
+**Read.** Study [Advanced study of polymer aging and outdoor life](../../engineering/materials-engineering/study/Advanced-study-of-polymer-aging-and-outdoor-life.lingua#r_7JFQVSY2PPPC6G6AYVVNWECSSQ), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A coated composite can fail in the substrate, the matrix, the fibres or the interface. An apparent improvement in coating durability might simply move failure elsewhere. Compare complete load and exposure histories and define the performance that must survive for the intended service.
+
+**Work.** Choose a benign laminate, rubber part or coated enclosure. Integrate formulation, process, mechanical response, aging and recovery in a source-linked study. Use two competing lifetime models and a held-out case, document uncertainty in environmental exposure and have a reviewer challenge the transfer to service. Revise the qualification scope, suggested inspection and recovery destination.
+
+**Continue.** [Subject reading table](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+
+**Return.** [Polymers rubber composites and coatings production](Polymers-rubber-composites-and-coatings-production.lingua#r_5QG0QPP2K5BB78CKWK6YFEYF5P)
+} r_6WDXEKEP09MQ106SMZQJ9HAEQ7

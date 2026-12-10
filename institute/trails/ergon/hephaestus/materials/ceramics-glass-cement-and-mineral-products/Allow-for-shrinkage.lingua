@@ -1,0 +1,13 @@
+Import "Ceramics-glass-cement-and-mineral-products.lingua"
+
+Allow for shrinkage (@ceramics-glass-cement-and-mineral-products-allow-for-shrinkage: 0, is #chapter, #part-of @ceramics-glass-cement-and-mineral-products, #ceramics-glass-cement-and-mineral-products "Connect-size-and-volume.lingua#r_3226W80W7F6NH53H4PV0H3S7XF") { r_3ZDH0GHPVKRZCH11HKPWWJZPZR
+**Read.** [Dimensions and shrinkage](sources/Shrinkage.lingua#r_2PQT8J3Q38EAZD85RZCKPF1G39), the paragraph on oversizing the green body.
+
+For an assumed uniform linear shrinkage of 12 percent measured against green length, final length is 0.88 times green length. A target of 88 mm requires 100 mm before shrinkage. Simply adding 12 percent to the final target gives 98.56 mm, which is too short. Record the reference dimension alongside every percentage.
+
+**Work.** Repeat for a target of 110 mm and a 10 percent shrinkage. Give an input interval when shrinkage could range from 9 to 11 percent.
+
+**Continue.** [Connect size and volume](Connect-size-and-volume.lingua#r_3226W80W7F6NH53H4PV0H3S7XF)
+
+**Return.** [Ceramics glass cement and mineral products](Ceramics-glass-cement-and-mineral-products.lingua#r_3RDJQY81P7KTR82EDETYYE6S37)
+} r_3ZDH0GHPVKRZCH11HKPWWJZPZR

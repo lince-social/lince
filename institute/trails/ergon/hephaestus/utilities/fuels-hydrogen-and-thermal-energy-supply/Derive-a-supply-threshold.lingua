@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Derive a supply threshold (@fuels-hydrogen-and-thermal-energy-supply-derive-a-supply-threshold: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #source "../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-common-dependency-and-restoration-study.lingua#r_1YMFKJT4EE1WG1J2SCQSCKP2WB", #fuels-hydrogen-and-thermal-energy-supply "Defend-a-seasonal-delivery-system.lingua#r_67MA6W99XWKRNMCZ28VS5EKT8D") { r_453Z87C8NP26AQWW1DYA2XCPM8
+**Read.** Study [Investigate whether a chemical supply can survive and recover from disruption](../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-common-dependency-and-restoration-study.lingua#r_1YMFKJT4EE1WG1J2SCQSCKP2WB), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Compare two hypothetical delivered heat pathways. A consumes 1.5 units electricity per unit useful heat and B produces 0.4 emission units per useful heat over a declared boundary. If A has no other emissions in the model, its emissions are 1.5 times electricity intensity and the pathways tie at intensity 0.4/1.5≈0.267. Electricity timing, other upstream burdens and delivery losses can shift the crossover.
+
+**Work.** Add an independent non-electric burden and a distribution loss to A. Re-derive the threshold, state its valid range and show a case where using an annual average intensity reverses the comparison for winter service.
+
+**Continue.** [Defend a seasonal delivery system](Defend-a-seasonal-delivery-system.lingua#r_67MA6W99XWKRNMCZ28VS5EKT8D)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_453Z87C8NP26AQWW1DYA2XCPM8

@@ -1,0 +1,11 @@
+Trace two inversions (@electronic-engineering-trace-two-inversions: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM", #electronic-engineering "report-an-interface-failure.lingua#r_338GDYSGY19FSFAZVEE8P4M1EB") { r_333RWSV6FX68K3BMWK64KFM16K
+**Read.** [Signals and digital limits](../sources/signals-and-digital-limits.lingua#r_2V9ZVSAHSAQT16PA4Z0NA3JJVJ). Read the inverter definition and review the distinction between input and output thresholds.
+
+Two cascaded inverters nominally restore the original symbol. If the first driver presents 2.2 V on a high, the next stage may classify it immediately in a static sketch. In a time trace the second stage must wait for propagation. With model delays 3 ns and 5 ns, a stable change appears at the far output after 8 ns.
+
+**Work.** Draw the intermediate and final traces for a single rising edge. Explain why the static truth table alone cannot predict the moment of transition.
+
+**Continue.** [Report an interface failure](report-an-interface-failure.lingua#r_338GDYSGY19FSFAZVEE8P4M1EB)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_333RWSV6FX68K3BMWK64KFM16K

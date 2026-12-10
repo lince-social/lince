@@ -1,0 +1,13 @@
+Import "Fuels-hydrogen-and-thermal-energy-supply.lingua"
+
+Evaluate embodied upstream burdens (@fuels-hydrogen-and-thermal-energy-supply-evaluate-embodied-upstream-burdens: 0, is #chapter, #part-of @fuels-hydrogen-and-thermal-energy-supply, #source "../../engineering/mining-and-mineral-engineering/operation/Lifecycle-material-energy-water-and-work-accounts.lingua#r_01TRATGM0EJ92PCMPHE5XKMK9J", #fuels-hydrogen-and-thermal-energy-supply "Derive-a-supply-threshold.lingua#r_453Z87C8NP26AQWW1DYA2XCPM8") { r_5KQ0MJMPPV59QTQPNJF4FGSF2Z
+**Read.** Study [Compare extraction systems with consistent boundaries, products, and continuing burdens](../../engineering/mining-and-mineral-engineering/operation/Lifecycle-material-energy-water-and-work-accounts.lingua#r_01TRATGM0EJ92PCMPHE5XKMK9J), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For a modeled hydrogen service let upstream electricity be 50 units per unit delivered and transport add 5. A supplier reporting only 50 at the production gate cannot be compared with a supplier reporting 55 delivered without harmonizing the boundary. Include losses with the reference flow rather than adding percentages across stages.
+
+**Work.** Construct two delivered heat pathways under the same functional unit. Test how electricity-source assumptions and end-use efficiency shift their ranking. Preserve missing inputs separately from measured zeros.
+
+**Continue.** [Derive a supply threshold](Derive-a-supply-threshold.lingua#r_453Z87C8NP26AQWW1DYA2XCPM8)
+
+**Return.** [Fuels hydrogen and thermal energy supply](Fuels-hydrogen-and-thermal-energy-supply.lingua#r_7SK09P8H8A7Z0J80NTSFQX9H97)
+} r_5KQ0MJMPPV59QTQPNJF4FGSF2Z

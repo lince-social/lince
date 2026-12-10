@@ -1,0 +1,13 @@
+Import "Industrial-engineering-and-production-systems.lingua"
+
+Establish a bound before scheduling (@industrial-engineering-and-production-systems-establish-a-bound-before-scheduling: 0, is #chapter, #part-of @industrial-engineering-and-production-systems, #source "../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-process-industry-network-and-scheduling-study.lingua#r_7YE7Q92PG3WT8Y743XF05AX74B", #industrial-engineering-and-production-systems "Redesign-a-service-cell-under-variation.lingua#r_527YT2XVJFSS11R8SVY5DKTVGH") { r_40DRVNHFYMYE42BCAE79R1T082
+**Read.** Study [Reproduce and extend a full process-industry supply optimisation study](../../materials/chemical-feedstocks-and-supply-systems/research/Advanced-process-industry-network-and-scheduling-study.lingua#r_7YE7Q92PG3WT8Y743XF05AX74B), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+For two parallel stations, the time to finish all jobs cannot be less than total processing time divided by two or shorter than the longest indivisible job. Jobs of 7, 5, 4 and 2 time units have total 18 and bound 9. Assigning 7+2 to one station and 5+4 to the other attains it, certifying optimality for this unconstrained case. Changeovers or worker availability can destroy that certificate.
+
+**Work.** Add a precedence constraint between the 7- and 5-unit jobs. Recompute a valid bound and construct a feasible schedule. Distinguish a verified optimum from a good schedule with a remaining gap.
+
+**Continue.** [Redesign a service cell under variation](Redesign-a-service-cell-under-variation.lingua#r_527YT2XVJFSS11R8SVY5DKTVGH)
+
+**Return.** [Industrial engineering and production systems](Industrial-engineering-and-production-systems.lingua#r_5V6WZ1GTB8NKZKB28HBC9AC8P6)
+} r_40DRVNHFYMYE42BCAE79R1T082

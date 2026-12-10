@@ -1,0 +1,13 @@
+Import "Transport-logistics-warehousing-and-trade-infrastructure.lingua"
+
+Compare freight options (@transport-logistics-warehousing-and-trade-infrastructure-compare-freight-options: 0, is #chapter, #part-of @transport-logistics-warehousing-and-trade-infrastructure, #transport-logistics-warehousing-and-trade-infrastructure "Constrain-dock-appointments.lingua#r_3VDB07V5YNN5MC2XFE30CTVDTJ") { r_7DN6CWKF1YDR90YDA9G8EBRNTR
+**Read.** [Freight Analysis Framework](sources/Freight-flows.lingua#r_2SNFAQE9F32MB97DK41CCSGX5V), the base-year and forecast descriptions.
+
+A forecast of regional demand helps size a scenario. It is weak evidence about lane-level service next Tuesday. Suppose the rail option charges 40 units for linehaul plus 15 at each terminal. A direct road option costs 65 door to door. On these assumed charges rail totals 70. The comparison changes with shipment size, storage time or reliability requirements.
+
+**Work.** Make a comparison for a double-sized shipment assuming fixed terminal charges and proportional linehaul. Identify a missing service constraint that could reverse either answer.
+
+**Continue.** [Constrain dock appointments](Constrain-dock-appointments.lingua#r_3VDB07V5YNN5MC2XFE30CTVDTJ)
+
+**Return.** [Transport logistics warehousing and trade infrastructure](Transport-logistics-warehousing-and-trade-infrastructure.lingua#r_451QT681ESAD7CZ6W89GXF0AGV)
+} r_7DN6CWKF1YDR90YDA9G8EBRNTR

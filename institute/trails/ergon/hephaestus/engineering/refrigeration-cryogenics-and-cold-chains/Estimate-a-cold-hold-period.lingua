@@ -1,0 +1,13 @@
+Import "Refrigeration-cryogenics-and-cold-chains.lingua"
+
+Estimate a cold hold period (@refrigeration-cryogenics-and-cold-chains-estimate-a-cold-hold-period: 0, is #chapter, #part-of @refrigeration-cryogenics-and-cold-chains, #source "../../physics/thermodynamics-and-heat-transfer/heat-exchangers/Sensible-latent-and-reactive-thermal-storage.lingua#r_3TJT4KE8M619Y9628FD3N3K3W9", #refrigeration-cryogenics-and-cold-chains "Bound-refrigeration-work-across-temperature-lifts.lingua#r_07G0RNNGJMTS5XAZX229QEDTX9") { r_6YB96P1W0RB81RCRCBK382AS4M
+**Read.** Study [Sensible, latent and reactive thermal storage](../../physics/thermodynamics-and-heat-transfer/heat-exchangers/Sensible-latent-and-reactive-thermal-storage.lingua#r_3TJT4KE8M619Y9628FD3N3K3W9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A passive shipper has 240 kJ usable latent capacity and receives heat at 8 W. The simple hold period is 30,000 s, about 8.33 h. Wet insulation, warm product or door opening alter the energy account. A midpoint logger may remain at transition temperature as capacity is consumed.
+
+**Work.** Trace packing, transit and loading as separate intervals. Deduct an initial 40 kJ package-cooling load and a 20-minute loading interval at 16 W before estimating remaining transit time.
+
+**Continue.** [Bound refrigeration work across temperature lifts](Bound-refrigeration-work-across-temperature-lifts.lingua#r_07G0RNNGJMTS5XAZX229QEDTX9)
+
+**Return.** [Refrigeration cryogenics and cold chains](Refrigeration-cryogenics-and-cold-chains.lingua#r_0CBJH3MH2T9K79WWSQ8HKQ8VCS)
+} r_6YB96P1W0RB81RCRCBK382AS4M

@@ -1,0 +1,13 @@
+Import "Mineral-resources-extraction-and-refining-systems.lingua"
+
+Count downstream yield (@mineral-resources-extraction-and-refining-systems-count-downstream-yield: 0, is #chapter, #part-of @mineral-resources-extraction-and-refining-systems, #mineral-resources-extraction-and-refining-systems "Compare-material-supply-options.lingua#r_5G978DGV4X5XN2Q1PWJ7NQHSSD") { r_4CKR451ZBDZG99TV9S611SDS9N
+**Read.** [Construction sand and gravel](sources/Gravel.lingua#r_4XJV84TXX6BKN04RNB7TRVJPMY), the paragraph on domestic production and use.
+
+Successive stages multiply yields. If preparation passes 90 percent of a feed constituent and refining captures 95 percent of what it receives, overall yield is 0.90 times 0.95, or 85.5 percent. Summing independent percentage losses would be inaccurate because the stages have different denominators.
+
+**Work.** Trace 100 constituent units through preparation, refining and a recycle loop. Explain which internal stream must be excluded when reporting net production.
+
+**Continue.** [Compare material supply options](Compare-material-supply-options.lingua#r_5G978DGV4X5XN2Q1PWJ7NQHSSD)
+
+**Return.** [Mineral resources extraction and refining systems](Mineral-resources-extraction-and-refining-systems.lingua#r_1T654Z06ZJ9CA149M75XP0AF95)
+} r_4CKR451ZBDZG99TV9S611SDS9N

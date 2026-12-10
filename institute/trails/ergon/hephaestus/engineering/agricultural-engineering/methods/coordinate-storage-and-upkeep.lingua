@@ -1,0 +1,11 @@
+Coordinate storage and upkeep (@agricultural-engineering-coordinate-storage-and-upkeep: 0, is #chapter, #part-of "../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN", #agricultural-engineering "../investigations/fit-a-moisture-transport-model.lingua#r_4K3W9TYNBWPJ43HH1B21FATZMC") { r_2PFN8TT6KFFHSNH29221Y5A1CS
+**Read.** [Grain handling and drying](../sources/grain-handling-and-drying.lingua#r_7V05RNWZ2BBVSW07MC6G3RGX59). Read chapters 4 and 6 on constraints, costs and farm-level storage.
+
+Two machines meet the nominal throughput goal. The larger depends on a distant replacement part, while the smaller shares belts and service skills with neighbouring farms. A season with four lost days can outweigh an hourly capacity advantage. Include moisture monitoring, loading order, cleaning records and occupied storage in the schedule.
+
+**Work.** Build a labour, buffer, equipment and spare-parts schedule for an invented village. Test one transport outage and one wet day, then explain which revision helps both.
+
+**Continue.** [Fit a moisture transport model](../investigations/fit-a-moisture-transport-model.lingua#r_4K3W9TYNBWPJ43HH1B21FATZMC)
+
+**Return.** [Agricultural engineering](../Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_2PFN8TT6KFFHSNH29221Y5A1CS

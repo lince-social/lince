@@ -1,0 +1,10 @@
+Import "sources/grain-handling-and-drying.lingua"
+Import "sources/crop-water-demand-and-field-storage.lingua"
+
+Agricultural engineering readings (@agricultural-engineering-sources: 0, is #chapter, #part-of "Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN") { r_1XRTJ217PCT6B0MXMF3R9XJV5T
+- [Crop water demand and field storage](sources/crop-water-demand-and-field-storage.lingua#r_68VTWH80MKHG2S28CPB21JB15E)
+
+- [Grain handling and drying](sources/grain-handling-and-drying.lingua#r_7V05RNWZ2BBVSW07MC6G3RGX59)
+
+**Return.** [Agricultural engineering](Agricultural-engineering.lingua#r_3A4G0ZX7KFBE78766XRXZ8Q7AN)
+} r_1XRTJ217PCT6B0MXMF3R9XJV5T

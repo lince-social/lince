@@ -1,0 +1,13 @@
+Import "Machine-tools-and-precision-production-infrastructure.lingua"
+
+Defend an acceptance envelope (@machine-tools-and-precision-production-infrastructure-defend-an-acceptance-envelope: 0, is #chapter, #part-of @machine-tools-and-precision-production-infrastructure, #source "../../engineering/mechanical-engineering-and-machine-design/study/Advanced-study-of-a-precision-mechanism-and-its-errors.lingua#r_622HG8157EVRX1HBNJC391HZ77") { r_5VFV2634BNHPG8RBRBKW2ZQBR4
+**Read.** Study [Advanced study of a precision mechanism and its errors](../../engineering/mechanical-engineering-and-machine-design/study/Advanced-study-of-a-precision-mechanism-and-its-errors.lingua#r_622HG8157EVRX1HBNJC391HZ77), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+An acceptance envelope specifies motion range, load, direction, thermal state and measurement uncertainty. A single best-condition positioning result gives weak evidence about a complete installed machine. Build a model from motion axis through tool, fixture, part and verification instrument. Identify which deviations affect the function rather than simply the indicated axis.
+
+**Work.** Choose a public or fictional benchtop mechanism. Produce an error budget, crossed-position test, workholding comparison and post-maintenance recheck. Compare worst-case stacking with a justified statistical model. Ask a reviewer to identify an unobserved state, add its test or bound, and preserve the revised acceptance claim and next calibration.
+
+**Continue.** [Subject reading table](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+
+**Return.** [Machine tools and precision production infrastructure](Machine-tools-and-precision-production-infrastructure.lingua#r_54AAZ2Y0HK952ZRH8YCYBHJDPA)
+} r_5VFV2634BNHPG8RBRBKW2ZQBR4

@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Check spectral focus (@optical-and-photonic-engineering-check-spectral-focus: 0, is #chapter, #part-of @optical-and-photonic-engineering, #optical-and-photonic-engineering "Qualify-the-instrument.lingua#r_3N7JHFMZ5TJTJG5CJF0NAHMNHB") { r_71JFKH3NV8YBEZD2C3F2NMEYR3
+**Read.** [Thin lenses](sources/Lenses.lingua#r_64BD1W0D1ENX5JQR9BYE4FK4AN), the chromatic aberration discussion.
+
+The effective focal distance of a simple lens may vary with wavelength. An instrument focused with green illumination may blur red details when the source changes. Test separate colors at a fixed geometry before attributing the discrepancy to a shifted sensor. A filter can improve consistency while reducing available signal.
+
+**Work.** Construct a focus-by-color test matrix and identify two confounding changes to hold fixed. Suggest a decision metric for a monochrome inspection task.
+
+**Continue.** [Qualify the instrument](Qualify-the-instrument.lingua#r_3N7JHFMZ5TJTJG5CJF0NAHMNHB)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_71JFKH3NV8YBEZD2C3F2NMEYR3

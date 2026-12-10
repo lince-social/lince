@@ -1,0 +1,13 @@
+Import "Electricity-infrastructure-and-energy-storage.lingua"
+
+Read both storage ratings (@electricity-infrastructure-and-energy-storage-read-both-storage-ratings: 0, is #chapter, #part-of @electricity-infrastructure-and-energy-storage, #electricity-infrastructure-and-energy-storage "Count-a-storage-cycle.lingua#r_5T2Y573YJVVJDCCE9VYE01CFB5") { r_6A2Q9R1AY34NESDJ6FRZ785XSR
+**Read.** [Energy storage for electricity generation](sources/Storage.lingua#r_1QT6XW1NVWFGY4QV9Y4GQ418E4), the discussion of discharge duration.
+
+Two independent limits appear on a storage specification. A 3 MW inverter can supply at most 3 MW at the defined conditions. If the usable output energy from a full store is 6 MWh, a steady 3 MW exhausts it in two hours. A request for 4 MW for just 15 minutes fails the power limit despite needing only 1 MWh. A request for 2 MW over four hours respects the power limit and exceeds available energy.
+
+**Work.** Sketch the set of feasible constant-power requests on axes of power and duration. Halve the initial usable energy and identify which boundary moves.
+
+**Continue.** [Count a storage cycle](Count-a-storage-cycle.lingua#r_5T2Y573YJVVJDCCE9VYE01CFB5)
+
+**Return.** [Electricity infrastructure and energy storage](Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H)
+} r_6A2Q9R1AY34NESDJ6FRZ785XSR

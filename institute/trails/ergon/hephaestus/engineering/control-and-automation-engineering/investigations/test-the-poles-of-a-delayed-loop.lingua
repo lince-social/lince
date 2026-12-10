@@ -1,0 +1,11 @@
+Test the poles of a delayed loop (@control-and-automation-engineering-test-the-poles-of-a-delayed-loop: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q", #control-and-automation-engineering "investigate-a-delayed-sensor-system.lingua#r_4QSJKVRAAFTW1GACQ91VYYKHEV") { r_535RFF23GYSXK4VT8E0EP90VT3
+**Read.** [Feedback principles and state models](../sources/feedback-principles-and-state-models.lingua#r_7ZRCM2Z7DRXFZKYN2BDJPJBEH8). Read the linear dynamics and networked control passages together.
+
+With a one-step delay, x at step n+1 equals 0.8 times x at n minus k times x at n−1. Trying x=rⁿ yields r²−0.8r+k=0. At k=1 the complex roots have product one and modulus one; the immediate-feedback model would instead have multiplier −0.2. Treating the delay as harmless changes the stability conclusion.
+
+**Work.** Calculate roots for k=0.5 and 1.2. Simulate both from two initial conditions and distinguish temporary oscillation from divergence. Document the sampling and sign conventions.
+
+**Continue.** [Investigate a delayed sensor system](investigate-a-delayed-sensor-system.lingua#r_4QSJKVRAAFTW1GACQ91VYYKHEV)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_535RFF23GYSXK4VT8E0EP90VT3

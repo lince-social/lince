@@ -1,0 +1,11 @@
+Choose a voltage reference (@electronic-engineering-choose-a-voltage-reference: 0, is #chapter, #part-of "../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM", #electronic-engineering "turn-intervals-into-symbols.lingua#r_0RKBSN26GP0Z0AS0S81EQHNCVG") { r_0K94RP5RXF4790HRTKZQX6SY34
+**Read.** [Signals and digital limits](../sources/signals-and-digital-limits.lingua#r_2V9ZVSAHSAQT16PA4Z0NA3JJVJ). Read the lecture discussion of using voltage as an information carrier.
+
+A node labelled 2 V is two volts above a stated reference. If two boards use local references differing by 0.3 V, their numerical labels may disagree about the same wire. A receiver measures a difference between its terminals. Diagrams should name the reference plane before assigning logic states.
+
+**Work.** Draw two voltage measurements that share a signal wire but use different reference points. State which difference the receiver observes.
+
+**Continue.** [Turn intervals into symbols](turn-intervals-into-symbols.lingua#r_0RKBSN26GP0Z0AS0S81EQHNCVG)
+
+**Return.** [Electronic engineering](../Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM)
+} r_0K94RP5RXF4790HRTKZQX6SY34

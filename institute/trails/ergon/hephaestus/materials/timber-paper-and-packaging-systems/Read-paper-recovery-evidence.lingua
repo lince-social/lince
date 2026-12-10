@@ -1,0 +1,13 @@
+Import "Timber-paper-and-packaging-systems.lingua"
+
+Read paper recovery evidence (@timber-paper-and-packaging-systems-read-paper-recovery-evidence: 0, is #chapter, #part-of @timber-paper-and-packaging-systems, #timber-paper-and-packaging-systems "Follow-gradients-in-drying.lingua#r_2APGQ5M6A6BST4DJ4B8MVMARF2") { r_1868SABBC2Z0JADCCPC3WQRTT8
+**Read.** [Paper and paperboard in municipal solid waste](sources/Paper.lingua#r_3GXCAP0S6153HADTYB544K8VCS), the 2018 table and the paragraph separating types of packaging.
+
+A national recovery rate is a weighted aggregate over product categories. It does not say that the same fraction of every local shipment reaches a paper mill. For a local stream of 200 kg with 160 collected and 20 rejected after sorting, 140 kg advances, or 70 percent of the starting stream. Downstream fibre yield may be smaller.
+
+**Work.** Write a trace from box collection to accepted pulp. Include a material-quality check, a transport leg and one uncertainty to carry into a packaging redesign.
+
+**Continue.** [Follow gradients in drying](Follow-gradients-in-drying.lingua#r_2APGQ5M6A6BST4DJ4B8MVMARF2)
+
+**Return.** [Timber paper and packaging systems](Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT)
+} r_1868SABBC2Z0JADCCPC3WQRTT8

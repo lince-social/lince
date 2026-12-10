@@ -1,0 +1,11 @@
+Reopen results after equipment change (@laboratory-facilities-and-scientific-equipment-reopen-results-after-equipment-change: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "../methods/write-an-uncertainty-budget.lingua#r_5XXSZNVGAP5QESG8B327CVRMYF") { r_05WT960WXBHMGHKXM2Q511X10R
+**Read.** [Traceability of laboratory results](../sources/traceability-of-laboratory-results.lingua#r_0CYZ0V44QCH1KT5Q3XVE4S4RTP). Read the policy on responsibility for a traceability claim.
+
+A replacement sensor arrives with a certificate but the laboratory changes its mounting fixture at the same time. The certificate addresses the sensor comparison; the fixture can affect results through load or alignment. Preserve old and new configurations and use a retained check object to compare the complete measurement procedure.
+
+**Work.** Write a handover linking the equipment change to results requiring review. Identify what could be resolved from archived data and what needs a new check.
+
+**Continue.** [Write an uncertainty budget](../methods/write-an-uncertainty-budget.lingua#r_5XXSZNVGAP5QESG8B327CVRMYF)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_05WT960WXBHMGHKXM2Q511X10R

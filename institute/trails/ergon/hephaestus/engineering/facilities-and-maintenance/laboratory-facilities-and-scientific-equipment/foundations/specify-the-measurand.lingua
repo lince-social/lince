@@ -1,0 +1,11 @@
+Specify the measurand (@laboratory-facilities-and-scientific-equipment-specify-the-measurand: 0, is #chapter, #part-of "../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F", #laboratory-facilities-and-scientific-equipment "build-the-comparison-chain.lingua#r_2A5CTFE315BA42CSZ8ZZ46AY95") { r_5EQAH3R90H9R1YPD2F5FQTXQGC
+**Read.** [Traceability of laboratory results](../sources/traceability-of-laboratory-results.lingua#r_0CYZ0V44QCH1KT5Q3XVE4S4RTP). Read the definition of metrological traceability before the policy statement.
+
+A worksheet says length = 100.0 mm. Length of which feature, between which faces and under what conditions? The measured quantity must be defined before a number can be traced. An instrument identification helps reconstruct the measurement but cannot fill in missing information about the object.
+
+**Work.** Define the length of a fictional teaching block. Give one alternative definition that could produce a different result.
+
+**Continue.** [Build the comparison chain](build-the-comparison-chain.lingua#r_2A5CTFE315BA42CSZ8ZZ46AY95)
+
+**Return.** [Laboratory facilities and scientific equipment](../Laboratory-facilities-and-scientific-equipment.lingua#r_2Z45HQW78EK8ZB4CSZ8FHZSE3F)
+} r_5EQAH3R90H9R1YPD2F5FQTXQGC

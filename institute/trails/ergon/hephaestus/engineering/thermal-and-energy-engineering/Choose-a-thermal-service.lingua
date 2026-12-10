@@ -1,0 +1,13 @@
+Import "Thermal-and-energy-engineering.lingua"
+
+Choose a thermal service (@thermal-and-energy-engineering-choose-a-thermal-service: 0, is #chapter, #part-of @thermal-and-energy-engineering, #thermal-and-energy-engineering "Balance-a-closed-body.lingua#r_5NRJBEGWD76HYNY81ZNTJQ2F25") { r_55M9M1MYDD10DD9BKSGT2R2CH4
+**Read.** [First law for closed systems](sources/Balances.lingua#r_5RHQE1MXS3VYSJQSHTDPG0FRPE), the system sketch and procedure after Figure 4.4.1.
+
+A workshop wants dry components by noon. A heater rating tells how fast electrical energy can enter; it gives no direct measure of moisture removal or timing. Set the service boundary around the tray and parts. If 1.2 kW is drawn for half an hour, electrical input is 0.6 kWh. Some can warm the tray and air rather than the product.
+
+**Work.** Sketch the service, include exhaust and room heat, and specify two observations required to distinguish a warm tray from a dry product.
+
+**Continue.** [Balance a closed body](Balance-a-closed-body.lingua#r_5NRJBEGWD76HYNY81ZNTJQ2F25)
+
+**Return.** [Thermal and energy engineering](Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V)
+} r_55M9M1MYDD10DD9BKSGT2R2CH4

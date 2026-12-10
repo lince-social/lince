@@ -1,0 +1,11 @@
+Locate a stability boundary (@control-and-automation-engineering-locate-a-stability-boundary: 0, is #chapter, #part-of "../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q", #control-and-automation-engineering "estimate-a-hidden-state.lingua#r_0SKQX4K403SA3ZK0DWA8C9M78W") { r_3G50CCNQ5FV8A81S5AY89H63J3
+**Read.** [Feedback principles and state models](../sources/feedback-principles-and-state-models.lingua#r_7ZRCM2Z7DRXFZKYN2BDJPJBEH8). Read Dynamic Behavior and the linear system examples.
+
+For a scalar sampled model x next = 0.8x + u, use feedback u=−kx. With k=0.3 the multiplier is 0.5 and a unit displacement halves each step. With k=2 the multiplier is −1.2, reversing sign and increasing magnitude. The stability condition is absolute multiplier below one. Increasing corrective effort indefinitely can therefore destabilise a loop.
+
+**Work.** Derive the open interval of stabilising gains and trace a boundary case for six steps. Distinguish bounded oscillation from asymptotic return.
+
+**Continue.** [Estimate a hidden state](estimate-a-hidden-state.lingua#r_0SKQX4K403SA3ZK0DWA8C9M78W)
+
+**Return.** [Control and automation engineering](../Control-and-automation-engineering.lingua#r_304XPQZYDDGR9S71QJV6RDTZ1Q)
+} r_3G50CCNQ5FV8A81S5AY89H63J3

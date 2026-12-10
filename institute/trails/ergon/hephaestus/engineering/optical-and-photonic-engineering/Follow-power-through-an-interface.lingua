@@ -1,0 +1,13 @@
+Import "Optical-and-photonic-engineering.lingua"
+
+Follow power through an interface (@optical-and-photonic-engineering-follow-power-through-an-interface: 0, is #chapter, #part-of @optical-and-photonic-engineering, #source "../../physics/electromagnetism/waves/Fresnel-reflection-refraction-and-Brewster-angle.lingua#r_5X8JFEWJNR27PDCQQX5CG9WWA9", #optical-and-photonic-engineering "Account-for-detector-uncertainty.lingua#r_4CGMTESHH9QXV5K0A7SEN764KG") { r_043TWK28HPXPKZKBQ9Q212SRRY
+**Read.** Study [Fresnel reflection, refraction and Brewster angle](../../physics/electromagnetism/waves/Fresnel-reflection-refraction-and-Brewster-angle.lingua#r_5X8JFEWJNR27PDCQQX5CG9WWA9), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+At normal incidence between lossless media with refractive indices 1 and 1.5, the reflected power fraction is ((1−1.5)/(1+1.5)) squared, or 0.04. In a simple incoherent single-pass model two such air-glass boundaries transmit 0.96 squared, about 0.922. Coherent internal reflections can change the result.
+
+**Work.** Draw the field and power conventions. Predict a measurement that distinguishes interface loss from bulk absorption. State how polarization and angle change the simple normal-incidence model.
+
+**Continue.** [Account for detector uncertainty](Account-for-detector-uncertainty.lingua#r_4CGMTESHH9QXV5K0A7SEN764KG)
+
+**Return.** [Optical and photonic engineering](Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99)
+} r_043TWK28HPXPKZKBQ9Q212SRRY

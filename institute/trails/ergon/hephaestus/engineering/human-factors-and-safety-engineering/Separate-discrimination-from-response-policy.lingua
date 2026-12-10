@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Separate discrimination from response policy (@human-factors-and-safety-engineering-separate-discrimination-from-response-policy: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #source "../../inquiry/metrology/uncertainty/Sampling-and-censoring.lingua#r_3RRJRMNNAPMVYJ9Z6VGY2DV0CG", #human-factors-and-safety-engineering "Investigate-recovery-during-interrupted-work.lingua#r_66T45XFX8K308MAMZSEZSP2SKQ") { r_5T0CGGTY5EEAEFW38SPVDT7GP4
+**Read.** Study [Sampling contributions, thresholds, and results near zero](../../inquiry/metrology/uncertainty/Sampling-and-censoring.lingua#r_3RRJRMNNAPMVYJ9Z6VGY2DV0CG), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+In a benign labeling task suppose one interface identifies 18 of 20 mismatches and flags 8 of 80 correct labels. A second identifies 15 and flags 2. The first has greater sensitivity and more false alarms; the label error rate alone cannot rank them. For costs of 10 per missed mismatch and 1 per false alarm the losses are 28 and 52. Different costs can reverse the ranking.
+
+**Work.** Derive the relative cost threshold at which the interfaces tie. Show how changing the prevalence or failing to sample the quiet shift changes expected cost. Explain which uncertainty remains from the small sample.
+
+**Continue.** [Investigate recovery during interrupted work](Investigate-recovery-during-interrupted-work.lingua#r_66T45XFX8K308MAMZSEZSP2SKQ)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_5T0CGGTY5EEAEFW38SPVDT7GP4

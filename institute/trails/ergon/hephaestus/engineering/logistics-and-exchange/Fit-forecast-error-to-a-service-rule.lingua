@@ -1,0 +1,13 @@
+Import "Logistics-and-exchange.lingua"
+
+Fit forecast error to a service rule (@logistics-and-exchange-fit-forecast-error-to-a-service-rule: 0, is #chapter, #part-of @logistics-and-exchange, #source "../../materials/chemical-feedstocks-and-supply-systems/inventory/Consumption-order-history-forecasting-and-backtesting.lingua#r_32EYX5Y4K4905VHCQCTNW67ERW", #logistics-and-exchange "Defend-a-replenishment-agreement.lingua#r_21QE0XHM4ETRA1JAXQFN0XTES3") { r_649VK0GCN9MPBXCY51YMF2HZ9D
+**Read.** Study [Forecast the quantity actually needed rather than an unexamined order series](../../materials/chemical-feedstocks-and-supply-systems/inventory/Consumption-order-history-forecasting-and-backtesting.lingua#r_32EYX5Y4K4905VHCQCTNW67ERW), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+Using future deliveries in an inventory forecast makes evaluation optimistic. A rolling-origin backtest predicts each period using only information available at its order time. With forecasts 5,5,7 and observations 4,8,6, signed errors observed minus forecast are −1,3,−1. Average error is one third but average absolute error is five thirds. Lead-time aggregation and shortage costs can change policy ranking.
+
+**Work.** Construct a six-period backtest with one structural shift. Compare forecasting consumption against forecasting orders, then run both through the same lead-time ledger. Document any information unavailable at the decision date.
+
+**Continue.** [Defend a replenishment agreement](Defend-a-replenishment-agreement.lingua#r_21QE0XHM4ETRA1JAXQFN0XTES3)
+
+**Return.** [Logistics and exchange](Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1)
+} r_649VK0GCN9MPBXCY51YMF2HZ9D

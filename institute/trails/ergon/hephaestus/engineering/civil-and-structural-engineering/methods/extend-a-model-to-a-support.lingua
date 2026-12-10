@@ -1,0 +1,11 @@
+Extend a model to a support (@civil-and-structural-engineering-extend-a-model-to-a-support: 0, is #chapter, #part-of "../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4", #civil-and-structural-engineering "plan-inspection-under-repeated-loading.lingua#r_31SCN5AYHG3XRB642MQ7CPT59P") { r_36EG8G42Q1V1RMAA03ZGQBDCT6
+**Read.** [Mechanics of material response](../sources/mechanics-of-material-response.lingua#r_40EDVS6FEYHW86ABK1XTYAYZQC). Read General Stress Analysis, then Experimental Solutions.
+
+A simple beam calculation predicts 1.0 mm deflection relative to rigid supports. Both instrumented supports settle 0.3 mm relative to the survey datum. The absolute midspan motion is then 1.3 mm even if the beam model is exact. A foundation and reference frame can matter as much as the member stiffness.
+
+**Work.** Draw displacement profiles for equal and unequal support settlement. Identify the measurements that separate rigid motion from member curvature.
+
+**Continue.** [Plan inspection under repeated loading](plan-inspection-under-repeated-loading.lingua#r_31SCN5AYHG3XRB642MQ7CPT59P)
+
+**Return.** [Civil and structural engineering](../Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4)
+} r_36EG8G42Q1V1RMAA03ZGQBDCT6

@@ -1,0 +1,7 @@
+Import "sources/Lenses.lingua"
+Import "sources/Resolution.lingua"
+
+Readings for optical and photonic engineering (@optical-and-photonic-engineering-sources: 0, is #chapter, #part-of @optical-and-photonic-engineering) { r_2YQTKG6ABS4TGX75BJZ82HRXVY
+- [Thin lenses](sources/Lenses.lingua#r_64BD1W0D1ENX5JQR9BYE4FK4AN)
+- [Circular apertures and resolution](sources/Resolution.lingua#r_2MCFRKJQ1PR1HHQVBFSPEPCD3Y)
+} r_2YQTKG6ABS4TGX75BJZ82HRXVY

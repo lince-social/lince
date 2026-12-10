@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Test competing subsurface models (@petroleum-and-subsurface-engineering-test-competing-subsurface-models: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #source "../mining-and-mineral-engineering/evidence/Estimation-simulation-and-resource-uncertainty.lingua#r_76YQYSAEDVHX9K3MRFYXAMKG9D", #petroleum-and-subsurface-engineering "Plan-the-post-service-boundary.lingua#r_4SX1YNB8W9R100XB6YVB740F4Q") { r_7W00NTVXAS5N0AJTEXANN19XGF
+**Read.** Study [Distinguish a best estimate from possible realizations and a reporting category](../mining-and-mineral-engineering/evidence/Estimation-simulation-and-resource-uncertainty.lingua#r_76YQYSAEDVHX9K3MRFYXAMKG9D), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A spatially uniform estimate and an arrangement of connected high-permeability streaks can produce the same mean property. A bulk volume estimate may scarcely change while transport behavior changes strongly. Separate uncertainty about the mean from uncertainty about spatial connectivity.
+
+**Work.** Build two small gridded analogues with the same average but different connectivity. Show one observation at a withheld location that changes the geological interpretation.
+
+**Continue.** [Plan the post-service boundary](Plan-the-post-service-boundary.lingua#r_4SX1YNB8W9R100XB6YVB740F4Q)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_7W00NTVXAS5N0AJTEXANN19XGF

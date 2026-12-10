@@ -1,0 +1,13 @@
+Import "Petroleum-and-subsurface-engineering.lingua"
+
+Reconcile a reserve revision (@petroleum-and-subsurface-engineering-reconcile-a-reserve-revision: 0, is #chapter, #part-of @petroleum-and-subsurface-engineering, #petroleum-and-subsurface-engineering "Read-a-production-trend.lingua#r_1YH0AKVPEV2JAVGW9XT6807C8G") { r_7WW9W51CT0PNZ06PW4CQ3YYP1S
+**Read.** [Reserve table definitions and explanatory notes](sources/Reserves.lingua#r_7E9WE7W3M5CQR01NN3CP57MH9D), the distinctions among discoveries, revisions and production.
+
+A hypothetical opening estimate of 100 units declines by 8 produced, gains 5 from a newly delineated area and loses 4 on revision. The closing estimate is 93. The downward revision changes a model of recoverability, while production records a physical flow. Confusing the two leads to an incorrect material balance.
+
+**Work.** Reconcile a case where ending reserves rise despite production. Identify which observation would distinguish an estimate revision from a newly discovered volume.
+
+**Continue.** [Read a production trend](Read-a-production-trend.lingua#r_1YH0AKVPEV2JAVGW9XT6807C8G)
+
+**Return.** [Petroleum and subsurface engineering](Petroleum-and-subsurface-engineering.lingua#r_29TEEP8AT7CQ5Y5X6QM9QGSAKP)
+} r_7WW9W51CT0PNZ06PW4CQ3YYP1S

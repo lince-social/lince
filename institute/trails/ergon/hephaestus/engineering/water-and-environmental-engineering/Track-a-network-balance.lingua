@@ -1,0 +1,13 @@
+Import "Water-and-environmental-engineering.lingua"
+
+Track a network balance (@water-and-environmental-engineering-track-a-network-balance: 0, is #chapter, #part-of @water-and-environmental-engineering, #source "../../utilities/water-and-sanitation/distribution/Water-losses-metering-and-repair-priorities.lingua#r_0HRENQX7K8HR31DY5KF12BFH7G", #water-and-environmental-engineering "Follow-solids-and-return-water.lingua#r_6D3AT9406APRJ905PY21WR1Y5F") { r_6BPHVRQX3C0G9CTZY1J2CK2225
+**Read.** Study [Water losses, metering and repair priorities](../../utilities/water-and-sanitation/distribution/Water-losses-metering-and-repair-priorities.lingua#r_0HRENQX7K8HR31DY5KF12BFH7G), including its assigned passages and worked analysis. Record which of its assumptions carry over to the case below.
+
+A zone meter records 100 cubic metres while customer meters record 82 and storage rises by 5. The unexplained volume is 13 before considering authorized unmetered use, timing and instrument errors. Calling all 13 leakage would skip these alternatives.
+
+**Work.** Construct a sensitivity table for a possible 3 percent inlet error and uncertain storage change. Prioritize observations by how much they shrink the unexplained interval.
+
+**Continue.** [Follow solids and return water](Follow-solids-and-return-water.lingua#r_6D3AT9406APRJ905PY21WR1Y5F)
+
+**Return.** [Water and environmental engineering](Water-and-environmental-engineering.lingua#r_0BZ54TBQY0HJWKEA0WPBZH512Z)
+} r_6BPHVRQX3C0G9CTZY1J2CK2225

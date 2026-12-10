@@ -1,0 +1,11 @@
+Trace one clock edge (@computer-engineering-and-architecture-trace-one-clock-edge: 0, is #chapter, #part-of "../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB", #computer-engineering-and-architecture "separate-datapath-from-control.lingua#r_0RHCW9WGFCQBDH0TZPD06WF308") { r_5YZZNY37BYDBXZSM9FYTVDE5WD
+**Read.** [Building a datapath and memory hierarchy](../sources/building-a-datapath-and-memory-hierarchy.lingua#r_3R3A4PM5XKNJJCZ6VSCJYZXTSB). Read lecture 9 from the two variables to the updated register values.
+
+An invented machine holds sum=3 and count=2. On one edge it commits sum←sum+count and count←count−1. Both expressions use the old registers, producing (5,1). Updating count first and using it immediately in the sum would describe a different circuit.
+
+**Work.** Trace until count reaches zero. Draw the register inputs just before each clock edge.
+
+**Continue.** [Separate datapath from control](separate-datapath-from-control.lingua#r_0RHCW9WGFCQBDH0TZPD06WF308)
+
+**Return.** [Computer engineering and architecture](../Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB)
+} r_5YZZNY37BYDBXZSM9FYTVDE5WD

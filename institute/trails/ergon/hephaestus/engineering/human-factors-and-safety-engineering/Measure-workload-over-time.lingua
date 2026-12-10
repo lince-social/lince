@@ -1,0 +1,13 @@
+Import "Human-factors-and-safety-engineering.lingua"
+
+Measure workload over time (@human-factors-and-safety-engineering-measure-workload-over-time: 0, is #chapter, #part-of @human-factors-and-safety-engineering, #human-factors-and-safety-engineering "Trace-organizational-contributors.lingua#r_4VAED833S4J81AY2ZXYDH8K4N6") { r_7RWMEVBY7VBD26ENVQ9C9Y0PQB
+**Read.** [Reducing error and influencing behaviour](sources/Work-design.lingua#r_5GVEE2JBYXSSF5DR2J3A9CBDTG), Box C, workload and planning.
+
+Eight requests taking three minutes each occupy 24 minutes of a half-hour. Averages suggest six free minutes. If all requests arrive in the last ten minutes, an immediate-service promise cannot be met. Workload depends on arrival pattern, competing duties and recovery time as well as total work.
+
+**Work.** Draw two arrival schedules with identical total work. Compare waits and identify a task that can be deferred without losing its place.
+
+**Continue.** [Trace organizational contributors](Trace-organizational-contributors.lingua#r_4VAED833S4J81AY2ZXYDH8K4N6)
+
+**Return.** [Human factors and safety engineering](Human-factors-and-safety-engineering.lingua#r_20YMRH70QKZP2DBCSG4QX28B0J)
+} r_7RWMEVBY7VBD26ENVQ9C9Y0PQB

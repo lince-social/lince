@@ -1,0 +1,11 @@
+Balance spares and recovery (@facilities-and-maintenance-balance-spares-and-recovery: 0, is #chapter, #part-of "../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28", #facilities-and-maintenance "../investigations/account-for-censored-service-histories.lingua#r_634JVB26GAKQP8MEAZDT1PRRPT") { r_2AMA0GKSSE8TF1DEFQSSMBKXM9
+**Read.** [Maintenance programmes and observed condition](../sources/maintenance-programmes-and-observed-condition.lingua#r_3BEKBHKKC7YAQM9W78W9SFEPMN). Read the preventive and reactive programme sections together.
+
+A part used twice per month with a two-month lead time has an expected lead-time demand of four. Four spares do not guarantee availability because use and shipment vary. Excess stock can itself age or become incompatible. A policy must specify when to reorder and how retired items are tested, reused or recovered.
+
+**Work.** Write two demand histories with the same mean and different stockouts. Compare a local repair arrangement and a larger spare holding under each.
+
+**Continue.** [Account for censored service histories](../investigations/account-for-censored-service-histories.lingua#r_634JVB26GAKQP8MEAZDT1PRRPT)
+
+**Return.** [Facilities and maintenance](../Facilities-and-maintenance.lingua#r_6QB4YPHCAEQ6YT4X71ZT7SYD28)
+} r_2AMA0GKSSE8TF1DEFQSSMBKXM9

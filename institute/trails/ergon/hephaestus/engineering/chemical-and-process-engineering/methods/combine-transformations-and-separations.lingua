@@ -1,0 +1,11 @@
+Combine transformations and separations (@chemical-and-process-engineering-combine-transformations-and-separations: 0, is #chapter, #part-of "../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ", #chemical-and-process-engineering "../investigations/infer-an-overall-heat-transfer-coefficient.lingua#r_7F7W5036KFH28BAKK0VM4N0NVP") { r_7CY0K3X0MKWEEBG2PWJ6G4H60P
+**Read.** [Exchanger profiles and process integration](../sources/exchanger-profiles-and-process-integration.lingua#r_1R9Y1ZAVF8R0K78QAC3CR3N99P). Read the capacity-rate description and the foundation module’s distinction between unit and process balances.
+
+Consider a hypothetical single-step reaction converting a coloured marker A to colourless B one-for-one. A process passes 80 percent of A through a conversion unit and bypasses the rest. If the unit converts half its incoming A, whole-stream conversion is 40 percent. A downstream separator can recover concentrated A without changing conversion on that pass. Heat recovery between streams couples utilities to separation throughput.
+
+**Work.** Construct a flowsheet on a 100-unit basis. Add a fictional recovery and recycle fraction, label the steady-state equation and compare overall performance with the single-pass result.
+
+**Continue.** [Infer an overall heat transfer coefficient](../investigations/infer-an-overall-heat-transfer-coefficient.lingua#r_7F7W5036KFH28BAKK0VM4N0NVP)
+
+**Return.** [Chemical and process engineering](../Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ)
+} r_7CY0K3X0MKWEEBG2PWJ6G4H60P

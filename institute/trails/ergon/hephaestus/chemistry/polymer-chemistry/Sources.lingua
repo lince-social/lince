@@ -1,0 +1,20 @@
+Import "Polymer-chemistry.lingua"
+Import "sources/Polymer-Chemistry-Schaller.lingua"
+Import "sources/MIT-Synthesis-of-Polymers-10-569.lingua"
+Import "sources/IUPAC-Brief-Guide-Polymer-Nomenclature.lingua"
+Import "sources/Macrogalleria-PSLC.lingua"
+Import "sources/Nanotecnologia-Aplicada-a-Polimeros.lingua"
+
+Polymer chemistry sources — an open textbook, a course, nomenclature, an introduction, and a Brazilian book (@pol-sources: 0, is #chapter, #part-of @polymer-chemistry) { r_32C3MDWHC96F3XG7QPM7BH52NT
+Schaller's LibreTexts book is the reading spine, from monomers through mechanisms and kinetics to properties. MIT 10.569 marks the graduate end of synthesis. The IUPAC brief guide is the authority for names, the Macrogalleria the gentle introduction, and the Blucher book, with its characterisation chapter, the Portuguese-language companion. Industrial production is read in the shared [Production of Polymers, BREF POL](../industrial-chemistry/sources/Polymer-Production-BREF.lingua#r_01PXATYT6P16206KQ3VDX34K1F). Source links do not add a Record to the subject's learning selection.
+
+- [Polymer Chemistry — Chris Schaller, LibreTexts](sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52) — CC BY-NC 3.0.
+- [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Brief Guide to Polymer Nomenclature — IUPAC Technical Report](sources/IUPAC-Brief-Guide-Polymer-Nomenclature.lingua#r_11RF45M86ERND3SSN1EGFY17J3) — free web version, copyright IUPAC.
+- [The Macrogalleria — Polymer Science Learning Center, University of Southern Mississippi](sources/Macrogalleria-PSLC.lingua#r_2PM64107MNZ9KMTQ8SG8GD4JNY) — free web pages, copyright 2005.
+- [Nanotecnologia aplicada a polímeros — Sanfelice, Pavinatto, and Correa, organizers](sources/Nanotecnologia-Aplicada-a-Polimeros.lingua#r_14JWD8S7C2A5N4721EFFFPCHDR) — Portuguese, CC BY-NC-ND 4.0.
+
+All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The Blucher page refused an automated request, and the MIT lecture notes, the Blucher PDF and most section pages were not opened. Books, PDFs and course media stay external to this repository.
+
+**Return:** [Polymer chemistry](Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+} r_32C3MDWHC96F3XG7QPM7BH52NT

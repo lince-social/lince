@@ -1,0 +1,11 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+ICH Q2 R2 — Validation of analytical procedures, EMA publication (@acq-ich: 0, is #reference, #part-of @acq-sources) { r_2Z7KZ12GXDWW2EMTEEBP3W5176
+International Council for Harmonisation of Technical Requirements for Pharmaceuticals for Human Use. ICH Q2(R2) guideline on validation of analytical procedures, Step 5, revision 2. Published by the European Medicines Agency as EMA/CHMP/ICH/82072/2006; first published 22 December 2023, legally effective 14 June 2024. English. [EMA scientific-guideline page and PDF](https://www.ema.europa.eu/en/ich-q2r2-validation-analytical-procedures-scientific-guideline). It replaced Q2(R1), CPMP/ICH/381/95, and is meant to be read with ICH Q14 on analytical procedure development.
+
+The guideline covers validation of procedures used for release and stability testing of commercial drug substances and products, chemical and biological, and by a risk-based extension other procedures in a control strategy. It addresses assay or potency, purity and impurity tests, identity and other quantitative or qualitative measurements, and defines the performance characteristics to be demonstrated, including specificity or selectivity, range, accuracy, precision, and detection and quantitation limits. In this subject it is a worked example of how one regulated sector turns fitness for purpose into required evidence; other sectors use other documents with different emphases.
+
+ICH guidelines are freely available public documents. Checked on 2026-12-10: the EMA page with document title, reference number, publication and effective dates, document history and scope keywords. The PDF body was not opened in this check; the detection-limit lesson's 3.3σ/S and 10σ/S expressions are stated as the conventional forms used in Q2-type guidance and should be confirmed in the guideline's own section before quoting it.
+
+**Return:** [Analytical chemistry sources — terminology, validation and open textbooks](../Sources.lingua#r_2K6CEA5JDMK2MRZVW7TG8SGBDX).
+} r_2Z7KZ12GXDWW2EMTEEBP3W5176

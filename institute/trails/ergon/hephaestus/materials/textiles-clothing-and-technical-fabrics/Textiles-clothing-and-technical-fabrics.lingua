@@ -11,7 +11,7 @@ Import "Follow-the-production-sequence.lingua"
 Import "Estimate-cutting-yield.lingua"
 Import "Sources.lingua"
 
-Textiles, clothing, and technical fabrics (@textiles-clothing-and-technical-fabrics: 0, is #chapter) { r_7J4PQT2PP272F5D218AYG8W3YQ
+Textiles, clothing, and technical fabrics (@textiles-clothing-and-technical-fabrics: 0, is #chapter, #textiles-clothing-and-technical-fabrics "Trace-a-yarn-through-cloth.lingua#r_10JJ91N1TZCVM79T7TPYEM423W") { r_7J4PQT2PP272F5D218AYG8W3YQ
 Textile production turns fibres into materials serving everyday and specialised needs. The material connects natural and synthetic fibres, spinning, weaving, knitting, finishing, dyeing, garment manufacture, testing, and repair with applications including protective clothing, filters, composites, and industrial products.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
@@ -41,4 +41,6 @@ Textile production turns fibres into materials serving everyday and specialised 
 - [Investigate a textile through its service life](Investigate-a-textile-through-its-service-life.lingua#r_14YC6B9B08E1XWDS7HR8HGQQZ5)
 
 The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
+
+The `#textiles-clothing-and-technical-fabrics` predicate selects the lessons in reading order.
 } r_7J4PQT2PP272F5D218AYG8W3YQ

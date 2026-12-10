@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Resolve an objection (@technical-reading-writing-and-visual-communication-resolve-an-objection: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_4EPSAE6QRDWTYVH4J07RGXQRAE
+Resolve an objection (@technical-reading-writing-and-visual-communication-resolve-an-objection: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Correct-the-source.lingua#r_1PN42PBBEABDFV995443QWP8ZN") { r_4EPSAE6QRDWTYVH4J07RGXQRAE
 **Read.** [Turn a scientific objection into a testable revision](../../core/Turn-a-scientific-objection-into-a-testable-revision.lingua#r_005916234C27E5260D6E6CC38B). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
 
 A shaded region labelled “uncertainty” leaves readers to guess which quantity varies. Rewrite the caption to name the quantity, model and population represented.

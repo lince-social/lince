@@ -1,6 +1,6 @@
 Import "Animal-science-and-veterinary-science.lingua"
 
-Compare stages of care (@animal-science-and-veterinary-science-compare-stages-of-care: 0, is #chapter, #part-of @animal-science-and-veterinary-science) { r_24XZX838HE1CXWNJ28STXG1XX8
+Compare stages of care (@animal-science-and-veterinary-science-compare-stages-of-care: 0, is #chapter, #part-of @animal-science-and-veterinary-science, #animal-science-and-veterinary-science "Analyse-missing-observations.lingua#r_4YF06BDV9QVDMJ95B3FA1VXNTF") { r_24XZX838HE1CXWNJ28STXG1XX8
 **Read.** [Assessing animal welfare](sources/Assessing-animal-welfare.lingua#r_1CFW71DKGT3FXM0H6X6P69MVEJ). Compare with [Livestock, eggs, milk, and honey](../Livestock.lingua#r_7JQED5KAHXM0SXKETE4G4WN7B3).
 
 A pen design that works for adults can be inappropriate for animals at a different developmental stage. Changes in access, group composition and handling can coincide. A cohort comparison therefore needs an explicit timeline.

@@ -1,6 +1,6 @@
 Import "Knowledge-stewardship.lingua"
 
-Record custody (@knowledge-stewardship-record-custody: 0, is #chapter, #part-of @knowledge-stewardship) { r_6X1AJC3RJS36V1C033T8960KX0
+Record custody (@knowledge-stewardship-record-custody: 0, is #chapter, #part-of @knowledge-stewardship, #knowledge-stewardship "Describe-an-edition.lingua#r_2MDCXQ2Q687YPA3JKWAC6JNB5S") { r_6X1AJC3RJS36V1C033T8960KX0
 **Read.** [Make an argument understandable challengeable and preservable](../core/Make-an-argument-understandable-challengeable-and-preservable.lingua#r_094622380644F206A98B67A516). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Findability and reuse](sources/fair.lingua#r_2A9N4MQRG36S043826EWY3EJ4J).
 
 A box of photographs arrives without its index. The intake record can establish who transferred it and when, while leaving the depicted location uncertain.

@@ -1,6 +1,6 @@
 Import "Public-health-and-epidemiology.lingua"
 
-Define a case and its population (@public-health-and-epidemiology-define-a-case-and-its-population: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_4K0YHHW7C9CWQ6ZJ13TJPCH7Y1
+Define a case and its population (@public-health-and-epidemiology-define-a-case-and-its-population: 0, is #chapter, #part-of @public-health-and-epidemiology, #public-health-and-epidemiology "Measure-point-prevalence.lingua#r_0E3MNPMK2Q1ZFMMR5CRGWV0C1J") { r_4K0YHHW7C9CWQ6ZJ13TJPCH7Y1
 **Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49), Table 3.3.
 
 A register with six visits might describe three people attending twice. Counting visits answers a service-workload question. Counting people with a condition answers a population question. Both require a time boundary.

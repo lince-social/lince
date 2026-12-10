@@ -1,6 +1,6 @@
 Import "Agriculture-and-agronomy.lingua"
 
-Design a field comparison (@agriculture-and-agronomy-design-a-field-comparison: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_7K1K6H11S4365SWBRB0Q37SQGN
+Design a field comparison (@agriculture-and-agronomy-design-a-field-comparison: 0, is #chapter, #part-of @agriculture-and-agronomy, #agriculture-and-agronomy "A-site-calendar.lingua#r_0D6WKMA2FH1RQP85110F1A8JEE") { r_7K1K6H11S4365SWBRB0Q37SQGN
 **Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1), Transferability of previous Kc values.
 
 Suppose an exposed plot dries faster than a shaded plot planted to another cultivar. A cultivar explanation competes with an exposure explanation. Growing both cultivars within each exposure gives a within-site comparison.

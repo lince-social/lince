@@ -1,6 +1,6 @@
 Import "Measurement-and-research.lingua"
 
-Choose the location (@measurement-and-research-choose-the-location: 0, is #chapter, #part-of @measurement-and-research) { r_0MQCM1PP9ARVRBAW9S1WTVEVKS
+Choose the location (@measurement-and-research-choose-the-location: 0, is #chapter, #part-of @measurement-and-research, #measurement-and-research "Identify-a-correction.lingua#r_41G5M56KRHYADEHMR1CWVQB785") { r_0MQCM1PP9ARVRBAW9S1WTVEVKS
 **Read.** [State the question and the kind of evidence its answer needs](../core/State-the-question-and-the-kind-of-evidence-its-answer-needs.lingua#r_0E928F81D1D0CA612417C8B8CA). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_3B9NRRVE12NMHDCKSKHAQRJ990).
 
 A reading near a sunny window and one at a shaded desk can both be accurate. Their disagreement matters differently for a desk-comfort question and a room-average question.

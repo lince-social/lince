@@ -11,7 +11,7 @@ Import "Read-censored-values.lingua"
 Import "Reconstruct-a-meal-estimate.lingua"
 Import "Sources.lingua"
 
-Food science and human nutrition (@food-science-and-human-nutrition: 0, is #chapter) { r_264041REESKFNAYEN2AHRH04YC
+Food science and human nutrition (@food-science-and-human-nutrition: 0, is #chapter, #food-science-and-human-nutrition "Identify-the-material.lingua#r_2CWPSSXZH52X4CQ1163VC9DEAC") { r_264041REESKFNAYEN2AHRH04YC
 Food science investigates food properties and processing; nutrition studies how food relates to biological needs and function. This material connects composition, digestion, dietary evidence, preservation, microbiology, sensory properties, and food systems, linking agricultural production with the conditions of useful nourishment.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -41,4 +41,6 @@ Food science investigates food properties and processing; nutrition studies how 
 - [Investigate one food across processes](Investigate-one-food-across-processes.lingua#r_21NA0ZHZNYRQMXQ88RHHQJ7S6M)
 
 The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Food production and Nutrients](../Nutrition.lingua#r_6K5MKDYYSKVCXVYQE2YJDXGG2W), [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
+
+The `#food-science-and-human-nutrition` predicate selects the lessons in reading order.
 } r_264041REESKFNAYEN2AHRH04YC

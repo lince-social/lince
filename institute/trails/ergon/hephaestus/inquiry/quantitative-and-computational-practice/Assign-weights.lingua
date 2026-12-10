@@ -1,6 +1,6 @@
 Import "Quantitative-and-computational-practice.lingua"
 
-Assign weights (@quantitative-and-computational-practice-assign-weights: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_3CW3QK0YA4J0M00TMCE662EYJC
+Assign weights (@quantitative-and-computational-practice-assign-weights: 0, is #chapter, #part-of @quantitative-and-computational-practice, #quantitative-and-computational-practice "Match-means.lingua#r_7KAE7H2D4T6B97DKG9MGGR6SDC") { r_3CW3QK0YA4J0M00TMCE662EYJC
 **Read.** [Build a finite chance model from outcomes and weights](../core/Build-a-finite-chance-model-from-outcomes-and-weights.lingua#r_0ECC7C2601996048D46E15C104). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_1HABSZW7R596VT59SSSVFPDYB3).
 
 A warning light has possible readings off and on. A model assigning one quarter to on leaves three quarters for off if these outcomes exhaust the cases.

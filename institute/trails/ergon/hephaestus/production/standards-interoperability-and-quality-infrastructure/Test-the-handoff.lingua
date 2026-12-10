@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Test the handoff (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_3HACMH5DQFAV1DSN9RKVFH34K6
+Test the handoff (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Trace-a-measured-result.lingua#r_1817MSDFDA3D65XVX3VBWJAM1S") { r_3HACMH5DQFAV1DSN9RKVFH34K6
 **Read.** [QA Framework — Specification Guidelines](sources/Conformance.lingua#r_6XVXNM125EV9EMXYFYFDGAVPC5), the discussion of interoperable implementations in the abstract and conformance section.
 
 A writer emits 25.4 mm and a reader displays one inch. The bytes differ across the display boundary, yet the quantity can agree. Conversely, identical strings with divergent unit defaults describe different quantities. A meaningful interoperability test checks the interpreted quantity, rounding rule and error behavior.

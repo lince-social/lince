@@ -1,6 +1,6 @@
 Import "Reasoning-and-communication.lingua"
 
-Recover a row (@reasoning-and-communication-recover-a-row: 0, is #chapter, #part-of @reasoning-and-communication) { r_4FH9YXGBHF0TQ4FWY4B3T36WT5
+Recover a row (@reasoning-and-communication-recover-a-row: 0, is #chapter, #part-of @reasoning-and-communication, #reasoning-and-communication "Compare-alternatives.lingua#r_1DDSN6V0QJZ40ND75A7VHA2BP7") { r_4FH9YXGBHF0TQ4FWY4B3T36WT5
 **Read.** [Connect each claim to observations methods and premises](../core/Connect-each-claim-to-observations-methods-and-premises.lingua#r_00085ECCDE383B7726ECB440F6). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_7Q8TB7CDNW0FX9PJNPEDBN2ZHE).
 
 A mean over completed tickets excludes everyone still waiting. An expanding backlog could lower the reported mean by keeping long waits outside the table.

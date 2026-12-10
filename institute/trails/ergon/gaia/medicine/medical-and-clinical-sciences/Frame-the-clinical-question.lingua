@@ -1,6 +1,6 @@
 Import "Medical-and-clinical-sciences.lingua"
 
-Frame the clinical question (@medical-and-clinical-sciences-frame-the-clinical-question: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_22HZ6ZS4PETD1S3N7HF05SV1RX
+Frame the clinical question (@medical-and-clinical-sciences-frame-the-clinical-question: 0, is #chapter, #part-of @medical-and-clinical-sciences, #medical-and-clinical-sciences "Preserve-sample-identity.lingua#r_7GM6PF40W95R84N6D8YTCJT900") { r_22HZ6ZS4PETD1S3N7HF05SV1RX
 **Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8), Why do I need a lab test?.
 
 An assay can help investigate symptoms or monitor a known condition. The same reading in these settings answers different questions. A change since the previous visit requires a comparable earlier measurement.

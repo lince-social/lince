@@ -1,6 +1,6 @@
 Import "Learning-and-teaching.lingua"
 
-Read the diagram (@learning-and-teaching-read-the-diagram: 0, is #chapter, #part-of @learning-and-teaching) { r_2YX91PAV2CC13ZWBBCKSX5HYPJ
+Read the diagram (@learning-and-teaching-read-the-diagram: 0, is #chapter, #part-of @learning-and-teaching, #learning-and-teaching "Elicit-a-prediction.lingua#r_505GYCFZQGJPW1W9SDZ2D2190M") { r_2YX91PAV2CC13ZWBBCKSX5HYPJ
 **Read.** [Diagnose preparation and explain a dependency before naming a rule](../core/Diagnose-preparation-and-explain-a-dependency-before-naming-a-rule.lingua#r_00A948449B90BC0C5A2F092202). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Retrieval and delayed recall](sources/recall.lingua#r_1YMAZK9P9YDQVG6XCWHV60WYFR).
 
 A learner may misunderstand the arrow convention or the physical process. Asking them to label a familiar path helps separate the two difficulties.

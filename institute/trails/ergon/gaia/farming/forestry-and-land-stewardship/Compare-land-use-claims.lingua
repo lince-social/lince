@@ -1,6 +1,6 @@
 Import "Forestry-and-land-stewardship.lingua"
 
-Compare land-use claims (@forestry-and-land-stewardship-compare-land-use-claims: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_041S3W6C26BF69Z2HD23DV0AW6
+Compare land-use claims (@forestry-and-land-stewardship-compare-land-use-claims: 0, is #chapter, #part-of @forestry-and-land-stewardship, #forestry-and-land-stewardship "Separate-cover-and-land-use.lingua#r_4GYDRRKW1V32M64Y67VG4KVRMR") { r_041S3W6C26BF69Z2HD23DV0AW6
 **Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q), Sections 5.5 and 5.6, land use and products and services.
 
 Two stands with equal stem density can support different canopy cover, habitat and livelihoods. An inventory measure gains meaning only relative to a stated question and the people affected.

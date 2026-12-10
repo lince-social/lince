@@ -11,7 +11,7 @@ Import "Interpret-a-modeled-impact.lingua"
 Import "Find-a-reversal-point.lingua"
 Import "Sources.lingua"
 
-Industrial ecology and lifecycle assessment (@industrial-ecology-and-lifecycle-assessment: 0, is #chapter) { r_7E122P9GSWBT07N7KMFVT96P3B
+Industrial ecology and lifecycle assessment (@industrial-ecology-and-lifecycle-assessment: 0, is #chapter, #industrial-ecology-and-lifecycle-assessment "Define-the-delivered-function.lingua#r_0X01A514V3SD11R0ZMC9WRK7MH") { r_7E122P9GSWBT07N7KMFVT96P3B
 Industrial ecology studies production systems through their exchanges of materials, energy, water, products, and wastes. This material connects material-flow accounting, input–output relationships, lifecycle assessment, industrial symbiosis, and environmental effects with supply-chain evidence, identifying dependencies, displaced impacts, recovery opportunities, and the assumptions behind comparisons between ways of meeting a need.
 
 **Parent:** [Production engineering — processes, flow, quality and continuing operation](../Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4).
@@ -41,4 +41,6 @@ Industrial ecology studies production systems through their exchanges of materia
 - [Defend a lifecycle comparison](Defend-a-lifecycle-comparison.lingua#r_4GJR4F0KSYM7H1TMKTCZWX2NS6)
 
 The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
+
+The `#industrial-ecology-and-lifecycle-assessment` predicate selects the lessons in reading order.
 } r_7E122P9GSWBT07N7KMFVT96P3B

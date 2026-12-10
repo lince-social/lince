@@ -10,7 +10,7 @@ Import "Equivalent-values.lingua"
 Import "Two-editions.lingua"
 Import "Permission-to-reuse.lingua"
 Import "Sources.lingua"
-Knowledge stewardship and open publication (@knowledge-stewardship-and-open-publication: 0, is #chapter) { r_1RJHMW0B674DTNETXVQXBGVFGH
+Knowledge stewardship and open publication (@knowledge-stewardship-and-open-publication: 0, is #chapter, #knowledge-stewardship-and-open-publication "The-vanished-table.lingua#r_35TN0S4YGM3P9R4YWQRZ3A8ET1") { r_1RJHMW0B674DTNETXVQXBGVFGH
 Knowledge stewardship keeps sources, explanations, data, software, and records discoverable and usable over time. The material joins classification, bibliography, provenance, attribution, publication terms, translation, revision, digital preservation, and offline libraries, supporting continuity between contributors and generations.
 
 **Parent:** [Knowledge stewardship](../Knowledge-stewardship.lingua#r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53).
@@ -40,4 +40,6 @@ Knowledge stewardship keeps sources, explanations, data, software, and records d
 - [Publish and restore a revised selection](Publish-and-restore-a-revised-selection.lingua#r_10SR9DTP5QYDAZ9R3N2VSTQQAB)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6), [Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#knowledge-stewardship-and-open-publication` predicate selects the lessons in reading order.
 } r_1RJHMW0B674DTNETXVQXBGVFGH

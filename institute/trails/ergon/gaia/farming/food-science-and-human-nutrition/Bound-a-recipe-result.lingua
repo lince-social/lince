@@ -1,6 +1,6 @@
 Import "Food-science-and-human-nutrition.lingua"
 
-Bound a recipe result (@food-science-and-human-nutrition-bound-a-recipe-result: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_3RRVQ7WW983J17HATCK2X8K3CN
+Bound a recipe result (@food-science-and-human-nutrition-bound-a-recipe-result: 0, is #chapter, #part-of @food-science-and-human-nutrition, #food-science-and-human-nutrition "Investigate-one-food-across-processes.lingua#r_21NA0ZHZNYRQMXQ88RHHQJ7S6M") { r_3RRVQ7WW983J17HATCK2X8K3CN
 **Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9). Compare with [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1).
 
 Suppose one ingredient contributes exactly 3 units of a component and another contributes an unknown amount from zero through one unit. The dish contains between 3 and 4 units before losses. Uniform portioning scales both endpoints, while unequal portioning introduces new uncertainty.

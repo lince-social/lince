@@ -1,6 +1,6 @@
 Import "Medical-and-clinical-sciences.lingua"
 
-Explore a threshold (@medical-and-clinical-sciences-explore-a-threshold: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_7J8S5F09MEBPQBHSPVVTGFY91G
+Explore a threshold (@medical-and-clinical-sciences-explore-a-threshold: 0, is #chapter, #part-of @medical-and-clinical-sciences, #medical-and-clinical-sciences "Critique-a-clinical-evidence-chain.lingua#r_58CWNQKX3WG3P6GQ14DSPFDZ2V") { r_7J8S5F09MEBPQBHSPVVTGFY91G
 **Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8). Compare with [Tests — uncertainty, reference ranges, and probability](../foundations/Tests-and-probability.lingua#r_160H6D6EXD4HH4D9DA4J5CT9N7).
 
 Changing a numerical threshold changes which fictional observations count as positive. Lowering it can recover previously missed cases and add false positives. Benefits and burdens depend on what happens next in the pathway.

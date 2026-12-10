@@ -1,6 +1,6 @@
 Import "Public-health-and-epidemiology.lingua"
 
-Specify an intervention contrast (@public-health-and-epidemiology-specify-an-intervention-contrast: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_47Q82RA04FSB465MMF9P6YYAW3
+Specify an intervention contrast (@public-health-and-epidemiology-specify-an-intervention-contrast: 0, is #chapter, #part-of @public-health-and-epidemiology, #public-health-and-epidemiology "Standardize-a-comparison.lingua#r_3FQ4SGWWEWSWNYKAQW9RT059TZ") { r_47Q82RA04FSB465MMF9P6YYAW3
 **Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49). Compare with [Derive standardization with a common target population](../../../hephaestus/inquiry/core/Derive-standardization-with-a-common-target-population.lingua#r_004DE1AAF43D50B02CD6B18F9A).
 
 A programme opens at a site whose waiting list was already changing. A before-and-after contrast combines the programme with changes over time. Comparing trends at another site can help only under assumptions about the missing counterfactual.

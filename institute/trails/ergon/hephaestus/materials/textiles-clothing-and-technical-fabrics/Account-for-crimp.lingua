@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Account for crimp (@textiles-clothing-and-technical-fabrics-account-for-crimp: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_7NBRB3AQAHVAVT52Z5GB9VMEDC
+Account for crimp (@textiles-clothing-and-technical-fabrics-account-for-crimp: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Follow-the-production-sequence.lingua#r_140QDNK5NN3R9EHQB20Y52HX32") { r_7NBRB3AQAHVAVT52Z5GB9VMEDC
 **Read.** [Weaving from yarn to cloth](sources/Weaving-from-yarn-to-cloth.lingua#r_5VNEE6YMPEPCFKF1HRSHNSE374), Weaving, yarn paths.
 
 A yarn bends around each crossing. Its path length can exceed the projected length of the cloth. In a paper model 105 cm of strip spans 100 cm of cloth. Extra path length relative to the span is five percent.

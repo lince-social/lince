@@ -1,6 +1,6 @@
 Import "Industrial-ecology-and-lifecycle-assessment.lingua"
 
-Define the delivered function (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_0X01A514V3SD11R0ZMC9WRK7MH
+Define the delivered function (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Draw-the-product-system.lingua#r_6T2DAWTFXGMNE47EN992DEB9A7") { r_0X01A514V3SD11R0ZMC9WRK7MH
 **Read.** [Life Cycle Assessment — Principles and Practice](sources/Method.lingua#r_6M16EF7T44W14FHACJ0SCRTKD8), the goal and scoping phase.
 
 Compare crates for delivering 100 intact loaves. A crate that carries 25 loaves needs four successful trips; one carrying 20 needs five. Comparing one crate with one crate misses the amount of service. State product condition, delivery distance and reuse assumptions before counting material.

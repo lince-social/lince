@@ -1,6 +1,6 @@
 Import "Scientific-reasoning-and-method.lingua"
 
-Separate fit and mechanism (@scientific-reasoning-and-method-separate-fit-and-mechanism: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_531647D32MM3ZQAJNZ069763ZS
+Separate fit and mechanism (@scientific-reasoning-and-method-separate-fit-and-mechanism: 0, is #chapter, #part-of @scientific-reasoning-and-method, #scientific-reasoning-and-method "Hold-a-point-aside.lingua#r_4046AJCZ4MZ57EBJ6T5X05HSJ6") { r_531647D32MM3ZQAJNZ069763ZS
 **Read.** [Distinguish a fitted function from an observation model](../../core/Distinguish a fitted function from an observation model.lingua#r_000ABE05441CF937D7970B1070). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_5V1XP5M289E7D6SCN90EP80EZY).
 
 A line through two readings fixes a slope. Both steady physical drift and a change between two instruments could give exactly those endpoints.

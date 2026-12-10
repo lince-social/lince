@@ -1,6 +1,6 @@
 Import "Pharmacology-and-toxicology.lingua"
 
-Recognise selection (@pharmacology-and-toxicology-recognise-selection: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_7SC9CG5G56M0XSR82DTNBX1DHS
+Recognise selection (@pharmacology-and-toxicology-recognise-selection: 0, is #chapter, #part-of @pharmacology-and-toxicology, #pharmacology-and-toxicology "Locate-the-denominator.lingua#r_675TXMEESM2Y0CTNTS54WV0AT2") { r_7SC9CG5G56M0XSR82DTNBX1DHS
 **Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), About FAERS data, reporting pathways.
 
 Two services see similar events but one begins actively encouraging reports. Its report count may rise without a change in event frequency. Reporting behaviour sits between an occurrence and its appearance in the database.

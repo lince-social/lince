@@ -1,6 +1,6 @@
 Import "Reasoning-and-communication.lingua"
 
-Compare alternatives (@reasoning-and-communication-compare-alternatives: 0, is #chapter, #part-of @reasoning-and-communication) { r_1DDSN6V0QJZ40ND75A7VHA2BP7
+Compare alternatives (@reasoning-and-communication-compare-alternatives: 0, is #chapter, #part-of @reasoning-and-communication, #reasoning-and-communication "Choose-a-representation.lingua#r_5JZBA090NC58EGX6J7CTERWZJ8") { r_1DDSN6V0QJZ40ND75A7VHA2BP7
 **Read.** [Design comparisons that can distinguish competing explanations](../core/Design-comparisons-that-can-distinguish-competing-explanations.lingua#r_0A7E63167B1C0C05400C73A84E). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_540EFNQ9Q0KHEM232FGGG0CH7Z).
 
 The queue fell after a timetable change. Fewer arrivals and faster service can both explain the observation. Count arrivals as well as completions.

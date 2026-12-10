@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Estimate cutting yield (@textiles-clothing-and-technical-fabrics-estimate-cutting-yield: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_162N342B75AZ3531AK7JSA9FWM
+Estimate cutting yield (@textiles-clothing-and-technical-fabrics-estimate-cutting-yield: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Choose-a-construction-for-movement.lingua#r_6QKRYZCXZJYX55GZ1J1A9RCDTB") { r_162N342B75AZ3531AK7JSA9FWM
 **Read.** [Weaving from yarn to cloth](sources/Weaving-from-yarn-to-cloth.lingua#r_5VNEE6YMPEPCFKF1HRSHNSE374), Woven fabric and selvages.
 
 A 2 m by 1 m piece provides 2 m² before edge and cutting losses. Panels occupying 1.5 m² give a geometric yield of 75 percent. Grain direction and defects can prevent using a seemingly large offcut.

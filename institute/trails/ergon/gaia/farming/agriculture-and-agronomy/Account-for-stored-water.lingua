@@ -1,6 +1,6 @@
 Import "Agriculture-and-agronomy.lingua"
 
-Account for stored water (@agriculture-and-agronomy-account-for-stored-water: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_2JCS9TFDYYGRSA1J8WWJJK160G
+Account for stored water (@agriculture-and-agronomy-account-for-stored-water: 0, is #chapter, #part-of @agriculture-and-agronomy, #agriculture-and-agronomy "Design-a-field-comparison.lingua#r_7K1K6H11S4365SWBRB0Q37SQGN") { r_2JCS9TFDYYGRSA1J8WWJJK160G
 **Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1), Chapter opening, standard conditions.
 
 Estimated crop use is one outgoing flow. Rain and irrigation bring water in and drainage carries it out. In a toy bed with 10 mm stored and no other flows, 4 mm rain followed by 3 mm use leaves 11 mm.

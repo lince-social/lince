@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Encode the comparison (@technical-reading-writing-and-visual-communication-encode-the-comparison: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_543ZHXMY24W795SKVQCZEPDGYB
+Encode the comparison (@technical-reading-writing-and-visual-communication-encode-the-comparison: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Declare-agreement.lingua#r_62G8C1Y2MKNR9J00A1E7VGC9FA") { r_543ZHXMY24W795SKVQCZEPDGYB
 **Read.** [Present fitted results without changing their meaning](../../core/Present-fitted-results-without-changing-their-meaning.lingua#r_007FB1C73A1E7E95BA1ABE68C8). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
 
 An axis labelled only “delay” leaves seconds and minutes indistinguishable. A chart using bar length also makes its baseline part of the quantitative claim.

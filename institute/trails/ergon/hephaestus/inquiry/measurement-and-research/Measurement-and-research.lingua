@@ -13,7 +13,7 @@ Import "Sources.lingua"
 Import "research-design-and-experimentation/Research-design-and-experimentation.lingua"
 Import "../metrology/Metrology.lingua"
 
-Measurement and research (@measurement-and-research: 0, is #chapter, #contains "research-design-and-experimentation/Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H", #contains "../metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5") { r_63SRHN81RMJ2MTA76HE11C5WR0
+Measurement and research (@measurement-and-research: 0, is #chapter, #contains "research-design-and-experimentation/Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H", #contains "../metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5", #measurement-and-research "Choose-the-location.lingua#r_0MQCM1PP9ARVRBAW9S1WTVEVKS") { r_63SRHN81RMJ2MTA76HE11C5WR0
 Make and report a bounded measurement; design an informative comparison; follow an investigation from question to conclusion. Begin with quantities and observations; introduce uncertainty, sampling, and later statistical methods where the selected question needs them.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -48,4 +48,6 @@ Make and report a bounded measurement; design an informative comparison; follow 
 - [Defend a measurement study](Defend-a-measurement-study.lingua#r_2T4ECZFTZP4K8DCQ96F8Z6BACF)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292), [Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#measurement-and-research` predicate selects the lessons in reading order.
 } r_63SRHN81RMJ2MTA76HE11C5WR0

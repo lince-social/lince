@@ -1,6 +1,6 @@
 Import "Food-science-and-human-nutrition.lingua"
 
-Retain sampling variation (@food-science-and-human-nutrition-retain-sampling-variation: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_6D78JN9HJFZV2XY7J2NF8CDWV6
+Retain sampling variation (@food-science-and-human-nutrition-retain-sampling-variation: 0, is #chapter, #part-of @food-science-and-human-nutrition, #food-science-and-human-nutrition "Read-censored-values.lingua#r_35JT3ACS5B3Y9167YNPP0YZEMM") { r_6D78JN9HJFZV2XY7J2NF8CDWV6
 **Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9), Preface, sample and analytical metadata.
 
 Two lots have concentrations of 2 and 6 in the same units. Their equal-lot mean is 4. A composite made with three parts of the first and one of the second has concentration 3.

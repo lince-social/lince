@@ -1,6 +1,6 @@
 Import "Knowledge-stewardship-and-open-publication.lingua"
 
-Relative paths (@knowledge-stewardship-and-open-publication-relative-paths: 0, is #chapter, #part-of @knowledge-stewardship-and-open-publication) { r_3RREWWVJC5GZCMDP0ZWAWTSXWB
+Relative paths (@knowledge-stewardship-and-open-publication-relative-paths: 0, is #chapter, #part-of @knowledge-stewardship-and-open-publication, #knowledge-stewardship-and-open-publication "Equivalent-values.lingua#r_43Q1BM24EHX2B3BWDBKNN48Y1T") { r_3RREWWVJC5GZCMDP0ZWAWTSXWB
 **Read.** [Specify which result another investigator can reconstruct](../../core/Specify-which-result-another-investigator-can-reconstruct.lingua#r_0B84B9BB7199B19E8B2B61EF3F). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Findability and reuse](sources/fair.lingua#r_59C1QM4YXGBB8GE2BKW920HX53).
 
 A report opens a chart from a directory outside the archive. Restoring the archive on another machine reveals the dependency. A manifest can identify which files the deposit actually supplies.

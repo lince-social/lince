@@ -1,6 +1,6 @@
 Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
 
-Choose the sampling unit (@fisheries-aquaculture-and-aquatic-biology-choose-the-sampling-unit: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_3TQ17M31967VQ0DDTS88T8PFPH
+Choose the sampling unit (@fisheries-aquaculture-and-aquatic-biology-choose-the-sampling-unit: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology, #fisheries-aquaculture-and-aquatic-biology "Keep-effort-beside-catch.lingua#r_4WPJZY7QKBC7DQCY1162TDTKAC") { r_3TQ17M31967VQ0DDTS88T8PFPH
 **Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567), 5.4.1 Definitions.
 
 One trip may deliver three baskets. Sampling baskets gives larger catches more chances of selection than sampling trips. Record the question before choosing which units enter the frame.

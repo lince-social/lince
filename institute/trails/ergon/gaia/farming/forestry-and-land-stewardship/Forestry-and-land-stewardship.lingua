@@ -11,7 +11,7 @@ Import "Reconcile-revisits.lingua"
 Import "Compare-land-use-claims.lingua"
 Import "Sources.lingua"
 
-Forestry and land stewardship (@forestry-and-land-stewardship: 0, is #chapter) { r_2YCQFY7S7YR040JSVP7DNK6WTR
+Forestry and land stewardship (@forestry-and-land-stewardship: 0, is #chapter, #forestry-and-land-stewardship "Define-the-inventory-area.lingua#r_7PJ6DB7F5C7P2JJWF0J1MVRW9H") { r_2YCQFY7S7YR040JSVP7DNK6WTR
 Forestry studies trees, forests, and their management across long biological and economic timescales. The material connects forest ecology, regeneration, soils, water, disturbance, inventory, harvesting, and restoration, relating the production of timber and other services to continuing ecosystem function.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -41,4 +41,6 @@ Forestry studies trees, forests, and their management across long biological and
 - [Design a restoration review](Design-a-restoration-review.lingua#r_572S7BAB12GWKD7M3RDFSNZKVN)
 
 The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Fruit, nuts, palms, and perennial crops](../Orchards.lingua#r_4PGVMHY31EAJNXCSTDSSNB7VSD), [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
+
+The `#forestry-and-land-stewardship` predicate selects the lessons in reading order.
 } r_2YCQFY7S7YR040JSVP7DNK6WTR

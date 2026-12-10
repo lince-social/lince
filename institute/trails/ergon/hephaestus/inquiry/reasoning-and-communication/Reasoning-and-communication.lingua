@@ -13,7 +13,7 @@ Import "Sources.lingua"
 Import "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua"
 Import "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua"
 
-Reasoning and communication (@reasoning-and-communication: 0, is #chapter, #contains "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT", #contains "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua#r_25XMNVFPR8DZ9N117APVD4ZDJ7") { r_4HHN23A6WFE0YZ8394FZ4A5DTB
+Reasoning and communication (@reasoning-and-communication: 0, is #chapter, #contains "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT", #contains "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua#r_25XMNVFPR8DZ9N117APVD4ZDJ7", #reasoning-and-communication "Define-service-time.lingua#r_5DH535C1YKHQNG69J2YM69KEPC") { r_4HHN23A6WFE0YZ8394FZ4A5DTB
 Reconstruct and question an argument; compare explanation with evidence; read and explain a technical passage. Introduce terminology and argument structure within the route; specialist notation gets its own linked preparation.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -50,4 +50,6 @@ Reconstruct and question an argument; compare explanation with evidence; read an
 - [Present and revise a public argument](Present-and-revise-a-public-argument.lingua#r_2FBHPHNE75486GA6BEQ2RARHGC)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate measurement comparisons sampling and rival explanations](../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088), [Review the chain from question to shared scientific claim](../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#reasoning-and-communication` predicate selects the lessons in reading order.
 } r_4HHN23A6WFE0YZ8394FZ4A5DTB

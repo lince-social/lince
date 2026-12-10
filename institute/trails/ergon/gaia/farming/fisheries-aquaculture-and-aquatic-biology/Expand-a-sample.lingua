@@ -1,6 +1,6 @@
 Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
 
-Expand a sample (@fisheries-aquaculture-and-aquatic-biology-expand-a-sample: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_513JZWKECD8WVVGPRDSDF1Q7RQ
+Expand a sample (@fisheries-aquaculture-and-aquatic-biology-expand-a-sample: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology, #fisheries-aquaculture-and-aquatic-biology "Stratify-by-landing-site.lingua#r_567VTNB5BM5VK6ZDPZSQ03HK4S") { r_513JZWKECD8WVVGPRDSDF1Q7RQ
 **Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567), 5.4.2, raising factor example.
 
 An illustrative frame contains twenty comparable trips. An equal-probability sample of four lands 8, 10, 12 and 10 kg. Its mean of 10 kg gives a total estimate of 200 kg. The unobserved trips need not each land ten.

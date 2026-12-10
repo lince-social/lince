@@ -1,6 +1,6 @@
 Import "Scientific-reasoning-and-method.lingua"
 
-Analyse observation error (@scientific-reasoning-and-method-analyse-observation-error: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_3DC23B52W2S96AQWJ3AS2957GZ
+Analyse observation error (@scientific-reasoning-and-method-analyse-observation-error: 0, is #chapter, #part-of @scientific-reasoning-and-method, #scientific-reasoning-and-method "Model-a-causal-alternative.lingua#r_5252JR0X9GZ4RHFQ2DV6YMGN4Y") { r_3DC23B52W2S96AQWJ3AS2957GZ
 **Read.** [Separate observed variation from uncertainty about a result](../../core/Separate-observed-variation-from-uncertainty-about-a-result.lingua#r_0A1A2CA3D01039474C1F5678C7). Follow the worked argument through its practice or review question.
 
 An instrument may consistently deviate from the quantity of interest. Repeated readings can quantify variation around that biased response without identifying the bias. A separate reference comparison addresses a different premise.

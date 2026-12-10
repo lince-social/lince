@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Follow one numeral (@technical-reading-writing-and-visual-communication-follow-one-numeral: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_50P7XRR1S2ECZ8NW837ZYNNGAK
+Follow one numeral (@technical-reading-writing-and-visual-communication-follow-one-numeral: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Encode-the-comparison.lingua#r_543ZHXMY24W795SKVQCZEPDGYB") { r_50P7XRR1S2ECZ8NW837ZYNNGAK
 **Read.** [Connect each claim to observations methods and premises](../../core/Connect-each-claim-to-observations-methods-and-premises.lingua#r_00085ECCDE383B7726ECB440F6). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
 
 A report says waiting time fell. Trace that sentence to a row, trace the row to arrival and service times, then check how unfinished visits were handled.

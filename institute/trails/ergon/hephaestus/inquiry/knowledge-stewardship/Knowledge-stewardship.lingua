@@ -12,7 +12,7 @@ Import "Practice-succession.lingua"
 Import "Sources.lingua"
 Import "knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua"
 
-Knowledge stewardship (@knowledge-stewardship: 0, is #chapter, #contains "knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua#r_1RJHMW0B674DTNETXVQXBGVFGH") { r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53
+Knowledge stewardship (@knowledge-stewardship: 0, is #chapter, #contains "knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua#r_1RJHMW0B674DTNETXVQXBGVFGH", #knowledge-stewardship "Record-custody.lingua#r_6X1AJC3RJS36V1C033T8960KX0") { r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53
 Connect a small reading collection; describe an edition and useful passage; preserve and restore a declared selection. Start with ordinary reading and file use; introduce bibliography, provenance, publication terms, and retention as the work requires.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -46,4 +46,6 @@ Connect a small reading collection; describe an edition and useful passage; pres
 - [Transfer responsibility for a collection](Transfer-responsibility-for-a-collection.lingua#r_1MSF3FRF326MBW4WJSQJ2ZC93H)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a traceable report correction and fresh restoration](../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6), [Review reporting criticism and the limits of reproduced evidence](../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#knowledge-stewardship` predicate selects the lessons in reading order.
 } r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53

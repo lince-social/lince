@@ -1,6 +1,6 @@
 Import "Food-science-and-human-nutrition.lingua"
 
-Scale a reference amount (@food-science-and-human-nutrition-scale-a-reference-amount: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_6TG275WMS582GF0R955FV4TX2Y
+Scale a reference amount (@food-science-and-human-nutrition-scale-a-reference-amount: 0, is #chapter, #part-of @food-science-and-human-nutrition, #food-science-and-human-nutrition "Recognise-water-loss.lingua#r_55WGDN61MF93A718T65ZS6M0P4") { r_6TG275WMS582GF0R955FV4TX2Y
 **Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9), Details on information in Foundation Foods, nutrient values.
 
 In an invented table a component contributes 4 g per 100 g edible portion. A 75 g portion contains 3 g under the homogeneous-mixture assumption. A portion weighed with inedible peel requires a different input mass.

@@ -1,6 +1,6 @@
 Import "Industrial-ecology-and-lifecycle-assessment.lingua"
 
-Scale an inventory (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_5DC47N0KVWER274RHNTF0DXD62
+Scale an inventory (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Handle-shared-production.lingua#r_43WDGTXG0TP00X32R8V37TGKQ1") { r_5DC47N0KVWER274RHNTF0DXD62
 **Read.** [Life Cycle Assessment — Principles and Practice](sources/Method.lingua#r_6M16EF7T44W14FHACJ0SCRTKD8), the inventory-analysis phase.
 
 If a tray requires 4 kg of material and provides 40 deliveries before retirement, the allocated initial material is 0.10 kg per delivery in a simple equal-use model. At only ten deliveries the value becomes 0.40 kg. Cleaning water and return transport accrue each time and scale differently.

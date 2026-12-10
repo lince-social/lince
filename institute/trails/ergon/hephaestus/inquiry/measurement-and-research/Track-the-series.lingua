@@ -1,6 +1,6 @@
 Import "Measurement-and-research.lingua"
 
-Track the series (@measurement-and-research-track-the-series: 0, is #chapter, #part-of @measurement-and-research) { r_48SZDDNCS6X8AEVFGDRVPGA1A8
+Track the series (@measurement-and-research-track-the-series: 0, is #chapter, #part-of @measurement-and-research, #measurement-and-research "Name-the-sampling-unit.lingua#r_6YGHE2AH9HG7PQ6SEEABEPQRZZ") { r_48SZDDNCS6X8AEVFGDRVPGA1A8
 **Read.** [Separate observed variation from uncertainty about a result](../core/Separate-observed-variation-from-uncertainty-about-a-result.lingua#r_0A1A2CA3D01039474C1F5678C7). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_3B9NRRVE12NMHDCKSKHAQRJ990).
 
 A morning series spans one degree while a week of mornings spans three. The change of time window changes which variation enters the range.

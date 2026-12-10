@@ -10,7 +10,7 @@ Import "Separate-fit-and-mechanism.lingua"
 Import "Hold-a-point-aside.lingua"
 Import "Repeat-with-new-evidence.lingua"
 Import "Sources.lingua"
-Scientific reasoning and method (@scientific-reasoning-and-method: 0, is #chapter) { r_1M32MPPA03R1H4RJ3M3SSG8TXT
+Scientific reasoning and method (@scientific-reasoning-and-method: 0, is #chapter, #scientific-reasoning-and-method "Specify-a-prediction.lingua#r_6176952HN362WPVJXPHH48B1FP") { r_1M32MPPA03R1H4RJ3M3SSG8TXT
 Scientific reasoning connects questions, observations, models, predictions, and evidence. The material examines how explanations are proposed, tested, criticised, and revised, including causality, uncertainty, competing hypotheses, and the difference between a useful model and the world it describes.
 
 **Common preparation developed:** [Intervention questions](../../core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua) begin the eighth inquiry block. Explicit identification assumptions, competing causal accounts with the same observed law, adjustment/selection counterexamples and sensitivity reasoning prepare branch entry. Full scientific-method, advanced causal and independent research formation remain pending.
@@ -42,4 +42,6 @@ Scientific reasoning connects questions, observations, models, predictions, and 
 - [Revise an explanatory model](Revise-an-explanatory-model.lingua#r_2XKJS9WDNA1WND2PPZ1TYF8S1D)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate measurement comparisons sampling and rival explanations](../../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088), [Review the chain from question to shared scientific claim](../../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#scientific-reasoning-and-method` predicate selects the lessons in reading order.
 } r_1M32MPPA03R1H4RJ3M3SSG8TXT

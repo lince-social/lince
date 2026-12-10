@@ -1,6 +1,6 @@
 Import "Forestry-and-land-stewardship.lingua"
 
-Measure area and density (@forestry-and-land-stewardship-measure-area-and-density: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_3CRJ1PDEH8QHNXMKQSXB832ZR8
+Measure area and density (@forestry-and-land-stewardship-measure-area-and-density: 0, is #chapter, #part-of @forestry-and-land-stewardship, #forestry-and-land-stewardship "Define-an-eligible-stem.lingua#r_61XS6QBCJ4RQYY6C7KFG27W7NM") { r_3CRJ1PDEH8QHNXMKQSXB832ZR8
 **Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q), Section 2.2, tract description.
 
 A hypothetical 20 m by 25 m plot covers 500 m² or 0.05 ha. Ten eligible trees correspond to 200 trees per hectare inside the sampled patch. Extrapolation beyond the patch requires a design.

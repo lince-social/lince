@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Choose a reader (@technical-reading-writing-and-visual-communication-choose-a-reader: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_2WKZ10F7D006A36Q8T5VBMXBVW
+Choose a reader (@technical-reading-writing-and-visual-communication-choose-a-reader: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Follow-one-numeral.lingua#r_50P7XRR1S2ECZ8NW837ZYNNGAK") { r_2WKZ10F7D006A36Q8T5VBMXBVW
 **Read.** [Define the question and audience of a scientific report](../../core/Define-the-question-and-audience-of-a-scientific-report.lingua#r_00B75D987D4D8ED671FEFD6861). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
 
 A maintenance crew needs the unit, acceptable range and measurement timing. A research reviewer also needs the sampling and fitting procedure. Both should be able to locate the original table.

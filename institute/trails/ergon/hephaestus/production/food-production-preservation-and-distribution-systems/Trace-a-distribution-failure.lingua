@@ -1,6 +1,6 @@
 Import "Food-production-preservation-and-distribution-systems.lingua"
 
-Trace a distribution failure (@food-production-preservation-and-distribution-systems-trace-a-distribution-failure: 0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_58J38N93DGVKJQMZ2408BRSJ87
+Trace a distribution failure (@food-production-preservation-and-distribution-systems-trace-a-distribution-failure: 0, is #chapter, #part-of @food-production-preservation-and-distribution-systems, #food-production-preservation-and-distribution-systems "Compare-preservation-strategies.lingua#r_6Z6XH2EXRDZXTWZZ96VA2PX2Q6") { r_58J38N93DGVKJQMZ2408BRSJ87
 **Read.** [Food chain hygiene](sources/Food-chain-hygiene.lingua#r_7EDS90CKH089T3EMD81X0NG61C). Read alongside the relevant passage in [Readings for food production preservation and distribution systems](Sources.lingua#r_12KYFCDA9VWGWZQD72Q119GY14).
 
 Read the Codex sections on transportation and product information. A lot is divided at a depot and later combined in one shipment. Tracing only the final shipment cannot identify every recipient of the original lot.

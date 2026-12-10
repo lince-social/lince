@@ -1,6 +1,6 @@
 Import "Food-science-and-human-nutrition.lingua"
 
-Link raw and cooked states (@food-science-and-human-nutrition-link-raw-and-cooked-states: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_2YHGA3SCADK1PYBWM7A01B3XGW
+Link raw and cooked states (@food-science-and-human-nutrition-link-raw-and-cooked-states: 0, is #chapter, #part-of @food-science-and-human-nutrition, #food-science-and-human-nutrition "Assess-a-pooled-assay.lingua#r_14N1SNNJXYHD0Q77195Q0Q8T6N") { r_2YHGA3SCADK1PYBWM7A01B3XGW
 **Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9). Compare with [Food production and Nutrients](../Nutrition.lingua#r_6K5MKDYYSKVCXVYQE2YJDXGG2W).
 
 Foundation Foods identifies foods through preparation and sample metadata. A cooked mass can differ from the edible raw mass through water uptake or loss. Matching a cooked portion with a raw row implicitly treats the compositions as interchangeable.

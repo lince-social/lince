@@ -11,7 +11,7 @@ Import "Size-the-distribution-window.lingua"
 Import "Compare-a-preservation-change.lingua"
 Import "Sources.lingua"
 
-Food production, preservation, and distribution systems (@food-production-preservation-and-distribution-systems: 0, is #chapter) { r_0PD1Z8HC1DYXAHK5BP6DKQJ853
+Food production, preservation, and distribution systems (@food-production-preservation-and-distribution-systems: 0, is #chapter, #food-production-preservation-and-distribution-systems "Locate-the-loss-boundary.lingua#r_5X1BRKRZH190KQC65ABFD9JR5K") { r_0PD1Z8HC1DYXAHK5BP6DKQJ853
 This material follows food from biological production through handling, processing, storage, and distribution. It connects farms, fisheries, mills, processing facilities, refrigeration, packaging, testing, transport, and waste recovery with the recurring work required to feed people and sustain technical communities.
 
 **Parent:** [Production engineering — processes, flow, quality and continuing operation](../Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4).
@@ -41,4 +41,6 @@ This material follows food from biological production through handling, processi
 - [Investigate a disrupted food route](Investigate-a-disrupted-food-route.lingua#r_7Z6B0AW94BMPJMJHR737M4D2R9)
 
 The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
+
+The `#food-production-preservation-and-distribution-systems` predicate selects the lessons in reading order.
 } r_0PD1Z8HC1DYXAHK5BP6DKQJ853

@@ -1,6 +1,6 @@
 Import "Public-health-and-epidemiology.lingua"
 
-Bound unobserved outcomes (@public-health-and-epidemiology-bound-unobserved-outcomes: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_4D3KVQ1HXZRRPX5KV9EYMNWN2R
+Bound unobserved outcomes (@public-health-and-epidemiology-bound-unobserved-outcomes: 0, is #chapter, #part-of @public-health-and-epidemiology, #public-health-and-epidemiology "Audit-a-population-programme.lingua#r_128MM6SKEEZ3K2XG2YRKGM42JH") { r_4D3KVQ1HXZRRPX5KV9EYMNWN2R
 **Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49). Compare with [Define the intervention and the outcome before interpreting a comparison](../../../hephaestus/inquiry/core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua#r_00FA563341E5F9066E5628AADE).
 
 Among 100 eligible people, 70 complete follow-up and seven have the outcome. If all thirty unobserved outcomes are possible, the crude risk ranges from 7% to 37%. The observed fraction 7/70 requires assumptions to generalise.

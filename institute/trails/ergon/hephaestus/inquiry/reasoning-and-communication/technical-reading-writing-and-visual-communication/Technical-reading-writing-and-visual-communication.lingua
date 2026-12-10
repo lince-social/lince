@@ -10,7 +10,7 @@ Import "Declare-agreement.lingua"
 Import "Resolve-an-objection.lingua"
 Import "Correct-the-source.lingua"
 Import "Sources.lingua"
-Technical reading, writing, and visual communication (@technical-reading-writing-and-visual-communication: 0, is #chapter) { r_25XMNVFPR8DZ9N117APVD4ZDJ7
+Technical reading, writing, and visual communication (@technical-reading-writing-and-visual-communication: 0, is #chapter, #technical-reading-writing-and-visual-communication "Choose-a-reader.lingua#r_2WKZ10F7D006A36Q8T5VBMXBVW") { r_25XMNVFPR8DZ9N117APVD4ZDJ7
 Technical communication explains complex ideas and procedures while preserving their assumptions and limits. The material covers scientific papers, mathematical exposition, specifications, drawings, diagrams, reports, and communication across disciplines, including the connecting explanations that make a joined library useful.
 
 **Parent:** [Reasoning and communication](../Reasoning-and-communication.lingua#r_4HHN23A6WFE0YZ8394FZ4A5DTB).
@@ -40,4 +40,6 @@ Technical communication explains complex ideas and procedures while preserving t
 - [Defend an illustrated report](Defend-an-illustrated-report.lingua#r_7RRBREVSKCVJEAGWZSG0QGENYZ)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6), [Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#technical-reading-writing-and-visual-communication` predicate selects the lessons in reading order.
 } r_25XMNVFPR8DZ9N117APVD4ZDJ7

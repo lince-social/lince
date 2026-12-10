@@ -1,6 +1,6 @@
 Import "Agriculture-and-agronomy.lingua"
 
-A site calendar (@agriculture-and-agronomy-a-site-calendar: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_0D6WKMA2FH1RQP85110F1A8JEE
+A site calendar (@agriculture-and-agronomy-a-site-calendar: 0, is #chapter, #part-of @agriculture-and-agronomy, #agriculture-and-agronomy "Root-zone-storage.lingua#r_5KTXRJSW90M7VSYVXVHB2HEPFX") { r_0D6WKMA2FH1RQP85110F1A8JEE
 **Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1). Compare with [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5).
 
 Compare early and late lettuce entries in the FAO growth-stage table. Cultivar, planting month and observation method can move the transition date. A calendar copied from a cooler site might place peak demand after the actual canopy has closed.

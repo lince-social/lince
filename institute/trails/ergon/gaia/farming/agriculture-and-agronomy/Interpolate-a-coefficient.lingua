@@ -1,6 +1,6 @@
 Import "Agriculture-and-agronomy.lingua"
 
-Interpolate a coefficient (@agriculture-and-agronomy-interpolate-a-coefficient: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_4QC4SC4MMHDH309QS88T32GHZY
+Interpolate a coefficient (@agriculture-and-agronomy-interpolate-a-coefficient: 0, is #chapter, #part-of @agriculture-and-agronomy, #agriculture-and-agronomy "Account-for-stored-water.lingua#r_2JCS9TFDYYGRSA1J8WWJJK160G") { r_4QC4SC4MMHDH309QS88T32GHZY
 **Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1), Construction of the Kc curve.
 
 Between two specified stage endpoints, a straight segment assumes steady change. From 0.4 to 1.0, its midpoint is 0.7. The midpoint of the dates must also be the midpoint of the segment for that calculation to apply.

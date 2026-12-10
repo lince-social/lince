@@ -1,6 +1,6 @@
 Import "Food-production-preservation-and-distribution-systems.lingua"
 
-Size the distribution window (0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_1S8FPPFHHR2HRV7J024NWRYHPG
+Size the distribution window (0, is #chapter, #part-of @food-production-preservation-and-distribution-systems, #food-production-preservation-and-distribution-systems "Compare-a-preservation-change.lingua#r_629D43BEGFTHZXB78RK25TD4SB") { r_1S8FPPFHHR2HRV7J024NWRYHPG
 **Read.** [Food loss measurement](sources/Losses.lingua#r_37X8W033ST5FCV4XQXTTF4TAWH), the description of intermediaries and processors along the value chain.
 
 A packing shed completes 12 crates per hour. A truck leaves with at most 30 after two hours. With an empty starting queue, only 24 crates are ready, leaving six spaces unused despite another 20 crates waiting unprocessed. Increasing vehicle capacity cannot fix the packing bottleneck.

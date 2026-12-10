@@ -1,6 +1,6 @@
 Import "Pharmacology-and-toxicology.lingua"
 
-Distinguish exposure from outcome (@pharmacology-and-toxicology-distinguish-exposure-from-outcome: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_6JG5Z3P8H88EQRNE7050BE7EE3
+Distinguish exposure from outcome (@pharmacology-and-toxicology-distinguish-exposure-from-outcome: 0, is #chapter, #part-of @pharmacology-and-toxicology, #pharmacology-and-toxicology "Read-a-report-as-one-unit.lingua#r_4QNGEH7VE7XF6Q1W2XRHX8AC9T") { r_6JG5Z3P8H88EQRNE7050BE7EE3
 **Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), About FAERS data.
 
 A fictional report lists a product and a symptom first observed later. Temporal order permits a hypothesis. Background illness and another exposure remain possible explanations.

@@ -12,7 +12,7 @@ Import "Review-the-reasoning.lingua"
 Import "Sources.lingua"
 Import "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua"
 
-Learning and teaching (@learning-and-teaching: 0, is #chapter, #contains "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM") { r_1JERVDF9ND9GX4T1AGV0PE1HT3
+Learning and teaching (@learning-and-teaching: 0, is #chapter, #contains "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM", #learning-and-teaching "Learn-a-distinction.lingua#r_1RMMZQRP261NDD4R34P6JK210R") { r_1JERVDF9ND9GX4T1AGV0PE1HT3
 Organise one's learning; teach a selected idea; hand over a practical method. The required subject knowledge depends on what is being taught; general pedagogy does not require completing a Hephaestus curriculum.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -46,4 +46,6 @@ Organise one's learning; teach a selected idea; hand over a practical method. Th
 - [Teach and revise one idea](Teach-and-revise-one-idea.lingua#r_6E9M4KXVR0Z9KN29GG4QWSDPBG)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a lesson through contrasting responses and independent transfer](../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551), [Review learning assessment and the evidence for independent capability](../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#learning-and-teaching` predicate selects the lessons in reading order.
 } r_1JERVDF9ND9GX4T1AGV0PE1HT3

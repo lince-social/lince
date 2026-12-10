@@ -1,6 +1,6 @@
 Import "Research-design-and-experimentation.lingua"
 
-Hold a cause steady (@research-design-and-experimentation-hold-a-cause-steady: 0, is #chapter, #part-of @research-design-and-experimentation) { r_3N7TRT8X7RN65FG3EYJE88GSAE
+Hold a cause steady (@research-design-and-experimentation-hold-a-cause-steady: 0, is #chapter, #part-of @research-design-and-experimentation, #research-design-and-experimentation "Randomize-within-a-pair.lingua#r_21HXXVQR9XJVDQ74928Q0VFA22") { r_3N7TRT8X7RN65FG3EYJE88GSAE
 **Read.** [Design comparisons that can distinguish competing explanations](../../core/Design-comparisons-that-can-distinguish-competing-explanations.lingua#r_0A7E63167B1C0C05400C73A84E). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_76DGVZ1CC3QFEFNH0V3DR7AS0T).
 
 Paper from one packet feels thicker. If all thick sheets receive method A, packet and method are confounded. Assigning both methods within each packet separates those comparisons.

@@ -1,6 +1,6 @@
 Import "Forestry-and-land-stewardship.lingua"
 
-Define an eligible stem (@forestry-and-land-stewardship-define-an-eligible-stem: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_61XS6QBCJ4RQYY6C7KFG27W7NM
+Define an eligible stem (@forestry-and-land-stewardship-define-an-eligible-stem: 0, is #chapter, #part-of @forestry-and-land-stewardship, #forestry-and-land-stewardship "Track-regeneration.lingua#r_3Z348E9B8HEMYH22DWJJCH488B") { r_61XS6QBCJ4RQYY6C7KFG27W7NM
 **Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q), Section 5.3, F3 tree and stump form.
 
 Two teams count different totals at the same place. One includes every seedling and the other applies a stem diameter threshold. Keeping the threshold beside the count makes a future repeat interpretable.

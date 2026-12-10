@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Measure ends and picks (@textiles-clothing-and-technical-fabrics-measure-ends-and-picks: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_7QD7HZ7S3PG6QNPXZSCBB9116N
+Measure ends and picks (@textiles-clothing-and-technical-fabrics-measure-ends-and-picks: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Interpret-a-repeat.lingua#r_5VRST0N46R8J4CWAACWMNCFF92") { r_7QD7HZ7S3PG6QNPXZSCBB9116N
 **Read.** [Weaving from yarn to cloth](sources/Weaving-from-yarn-to-cloth.lingua#r_5VNEE6YMPEPCFKF1HRSHNSE374), Warp and filling yarns.
 
 A count needs a direction and a length. Across a 2 cm width a teaching sample has 24 warp ends. It has 12 ends/cm. Counting weft picks in the same square measures a different density.

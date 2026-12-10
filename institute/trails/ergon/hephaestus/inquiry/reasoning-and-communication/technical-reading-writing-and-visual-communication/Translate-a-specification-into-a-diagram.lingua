@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Translate a specification into a diagram (@technical-reading-writing-and-visual-communication-translate-a-specification-into-a-diagram: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_2N77B28MRCZZP1A9AWAB7Y15XR
+Translate a specification into a diagram (@technical-reading-writing-and-visual-communication-translate-a-specification-into-a-diagram: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Present-quantities-accessibly.lingua#r_78VRPX8P90B994W5SW4QNJZNV9") { r_2N77B28MRCZZP1A9AWAB7Y15XR
 **Read.** [Make an argument understandable challengeable and preservable](../../core/Make-an-argument-understandable-challengeable-and-preservable.lingua#r_094622380644F206A98B67A516). Follow the worked argument through its practice or review question.
 
 A sentence specifying dependencies can be drawn as boxes connected by arrows. The arrow must have one stated meaning. Temporal order and evidence support cannot be interchanged without changing the argument.

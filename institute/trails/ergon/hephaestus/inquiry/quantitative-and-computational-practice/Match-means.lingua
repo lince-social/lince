@@ -1,6 +1,6 @@
 Import "Quantitative-and-computational-practice.lingua"
 
-Match means (@quantitative-and-computational-practice-match-means: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_7KAE7H2D4T6B97DKG9MGGR6SDC
+Match means (@quantitative-and-computational-practice-match-means: 0, is #chapter, #part-of @quantitative-and-computational-practice, #quantitative-and-computational-practice "Update-the-sample-space.lingua#r_163KYF6S0RZHM0SXVVQYM4YR1S") { r_7KAE7H2D4T6B97DKG9MGGR6SDC
 **Read.** [Describe a chance quantity by its weighted mean and spread](../core/Describe-a-chance-quantity-by-its-weighted-mean-and-spread.lingua#r_0A9487B256CD8C0ED0083290DA). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_7WKSQZKXXDM71FTRZBP6EP1G4H).
 
 A display always reading one has the same average as a display equally likely to read zero or two. Their fluctuation matters to any threshold-triggered decision.

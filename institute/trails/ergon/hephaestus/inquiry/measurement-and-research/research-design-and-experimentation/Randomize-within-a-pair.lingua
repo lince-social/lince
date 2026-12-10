@@ -1,6 +1,6 @@
 Import "Research-design-and-experimentation.lingua"
 
-Randomize within a pair (@research-design-and-experimentation-randomize-within-a-pair: 0, is #chapter, #part-of @research-design-and-experimentation) { r_21HXXVQR9XJVDQ74928Q0VFA22
+Randomize within a pair (@research-design-and-experimentation-randomize-within-a-pair: 0, is #chapter, #part-of @research-design-and-experimentation, #research-design-and-experimentation "Choose-the-statistic.lingua#r_7PN1FDA0B0ZYWA1AYDH31SWK3W") { r_21HXXVQR9XJVDQ74928Q0VFA22
 **Read.** [Derive what randomized comparisons average over](../../core/Derive-what-randomized-comparisons-average-over.lingua#r_0BA266DD53DF13150425227195). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_76DGVZ1CC3QFEFNH0V3DR7AS0T).
 
 In a pair receiving one A and one B, flipping a coin assigns either AB or BA. Allowing AA or BB during analysis would invent allocations the experiment excluded.

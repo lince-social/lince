@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Define a conformance profile (@standards-interoperability-and-quality-infrastructure-define-a-conformance-profile: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_1071EANNEJJ3SXZYA24JV5Y0MK
+Define a conformance profile (@standards-interoperability-and-quality-infrastructure-define-a-conformance-profile: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Plan-a-comparison-across-laboratories.lingua#r_31SY59V7FHEPT9R3RY9V48G7F0") { r_1071EANNEJJ3SXZYA24JV5Y0MK
 **Read.** [Implementation experience](sources/Implementation-experience.lingua#r_02RQ5C3RXBVWQGFD6NJN8K9AA7). Read alongside the relevant passage in [Readings for standards interoperability and quality infrastructure](Sources.lingua#r_2MD8AP43P7NZ5K8AN9TRTVS111).
 
 A specification permits an optional date precision. A constrained reader accepts only day precision. The same file can conform to the base specification and lie outside this particular profile. A profile needs an explicit relationship to the base edition.

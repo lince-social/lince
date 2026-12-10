@@ -1,6 +1,6 @@
 Import "Forestry-and-land-stewardship.lingua"
 
-Relate diameter to basal area (@forestry-and-land-stewardship-relate-diameter-to-basal-area: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_6WG4HCN9KNA5WD4ZFYK962FT9Q
+Relate diameter to basal area (@forestry-and-land-stewardship-relate-diameter-to-basal-area: 0, is #chapter, #part-of @forestry-and-land-stewardship, #forestry-and-land-stewardship "Design-a-restoration-review.lingua#r_572S7BAB12GWKD7M3RDFSNZKVN") { r_6WG4HCN9KNA5WD4ZFYK962FT9Q
 **Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q). Compare with [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5).
 
 The circular cross-section model gives area πd²/4. Doubling diameter multiplies area by four. Thus two stands with the same average diameter can differ in total basal area. Irregular stems and measurement position complicate the approximation.

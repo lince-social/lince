@@ -1,6 +1,6 @@
 Import "Knowledge-stewardship.lingua"
 
-Restore meaning (@knowledge-stewardship-restore-meaning: 0, is #chapter, #part-of @knowledge-stewardship) { r_2Z7JGMXA0RXA5T1MGS5RY81FJ7
+Restore meaning (@knowledge-stewardship-restore-meaning: 0, is #chapter, #part-of @knowledge-stewardship, #knowledge-stewardship "Correct-a-catalogue.lingua#r_5XRGC0NXZ8H0CGZ9PG8M24J1FC") { r_2Z7JGMXA0RXA5T1MGS5RY81FJ7
 **Read.** [Choose what reproduction and agreement must mean](../core/Choose-what-reproduction-and-agreement-must-mean.lingua#r_0007920F72B17072C61C9F4689). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_7MJA6CD185QFBBTG9E7GY4M95W).
 
 A restored file has the expected digest but its column names use obsolete abbreviations. The bytes survived. Retaining the data dictionary would preserve a different dependency.

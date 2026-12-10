@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Test technical fabric performance (@textiles-clothing-and-technical-fabrics-test-technical-fabric-performance: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_5ED6AFHJ70P9F5CDX0B1T5YRMY
+Test technical fabric performance (@textiles-clothing-and-technical-fabrics-test-technical-fabric-performance: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Investigate-a-textile-through-its-service-life.lingua#r_14YC6B9B08E1XWDS7HR8HGQQZ5") { r_5ED6AFHJ70P9F5CDX0B1T5YRMY
 **Read.** [How textile objects change](sources/How-textile-objects-change.lingua#r_2R0EPZ3PNC0TZZCSTH3R9FWJ3K). Read alongside the relevant passage in [Sources for Textiles, clothing, and technical fabrics](Sources.lingua#r_6ST3MAD3TJKJRRBAF05CF5PKWH).
 
 A filter fabric may retain particles while reducing airflow. A useful comparison holds the test conditions and active area constant and reports both retention and pressure drop. For a benign paper calculation, 20 of 100 counted test beads pass a mesh. The observed retention is 80 percent for these beads.

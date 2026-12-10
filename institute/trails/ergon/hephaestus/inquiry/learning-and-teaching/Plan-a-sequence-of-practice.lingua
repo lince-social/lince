@@ -1,6 +1,6 @@
 Import "Learning-and-teaching.lingua"
 
-Plan a sequence of practice (@learning-and-teaching-plan-a-sequence-of-practice: 0, is #chapter, #part-of @learning-and-teaching) { r_09SFVA26CEJV63SAKHW5AX7WGS
+Plan a sequence of practice (@learning-and-teaching-plan-a-sequence-of-practice: 0, is #chapter, #part-of @learning-and-teaching, #learning-and-teaching "Select-representation-and-feedback.lingua#r_0AP6ZZ2Q0793WJHHM0HX5X3787") { r_09SFVA26CEJV63SAKHW5AX7WGS
 **Read.** [Hand over a practical method and make its limits observable](../core/Hand-over-a-practical-method-and-make-its-limits-observable.lingua#r_003F2F980FE4FCF88BC8DFD75D). Follow the worked argument through its practice or review question.
 
 A study sequence alternates explanation, attempted retrieval and feedback. An attempt made with the answer open has a different interpretation from one after a delay. Keep assistance and delay in the study record.

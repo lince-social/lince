@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Correct the source (@technical-reading-writing-and-visual-communication-correct-the-source: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_1PN42PBBEABDFV995443QWP8ZN
+Correct the source (@technical-reading-writing-and-visual-communication-correct-the-source: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Translate-a-specification-into-a-diagram.lingua#r_2N77B28MRCZZP1A9AWAB7Y15XR") { r_1PN42PBBEABDFV995443QWP8ZN
 **Read.** [Propagate an input correction through results and claims](../../core/Propagate-an-input-correction-through-results-and-claims.lingua#r_00C74BD12910BF5B4A3ACDBD21). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
 
 A table header labels hours as minutes. If every underlying duration is in hours, changing only the caption may still leave a derived rate off by a factor of sixty.

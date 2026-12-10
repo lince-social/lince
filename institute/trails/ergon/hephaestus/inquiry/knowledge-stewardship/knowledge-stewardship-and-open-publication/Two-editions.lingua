@@ -1,6 +1,6 @@
 Import "Knowledge-stewardship-and-open-publication.lingua"
 
-Two editions (@knowledge-stewardship-and-open-publication-two-editions: 0, is #chapter, #part-of @knowledge-stewardship-and-open-publication) { r_7RDSWH0QDJ8AC9ZXNWVJCEBMD8
+Two editions (@knowledge-stewardship-and-open-publication-two-editions: 0, is #chapter, #part-of @knowledge-stewardship-and-open-publication, #knowledge-stewardship-and-open-publication "Permission-to-reuse.lingua#r_3F7Q49DP8BQDKT0HPWHYJ9500P") { r_7RDSWH0QDJ8AC9ZXNWVJCEBMD8
 **Read.** [Propagate an input correction through results and claims](../../core/Propagate-an-input-correction-through-results-and-claims.lingua#r_00C74BD12910BF5B4A3ACDBD21). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Findability and reuse](sources/fair.lingua#r_59C1QM4YXGBB8GE2BKW920HX53).
 
 An editor corrects a station name. Keep an edition-specific identifier for the old table and a documented link to the correction. Readers of the earlier article can now reconstruct what it cited.

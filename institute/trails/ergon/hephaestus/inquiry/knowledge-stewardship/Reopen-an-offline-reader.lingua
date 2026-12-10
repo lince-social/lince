@@ -1,6 +1,6 @@
 Import "Knowledge-stewardship.lingua"
 
-Reopen an offline reader (@knowledge-stewardship-reopen-an-offline-reader: 0, is #chapter, #part-of @knowledge-stewardship) { r_6NPRRFDF5AEAKM34S1JYMPDZZT
+Reopen an offline reader (@knowledge-stewardship-reopen-an-offline-reader: 0, is #chapter, #part-of @knowledge-stewardship, #knowledge-stewardship "Evaluate-losses-under-migration.lingua#r_22XEXXSQZ1EH1KJXRTCT07A3Y1") { r_6NPRRFDF5AEAKM34S1JYMPDZZT
 **Read.** [Preserve a reconstructible study and test restoration](../reproducible-computation/publication/Archiving-and-restoration.lingua#r_1MKF7WR9CNMVP8WG4EJ5HZ05W7). Follow the worked argument through its practice or review question.
 
 A local reader opens a source by a relative location and an edition key. Move the whole directory, remove network access and determine which dependencies were silently external.

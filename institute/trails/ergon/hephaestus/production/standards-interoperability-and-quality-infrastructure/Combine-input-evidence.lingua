@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Combine input evidence (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_2D3G3QKR6S7DMJDN8YV6CJ6785
+Combine input evidence (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Version-a-conformity-claim.lingua#r_2TX2GV7RCFP4TPEJ46S2W3PCT8") { r_2D3G3QKR6S7DMJDN8YV6CJ6785
 **Read.** [International vocabulary of metrology](sources/Traceability.lingua#r_6HVB1JHEA55TWKYHC0SS1G079G), note 4 on branched measurement models.
 
 For area calculated from measured length and width, both dimensions need supporting measurement evidence. A 200 mm by 100 mm rectangle has nominal area 20,000 square millimetres. If both dimensions may differ by 1 mm, a conservative upper area is 201 times 101, or 20,301. Treating the input errors as independent statistical uncertainties is an additional assumption.

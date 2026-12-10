@@ -11,7 +11,7 @@ Import "Account-for-stored-water.lingua"
 Import "Design-a-field-comparison.lingua"
 Import "Sources.lingua"
 
-Agriculture and agronomy (@agriculture-and-agronomy: 0, is #chapter) { r_5WNCD0H2PEAHZRZKPQEM7JMC7P
+Agriculture and agronomy (@agriculture-and-agronomy: 0, is #chapter, #agriculture-and-agronomy "From-depth-to-volume.lingua#r_2AFW6RYPPC2V61CJ3N456JBX1D") { r_5WNCD0H2PEAHZRZKPQEM7JMC7P
 Agronomy studies crops and the systems that sustain their production. The material connects soil, water, climate, plant development, breeding, pests, management, field experimentation, and harvesting, showing how scientific understanding and recurring work become dependable food, fibre, and other agricultural outputs.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -41,4 +41,6 @@ Agronomy studies crops and the systems that sustain their production. The materi
 - [Audit a field plan](Audit-a-field-plan.lingua#r_03FPRQ3ZPPE9209V3EF9YX4JZV)
 
 The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5), [Vegetables, grains, pulses, and herbs](../Crops.lingua#r_7N1XGTB65EQAAN25KSZPAZMG91), [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1), [Compost and nutrient cycling](../Compost.lingua#r_65Y9FF8CM0H3HY7V9DMFXFF22Z). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
+
+The `#agriculture-and-agronomy` predicate selects the lessons in reading order.
 } r_5WNCD0H2PEAHZRZKPQEM7JMC7P

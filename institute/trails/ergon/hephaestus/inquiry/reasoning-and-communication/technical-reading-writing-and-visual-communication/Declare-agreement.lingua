@@ -1,6 +1,6 @@
 Import "Technical-reading-writing-and-visual-communication.lingua"
 
-Declare agreement (@technical-reading-writing-and-visual-communication-declare-agreement: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_62G8C1Y2MKNR9J00A1E7VGC9FA
+Declare agreement (@technical-reading-writing-and-visual-communication-declare-agreement: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication, #technical-reading-writing-and-visual-communication "Resolve-an-objection.lingua#r_4EPSAE6QRDWTYVH4J07RGXQRAE") { r_62G8C1Y2MKNR9J00A1E7VGC9FA
 **Read.** [Choose what reproduction and agreement must mean](../../core/Choose-what-reproduction-and-agreement-must-mean.lingua#r_0007920F72B17072C61C9F4689). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
 
 Two displays round 1.246 to 1.25 and 1.2 respectively. Agreement to one decimal is compatible with a mismatch at finer precision. Specify the reporting precision before comparison.

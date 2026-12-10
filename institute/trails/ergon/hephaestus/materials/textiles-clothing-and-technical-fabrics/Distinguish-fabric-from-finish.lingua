@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Distinguish fabric from finish (@textiles-clothing-and-technical-fabrics-distinguish-fabric-from-finish: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_32CSVESKPMXZ0RYE8KWQNN9Z17
+Distinguish fabric from finish (@textiles-clothing-and-technical-fabrics-distinguish-fabric-from-finish: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Plan-maintenance-and-repair.lingua#r_7SCNQE4PETT20K20CNJSYNGW3W") { r_32CSVESKPMXZ0RYE8KWQNN9Z17
 **Read.** [How textile objects change](sources/How-textile-objects-change.lingua#r_2R0EPZ3PNC0TZZCSTH3R9FWJ3K). Read alongside the relevant passage in [Sources for Textiles, clothing, and technical fabrics](Sources.lingua#r_6ST3MAD3TJKJRRBAF05CF5PKWH).
 
 An applied finish can change surface behaviour without changing the interlacing. Comparing two finished fabrics also confounds yarn, weave and finishing history unless these are controlled.

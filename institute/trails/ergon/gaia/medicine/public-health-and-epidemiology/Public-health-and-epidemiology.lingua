@@ -11,7 +11,7 @@ Import "Compare-service-areas.lingua"
 Import "Audit-a-surveillance-change.lingua"
 Import "Sources.lingua"
 
-Public health and epidemiology (@public-health-and-epidemiology: 0, is #chapter) { r_3BSVZ18VDVSAAXGVRS9W9JZDZV
+Public health and epidemiology (@public-health-and-epidemiology: 0, is #chapter, #public-health-and-epidemiology "Define-a-case-and-its-population.lingua#r_4K0YHHW7C9CWQ6ZJ13TJPCH7Y1") { r_3BSVZ18VDVSAAXGVRS9W9JZDZV
 Public health studies and supports health at population scale, while epidemiology investigates the distribution and causes of health-related outcomes. This material connects surveillance, study design, prevention, environmental conditions, interventions, and health systems with the interpretation of population evidence.
 
 **Parent:** [Medicine — understanding the body and its care](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65).
@@ -41,4 +41,6 @@ Public health studies and supports health at population scale, while epidemiolog
 - [Audit a population programme](Audit-a-population-programme.lingua#r_128MM6SKEEZ3K2XG2YRKGM42JH)
 
 The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Define the intervention and the outcome before interpreting a comparison](../../../hephaestus/inquiry/core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua#r_00FA563341E5F9066E5628AADE), [Derive standardization with a common target population](../../../hephaestus/inquiry/core/Derive-standardization-with-a-common-target-population.lingua#r_004DE1AAF43D50B02CD6B18F9A), [Bound incomplete outcomes without inventing the missing evidence](../../../hephaestus/inquiry/core/Bound-incomplete-outcomes-without-inventing-the-missing-evidence.lingua#r_0033E9B1A78704DD440C7DB719). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
+
+The `#public-health-and-epidemiology` predicate selects the lessons in reading order.
 } r_3BSVZ18VDVSAAXGVRS9W9JZDZV

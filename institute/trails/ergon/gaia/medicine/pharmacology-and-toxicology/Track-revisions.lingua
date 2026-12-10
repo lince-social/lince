@@ -1,6 +1,6 @@
 Import "Pharmacology-and-toxicology.lingua"
 
-Track revisions (@pharmacology-and-toxicology-track-revisions: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_7879G4XDB1H4JPV2W69RZR4JTN
+Track revisions (@pharmacology-and-toxicology-track-revisions: 0, is #chapter, #part-of @pharmacology-and-toxicology, #pharmacology-and-toxicology "Recognise-selection.lingua#r_7SC9CG5G56M0XSR82DTNBX1DHS") { r_7879G4XDB1H4JPV2W69RZR4JTN
 **Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), How adverse events are collected.
 
 An initial account has one reaction. A follow-up adds the date of recovery. Counting both submissions as independent patients makes a single history appear twice.

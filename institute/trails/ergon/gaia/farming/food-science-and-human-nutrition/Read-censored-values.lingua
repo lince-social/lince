@@ -1,6 +1,6 @@
 Import "Food-science-and-human-nutrition.lingua"
 
-Read censored values (@food-science-and-human-nutrition-read-censored-values: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_35JT3ACS5B3Y9167YNPP0YZEMM
+Read censored values (@food-science-and-human-nutrition-read-censored-values: 0, is #chapter, #part-of @food-science-and-human-nutrition, #food-science-and-human-nutrition "Reconstruct-a-meal-estimate.lingua#r_6NMKEY491QEC7K2PYF0M2FJS6P") { r_35JT3ACS5B3Y9167YNPP0YZEMM
 **Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9), Details on information, limit of quantification.
 
 A report below a quantification threshold does not establish exact absence. In a toy sample a value reported below 0.1 can be compatible with 0.04 in the same units.

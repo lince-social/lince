@@ -1,6 +1,6 @@
 Import "Forestry-and-land-stewardship.lingua"
 
-Reconcile revisits (@forestry-and-land-stewardship-reconcile-revisits: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_49EDQGDS6FNBCNDXJTKGJQQTZY
+Reconcile revisits (@forestry-and-land-stewardship-reconcile-revisits: 0, is #chapter, #part-of @forestry-and-land-stewardship, #forestry-and-land-stewardship "Compare-land-use-claims.lingua#r_041S3W6C26BF69Z2HD23DV0AW6") { r_49EDQGDS6FNBCNDXJTKGJQQTZY
 **Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q), Sections 4.4.3 and 4.4.4, permanent plot and data collection.
 
 A later survey records nine stems after an earlier count of ten. Two earlier stems are gone and one newly meets the threshold. Net change of minus one conceals both processes.

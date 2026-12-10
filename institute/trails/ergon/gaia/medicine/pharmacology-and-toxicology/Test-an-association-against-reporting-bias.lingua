@@ -1,6 +1,6 @@
 Import "Pharmacology-and-toxicology.lingua"
 
-Test an association against reporting bias (@pharmacology-and-toxicology-test-an-association-against-reporting-bias: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_5005EAMD6G3F4YHH8JJXJ4H9M3
+Test an association against reporting bias (@pharmacology-and-toxicology-test-an-association-against-reporting-bias: 0, is #chapter, #part-of @pharmacology-and-toxicology, #pharmacology-and-toxicology "Review-a-safety-signal-on-paper.lingua#r_6CBN5TD7AT46R352H81VS4QSCY") { r_5005EAMD6G3F4YHH8JJXJ4H9M3
 **Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8). Compare with [Medicines, procedures, benefits, and harms](../foundations/Medicines-and-decisions.lingua#r_58YGVDEPBKQN0P5BG517VNZSDK).
 
 A simple model for reports is exposed count times event probability times reporting probability. Tripling the reporting probability can mimic a tripling of event probability when the other terms are fixed and probabilities remain valid. Even knowing the exposure count would leave two unknowns.

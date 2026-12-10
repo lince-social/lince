@@ -1,6 +1,6 @@
 Import "Scientific-reasoning-and-method.lingua"
 
-Discriminate explanations (@scientific-reasoning-and-method-discriminate-explanations: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_6ZV1H58PHTNAR01DNSSQX44PS6
+Discriminate explanations (@scientific-reasoning-and-method-discriminate-explanations: 0, is #chapter, #part-of @scientific-reasoning-and-method, #scientific-reasoning-and-method "Locate-variation.lingua#r_31XRDMDBQW26Z9YX7ERZHN3WP7") { r_6ZV1H58PHTNAR01DNSSQX44PS6
 **Read.** [Design comparisons that can distinguish competing explanations](../../core/Design-comparisons-that-can-distinguish-competing-explanations.lingua#r_0A7E63167B1C0C05400C73A84E). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_5V1XP5M289E7D6SCN90EP80EZY).
 
 A late reading could reflect a slow clock or a delayed observer. Comparing two clocks from the same photograph holds the reading time in common.

@@ -1,6 +1,6 @@
 Import "Public-health-and-epidemiology.lingua"
 
-Distinguish survey and cohort (@public-health-and-epidemiology-distinguish-survey-and-cohort: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_5H5H7FV7P2ZX3YN8Z8S529MRFT
+Distinguish survey and cohort (@public-health-and-epidemiology-distinguish-survey-and-cohort: 0, is #chapter, #part-of @public-health-and-epidemiology, #public-health-and-epidemiology "Specify-an-intervention-contrast.lingua#r_47Q82RA04FSB465MMF9P6YYAW3") { r_5H5H7FV7P2ZX3YN8Z8S529MRFT
 **Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49). Compare with [Define the intervention and the outcome before interpreting a comparison](../../../hephaestus/inquiry/core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua#r_00FA563341E5F9066E5628AADE).
 
 A cross-sectional survey samples who is present at one time. A cohort follows initially eligible people forward. A long-lasting condition is more likely to appear in a snapshot than a short-lasting one with the same incidence.

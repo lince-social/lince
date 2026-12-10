@@ -1,6 +1,6 @@
 Import "Quantitative-and-computational-practice.lingua"
 
-Map quantities to data types (@quantitative-and-computational-practice-map-quantities-to-data-types: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_5M7TZRS0YYRBBSQZ1AD798RC6F
+Map quantities to data types (@quantitative-and-computational-practice-map-quantities-to-data-types: 0, is #chapter, #part-of @quantitative-and-computational-practice, #quantitative-and-computational-practice "Design-an-independent-numerical-check.lingua#r_6F3RNMW0N2BQA6R45ZDA8JVTYB") { r_5M7TZRS0YYRBBSQZ1AD798RC6F
 **Read.** [Propagate a finite distribution through a nonlinear measurement](../core/Propagate-a-finite-distribution-through-a-nonlinear-measurement.lingua#r_000B95CB68E29E07590E71513A). Follow the worked argument through its practice or review question.
 
 A count is discrete, a measured duration has units and a missing observation is a state. Encoding missing as zero conflates an unobserved interval with an observed absence. Specify the contract before designing the calculation.

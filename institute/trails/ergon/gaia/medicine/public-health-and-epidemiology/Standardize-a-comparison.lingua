@@ -1,6 +1,6 @@
 Import "Public-health-and-epidemiology.lingua"
 
-Standardize a comparison (@public-health-and-epidemiology-standardize-a-comparison: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_3FQ4SGWWEWSWNYKAQW9RT059TZ
+Standardize a comparison (@public-health-and-epidemiology-standardize-a-comparison: 0, is #chapter, #part-of @public-health-and-epidemiology, #public-health-and-epidemiology "Bound-unobserved-outcomes.lingua#r_4D3KVQ1HXZRRPX5KV9EYMNWN2R") { r_3FQ4SGWWEWSWNYKAQW9RT059TZ
 **Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49). Compare with [Bound incomplete outcomes without inventing the missing evidence](../../../hephaestus/inquiry/core/Bound-incomplete-outcomes-without-inventing-the-missing-evidence.lingua#r_0033E9B1A78704DD440C7DB719).
 
 Two service areas can have different age compositions. First calculate rates within age groups, then average those rates using the same chosen reference weights for both areas. Changing the reference can change the size of the contrast.

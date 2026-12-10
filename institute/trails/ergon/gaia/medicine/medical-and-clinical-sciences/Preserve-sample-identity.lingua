@@ -1,6 +1,6 @@
 Import "Medical-and-clinical-sciences.lingua"
 
-Preserve sample identity (@medical-and-clinical-sciences-preserve-sample-identity: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_7GM6PF40W95R84N6D8YTCJT900
+Preserve sample identity (@medical-and-clinical-sciences-preserve-sample-identity: 0, is #chapter, #part-of @medical-and-clinical-sciences, #medical-and-clinical-sciences "Interpret-a-reference-interval.lingua#r_0R36DA58G7G7GSA1HWKSS46J35") { r_7GM6PF40W95R84N6D8YTCJT900
 **Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8), What is a laboratory test?.
 
 A report includes the material tested. A concentration in one sample does not automatically describe a different compartment of the body. Two identical values without specimens or units can represent different quantities.

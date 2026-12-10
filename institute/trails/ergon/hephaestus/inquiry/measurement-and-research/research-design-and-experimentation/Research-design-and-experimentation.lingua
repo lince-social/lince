@@ -10,7 +10,7 @@ Import "Randomize-within-a-pair.lingua"
 Import "Choose-the-statistic.lingua"
 Import "Keep-losses-visible.lingua"
 Import "Sources.lingua"
-Research design and experimentation (@research-design-and-experimentation: 0, is #chapter) { r_46ZFQQBMNRDP7HA63J3B7AJR8H
+Research design and experimentation (@research-design-and-experimentation: 0, is #chapter, #research-design-and-experimentation "Choose-the-response.lingua#r_2VTB5C4QVWHEQ6TV5J7R5C1SJK") { r_46ZFQQBMNRDP7HA63J3B7AJR8H
 Research design turns a question into a study capable of providing useful evidence. The material joins experimental controls, sampling, field observation, laboratory methods, simulation studies, and analysis planning, including reproducibility and the organisation of research with limited resources.
 
 **Common preparation developed:** [Identification and selection investigation](../../core/Investigate-identification-selection-and-competing-causal-accounts.lingua) joins general conditional derivations with exact model comparisons, enumerated assignment laws, incomplete-outcome bounds and a bounded published reconstruction. Existing design/probability programs are reused unchanged. These checks do not establish causal validity for an actual study or observed learner competence; full research-design formation remains pending.
@@ -42,4 +42,6 @@ Research design turns a question into a study capable of providing useful eviden
 - [Defend a feasible study](Defend-a-feasible-study.lingua#r_6WDPKXX5M3KT2WX6YZGV87QT1H)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate complete and paired allocations with exact finite evidence](../../core/Investigate-complete-and-paired-allocations-with-exact-finite-evidence.lingua#r_025C0CC5AAE41742537448C79B), [Review design dependence and the scope of finite evidence](../../core/Review-design-dependence-and-the-scope-of-finite-evidence.lingua#r_0B79BA988B7379FFA3C6499DD5). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#research-design-and-experimentation` predicate selects the lessons in reading order.
 } r_46ZFQQBMNRDP7HA63J3B7AJR8H

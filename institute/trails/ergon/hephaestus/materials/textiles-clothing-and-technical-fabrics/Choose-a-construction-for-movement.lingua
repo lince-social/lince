@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Choose a construction for movement (@textiles-clothing-and-technical-fabrics-choose-a-construction-for-movement: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_6QKRYZCXZJYX55GZ1J1A9RCDTB
+Choose a construction for movement (@textiles-clothing-and-technical-fabrics-choose-a-construction-for-movement: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Distinguish-fabric-from-finish.lingua#r_32CSVESKPMXZ0RYE8KWQNN9Z17") { r_6QKRYZCXZJYX55GZ1J1A9RCDTB
 **Read.** [How textile objects change](sources/How-textile-objects-change.lingua#r_2R0EPZ3PNC0TZZCSTH3R9FWJ3K). Read alongside the relevant passage in [Sources for Textiles, clothing, and technical fabrics](Sources.lingua#r_6ST3MAD3TJKJRRBAF05CF5PKWH).
 
 A woven panel's extension depends on yarn orientation and the ability of the yarns to rotate. A garment cut diagonally can deform differently from one cut along warp. Joining panels with mismatched behaviour can shift the strain to a seam.

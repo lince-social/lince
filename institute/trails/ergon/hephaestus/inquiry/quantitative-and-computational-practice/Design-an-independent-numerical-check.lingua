@@ -1,6 +1,6 @@
 Import "Quantitative-and-computational-practice.lingua"
 
-Design an independent numerical check (@quantitative-and-computational-practice-design-an-independent-numerical-check: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_6F3RNMW0N2BQA6R45ZDA8JVTYB
+Design an independent numerical check (@quantitative-and-computational-practice-design-an-independent-numerical-check: 0, is #chapter, #part-of @quantitative-and-computational-practice, #quantitative-and-computational-practice "Reconstruct-computation-after-relocation.lingua#r_6JG23BMRG8S68STWPKHM313DFW") { r_6F3RNMW0N2BQA6R45ZDA8JVTYB
 **Read.** [Condition on information without assuming independence](../core/Condition-on-information-without-assuming-independence.lingua#r_07DA2E41CFC98507FD5297EA72). Follow the worked argument through its practice or review question.
 
 A second implementation that repeats the same derivation can share the same error. For a weighted average, compare a direct fraction computation with enumerating equally weighted micro-outcomes when the weights are rational.

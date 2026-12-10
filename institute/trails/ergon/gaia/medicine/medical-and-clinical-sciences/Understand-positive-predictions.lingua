@@ -1,6 +1,6 @@
 Import "Medical-and-clinical-sciences.lingua"
 
-Understand positive predictions (@medical-and-clinical-sciences-understand-positive-predictions: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_1TMTXEMC46BW6CF8HSB60G4VD7
+Understand positive predictions (@medical-and-clinical-sciences-understand-positive-predictions: 0, is #chapter, #part-of @medical-and-clinical-sciences, #medical-and-clinical-sciences "Prepare-a-clinical-evidence-summary.lingua#r_0RHMG3QTAZE3ZDG72XHHBA31AE") { r_1TMTXEMC46BW6CF8HSB60G4VD7
 **Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8), How are lab results described?.
 
 Among 100 fictional people, ten have a condition. A toy test marks nine of those and nine others positive. Of the eighteen positives, half have the condition. The calculation needs both the test outcomes and the population mix.

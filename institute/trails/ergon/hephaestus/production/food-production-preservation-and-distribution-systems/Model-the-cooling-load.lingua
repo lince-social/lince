@@ -1,6 +1,6 @@
 Import "Food-production-preservation-and-distribution-systems.lingua"
 
-Model the cooling load (@food-production-preservation-and-distribution-systems-model-the-cooling-load: 0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_15HDPZK5SZQ1YJ1EGRGG7YWK46
+Model the cooling load (@food-production-preservation-and-distribution-systems-model-the-cooling-load: 0, is #chapter, #part-of @food-production-preservation-and-distribution-systems, #food-production-preservation-and-distribution-systems "Separate-preservation-and-quality.lingua#r_6EPT33WY1EJ0082PXDXTXF5YRP") { r_15HDPZK5SZQ1YJ1EGRGG7YWK46
 **Read.** [Food chain hygiene](sources/Food-chain-hygiene.lingua#r_7EDS90CKH089T3EMD81X0NG61C). Read alongside the relevant passage in [Readings for food production preservation and distribution systems](Sources.lingua#r_12KYFCDA9VWGWZQD72Q119GY14).
 
 A delivery contains food, packaging and warm air introduced at the door. Cooling capacity has to serve all three. A toy heat balance for product alone, Q = mass × specific heat × temperature drop, gives 200 kJ for 10 kg at 4 kJ/(kg K) cooled by 5 K. It excludes heat leaking in and energy needed to run equipment.

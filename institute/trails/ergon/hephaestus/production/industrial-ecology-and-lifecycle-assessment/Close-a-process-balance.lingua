@@ -1,6 +1,6 @@
 Import "Industrial-ecology-and-lifecycle-assessment.lingua"
 
-Close a process balance (@industrial-ecology-and-lifecycle-assessment-close-a-process-balance: 0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_4VMBYT5Z60CE0PYTV5HPCHC2BB
+Close a process balance (@industrial-ecology-and-lifecycle-assessment-close-a-process-balance: 0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Solve-an-input-output-dependency.lingua#r_7SC7RGX75Y0P99ZV4SPQY9S67A") { r_4VMBYT5Z60CE0PYTV5HPCHC2BB
 **Read.** [Inventory and interpretation](sources/Inventory-and-interpretation.lingua#r_1D0C2YBD8D1WC2RKVQQ6AY6VGS). Read alongside the relevant passage in [Readings for industrial ecology and lifecycle assessment](Sources.lingua#r_0STBTG55ZPFHXRBN33PGBSQ8BC).
 
 An inventory with 100 units of dry material input, 80 in the product and 15 in recovered scrap leaves five unresolved unless stock, emissions or measurement error explains the difference. Crediting recovered scrap before identifying its destination can double-count a benefit.

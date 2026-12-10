@@ -1,6 +1,6 @@
 Import "Pharmacology-and-toxicology.lingua"
 
-Plan corroboration (@pharmacology-and-toxicology-plan-corroboration: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_1DETK4K983T61MG8E628KBC316
+Plan corroboration (@pharmacology-and-toxicology-plan-corroboration: 0, is #chapter, #part-of @pharmacology-and-toxicology, #pharmacology-and-toxicology "Separate-action-and-disposition.lingua#r_1FW5XHMYGT8YS6CBM06D3VEXKB") { r_1DETK4K983T61MG8E628KBC316
 **Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), Overview and simplified report schematic.
 
 A safety reviewer can use reports to pose a question, define exposure timing, identify competing explanations and seek comparison data. A mechanism hypothesis requires evidence about how a substance acts as well as whether outcomes differ.

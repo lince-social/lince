@@ -1,6 +1,6 @@
 Import "Quantitative-and-computational-practice.lingua"
 
-Reconstruct computation after relocation (@quantitative-and-computational-practice-reconstruct-computation-after-relocation: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_6JG23BMRG8S68STWPKHM313DFW
+Reconstruct computation after relocation (@quantitative-and-computational-practice-reconstruct-computation-after-relocation: 0, is #chapter, #part-of @quantitative-and-computational-practice, #quantitative-and-computational-practice "Propagate-uncertain-inputs.lingua#r_50WVEWPHGTCGXP5ZKRKFRH0K52") { r_6JG23BMRG8S68STWPKHM313DFW
 **Read.** [Distinguish error correction uncertainty and variation](../core/Distinguish-error-correction-uncertainty-and-variation.lingua#r_0045C26C08EFF750F1BF509B4E). Follow the worked argument through its practice or review question.
 
 An analysis that depends on a working directory or an undocumented rounding mode can change on a new machine. Record input bytes, representation, transformation and numerical agreement criteria.

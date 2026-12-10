@@ -1,6 +1,6 @@
 Import "Knowledge-stewardship.lingua"
 
-Evaluate losses under migration (@knowledge-stewardship-evaluate-losses-under-migration: 0, is #chapter, #part-of @knowledge-stewardship) { r_22XEXXSQZ1EH1KJXRTCT07A3Y1
+Evaluate losses under migration (@knowledge-stewardship-evaluate-losses-under-migration: 0, is #chapter, #part-of @knowledge-stewardship, #knowledge-stewardship "Transfer-responsibility-for-a-collection.lingua#r_1MSF3FRF326MBW4WJSQJ2ZC93H") { r_22XEXXSQZ1EH1KJXRTCT07A3Y1
 **Read.** [Let an unfamiliar reader test the reconstruction and the claim](../reproducible-computation/publication/Independent-reproduction-review.lingua#r_64PY9JV0XV95ZA0SE54TYNBQWN). Follow the worked argument through its practice or review question.
 
 A text export preserves letters but can discard page layout, marginal annotations and links. Decide which properties matter to the declared research question. No general claim of preservation follows from a successful text diff.

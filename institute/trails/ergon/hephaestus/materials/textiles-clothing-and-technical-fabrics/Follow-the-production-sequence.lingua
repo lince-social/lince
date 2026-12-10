@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Follow the production sequence (@textiles-clothing-and-technical-fabrics-follow-the-production-sequence: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_140QDNK5NN3R9EHQB20Y52HX32
+Follow the production sequence (@textiles-clothing-and-technical-fabrics-follow-the-production-sequence: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Estimate-cutting-yield.lingua#r_162N342B75AZ3531AK7JSA9FWM") { r_140QDNK5NN3R9EHQB20Y52HX32
 **Read.** [Weaving from yarn to cloth](sources/Weaving-from-yarn-to-cloth.lingua#r_5VNEE6YMPEPCFKF1HRSHNSE374), Loom functions, shedding through take-up.
 
 A shed opens a route for the filling yarn. Insertion supplies the yarn and beat-up places it against the growing cloth. Let-off and take-up coordinate supply and advance. A repeated missing pick and a stopped advance would leave different evidence.

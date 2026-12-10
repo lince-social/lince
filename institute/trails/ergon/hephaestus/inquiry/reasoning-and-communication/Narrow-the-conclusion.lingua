@@ -1,6 +1,6 @@
 Import "Reasoning-and-communication.lingua"
 
-Narrow the conclusion (@reasoning-and-communication-narrow-the-conclusion: 0, is #chapter, #part-of @reasoning-and-communication) { r_3Y2P6NK2EW08SP03VA14YND3XD
+Narrow the conclusion (@reasoning-and-communication-narrow-the-conclusion: 0, is #chapter, #part-of @reasoning-and-communication, #reasoning-and-communication "Choose-the-kind-of-argument.lingua#r_70CQ1NF0R6VCQGP34YSNQ2JZE9") { r_3Y2P6NK2EW08SP03VA14YND3XD
 **Read.** [Turn a scientific objection into a testable revision](../core/Turn-a-scientific-objection-into-a-testable-revision.lingua#r_005916234C27E5260D6E6CC38B). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_540EFNQ9Q0KHEM232FGGG0CH7Z).
 
 A critic finds that the observation omitted the evening shift. Keep the measured daytime result and withdraw the unsupported whole-day claim.

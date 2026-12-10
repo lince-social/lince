@@ -1,6 +1,6 @@
 Import "Medical-and-clinical-sciences.lingua"
 
-Prepare a clinical evidence summary (@medical-and-clinical-sciences-prepare-a-clinical-evidence-summary: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_0RHMG3QTAZE3ZDG72XHHBA31AE
+Prepare a clinical evidence summary (@medical-and-clinical-sciences-prepare-a-clinical-evidence-summary: 0, is #chapter, #part-of @medical-and-clinical-sciences, #medical-and-clinical-sciences "Relate-structure-and-function.lingua#r_2M8DXRWDXPFM8CH0NS9FSCMA0K") { r_0RHMG3QTAZE3ZDG72XHHBA31AE
 **Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8), What is a laboratory test?, final paragraphs.
 
 A case summary combines reported symptoms, examination, results and timing. An unexplained observation belongs in that summary even when a convenient explanation fits the other entries.

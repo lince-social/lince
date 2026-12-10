@@ -1,6 +1,6 @@
 Import "Agriculture-and-agronomy.lingua"
 
-From depth to volume (@agriculture-and-agronomy-from-depth-to-volume: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_2AFW6RYPPC2V61CJ3N456JBX1D
+From depth to volume (@agriculture-and-agronomy-from-depth-to-volume: 0, is #chapter, #part-of @agriculture-and-agronomy, #agriculture-and-agronomy "Separate-weather-and-canopy.lingua#r_0VCCSCH3TFA2ERHDNC441J23W9") { r_2AFW6RYPPC2V61CJ3N456JBX1D
 **Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1), Calculating ETc.
 
 A millimetre of water over a square metre is one litre. A field average becomes a volume only after defining the area. A 2 mm daily loss from 50 m² represents 100 L across the bed. Its distribution within the bed remains unknown.

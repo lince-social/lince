@@ -1,6 +1,6 @@
 Import "Industrial-ecology-and-lifecycle-assessment.lingua"
 
-Draw the product system (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_6T2DAWTFXGMNE47EN992DEB9A7
+Draw the product system (0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment, #industrial-ecology-and-lifecycle-assessment "Scale-an-inventory.lingua#r_5DC47N0KVWER274RHNTF0DXD62") { r_6T2DAWTFXGMNE47EN992DEB9A7
 **Read.** [Life Cycle Assessment — Principles and Practice](sources/Method.lingua#r_6M16EF7T44W14FHACJ0SCRTKD8), the statement on the assessment boundary.
 
 A reusable tray requires making the tray, returning it, washing it and replacing losses. A single-use tray requires a new tray for each trip. Moving the boundary from the bakery door to the complete round trip introduces different flows on the two sides. Draw common and differing stages explicitly.

@@ -1,6 +1,6 @@
 Import "Reasoning-and-communication.lingua"
 
-Define service time (@reasoning-and-communication-define-service-time: 0, is #chapter, #part-of @reasoning-and-communication) { r_5DH535C1YKHQNG69J2YM69KEPC
+Define service time (@reasoning-and-communication-define-service-time: 0, is #chapter, #part-of @reasoning-and-communication, #reasoning-and-communication "Surface-a-premise.lingua#r_2X10M3EQVBT0B174MJZ4T01KT5") { r_5DH535C1YKHQNG69J2YM69KEPC
 **Read.** [State the question and the kind of evidence its answer needs](../core/State-the-question-and-the-kind-of-evidence-its-answer-needs.lingua#r_0E928F81D1D0CA612417C8B8CA). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_7Q8TB7CDNW0FX9PJNPEDBN2ZHE).
 
 A queue shortens after a second desk opens. Time to first contact and time to completion can change by different amounts. State which duration is being compared.

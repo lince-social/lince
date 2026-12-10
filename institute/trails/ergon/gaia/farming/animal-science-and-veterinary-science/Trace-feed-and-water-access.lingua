@@ -1,6 +1,6 @@
 Import "Animal-science-and-veterinary-science.lingua"
 
-Trace feed and water access (@animal-science-and-veterinary-science-trace-feed-and-water-access: 0, is #chapter, #part-of @animal-science-and-veterinary-science) { r_2HY6EETGVY3QE3BBBEYRXZCE9C
+Trace feed and water access (@animal-science-and-veterinary-science-trace-feed-and-water-access: 0, is #chapter, #part-of @animal-science-and-veterinary-science, #animal-science-and-veterinary-science "Compare-stages-of-care.lingua#r_24XZX838HE1CXWNJ28STXG1XX8") { r_2HY6EETGVY3QE3BBBEYRXZCE9C
 **Read.** [Assessing animal welfare](sources/Assessing-animal-welfare.lingua#r_1CFW71DKGT3FXM0H6X6P69MVEJ). Compare with [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1).
 
 A daily feed account gives a group total. Individual access may differ when animals compete. Tie observations to feeder location, attendance and the time since replenishment, keeping the unit of observation consistent.

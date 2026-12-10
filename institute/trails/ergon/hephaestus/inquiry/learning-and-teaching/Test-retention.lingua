@@ -1,6 +1,6 @@
 Import "Learning-and-teaching.lingua"
 
-Test retention (@learning-and-teaching-test-retention: 0, is #chapter, #part-of @learning-and-teaching) { r_7ZJXQTFJ52PCF5MEVZHS22RRXW
+Test retention (@learning-and-teaching-test-retention: 0, is #chapter, #part-of @learning-and-teaching, #learning-and-teaching "Review-the-reasoning.lingua#r_6S74MWM9A07WFPZM2M8RWYAKXN") { r_7ZJXQTFJ52PCF5MEVZHS22RRXW
 **Read.** [Compare learning arrangements without confusing practice with evidence of an effect](../core/Compare-learning-arrangements-without-confusing-practice-with-evidence-of-an-effect.lingua#r_0045A77E6ECD510BD893851188). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Retrieval and delayed recall](sources/recall.lingua#r_1YMAZK9P9YDQVG6XCWHV60WYFR).
 
 Immediate recall can benefit from recent exposure. A later attempt is interpretable only with a record of the delay and any intervening practice.

@@ -11,7 +11,7 @@ Import "Stratify-by-landing-site.lingua"
 Import "Bring-the-account-back-to-users.lingua"
 Import "Sources.lingua"
 
-Fisheries, aquaculture, and aquatic biology (@fisheries-aquaculture-and-aquatic-biology: 0, is #chapter) { r_7Q1DAC2DFXNP55JEQXJG8CPC8X
+Fisheries, aquaculture, and aquatic biology (@fisheries-aquaculture-and-aquatic-biology: 0, is #chapter, #fisheries-aquaculture-and-aquatic-biology "Define-the-landing-frame.lingua#r_05H062981PB8M5ZY4P2BSJ96E8") { r_7Q1DAC2DFXNP55JEQXJG8CPC8X
 This material investigates aquatic organisms and systems used to obtain or cultivate them. It connects ecology, reproduction, nutrition, water conditions, population assessment, production methods, and monitoring with food systems, resource stewardship, and the recurring work of aquatic facilities.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -41,4 +41,6 @@ This material investigates aquatic organisms and systems used to obtain or culti
 - [Audit a fishery estimate](Audit-a-fishery-estimate.lingua#r_705QXQS9BXQPVQ8SDK7HKC1FJJ)
 
 The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Aquaculture and wild aquatic foods](../Aquatic-foods.lingua#r_0YEX298P6W6YXAHDZK8WEYWG7H), [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
+
+The `#fisheries-aquaculture-and-aquatic-biology` predicate selects the lessons in reading order.
 } r_7Q1DAC2DFXNP55JEQXJG8CPC8X

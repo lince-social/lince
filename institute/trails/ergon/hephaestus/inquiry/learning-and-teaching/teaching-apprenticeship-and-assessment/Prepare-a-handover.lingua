@@ -1,6 +1,6 @@
 Import "Teaching-apprenticeship-and-assessment.lingua"
 
-Prepare a handover (@teaching-apprenticeship-and-assessment-prepare-a-handover: 0, is #chapter, #part-of @teaching-apprenticeship-and-assessment) { r_47VTBW7F8GPS9YKE2KVMMDY209
+Prepare a handover (@teaching-apprenticeship-and-assessment-prepare-a-handover: 0, is #chapter, #part-of @teaching-apprenticeship-and-assessment, #teaching-apprenticeship-and-assessment "Distinguish-coaching-and-assessment.lingua#r_3E8QCZASMNNWPGQCD1PTCXBP1G") { r_47VTBW7F8GPS9YKE2KVMMDY209
 **Read.** [Hand over a practical method and make its limits observable](../../core/Hand-over-a-practical-method-and-make-its-limits-observable.lingua#r_003F2F980FE4FCF88BC8DFD75D). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Retrieval and delayed recall](sources/recall.lingua#r_4JM0QM2Q0KRK2G1RP4N5N1C6PB).
 
 A replacement instructor should know when assistance was given. A learner who needed the edge marked deserves a new independent trial before being assigned unsupervised work.

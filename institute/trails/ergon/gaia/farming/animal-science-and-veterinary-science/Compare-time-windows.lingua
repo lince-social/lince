@@ -1,6 +1,6 @@
 Import "Animal-science-and-veterinary-science.lingua"
 
-Compare time windows (@animal-science-and-veterinary-science-compare-time-windows: 0, is #chapter, #part-of @animal-science-and-veterinary-science) { r_69YQQ2T41BA82BTDSKN0W7J19W
+Compare time windows (@animal-science-and-veterinary-science-compare-time-windows: 0, is #chapter, #part-of @animal-science-and-veterinary-science, #animal-science-and-veterinary-science "Separate-resources-and-outcomes.lingua#r_53CM4BNKJD4DTJKQZRX9D4PMK5") { r_69YQQ2T41BA82BTDSKN0W7J19W
 **Read.** [Assessing animal welfare](sources/Assessing-animal-welfare.lingua#r_1CFW71DKGT3FXM0H6X6P69MVEJ), Article 7.1.4.
 
 During a ten-minute window an observer sees four displacements. A second observer sees six in thirty minutes. Their observed frequencies per minute are 0.4 and 0.2. The windows may sample different activities.

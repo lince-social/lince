@@ -1,6 +1,6 @@
 Import "Quantitative-and-computational-practice.lingua"
 
-Track shared inputs (@quantitative-and-computational-practice-track-shared-inputs: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_0ZV8QAEH3A8J0EMQDYZZ2WAQ0Z
+Track shared inputs (@quantitative-and-computational-practice-track-shared-inputs: 0, is #chapter, #part-of @quantitative-and-computational-practice, #quantitative-and-computational-practice "Define-a-measurand.lingua#r_3NKG09HQ2YWAJGYTQW6XXAQ702") { r_0ZV8QAEH3A8J0EMQDYZZ2WAQ0Z
 **Read.** [Represent shared information with a joint finite model](../core/Represent-shared-information-with-a-joint-finite-model.lingua#r_000276339E263B799013315258). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_7WKSQZKXXDM71FTRZBP6EP1G4H).
 
 Two thermometer readings inherit one common calibration correction. Their difference cancels that additive correction while their average retains it.

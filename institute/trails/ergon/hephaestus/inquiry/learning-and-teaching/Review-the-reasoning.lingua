@@ -1,6 +1,6 @@
 Import "Learning-and-teaching.lingua"
 
-Review the reasoning (@learning-and-teaching-review-the-reasoning: 0, is #chapter, #part-of @learning-and-teaching) { r_6S74MWM9A07WFPZM2M8RWYAKXN
+Review the reasoning (@learning-and-teaching-review-the-reasoning: 0, is #chapter, #part-of @learning-and-teaching, #learning-and-teaching "Plan-a-sequence-of-practice.lingua#r_09SFVA26CEJV63SAKHW5AX7WGS") { r_6S74MWM9A07WFPZM2M8RWYAKXN
 **Read.** [Score reasons separately from answers and revise ambiguous criteria](../core/Score-reasons-separately-from-answers-and-revise-ambiguous-criteria.lingua#r_009149C37E000E70167C72EC5A). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Retrieval and delayed recall](sources/recall.lingua#r_1YMAZK9P9YDQVG6XCWHV60WYFR).
 
 A learner predicts correctly for a mistaken reason. Another predicts incorrectly while identifying the relevant quantity. Preserve the reasoning in the score notes.

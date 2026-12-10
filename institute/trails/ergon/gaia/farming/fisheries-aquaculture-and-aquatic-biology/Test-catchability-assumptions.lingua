@@ -1,6 +1,6 @@
 Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
 
-Test catchability assumptions (@fisheries-aquaculture-and-aquatic-biology-test-catchability-assumptions: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_0MTTJF5D46E2KQWKSNXS1A3TQM
+Test catchability assumptions (@fisheries-aquaculture-and-aquatic-biology-test-catchability-assumptions: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology, #fisheries-aquaculture-and-aquatic-biology "Audit-a-fishery-estimate.lingua#r_705QXQS9BXQPVQ8SDK7HKC1FJJ") { r_0MTTJF5D46E2KQWKSNXS1A3TQM
 **Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567). Compare with [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1). [FAO Technical Paper 382, chapter 6, field methods](https://www.fao.org/4/x2465e/x2465e09.htm).
 
 Model catch per unit effort as the product of abundance and catchability. Doubling catchability while halving abundance gives the same index. A flat series alone cannot separate the two quantities.

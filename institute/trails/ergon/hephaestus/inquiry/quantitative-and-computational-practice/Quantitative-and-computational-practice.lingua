@@ -13,7 +13,7 @@ Import "Sources.lingua"
 Import "../quantitative-literacy/Quantitative-literacy.lingua"
 Import "../reproducible-computation/Reproducible-computation.lingua"
 
-Quantitative and computational practice (@quantitative-and-computational-practice: 0, is #chapter, #contains "../quantitative-literacy/Quantitative-literacy.lingua#r_4XVN56PQC13JGNFPV0CSGXDCZ2", #contains "../reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ") { r_7JPGRRFCD72G9ZT8EMV0FEPH00
+Quantitative and computational practice (@quantitative-and-computational-practice: 0, is #chapter, #contains "../quantitative-literacy/Quantitative-literacy.lingua#r_4XVN56PQC13JGNFPV0CSGXDCZ2", #contains "../reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ", #quantitative-and-computational-practice "Assign-weights.lingua#r_3CW3QK0YA4J0M00TMCE662EYJC") { r_7JPGRRFCD72G9ZT8EMV0FEPH00
 Shared quantitative and computational practice is available through the [Inquiry entrance](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
 
 **Pathways:** Interpret quantities, tables, and graphs; keep a balance; reproduce a small calculation. Start from the required arithmetic and introduce units, notation, or code when used; operating a table does not require completing programming.
@@ -56,4 +56,6 @@ Shared quantitative and computational practice is available through the [Inquiry
 - [Audit an executable result](Audit-an-executable-result.lingua#r_075YVN1CEZESC2VQNF2M6D32E9)
 
 The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292), [Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED), [Logistics and exchange](../../engineering/logistics-and-exchange/Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
+
+The `#quantitative-and-computational-practice` predicate selects the lessons in reading order.
 } r_7JPGRRFCD72G9ZT8EMV0FEPH00

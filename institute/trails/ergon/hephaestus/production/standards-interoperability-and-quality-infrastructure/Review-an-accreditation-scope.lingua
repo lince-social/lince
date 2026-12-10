@@ -1,6 +1,6 @@
 Import "Standards-interoperability-and-quality-infrastructure.lingua"
 
-Review an accreditation scope (@standards-interoperability-and-quality-infrastructure-review-an-accreditation-scope: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_3M0JBVNKZQY6Y2WQGTWVTGXC5F
+Review an accreditation scope (@standards-interoperability-and-quality-infrastructure-review-an-accreditation-scope: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure, #standards-interoperability-and-quality-infrastructure "Study-asymmetric-compatibility.lingua#r_6H96X444519YBN6RX9M4DSPR5Y") { r_3M0JBVNKZQY6Y2WQGTWVTGXC5F
 **Read.** [Implementation experience](sources/Implementation-experience.lingua#r_02RQ5C3RXBVWQGFD6NJN8K9AA7). Read alongside the relevant passage in [Readings for standards interoperability and quality infrastructure](Sources.lingua#r_2MD8AP43P7NZ5K8AN9TRTVS111).
 
 An accreditation entry describes a body, activity and scope. A claim about one method or measurement range does not automatically transfer to an unrelated service or a later edition. A buyer needs the claimed service, evidence and edition to align.

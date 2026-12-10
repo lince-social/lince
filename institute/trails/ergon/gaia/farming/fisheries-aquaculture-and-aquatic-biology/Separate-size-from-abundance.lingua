@@ -1,6 +1,6 @@
 Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
 
-Separate size from abundance (@fisheries-aquaculture-and-aquatic-biology-separate-size-from-abundance: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_4CQE2NPQE31CSRCV4JAV2VSXGZ
+Separate size from abundance (@fisheries-aquaculture-and-aquatic-biology-separate-size-from-abundance: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology, #fisheries-aquaculture-and-aquatic-biology "Test-catchability-assumptions.lingua#r_0MTTJF5D46E2KQWKSNXS1A3TQM") { r_4CQE2NPQE31CSRCV4JAV2VSXGZ
 **Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567). Compare with [Aquaculture and wild aquatic foods](../Aquatic-foods.lingua#r_0YEX298P6W6YXAHDZK8WEYWG7H).
 
 One landing contains many small fish and a second fewer large fish. Equal total mass can hide a change in the size distribution, species mix or gear. Capture selectivity limits how directly a landing describes the population in the water.

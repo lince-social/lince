@@ -1,6 +1,6 @@
 Import "Textiles-clothing-and-technical-fabrics.lingua"
 
-Trace a yarn through cloth (@textiles-clothing-and-technical-fabrics-trace-a-yarn-through-cloth: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_10JJ91N1TZCVM79T7TPYEM423W
+Trace a yarn through cloth (@textiles-clothing-and-technical-fabrics-trace-a-yarn-through-cloth: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics, #textiles-clothing-and-technical-fabrics "Measure-ends-and-picks.lingua#r_7QD7HZ7S3PG6QNPXZSCBB9116N") { r_10JJ91N1TZCVM79T7TPYEM423W
 **Read.** [Weaving from yarn to cloth](sources/Weaving-from-yarn-to-cloth.lingua#r_5VNEE6YMPEPCFKF1HRSHNSE374), Interlacing, opening diagrams.
 
 Two identical-looking surfaces may have different internal structures. In a plain weave one yarn alternates over and under successive yarns in the other direction. Its neighbour reverses that pattern. A knit derives its structure from loops, so a similar fibre can form a fabric with very different extension.

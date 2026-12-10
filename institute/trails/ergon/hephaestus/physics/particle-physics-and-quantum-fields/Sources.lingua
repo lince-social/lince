@@ -6,6 +6,8 @@ Import "sources/Review-of-Particle-Physics-PDG.lingua"
 Import "sources/CERN-Open-Data-CMS-Education.lingua"
 Import "sources/MIT-8-701-Nuclear-and-Particle-Physics.lingua"
 Import "sources/Quantum-Field-Theory-and-Standard-Model-Tong.lingua"
+Import "sources/Sirius-Storage-Ring-Parameters-LNLS.lingua"
+Import "sources/CERN-Large-Hadron-Collider.lingua"
 
 Particle physics sources — beginner tours, open texts, data compilations, and collision records (@ppq-sources: 0, is #chapter, #part-of @particle-physics-and-quantum-fields) { r_A4YYDCGWPKRARG8NPQSC684RWG
 The Particle Adventure and Moreira’s article give accessible entry in English and Portuguese; Walet’s open text is the undergraduate spine; the PDG Review supplies every number and the expert summaries; CERN Open Data supplies real collision records; MIT 8.701 and Tong’s notes mark the graduate continuation. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the particle-physics learning selection.
@@ -18,7 +20,12 @@ The Particle Adventure and Moreira’s article give accessible entry in English 
 - [Introduction to Nuclear and Particle Physics, MIT 8.701 — Markus Klute](sources/MIT-8-701-Nuclear-and-Particle-Physics.lingua#r_67V24TYYHTFKZYA02Y4YY9MXTT)
 - [Quantum Field Theory and The Standard Model — David Tong, lecture notes](sources/Quantum-Field-Theory-and-Standard-Model-Tong.lingua#r_6PSFSXKGJCKPG79084526VPPBH)
 
-All sources were checked on 10 December 2026 through their official pages. PDFs and review texts were not opened in this round. Particle masses used in worked examples are PDG values recalled for this round, and every lesson asks the reader to re-read them on pdgLive with the edition noted. Datasets, books and notes remain external links.
+**Round 2 additions.** Two accelerator references whose published parameters the accelerator lesson reproduces: Brazil's Sirius light source, from its operator LNLS, and CERN's Large Hadron Collider. The QED, quark-model and electroweak lessons also use CODATA 2022 constants through the quantum-mechanics subject's [CODATA 2022 source Record](../quantum-mechanics/sources/CODATA-2022-Constants-NIST.lingua#r_Q0F47H6PYRA3WRZNTBDKXBV3TA).
+
+- [Sirius storage ring parameters — LNLS, CNPEM](sources/Sirius-Storage-Ring-Parameters-LNLS.lingua#r_08CC3YN0X4CCMJV53JFKP4VHGN)
+- [The Large Hadron Collider — CERN](sources/CERN-Large-Hadron-Collider.lingua#r_0FVX5RF2DC4BG9WECZDJGQ5BG8)
+
+All sources were checked on 10 December 2026 through their official pages. PDFs and review texts were not opened in this round. In round 1 the particle masses used in worked examples were recalled PDG values, and every lesson asks the reader to re-read them on pdgLive with the edition noted. In round 2 every mass, width and mixing value used was read on pdgLive or in the 2026 CKM review, and the constants on the NIST CODATA pages, on 10 December 2026. Datasets, books and notes remain external links.
 
 **Return:** [Particle physics and quantum fields](Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
 } r_A4YYDCGWPKRARG8NPQSC684RWG

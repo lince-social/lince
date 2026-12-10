@@ -866,6 +866,7 @@ async fn a_sender_falls_through_to_the_second_pickup_point() {
         .await
         .expect("binds");
     let stranger_node = stranger_wire.node_id().to_string();
+    let stranger_addr = loopback(&stranger_wire);
     let _serving_stranger = tokio::spawn(async move { stranger_wire.serve().await });
 
     let (carrier, _) = cell("http://carrier.test").await;
@@ -873,6 +874,7 @@ async fn a_sender_falls_through_to_the_second_pickup_point() {
         .await
         .expect("binds");
     let carrier_node = carrier_wire.node_id().to_string();
+    let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
 
     let (sender, sender_organ, _sender_root) =
@@ -881,6 +883,8 @@ async fn a_sender_falls_through_to_the_second_pickup_point() {
     let sender_wire = Wire::bind(sender.clone(), secret(66), Reach::Local)
         .await
         .expect("binds");
+    sender_wire.remember_addr(stranger_addr);
+    sender_wire.remember_addr(carrier_addr);
     let (recipient_engine, recipient_organ, recipient_root) =
         mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
 
@@ -1094,6 +1098,7 @@ async fn mail_is_left_only_after_the_retry_window_has_passed() {
         .await
         .expect("carrier binds");
     let carrier_node = carrier_wire.node_id().to_string();
+    let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
     let _ = carrier_dir;
 
@@ -1102,6 +1107,7 @@ async fn mail_is_left_only_after_the_retry_window_has_passed() {
     let sender_wire = Wire::bind(sender.clone(), secret(72), Reach::Local)
         .await
         .expect("sender binds");
+    sender_wire.remember_addr(carrier_addr);
 
     let (recipient_engine, recipient_organ, recipient_root) =
         mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
@@ -1214,6 +1220,7 @@ async fn leaving_mail_does_not_move_the_retention_floor() {
         .await
         .expect("carrier binds");
     let carrier_node = carrier_wire.node_id().to_string();
+    let carrier_addr = loopback(&carrier_wire);
     let _serving = tokio::spawn(async move { carrier_wire.serve().await });
     let _ = carrier_dir;
 
@@ -1222,6 +1229,7 @@ async fn leaving_mail_does_not_move_the_retention_floor() {
     let sender_wire = Wire::bind(sender.clone(), secret(74), Reach::Local)
         .await
         .expect("sender binds");
+    sender_wire.remember_addr(carrier_addr);
     let (recipient_engine, recipient_organ, recipient_root) =
         mailable("http://recipient.test", &recipient_dir, "node-recipient").await;
     introduce(
@@ -1415,12 +1423,14 @@ async fn a_contact_can_ask_to_be_carried_and_a_stranger_can_spend_an_invite() {
     let asker_wire = Wire::bind(asker.clone(), secret(82), Reach::Local)
         .await
         .expect("asker binds");
+    asker_wire.remember_addr(carrier_addr.clone());
 
     let (stranger, stranger_organ, _stranger_root) =
         mailable("http://stranger.test", &stranger_dir, "node-stranger").await;
     let stranger_wire = Wire::bind(stranger.clone(), secret(83), Reach::Local)
         .await
         .expect("stranger binds");
+    stranger_wire.remember_addr(carrier_addr.clone());
 
     let refused = stranger_wire.ask_to_be_carried(&carrier_node).await;
     assert!(
@@ -1558,10 +1568,12 @@ async fn an_expiry_notice_reaches_the_sender_that_left_it_and_nobody_else() {
     let one_wire = Wire::bind(one.clone(), secret(92), Reach::Local)
         .await
         .expect("one binds");
+    one_wire.remember_addr(carrier_addr.clone());
     let (two, two_organ, _two_root) = mailable("http://two.test", &two_dir, "node-two").await;
     let two_wire = Wire::bind(two.clone(), secret(93), Reach::Local)
         .await
         .expect("two binds");
+    two_wire.remember_addr(carrier_addr.clone());
     for sender in [&one, &two] {
         introduce(&recipient_engine, &recipient_organ, &recipient_root, sender).await;
         assert!(

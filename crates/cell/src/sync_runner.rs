@@ -30,6 +30,7 @@ pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     let engine = state.engine.clone();
     let mut next_republish = tokio::time::Instant::now() + REPUBLISH_INTERVAL;
     let live = state.clone();
+    let siblings = state.clone();
     let periodic = run(engine, move |peers| {
         let republish_due = tokio::time::Instant::now() >= next_republish;
         if republish_due {
@@ -51,8 +52,60 @@ pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
         }
     });
     tokio::spawn(async move {
-        tokio::join!(periodic, live_edits(live));
+        tokio::join!(periodic, live_edits(live), sibling_edits(siblings));
     })
+}
+
+/// A local change reaches this Organ's other Cells `SETTLE` after it, not at the next catch-up
+/// pass (up to its interval, 30 s by default). After a change or a fact, when this Cell has
+/// written operations of its own since it last looked (`store::sync_ops::own_head`), it
+/// exchanges with its siblings at once. What sync imports carries its author's Cell and leaves
+/// the head where it was, so sync's own facts start no exchange and keep the pass's deadline.
+/// At rest nothing changes and nothing wakes.
+async fn sibling_edits(state: CellRuntime) {
+    let mut bus = state.engine.subscribe();
+    let mut changes = state.engine.watch_general_query_changes();
+    let mut exchanged = store::sync_ops::own_head(&state.store.pool)
+        .await
+        .ok()
+        .flatten();
+    loop {
+        tokio::select! {
+            received = bus.recv() => {
+                if matches!(received, Err(tokio::sync::broadcast::error::RecvError::Closed)) {
+                    return;
+                }
+            }
+            changed = changes.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
+        }
+        tokio::time::sleep(SETTLE).await;
+        while !matches!(
+            bus.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty
+                | tokio::sync::broadcast::error::TryRecvError::Closed)
+        ) {}
+        let head = match store::sync_ops::own_head(&state.store.pool).await {
+            Ok(head) => head,
+            Err(error) => {
+                tracing::debug!(%error, "Cannot read this Cell's newest operation");
+                continue;
+            }
+        };
+        if head == exchanged {
+            continue;
+        }
+        let Some(wire) = state.wire.read().await.clone() else {
+            continue;
+        };
+        exchanged = head;
+        if let Err(error) = wire.sync_siblings().await {
+            tracing::debug!(%error, "local changes wait for the catch-up pass");
+        }
+    }
 }
 
 async fn live_edits(state: CellRuntime) {

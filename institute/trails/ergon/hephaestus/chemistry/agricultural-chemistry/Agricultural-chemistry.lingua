@@ -1,5 +1,52 @@
-Agricultural chemistry (@agricultural-chemistry: 0, is #chapter, #outline) { r_4Z3HRB4QQ6R3KV3CC0MT7GD63X
+Import "Sources.lingua"
+Import "foundations/A-field-a-crop-and-a-chemical-question.lingua"
+Import "foundations/Soil-phases-colloids-and-cation-exchange.lingua"
+Import "foundations/Soil-acidity-aluminium-and-liming.lingua"
+Import "foundations/Nitrogen-transformations-losses-and-fertiliser-forms.lingua"
+Import "foundations/Phosphorus-potassium-and-oxide-basis-reporting.lingua"
+Import "foundations/Crop-protection-compounds-fate-and-residues.lingua"
+Import "foundations/Sampling-extraction-and-agricultural-analysis.lingua"
+
+Agricultural chemistry (@agricultural-chemistry: 0, is #chapter, #outline, #agricultural-chemistry "foundations/A-field-a-crop-and-a-chemical-question.lingua#r_03ZM58P7096AES57ANZKAXGY7T") { r_4Z3HRB4QQ6R3KV3CC0MT7GD63X
 Agricultural chemistry studies the substances and transformations affecting soils, crops, animals, and agricultural production. This material connects nutrients, fertilisers, soil reactions, crop-protection compounds, residues, and analytical methods with biological effects, environmental movement, and the conditions of practical farming.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
+
+**Where to begin.** Start with [Begin agricultural chemistry with a field, a crop and a chemical question](foundations/A-field-a-crop-and-a-chemical-question.lingua#r_03ZM58P7096AES57ANZKAXGY7T). No earlier agricultural course is assumed. The route expects the general-chemistry ideas of amount, charge, acids and bases and simple equilibria, and links to each shared lesson where it is first used, so a reader can step back for a missing piece and return. Each lesson pairs an original explanation and a checked calculation with chapter-level reading in an open textbook, an FAO guide and two Brazilian Embrapa manuals in Portuguese.
+
+| Reading area | Records |
+| --- | --- |
+| A field as a chemical system | [Begin agricultural chemistry with a field, a crop and a chemical question](foundations/A-field-a-crop-and-a-chemical-question.lingua#r_03ZM58P7096AES57ANZKAXGY7T) |
+| Soil surfaces, exchange and acidity | [Read soil as solid, solution and exchange sites](foundations/Soil-phases-colloids-and-cation-exchange.lingua#r_0AQZ0ZNM7W5M34P9MQ3HJ9JRCB) · [Explain soil acidity and liming through exchange, aluminium and buffering](foundations/Soil-acidity-aluminium-and-liming.lingua#r_0GXGRFCA5V5F3TYA929FE0M75S) |
+| Nutrients and fertiliser forms | [Follow nitrogen through mineralization, nitrification, losses and fertiliser forms](foundations/Nitrogen-transformations-losses-and-fertiliser-forms.lingua#r_0JAFF9WN5JMWDEW047EC33TTXY) · [Explain phosphorus fixation, potassium supply and oxide-basis labels](foundations/Phosphorus-potassium-and-oxide-basis-reporting.lingua#r_0P95X1KH29K8T65B6P7XTC6PPZ) |
+| Crop-protection compounds in the environment | [Describe crop-protection compounds by fate, residue and exposure](foundations/Crop-protection-compounds-fate-and-residues.lingua#r_0PQDCWQHD9Z8DPXNDRY2207K3W) |
+| Measurement of agricultural materials | [Measure soils, plants and fertilisers with representative samples and declared extractants](foundations/Sampling-extraction-and-agricultural-analysis.lingua#r_0R6Y6PAYXM9HRPCTBWXS435RZB) |
+
+**Shared foundations reused, not repeated.** Charge and amount accounting from [Combine component and charge constraints without discarding spectators](../core/Combine-component-and-charge-constraints-without-discarding-spectators.lingua#r_00FBD6BF76E407B3AFCCF72B70); acids, pH, buffers, carbonate, polyprotic and solubility equilibria from [General chemistry](../general-chemistry/General-chemistry.lingua#r_206GS6CVXD8WSY1VX7PRF7136V); first-order decline from [Define exponential change by an inverse and prove its rate law](../core/Define-exponential-change-by-an-inverse-and-prove-its-rate-law.lingua#r_00708D2CC09F8E0AA4DEC25359); fertiliser production from [Industrial chemistry — chemical transformations, useful products and continuing production](../industrial-chemistry/Industrial-chemistry.lingua#r_3AKBAFB2ABJ0671QW6ZBQ0B618); sampling and uncertainty from [Inquiry — shared ways to understand and investigate](../../inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB); weathering and soil profiles from [Geology — Earth materials, processes, history, and investigation](../../../gaia/earth/geology/Geology.lingua#r_3CK43VQS79NK0STWNPSCS8YM06). The practical farming side is in [Farming foundations](../../../gaia/farming/Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5) and [Compost and nutrient cycling](../../../gaia/farming/Compost.lingua#r_65Y9FF8CM0H3HY7V9DMFXFF22Z); [Soil science](../../../gaia/earth/soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK) will hold the wider soil study.
+
+[Agricultural chemistry sources — soils, nutrients, analysis and pesticide fate](Sources.lingua#r_0SEKM7BY99TA58HAXR1TNXM577) lists the sources with edition, licence and inspection notes.
+
+Select both endpoints of `#agricultural-chemistry` learning assertions to follow this subject. Source references and other predicates keep their own meaning.
+
+**Round 1 foundation block — 2026-12-10.**
+
+*Completed work.* Seven foundation lessons in `foundations/`, forming one route from a field budget through exchange, acidity and liming, nitrogen, phosphorus and potassium, the environmental fate of crop-protection compounds, to sampling and operationally defined analysis, ending in the shared metrology lesson on sampling targets. Five source Records and one Sources index. Every lesson has a reading assignment, original explanation, a worked calculation, a Work task, links into shared foundations, Continue and Return.
+
+*Unfinished scope.* Round 2 should develop the major branches: soil solution speciation and surface complexation, including phosphate sorption isotherms; redox chemistry of flooded soils and rice paddies; salinity, sodicity and irrigation-water quality; secondary nutrients and micronutrients, including sulfur, boron and zinc chemistry; soil organic matter, manure and compost chemistry and carbon accounting; fertiliser technology, including controlled-release products and urease and nitrification inhibitors, read as chemistry; plant-tissue analysis and diagnosis; residue analysis methods and their validation; nitrous oxide and ammonia emissions; and the chemistry of animal feeds. Round 3: an advanced nutrient-cycling and fate modelling study with checked numerics, an independent field or document investigation with a measurement plan, criticism of a published recommendation system, and a regional synthesis for Rio Grande do Sul and southern Brazil once the regional manual is inspected.
+
+*Next breadth-first step.* Round 2 begins with soil solution speciation and phosphate sorption, because the liming, phosphorus and fate lessons all depend on surface reactions only sketched here.
+
+*Decisions recorded.* Glyphosate values from the database are used in the fate lesson because they are published, inspected and expose a model's limits; no application or toxic-action detail is given. The SBCS-NRS regional liming manual was left out because no authorized copy could be inspected. Liming is explained by first-principles stoichiometry instead of copying a regional recommendation formula.
+
+**TODO — sensitive data.** Reason: the formulation, application doses, synthesis routes and mechanisms of toxic action of crop-protection active ingredients could give harmful operational detail and belong to regulated training. Safe remaining scope: environmental fate, residues, measurement, published database properties, regulatory concepts such as maximum residue limits, and exposure reasoning, which this subject continues to develop.
+
+*Verification evidence.* On 2026-12-10 `lince lingua check` on this folder printed `checked 14 .lingua file(s)` with no errors. The link checker reported 14 files, 0 faults on this folder; on the whole `ergon` tree it reported 513 faults, all pre-existing duplicate ids elsewhere such as `gaia/nutrition`, none involving these files. Every new `@agc-` slug occurs once under `institute/`, and every new Record id came from the id generator. Calculations checked independently in Python with standard atomic weights: the 96 kg ha⁻¹ nitrogen export; SB 5.8, T 11.0 and V 52.7 %; the 2 × 10⁶ dm³ layer volume, the one-tonne-per-cmolc carbonate rule and the 1.9 and 2.4 t ha⁻¹ liming figures; nitrogen fractions 46.6, 21.2 and 35.0 %, 214 kg of urea and the 714 kg carbonate acidity bound; oxide factors 0.4364 and 0.8302 and the 04-14-08 conversion; Kd 28.5 L kg⁻¹, R 134, the 0.30 remaining fraction and GUS 1.05; the 2 kg ha⁻¹ per mg dm⁻³ conversion. Sources inspected: the Open Textbook Library record and LibreTexts copy of chapter 5 of Digging into Canadian Soils, the FAO contents page of Bulletin 16, both Embrapa Infoteca records, and the PPDB home page and glyphosate entry. Not inspected: the University of Saskatchewan Pressbooks pages, which returned HTTP 403, the bodies of the Embrapa chapters beyond file names, the FAO title page for the fourth author, and the SBCS-NRS regional manual, which is not listed. No experiment was performed; all numbers are document and calculation work.
+
+**Continue:** [Begin agricultural chemistry with a field, a crop and a chemical question](foundations/A-field-a-crop-and-a-chemical-question.lingua#r_03ZM58P7096AES57ANZKAXGY7T).
 } r_4Z3HRB4QQ6R3KV3CC0MT7GD63X
+
+Extension @agricultural-chemistry "lince.vocabulary" {
+ definitions {
+  agricultural-chemistry "A useful continuation through the chemistry of soils, nutrients, fertilisers, crop-protection compounds, residues and agricultural measurement. Other learning selections and source references keep their own predicates."
+ }
+}

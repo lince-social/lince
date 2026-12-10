@@ -1,0 +1,11 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+U.S. Standard Atmosphere, 1976 — NOAA and NASA (@atmo-us-standard: 0, is #reference, #part-of @atmo-sources) { r_4TMDRG1K7ZYQJW7D1KYMJASHSD
+U.S. Standard Atmosphere, 1976. Washington, October 1976. Report numbers NOAA-S/T-76-1562 and NASA-TM-X-74335; NASA Technical Reports Server document 19770009539. The NTRS record lists no individual authors; it names the NOAA and NASA report numbers only. English. [Official NTRS record](https://ntrs.nasa.gov/citations/19770009539).
+
+An idealised, steady-state model of the atmosphere's temperature, pressure and density with height, used as a common reference for aviation, engineering and teaching. The abstract describes four parts: the basis for computing the tables, with constants and definitions; the model to 85 km and above 85 km; minor constituents in the troposphere, stratosphere and mesosphere; and the main property tables to 1000 km in SI units. The pressure lesson compares its own isothermal estimate with this model.
+
+Work of the U.S. Government; public use permitted, distribution unlimited according to the record. Record checked on 2026-12-10; the scanned report was not opened, so the lessons use its standard sea-level values and tropospheric lapse rate as widely published, recomputing the derived numbers independently.
+
+**Return:** [Meteorology sources — an open textbook, a weather school, the cloud atlas, a reference atmosphere, and a Brazilian synoptic introduction](../Sources.lingua#r_46GN75SHCPDTVKXR8NZGZHHW6W).
+} r_4TMDRG1K7ZYQJW7D1KYMJASHSD

@@ -1,0 +1,13 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+Guide to PHARMACOLOGY — IUPHAR and BPS (@mpc-gtopdb: 0, is #reference, #part-of @mpc-sources) { r_5JVHCBHQBT9RT5HGSTVFBH9N8W
+IUPHAR/BPS Guide to PHARMACOLOGY. Developed at the Centre for Discovery Brain Sciences, University of Edinburgh, led by Jamie Davies, with Simon Harding as senior developer and Jane Armstrong, Elena Faccenda and Christopher Southan as curators; the International Union of Basic and Clinical Pharmacology and the British Pharmacological Society are project partners. English. [About page](https://www.guidetopharmacology.org/about.jsp) · [Database home](https://www.guidetopharmacology.org/).
+
+Read on 2026-12-10: the about page describes an expert-curated resource of ligand–activity–target relationships with quantitative information on drug targets and the medicines and experimental drugs that act on them, covering G-protein-coupled receptors, ion channels, nuclear receptors, selected enzymes and their ligands, and derived from the 2011 Guide to Receptors and Channels, the Concise Guide to PHARMACOLOGY and IUPHAR-DB. The page names no release number, and the individual target and ligand pages were not opened, so the affinity quantities the lessons ask for — pKi, pIC50, pKd and their assay notes — were not inspected directly; the lessons therefore tell the reader to record whatever quantity and conditions the page shows rather than assuming a format.
+
+The target and inhibition lessons use it as the place where a reader meets real, curated affinity values together with the conditions under which they were measured, so that comparisons between molecules can be made honestly. It is a curated secondary source: the primary papers behind each value are cited there and remain the authority.
+
+Terms as stated on the about page: the database is licensed under the Open Data Commons Open Database License (ODbL), and its contents under a Creative Commons Attribution-ShareAlike 4.0 International License. Preserve attribution and share-alike terms for anything reused. No data files are downloaded into this repository.
+
+**Return:** [Medicinal and pharmaceutical chemistry sources — open books, courses, reference lists, and the Brazilian pharmacopoeia](../Sources.lingua#r_3KA26SFYJ2R7CSKNN2Z5RE5MY7).
+} r_5JVHCBHQBT9RT5HGSTVFBH9N8W

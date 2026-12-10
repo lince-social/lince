@@ -1,0 +1,13 @@
+Import "../Computational-physics.lingua"
+
+Computational Physics lecture notes and course — Morten Hjorth-Jensen (@cph-hjorth-jensen: 0, is #reference, #part-of @cph-sources) { r_J4BDSGTRCRV7DMKCHBKRWMW10P
+Morten Hjorth-Jensen, with Anders Kvellestad, University of Oslo, courses FYS3150/FYS4150, Fall Semester 2020 repository. English. [Course repository](https://github.com/CompPhysics/ComputationalPhysics) · [Course overview](http://compphysics.github.io/ComputationalPhysics/doc/web/course).
+
+The repository holds the lecture notes, programs, and projects of an introductory computational-physics course. The syllabus maps topics to chapters of the 2015 lecture notes: numerical integration to chapters 5.1–5.5 and 11, linear algebra and eigenvalue problems to chapters 6 and 7, ordinary differential equations to chapter 8, partial differential equations to chapter 10, and Monte Carlo methods to chapters 11–14. These chapter numbers were read from the syllabus; the notes themselves were not opened in round 1, so chapter titles are not cited.
+
+Use it as the longer, project-based companion to Chong's notes, especially for differential equations and Monte Carlo methods in rounds 2 and 3.
+
+The repository shows a CC0-1.0 licence; the course website shows no licence statement. Repository, syllabus mapping, and licence checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_J4BDSGTRCRV7DMKCHBKRWMW10P

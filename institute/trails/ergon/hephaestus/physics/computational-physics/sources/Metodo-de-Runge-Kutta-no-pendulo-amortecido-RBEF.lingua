@@ -1,0 +1,11 @@
+Import "../Computational-physics.lingua"
+
+Uma exposição didática do método de Runge-Kutta no estudo do pêndulo amortecido — Celeste, de Holanda, and Santos (@cph-rbef-rk: 0, is #reference, #part-of @cph-sources) { r_KQ67J4E8DCBH9XTWRPW34W23BM
+A. T. B. Celeste, V. H. de Holanda, and D. S. Santos, Instituto Federal do Sertão Pernambucano. Uma exposição didática do método de Runge-Kutta no estudo do pêndulo amortecido. Revista Brasileira de Ensino de Física 46, 2024. DOI [10.1590/1806-9126-RBEF-2024-0088](https://doi.org/10.1590/1806-9126-RBEF-2024-0088). Português brasileiro. [SciELO article](https://www.scielo.br/j/rbef/a/zg96vCMwDMqZVL7wps6Ry7R/).
+
+The article applies the fourth-order Runge–Kutta method to the damped pendulum, shows phase diagrams for the underdamped, critically damped, and overdamped cases, and compares them with analytic solutions. It is the second Portuguese-language reading for the equations-of-motion lesson.
+
+The article page states distribution under the Creative Commons Attribution License (CC BY). No article number was shown. Bibliography, scope, and licence checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_KQ67J4E8DCBH9XTWRPW34W23BM

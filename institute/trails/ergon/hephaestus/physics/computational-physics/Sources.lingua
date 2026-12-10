@@ -1,0 +1,26 @@
+Import "Computational-physics.lingua"
+Import "sources/Computational-Physics-Chong.lingua"
+Import "sources/Computational-Physics-Hjorth-Jensen.lingua"
+Import "sources/Floating-Point-Arithmetic-Goldberg.lingua"
+Import "sources/Python-Floating-Point-Tutorial.lingua"
+Import "sources/NumPy-Random-Generator.lingua"
+Import "sources/MIT-Essential-Numerical-Methods.lingua"
+Import "sources/Analise-numerica-de-osciladores-via-Python-RBEF.lingua"
+Import "sources/Metodo-de-Runge-Kutta-no-pendulo-amortecido-RBEF.lingua"
+
+Computational physics sources — open books, notes, documentation, and articles (@cph-sources: 0, is #chapter, #part-of @computational-physics) { r_HV4VM5N8GARDVS3TMTHJE49GZQ
+Chong's openly licensed notes are the reading spine; Hjorth-Jensen's course repository is the longer project-based companion; Goldberg's paper and the Python tutorial explain floating-point arithmetic; the NumPy reference fixes what a seeded random stream does and does not promise; Hutchinson's MIT course is the physics-facing continuation for differential equations, diffusion, and Monte Carlo; and two Revista Brasileira de Ensino de Física articles are the Portuguese-language companions on integrating oscillators. Source links do not add a Record to the subject's learning selection.
+
+- [Computational Physics — Y. D. Chong](sources/Computational-Physics-Chong.lingua#r_HVCSE2GA3T1P2TRW2X99YE18HQ) — CC BY-SA 4.0.
+- [Computational Physics lecture notes and course — Morten Hjorth-Jensen](sources/Computational-Physics-Hjorth-Jensen.lingua#r_J4BDSGTRCRV7DMKCHBKRWMW10P) — repository CC0-1.0.
+- [What every computer scientist should know about floating-point arithmetic — David Goldberg](sources/Floating-Point-Arithmetic-Goldberg.lingua#r_JWZYDCPB7QVV83NDNYT9FFRZ1F) — ACM copyright, authorized reprint.
+- [Floating-Point Arithmetic: Issues and Limitations — the Python tutorial](sources/Python-Floating-Point-Tutorial.lingua#r_KBVKJ8TXTTSGJT3SWN57YH2K8X) — PSF License Version 2, code 0BSD.
+- [Random Generator — NumPy reference manual](sources/NumPy-Random-Generator.lingua#r_KE8SZWSPWGJ3M79DR1SWGXXK1J) — project documentation.
+- [Essential Numerical Methods — Ian H. Hutchinson, MIT 22.15](sources/MIT-Essential-Numerical-Methods.lingua#r_KGNRH2G3TRG2BKWRTZ9XFG8WT5) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Análise numérica e visualização de osciladores via Python — Rodrigues, Dias, and Domingues](sources/Analise-numerica-de-osciladores-via-Python-RBEF.lingua#r_KMTM0GGHECPK0TMBPE1S28G5VR) — Portuguese, CC BY.
+- [Uma exposição didática do método de Runge-Kutta no estudo do pêndulo amortecido — Celeste, de Holanda, and Santos](sources/Metodo-de-Runge-Kutta-no-pendulo-amortecido-RBEF.lingua#r_KQ67J4E8DCBH9XTWRPW34W23BM) — Portuguese, CC BY.
+
+All eight were opened on 2026-12-10 through their official pages. Mark Newman's Computational Physics was considered, but its site refused automated access, so it is not listed and none of its chapters are cited. Books, notes, code, and data stay external to this repository.
+
+**Return:** [Computational physics](Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+} r_HV4VM5N8GARDVS3TMTHJE49GZQ

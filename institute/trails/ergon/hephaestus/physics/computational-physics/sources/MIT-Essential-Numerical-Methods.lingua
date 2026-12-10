@@ -1,0 +1,13 @@
+Import "../Computational-physics.lingua"
+
+Essential Numerical Methods — Ian H. Hutchinson, MIT 22.15 (@cph-mit-2215: 0, is #reference, #part-of @cph-sources) { r_KGNRH2G3TRG2BKWRTZ9XFG8WT5
+Ian H. Hutchinson (instructor). 22.15 Essential Numerical Methods, Fall 2014. Massachusetts Institute of Technology, Department of Nuclear Science and Engineering, MIT OpenCourseWare. Graduate level. English. [OpenCourseWare course](https://ocw.mit.edu/courses/22-15-essential-numerical-methods-fall-2014/).
+
+Materials: syllabus, course notes, tutorial videos, assignments, exams, and instructor insights. The syllabus lists 1 Numerical fitting of data; 2 Ordinary differential equations; 3 Two-point boundary conditions; 4 Partial differential equations; 5 Diffusion: parabolic PDEs; 6 Elliptic problems and iterative matrix solution; 7 Fluid dynamics and hyperbolic equations; 8 Boltzmann's equation and its solution; 9 Neutron transport; 10 Atomistic and particle-in-cell methods; 11 Monte Carlo techniques; 12 Monte Carlo radiation transport; 13 Next steps, for example finite elements. The course notes' own chapter titles were not reached during the check.
+
+It is the physics-facing continuation for differential equations, diffusion, particle methods, and Monte Carlo transport. Neutron and radiation transport appear here only as general numerical methods; this trail uses benign examples.
+
+The course page links CC BY-NC-SA 4.0. Instructor, term, materials, syllabus topics, and licence checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_KGNRH2G3TRG2BKWRTZ9XFG8WT5

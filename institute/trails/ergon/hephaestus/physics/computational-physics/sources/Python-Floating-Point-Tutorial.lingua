@@ -1,0 +1,11 @@
+Import "../Computational-physics.lingua"
+
+Floating-Point Arithmetic: Issues and Limitations — the Python tutorial (@cph-python-float: 0, is #reference, #part-of @cph-sources) { r_KBVKJ8TXTTSGJT3SWN57YH2K8X
+Python Software Foundation. The Python Tutorial, chapter 15, Floating-Point Arithmetic: Issues and Limitations, with section 15.1 Representation Error. Python 3.15.3 documentation, as shown in the page header on the check date. English. [Tutorial chapter](https://docs.python.org/3/tutorial/floatingpoint.html).
+
+A short, concrete account of binary floating point as Python uses it: why 0.1 cannot be represented exactly, what a printed value hides, and how to compare and sum floating-point numbers sensibly. It is the first reading of the floating-point lesson, before Goldberg's paper.
+
+The page states that it is licensed under the Python Software Foundation License Version 2 and that examples, recipes, and other code in the documentation are additionally licensed under the Zero Clause BSD License. Chapter title, section, version, and licence checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_KBVKJ8TXTTSGJT3SWN57YH2K8X

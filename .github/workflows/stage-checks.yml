@@ -3,6 +3,16 @@ name: Stage checks
 # The Workspace plan's code-only agents never build locally: a push to a `stage-*` branch compiles,
 # lints and tests the crates that branch changed against main, so a stage gets its compiler and
 # test feedback before it is merged. Main's release build stays in build.yml.
+#
+# Each crate is tested with the features the whole workspace's build gives it (what
+# `cargo test --workspace` and the nightly run give it), not only its defaults: cargo unifies
+# features only across the packages one command selects, so lince-resources tested alone used to
+# compile its `publication`-gated tests (tests/ergon.rs, tests/publications.rs, tests/medicine.rs)
+# out, and they rotted unseen until the nightly run.
+#
+# Nightly only: lince-resources' tests/ergon.rs runs 50 to 80 minutes (4695 s in nightly run
+# 48460025999), too long for this job's 120 minutes next to any other heavy crate, so a push does
+# not run it; the nightly run does, every night. A dispatch with `nightly_only` runs it here too.
 on:
   push:
     branches:
@@ -13,6 +23,10 @@ on:
         description: Space-separated package names to check (empty = the crates changed against main)
         type: string
         default: ''
+      nightly_only:
+        description: Also run the test targets that otherwise run only nightly (lince-resources tests/ergon.rs, 50 to 80 minutes)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,6 +90,74 @@ jobs:
           packages=$(echo $packages)
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "Checking: ${packages:-nothing}"
+      # The cargo runs that test the selected crates, each with the features the workspace-wide
+      # resolve gives it (its dependents' and dev-dependents' requests included, as nightly does).
+      - name: Plan the test runs
+        id: plan
+        if: steps.crates.outputs.packages != ''
+        env:
+          PACKAGES: ${{ steps.crates.outputs.packages }}
+          NIGHTLY_ONLY: ${{ inputs.nightly_only || false }}
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu > "$RUNNER_TEMP/metadata.json"
+          python3 -I -B - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          # Test targets that run only in the nightly run (see the top of this file), unless the
+          # dispatch asks for them.
+          NIGHTLY_ONLY = {
+              "lince-resources": ["ergon"],  # 50 to 80 minutes
+          }
+          # Crates tested with their own features in a cargo run of their own: lince-compositor's
+          # integration tests hang one after another when its dependencies carry the workspace's
+          # features (capture, dmabuf, dnd: nightly runs 48405736226, 48426853717, 48444477943),
+          # which would hold this job to its time limit.
+          OWN_FEATURES = {"lince-compositor"}
+
+          packages = os.environ["PACKAGES"].split()
+          long = os.environ["NIGHTLY_ONLY"] == "true"
+          meta = json.loads(Path(os.environ["RUNNER_TEMP"], "metadata.json").read_text())
+          members = {p["name"]: p for p in meta["packages"] if p["id"] in set(meta["workspace_members"])}
+          resolved = {node["id"]: node["features"] for node in meta["resolve"]["nodes"]}
+
+          def features(name):
+              if name not in members or name in OWN_FEATURES:
+                  return []
+              return [f"{name}/{f}" for f in sorted(resolved.get(members[name]["id"], [])) if f != "default"]
+
+          def run(names, targets=""):
+              return {"packages": " ".join(names), "targets": targets,
+                      "features": ",".join(f for n in names for f in features(n))}
+
+          skipped = {n: NIGHTLY_ONLY[n] for n in packages if n in NIGHTLY_ONLY and n in members and not long}
+          together = [n for n in packages if n not in OWN_FEATURES and n not in skipped]
+          runs = [run(together)] if together else []
+          runs += [run([n]) for n in packages if n in OWN_FEATURES]
+          for name, excluded in skipped.items():
+              # The crate's targets as `cargo test` would pick them, less the nightly-only tests;
+              # cargo runs its doc-tests only on their own.
+              targets = members[name]["targets"]
+              kinds = lambda t: set(t["kind"])
+              library = [t for t in targets if kinds(t) & {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}]
+              selection = ["--lib"] if library else []
+              selection += [f"--bin {t['name']}" for t in targets if "bin" in kinds(t)]
+              selection += [f"--example {t['name']}" for t in targets if "example" in kinds(t)]
+              selection += [f"--test {t['name']}" for t in targets if "test" in kinds(t) and t["name"] not in excluded]
+              runs.append(run([name], " ".join(selection)))
+              if any(t.get("doctest", True) for t in library):
+                  runs.append(run([name], "--doc"))
+              print(f"::notice::Nightly only, not run here: {name} " + ", ".join(f"tests/{t}.rs" for t in excluded))
+
+          all_features = ",".join(f for n in packages for f in features(n))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"runs={json.dumps(runs)}\n")
+              output.write(f"features={all_features}\n")
+          for index, entry in enumerate(runs, start=1):
+              print(f"Run {index}: -p {entry['packages']} {entry['targets']} features: {entry['features'] or 'defaults'}")
+          PYTHON
       # Advisory: main's CI never runs clippy and older crates are not clippy-clean, so its lints
       # are printed but do not fail the run. The empty RUSTFLAGS drops the job's `-D warnings`
       # (which would deny clippy's lints too) for this step only; Tests compiles with it.
@@ -84,42 +166,54 @@ jobs:
         continue-on-error: true
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
+          FEATURES: ${{ steps.plan.outputs.features }}
           RUSTFLAGS: ""
         run: |
           args=""
           for p in $PACKAGES; do args="$args -p $p"; done
+          [ -n "$FEATURES" ] && args="$args --features $FEATURES"
           cargo clippy --locked $args --all-targets
       - name: Tests
-        if: ${{ !cancelled() && steps.crates.outputs.packages != '' }}
+        if: ${{ !cancelled() && steps.plan.outputs.runs != '' }}
         env:
-          PACKAGES: ${{ steps.crates.outputs.packages }}
+          RUNS: ${{ steps.plan.outputs.runs }}
           WGPU_BACKEND: vulkan
           # Test binaries without debug line tables: much smaller to link and to keep on disk.
           CARGO_PROFILE_DEV_DEBUG: "0"
         run: |
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers ffmpeg
-          args=""
-          for p in $PACKAGES; do args="$args -p $p"; done
-          # No test target is tolerated: any failure fails the step, and the failed targets are
-          # listed (a failure without cargo's failed-target summary is a compile error).
-          log="$RUNNER_TEMP/test.log"
+          # No test target is tolerated: any failure fails the step, and every run goes on after a
+          # failed one, so the failed targets of every run are listed (a failure without cargo's
+          # failed-target summary is a compile error).
           set -o pipefail
-          status=0
-          cargo test --locked $args --no-fail-fast 2>&1 | tee "$log" || status=$?
-          if [ "$status" -eq 0 ]; then
-            exit 0
-          fi
-          failed=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | awk '
-            /^error: [0-9]+ targets? failed:/ { listing = 1; next }
-            listing && /^[[:space:]]+`/ { sub(/^[[:space:]]+`/, ""); sub(/`[[:space:]]*$/, ""); print; next }
-            { listing = 0 }
-          ')
-          if [ -z "$failed" ]; then
-            echo "::error::cargo test failed (status $status) without a failed-target summary"
-          else
-            echo "::error::test targets failed: $(printf '%s\n' "$failed" | paste -sd ';' | sed 's/;/; /g')"
-          fi
-          exit "$status"
+          failures=0
+          count=$(printf '%s' "$RUNS" | jq length)
+          for (( run = 0; run < count; run++ )); do
+            packages=$(printf '%s' "$RUNS" | jq -r ".[$run].packages")
+            targets=$(printf '%s' "$RUNS" | jq -r ".[$run].targets")
+            features=$(printf '%s' "$RUNS" | jq -r ".[$run].features")
+            args=""
+            for p in $packages; do args="$args -p $p"; done
+            [ -n "$features" ] && args="$args --features $features"
+            log="$RUNNER_TEMP/test-$run.log"
+            echo "::group::cargo test --locked$args $targets"
+            status=0
+            cargo test --locked $args $targets --no-fail-fast 2>&1 | tee "$log" || status=$?
+            echo "::endgroup::"
+            [ "$status" -eq 0 ] && continue
+            failures=$(( failures + 1 ))
+            failed=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | awk '
+              /^error: [0-9]+ targets? failed:/ { listing = 1; next }
+              listing && /^[[:space:]]+`/ { sub(/^[[:space:]]+`/, ""); sub(/`[[:space:]]*$/, ""); print; next }
+              { listing = 0 }
+            ')
+            if [ -z "$failed" ]; then
+              echo "::error::cargo test$args $targets failed (status $status) without a failed-target summary"
+            else
+              echo "::error::test targets failed: $(printf '%s\n' "$failed" | paste -sd ';' | sed 's/;/; /g')"
+            fi
+          done
+          [ "$failures" -eq 0 ]
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4

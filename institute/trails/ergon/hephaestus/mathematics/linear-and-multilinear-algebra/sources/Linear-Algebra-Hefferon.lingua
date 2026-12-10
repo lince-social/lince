@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Linear Algebra, fourth edition — Jim Hefferon (@lma-hefferon: 0, is #reference, #part-of @lma-sources) { r_06TR0924ENAH9Z1ADGK79DS0M2
+Jim Hefferon. **Linear Algebra**, fourth edition. Preface signed 26 April 2020, Saint Michael's College, Colchester, Vermont; 525-page PDF. English. Paper copies are sold through OpenIntro (ISBN 978-1-944325-11-4); no other publisher is named. [Author page](https://hefferon.net/linearalgebra/) · [Author page at the University of Vermont](https://jheffero.w3.uvm.edu/linearalgebra/) · [Authorized PDF](https://jheffero.w3.uvm.edu/linearalgebra/book.pdf) · [Answers to exercises](https://jheffero.w3.uvm.edu/linearalgebra/jhanswer.pdf) · [OpenIntro page](https://openintro.org/book/linalg) · [LaTeX source](https://gitlab.com/jim.hefferon/linear-algebra).
+
+**Licence:** the author page states the text is free to use under either the GNU Free Documentation License or the Creative Commons Attribution-ShareAlike 2.5 License, at the reader's choice. Adaptation is allowed under either licence's terms; keep the attribution and the licence notice.
+
+**Inspected on 10 December 2026:** the author page, the licence sentence, the PDF title page and its table of contents. The contents used here are Chapter Two "Vector Spaces" (I Definition of Vector Space; II Linear Independence; III Basis and Dimension), Chapter Three "Maps Between Spaces" (I Isomorphisms; II Homomorphisms, including II.2 Range Space and Null Space; III Computing Linear Maps; V Change of Basis; VI Projection), Chapter Four "Determinants" (I Definition, including I.3 The Permutation Expansion; II Geometry of Determinants, II.1 Determinants as Size Functions) and Chapter Five "Similarity" (II Similarity, including II.2 Diagonalizability and II.3 Eigenvalues and Eigenvectors). The full text of these chapters was not audited line by line.
+
+**How to use it:** Hefferon is the gentlest complete route in this list and suits a first pass. It has many exercises with worked answers in a separate volume. It has no chapter on the spectral theorem, the singular value decomposition, dual spaces or tensors; those come from Treil, Axler and Conrad.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_06TR0924ENAH9Z1ADGK79DS0M2

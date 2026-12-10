@@ -1,0 +1,11 @@
+Import "../Quantum-information-science.lingua"
+
+Introdução à programação quântica — José, Piqueira, and Lopes (@qis-rbef: 0, is #reference, #part-of @qis-sources) { r_FM2JAHZB4TZEX34EGYVCDNX7ZQ
+Marcelo Archanjo José, José Roberto Castilho Piqueira and Roseli de Deus Lopes (Escola Politécnica, USP). Introdução à programação quântica. Revista Brasileira de Ensino de Física, volume 35, número 1, 2013. Português. [Article on SciELO](https://www.scielo.br/j/rbef/a/fXHgBXQHqmzf7kJ6CskyjYx/) · DOI 10.1590/S1806-11172013000100006.
+
+Sections read: 1 Introdução; 2 Histórico; 3 Conceitos básicos; 4 Programação quântica em computadores clássicos; 5 Exemplo de programa quântico para execução em computadores clássicos; 6 Instalação do QCL; 7 Conclusões. Read sections 1–3 and 5 with the algorithms lesson: they work through Deutsch’s algorithm. The QCL simulator it uses is dated; the reasoning, not the tool, is the point.
+
+SciELO shows a licence conflict: the text states CC BY-NC 4.0 and the page badge CC BY 4.0; treat it as CC BY-NC 4.0, the narrower reading. Page, sections and both licence marks checked checked on 10 December 2026. Nothing is copied here.
+
+**Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
+} r_FM2JAHZB4TZEX34EGYVCDNX7ZQ

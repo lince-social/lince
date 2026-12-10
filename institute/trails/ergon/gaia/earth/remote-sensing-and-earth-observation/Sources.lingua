@@ -1,0 +1,22 @@
+Import "Remote-sensing-and-Earth-observation.lingua"
+Import "sources/Processamento-de-Imagens-de-Sensoriamento-Remoto-Meneses.lingua"
+Import "sources/Earth-Observation-Data-Basics-NASA.lingua"
+Import "sources/Synthetic-Aperture-Radar-NASA.lingua"
+Import "sources/Landsat-9-USGS.lingua"
+Import "sources/Landsat-Collection-2-Level-2-USGS.lingua"
+Import "sources/Sentinel-2-Mission-ESA.lingua"
+
+Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation (@rs-sources: 0, is #chapter, #part-of @remote-sensing-and-earth-observation) { r_09RBVW8D35BHH35YDR81RQYWS9
+A Brazilian open textbook carries the sustained reading: Meneses, Almeida and Sano's Processamento de imagens de sensoriamento remoto, published by the Universidade de Brasília under CC BY 4.0, from physical principles through corrections, band arithmetic and classification. NASA Earthdata's primers give English introductions to resolution, the spectrum, active and passive instruments and radar. The USGS and ESA mission pages are primary documentation of two real observing systems, Landsat 9 and Sentinel-2, with their orbits, bands and product scaling, which every worked example uses.
+
+- [Processamento de imagens de sensoriamento remoto — Meneses, Almeida and Sano, editors](sources/Processamento-de-Imagens-de-Sensoriamento-Remoto-Meneses.lingua#r_1CXYTQ0RPY05YTT7T5GMTFYPJ7)
+- [Earth Observation Data Basics — NASA Earthdata](sources/Earth-Observation-Data-Basics-NASA.lingua#r_1G2VZP8405TQ53PMP78H5TRBQB)
+- [Synthetic Aperture Radar — NASA Earthdata](sources/Synthetic-Aperture-Radar-NASA.lingua#r_30E2RG0SNQG7ZZ0PY55CC75DEF)
+- [Landsat 9 — U.S. Geological Survey Landsat Missions](sources/Landsat-9-USGS.lingua#r_3WZ54GWXCSNRJ5TNW2S1AVZ3VY)
+- [Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey](sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3)
+- [S2 Mission — European Space Agency SentiWiki](sources/Sentinel-2-Mission-ESA.lingua#r_4TKS0YPHM45B2X0X0CCN02N7TN)
+
+All six were opened on their official pages on 2026-12-10; each Record says what was seen and what was not. Licences differ: the UnB book is CC BY 4.0, USGS pages are public domain, NASA material is generally free of US copyright with credited exceptions, and the ESA page states no licence. The Canada Centre for Remote Sensing's Fundamentals of Remote Sensing tutorial was intended as a further English textbook, but its official page and archived copy refused automated requests, so it is not cited. Books, imagery and datasets stay external; keep downloads in your own study storage, never in this repository.
+
+**Return:** [Remote sensing and Earth observation](Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_09RBVW8D35BHH35YDR81RQYWS9

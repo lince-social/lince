@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Conjuntos, Lógica, Computação: Uma Introdução Aberta à Metalógica — Richard Zach, translated by Pedro Lima (@mflp-slc-pt: 0, is #reference, #part-of @mflp-sources) { r_BSA1DNDJ84H60EPP6YS202HTTX
+Richard Zach and the Open Logic Project; translated and adapted to Brazilian Portuguese by Pedro Lima. **Conjuntos, Lógica, Computação: Uma Introdução Aberta à Metalógica**. Continuously revised; the Portuguese builds index checked was generated from Git revision 77d0144 of 24 November 2026, and the book page itself gives no revision date. Português brasileiro. [Book page](https://slc.openlogicproject.org/pt/) · [Screen PDF](https://slc.openlogicproject.org/pt/slc-screen.pdf) · [Print PDF](https://slc.openlogicproject.org/pt/slc-print.pdf) · [Source repository](https://github.com/OpenLogicProject/OpenLogic-pt).
+
+**Licence:** Creative Commons Attribution 4.0 International (CC BY 4.0), as stated on the book page.
+
+**Inspected on 10 December 2026:** the book page, licence and chapter titles from the Portuguese source, which follow the English book's order: Conjuntos; Relações (including Relações de Equivalência); Funções (including Tipos de Funções); O Tamanho dos Conjuntos; seven chapters of first-order logic ending with O Teorema da Completude and Além da Lógica de Primeira Ordem; Computações de Máquinas de Turing; Indecidibilidade (including O Problema da Parada); appendices Provas (including Prova por Contradição), Indução (Indução sobre ℕ; Indução Forte) and Biografias. Chapter numbers in the Portuguese PDF were not read; assignments here name chapters by title.
+
+**How to use it:** the Portuguese companion for lessons on sets, relations and functions, size, induction and computability. The same project lists a Portuguese translation by the same translator of Tim Button's **Teoria dos Conjuntos: Uma Introdução Aberta** (https://st.openlogicproject.org/pt/, CC BY 4.0), whose contents were not inspected.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_BSA1DNDJ84H60EPP6YS202HTTX

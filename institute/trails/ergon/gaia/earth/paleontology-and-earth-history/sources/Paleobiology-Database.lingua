@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+The Paleobiology Database and its data service (@pal-pbdb: 0, is #reference, #part-of @pal-sources) { r_1WV48V6S4EGHHPEGE5S5426NSK
+The Paleobiology Database (PBDB), a community database of fossil occurrences, taxa, collections, references and stratigraphic units, with primary funding from US National Science Foundation grants and continuing support from The Paleontological Society and The Palaeontological Association. English. [Home](https://paleobiodb.org/) · [Data Service 1.2 documentation](https://paleobiodb.org/data1.2/).
+
+The primary data source of this subject. The data service documentation describes a fossil occurrence as the occurrence of a particular organism at a particular place in time and space, belonging to one collection and carrying a taxonomic identification of some precision. Two queries were run on 2026-12-10 and are used in the lessons: occurrences of the genus Mesosaurus with locations (https://paleobiodb.org/data1.2/occs/list.txt?base_name=Mesosaurus&show=loc), which returned 30 occurrences, 14 in Brazil, 7 in Namibia, 5 in South Africa and 4 in Uruguay, all assigned to the Artinskian, 290.1–283.3 Ma; and the interval table of time scale 1 (https://paleobiodb.org/data1.2/intervals/list.txt?scale_id=1), which gives, for example, the base of the Phanerozoic at 538.8 Ma, of the Mesozoic at 251.902 Ma, of the Cenozoic at 66 Ma and of the Hadean at 4567 Ma. Results can change as records are added or revised, so every use cites its query and access date.
+
+Licence: the data service returned "Creative Commons CC0" with each data file when the datainfo option was used. Cite PBDB, the query URL and the access time; credit the original publications listed in the records where they matter. The website's own FAQ and policies page loads through scripts and was not read. Checked on 2026-12-10. Linked, not copied; no dataset is stored in this repository.
+
+**Return:** [Paleontology and Earth history sources — an open paleontology textbook, evolution primer, occurrence database, and Brazilian fossil heritage](../Sources.lingua#r_0KHJAMVHYXXVDDPZ00D6PNAYRS).
+} r_1WV48V6S4EGHHPEGE5S5426NSK

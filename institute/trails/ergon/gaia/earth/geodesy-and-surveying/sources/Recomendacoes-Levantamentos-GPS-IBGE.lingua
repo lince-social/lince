@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Recomendações para levantamentos relativos estáticos – GPS — IBGE (@gds-ibge-gps: 0, is #reference, #part-of @gds-sources) { r_QFAMVQY0W13QXKZDZ5GC2JQTVS
+Instituto Brasileiro de Geografia e Estatística (IBGE), Diretoria de Geociências. Recomendações para levantamentos relativos estáticos – GPS. Rio de Janeiro, abril de 2008; replaces the 1992 "Especificações e normas para levantamentos GPS". Português brasileiro. [IBGE page](https://www.ibge.gov.br/geociencias/metodos-e-outros-documentos-de-referencia/outros-documentos-tecnicos-geo/16376-recomendacoes-para-levantamentos-relativos-estaticos-gps.html) and [PDF](https://geoftp.ibge.gov.br/metodos_e_outros_documentos_de_referencia/normas/recom_gps_internet.pdf).
+
+Índice seen: 1 Introdução; 2 Sistema de Posicionamento Global – GPS (2.1 modernização do GPS; 2.2 GNSS: GLONASS, GALILEO, COMPASS); 3 Técnicas de posicionamento (3.1 posicionamento por ponto; 3.2 posicionamento relativo: estático, estático-rápido, semicinemático, cinemático; 3.3 resumo; 3.4 tempo de observação e precisão); 4 Planejamento para os levantamentos (including observações de campo); 5 Processamento das observações e integração ao referencial geodésico (5.1 estação de referência; 5.2 efemérides; 5.3 formato das observações; 5.4 erros nas observáveis GPS; 5.5 coordenadas determinadas); Referências bibliográficas.
+
+The Brazilian, Portuguese-language practical guide for the GNSS lesson. It is dated: constellations and processing services have changed since 2008, so compare with current IBGE services. No licence or reproduction statement was seen. Checked on 2026-12-10. Not copied.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_QFAMVQY0W13QXKZDZ5GC2JQTVS

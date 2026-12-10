@@ -1,0 +1,20 @@
+Import "Continuum-and-solid-mechanics.lingua"
+Import "sources/University-Physics-Volume-1-elasticity-OpenStax.lingua"
+Import "sources/Solid-Mechanics-Lecture-Notes-Kelly.lingua"
+Import "sources/Mechanics-and-Materials-I-MIT-2-001.lingua"
+Import "sources/Mechanics-of-Materials-Roylance.lingua"
+Import "sources/Resistencia-dos-Materiais-UFJF.lingua"
+
+Continuum and solid mechanics sources — open books, course notes and a Brazilian apostila (@csm-sources: 0, is #chapter, #part-of @continuum-and-solid-mechanics) { r_0PXHS2QBTEX4TC8AY79ZSTGFMC
+The sources are the reading spine; the lessons supply original connecting explanations, worked numbers and work. Begin with the short OpenStax sections, use Kelly's Part I as the sustained text, follow MIT 2.001 for the lecture-and-problem-set rhythm, read Roylance for the materials view and fracture, and keep the UFJF apostila beside them for Portuguese vocabulary and structural examples. Source links and imports do not add a Record to the subject's learning selection.
+
+- [University Physics Volume 1, chapter 12 — OpenStax](sources/University-Physics-Volume-1-elasticity-OpenStax.lingua#r_37JNPWK9X77X21CPDCY1W79E7C) — accessible first account of stress, strain, moduli and the stress–strain diagram; CC BY-NC-SA 4.0.
+- [Solid Mechanics lecture notes — Piaras Kelly](sources/Solid-Mechanics-Lecture-Notes-Kelly.lingua#r_AMBMZDEW57HRN483DCDFAYJQ16) — Part I as the main text, Part III for later continuum theory; CC BY-NC-ND 3.0.
+- [Mechanics and Materials I — MIT 2.001, Fall 2006](sources/Mechanics-and-Materials-I-MIT-2-001.lingua#r_C7S86B2HVHES0YYTEVH23HG47D) — lecture notes and problem sets built on equilibrium, compatibility and material behaviour; CC BY-NC-SA 4.0.
+- [Mechanics of Materials — David Roylance](sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q) — materials-science account through yield and fracture; CC BY-NC-SA 4.0.
+- [Apostila de Resistência dos Materiais I — UFJF](sources/Resistencia-dos-Materiais-UFJF.lingua#r_H6Y3QMAKB69D6V9Q3ZXRSPD70Z) — Portuguese course notes from the method of sections to beam deflection; free to read, no licence statement found.
+
+All five were inspected on 2026-12-10 at the level stated in each Record (contents, licence and the named sections; complete texts and exercise sets were not audited). Every book, PDF and figure stays external.
+
+**Return:** [Continuum and solid mechanics](Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+} r_0PXHS2QBTEX4TC8AY79ZSTGFMC

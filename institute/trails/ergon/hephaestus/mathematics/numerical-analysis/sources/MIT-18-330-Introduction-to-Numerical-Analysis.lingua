@@ -1,0 +1,13 @@
+Import "../Numerical-analysis.lingua"
+
+MIT OpenCourseWare 18.330 Introduction to Numerical Analysis — Laurent Demanet (@na-mit18330: 0, is #reference, #part-of @na-sources) { r_TRGRQ7BJPD8QJ107MQVH3978ZA
+Laurent Demanet. **18.330 Introduction to Numerical Analysis**, Massachusetts Institute of Technology, Spring 2012, undergraduate. English. [Course page](https://ocw.mit.edu/courses/18-330-introduction-to-numerical-analysis-spring-2012/) · [Lecture notes](https://ocw.mit.edu/courses/18-330-introduction-to-numerical-analysis-spring-2012/pages/lecture-notes/).
+
+**Licence:** the course page links Creative Commons BY-NC-SA 4.0; one figure from Wikipedia is excluded and carries CC BY-SA.
+
+**Inspected on 10 December 2026:** the course page and the list of lecture-note PDFs: LEC 1–2 Series and Sequences; LEC 3–4 Integrals as Sums and Derivatives as Differences; LEC 5–8 Interpolation; LEC 9–10 Nonlinear Equations; LEC 11–15 Methods for Ordinary Differential Equations; LEC 16–20 Fourier Analysis; LEC 21–25 Spectral Interpolation, Differentiation, Quadrature. The PDFs themselves were not opened, so no internal section titles are given. The course has no lecture notes on linear systems.
+
+**How to use it:** a mathematically careful second explanation, strong on convergence and on the approximation-theory view of interpolation and quadrature; its later notes on Fourier and spectral methods belong to round 2.
+
+**Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).
+} r_TRGRQ7BJPD8QJ107MQVH3978ZA

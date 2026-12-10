@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+BLAST Help and The Statistics of Sequence Similarity Scores — NCBI (@bcb-src-blast: 0, is #reference, #part-of @bcb-sources) { r_ACK8MPZ4PYCPZZF2GWW6B912JG
+National Center for Biotechnology Information (NCBI), U.S. National Library of Medicine. BLAST Help documentation, English, no author or date shown. [BLAST Help](https://blast.ncbi.nlm.nih.gov/doc/blast-help/) · [The Statistics of Sequence Similarity Scores](https://www.ncbi.nlm.nih.gov/BLAST/tutorial/Altschul-1.html) (no byline shown on the page).
+
+Inspected sections of BLAST Help: Web BLAST quick start guide; BLAST databases; BLAST report description; BLAST topics (Expect, Word-size, Matrix and Gap Costs, Filter, Compositional adjustments); FAQ; glossary; and a link to the BLAST+ command-line manual. The statistics tutorial covers global versus local statistics, bit scores, P-values, database searches, gapped alignments, the PAM and BLOSUM matrices, DNA substitution matrices, gap scores, and low-complexity regions. These are the primary operational explanations of the tool most learners meet first.
+
+The pages carry no explicit licence and link NLM's copyright page, which describes U.S. government works as not subject to copyright protection in the United States while noting that NCBI has its own terms and third-party material may be copyrighted. NCBI Bookshelf pages (the NCBI Handbook and the BLAST+ manual) returned a browser check during inspection and were not inspected; they are not assigned. Help sections and the statistics tutorial checked on 2026-12-10.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_ACK8MPZ4PYCPZZF2GWW6B912JG

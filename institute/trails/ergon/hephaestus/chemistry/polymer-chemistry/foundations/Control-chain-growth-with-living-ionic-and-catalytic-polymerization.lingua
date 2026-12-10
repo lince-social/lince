@@ -1,0 +1,19 @@
+Import "../Polymer-chemistry.lingua"
+
+Control chain growth with living, ionic, and catalytic polymerization (@pol-living: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #source "../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC", #polymer-chemistry "Build-copolymers-tacticity-and-architecture.lingua#r_718BGG6ZV4HFA8V9GT8G2NRDP6") { r_60SZGAVX0Q7SCKZ3TRCDFRXA98
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52), sections 2.4 Cationic Polymerization to 2.8 Ring-Opening Polymerization, 2.10 Living Radical Polymerization- RAFT, 2.11 Living Radical Polymerization- ATRP, 2.1 Ziegler-Natta Polymerization and 3.4 Kinetics of Catalytic Polymerization; the ionic, stereoregular and controlled-radical topics in the calendar of [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC).
+
+Radical polymerization is robust but loosely controlled: chains start at different times and die at random, so their lengths spread widely. Other mechanisms trade robustness for control. In **anionic** and **cationic** polymerization the active chain end is an ion; with pure reagents and no terminating impurities, anionic chains can keep growing until the monomer is used up and then wait, still active, for more. Such a **living** polymerization starts all chains at nearly the same moment and never ends them, so every chain grows by about the same number of units.
+
+Living behaviour has three useful consequences. The chain length is set by stoichiometry: Xn = p[M]0/[I]0, the monomer consumed per initiator. The distribution is narrow, close to a Poisson distribution with dispersity Đ ≈ 1 + Xn/(Xn + 1)², near 1 for long chains. And because the ends stay active, a second monomer can be added to grow a **block copolymer**. Controlled radical methods, such as ATRP and RAFT in the readings, approach the same ideal by keeping most chains in a dormant state and only a few active at any moment, so that termination is rare. **Ring-opening** polymerization of cyclic esters, ethers and amides, and **coordination** polymerization with Ziegler–Natta and metallocene catalysts, add further control, the latter over the spatial arrangement of side groups, the subject of the next lesson.
+
+These methods show a general pattern in synthesis: control is bought with purity, conditions and cost. Industrial polyethylene and polypropylene rely on coordination catalysts because they give both control and economy; many specialty polymers and block copolymers rely on living methods.
+
+**Worked example.** In a living polymerization with [M]0/[I]0 = 200 stopped at p = 0.90, Xn = 0.90 × 200 = 180. For styrene, repeat unit C8H8 of 104.15 g/mol, this gives Mn ≈ 180 × 104.15 ≈ 18 700 g/mol, ignoring end groups. The Poisson estimate of dispersity is 1 + 180/181² = 1.0055, compared with the ideal lower limits of 1.5 and 2 for conventional radical polymerization terminated by combination and by disproportionation, which real processes usually exceed. Checked with a short Python calculation on 2026-12-10.
+
+**Work:** compute Xn, Mn and the Poisson dispersity for three target molar masses of a living polystyrene, and design, on paper, the sequence of monomer additions for a polystyrene–polyisoprene–polystyrene triblock with blocks of stated length. List three impurities or side reactions that would broaden the distribution and say how each would show up in a measured molar-mass distribution.
+
+**Continue:** [Build copolymers and control tacticity and architecture](Build-copolymers-tacticity-and-architecture.lingua#r_718BGG6ZV4HFA8V9GT8G2NRDP6).
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+} r_60SZGAVX0Q7SCKZ3TRCDFRXA98

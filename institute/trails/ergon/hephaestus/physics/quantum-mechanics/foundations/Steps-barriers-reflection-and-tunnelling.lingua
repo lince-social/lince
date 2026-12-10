@@ -1,0 +1,19 @@
+Import "../Quantum-mechanics.lingua"
+
+Steps, barriers, reflection, and tunnelling (@qm-barriers: 0, is #chapter, #part-of @quantum-mechanics, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_JT9F9BQ61MCARMM5VVD2E82H63", #source "../sources/MIT-8-04-Quantum-Physics-I.lingua#r_KGNZE17WDTBEGEPAQ55SNJQHRE", #source "../sources/Introductory-Quantum-Mechanics-Fitzpatrick.lingua#r_N3RPMGZEJGB1X2K21SCAHX4TGJ", #quantum-mechanics "The-harmonic-oscillator-and-zero-point-energy.lingua#r_SXXR4DA612KH00MP42QXH3AMBR") { r_STMP0ZXYJBN6PPXTCK7T49FC0G
+**Read:** [University Physics Volume 3, modern physics chapters — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_JT9F9BQ61MCARMM5VVD2E82H63), section 7.6 The Quantum Tunneling of Particles through Potential Barriers in full; [Quantum Physics I, MIT 8.04 — Barton Zwiebach](../sources/MIT-8-04-Quantum-Physics-I.lingua#r_KGNZE17WDTBEGEPAQ55SNJQHRE), the notes Scattering States and the Step Potential and Resonant Transmission in a Square Well, the Ramsauer–Townsend Effect; [Introductory Quantum Mechanics — Richard Fitzpatrick, LibreTexts edition](../sources/Introductory-Quantum-Mechanics-Fitzpatrick.lingua#r_N3RPMGZEJGB1X2K21SCAHX4TGJ), chapter 4, the sections on steps and barriers.
+
+Send a particle of energy E toward a step in potential of height V. Classically it passes if E > V and bounces back if E < V. Quantum mechanically, a wave meeting the step is partly reflected even when E > V, because the wavelength changes abruptly. When E < V, the wave is entirely reflected but penetrates a short distance into the step, decaying as e^(−κx) with κ = √(2m(V − E))/ħ.
+
+If the step is only a thin barrier of width a, the decaying wave reaches the far side with a small amplitude and continues: the particle tunnels through a region it could not classically enter. For a wide or high barrier, κa large, the transmission probability is approximately T ≈ 16 (E/V)(1 − E/V) e^(−2κa). The exponential makes tunnelling extremely sensitive to width and height. Optics has an exact analogue in frustrated total internal reflection, developed in [Total internal reflection, evanescent fields and tunnelling](../../electromagnetism/waves/Total-internal-reflection-evanescent-fields-and-tunnelling.lingua#r_3YG5N7Q50Y4JJ9J7AAHZYRJBCD).
+
+**Worked example.** An electron with E = 1.0 eV meets a barrier of height 2.0 eV and width 0.50 nm. Then κ ≈ 5.12 nm⁻¹, 2κa ≈ 5.12, and the approximation gives T ≈ 4 × e^(−5.12) ≈ 0.024; the exact rectangular-barrier formula gives 0.0235. Doubling the width to 1.0 nm drops the exact value to about 1.4 × 10⁻⁴. Values checked in Python.
+
+Tunnelling is everywhere: alpha decay of nuclei, the scanning tunnelling microscope, whose current changes about tenfold for each 0.1 nm change in tip distance, flash memory, and tunnel diodes. Each application rests on the same exponential sensitivity.
+
+**Work:** derive the reflection coefficient for a step with E > V by matching plane waves, and check that reflection and transmission add to one when the probability current, not just the amplitude, is used. Use the exact barrier formula to plot T against width from 0.1 to 1.0 nm for the example’s energies. Then explain in a paragraph why tunnelling does not violate energy conservation, and what a detector placed inside the barrier would change.
+
+**Continue:** [The harmonic oscillator and zero-point energy](The-harmonic-oscillator-and-zero-point-energy.lingua#r_SXXR4DA612KH00MP42QXH3AMBR).
+
+**Return:** [Quantum mechanics](../Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2).
+} r_STMP0ZXYJBN6PPXTCK7T49FC0G

@@ -1,0 +1,13 @@
+Import "../Number-theory.lingua"
+
+MIT OpenCourseWare 18.781 Theory of Numbers — Abhinav Kumar (@nt-mit18781: 0, is #reference, #part-of @nt-sources) { r_KFC59BCBAT40SE4026RHEEN6PH
+Abhinav Kumar. **18.781 Theory of Numbers**, Massachusetts Institute of Technology, Spring 2012. Lecture notes prepared by Joseph Lee, a student in the class, with Prof. Kumar. English. [Course page](https://ocw.mit.edu/courses/18-781-theory-of-numbers-spring-2012/) · [Syllabus](https://ocw.mit.edu/courses/18-781-theory-of-numbers-spring-2012/pages/syllabus/) · [Lecture notes](https://ocw.mit.edu/courses/18-781-theory-of-numbers-spring-2012/pages/lecture-notes/).
+
+**Licence:** the course page links Creative Commons BY-NC-SA 4.0. The syllabus requires no textbook and recommends Niven–Zuckerman–Montgomery, Burton, Hardy–Wright, Davenport and Ireland–Rosen.
+
+**Inspected on 10 December 2026:** the course, syllabus and lecture-notes pages and the session titles. Sessions used: 1 Introduction, Diophantine Equations, Divisibility, GCD; 2 Euclidean Algorithm, Primes; 3 Binomial Coefficients, Congruences; 4 Fermat, Euler, Wilson, Linear Congruences (the page title has a typo, "FFermat"); 5 Linear Congruences, Chinese Remainder Theorem, Algorithms; 6 Primality, Factoring, RSA, Hensel's Lemma; 7 Congruences mod Primes, Order, Primitive Roots; 8 Primitive Roots (Prime Powers), Index Calculus; 10 Quadratic Residues, Quadratic Reciprocity. The lecture-note PDFs themselves were not read for this record.
+
+**How to use it:** a university-level course sequence that moves faster than the textbooks; use the lecture notes as a second explanation and the problem sets for harder practice.
+
+**Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).
+} r_KFC59BCBAT40SE4026RHEEN6PH

@@ -1,0 +1,11 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Discrete Mathematics: An Open Introduction, fourth edition — Oscar Levin (@dmc-src-levin: 0, is #reference, #part-of @dmc-sources) { r_TTQR2H6KTR40482F3N6ZXBNTZM
+Oscar Levin. *Discrete Mathematics: An Open Introduction*, fourth edition (front matter dated Fall 2024; site copyright 2025; print edition by CRC Press). English. [Fourth edition home](https://discrete.openmathbooks.org/dmoi4.html) · [Fourth edition contents](https://discrete.openmathbooks.org/dmoi4/frontmatter.html) · [Third edition](https://discrete.openmathbooks.org/dmoi3.html).
+
+The reading spine of this subject. Fourth-edition sections used: 3 Counting — 3.1 Pascal's Arithmetical Triangle, 3.2 Combining Outcomes, 3.3 Non-Disjoint Outcomes, 3.4 Combinations and Permutations, 3.5 Counting Multisets, 3.6 Combinatorial Proofs, 3.7 Applications to Probability, 3.8 Advanced Counting Using PIE; 4 Sequences — 4.1 Describing Sequences, 4.2 Rate of Growth, 4.3 Polynomial Sequences, 4.4 Exponential Sequences, 4.5 Proof by Induction, 4.6 Strong Induction; 6.1 Generating Functions; chapter 2 Graph Theory for round 2. The fourth edition has no section named for solving recurrences; the third edition (still online, build dated 12 August 2025) has 2.4 Solving Recurrence Relations, assigned in the recurrence lesson, alongside 1.1 Additive and Multiplicative Principles, 1.5 Stars and Bars and 1.6 Advanced Counting Using PIE. Neither edition has a section titled for the pigeonhole principle.
+
+The fourth edition is licensed under Creative Commons BY-NC-SA 4.0. The third edition's licence was not checked; cite the edition you read. Inspected on 2026-12-10: the fourth-edition home page and the front matter and contents of both editions.
+
+**Return:** [Discrete mathematics and combinatorics sources — open books and Brazilian olympiad material](../Sources.lingua#r_T86ZH3R9JH7FBR1PTF2ERAZBBS).
+} r_TTQR2H6KTR40482F3N6ZXBNTZM

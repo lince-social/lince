@@ -1,0 +1,11 @@
+Import "../Computational-physics.lingua"
+
+Random Generator — NumPy reference manual (@cph-numpy-random: 0, is #reference, #part-of @cph-sources) { r_KE8SZWSPWGJ3M79DR1SWGXXK1J
+NumPy Developers. Random Generator, NumPy v2.5 manual. English. [Reference page](https://numpy.org/doc/stable/reference/random/generator.html).
+
+The page documents numpy.random.Generator and default_rng. The default bit generator is PCG64, and a seed passed to default_rng goes through SeedSequence. The page warns that there is no compatibility guarantee: the stream of numbers produced for a given seed may change between versions. That warning is the reason the Monte Carlo lesson asks for the library version to be recorded with every seeded result.
+
+The page footer shows "© Copyright 2008-2026, NumPy Developers"; no licence statement appears on the page itself. Page content and warning checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_KE8SZWSPWGJ3M79DR1SWGXXK1J

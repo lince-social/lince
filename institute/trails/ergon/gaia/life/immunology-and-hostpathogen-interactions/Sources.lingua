@@ -1,0 +1,24 @@
+Import "Immunology-and-hostpathogen-interactions.lingua"
+Import "sources/Microbiology-OpenStax.lingua"
+Import "sources/Biology-2e-OpenStax.lingua"
+Import "sources/MIT-HST-176-Cellular-and-Molecular-Immunology.lingua"
+Import "sources/Imunologia-Fiocruz-EPSJV.lingua"
+Import "sources/WHO-How-do-vaccines-work.lingua"
+Import "sources/Vacinacao-Ministerio-da-Saude.lingua"
+Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
+
+Immunology sources — open textbooks, an MIT course, Brazilian public material, and WHO guidance (@imm-sources: 0, is #chapter, #part-of @immunology-and-hostpathogen-interactions) { r_1FNKYTT1MX5RE62HDZK6C90GXV
+OpenStax *Microbiology* is the main textbook, because its chapters 15 and 17–20 cover host defences, pathogenicity, immune disorders, and antibody tests in one connected account; chapter 42 of *Biology 2e* is the shortest first overview; the MIT HST.176 lecture notes are a more detailed graduate-level second reading. Three Portuguese sources serve Brazilian readers: the Fiocruz/EPSJV immunology chapter written for health-laboratory technicians, the LibreTexts Portuguese translation of the OpenStax immune-system chapter, and the Ministry of Health's vaccination page with the national calendar. The WHO page gives a short public account of vaccines and herd immunity. Source links and discovery imports do not add a Record to the immunology learning selection.
+
+- [Microbiology, chapters 15 and 17–20 — Parker, Schneegurt, Thi Tu, Lister, and Forster, OpenStax](sources/Microbiology-OpenStax.lingua#r_2AJBY1WB2Z9M4V1A2KR7DQP7JD) — CC BY-NC-SA 4.0 as now stated by OpenStax.
+- [Biology 2e, chapter 42 The Immune System — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-OpenStax.lingua#r_1ZQ90QYBXSB17N53J4WE4VJS1X) — CC BY-NC-SA as now stated by OpenStax.
+- [Cellular and Molecular Immunology — Shiv Pillai and colleagues, MIT HST.176, Fall 2005](sources/MIT-HST-176-Cellular-and-Molecular-Immunology.lingua#r_29WE29M533WFFRRQ3703MKC8WD) — CC BY-NC-SA 4.0.
+- [Imunologia — Teva, Fernandez, and Silva, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz](sources/Imunologia-Fiocruz-EPSJV.lingua#r_239QT93YAAGJ3NQRRVSQN0WAF1) — Portuguese, open access, no licence named.
+- [How do vaccines work? — World Health Organization](sources/WHO-How-do-vaccines-work.lingua#r_2J298WR5QBS765RV3TQ7HZR142) — WHO copyright terms, not read in detail.
+- [Vacinação — Ministério da Saúde, Brasil](sources/Vacinacao-Ministerio-da-Saude.lingua#r_2GJHF32GWCVRZWTR5SDWKRXH37) — Portuguese, CC BY-ND 3.0.
+- [General Biology, OpenStax, tradução para o português, capítulo 42 O sistema imunológico — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_1K2MF3TXMMK75Y0YNXFB3XFMP5) — Portuguese, CC BY 4.0 as stated by LibreTexts.
+
+Metadata, chapter or section lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the section list of chapter 21 of OpenStax *Anatomy and Physiology 2e* (only section 21.1 was visible to the check, so the chapter is left for round 2), the individual HST.176 note files, NCBI Bookshelf immunology books (not opened, because that host shows a CAPTCHA to automated readers), and the textbook by Abbas and Lichtman, which is not open. Laboratory protocols in any source are outside this route. Books, pages, and courses stay external links.
+
+**Return:** [Immunology and host–pathogen interactions](Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ).
+} r_1FNKYTT1MX5RE62HDZK6C90GXV

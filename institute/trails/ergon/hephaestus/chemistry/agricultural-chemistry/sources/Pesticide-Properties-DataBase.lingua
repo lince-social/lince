@@ -1,0 +1,11 @@
+Import "../Agricultural-chemistry.lingua"
+
+Pesticide Properties DataBase — AERU, University of Hertfordshire (@agc-ppdb: 0, is #reference, #part-of @agc-sources) { r_1X36DQ5D0VS7J4ENB5EAZHF37A
+Agriculture and Environment Research Unit, University of Hertfordshire. PPDB: Pesticide Properties DataBase. Online database, continuously updated. English. [Database home](https://sitem.herts.ac.uk/aeru/ppdb/) · [example entry: glyphosate](https://sitem.herts.ac.uk/aeru/ppdb/en/Reports/373.htm). Suggested citation shown on the entries: K. A. Lewis, J. Tzilivakis, D. Warner and A. Green, An international database for pesticide risk assessments and management, Human and Ecological Risk Assessment 22, 4, 1050–1064, 2016, doi:10.1080/10807039.2015.1133242.
+
+Each entry gathers identity, physicochemical, environmental-fate, human-health and ecotoxicological data with the origin of each value. The fate section lists soil degradation DT₅₀ as typical, laboratory and field values, DT₉₀, linear and Freundlich sorption constants Kd, Koc, Kf, Kfoc and 1/n, water solubility, vapour pressure and Henry's law constant, hydrolysis and photolysis, the GUS leaching index and known metabolites. The crop-protection lesson uses it to read fate properties as measured, condition-dependent values, never as instructions for use or formulation.
+
+Terms: content is owned by the University of Hertfordshire; copying, republishing or redistribution needs written permission except as its Conditions of Use or copyright law allow, and a licence is sold for bulk use. Cite individual values with the entry and the date read; values are revised. Checked on 2026-12-10: the home page, its terms statement, and the glyphosate entry, which showed Koc 1424 mL g⁻¹ and a typical soil DT₅₀ of 17.3 days. No data table is copied into the repository beyond those two cited values.
+
+**Return:** [Agricultural chemistry sources — soils, nutrients, analysis and pesticide fate](../Sources.lingua#r_0SEKM7BY99TA58HAXR1TNXM577).
+} r_1X36DQ5D0VS7J4ENB5EAZHF37A

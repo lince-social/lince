@@ -1,0 +1,20 @@
+Import "Nonlinear-physics-and-complex-systems.lingua"
+Import "sources/University-Physics-Volume-1-oscillations-OpenStax.lingua"
+Import "sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua"
+Import "sources/Introduction-to-Dynamical-Systems-and-Chaos-Feldman.lingua"
+Import "sources/ChaosBook-Cvitanovic.lingua"
+Import "sources/Mecanica-Classica-Lesche-UFJF.lingua"
+
+Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes (@nlp-sources: 0, is #chapter, #part-of @nonlinear-physics-and-complex-systems) { r_1MD6780PK3PBS0XD9V67W5NP6E
+OpenStax provides the linear reference; Rothman's MIT 12.006J notes are the main text; Feldman's Complexity Explorer course is the accessible companion; Lesche's UFJF notes give the exact pendulum in Portuguese; ChaosBook is the advanced spine for later rounds. Source links and imports do not add a Record to the subject's learning selection.
+
+- [University Physics Volume 1, chapter 15 — OpenStax](sources/University-Physics-Volume-1-oscillations-OpenStax.lingua#r_56CXB220SARZ9R43052GG1G4CR) — pendulums, damping and resonance; CC BY-NC-SA 4.0.
+- [Nonlinear Dynamics: Chaos — MIT 12.006J, Fall 2022](sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua#r_6X5ZQ5HGB1ZMGT4104AXXTQFW6) — the main lecture notes; CC BY-NC-SA 4.0.
+- [Introduction to Dynamical Systems and Chaos — David Feldman, Complexity Explorer](sources/Introduction-to-Dynamical-Systems-and-Chaos-Feldman.lingua#r_8AD8ZBGGTN9ZWGXMNRQMQ8N0ZH) — algebra-level video course; sign-up, no licence stated.
+- [ChaosBook — Predrag Cvitanović and co-authors](sources/ChaosBook-Cvitanovic.lingua#r_AV5AX1F9YAX8MNXFE04151CMWV) — advanced web book for round 3; partially inspected.
+- [Notas de aula de Mecânica Clássica — Bernhard J. Lesche, UFJF](sources/Mecanica-Classica-Lesche-UFJF.lingua#r_BNT88ZABYRG3SR8ER3X7TRT7SG) — Portuguese energy method and exact pendulum period; free to read.
+
+All five were inspected on 2026-12-10 at the level stated in each Record; ChaosBook's title page, edition and licence could not be seen. Pattern formation and networks have no dedicated source yet; that is a round-2 task. Every document stays external.
+
+**Return:** [Nonlinear physics and complex systems](Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
+} r_1MD6780PK3PBS0XD9V67W5NP6E

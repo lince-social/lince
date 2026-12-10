@@ -1,0 +1,21 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+Iterated maps: the logistic map and period doubling (@nlp-maps: 0, is #chapter, #part-of @nonlinear-physics-and-complex-systems, #source "../sources/Introduction-to-Dynamical-Systems-and-Chaos-Feldman.lingua#r_8AD8ZBGGTN9ZWGXMNRQMQ8N0ZH", #source "../sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua#r_6X5ZQ5HGB1ZMGT4104AXXTQFW6", #nonlinear-physics-and-complex-systems "Sensitive-dependence-Lyapunov-exponents-and-the-limits-of-prediction.lingua#r_MF5D3JVMKHB6CJ7PSN0SQY9G8D") { r_F991EEWHM7BSSXGGMHQMJPCQQR
+**Read:** [Introduction to Dynamical Systems and Chaos — David Feldman, Complexity Explorer](../sources/Introduction-to-Dynamical-Systems-and-Chaos-Feldman.lingua#r_8AD8ZBGGTN9ZWGXMNRQMQ8N0ZH), unit 1 Iterated Functions, unit 5 Bifurcations: Part II (Logistic Map) and unit 6 Universality; [Nonlinear Dynamics: Chaos — MIT 12.006J, Fall 2022](../sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua#r_6X5ZQ5HGB1ZMGT4104AXXTQFW6), lectures 25–27, Period Doubling Route to Chaos.
+
+Some systems are naturally described step by step: a population counted once a year, a measurement taken once per cycle of a driven oscillator, a value recomputed by a program. Such a system is an *iterated map*: x_{n+1} = g(x_n). Maps are simpler to compute than differential equations — a pocket calculator will do — yet, unlike one-dimensional flows, even a one-dimensional map can oscillate and become chaotic, because a step can jump over a fixed point.
+
+The *logistic map* x_{n+1} = r x_n (1 − x_n), with 0 ≤ x ≤ 1 and 0 ≤ r ≤ 4, is the standard example. Its fixed points satisfy x* = r x*(1 − x*), giving x* = 0 and x* = 1 − 1/r. For maps, stability is decided by |g′(x*)| rather than by the sign of a slope: a fixed point is stable if |g′(x*)| < 1. Here g′(x) = r(1 − 2x), so g′(1 − 1/r) = 2 − r, and the non-zero fixed point is stable for 1 < r < 3. At r = 3 it loses stability and a *period-2 cycle* appears: the system alternates between two values. That cycle is stable up to r = 1 + √6 ≈ 3.449, where it gives way to a period-4 cycle, then period 8, 16, … at ever closer values of r. The cascade accumulates near r ≈ 3.5699, beyond which the map is mostly chaotic, interrupted by "windows" of periodic behaviour.
+
+Feigenbaum discovered that the ratio of successive gaps between period-doubling values tends to a constant, δ ≈ 4.669, and — remarkably — that the same constant appears for any smooth map with a single hump, and in experiments on convecting fluids, electronic circuits and lasers. This *universality* means that some features of the route to chaos do not depend on the details of the system: a strong, testable prediction that experiments confirmed.
+
+**Worked example.** At r = 2.8, iterates settle to x* = 1 − 1/2.8 = 0.642857, and g′(x*) = 2 − 2.8 = −0.8: stable, approached with alternating overshoots. At r = 3.2, the iterates settle into a period-2 cycle alternating between 0.513045 and 0.799455. These are the roots of the period-2 condition, x = [(r + 1) ± √((r + 1)(r − 3))]/(2r), which give the same two numbers. (Both computed with python3: 2000 iterations from x₀ = 0.3, and the closed form.)
+
+**Work:** iterate the logistic map for r = 2.5, 3.2, 3.5, 3.56 and 3.9 and describe the long-term behaviour in each case. Then make a bifurcation diagram: for 500 values of r between 2.5 and 4, discard the first 1000 iterates and plot the next 200 against r. Find the first three period-doubling values from your diagram and compute the ratio of the gaps; compare it with δ and explain why it does not equal δ exactly.
+
+Counting and functions applied repeatedly connect to [Define a graph walk before reasoning about what can happen](../../../mathematics/core/Define-a-graph-walk-before-reasoning-about-what-can-happen.lingua#r_00F6592164EEB9B8572CCD8486), where a state is advanced one step at a time.
+
+**Continue:** [Sensitive dependence, Lyapunov exponents and the limits of prediction](Sensitive-dependence-Lyapunov-exponents-and-the-limits-of-prediction.lingua#r_MF5D3JVMKHB6CJ7PSN0SQY9G8D).
+
+**Return:** [Nonlinear physics and complex systems](../Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
+} r_F991EEWHM7BSSXGGMHQMJPCQQR

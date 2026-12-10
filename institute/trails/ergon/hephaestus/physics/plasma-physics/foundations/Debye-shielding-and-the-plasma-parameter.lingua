@@ -1,0 +1,19 @@
+Import "../Plasma-physics.lingua"
+
+Debye shielding and the plasma parameter (@pla-debye: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN", #source "../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569", #source "../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2", #plasma-physics "Plasma-frequency-and-collective-oscillation.lingua#r_CDD4FYZ1225Z9MH9PV7BKY0D8Y") { r_C5ATZP914YY2JGWCPA5T3TQE8B
+**Read:** [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN), chapter 1 sections Plasma Shielding and The ‘Plasma Parameter’ in full; [Plasma Physics — Richard Fitzpatrick, lecture notes](../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569), sections Fundamental Parameters, Debye Shielding and Plasma Parameter; [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2), Fundamental Plasma Parameters, the Debye length entry.
+
+Place an extra positive charge in a plasma. Electrons are drawn toward it and ions pushed away, and the resulting cloud of net negative charge cancels the extra charge’s field beyond a short distance. Combining Poisson’s equation for the potential with Boltzmann-distributed electrons, and linearizing for small potentials, gives a potential that falls off as exp(−r/λD)/r instead of 1/r. The screening distance is the Debye length, λD = √(ε₀ kTₑ / (n e²)), for electron temperature Tₑ and density n. The derivation uses [Poisson, Laplace and boundary data](../../electromagnetism/electrostatics/Poisson-Laplace-and-boundary-data.lingua#r_2ED6JFNCPEGRT1P8KTP2Y7WPZG) and the thermal weight in [Obtain energy entropy and response from a normalized thermal model](../../core/Obtain-energy-entropy-and-response-from-a-normalized-thermal-model.lingua#r_008071436CDCAF56B4074E84AD).
+
+Screening explains quasi-neutrality. Over distances much larger than λD, electron and ion charge densities nearly balance, because any imbalance creates strong fields that restore it. A system much smaller than its Debye length is just a collection of charged particles, not a plasma. At walls, a thin sheath a few Debye lengths thick forms where neutrality fails; sheaths control how plasmas touch electrodes and chip surfaces.
+
+Screening is a collective effect only if many particles take part. The number inside a Debye sphere, N_D = (4/3)π n λD³, is the plasma parameter. When N_D is large, each particle feels the smooth average field of many others more than the kicks of near neighbours, collisions are comparatively rare and the plasma behaves collectively. That is the regime of ordinary laboratory, space and fusion plasmas.
+
+**Worked example.** For n = 10¹⁸ m⁻³ and kTₑ = 10 eV, λD = √(8.854 × 10⁻¹² × 10 × 1.602 × 10⁻¹⁹ / (10¹⁸ × (1.602 × 10⁻¹⁹)²)) ≈ 2.35 × 10⁻⁵ m, about 24 μm, and N_D ≈ 5.4 × 10⁴. The ionosphere, with n ≈ 10¹² m⁻³ and kTₑ ≈ 0.1 eV, has λD ≈ 2.4 mm and, by coincidence of the scaling, the same N_D. A fusion plasma with n = 10²⁰ m⁻³ and kTₑ = 10 keV has λD ≈ 74 μm and N_D ≈ 1.7 × 10⁸. Checked in Python with CODATA constants.
+
+**Work:** show from the formula that λD scales as √(T/n) and N_D as T^(3/2)/n^(1/2). Compute both for interplanetary space with n = 10⁷ m⁻³ and kTₑ = 10 eV, and compare λD with the size of a spacecraft. Then check one of the worked values against the formulary’s Debye-length formula, converting its units yourself.
+
+**Continue:** [Plasma frequency and collective oscillation](Plasma-frequency-and-collective-oscillation.lingua#r_CDD4FYZ1225Z9MH9PV7BKY0D8Y).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_C5ATZP914YY2JGWCPA5T3TQE8B

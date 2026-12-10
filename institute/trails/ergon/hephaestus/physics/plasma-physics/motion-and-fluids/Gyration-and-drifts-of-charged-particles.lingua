@@ -1,0 +1,21 @@
+Import "../Plasma-physics.lingua"
+
+Gyration and drifts of charged particles (@pla-gyration: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN", #source "../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569", #source "../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2", #plasma-physics "Magnetic-moment-mirrors-and-trapped-particles.lingua#r_CT9HX1RKYQXPK7JZ7512RRD874") { r_CSWRNW98HMYW6SZQ2GF660NHYT
+**Read:** [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN), chapter 2 Motion of Charged Particles in Fields, from its opening through uniform fields and the E-cross-B drift; [Plasma Physics — Richard Fitzpatrick, lecture notes](../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569), chapter Charged Particle Motion, its opening sections; [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2), Fundamental Plasma Parameters, the gyrofrequency and gyroradius entries.
+
+In a uniform magnetic field a charged particle circles around the field lines while moving freely along them, tracing a helix. Its angular frequency is the gyrofrequency ωc = |q|B/m, independent of speed; its radius is the Larmor radius r_L = m v⊥/(|q|B), where v⊥ is the speed across the field. The magnetic force does no work, so the speed stays constant. This motion is derived in full, with its signs, in [Derive uniform magnetic motion without assigning work to deflection](../../core/Derive-uniform-magnetic-motion-without-assigning-work-to-deflection.lingua#r_00790A783DA8CDBA03CB1FFFF4); the plasma questions are what happens when other forces act too.
+
+Add a steady electric field perpendicular to B. The particle speeds up on one side of its circle and slows down on the other, so the circles are larger on one side and the guiding centre drifts. The drift velocity is E × B / B², with magnitude E/B, the same for every charge and mass. Electrons and ions drift together, so no current results. Any other steady force F perpendicular to B gives a drift F × B / (qB²), which does depend on charge; gravity, field gradients and field-line curvature give such drifts, and they separate electrons from ions and drive currents.
+
+**Worked example.** In B = 0.1 T, electrons gyrate at fce = eB/(2π mₑ) ≈ 2.80 GHz and protons at about 1.52 MHz. For particles with v = √(kT/m) at kT = 10 eV, the electron moves at about 1.33 × 10⁶ m/s with r_L ≈ 75 μm; the proton at about 3.1 × 10⁴ m/s with r_L ≈ 3.2 mm. An electric field of 1000 V/m across that magnetic field drives both at E/B = 10⁴ m/s. Checked in Python with CODATA masses.
+
+The separation of scales is the point. Electrons gyrate thousands of times faster and in much smaller circles than ions; both are tied to field lines when r_L is small compared with the size of the plasma. Magnetic confinement uses that tie, and space plasmas are shaped by it.
+
+**Work:** sketch the cycloid path of an initially resting proton released in crossed fields and explain the drift qualitatively. Show that the gravitational drift has opposite directions for electrons and ions and estimate its size for protons in the Earth’s field near the equator, about 3 × 10⁻⁵ T. Finally, explain why the E × B drift carries no current but a gravitational drift does.
+
+The magnetic force and its energy account are developed further in [Magnetic force, orbits and energy transfer](../../electromagnetism/magnetostatics/Magnetic-force-orbits-and-energy-transfer.lingua#r_34G06XMD2AYC7EC9ADQQNQFA0R).
+
+**Continue:** [Magnetic moment, mirrors, and trapped particles](Magnetic-moment-mirrors-and-trapped-particles.lingua#r_CT9HX1RKYQXPK7JZ7512RRD874).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_CSWRNW98HMYW6SZQ2GF660NHYT

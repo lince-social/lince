@@ -1,0 +1,21 @@
+Import "../Catalysis-and-reaction-science.lingua"
+
+Define turnover, selectivity and yield on a declared basis (@crs-turnover: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM", #catalysis-and-reaction-science "Homogeneous-catalysis-acids-and-metal-complexes.lingua#r_4GNZS75VBWP41A819S4W47DZ0D") { r_4A9WH7F4DKXVMH0XRXHAYC0H44
+**Read:** [Toward Benchmarking in Catalysis Science — Bligaard, Bullock, Campbell and colleagues](../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM), the introduction and the opening section on the place for benchmarking in catalysis research, then the sections for the catalyst family you are studying.
+
+"This catalyst is better" means nothing until the measure is stated. The turnover number, TON, is the number of moles of product formed per mole of catalyst, or per mole of active sites, before the catalyst stops working or the experiment ends. The turnover frequency, TOF, is turnovers per unit time, usually per second, measured under stated conditions. Both depend on what is counted as the catalyst: the moles of metal added, the moles of metal at the surface, or only the sites that are actually active. Each choice gives a different number, and only the last is intrinsic, though it is the hardest to measure.
+
+Selectivity asks what fraction of the reactant consumed went to the wanted product. Conversion is the fraction of reactant consumed. Yield is the fraction of reactant that became the wanted product, so yield = conversion × selectivity on a molar basis with consistent stoichiometry. A catalyst can raise conversion while lowering selectivity, and the best operating point usually depends on the cost of separating and recycling.
+
+Rates must also be measured where the catalyst, not transport, controls them, and at low enough conversion that the rate is not distorted by approach to equilibrium or by product inhibition. The benchmarking perspective argues for reporting such rates with reference catalysts and standard conditions so that results from different laboratories can be compared at all.
+
+Worked example, checked in Python: a dissolved catalyst at 1.0 mmol converts reactant into 2.5 mol of product in 5.0 h. TON = 2.5 / 1.0 × 10⁻³ = 2500 and the average TOF = 2500 / 5.0 = 500 h⁻¹ = 0.14 s⁻¹, an average over the run, not an initial rate. In another run, 1.00 mol of reactant is fed, 0.80 mol is consumed and 0.60 mol of the wanted product forms with one-to-one stoichiometry: conversion 80 %, selectivity 0.60 / 0.80 = 75 %, yield 60 %.
+
+**Work:** find a published catalytic result and identify exactly how its TON or TOF was defined: per metal, per surface atom or per active site; initial or averaged; at what conversion. Recompute one reported value from the data given. Write a short critique of whether the comparison it makes with another catalyst is fair.
+
+Shared preparation: [Distinguish conversion, yield, selectivity, recovery, and purity](../../general-chemistry/reactions/Yield-selectivity-and-material-accounting.lingua#r_73PW18H0EQATWC20EC95V9D9M3) and [Relate reaction progress to amounts concentrations and observed rates](../../core/Relate-reaction-progress-to-amounts-concentrations-and-observed-rates.lingua#r_0AAA65374BC254C65DF16A76C6). Competing pathways and where to stop a reaction are in [Connect competing reaction pathways with residence history and product isolation](../../industrial-chemistry/kinetics/Parallel-consecutive-reactions-and-where-to-stop.lingua#r_499NJSB210KGRFY8AFS5PE131S).
+
+**Continue:** [Read a homogeneous catalytic cycle: acids, ligands, oxidation states and regeneration](Homogeneous-catalysis-acids-and-metal-complexes.lingua#r_4GNZS75VBWP41A819S4W47DZ0D).
+
+**Return:** [Catalysis and reaction science](../Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+} r_4A9WH7F4DKXVMH0XRXHAYC0H44

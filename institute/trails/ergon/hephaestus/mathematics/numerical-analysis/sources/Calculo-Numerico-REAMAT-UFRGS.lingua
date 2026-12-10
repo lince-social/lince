@@ -1,0 +1,13 @@
+Import "../Numerical-analysis.lingua"
+
+Cálculo Numérico — Um Livro Colaborativo, versão Python — REAMAT, UFRGS (@na-reamat: 0, is #reference, #part-of @na-sources) { r_THD9SWQSG8Q14R8PBCRFGAGQJ5
+Organized by Dagoberto Adriano Rizzotto Justo, Esequia Sauter, Fabio Souto de Azevedo, Leonardo Fernandes Guidi and Pedro Henrique de Almeida Konzen, Universidade Federal do Rio Grande do Sul (UFRGS), project REAMAT. **Cálculo Numérico — Um Livro Colaborativo**, versão Python, dated 19 August 2020; GNU Octave and Scilab versions are also offered. Português brasileiro. [Project page](https://www.ufrgs.br/reamat/CalculoNumerico/) · [HTML book, Python version](https://www.ufrgs.br/reamat/CalculoNumerico/livro-py/main.html) · [HTML book, Octave version](https://www.ufrgs.br/reamat/CalculoNumerico/livro-oct/main.html).
+
+**Licence:** Creative Commons Atribuição-CompartilhaIgual 3.0 Não Adaptada (CC BY-SA 3.0), as stated in the book. Adaptation is allowed with attribution and the same licence.
+
+**Inspected on 10 December 2026:** the project page, licence and table of contents of the Python and Octave versions. Chapters: 1 Introdução; 2 Representação de números e aritmética de máquina; 3 Solução de equações de uma variável; 4 Solução de sistemas lineares; 5 Solução de sistemas de equações não lineares; 6 Interpolação; 7 Ajuste de curvas; 8 Derivação numérica; 9 Integração numérica; 10 Problemas de valor inicial; 11 Problemas de valores de contorno. Sections used: 2.4 Representação de números em máquina; 2.5 Tipos de erros; 2.6 Erros nas operações elementares; 2.7 Cancelamento catastrófico; 2.8 Condicionamento de um problema; 3.2 Método da bisseção; 3.3 Iteração de ponto fixo; 3.4 Método de Newton-Raphson; 3.6 Critérios de parada; 4.1 Eliminação gaussiana; 4.4 Fatoração LU; 4.6 Condicionamento de sistemas lineares; 6.1 Interpolação polinomial; 6.2 Diferenças divididas de Newton; 6.3 Polinômios de Lagrange; 8.1 Diferenças finitas; 9.2 Regras de Newton-Cotes; 9.4 Regras compostas; 10.2 Método de Euler; 10.6 Erro de truncamento; 10.7 Métodos de Runge-Kutta explícitos; 10.14 Problemas rígidos; 10.16 Convergência, consistência e estabilidade. The PDF was not opened.
+
+**How to use it:** the Portuguese companion for every lesson; it follows nearly the same order as this route and includes Python code and exercises.
+
+**Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).
+} r_THD9SWQSG8Q14R8PBCRFGAGQJ5

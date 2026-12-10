@@ -1,0 +1,24 @@
+Import "Optics-photonics-and-laser-science.lingua"
+Import "sources/University-Physics-Volume-3-OpenStax.lingua"
+Import "sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua"
+Import "sources/MIT-2-71-Optics.lingua"
+Import "sources/MIT-6-974-Fundamentals-of-Photonics.lingua"
+Import "sources/Fundamentos-da-Luz-Laser-Bagnato.lingua"
+Import "sources/Luz-para-o-progresso-Bagnato-Pratavieira.lingua"
+Import "sources/FDA-Laser-Products-and-Instruments.lingua"
+
+Optics sources — open books, courses, Portuguese companions, and safety guidance (@opt-sources: 0, is #chapter, #part-of @optics-photonics-and-laser-science) { r_4XMZNWKGVZYDBMJZFZER96V9PA
+The OpenStax optics unit is the accessible spine of round 1; Peatross and Ware supply the electromagnetic depth, the MIT courses the lecture sequences, the Bagnato articles the Portuguese companions and the FDA page the safety frame. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the optics learning selection.
+
+- [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0)
+- [Physics of Light and Optics — Peatross and Ware, Brigham Young University](sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua#r_0676G0ZQWP9G7CAA66A0VT139V)
+- [Optics, MIT 2.71 — Barbastathis, Sheppard, and Oh](sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14)
+- [Fundamentals of Photonics: Quantum Electronics, MIT 6.974 — Franz Kärtner](sources/MIT-6-974-Fundamentals-of-Photonics.lingua#r_0GJNJXHXDBG1BJ9MPYNSSR2VMT)
+- [Os fundamentos da luz laser — Vanderlei S. Bagnato](sources/Fundamentos-da-Luz-Laser-Bagnato.lingua#r_0ZQ7NX3Q8FZ5FVB5JD3MXQM93D)
+- [Luz para o progresso do conhecimento e suporte da vida — Bagnato and Pratavieira](sources/Luz-para-o-progresso-Bagnato-Pratavieira.lingua#r_1B9RE9W35DDXAZMFN0E928X06X)
+- [Laser Products and Instruments — US Food and Drug Administration](sources/FDA-Laser-Products-and-Instruments.lingua#r_2628E1TZC0JZWRXVKT5KCAGPEN)
+
+All sources were checked on 10 December 2026 through their official pages. PDFs were not opened in this round, so the Peatross and Ware chapter structure, the Bagnato 2001 section headings and the MIT slide contents are not cited. Books, slides and articles remain external links; download authorized copies into your own study storage when useful.
+
+**Return:** [Optics, photonics, and laser science](Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_4XMZNWKGVZYDBMJZFZER96V9PA

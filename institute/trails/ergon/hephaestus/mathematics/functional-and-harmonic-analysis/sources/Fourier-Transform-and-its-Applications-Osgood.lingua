@@ -1,0 +1,13 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+The Fourier Transform and its Applications — Brad G. Osgood, Stanford EE261 (@fha-src-osgood: 0, is #reference, #part-of @fha-sources) { r_4HVGE43F0SWFXYSCKTXKG2SRRE
+Brad G. Osgood. *EE261 — The Fourier Transform and its Applications*, course reader (file book-fall-07.pdf, 2007), with 30 recorded lectures, transcripts, problem sets and exams. Stanford University, Stanford Engineering Everywhere. English. [Course page with reader, lectures and handouts](https://see.stanford.edu/Course/EE261).
+
+**Passages used.** The lecture list names the order this trail follows: Lecture 1 (Fourier series, analysis and synthesis, periodic phenomena), Lecture 2 (modelling signals with sines and cosines, complex exponential notation), Lecture 3 (Fourier coefficients, discontinuous signals, convergence including convergence in mean or energy), Lecture 4 (orthogonality of complex exponentials, inner products and norms, coefficients as projections, Rayleigh's identity, heat flow), and Lectures 5–9 (from series to the transform, shift and stretch theorems, convolution and filtering). Read the matching reader chapters on Fourier series and on the transform. The reader is signal-oriented and keeps proofs informal; pair it with the analysis books for the hypotheses.
+
+**Access terms.** The materials are free to view and download. The course page gives no Creative Commons statement; its footer links Stanford's general terms of use and copyright pages. Treat the reader as free-to-read but not openly licensed.
+
+**Inspection, 10 December 2026:** the course page, its file list and the topic summaries of Lectures 1–10 were read. The reader PDF itself was not opened, so no chapter numbers are cited.
+
+**Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
+} r_4HVGE43F0SWFXYSCKTXKG2SRRE

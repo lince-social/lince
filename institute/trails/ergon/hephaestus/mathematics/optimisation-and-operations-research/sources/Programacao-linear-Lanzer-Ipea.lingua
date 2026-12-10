@@ -1,0 +1,11 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Programação linear: conceitos e aplicações — Edgar Augusto Lanzer (@opt-source-lanzer: 0, is #reference, #part-of @opt-sources) { r_11JWAQYN4BF1K5B4GPG5XRBABK
+Edgar Augusto Lanzer. *Programação linear: conceitos e aplicações*. 2ª edição. Ipea/INPES, Rio de Janeiro. Português brasileiro. The repository citation gives 1988 while its date field gives 1999; treat the year as unresolved until the title page is seen. A first edition is in the same repository. [Ipea repository record](https://repositorio.ipea.gov.br/handle/11058/13835) · [PDF of the second edition](https://repositorio.ipea.gov.br/bitstream/11058/13835/1/Programacao_linear_conceitos_e_aplicacoes_2_ed.pdf).
+
+A Brazilian text written from the author's course in the economics master's programme at UFRGS. The repository abstract describes linear equation systems, the definition and solution of linear programming problems, duality, sensitivity analysis, decentralised planning, and applications (including non-linear situations and risk analysis) set as exercises. Use it as the Portuguese companion to the linear-programming lessons: read its treatment of the simplex method, duality and sensitivity alongside Jon Lee's chapters, and compare its economic reading of dual values with the shadow prices in the Lince lessons.
+
+**Access and licence.** Ipea holds the copyright; the repository marks open access and states that reproduction is allowed with the source cited, and that commercial reproduction is prohibited. It is not a Creative Commons licence. **Inspected 2026-12-10:** the repository record (title, author, edition, publisher, language, rights statement, abstract). The PDF exceeded the fetch size limit, so its table of contents, page count and passages were **not inspected**; the round-1 lessons assign it only by topic, not by chapter.
+
+**Return:** [Optimisation and operations research sources — open books, a course and a Brazilian text](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_11JWAQYN4BF1K5B4GPG5XRBABK

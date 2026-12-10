@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Tensor Products, parts I and II — Keith Conrad (@lma-conrad: 0, is #reference, #part-of @lma-sources) { r_1AS3RE76R85QHJHR69N8XN75KM
+Keith Conrad, University of Connecticut. **Tensor Products** (60 pages; PDF metadata date 25 September 2025) and **Tensor Products II** (43 pages; PDF metadata date 6 July 2025). Expository papers in English, undated in their text. [Index of expository papers](https://kconrad.math.uconn.edu/blurbs/) · [Tensor Products](https://kconrad.math.uconn.edu/blurbs/linmultialg/tensorprod.pdf) · [Tensor Products II](https://kconrad.math.uconn.edu/blurbs/linmultialg/tensorprod2.pdf).
+
+**Licence:** none is stated. The papers are freely posted for reading, and the index says files may be revised without notice. Treat them as free to read and link, not as licensed for copying or adaptation. Record the metadata date of the version you read.
+
+**Inspected on 10 December 2026:** the index page and both PDFs' section headings. Part I: 1 Introduction; 2 Bilinear Maps; 3 Construction of the Tensor Product; 4 Examples of Tensor Products; 5 General Properties of Tensor Products; 6 Base Extension; 7 Tensors in Physics. Part II: 1 Introduction; 2 Tensor Products of Linear Maps; 3 Flat Modules; 4 Tensor Products of Linear Maps and Base Extension; 5 Vector Spaces; 6 Tensor Contraction; 7 Tensor Product of R-Algebras; 8 The Tensor Algebra of an R-module. The same index lists related papers on exterior powers, dual modules and bilinear forms, which were not opened.
+
+**How to use it:** Conrad works over modules, which is more general than this foundation block needs. Read part I sections 1–4 and 7 with vector spaces in mind, then part II sections 2, 5 and 6. Module-theoretic parts (flatness, base extension) belong to later algebra study.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_1AS3RE76R85QHJHR69N8XN75KM

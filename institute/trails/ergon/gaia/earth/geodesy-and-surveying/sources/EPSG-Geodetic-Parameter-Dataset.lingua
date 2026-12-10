@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+EPSG Geodetic Parameter Dataset and Guidance Note 7-2 — IOGP (@gds-epsg: 0, is #reference, #part-of @gds-sources) { r_PETHGWS324YPN4CZAGTBJ1AAYP
+International Association of Oil & Gas Producers (IOGP), Geomatics Committee. EPSG Geodetic Parameter Dataset, version 13.109 as seen, entries [GRS 1980, EPSG:7019](https://epsg.org/ellipsoid_7019/GRS-1980.html) and [WGS 84, EPSG:7030](https://epsg.org/ellipsoid_7030/WGS-84.html); and IOGP Report 373-07-2, EPSG Guidance Note 7-2, Coordinate conversions and transformations including formulas, listed as version 75 (November 2026) on the [EPSG guidance-notes page](https://epsg.org/guidance-notes.html). English.
+
+The registry is the authoritative source for the parameters used in the lessons. As seen: GRS 1980 has semi-major axis 6 378 137 m and inverse flattening 298.257222101 (adopted by the IUGG in 1979; source cited as Moritz, Geodetic Reference System 1980, Bulletin Géodésique); WGS 84 has semi-major axis 6 378 137 m and inverse flattening 298.257223563 (source cited as DMA Technical Manual 8350.2-B). SIRGAS2000, Brazil's reference system, is commonly documented as using the GRS 1980 ellipsoid; confirm this in IBGE's own documentation, since the annex of the adopting resolution could not be read. Each registry entry also records its own revision date.
+
+Guidance Note 7-2 is the standard compilation of formulas for geographic–geocentric conversion, map projections and datum transformations. Inspection limit: on 2026-12-10 the guidance-notes listing and the IOGP publication page were seen, but downloading the PDF requires a form with personal details, which was not filled in; its sections are therefore not assigned by name. Registry pages read in a browser on 2026-12-10. Not copied.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_PETHGWS324YPN4CZAGTBJ1AAYP

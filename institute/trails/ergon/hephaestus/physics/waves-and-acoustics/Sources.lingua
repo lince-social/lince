@@ -1,0 +1,20 @@
+Import "Waves-and-acoustics.lingua"
+Import "sources/University-Physics-Volume-1-Sound-OpenStax.lingua"
+Import "sources/Vibrations-and-Waves-MIT-8-03SC.lingua"
+Import "sources/Acoustics-and-Vibration-Animations-Russell.lingua"
+Import "sources/Velocidade-do-som-com-um-celular-Ferreira-Almeida-RBEF.lingua"
+Import "sources/Environmental-Noise-Guidelines-WHO-Europe.lingua"
+
+Waves and acoustics sources — textbook, course, animations, a Brazilian measurement and noise guidelines (@wac-sources: 0, is #chapter, #part-of @waves-and-acoustics) { r_3XZZAWRQNCKYFWE4M4CHMDGE7F
+OpenStax gives the accessible reading on sound; MIT 8.03SC is the sustained course on vibrations, waves and dispersion; Russell's animations show particle motion and pressure together; the Brazilian RBEF article is a model low-cost resonance measurement in Portuguese; the WHO guidelines connect acoustic exposure with health evidence. String waves and oscillators are sourced in the physics core and linked, not re-sourced. Source links and imports do not add a Record to this subject's learning selection.
+
+- [University Physics Volume 1, chapter 17 Sound — Moebs, Ling and Sanny, OpenStax](sources/University-Physics-Volume-1-Sound-OpenStax.lingua#r_6TDJCN1DRQ6Z0Y21C5YD3T324D) — sound waves, speed, intensity, modes, beats, Doppler, shocks; CC BY-NC-SA 4.0 as stated.
+- [Physics III: Vibrations and Waves — Yen-Jie Lee, MIT 8.03SC](sources/Vibrations-and-Waves-MIT-8-03SC.lingua#r_5WGT22N437V9YBY28YQA1CS79F) — oscillators to waves, dispersion and optics; CC BY-NC-SA 4.0.
+- [Acoustics and Vibration Animations — Daniel A. Russell, Penn State](sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1) — animated explanations; CC BY-NC-ND 4.0.
+- [Medida da velocidade do som através da análise dos modos acústicos ressonantes utilizando um celular — Ferreira e Almeida, RBEF](sources/Velocidade-do-som-com-um-celular-Ferreira-Almeida-RBEF.lingua#r_7567H1PWMTK1YSMY4CDCCER751) — Portuguese resonance experiment; CC BY 4.0.
+- [Environmental Noise Guidelines for the European Region — WHO Regional Office for Europe](sources/Environmental-Noise-Guidelines-WHO-Europe.lingua#r_7BD0NEQV7XN16CA1MWWNY3JSW9) — noise and health; free to read.
+
+All five were inspected on 2026-12-10 at the level stated in each Record: section lists, course structure, the animation index, the article's abstract and headings, and the WHO publication page. Lecture videos, problem sets, individual animations, the article body and the WHO document itself were not audited. Every document stays external.
+
+**Return:** [Waves and acoustics](Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4).
+} r_3XZZAWRQNCKYFWE4M4CHMDGE7F

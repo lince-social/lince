@@ -1,0 +1,24 @@
+Import "Relativity-and-gravitation.lingua"
+Import "sources/University-Physics-Volume-3-Relativity-OpenStax.lingua"
+Import "sources/Lecture-Notes-on-General-Relativity-Carroll.lingua"
+Import "sources/General-Relativity-Tong.lingua"
+Import "sources/General-Relativity-MIT-8-962.lingua"
+Import "sources/Relativity-in-the-Global-Positioning-System-Ashby.lingua"
+Import "sources/O-GPS-unindo-ciencia-e-tecnologia-RBEF.lingua"
+Import "sources/Observation-of-Gravitational-Waves-GW150914-LIGO-Virgo.lingua"
+
+Relativity and gravitation sources — lecture notes, courses, textbook, timing and gravitational-wave evidence (@rg-sources: 0, is #chapter, #part-of @relativity-and-gravitation) { r_30S8X0E16CB2XVSXQE0P044991
+OpenStax refreshes special relativity; Carroll's and Tong's lecture notes are the reading spine for geometry, geodesics and black holes; MIT 8.962 supplies lectures and problem sets; Ashby's review and the Brazilian RBEF article show relativity at work in satellite navigation; the GW150914 letter is the primary evidence for gravitational waves. The physics core's shared sources — [Dynamics and Relativity by David Tong](../sources/Dynamics-and-Relativity-by-David-Tong.lingua#r_007464FDC6A818524F8C87C426), [Local equivalence and tidal gravity with Einstein Online](../sources/Local-equivalence-and-tidal-gravity-with-Einstein-Online.lingua#r_009C1733C562E19E367FFDB22C) and [Optical Clocks and Relativity by Chou and colleagues](../sources/Optical-Clocks-and-Relativity-by-Chou-and-colleagues.lingua#r_00AEF309F5C11169468349E93D) — remain the references for the preparation this subject builds on. Source links and imports do not add a Record to this subject's learning selection.
+
+- [University Physics Volume 3, chapter 5 Relativity — Ling, Sanny and Moebs, OpenStax](sources/University-Physics-Volume-3-Relativity-OpenStax.lingua#r_55Q7V5MDJ9YTAVP2AE8X515T2N) — special relativity; CC BY-NC-SA 4.0 as stated.
+- [Lecture Notes on General Relativity — Sean M. Carroll](sources/Lecture-Notes-on-General-Relativity-Carroll.lingua#r_4JW8D1VHG6EQYBJKDM4A34XAVN) — graduate introduction; free to read on arXiv.
+- [General Relativity, Cambridge Part III lecture notes — David Tong](sources/General-Relativity-Tong.lingua#r_5QSFA871R6XX20RVT75GYAMNQ7) — geodesics first, then geometry, Einstein equations, weak gravity, black holes; free to read.
+- [General Relativity — Scott Hughes, MIT 8.962](sources/General-Relativity-MIT-8-962.lingua#r_55J6ATN415MZAMYGEFX85CTS9C) — graduate lectures and problem sets; CC BY-NC-SA 4.0.
+- [Relativity in the Global Positioning System — Neil Ashby, Living Reviews in Relativity](sources/Relativity-in-the-Global-Positioning-System-Ashby.lingua#r_33NNQKSSZJ07EH09JFHCSW1V7M) — relativity in a working technology; open access.
+- [O GPS: unindo ciência e tecnologia em aulas de física — Zanotta, Cappelletto e Matsuoka, RBEF](sources/O-GPS-unindo-ciencia-e-tecnologia-RBEF.lingua#r_5CSKAX7YJV3WR417Y6S0JXSQP7) — Portuguese teaching article; CC BY 4.0.
+- [Observation of Gravitational Waves from a Binary Black Hole Merger — LIGO Scientific and Virgo Collaborations](sources/Observation-of-Gravitational-Waves-GW150914-LIGO-Virgo.lingua#r_50WSCWAC8FVE5CFVGDCEXN8E9R) — primary detection letter; CC BY 3.0.
+
+All seven were inspected on 2026-12-10 at the level stated in each Record: bibliographic records, abstracts, chapter or section lists and, for Ashby, the section on satellite clocks. The lecture-note PDFs, videos and problem sets were not audited. Every document stays external.
+
+**Return:** [Relativity and gravitation](Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW).
+} r_30S8X0E16CB2XVSXQE0P044991

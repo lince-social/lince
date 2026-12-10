@@ -1,0 +1,11 @@
+Import "../Computational-physics.lingua"
+
+Análise numérica e visualização de osciladores via Python — Rodrigues, Dias, and Domingues (@cph-rbef-osciladores: 0, is #reference, #part-of @cph-sources) { r_KMTM0GGHECPK0TMBPE1S28G5VR
+Edinardo I. B. Rodrigues, M. L. da S. Dias, and Renata O. Domingues. Análise numérica e visualização de osciladores via Python. Revista Brasileira de Ensino de Física 47, 2025. DOI [10.1590/1806-9126-RBEF-2024-0422](https://doi.org/10.1590/1806-9126-RBEF-2024-0422). Português brasileiro. [SciELO article](https://www.scielo.br/j/rbef/a/x5zFrtdGhCYyK79mSFCLjrN/?lang=pt).
+
+The article compares exact solutions with the Euler, Heun, and fourth-order Runge–Kutta methods for three oscillators, using Python with NumPy, Pandas, Matplotlib, and VPython, at time steps of 0.2 and 0.05. Read it with the equations-of-motion lesson as the Portuguese-language companion.
+
+The article page states distribution under the Creative Commons Attribution License (CC BY). No article number was shown. Bibliography, scope, and licence checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_KMTM0GGHECPK0TMBPE1S28G5VR

@@ -1,0 +1,13 @@
+Import "../Number-theory.lingua"
+
+Iniciação à Aritmética — Abramo Hefez, OBMEP (@nt-hefez: 0, is #reference, #part-of @nt-sources) { r_KWQ50TFYG33R783468V5KEY2A7
+Abramo Hefez. **Iniciação à Aritmética**. Apostila 1 of the Programa de Iniciação Científica of the Olimpíada Brasileira de Matemática das Escolas Públicas (OBMEP). Versão 2015; primeira edição, décima primeira impressão; IMPA, Rio de Janeiro, 2015; 127 pages; ISBN 978-85-244-0344-6. Preface dated Niterói, March 2009. Português brasileiro. [OBMEP booklets page](https://www.obmep.org.br/apostilas.htm) · [PDF](https://www.obmep.org.br/docs/apostila1.pdf).
+
+**Access:** distributed free of charge by IMPA and OBMEP. The credits page states "Copyright© 2015 - 2005 by Abramo Hefez" and "Direitos reservados, 2015 pela Associação Instituto Nacional de Matemática Pura e Aplicada – IMPA". It is free to read, not openly licensed.
+
+**Inspected on 10 December 2026:** the booklets page and the PDF's credits and table of contents: 1 Os Números Naturais; 2 Representação dos Naturais (2.4 Números Primos; 2.5 O Crivo de Eratóstenes; 2.6 Teorema Fundamental da Aritmética); 3 Os Inteiros e suas Propriedades (3.3 Divisores; 3.4 Algoritmo da Divisão; 3.7 Mínimo Múltiplo Comum; 3.8 Algoritmo do mdc de Euclides; 3.9 Aplicações da Relação de Bézout; 3.10 Equações Diofantinas Lineares); 4 A Aritmética dos Restos (4.1 Congruências through 4.6 Aritmética Modular); 5 Problemas Suplementares. It has no chapters on Euler's theorem, the Chinese remainder theorem, primitive roots or reciprocity.
+
+**How to use it:** the Portuguese companion to the first four lessons, written for strong secondary-school students, with many problems.
+
+**Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).
+} r_KWQ50TFYG33R783468V5KEY2A7

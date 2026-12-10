@@ -1,0 +1,13 @@
+Import "../Statistics-and-inference.lingua"
+
+OpenIntro Statistics — OpenIntro, fourth edition (@stat-source-openintro: 0, is #reference, #part-of @stat-sources) { r_3Z5G3HR91MYBP9HPMHXG1JAG3M
+*OpenIntro Statistics*, fourth edition (download identifier os4), OpenIntro. The authors credited in the printed fourth edition are David M. Diez, Mine Çetinkaya-Rundel and Christopher D. Barr; they were not shown on the web page checked, so confirm them on the PDF title page. English. [Book page with free PDFs and a paperback](https://www.openintro.org/book/os/) · [OpenIntro licence page](https://www.openintro.org/license/).
+
+The applied-statistics spine of round 1, with real data sets and many exercises. Its chapters (as listed on the book page): 1 Intro to Data (data collection, sampling principles, experiments); 2 Summarizing Data; 3 Probability; 4 Distributions; 5 Foundations for Inference (5.1 Point estimates and sampling variability, 5.2 Confidence intervals, 5.3 Hypothesis testing); 6 Inference for Categorical Data (6.3 Testing for goodness of fit, 6.4 Chi-square tests for two-way tables); 7 Inference for Numerical Data (7.1 One-sample means with the t-distribution, 7.4 Power calculations, 7.5 ANOVA); 8 Introduction to Linear Regression (8.1–8.4, including inference for linear regression); 9 Multiple and Logistic Regression. Round 1 assigns sections 1.3, 2.1, 5.1–5.3, 6.3, 7.1, 7.4 and 8.1–8.4.
+
+The book page also lists translations into Japanese and Uzbek, with Chinese and Vietnamese in development; no Portuguese edition is offered.
+
+**Access and licence.** OpenIntro's licence page states that its statistics textbooks are released under Creative Commons BY-SA 3.0, that derivatives must carry the same licence, and that they may not use OpenIntro's branding or title. The PDF is free (pay-what-you-want with $0 allowed). **Inspected 2026-12-10:** the book page (chapter and section list, translations, download options) and the licence page. The PDF itself was not opened.
+
+**Return:** [Statistics and inference sources — open textbooks, two MIT courses and a Portuguese Bayesian text](../Sources.lingua#r_3RQKFGPAFWDJ67Z7X6V4JK3XK3).
+} r_3Z5G3HR91MYBP9HPMHXG1JAG3M

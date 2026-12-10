@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+How do floats work — the Argo programme (@ocn-argo: 0, is #reference, #part-of @ocn-sources) { r_14GJ1EHZHJXX3FP5PFQNCXZ5BT
+Argo, the international profiling-float programme, website hosted at the University of California San Diego. "How do floats work", with the neighbouring pages "What makes a float part of Argo?", "Float types" and "Float deployment best practices". English. No author or date on the page. [Official page](https://argo.ucsd.edu/how-do-floats-work/).
+
+A primary description of how most of today's ocean temperature and salinity profiles are made. The page describes the standard mission as a 10-day cycle: the float drifts at about 1000 m for roughly nine days, sinks to a profile depth of 2000 m, rises to the surface while measuring conductivity, temperature and pressure, fixes its position (often by GPS), transmits its data by satellite during a surface interval of about 15 minutes to an hour, and repeats until it stops working, usually after four to five years. Used in the lesson on vertical profiles and as the first example of an observing system whose design shapes the data.
+
+No licence was stated on the page; Argo data are distributed by the programme's data centres under their own terms, which a later round should inspect before any dataset is used. Page checked on 2026-12-10. Linked, not copied.
+
+**Return:** [Ocean and cryosphere sources — open textbooks, a seawater standard, observing programmes, and a Portuguese glossary](../Sources.lingua#r_03SC218XK34YHM3WXWC0R5YN8B).
+} r_14GJ1EHZHJXX3FP5PFQNCXZ5BT

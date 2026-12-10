@@ -1,0 +1,20 @@
+Import "Game-theory-and-decision-theory.lingua"
+Import "sources/Game-Theory-Alive-Karlin-Peres.lingua"
+Import "sources/Game-Theory-Polak-Yale-ECON-159.lingua"
+Import "sources/Decision-Theory-SEP-Steele-Stefansson.lingua"
+Import "sources/Game-Theory-SEP-Ross.lingua"
+
+Game theory and decision theory sources — open books, recorded lectures, and encyclopedia surveys (@gtd-sources: 0, is #chapter, #part-of @game-theory-and-decision-theory) { r_6JTH62E5XJS08DK5YVCEWJ0E5V
+The round-1 lessons combine a mathematical book, a recorded course built on classroom games, and two dated philosophical surveys that state and criticise the assumptions. The lessons add original explanations, invented worked examples with exact arithmetic, and exercises.
+
+- [Game Theory, Alive — Anna R. Karlin and Yuval Peres](sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0) — AMS 2017, free author-posted copy with redistribution restricted; zero-sum games, Nash equilibria, extensive form, mechanisms.
+- [Game Theory — Ben Polak, Open Yale Courses ECON 159](sources/Game-Theory-Polak-Yale-ECON-159.lingua#r_36FH33S1ZASW4C8XN2SBE30YTZ) — CC BY-NC-SA 3.0 (with stated exceptions); 24 recorded lectures from dominance to repeated games and auctions.
+- [Decision Theory — Katie Steele and H. Orri Stefánsson, SEP](sources/Decision-Theory-SEP-Steele-Stefansson.lingua#r_6ANQNQP3DPV6AAYX85PTWNR6DY) — free to read; preferences, utility, vNM, Savage and Jeffrey, challenges to expected utility.
+- [Game Theory — Don Ross, SEP](sources/Game-Theory-SEP-Ross.lingua#r_6FJY96XKEMABDY15TQHFYJNMA4) — free to read; assumptions, solution concepts, repeated games, behavioural evidence.
+
+**Gaps recorded on 10 December 2026.** No Portuguese-language source is included yet. A Brazilian university introduction to game theory was sought, but its host refused connections during the check and the web-search budget for this session was exhausted, so nothing could be inspected; an inspected Portuguese source is a round-2 task. Osborne and Rubinstein's *A Course in Game Theory* is offered free by Rubinstein after registration, and Thomas Ferguson's UCLA notes returned "not found" at their former address; neither is cited until inspected.
+
+All sources stay external. Record the revision date of any encyclopedia entry you read.
+
+**Return:** [Game theory and decision theory](Game-theory-and-decision-theory.lingua#r_2Z4K5GNESAAA2QEDAD1HSKMC8M).
+} r_6JTH62E5XJS08DK5YVCEWJ0E5V

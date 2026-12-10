@@ -1,0 +1,13 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Grafos — Uma Introdução — Samuel Jurkiewicz, OBMEP (@gnd-src-jurkiewicz: 0, is #reference, #part-of @gnd-sources) { r_8E74KPX5BRY4K1FZQ1NDB1VTC7
+Samuel Jurkiewicz (Escola de Engenharia, UFRJ). *Grafos — Uma Introdução*. Handout of the Programa de Iniciação Científica of the Olimpíada Brasileira de Matemática das Escolas Públicas (OBMEP), "Estilo OBMEP" layout; the PDF's page headers are dated 2009/6/30. Português brasileiro. [OBMEP handouts page](https://www.obmep.org.br/apostilas.htm) · [PDF](https://www.obmep.org.br/docs/apostila5.pdf).
+
+**Passages used.** Chapter 1 *O que é um Grafo?* (1.1 *Primeiras Noções*, 1.2 *Grau de um Vértice*, 1.3 *Nosso Primeiro Resultado*, 1.5 *Isomorfismo*, 1.7 *Tipos Especiais de Grafos*, 1.8 *Representação por Matrizes*); chapter 2 *Ciclos e Caminhos* (2.1 *Conexidade Outra Vez*, 2.2 *O Problema do Menor Caminho*); chapter 3 *Mais Ciclos e mais Caminhos* (3.1 *Euler e as Pontes de Köenisberg*, as spelled in the contents, 3.3 *Grafos Eulerianos*, 3.4 *O Problema Chinês do Carteiro*, 3.5 *Grafos e Ciclos Hamiltonianos*, 3.6 *O Problema do Caixeiro Viajante – PCV*, 3.7 *Uma Palavra sobre Complexidade*); chapter 4 *Árvores* (4.1, 4.2 *Árvores Geradoras*); chapter 5 *Subconjuntos Especiais de um Grafo* (5.2 *Coloração*, 5.3 *Aplicações de Coloração*, 5.5 *Acoplamentos*, 5.6 *Acoplamentos em Grafos Bipartidos*); chapter 6 *Grafos Planares*. A clear, problem-driven introduction for secondary-school students and teachers that covers almost the whole round-1 route in Portuguese.
+
+**Access terms.** Free download from OBMEP. No licence or copyright notice was found in the PDF's first pages; treat it as free to read, not openly licensed.
+
+**Inspection, 10 December 2026:** the handouts page and the PDF's title page, author note and complete table of contents were read as extracted text. Chapter bodies were not audited.
+
+**Return:** [Graphs and networks sources — open textbooks, a networks book, and a Brazilian introduction](../Sources.lingua#r_8NDKYW1ABHHJA8V6A8PJ49G7CC).
+} r_8E74KPX5BRY4K1FZQ1NDB1VTC7

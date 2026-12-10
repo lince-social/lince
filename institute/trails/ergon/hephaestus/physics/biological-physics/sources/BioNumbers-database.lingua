@@ -1,0 +1,13 @@
+Import "../Biological-physics.lingua"
+
+BioNumbers — the database of key numbers in molecular and cell biology (@bph-bionumbers: 0, is #reference, #part-of @bph-sources) { r_8G4HQDDHP20NTSKSVSADD68BXS
+Ron Milo, Paul Jorgensen, Uri Moran, Griffin Weber, and Michael Springer. BioNumbers—the database of key numbers in molecular and cell biology. Nucleic Acids Research 38 (suppl 1): D750–D753, 2010, published online 23 October 2009. DOI [10.1093/nar/gkp889](https://doi.org/10.1093/nar/gkp889). English. [Database](https://bionumbers.hms.harvard.edu/) · [Article at the publisher](https://academic.oup.com/nar/article/38/suppl_1/D750/3112244).
+
+The database collects measured biological quantities, each with a BioNumbers identifier (BNID), the organism, the method, and the original reference. The project page describes coordination by the Milo laboratory at the Weizmann Institute, after a start in Harvard's Systems Biology department in 2007. The site asks that an entry be cited by its BNID together with the 2010 paper.
+
+Use it to check an estimate against a measured value and, crucially, to go back from the entry to the original measurement before relying on it. A database entry is a pointer to evidence, not the evidence.
+
+The article is open access under a Creative Commons Attribution Non-Commercial licence. The database pages showed no terms of use or licence. Citation format, article metadata, and project description checked on 2026-12-10.
+
+**Return:** [Biological physics sources — numbers, courses, and classic papers](../Sources.lingua#r_793RWA43A0Z2QXK3N8Q6SE8Y1T).
+} r_8G4HQDDHP20NTSKSVSADD68BXS

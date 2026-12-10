@@ -1,0 +1,21 @@
+Import "../Plasma-physics.lingua"
+
+What makes an ionized gas a plasma (@pla-question: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN", #source "../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569", #source "../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2", #plasma-physics "Debye-shielding-and-the-plasma-parameter.lingua#r_C5ATZP914YY2JGWCPA5T3TQE8B") { r_BQK1T7YEP9AA9ZYA7Q69198MQW
+**Read:** [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN), chapter 1 sections What is a Plasma?, Occurrence of Plasmas and Different Descriptions of Plasma; [Plasma Physics — Richard Fitzpatrick, lecture notes](../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569), sections What is Plasma? and Brief History of Plasma Physics; [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2), Approximate Magnitudes in Some Typical Plasmas, as a table to browse.
+
+Heat a gas enough, or expose it to strong fields or radiation, and some electrons are torn from their atoms. The result contains free electrons, positive ions and usually neutral atoms. It is called a plasma when the free charges are numerous enough that their collective electric and magnetic fields dominate the behaviour. A plasma conducts electricity, responds strongly to magnetic fields and supports waves that neutral gases do not. Calling it a fourth state of matter is a useful slogan; there is no sharp phase transition, and the defining tests are quantitative.
+
+Plasmas are common. The Sun and stars, the solar wind, the ionosphere, lightning, aurorae, neon and fluorescent lamps, the plasma etchers that pattern microchips, welding arcs and fusion experiments are all plasmas. They span enormous ranges: densities from about a million particles per cubic metre in interplanetary space to more than 10³⁰ in stellar cores, temperatures from a fraction of an electronvolt to tens of kiloelectronvolts.
+
+Plasma physicists quote temperature in energy units. Multiplying a temperature by Boltzmann’s constant gives an energy, and 1 eV corresponds to 11 604.5 K. **Worked example.** A laboratory discharge with electron temperature 2 eV has electrons near 23 000 K, while the glass tube around it stays close to room temperature: the electrons are hot, the ions and neutrals much cooler, and the walls barely heated because the density is low. One gas can hold several temperatures at once when its species exchange energy slowly. The conversion 1.602 176 634 × 10⁻¹⁹ J divided by 1.380 649 × 10⁻²³ J/K was checked in Python.
+
+The rest of this route makes the word plasma precise through three numbers: how far a charge’s field reaches before other charges screen it, how fast electrons oscillate when displaced, and how many particles share that screening. Then it follows single particles in magnetic fields and finally the plasma as a fluid.
+
+**Work:** choose three plasmas from the formulary’s table of typical magnitudes and record their density and temperature in SI units and in electronvolts. Explain for each how the plasma is created and sustained, and what removes energy from it. Then explain why a candle flame is at most weakly ionized and is usually not treated as a plasma.
+
+The thermal language comes from [Connect many constituents to a macroscopic material state](../../core/Connect-many-constituents-to-a-macroscopic-material-state.lingua#r_0830CAE5F449015AF4585C7380) and the Boltzmann weight from [Obtain energy entropy and response from a normalized thermal model](../../core/Obtain-energy-entropy-and-response-from-a-normalized-thermal-model.lingua#r_008071436CDCAF56B4074E84AD); the electric-field foundations are in [Electromagnetism — charge, fields, matter, waves and physical evidence](../../electromagnetism/Electromagnetism.lingua#r_5TJPESCTTNAKY66JH2QNQYN1PY).
+
+**Continue:** [Debye shielding and the plasma parameter](Debye-shielding-and-the-plasma-parameter.lingua#r_C5ATZP914YY2JGWCPA5T3TQE8B).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_BQK1T7YEP9AA9ZYA7Q69198MQW

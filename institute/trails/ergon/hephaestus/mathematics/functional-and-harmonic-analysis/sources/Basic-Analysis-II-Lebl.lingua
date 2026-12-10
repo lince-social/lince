@@ -1,0 +1,13 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Basic Analysis II — Jiří Lebl (@fha-src-lebl: 0, is #reference, #part-of @fha-sources) { r_2XF5RZG8TTST3F9Z8GG0YQ0DAM
+Jiří Lebl. *Basic Analysis II: Introduction to Real Analysis, Volume II*, version 6.3, 15 May 2026. English. Self-published open textbook with print-on-demand copies (Amazon ISBN-13 979-8851945977). [Author's page for both volumes](https://www.jirka.org/ra/) · [official PDF of Volume II](https://www.jirka.org/ra/realanal2.pdf) · [LaTeX source](https://github.com/jirilebl/ra).
+
+**Passages used.** Chapter 11, *Functions as Limits*: 11.1 Complex numbers, 11.2 Swapping limits, 11.4 Complex exponential and trigonometric functions, 11.6 Equicontinuity and the Arzelà–Ascoli theorem, 11.7 The Stone–Weierstrass theorem, and 11.8 Fourier series. Section 8.1 *Vector spaces, linear mappings, and convexity* and 8.2 *Analysis with vector spaces* supply the finite-dimensional norm and operator-norm language that this trail extends to function spaces. Metric spaces are chapter 7 of Volume I, already recorded as [Basic Analysis I by Jiri Lebl](../../sources/Basic-Analysis-I-by-Jiri-Lebl.lingua#r_00D018D5107F06EE77E9066592); use that chapter rather than a second copy.
+
+**Licence.** The copyright page states dual licensing under CC BY-NC-SA 4.0 and CC BY-SA 4.0; derivative works must use at least one of them and be marked as derivatives. This trail links the book and writes its own explanations; no text, figure or PDF is bundled.
+
+**Inspection, 10 December 2026:** the author's page (versions, dates, licences, print editions) and the PDF's title page, copyright page, table of contents and introduction were read. The section bodies and exercises of chapter 11 were not audited line by line; they are the learner's reading assignment.
+
+**Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
+} r_2XF5RZG8TTST3F9Z8GG0YQ0DAM

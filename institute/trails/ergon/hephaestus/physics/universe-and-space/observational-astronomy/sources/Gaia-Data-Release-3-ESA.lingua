@@ -1,0 +1,13 @@
+Import "../Observational-astronomy.lingua"
+
+Gaia Data Release 3 — European Space Agency and the Gaia Data Processing and Analysis Consortium (@obs-gaia-dr3: 0, is #reference, #part-of @obs-sources) { r_2M12VZGJKYK6S0AGKXRC3MDN4S
+European Space Agency, Gaia mission, and the Gaia Data Processing and Analysis Consortium. Gaia Data Release 3, released 13 June 2022, from data collected between 25 July 2014 and 28 May 2017, with reference epoch 2016.0. English. [Release page](https://www.cosmos.esa.int/web/gaia/dr3) · [Documentation](https://gea.esac.esa.int/archive/documentation/GDR3/index.html) · [Licence page](https://www.cosmos.esa.int/web/gaia-users/license). Summary paper DOI [10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940).
+
+The release page gives 1 811 709 771 sources in total, 1 467 744 818 with full astrometry, 33 812 183 with radial velocities, 219 197 643 with low-resolution spectra, and 10 509 536 classified as variable. The documentation's credit page asks users to acknowledge ESA's Gaia mission and the consortium, and to cite the mission paper and the release summary paper.
+
+The surveys lesson uses this release as its example of a modern catalogue. The Gaia release pages checked on the same day disagreed about the status of Data Release 4, scheduled for December 2026, so check its current state before citing it.
+
+The licence page states that Gaia data are distributed under the CC BY-NC 3.0 IGO licence and points commercial users to ESA's terms. Release data, counts, credit requirements, and licence checked on 2026-12-10.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_2M12VZGJKYK6S0AGKXRC3MDN4S

@@ -1,0 +1,21 @@
+Import "../Botany-and-plant-science.lingua"
+
+Begin with a plant in its place and a question about how it lives (@bot-question: 0, is #chapter, #part-of @botany-and-plant-science, #source "../sources/Botany-Ha-Morrow-Algiers.lingua#r_1N0J1D0JK32ZAP5T08EHGBSJKK", #source "../sources/Introduction-to-Botany-Shipunov.lingua#r_2ACA06MG1FAZRY5PS9K4438WVA", #source "../sources/Science-of-Plants-Minnesota.lingua#r_4C31H79E0V4VSXN6KDS67RVDJ6", #botany-and-plant-science "Plant-cells-tissues-and-meristems.lingua#r_FEY9E33V3KCJVWJ2NXQAMN278B") { r_FCNMV5D5GV6RWWKZ7RJ552B959
+**Read:** [Botany — Melissa Ha, Maria Morrow, and Kammy Algiers, LibreTexts](../sources/Botany-Ha-Morrow-Algiers.lingua#r_1N0J1D0JK32ZAP5T08EHGBSJKK), chapter 1 Introduction to Botany in full (Scientific Method; Organisms Studied in Botany; Intro to Evolution; Life Cycles; Subfields and Applications); [Introduction to Botany — Alexey Shipunov, LibreTexts](../sources/Introduction-to-Botany-Shipunov.lingua#r_2ACA06MG1FAZRY5PS9K4438WVA), chapter 01 Introduction to the Introduction; [The Science of Plants — Tom Michaels, Emily Hoover, Laura Irish, and colleagues, University of Minnesota](../sources/Science-of-Plants-Minnesota.lingua#r_4C31H79E0V4VSXN6KDS67RVDJ6), chapter 1 Plants in our Lives.
+
+Choose one plant you can visit repeatedly: a tree in the street, a weed in a pavement crack, a bean on a windowsill. Look at it as a botanist would. It does not move, yet it grows towards light and its roots explore the soil. It makes its own food from air, water, and light. It keeps adding new organs from growing tips throughout its life, so it is built of repeated units rather than a fixed set of parts. Each of these facts raises a question that the rest of this route answers.
+
+Plants are photosynthetic eukaryotes adapted to life on land, descended from green algae. Botany has traditionally also studied fungi, algae, and other organisms once grouped with plants, and textbooks still include them; the Ha, Morrow, and Algiers book explains why. A plant's life alternates between two multicellular generations, one with a single set of chromosomes and one with two, which a later lesson develops.
+
+Botanical questions span scales. Why does a leaf wilt at noon? How does a seed know when to germinate? Why does a species grow on one hillside and not the next? How did flowers originate? Answering any of them combines careful observation, measurement, and experiments with controls, as the chapter on scientific method shows. A clear question names the plant, the trait, the conditions, and the comparison.
+
+Plants feed people, build houses, make medicines and fibres, hold soil, and shape climate and landscapes. In Brazil, with one of the richest floras on Earth, botanical knowledge also underlies conservation and the sustainable use of native species. That is why this route ends with identification and the official list of the Brazilian flora.
+
+**Work:** start a plant notebook for your chosen plant. Record its location, date, a sketch, measurements (height, number of leaves, any flowers or fruits), and the conditions (light, water, soil). Write three questions about it, one about structure, one about function, and one about its environment, and for one of them describe an observation or simple experiment that could answer it. Keep the notebook; every later lesson adds to it.
+
+Shared preparation: [State the question and the kind of evidence its answer needs](../../../../hephaestus/inquiry/core/State-the-question-and-the-kind-of-evidence-its-answer-needs.lingua#r_0E928F81D1D0CA612417C8B8CA) for framing questions. The wider living world is mapped in [Life and evolution](../../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB), and plants in farming in [Agriculture and agronomy](../../../farming/agriculture-and-agronomy/Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P).
+
+**Continue:** [Build a plant from walled cells, tissue systems, and meristems](Plant-cells-tissues-and-meristems.lingua#r_FEY9E33V3KCJVWJ2NXQAMN278B).
+
+**Return:** [Botany and plant science](../Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+} r_FCNMV5D5GV6RWWKZ7RJ552B959

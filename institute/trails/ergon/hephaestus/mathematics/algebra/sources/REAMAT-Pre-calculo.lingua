@@ -1,0 +1,11 @@
+Import "../Algebra.lingua"
+
+Pré-cálculo: Um Livro Colaborativo — REAMAT, UFRGS (@alg-src-precalculo: 0, is #reference, #part-of @alg-sources) { r_33PE0T35RRXAP94R0PDTXMKKTX
+REAMAT — Recursos Educacionais Abertos de Matemática, Universidade Federal do Rio Grande do Sul. *Pré-cálculo: Um Livro Colaborativo*, versão de 18 de julho de 2022. Português brasileiro. [Livro em HTML no site da UFRGS](https://www.ufrgs.br/reamat/PreCalculo/livro/main.html). The page itself names no individual authors; a search result credited Francieli Triches as the original writer, which was not confirmed on the official page.
+
+Brazilian companion for the opening lessons: capítulo 5 Potenciação; capítulo 6 Expressões algébricas (6.1 Operações algébricas, 6.2 Binômio de Newton); capítulo 7 Polinômios (only an exercise section, 7.1 Exercícios; it has no factoring section); capítulo 8 Equações (8.1 Equações do 1º grau, 8.2 Equações do 2º grau, 8.3 Equações exponenciais); capítulo 11 Introdução às funções (including 11.8 Funções polinomiais de grau n); and Apêndice H Sistema Linear. It is an accessible review, not a substitute for the longer English treatment of division and zeros.
+
+The page states the licence Creative Commons Atribuição-CompartilhaIgual 3.0 Não Adaptada (CC BY-SA 3.0); the project's source repository reportedly uses CC BY-SA 4.0, which was not verified. Inspected on 2026-12-10: the book's main HTML page and its chapter list.
+
+**Return:** [Algebra sources — school algebra, groups, rings and fields](../Sources.lingua#r_2N56FB0DMFDJAH9A10GNQ6RZ2G).
+} r_33PE0T35RRXAP94R0PDTXMKKTX

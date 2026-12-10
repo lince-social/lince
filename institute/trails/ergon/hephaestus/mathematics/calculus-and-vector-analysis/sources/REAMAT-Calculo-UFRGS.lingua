@@ -1,0 +1,11 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Cálculo: livros colaborativos do REAMAT — UFRGS (@cva-src-reamat: 0, is #reference, #part-of @cva-sources) { r_HW5XBJCC439HXGK7RS99MMEAD0
+REAMAT — Recursos Educacionais Abertos de Matemática, Universidade Federal do Rio Grande do Sul; organizers Esequia Sauter, Fabio Souto de Azevedo and Pedro Henrique de Almeida Konzen. Three collaborative books, each in the version dated 3 de outubro de 2023: *Cálculo de funções de uma variável — Um Livro Colaborativo*, *Cálculo de funções de várias variáveis* and *Cálculo vetorial*. Português brasileiro. [REAMAT calculus page](https://www.ufrgs.br/reamat/Calculo/index.html) · [Cálculo de funções de uma variável](https://www.ufrgs.br/reamat/Calculo/livro-cfuv/main.html).
+
+One-variable book: 2 Limites; 3 Derivadas (3.3 Taxas de variação, 3.8 Regra da cadeia, 3.9 Derivação implícita, 3.12 Taxas relacionadas, 3.13 Teorema de L'Hôpital); 4 Aplicações das derivadas (4.1 Teorema do valor médio, 4.3 Máximos e mínimos, 4.5 Problemas de otimização); 5 Integração (5.2 Integração por substituição, 5.3 Integral definida, 5.4 Teorema fundamental do cálculo, 5.6 Integrais impróprias); 6 (titled on the site, apparently by mistake, Aplicações da integração, but containing 6.1 Integração por partes, 6.2 Integrais trigonométricas, 6.3 Frações parciais); 7 Aplicações da integração (7.1 Comprimento de arcos, 7.2 Volume de sólidos); 8 Sequências e séries. Several-variable book: Álgebra vetorial, Seções cônicas, Superfícies Quádricas, Derivadas parciais, Integrais múltiplas. Vector-calculus book: 2 Curvas e trajetórias, 3 Superfícies, 4 Campos vetoriais, 5 Integral de Linha, 6 Integral de Superfície. The Brazilian companion for every lesson of this route.
+
+The pages state the licence Creative Commons Atribuição-CompartilhaIgual 3.0 Não Adaptada (CC BY-SA 3.0). No ISBN was seen. Inspected on 2026-12-10: the REAMAT home and calculus pages, the three books' main pages and the organizers page.
+
+**Return:** [Calculus and vector analysis sources — open textbooks, courses and a Brazilian collaborative book](../Sources.lingua#r_ES0VKWCRAWDS7F23D0AJHM7QC1).
+} r_HW5XBJCC439HXGK7RS99MMEAD0

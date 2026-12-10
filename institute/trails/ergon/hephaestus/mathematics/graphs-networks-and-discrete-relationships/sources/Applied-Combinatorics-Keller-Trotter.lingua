@@ -1,0 +1,13 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Applied Combinatorics — Mitchel T. Keller and William T. Trotter (@gnd-src-keller-trotter: 0, is #reference, #part-of @gnd-sources) { r_4ED72ANGK94T3SN3590HTCR8CD
+Mitchel T. Keller and William T. Trotter. *Applied Combinatorics*. Open textbook first released in HTML in August 2016, with 2016 and 2017 edition prefaces (print PDF app-comb-2017.pdf). English. [Book site](https://www.appliedcombinatorics.org/) · [online book](https://www.appliedcombinatorics.org/book/app-comb.html).
+
+**Passages used.** Chapter 5 *Graph Theory*; chapter 12 *Graph Algorithms* (the site names minimum weight spanning trees and shortest paths among its discrete-optimisation topics); chapter 13 *Network Flows*; chapter 14 *Combinatorial Applications of Network Flows*. Chapter 6 *Partially Ordered Sets* is named for round 2. The book is more algorithmic than Levin's and states and proves the max-flow min-cut theorem.
+
+**Licence.** The book site states Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+
+**Inspection, 10 December 2026:** the book site (authors, release history, licence, topic description) and the online table of contents (16 chapter titles) were read. The chapter pages returned empty content to the fetch tool, so section titles are not cited.
+
+**Return:** [Graphs and networks sources — open textbooks, a networks book, and a Brazilian introduction](../Sources.lingua#r_8NDKYW1ABHHJA8V6A8PJ49G7CC).
+} r_4ED72ANGK94T3SN3590HTCR8CD

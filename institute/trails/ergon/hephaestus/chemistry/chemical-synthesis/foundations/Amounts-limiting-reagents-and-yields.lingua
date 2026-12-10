@@ -1,0 +1,21 @@
+Import "../Chemical-synthesis.lingua"
+
+Plan amounts with limiting reagents, equivalents and yields (@csy-amounts: 0, is #chapter, #part-of @chemical-synthesis, #source "../../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A", #source "../sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua#r_6FCC9P44NBZAZCGBR69MPV4Y0H", #chemical-synthesis "Selectivity-protecting-groups-and-stereochemistry.lingua#r_5FQHRF48GSYR49PYA0QCEZW16M") { r_5F29620M94DSCYF03G5N4RAT7K
+**Read:** [Organic Chemistry Laboratory Techniques — Lisa Nichols](../sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua#r_6FCC9P44NBZAZCGBR69MPV4Y0H), chapter 1, General Techniques, its opening sections; [Organic Chemistry tenth edition by John McMurry](../../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A), the chapter on carboxylic acid derivatives, its treatment of ester formation, located through the book's contents.
+
+A synthetic plan is a material account. Each reactant is weighed or measured as a mass or volume, converted to an amount of substance, and compared with the balanced equation. The limiting reagent is the one that would be used up first; the others are in excess, usually expressed as equivalents, the ratio of their amount to the limiting reagent's amount. Excess is chosen deliberately: to push an equilibrium toward products, to make a slow step faster, or because one reagent is cheap and easily removed.
+
+The theoretical yield is the amount of product the limiting reagent could give by the equation, with the product's molar mass. The isolated yield is what was actually obtained pure, as a percentage of the theoretical. It reflects incomplete conversion, side reactions and losses in work-up and purification. A yield is meaningless without the product's purity: a 95 % "yield" of a material that is 80 % pure is not a 95 % yield.
+
+Purity of reagents and their form matter too. A reagent supplied as a solution, a hydrate or a technical grade must be counted by its actual content. Water in a solvent can consume a reactive reagent. Record lot numbers, assay values and densities used, so another person can repeat the calculation exactly.
+
+Worked example, a benign esterification, checked in Python with standard atomic weights: acetic acid, 60.05 g mol⁻¹, reacts with ethanol, 46.07 g mol⁻¹, to give ethyl acetate, 88.11 g mol⁻¹, and water. Starting from 6.00 g of acetic acid, 99.9 mmol, with 2.0 equivalents of ethanol, 9.21 g, the acid is limiting and the theoretical yield is 0.0999 mol × 88.11 g mol⁻¹ = 8.80 g. If 5.90 g of pure ester is isolated, the yield is 67.0 %. The equation, not the masses, decided which reactant was limiting.
+
+**Work:** set up the complete amount table, mass, molar mass, amount, equivalents, for a two-reactant reaction from your reading, with one reagent supplied as a solution of stated concentration. Identify the limiting reagent, the theoretical yield and the isolated yield from an assumed product mass, and state how a 95 %-pure product would change the reported yield.
+
+Shared preparation: [Convert mass, amount of substance, and numbers of specified entities](../../general-chemistry/quantities/Mass-amount-and-entities.lingua#r_5FWGQX84V6GZGC1RABD34ZKE04), [Account for limiting reactants, specimen purity, and inert material](../../general-chemistry/reactions/Limiting-reactants-and-purity.lingua#r_0B70BWF6HF4MK461M5Q92HPSH9), [Distinguish conversion, yield, selectivity, recovery, and purity](../../general-chemistry/reactions/Yield-selectivity-and-material-accounting.lingua#r_73PW18H0EQATWC20EC95V9D9M3) and [Yield, recovery, purity, and usable output](../../../inquiry/quantitative-literacy/practice/Yield-and-recovery.lingua#r_2G5J64TBJZ1NBBT1DS2FT81B20).
+
+**Continue:** [Control selectivity with protecting groups and stereochemical design](Selectivity-protecting-groups-and-stereochemistry.lingua#r_5FQHRF48GSYR49PYA0QCEZW16M).
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+} r_5F29620M94DSCYF03G5N4RAT7K

@@ -1,0 +1,26 @@
+Import "Solar-and-space-environment-science.lingua"
+Import "sources/Astronomy-2e-OpenStax.lingua"
+Import "sources/Principles-of-Heliophysics-Schrijver.lingua"
+Import "sources/The-Solar-Cycle-Hathaway.lingua"
+Import "sources/Space-weather-the-solar-perspective-Temmer.lingua"
+Import "sources/Space-weather-terrestrial-perspective-Pulkkinen.lingua"
+Import "sources/NOAA-Space-Weather-Scales.lingua"
+Import "sources/A-irradiancia-solar-conceitos-basicos-RBEF.lingua"
+Import "sources/Interacao-vento-solar-magnetosfera-RBEF.lingua"
+
+Solar and space-environment sources — open books, reviews, agency references, and Portuguese articles (@sse-sources: 0, is #chapter, #part-of @solar-and-space-environment-science) { r_092FAQ8H7N91C86NZ8BDPCR88T
+OpenStax Astronomy 2e is the accessible reading spine, and Principles of Heliophysics the physics textbook. Three open reviews in Living Reviews in Solar Physics cover the solar cycle, space weather seen from the Sun, and space weather seen from the Earth. NOAA's scales are the operational reference for storm levels. Two Revista Brasileira de Ensino de Física articles, on solar irradiance and on the solar wind's interaction with the magnetosphere, are the Portuguese companions. Source links do not add a Record to the subject's learning selection.
+
+- [Astronomy 2e, chapters on the Sun — Fraknoi, Morrison, and Wolff, OpenStax](sources/Astronomy-2e-OpenStax.lingua#r_0P69Z39K7V06DNB4M40M2JEJ8Q) — open textbook, CC BY-NC-SA 4.0.
+- [Principles of Heliophysics, a textbook on the universal processes behind planetary habitability — Schrijver and colleagues](sources/Principles-of-Heliophysics-Schrijver.lingua#r_1FRQXD3EPE8FXQ50041CH2940M) — free on arXiv, non-exclusive distribution licence.
+- [The Solar Cycle — David H. Hathaway, Living Reviews in Solar Physics](sources/The-Solar-Cycle-Hathaway.lingua#r_1YTYSW1TXJCSWSVDDSN6Z23BYT) — CC BY 4.0 in the metadata.
+- [Space weather, the solar perspective — Manuela Temmer, Living Reviews in Solar Physics](sources/Space-weather-the-solar-perspective-Temmer.lingua#r_29AGHEWJR0ZFYKJ1CS401V16ZE) — open access, CC BY 4.0 in the metadata.
+- [Space weather, terrestrial perspective — Tuija Pulkkinen, Living Reviews in Solar Physics](sources/Space-weather-terrestrial-perspective-Pulkkinen.lingua#r_2FNNZHGFHTVJ1F40D3TWEF0GC6) — CC BY 4.0.
+- [NOAA Space Weather Scales — NOAA Space Weather Prediction Center](sources/NOAA-Space-Weather-Scales.lingua#r_3K7FF296RDCFFRQ32WM9SW6CBB) — public domain under the National Weather Service disclaimer.
+- [A irradiância solar, conceitos básicos — Rodríguez Gómez, Carlesso, Vieira, and Da Silva](sources/A-irradiancia-solar-conceitos-basicos-RBEF.lingua#r_3R6M4D6EFYM15VFMVD8HTG2800) — Portuguese, CC BY.
+- [Análise da interação entre o vento solar e a magnetosfera da Terra e seus efeitos em impulsos súbitos — Piassi and colleagues](sources/Interacao-vento-solar-magnetosfera-RBEF.lingua#r_4D9M3DKBZN2PYF718MDZNT1ZT1) — Portuguese, CC BY.
+
+All eight were opened on 2026-12-10 through their official pages or, for the reviews, their PubMed Central, Springer, and arXiv pages; each Record says what was and was not seen. Also seen and kept in reserve for round 2: GFZ Potsdam's Kp index pages, whose data are CC BY 4.0; Brazilian government service pages for INPE's ionospheric scintillation and plasma-bubble maps; NASA's SOHO page, which places the spacecraft about 1.5 million km from the Earth near the L1 point; and NOAA's real-time solar-wind page. INPE's EMBRACE portal itself could not be opened because its certificate failed to verify. Books, PDFs, and data stay external to this repository.
+
+**Return:** [Solar and space-environment science](Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
+} r_092FAQ8H7N91C86NZ8BDPCR88T

@@ -1,0 +1,26 @@
+Import "Cosmology.lingua"
+Import "sources/Astronomy-2e-OpenStax.lingua"
+Import "sources/Cosmologia-UFRGS.lingua"
+Import "sources/Cem-anos-de-descobertas-em-cosmologia-RBEF.lingua"
+Import "sources/Cosmology-Tong.lingua"
+Import "sources/MIT-The-Early-Universe.lingua"
+Import "sources/Planck-2018-cosmological-parameters.lingua"
+Import "sources/Riess-2022-local-Hubble-constant.lingua"
+Import "sources/Fixsen-2009-CMB-temperature.lingua"
+
+Cosmology sources — open books, courses, papers, and Portuguese texts (@cos-sources: 0, is #chapter, #part-of @cosmology) { r_1DH4SM9MP4VFX46XS3WE4CH0KV
+OpenStax Astronomy 2e is the accessible reading spine, and the UFRGS pages and Waga's review are the Portuguese companions. Tong's Cambridge notes carry the mathematics, and Guth's MIT course gives a published lecture sequence from Newtonian cosmology to inflation. Three primary papers supply the measured numbers used in the worked examples: the Planck 2018 parameters, the SH0ES local Hubble constant, and Fixsen's CMB temperature. Source links do not add a Record to the subject's learning selection.
+
+- [Astronomy 2e, galaxies and cosmology chapters — Fraknoi, Morrison, and Wolff, OpenStax](sources/Astronomy-2e-OpenStax.lingua#r_1FWXMB7TEVM8P5AH97MDS0QYTZ) — open textbook, CC BY-NC-SA 4.0.
+- [Cosmologia and Cosmologia Matemática — Kepler de Souza Oliveira Filho and Maria de Fátima Oliveira Saraiva, UFRGS](sources/Cosmologia-UFRGS.lingua#r_1T29Q9PE2QV28SJ0T0991J4WZ6) — Portuguese, free online, all rights reserved.
+- [Cem anos de descobertas em cosmologia e novos desafios para o século XXI — Ioav Waga](sources/Cem-anos-de-descobertas-em-cosmologia-RBEF.lingua#r_1XS6FXWV201FQ3FKECQW5ZVS1V) — Portuguese, open access with a CC BY 4.0 badge.
+- [Cosmology lecture notes — David Tong, University of Cambridge](sources/Cosmology-Tong.lingua#r_39QPXFPTSDW501Z0J1P7HMBA8Y) — author-hosted notes, no licence stated.
+- [The Early Universe — Alan Guth, MIT 8.286](sources/MIT-The-Early-Universe.lingua#r_3DHFA4B01MXJE9C316VB2FPQ5M) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Planck 2018 results VI, Cosmological parameters — Planck Collaboration](sources/Planck-2018-cosmological-parameters.lingua#r_3EEK10ER735WCX44TF4X1VGD7W) — journal licence not seen; arXiv copy available.
+- [A comprehensive measurement of the local value of the Hubble constant — Riess and colleagues, SH0ES](sources/Riess-2022-local-Hubble-constant.lingua#r_3FPTWRAWHRJKJ820F0AT2KFD0R) — CC BY 4.0.
+- [The temperature of the cosmic microwave background — D. J. Fixsen](sources/Fixsen-2009-CMB-temperature.lingua#r_3JP17KJ8RVVXXJCWN5AVQGD5M6) — free to read, all rights reserved.
+
+All eight were opened on 2026-12-10 through their official pages or, for the Planck paper, its arXiv record; each Record says what was and was not seen. Daniel Baumann's Cosmology was considered and left out because its 2022 book is paywalled and no official free notes were found. David Hogg's Distance measures in cosmology, arXiv:astro-ph/9905116, was seen and kept in reserve for round 2. Books, PDFs, and data stay external to this repository.
+
+**Return:** [Cosmology](Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+} r_1DH4SM9MP4VFX46XS3WE4CH0KV

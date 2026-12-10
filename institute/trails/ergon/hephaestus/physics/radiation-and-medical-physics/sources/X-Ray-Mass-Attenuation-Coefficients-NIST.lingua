@@ -1,0 +1,11 @@
+Import "../Radiation-and-medical-physics.lingua"
+
+X-Ray Mass Attenuation Coefficients, NIST Standard Reference Database 126 — Hubbell and Seltzer (@rmp-nist: 0, is #reference, #part-of @rmp-sources) { r_WPRTPHVQEQBSXVK9ENE4M3AKVN
+J. H. Hubbell and S. M. Seltzer. Tables of X-Ray Mass Attenuation Coefficients and Mass Energy-Absorption Coefficients from 1 keV to 20 MeV for Elements Z = 1 to 92 and 48 Additional Substances of Dosimetric Interest. NIST Standard Reference Database 126, NISTIR 5632; online since 1996, data last updated July 2004. DOI 10.18434/T4D01F. English. [Database home](https://www.nist.gov/pml/x-ray-mass-attenuation-coefficients) · [Table for liquid water](https://physics.nist.gov/PhysRefData/XrayMassCoef/ComTab/water.html) · [Cortical bone (ICRU-44)](https://physics.nist.gov/PhysRefData/XrayMassCoef/ComTab/bone.html) · [Lead](https://physics.nist.gov/PhysRefData/XrayMassCoef/ElemTab/z82.html) · [Densities of compounds](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab2.html).
+
+The data source for every attenuation calculation in this trail. Values read on 2026-12-10, in cm²/g (μ/ρ, then μ_en/ρ): water 0.03 MeV 0.3756, 0.1557; 0.06 MeV 0.2059, 0.03190; 0.1 MeV 0.1707, 0.02546; 1.0 MeV 0.07072, 0.03103. Cortical bone 0.06 MeV 0.3148, 0.1400; 0.1 MeV 0.1855, 0.04585. Lead 0.08 MeV 2.419; 0.1 MeV 5.549 (the K edge at 0.0880 MeV lies between them); 1.0 MeV 0.07102. Densities: water 1.000, cortical bone 1.920, soft tissue (ICRU-44) 1.060, lead 11.35 g/cm³. The home page sections (introduction, attenuation coefficients, energy-absorption coefficient, summary, references) were also inspected.
+
+The pages carry "© 1989, 1990, 1996 copyright by the U.S. Secretary of Commerce", all rights reserved. Cite the database, its version and DOI; reproduce single values with attribution, and consult the tables directly rather than copying them here.
+
+**Return:** [Radiation and medical physics sources — textbooks, attenuation data, dosimetry and protection](../Sources.lingua#r_MQY3MRAV3M9PNWQAAF94EW5Q2J).
+} r_WPRTPHVQEQBSXVK9ENE4M3AKVN

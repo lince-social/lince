@@ -1,0 +1,19 @@
+Import "../Plasma-physics.lingua"
+
+Plasma frequency and collective oscillation (@pla-frequency: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569", #source "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN", #source "../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2", #plasma-physics "../motion-and-fluids/Gyration-and-drifts-of-charged-particles.lingua#r_CSWRNW98HMYW6SZQ2GF660NHYT") { r_CDD4FYZ1225Z9MH9PV7BKY0D8Y
+**Read:** [Plasma Physics — Richard Fitzpatrick, lecture notes](../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569), section Plasma Frequency in full; [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN), chapter 5 Electromagnetic Waves in Plasmas, its opening on the cold-plasma response; [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2), Fundamental Plasma Parameters, the frequency entries, and Ionospheric Parameters.
+
+Displace all the electrons in a slab of plasma slightly relative to the heavy ions. The separated charge layers create an electric field that pulls the electrons back; they overshoot and oscillate. For a cold, uniform plasma with fixed ions, Newton’s law for each electron and Gauss’s law for the field combine into a harmonic oscillator with angular frequency ωpe = √(n e² / (ε₀ mₑ)). It depends only on density. This is the fastest natural response of the electrons and sets the time scale on which the plasma restores neutrality, about 1/ωpe. The harmonic-oscillator account is shared with [Connect a restoring interaction to an oscillating physical state](../../core/Connect-a-restoring-interaction-to-an-oscillating-physical-state.lingua#r_008CD8E3B5B6619C71A1297FF2).
+
+The plasma frequency also decides which electromagnetic waves can pass. Below ωpe the electrons follow the wave’s field and screen it, so the wave is reflected; above it the wave propagates, with a refractive index below one. That is why the ionosphere reflects medium- and short-wave radio back to the ground while satellites communicate through it at higher frequencies. The response of free electrons is the same Drude-type model developed in [Drude, Lorentz and relaxation models](../../electromagnetism/matter/Drude-Lorentz-relaxation-and-macroscopic-response.lingua#r_084K320NPDJ1J0AX7D3K207X50), here without collisions.
+
+**Worked example.** With n = 10¹⁸ m⁻³, fpe = ωpe/2π ≈ 8.98 GHz. In the ionosphere, where n reaches about 10¹² m⁻³, fpe ≈ 8.98 MHz, so a 5 MHz broadcast at vertical incidence is reflected while a 1.5 GHz navigation-satellite signal passes. A handy rule is fpe ≈ 8.98 √n Hz with n in m⁻³. Conversely, a wave of 100 MHz is reflected only where n exceeds about 1.24 × 10¹⁴ m⁻³. Checked in Python.
+
+Three conditions together define a plasma in the usual textbook sense: system size much larger than λD, a large plasma parameter N_D, and plasma oscillations faster than collisions with neutrals, so that collective motion is not damped out at once.
+
+**Work:** derive the oscillator equation for the slab yourself, stating each assumption: cold electrons, immobile ions, one dimension, small displacement. Then find the electron density at which the plasma frequency equals 10 MHz, and use it to explain the maximum frequency at which an ionospheric layer can reflect radio at vertical incidence. Note what changes for oblique incidence.
+
+**Continue:** [Gyration and drifts of charged particles](../motion-and-fluids/Gyration-and-drifts-of-charged-particles.lingua#r_CSWRNW98HMYW6SZQ2GF660NHYT).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_CDD4FYZ1225Z9MH9PV7BKY0D8Y

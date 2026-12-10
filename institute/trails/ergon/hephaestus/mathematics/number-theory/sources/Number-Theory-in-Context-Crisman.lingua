@@ -1,0 +1,13 @@
+Import "../Number-theory.lingua"
+
+Number Theory: In Context and Interactive, 2024/6 edition — Karl-Dieter Crisman (@nt-crisman: 0, is #reference, #part-of @nt-sources) { r_KC7NZ1WQAD75GMH5VP20Z0F15Z
+Karl-Dieter Crisman, Gordon College. **Number Theory: In Context and Interactive**, 2024/6 edition, released 26 June 2024 (minor errata); a print-on-demand version follows the 2023/6 edition. English. [Project page](http://math.gordon.edu/ntic/) · [Online book](https://math.gordon.edu/ntic/ntic/ntic.html) · [Colophon](https://math.gordon.edu/ntic/ntic/colophon.html).
+
+**Licence:** ©2011–2024 Karl-Dieter Crisman, under the Creative Commons Attribution-NoDerivatives 4.0 International License; the colophon adds that several images carry non-commercial licences, so the whole work may not be distributed commercially. It may be shared unchanged with attribution, not adapted.
+
+**Inspected on 10 December 2026:** the project page, front matter, colophon and chapter list. Used here: 2 Basic Integer Division (2.1 The Division Algorithm; 2.2 The Greatest Common Divisor; 2.3 The Euclidean Algorithm; 2.4 The Bezout Identity); 3 From Linear Equations to Geometry (3.1 Linear Diophantine Equations; 3.4 Pythagorean Triples); 4 First Steps with Congruence; 5 Linear Congruences (5.1 Solving Linear Congruences; 5.3 Systems of Linear Congruences; 5.4 Using the Chinese Remainder Theorem); 6 Prime Time (6.2 To Infinity and Beyond; 6.3 The Fundamental Theorem of Arithmetic); 7.5 Wilson's Theorem and Fermat's Theorem; 9 The Group of Units and Euler's Function (9.2 The Euler Phi Function; 9.3 Using Euler's Theorem); 10 Primitive Roots; 16 Solving Quadratic Congruences (16.3 Quadratic Residues; 16.5 Euler's Criterion; 16.6 Introducing the Legendre Symbol); 17 Quadratic Reciprocity (17.4 Quadratic Reciprocity; 17.6 A Proof of Quadratic Reciprocity).
+
+**How to use it:** an interactive book with embedded computations (SageMath cells) that invite experiment before proof. Use it to test conjectures, then prove them with Raji or Stein.
+
+**Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).
+} r_KC7NZ1WQAD75GMH5VP20Z0F15Z

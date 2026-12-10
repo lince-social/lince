@@ -1,0 +1,26 @@
+Import "Condensed-matter-physics.lingua"
+Import "sources/Oxford-Solid-State-Basics-Simon.lingua"
+Import "sources/Solid-State-Physics-Tong.lingua"
+Import "sources/University-Physics-Volume-3-Condensed-Matter-OpenStax.lingua"
+Import "sources/Open-Solid-State-Notes-TU-Delft.lingua"
+Import "sources/DoITPoMS-Teaching-Packages.lingua"
+Import "sources/Introducao-a-Fisica-do-Estado-Solido-IFUSP.lingua"
+Import "sources/Einstein-1907-calor-especifico-RBEF.lingua"
+Import "sources/CODATA-2022-silicon-lattice-parameter.lingua"
+
+Condensed matter physics sources — lecture notes, open books, teaching packages, and data (@cmp-sources: 0, is #chapter, #part-of @condensed-matter-physics) { r_P3WT1FECM1M8C9B0G5W9NMAQ6F
+Simon's free lecture notes are the reading spine, in the same heat-capacity-first order as the foundation lessons; the TU Delft notes are the openly licensed course with exercises and solutions; Tong's notes give the formal treatment of lattices, bands, and phonons; OpenStax is the accessible first reading and the source of the tabulated values used; DoITPoMS gives interactive crystallography, diffraction, and semiconductor packages; the IFUSP slides and the Portuguese translation of Einstein's 1907 paper are the Portuguese-language companions; and NIST's CODATA value of silicon's lattice parameter is the measured reference for the structure calculations. Source links do not add a Record to the subject's learning selection.
+
+- [Lecture Notes for Solid State Physics, the free draft of The Oxford Solid State Basics — Steven H. Simon](sources/Oxford-Solid-State-Basics-Simon.lingua#r_P67H45NM0WFP63EVG5CVV160Y1) — free draft, author's copyright, no licence.
+- [Solid State Physics — David Tong](sources/Solid-State-Physics-Tong.lingua#r_PBVGWWXPYF1KPKM7CMVJRP2YZE) — author-hosted notes, no licence stated.
+- [University Physics Volume 3, chapter 9 sections, with Volume 2's resistivity table — Ling, Sanny, and Moebs, OpenStax](sources/University-Physics-Volume-3-Condensed-Matter-OpenStax.lingua#r_PMTYV3ST3CAAN1NH6SXSVXHEJ1) — CC BY-NC-SA as stated on the pages.
+- [Open Solid State Notes — Delft University of Technology](sources/Open-Solid-State-Notes-TU-Delft.lingua#r_PS28TE1GZMP7FF5EKXPS5W4Y6Q) — CC BY-SA 4.0.
+- [DoITPoMS teaching and learning packages — University of Cambridge](sources/DoITPoMS-Teaching-Packages.lingua#r_Q58W6W8240ZG72RDNYXV9BPE1K) — CC BY-NC-SA 4.0 except where noted.
+- [Notas de aula de Introdução à Física do Estado Sólido — IFUSP](sources/Introducao-a-Fisica-do-Estado-Solido-IFUSP.lingua#r_R928ZA3PPRWGA0XWSYBV9K2DWH) — Portuguese, no licence stated.
+- [A teoria da radiação de Planck e a teoria do calor específico — Albert Einstein, translated by Marta Feijó Barroso](sources/Einstein-1907-calor-especifico-RBEF.lingua#r_S2415548Z9DZ1QD22RR2A1SW07) — Portuguese, CC BY-NC 4.0.
+- [Lattice parameter of silicon, CODATA 2022 — NIST](sources/CODATA-2022-silicon-lattice-parameter.lingua#r_SEQCQZZRNDNYHD2BBQH8TAZNPN) — reference value.
+
+All eight were opened on 2026-12-10 through their official pages or, for the TU Delft notes whose site timed out, their official source repository. The PDF files of Simon's draft, Tong's notes, and the IFUSP lectures were not opened; Simon's chapter titles come from his HTML edition. A Revista Brasileira de Ensino de Física review of the Drude model by Kiwi and Rössler (2024, in English, CC BY) was seen and is a candidate for round 2. Books, notes, slides, and data stay external to this repository.
+
+**Return:** [Condensed matter physics](Condensed-matter-physics.lingua#r_4226CPSR4ZCTJZXJCJRYQN2TX8).
+} r_P3WT1FECM1M8C9B0G5W9NMAQ6F

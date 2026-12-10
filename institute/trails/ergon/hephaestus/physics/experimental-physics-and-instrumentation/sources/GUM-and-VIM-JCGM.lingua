@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+Guide to the Expression of Uncertainty in Measurement and the VIM — JCGM (@xp-gum: 0, is #reference, #part-of @xp-sources) { r_5ZPRY9MB6PZ8FY3HQN0T103J4S
+Joint Committee for Guides in Metrology (BIPM, IEC, IFCC, ILAC, ISO, IUPAC, IUPAP, OIML). JCGM 100:2008, Evaluation of measurement data — Guide to the expression of uncertainty in measurement (GUM), with Amendment 1:2026 on nonlinearity; JCGM 200:2012, International Vocabulary of Metrology — Basic and general concepts and associated terms (VIM, 3rd edition). English and French. [JCGM publications page at BIPM](https://www.bipm.org/en/committees/jc/jcgm/publications).
+
+The publications page, inspected on 2026-12-10, lists free PDF downloads of JCGM 100:2008 in English and French, its 2026 amendment, Supplements 1 (Monte Carlo, JCGM 101:2008) and 2 (JCGM 102:2011), JCGM 106:2012 on conformity assessment, the newer GUM parts (GUM-1:2023 introduction, GUM-6:2020 on measurement models, GUM-5:2026 examples) and the VIM, each with a DOI.
+
+In this subject the GUM and VIM are used for vocabulary and for the way an experimental physicist states a result: measurand, measurement model, standard uncertainty, Type A and Type B evaluations, combined and expanded uncertainty. The Lince metrology trail already develops these in depth, so the experimental-physics lessons link to it and use the GUM only where a physics measurement needs a specific term. Read GUM clauses 3 and 4 (basic concepts; evaluating standard uncertainty) and VIM chapter 2 alongside the systematics lesson.
+
+The page footer states that the BIPM reserves all rights; the documents are free to download and read, not openly licensed for adaptation. Only the publications listing, titles and availability were inspected; the clause structure named above is the published GUM structure and was not re-read for this block.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_5ZPRY9MB6PZ8FY3HQN0T103J4S

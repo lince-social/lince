@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey (@rs-landsat-l2: 0, is #reference, #part-of @rs-sources) { r_4RNT7THB70N9MTEPH7JJZKGRZ3
+U.S. Geological Survey, Landsat Missions. "Landsat Collection 2 Level-2 Science Products". English. [Official page](https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products).
+
+Primary product documentation for the radiometry lesson. Passages read: Collection 2 includes scene-based global Level-2 surface reflectance and surface temperature products; Landsat 8 and 9 OLI surface reflectance is produced with the LaSRC algorithm and Landsat 4–7 with LEDAPS, and surface temperature with the Landsat surface temperature algorithm; surface reflectance is defined as the unitless fraction of incoming solar radiation reflected from the surface to the sensor, after correction for atmospheric gases, aerosols and water vapour. The product table gives, for Collection 2 surface reflectance, a scale factor of 0.0000275 and offset −0.2, fill value 0, unsigned 16-bit integers and valid range 1–65455; and for surface temperature in kelvin, a scale factor of 0.00341802 and offset 149.0, valid range 1–65535. A surface temperature product cannot be generated when auxiliary atmospheric data are missing.
+
+Images on the page are marked "Sources/Usage: Public Domain"; USGS-authored information is in the public domain unless otherwise noted. Page checked on 2026-12-10. Linked, not copied; no imagery is stored in this repository.
+
+**Return:** [Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation](../Sources.lingua#r_09RBVW8D35BHH35YDR81RQYWS9).
+} r_4RNT7THB70N9MTEPH7JJZKGRZ3

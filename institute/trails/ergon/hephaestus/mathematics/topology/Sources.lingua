@@ -1,0 +1,20 @@
+Import "Topology.lingua"
+Import "sources/Point-Set-Topology-Notes-Hatcher.lingua"
+Import "sources/Algebraic-Topology-Hatcher.lingua"
+Import "sources/MIT-18-901-Introduction-to-Topology.lingua"
+Import "sources/Notas-de-Variedades-Diferenciaveis-Tausk.lingua"
+
+Topology sources — free notes and books, an MIT course and Portuguese notes (@topo-sources: 0, is #chapter, #part-of @trail-topology) { r_59H4YMR50KQXS8XMF008A2A9WC
+Hatcher's point-set notes carry the round-1 reading; his *Algebraic Topology* begins at the winding-number lesson and carries rounds 2–3; Munkres's MIT course supplies problem sets and a full point-set syllabus (its textbook is not open); Tausk's manifold notes are the Portuguese companion.
+
+- [Notes on Introductory Point-Set Topology — Allen Hatcher](sources/Point-Set-Topology-Notes-Hatcher.lingua#r_5B6A09YDCG07TSRBKDQCBQSQGA) — free to read; no licence statement seen.
+- [Algebraic Topology — Allen Hatcher](sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149) — free download by arrangement with Cambridge University Press.
+- [Introduction to Topology — James Munkres, MIT OpenCourseWare 18.901](sources/MIT-18-901-Introduction-to-Topology.lingua#r_5JXZ6EV3YTHCQ7170DSQ2YKW3K) — CC BY-NC-SA 4.0 for the course materials; the Munkres textbook is not open.
+- [Notas de Aula em Variedades Diferenciáveis — Daniel Tausk](sources/Notas-de-Variedades-Diferenciaveis-Tausk.lingua#r_5M7FXS303RV27QAMRZ9W05EPH6) — Portuguese, CC BY-SA 4.0.
+
+Reused by link, not duplicated: from [Real and complex analysis](../real-and-complex-analysis/Sources.lingua#r_2Z9R2A4MDP2PWY579Y5ST9GGPA), Tausk's *Notas de Aula em Cálculo Avançado* for metric spaces and Beck and colleagues for the integral of 1/z.
+
+All four were checked on 2026-12-10, as each Record states: the point-set notes' title, contents and opening pages; the algebraic-topology book page, contents and chapter page (not the chapters); the 18.901 course and readings pages; Tausk's repository, README and TeX headings. Two further candidates were tried and dropped because their pages could not be reached on that date: *Topology Without Tears* (site returned 404) and the *Elementary Topology Problem Textbook* PDF (404 after a redirect). No source text, figure or PDF is stored in Lince.
+
+**Return:** [Topology](Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+} r_59H4YMR50KQXS8XMF008A2A9WC

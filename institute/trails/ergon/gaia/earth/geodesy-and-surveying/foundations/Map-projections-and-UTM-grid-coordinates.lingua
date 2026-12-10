@@ -1,0 +1,21 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Project the ellipsoid onto a plane and read UTM grid coordinates (@gds-projections: 0, is #chapter, #part-of @geodesy-and-surveying, #source "../sources/Introduction-to-Geomatics-Bell.lingua#r_Q45M7DVQQ5070QD56SPZFDAZRC", #source "../sources/EPSG-Geodetic-Parameter-Dataset.lingua#r_PETHGWS324YPN4CZAGTBJ1AAYP", #source "../sources/Surveying-and-Mapping-TU-Delft.lingua#r_PWKANDM2CJQ1G80TETH7G2QS1Y", #geodesy-and-surveying "GNSS-positioning-and-time-dependent-frames.lingua#r_WJB13VC0BN8NTGT076MJCFDB8V") { r_WHYNNSE7DKSTQZ83A3MWGNNM5Y
+**Read:** [Introduction to Geomatics — Scott Bell](../sources/Introduction-to-Geomatics-Bell.lingua#r_Q45M7DVQQ5070QD56SPZFDAZRC), chapters 12 Cartesian/Projected Coordinate Systems, UTM and 13 Making Earth Flat: Map Projections; [EPSG Geodetic Parameter Dataset and Guidance Note 7-2 — IOGP](../sources/EPSG-Geodetic-Parameter-Dataset.lingua#r_PETHGWS324YPN4CZAGTBJ1AAYP), the registry entries for a UTM zone of your region (for example SIRGAS 2000 / UTM zone 22S); [Surveying and Mapping — Tiberius, van der Marel, Reudink and van Leijen](../sources/Surveying-and-Mapping-TU-Delft.lingua#r_PWKANDM2CJQ1G80TETH7G2QS1Y), the material on coordinate reference systems and map projections.
+
+A map projection is a mathematical rule that takes latitude and longitude on the ellipsoid to x and y on a plane. No projection preserves everything: a flat map cannot keep all distances, areas and angles at once. Conformal projections keep angles locally, equal-area projections keep areas, and others compromise. Surveying and large-scale mapping usually use conformal projections, because shapes of small features are kept and field angles carry over.
+
+The Universal Transverse Mercator (UTM) system divides the world into 60 zones, each 6° of longitude wide, numbered eastward from 180°W. Each uses a transverse Mercator projection centred on its central meridian, with a scale factor k₀ = 0.9996 there, a false easting of 500 000 m, and, in the southern hemisphere, a false northing of 10 000 000 m so that coordinates stay positive. Scale is slightly less than one at the central meridian and grows away from it, reaching one about 180 km either side.
+
+**Worked example.** For longitude −51.2°, the zone number is floor((−51.2 + 180)/6) + 1 = 22, with central meridian −51°. A point at latitude −30° and longitude −51.2° lies about 19.3 km west of the central meridian. Using the approximation k ≈ k₀[1 + x²/(2R²)] with R = 6371 km, the scale factor there is 0.999605; at 200 km from the central meridian it would be 1.000093. A grid distance of 1000.000 m near the first point therefore corresponds to about 1000.396 m on the ellipsoid. These approximations were computed with `python3 -I`; exact values come from the full transverse Mercator formulas in a library such as PROJ, which you should use for real coordinates.
+
+Grid north differs from true north by the grid convergence, which grows with distance from the central meridian; field azimuths must be converted before being used on grid coordinates. A projected coordinate is meaningful only with its datum, zone and parameters, which is exactly what an EPSG code records.
+
+**Work:** find the UTM zone for three places in Brazil and their central meridians. Use a projection library to compute the easting and northing of the worked-example point in SIRGAS 2000 / UTM zone 22S and compare its scale factor with the approximation. Explain why a long linear project crossing two UTM zones needs care, and propose a solution.
+
+Map reading is shared with [Read a map's scale, legend, geometry, and geological claims](../../geology/field/Read-a-topographic-and-geological-map.lingua#r_7W0VVA0MX0Z4K810G34SAMHSZC); projected data in [Remote sensing and Earth observation](../../remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+
+**Continue:** [Position with GNSS in a reference frame that moves with time](GNSS-positioning-and-time-dependent-frames.lingua#r_WJB13VC0BN8NTGT076MJCFDB8V).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_WHYNNSE7DKSTQZ83A3MWGNNM5Y

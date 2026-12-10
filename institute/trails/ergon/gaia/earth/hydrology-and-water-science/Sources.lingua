@@ -1,0 +1,20 @@
+Import "Hydrology-and-water-science.lingua"
+Import "sources/Hydrology-of-catchments-rivers-and-deltas-TU-Delft.lingua"
+Import "sources/USGS-Water-Science-School.lingua"
+Import "sources/FAO-56-Crop-Evapotranspiration.lingua"
+Import "sources/Groundwater-in-Our-Water-Cycle.lingua"
+Import "sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua"
+
+Hydrology sources — catchment readers, agency explainers, guidelines, groundwater, and Brazilian water reports (@hydro-sources: 0, is #chapter, #part-of @hydrology-and-water-science) { r_2GF4MZFMVFCXGQS4DVFN2AKZP3
+The TU Delft reader carries the university-level reading on catchments, water balance, precipitation, runoff and flow paths. The USGS Water Science School gives accessible, primary-agency explanations of global water stores and of streamgaging. FAO-56 is the international reference for evapotranspiration. The Groundwater Project book connects groundwater with the rest of the cycle. ANA's Conjuntura reports give the Brazilian, Portuguese-language national picture. Geology's [Groundwater — Freeze and Cherry, preserved authorized edition](../geology/sources/Groundwater-Freeze-Cherry.lingua#r_6P2FK74P9MC2672X94GE1S0NZB) remains the deeper groundwater text.
+
+- [Hydrology of catchments, rivers and deltas — TU Delft OpenCourseWare reader](sources/Hydrology-of-catchments-rivers-and-deltas-TU-Delft.lingua#r_2QTHCWXE9W57T5VDV18W09TSM6)
+- [Water Science School — U.S. Geological Survey](sources/USGS-Water-Science-School.lingua#r_2PPV67NXQTRRTWNBEF3GD4EYPK)
+- [Crop evapotranspiration, FAO Irrigation and drainage paper 56 — Allen, Pereira, Raes and Smith](sources/FAO-56-Crop-Evapotranspiration.lingua#r_2S1H58T0VBK49R6BZCM7JV3SQE)
+- [Groundwater in Our Water Cycle — Poeter, Fan, Cherry, Wood and Mackay, The Groundwater Project](sources/Groundwater-in-Our-Water-Cycle.lingua#r_2V0N67Y6AEWEKAB9M16NTBXN1K)
+- [Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico](sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_36SWJNDD0Y4J5DP05P9RER1NX6)
+
+All five were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: the TU Delft reader is CC BY-NC-SA 4.0, USGS material is U.S. government work, FAO-56 is all rights reserved but free to read, the Groundwater Project book page states no licence, and ANA's site content is CC BY-ND 3.0. The WMO Guide to Hydrological Practices was sought, but its library page needs interactive access and could not be inspected, so it is not assigned. Readers, reports and datasets stay external; download them into your own study storage, never into this repository.
+
+**Return:** [Hydrology and water science](Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+} r_2GF4MZFMVFCXGQS4DVFN2AKZP3

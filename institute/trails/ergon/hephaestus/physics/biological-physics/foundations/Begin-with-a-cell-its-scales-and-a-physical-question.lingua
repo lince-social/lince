@@ -1,0 +1,19 @@
+Import "../Biological-physics.lingua"
+
+Begin biological physics with a cell, its scales, and a physical question (@bph-from-zero: 0, is #chapter, #part-of @biological-physics, #source "../sources/Cell-Biology-by-the-Numbers.lingua#r_7P175D8SP8XJA8JZPWST45031Q", #source "../sources/BioNumbers-database.lingua#r_8G4HQDDHP20NTSKSVSADD68BXS", #biological-physics "Use-the-thermal-energy-scale-to-compare-molecular-energies.lingua#r_48TJSM8A6TCTAAAM6KRRA0NZCH") { r_40YT9Y5R2MH0P1C9PNT4JK29WM
+**Read:** [Cell Biology by the Numbers — Ron Milo and Rob Phillips](../sources/Cell-Biology-by-the-Numbers.lingua#r_7P175D8SP8XJA8JZPWST45031Q), the opening essay, The Path to Biological Numeracy, and the first two parts, Size and Geometry and Concentrations and Absolute Numbers, in full; then browse [BioNumbers — the database of key numbers in molecular and cell biology](../sources/BioNumbers-database.lingua#r_8G4HQDDHP20NTSKSVSADD68BXS) and follow three entries back to their original measurements.
+
+Biological physics asks what physical laws allow and forbid in living things, and uses physical measurement to see how they work. It does not replace biology: the questions come from cells and organisms, while the tools are mechanics, statistical physics, electricity, and fluid flow applied at the scales where life operates. The first skill is therefore numeracy about those scales. A bacterium such as *E. coli* is about a micrometre across, with a volume near one femtolitre; a protein is a few nanometres; a lipid membrane is a few nanometres thick. Between a molecule and a cell lie three orders of magnitude in length and nine in volume.
+
+Numbers become physical when they are compared with each other. Concentration is the bridge between chemistry and counting: a concentration c in a volume V corresponds to N = c V N_A molecules, where N_A is the Avogadro constant. Inside a small cell, concentrations that sound modest correspond to very few molecules, and statistical fluctuation then becomes part of the biology rather than noise to be averaged away.
+
+**Worked example.** In one femtolitre, 10⁻¹⁵ L, a concentration of 1 nM corresponds to N = 10⁻⁹ × 10⁻¹⁵ × 6.022 × 10²³ = 0.60 molecules. Turned around, a single molecule in a bacterial volume is a concentration of about 1.7 nM. A transcription factor present in ten copies is therefore at roughly 17 nM, while 1 mM of a metabolite is about 600 000 molecules. Checked with Python on 2026-12-10.
+
+Approximate estimates are the method, not a shortcut. State the inputs, the model, and the uncertainty in each; check whether the answer is sensitive to the crude parts; then compare with measurement. The shared lessons [Exponents, scientific notation, and orders of magnitude](../../../inquiry/quantitative-literacy/foundations/Powers-and-scale.lingua#r_55FCWM0V49GJXKV3YN0KYGE006) and [A number needs a quantity and a reference](../../../inquiry/quantitative-literacy/foundations/Quantity-and-reference.lingua#r_65GAJ89AZRG6VYVXDC43NBT0DK) give the general method, and [Use general chemistry to understand a biological chemical question](../../../chemistry/general-chemistry/descriptive/Chemical-principles-in-living-systems.lingua#r_4HJ5BAQ365QCET6G4EB9X56JG8) gives the chemical side.
+
+**Work:** estimate, before looking anything up, the number of protein molecules, water molecules, and ribosomes in one bacterium, writing each assumption. Then find the corresponding BioNumbers entries, follow each to its original paper, and record the method and organism. Write one paragraph on where your estimate failed and why.
+
+**Continue:** [Use the thermal energy scale kT to compare molecular energies](Use-the-thermal-energy-scale-to-compare-molecular-energies.lingua#r_48TJSM8A6TCTAAAM6KRRA0NZCH).
+
+**Return:** [Biological physics](../Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D).
+} r_40YT9Y5R2MH0P1C9PNT4JK29WM

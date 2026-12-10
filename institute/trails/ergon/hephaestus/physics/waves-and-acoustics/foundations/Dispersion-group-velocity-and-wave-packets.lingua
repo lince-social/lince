@@ -1,0 +1,21 @@
+Import "../Waves-and-acoustics.lingua"
+
+Dispersion, group velocity and wave packets (@wac-dispersion: 0, is #chapter, #part-of @waves-and-acoustics, #source "../sources/Vibrations-and-Waves-MIT-8-03SC.lingua#r_5WGT22N437V9YBY28YQA1CS79F", #source "../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1", #waves-and-acoustics "Damping-absorption-and-reverberation-in-rooms.lingua#r_1VJQRDBW98JZ5EMW5EPHMYTR4P") { r_07NV12DNWP6N455A63DRMAZGEK
+**Read:** [Physics III: Vibrations and Waves — Yen-Jie Lee, MIT 8.03SC](../sources/Vibrations-and-Waves-MIT-8-03SC.lingua#r_5WGT22N437V9YBY28YQA1CS79F), the Part II lecture on dispersive media, phase and group velocity, and the lecture on Fourier transforms; [Acoustics and Vibration Animations — Daniel A. Russell](../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1), the animation on wave motion in space and time and the one on Fourier decomposition.
+
+Sound in air is nearly *non-dispersive*: all audible frequencies travel at the same speed, so a spoken word arrives across a hall with its shape intact. Many waves are dispersive: their speed depends on frequency. Water waves are the everyday example; bending waves in plates and beams, waves in plasmas and light in glass are others. The relation between angular frequency ω and wavenumber k = 2π/λ, the *dispersion relation* ω(k), contains everything about how such waves propagate. For sound, ω = ck; for deep-water gravity waves, ω² = gk.
+
+A single infinite sinusoid moves at the *phase velocity* v_p = ω/k. But a real signal — a pulse, a word, a group of ocean swells — is a *wave packet*, a superposition of many frequencies around a central one, and its envelope moves at the *group velocity* v_g = dω/dk. In a dispersive medium the two differ, and energy and information travel at the group velocity. For deep-water waves v_g = v_p/2: watch a group of waves from a boat's wake and individual crests appear at the back of the group, run through it and vanish at the front.
+
+Dispersion also spreads packets: different frequency components drift apart, so a short pulse lengthens as it travels. Long-period ocean swell from a distant storm arrives before the shorter-period waves, which lets forecasters estimate how far away the storm was. Earthquake surface waves disperse similarly, and the dispersion is used to probe the Earth's layers. The same mathematics, with ω and k, underlies quantum wave packets.
+
+**Worked example.** Deep-water waves of wavelength 100 m: k = 2π/100 = 0.0628 m⁻¹, v_p = √(g/k) = 12.5 m/s, v_g = 6.25 m/s and the period is λ/v_p = 8.0 s (with g = 9.81 m/s²). Swell of twice the wavelength travels √2 times faster. (Checked with python3.)
+
+**Work:** derive v_g = dω/dk from the superposition of two waves of nearby frequencies and wavenumbers (the beat calculation of an earlier lesson, now in space and time). Show that v_g = v_p/2 for deep-water waves and v_g = 2v_p for capillary waves (ω² = (σ/ρ)k³). Then estimate how long swell with a 16 s period takes to cross 3000 km of ocean, and compare with swell of 10 s period.
+
+Water-wave dispersion including capillarity is developed in the fluid-dynamics trail's [Gravity–capillary dispersion, phase and group velocity](../../fluid-dynamics/waves/Gravity-capillary-dispersion-phase-and-group-velocity.lingua#r_058JA47C7PH8ER8Y6YGQ4WQ2R9); the electromagnetic wave equation and its initial data are in [Wave equation, speed and initial data](../../electromagnetism/waves/Wave-equation-speed-and-initial-data.lingua#r_2QYBJYED0RXYF436544V27EJ46).
+
+**Continue:** [Damping, absorption and reverberation in rooms](Damping-absorption-and-reverberation-in-rooms.lingua#r_1VJQRDBW98JZ5EMW5EPHMYTR4P).
+
+**Return:** [Waves and acoustics](../Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4).
+} r_07NV12DNWP6N455A63DRMAZGEK

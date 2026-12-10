@@ -1,0 +1,19 @@
+Import "../Quantum-information-science.lingua"
+
+No cloning, teleportation, and superdense coding (@qis-teleportation: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV", #source "../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S", #source "../sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5", #quantum-information-science "Quantum-key-distribution-with-BB84.lingua#r_H28NT136S15KJNSNNW5VDXCQPM") { r_GSN4X8CFE2TMG73EHWJQM3TNC0
+**Read:** [Basics of quantum information — John Watrous, IBM Quantum Learning](../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV), lessons Quantum circuits, section Limitations on quantum information, and Entanglement in action, sections Quantum teleportation and Superdense coding; [Quantum Information Science I, MIT 8.370x — Chuang and Shor](../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S), part 2, the teleportation and superdense-coding units.
+
+No device can copy an unknown quantum state. Suppose a unitary U turned |ψ⟩|0⟩ into |ψ⟩|ψ⟩ for every state. Applying it to |0⟩ and to |1⟩ fixes its action on those, and linearity then forces (α|0⟩ + β|1⟩)|0⟩ to become α|00⟩ + β|11⟩, which is not the copy (α|0⟩ + β|1⟩)(α|0⟩ + β|1⟩) unless α or β is zero. This no-cloning theorem underlies quantum cryptography and makes error correction harder than copying bits.
+
+Teleportation moves an unknown qubit state from Alice to Bob without sending the qubit, using one shared Bell pair and two classical bits. Alice measures her unknown qubit together with her half of the pair in the Bell basis, getting two random bits, and sends them to Bob. Depending on the bits, Bob applies nothing, X, Z or both, and his qubit is then in the original state. The original is destroyed by Alice’s measurement, so no cloning occurs, and nothing travels faster than the classical bits.
+
+Superdense coding runs the trade the other way: with a shared Bell pair, Alice can send two classical bits by sending one qubit. She applies I, X, Z or XZ to her half according to the two bits and sends it; Bob performs a Bell measurement and reads off which. One ebit plus one qubit carries two bits, but never more.
+
+**Worked example.** Write the unknown state as α|0⟩ + β|1⟩ and the pair as Φ⁺. Expanding the three-qubit state in Alice’s Bell basis gives four terms, each with probability ¼, and in each Bob’s qubit is the original state acted on by one of I, X, Z or XZ. The four Bell outcomes being equally likely regardless of α and β is why Alice’s bits reveal nothing about the state. The expansion was checked numerically in Python for a sample state with θ = 60° and φ = 0.7 rad: each outcome had probability 0.25 and Bob’s qubit matched the original after the correction.
+
+**Work:** carry out the teleportation expansion yourself and tabulate Bob’s correction for each outcome. Run the circuit in the Qiskit implementation section, or by hand, for the state with θ = 60°, φ = 0, and check that Bob’s outcome statistics match. Then explain why teleportation plus superdense coding does not allow sending more than two classical bits per qubit and one ebit.
+
+**Continue:** [Quantum key distribution with BB84](Quantum-key-distribution-with-BB84.lingua#r_H28NT136S15KJNSNNW5VDXCQPM).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_GSN4X8CFE2TMG73EHWJQM3TNC0

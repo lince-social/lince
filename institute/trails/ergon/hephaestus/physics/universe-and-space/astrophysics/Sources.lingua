@@ -1,0 +1,24 @@
+Import "Astrophysics.lingua"
+Import "sources/Astronomy-2e-OpenStax.lingua"
+Import "sources/Astronomia-e-Astrofisica-UFRGS.lingua"
+Import "sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua"
+Import "sources/Stellar-Atmospheres-Tatum.lingua"
+Import "sources/MIT-Astrophysics-I.lingua"
+Import "sources/Degenerescencia-do-gas-de-eletrons-RBEF.lingua"
+Import "sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua"
+
+Astrophysics sources — open books, courses, and Portuguese texts (@aph-sources: 0, is #chapter, #part-of @astrophysics) { r_02SWJ3N4JECM5MGX27DRDKC2VP
+OpenStax Astronomy 2e is the accessible reading spine for stars from light to compact objects. The UFRGS text by Oliveira Filho and Saraiva is the Portuguese companion and supplies the quantitative steps OpenStax leaves out. Collins's public-domain book carries the interior physics, Tatum's book the radiation and excitation physics, and MIT 8.901 marks the graduate end and the order of round 2. Two Revista Brasileira de Ensino de Física articles by Horvath treat electron degeneracy and the maximum mass of neutron stars in Portuguese. Source links do not add a Record to the subject's learning selection.
+
+- [Astronomy 2e — Fraknoi, Morrison, and Wolff, OpenStax](sources/Astronomy-2e-OpenStax.lingua#r_13N7QGB7PSWYKJ1RXVD2J82YC3) — open textbook, CC BY-NC-SA 4.0.
+- [Astronomia e Astrofísica — Kepler de Souza Oliveira Filho and Maria de Fátima Oliveira Saraiva, UFRGS](sources/Astronomia-e-Astrofisica-UFRGS.lingua#r_1T4SD753CQNDFC9RDNS5Z3ZW3J) — Portuguese, free online, all rights reserved, no commercial use.
+- [The Fundamentals of Stellar Astrophysics — George W. Collins II, LibreTexts](sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua#r_1YAVQ96MPRDNXGJVTXBEPE9X58) — public domain.
+- [Stellar Atmospheres — Jeremy Tatum, LibreTexts](sources/Stellar-Atmospheres-Tatum.lingua#r_2Q3HWVQN76R44BWSAWD152ADN0) — CC BY-NC 4.0.
+- [Astrophysics I — Deepto Chakrabarty, MIT 8.901](sources/MIT-Astrophysics-I.lingua#r_2XCKFPP6WPFWRBJJQ5HRGQE4H5) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [A degenerescência do gás de elétrons e sua importância em Astrofísica — J. E. Horvath](sources/Degenerescencia-do-gas-de-eletrons-RBEF.lingua#r_3SZ9D2J5YMSC40QF0P4N7N8KE3) — Portuguese, CC BY.
+- [A massa máxima das estrelas de nêutrons, uma abordagem didática — J. E. Horvath](sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua#r_4C0JC2Y3NK59FHK5R6KWDW8AD0) — Portuguese, CC BY.
+
+All seven were opened on 2026-12-10 through their official pages, and their bibliographic data, contents, and terms were read there; each Record says what was and was not seen. Onno Pols's Utrecht notes were considered and left out because no licence is stated and their contents are only inside PDFs. MIT 8.282J, Introduction to Astronomy, was seen and kept in reserve for round 2. Books, PDFs, and course media stay external to this repository.
+
+**Return:** [Astrophysics](Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+} r_02SWJ3N4JECM5MGX27DRDKC2VP

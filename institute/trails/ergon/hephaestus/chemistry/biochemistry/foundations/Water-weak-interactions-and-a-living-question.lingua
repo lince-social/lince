@@ -1,0 +1,21 @@
+Import "../Biochemistry.lingua"
+
+Begin biochemistry with water, weak interactions and a living question (@bch-question: 0, is #chapter, #part-of @biochemistry, #source "../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN", #source "../sources/OpenStax-Biology-2e.lingua#r_3VRQQRTAGVYEGWGQEKSP9P6SWH", #biochemistry "Amino-acids-peptides-and-protein-structure.lingua#r_364DV7QEX7NVMSGAK7K5Q462FN") { r_35Y5DWTM1DYZ5HGRRCV7FC911J
+**Read:** [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN), chapter 1, The Foundations of Biochemistry, and chapter 2, Water and its Role in Life, in full; [Biology 2e — Clark, Choi and Douglas, OpenStax](../sources/OpenStax-Biology-2e.lingua#r_3VRQQRTAGVYEGWGQEKSP9P6SWH), section 3.1, Synthesis of Biological Macromolecules, as the accessible first pass.
+
+Biochemistry explains what living things do in terms of molecules and reactions. Its molecules are large and its reactions are many, but the chemistry is the same as anywhere else: atoms, bonds, equilibria, rates and energy. What is special is organization. A cell holds thousands of reactions in one small volume of water, keeps them apart or linked as needed, and controls them so that the whole stays far from equilibrium for as long as it lives.
+
+Water shapes almost everything. It is polar and forms hydrogen bonds; it dissolves ions and polar molecules and pushes non-polar groups together, the hydrophobic effect that drives membranes to form and proteins to fold. Biological structure depends heavily on weak, non-covalent interactions: hydrogen bonds, ionic attractions, van der Waals contacts and hydrophobic association. Each is weak alone and strong in large numbers, so structures can be stable yet able to change shape or come apart when needed.
+
+Living systems also control acidity tightly. Many groups on biomolecules gain or lose hydrogen ions near pH 7, and their charge decides how a protein folds, binds or catalyses. Buffers, weak acids with their conjugate bases, hold pH steady. The Henderson–Hasselbalch form pH = pKa + log₁₀([A⁻]/[HA]) relates pH to the ratio of base to acid forms, with the activity caveats discussed in the shared general-chemistry lesson.
+
+Worked example: for the dihydrogen phosphate–hydrogen phosphate pair with a pKa of 7.21, a value close to tabulated thermodynamic constants at 25 °C, a solution at pH 7.40 has [HPO₄²⁻]/[H₂PO₄⁻] = 10^(7.40 − 7.21) = 1.55, checked in Python. In real cytoplasm the higher ionic strength lowers the apparent pKa, so the ratio is larger; which constant to use is part of the model, not a detail.
+
+**Work:** choose one biological process, such as oxygen transport, digestion or muscle contraction, and write a chemical question about it that names molecules, a reaction or interaction and a measurable quantity. For a buffer of your choice, compute the ratio of base to acid at two pH values and explain what limits its capacity.
+
+Shared preparation: [Use general chemistry to understand a biological chemical question](../../general-chemistry/descriptive/Chemical-principles-in-living-systems.lingua#r_4HJ5BAQ365QCET6G4EB9X56JG8), [Explain bulk properties through interactions and collective states](../../general-chemistry/states/Intermolecular-forces-and-collective-behavior.lingua#r_2QKWV1YDBB61H0GZN5A4GWRAYH), [Understand a buffer through equilibrium and finite material amounts](../../general-chemistry/aqueous/Buffers-capacity-and-composition.lingua#r_5D2PT65E1JNFFB35PCBXFE0M6X) and [State when concentrations approximate activities and when they do not](../../general-chemistry/equilibrium/Activities-ionic-strength-and-conditional-constants.lingua#r_7CCX4WJ7S62EAWJWFH2RHP7GXD).
+
+**Continue:** [Read a protein from amino acids, peptide bonds and folding](Amino-acids-peptides-and-protein-structure.lingua#r_364DV7QEX7NVMSGAK7K5Q462FN).
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+} r_35Y5DWTM1DYZ5HGRRCV7FC911J

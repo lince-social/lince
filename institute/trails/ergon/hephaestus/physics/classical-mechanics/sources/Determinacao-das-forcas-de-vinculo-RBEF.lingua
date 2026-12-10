@@ -1,0 +1,11 @@
+Import "../Classical-mechanics.lingua"
+
+Determinação das forças de vínculo em sistemas clássicos holônomos — Lima, Oliveira, Braga, and Ramos (@clm-rbef-vinculo: 0, is #reference, #part-of @clm-sources) { r_GD813Y95MTNWPAFPC1ZAACC1DR
+Lima, Oliveira, and Braga (UNILAB) and Ramos (UVA), as credited on the article page. Determinação das forças de vínculo em sistemas clássicos holônomos: análise crítica de três métodos. Revista Brasileira de Ensino de Física 41(1), 2019. DOI [10.1590/1806-9126-RBEF-2018-0110](https://doi.org/10.1590/1806-9126-RBEF-2018-0110). Português brasileiro. [SciELO article](https://www.scielo.br/j/rbef/a/rYZKBmNhWrZQc38P49Kg85b/).
+
+The article compares three ways of finding constraint forces in holonomic systems: Newton's equations, Lagrange multipliers, and a mixed method attributed to Nivaldo A. Lemos. Its examples include the Atwood machine, a bead on a rotating rod with its Coriolis force, and a cylinder rolling on a cylinder. Read it with the Lagrangian lesson; it is the Portuguese-language companion for constraints, and its Atwood example parallels the lesson's worked calculation.
+
+SciELO shows CC BY 4.0. The authors' given names were not recorded during the check; use the article page for the full author list. Bibliography, scope, and licence checked on 2026-12-10.
+
+**Return:** [Classical mechanics sources — open books, lecture notes, and courses](../Sources.lingua#r_CFV970FS0JXNFZQGT8JDGMDSMQ).
+} r_GD813Y95MTNWPAFPC1ZAACC1DR

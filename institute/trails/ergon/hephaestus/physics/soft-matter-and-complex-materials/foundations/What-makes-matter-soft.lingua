@@ -1,0 +1,21 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+
+What makes matter soft: thermal energy against weak interactions (@smc-soft: 0, is #chapter, #part-of @soft-matter-and-complex-materials, #source "../sources/Soft-Matter-Lecture-Cichos-Seidel.lingua#r_4KK14WSKMTDZK6SGGKJN0PWEV6", #source "../sources/Polymer-Physics-MIT-3-063.lingua#r_68FW6VRM0VV1XP95JPQ4T0JQBJ", #soft-matter-and-complex-materials "Brownian-motion-diffusion-and-the-Stokes-Einstein-relation.lingua#r_1RQNJ382CJ2Q2ZR7GXR5DCGQYJ") { r_48RYZ9DM9YH4PW5YZNVNSKZ0SH
+**Read:** [Soft Matter Physics lecture notes — Cichos and Seidel, Leipzig University](../sources/Soft-Matter-Lecture-Cichos-Seidel.lingua#r_4KK14WSKMTDZK6SGGKJN0PWEV6), lecture 1 (Introduction; Thermodynamics and Statistical Physics Revisited) and lecture 3 on equipartition; [Polymer Physics — Edwin Thomas, MIT 3.063](../sources/Polymer-Physics-MIT-3-063.lingua#r_68FW6VRM0VV1XP95JPQ4T0JQBJ), lecture 1 (hard versus soft solids).
+
+Toothpaste, mayonnaise, paint, rubber, gels, foams, the liquid crystal in a display, the cytoplasm of a cell: all are *soft matter*. They are easy to deform, they respond strongly to small forces or temperature changes, and their behaviour is set by structures much larger than atoms — polymer chains, colloidal particles, droplets, surfactant aggregates or ordered molecules — held together by interactions only a few times stronger than thermal agitation.
+
+The key comparison is between an interaction energy and the thermal energy k_BT, where k_B = 1.380 649 × 10⁻²³ J/K is Boltzmann's constant. At room temperature k_BT is about 4.1 × 10⁻²¹ J, or 26 meV. A covalent carbon–carbon bond holds about 3.6 eV, more than a hundred times k_BT, so thermal motion never breaks it at room temperature; that is why crystals and glasses are hard. The attractions between colloidal particles, the contacts in a polymer network or the alignment of rod-shaped molecules are of order a few k_BT. Thermal motion constantly breaks and remakes them, and the material's structure is a compromise between energy and entropy.
+
+A simple estimate shows why large structures make matter soft. An elastic modulus has units of energy per volume. If the relevant energy is k_BT and the relevant length is a, the modulus is of order k_BT/a³. For atoms (a ≈ 0.3 nm) that gives about 10⁸ Pa — and real atomic solids are stiffer still because their bonds are much stronger than k_BT. For a structure of 10 nm it gives a few kilopascals, and for 100 nm a few pascals: as soft as a jelly or a yoghurt. Size alone, with thermal energy, explains much of the softness.
+
+**Worked example.** At T = 300 K, k_BT = 1.380 649 × 10⁻²³ × 300 = 4.14 × 10⁻²¹ J = 25.9 meV = 2.49 kJ/mol. A C–C bond of about 348 kJ/mol (a typical tabulated value) is 3.6 eV, about 140 k_BT. The modulus scale k_BT/a³ is 1.5 × 10⁸ Pa for a = 0.3 nm, 4.1 × 10³ Pa for a = 10 nm and 4.1 Pa for a = 100 nm. (Checked with python3.)
+
+**Work:** list ten soft materials in your kitchen or bathroom and, for each, name the mesoscopic structure (polymer, colloid, emulsion droplet, foam bubble, surfactant aggregate, crystal of fat) and guess its size. Then explain, with the k_BT/a³ estimate, why a gel of 1 μm pores would be far softer than one of 10 nm pores, and what experiment could test that.
+
+Molecular interactions and collective states are introduced in chemistry in [Explain bulk properties through interactions and collective states](../../../chemistry/general-chemistry/states/Intermolecular-forces-and-collective-behavior.lingua#r_2QKWV1YDBB61H0GZN5A4GWRAYH); many constituents and macroscopic states in the physics core in [Connect many constituents to a macroscopic material state](../../core/Connect-many-constituents-to-a-macroscopic-material-state.lingua#r_0830CAE5F449015AF4585C7380); thermal weights in [Derive thermal weights while keeping the finite reservoir visible](../../core/Derive-thermal-weights-while-keeping-the-finite-reservoir-visible.lingua#r_007CEFD475C55DF492C764C2CC).
+
+**Continue:** [Brownian motion, diffusion and the Stokes–Einstein relation](Brownian-motion-diffusion-and-the-Stokes-Einstein-relation.lingua#r_1RQNJ382CJ2Q2ZR7GXR5DCGQYJ).
+
+**Return:** [Soft matter and complex materials](../Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+} r_48RYZ9DM9YH4PW5YZNVNSKZ0SH

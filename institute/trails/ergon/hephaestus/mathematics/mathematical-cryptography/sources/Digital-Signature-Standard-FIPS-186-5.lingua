@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+FIPS 186-5 Digital Signature Standard — NIST, 2023 (@mcr-fips186: 0, is #reference, #part-of @mcr-sources) { r_95DPBX2TT1TYRRG2HPNJE88HP4
+National Institute of Standards and Technology. **FIPS PUB 186-5: Digital Signature Standard (DSS)**. Published 3 February 2023; supersedes FIPS 186-4 (2013). DOI 10.6028/NIST.FIPS.186-5. English. [Publication page](https://csrc.nist.gov/pubs/fips/186-5/final) · [Free PDF](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf).
+
+**Access:** the cover states the publication is available free of charge. Errata are published on the publication page, and a planning note of 12 May 2025 says issues will be corrected in a future update or revision.
+
+**Inspected on 10 December 2026:** the publication page and the PDF's section structure: 1 Introduction; 2 Glossary of Terms, Acronyms, and Mathematical Symbols; 3 General Discussion; 4 The Digital Signature Algorithm (DSA), which the text says is no longer specified for generating new signatures; 5 The RSA Digital Signature Algorithm (5.1 RSA Key Pair Generation; 5.4 PKCS #1); 6 The Elliptic Curve Digital Signature Algorithm (ECDSA); 7 The Edwards-Curve Digital Signature Algorithm (EdDSA); appendices on key-pair generation and probabilistic primality tests.
+
+**How to use it:** read section 3 with the signature lesson to see what a standard requires around the mathematics: key generation, hashing, assurance of key possession and parameter sizes. Compare section 5 with the textbook RSA signature to list everything the toy version leaves out.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_95DPBX2TT1TYRRG2HPNJE88HP4

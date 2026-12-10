@@ -1,0 +1,13 @@
+Import "../Condensed-matter-physics.lingua"
+
+Notas de aula de Introdução à Física do Estado Sólido — IFUSP (@cmp-ifusp: 0, is #reference, #part-of @cmp-sources) { r_R928ZA3PPRWGA0XWSYBV9K2DWH
+Instituto de Física, Universidade de São Paulo, group SCAM (Simulação Computacional e Análise de Materiais). Notas de aula da disciplina de Introdução à Física do Estado Sólido, second semester 2018. Português brasileiro. [Institutional page with twelve lecture files](https://portal.if.usp.br/scam/pt-br/node/355).
+
+Files listed: Aula 1–3, crystal structure (estrutura cristalina, three parts); Aula 4–5, crystal bonding (ligações cristalinas); Aula 6–7, X-ray diffraction (difração de raios X); Aula 8, lattice vibrations (vibrações da rede); Aula 9, phonons and heat capacity; Aula 10, band theory with examples (teoria de faixas); Aula 11, electronic heat capacity; Aula 12, semiconductors. They are lecture slides, not a self-contained textbook.
+
+Use them alongside the English readings as the Portuguese-language companion, and to learn the vocabulary: rede, base, célula unitária, fônon, faixa (banda), lacuna (buraco), massa efetiva. The page itself does not name the author; another trail in this repository attributes the course to Lucy V. C. Assali, and search results seen during the check agree, but that attribution is not confirmed on the page.
+
+No licence is stated; treat the files as freely readable institutional material and keep them external. Page, file list, and language checked on 2026-12-10; the PDF files were not opened in round 1.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_R928ZA3PPRWGA0XWSYBV9K2DWH

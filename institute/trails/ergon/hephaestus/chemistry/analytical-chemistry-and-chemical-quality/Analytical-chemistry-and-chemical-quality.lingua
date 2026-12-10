@@ -1,5 +1,48 @@
-Analytical chemistry and chemical quality (@analytical-chemistry-and-chemical-quality: 0, is #chapter, #outline) { r_3V0905NECJBCEAMDCBNNXF7KK1
+Import "Sources.lingua"
+Import "foundations/An-analytical-question-a-sample-and-a-decision.lingua"
+Import "foundations/From-a-lot-to-a-test-portion.lingua"
+Import "foundations/Calibration-and-a-result-with-its-uncertainty.lingua"
+Import "foundations/Detection-quantification-and-results-near-zero.lingua"
+Import "foundations/Selectivity-through-separation-and-spectroscopy.lingua"
+Import "foundations/Validation-of-fitness-for-purpose.lingua"
+Import "foundations/Specifications-conformity-and-quality-systems.lingua"
+
+Analytical chemistry and chemical quality (@analytical-chemistry-and-chemical-quality: 0, is #chapter, #outline, #analytical-chemistry-and-chemical-quality "foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98") { r_3V0905NECJBCEAMDCBNNXF7KK1
 Analytical chemistry determines what substances are present, how much is present, and how confidently that can be established. This material connects sampling, separations, spectroscopy, electroanalysis, mass spectrometry, and method selection with purity, impurities, stability, reference materials, method validation, and measurement uncertainty, following chemical questions into dependable supplies and clearly defined acceptance criteria.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
+
+**Where to begin.** Start with [Begin analytical chemistry with a question, a sample and a decision](foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98). The route assumes general chemistry's amounts, solutions and equilibria and introduces the statistics it uses. It follows one result from the decision that needs it, through sampling, calibration, limits and selectivity, to validation and the conformity decision, and hands over to the shared metrology lessons where they already go deeper. David Harvey's open Analytical Chemistry 2.1 is the sustained textbook; a Brazilian review in Portuguese supplies the validation vocabulary used in Brazil.
+
+| Reading area | Records |
+| --- | --- |
+| The question and the sample | [Begin analytical chemistry with a question, a sample and a decision](foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98) · [Turn a lot into a test portion without losing what it represents](foundations/From-a-lot-to-a-test-portion.lingua#r_24Q5284DG9PH59DBKX8M2TNNXP) |
+| From signal to result | [Build a calibration and read a result from it with its uncertainty](foundations/Calibration-and-a-result-with-its-uncertainty.lingua#r_27D81Q9H5DBEHKND7H32JM3FV8) · [State detection and quantification limits and report results near zero](foundations/Detection-quantification-and-results-near-zero.lingua#r_27TT1H7PG9QN84MY60KRWWZ4W7) · [Choose a separation or spectroscopic principle from the selectivity the question needs](foundations/Selectivity-through-separation-and-spectroscopy.lingua#r_2C44ANRZJ81KDFWJHQ1440ZPT4) |
+| Fitness for purpose and quality | [Validate that a method is fit for its purpose](foundations/Validation-of-fitness-for-purpose.lingua#r_2JGF2W53Q32E4HVPSQ5JD381JV) · [Connect a result with a specification, a conformity decision and a quality system](foundations/Specifications-conformity-and-quality-systems.lingua#r_2JPG095MTM2X8781DKY6CGDQYR) |
+
+**Shared foundations reused, not repeated.** Measurand, calibration, uncertainty, validation and conformity from [Inquiry — shared ways to understand and investigate](../../inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB), in its metrology lessons; signals and missing information from [Connect chemical composition to a signal and expose missing information](../core/Connect-chemical-composition-to-a-signal-and-expose-missing-information.lingua#r_0E739CDF730C0B949DBB0338EF); spectra, separations, titrations and method judgement from [General chemistry](../general-chemistry/General-chemistry.lingua#r_206GS6CVXD8WSY1VX7PRF7136V); process analysis and product release from [Industrial chemistry — chemical transformations, useful products and continuing production](../industrial-chemistry/Industrial-chemistry.lingua#r_3AKBAFB2ABJ0671QW6ZBQ0B618). Agricultural sampling and extractants are applied in [Agricultural chemistry](../agricultural-chemistry/Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+
+[Analytical chemistry sources — terminology, validation and open textbooks](Sources.lingua#r_2K6CEA5JDMK2MRZVW7TG8SGBDX) lists the sources with inspection notes.
+
+Select both endpoints of `#analytical-chemistry-and-chemical-quality` learning assertions to follow this subject. Source references and other predicates keep their own meaning.
+
+**Round 1 foundation block — 2026-12-10.**
+
+*Completed work.* Seven foundation lessons in `foundations/` in one route, ending in the shared metrology lesson on conformity and risk. Four new source Records and one Sources index, which also documents six reused shared sources. Every lesson has a reading assignment, original explanation, a worked calculation, Work, shared links, Continue and Return.
+
+*Unfinished scope.* Round 2, the major branches: gravimetric and titrimetric analysis in depth, including complexometric and redox titrations; molecular spectroscopy, UV–visible, infrared and fluorescence; atomic spectrometry, flame, ICP-OES and ICP-MS; electroanalysis, potentiometry with ion-selective electrodes and voltammetry; gas and liquid chromatography and capillary electrophoresis with their detectors; mass spectrometry and hyphenated methods; sample preparation, digestion and extraction; chemometrics and multivariate calibration; reference materials and their production; stability studies and impurity profiling; process analytical technology. Round 3: an advanced uncertainty and validation project on a real method with checked numerics, an interlaboratory comparison study, criticism of a published method or specification, and an independent analytical investigation.
+
+*Next breadth-first step.* Round 2 begins with titrimetric and spectroscopic quantitative analysis, the two method families every later branch assumes.
+
+*Decisions recorded.* Harvey's textbook is reused through the shared general-chemistry source Record instead of a second Record for the same book. The Brazilian INMETRO and ANVISA validation documents are named but not listed until inspected. Detection and quantification limits are taught with the 3.3σ/S and 10σ/S convention, explicitly labelled as one convention among several. No sensitive stop was needed: the subject is measurement of ordinary materials, and no hazardous procedure is given.
+
+*Verification evidence.* On 2026-12-10 `lince lingua check` on this folder printed `checked 13 .lingua file(s)` with no errors. The link checker reported 13 files, 0 faults on this folder; on the whole `ergon` tree it reported only the 513 pre-existing duplicate-id faults elsewhere, none involving these files. Every new `@acq-` slug occurs once under `institute/`, and every new Record id came from the id generator. Calculations checked independently in Python: the nitrate-to-nitrogen ratio 4.43 and 44.3 mg L⁻¹; variance addition 3.16 % and 3.04 %; the six-point regression b = 0.0747, a = 0.0027, s = 0.00285, x₀ = 5.05 mg L⁻¹, s_x0 = 0.027 mg L⁻¹ and the ±0.075 interval with t = 2.776; limits 0.088 and 0.27 mg L⁻¹; Beer–Lambert 4.00 × 10⁻⁵ mol L⁻¹; Rs = 2.18; recovery 97.0 %, mean 10.087, s 0.074, RSD 0.73 %; the guarded-acceptance comparison and the 99.30 % mass-balance purity. Sources inspected: the IUPAC Orange Book page, the Eurachem guide page, the EMA page for ICH Q2(R2), the SciELO page of the Ribani review, and for the shared Harvey book its chapter list and the section lists of chapters 5 and 7. Not inspected: the Orange Book web edition, which returned HTTP 403, the bodies of the Eurachem and ICH PDFs, and the INMETRO and ANVISA documents, which are therefore not listed. No laboratory work was performed.
+
+**Continue:** [Begin analytical chemistry with a question, a sample and a decision](foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98).
 } r_3V0905NECJBCEAMDCBNNXF7KK1
+
+Extension @analytical-chemistry-and-chemical-quality "lince.vocabulary" {
+ definitions {
+  analytical-chemistry-and-chemical-quality "A useful continuation through chemical measurement: sampling, calibration, limits, selectivity, validation, specifications and quality systems. Other learning selections and source references keep their own predicates."
+ }
+}

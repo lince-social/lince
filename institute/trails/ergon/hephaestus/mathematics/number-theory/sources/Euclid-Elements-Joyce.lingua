@@ -1,0 +1,13 @@
+Import "../Number-theory.lingua"
+
+Euclid's Elements, Books VII and IX — David E. Joyce's online edition (@nt-euclid: 0, is #reference, #part-of @nt-sources) { r_KQN5Y5KFCD887W1690NFM5E2K0
+Euclid, **Elements**, in the online edition by David E. Joyce, Clark University. Book VII "Fundamentals of number theory" and Book IX. English translation with commentary. [Table of contents](https://mathcs.clarku.edu/~djoyce/elements/toc.html) · [Book VII](https://mathcs.clarku.edu/~djoyce/elements/bookVII/bookVII.html) · [Proposition VII.1](https://mathcs.clarku.edu/~djoyce/elements/bookVII/propVII1.html) · [Proposition IX.20](https://mathcs.clarku.edu/~djoyce/elements/bookIX/propIX20.html) · [Copyright page](https://mathcs.clarku.edu/~djoyce/elements/copyright.html).
+
+**Access:** the copyright page (dated 1996–2013) states that all rights are currently reserved, and that web links to the Elements may be freely made with a reference to the introduction. Read and link it; do not copy it.
+
+**Inspected on 10 December 2026:** the table of contents, Book VII's heading, the statements of propositions VII.1 and VII.2 (finding the greatest common measure of two numbers by repeated subtraction, with a corollary) and IX.20 (there are more primes than any assigned multitude), and the copyright page.
+
+**How to use it:** read VII.1–VII.2 with the lesson on the Euclidean algorithm and IX.20 with the lesson on primes. Euclid works with lengths and "measuring" rather than with modern integers and division; translating his argument into modern notation is itself a good exercise.
+
+**Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).
+} r_KQN5Y5KFCD887W1690NFM5E2K0

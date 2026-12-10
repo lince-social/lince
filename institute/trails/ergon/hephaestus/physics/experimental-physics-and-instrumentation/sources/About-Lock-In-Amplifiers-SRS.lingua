@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+About Lock-In Amplifiers, Application Note 3 — Stanford Research Systems (@xp-srs-lockin: 0, is #reference, #part-of @xp-sources) { r_FA83E4WNK0CKMCVSHX0S5J6XPM
+Stanford Research Systems. About Lock-In Amplifiers. Application Note #3, 9 pages, PDF dated January 2004. English. [Manufacturer's PDF](https://www.thinksrs.com/downloads/pdfs/applicationnotes/AboutLIAs.pdf).
+
+A short, clear manufacturer's note on phase-sensitive detection. It opens with a numerical comparison: a 10 nV signal at 10 kHz behind an amplifier with 5 nV/√Hz input noise is lost in a 100 kHz bandwidth, still lost behind a very good band-pass filter, and recovered with a signal-to-noise ratio of about 20 when a phase-sensitive detector narrows the detection bandwidth to 0.01 Hz. It then explains the reference signal, mixing the signal with the reference, low-pass filtering, the in-phase and quadrature outputs and the role of the time constant.
+
+Read the whole note with the signal-recovery lesson. It is written by an instrument maker and naturally describes its own products; use it for the physics of the method, and treat product-specific claims as such. The lesson's own worked numbers are original and differ from the note's example.
+
+Copyright Stanford Research Systems; freely downloadable from the manufacturer, not openly licensed. The first pages and the numerical opening example were read on 2026-12-10 from the manufacturer's PDF, held outside the repository; the later pages on instrument architecture were not audited.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_FA83E4WNK0CKMCVSHX0S5J6XPM

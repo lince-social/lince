@@ -1,0 +1,11 @@
+Import "../Radiation-and-medical-physics.lingua"
+
+Radioproteção e Dosimetria: Fundamentos — Tauhata, Salati, Di Prinzio e Di Prinzio, IRD/CNEN (@rmp-tauhata: 0, is #reference, #part-of @rmp-sources) { r_YS5K1SDXTQ42GR67DCTBS9RSDC
+Luiz Tauhata, Ivan P. A. Salati, Renato Di Prinzio e Antonieta R. Di Prinzio. Radioproteção e Dosimetria: Fundamentos. Instituto de Radioproteção e Dosimetria, Comissão Nacional de Energia Nuclear (IRD/CNEN), Rio de Janeiro; 10ª edição, 2014 (as listed by the IRD). Português brasileiro. [IRD publications page](https://www.gov.br/ird/pt-br/central-de-conteudo/publicacoes) · [PDF, 10ª edição](https://www.gov.br/ird/pt-br/central-de-conteudo/publicacoes/RadioproteAAoeDosimetriaFundamentosFINALI.pdf/@@display-file/file) · [Earlier PDF at CNEN (9ª revisão, November 2013, 345 pages)](https://www.gov.br/cnen/pt-br/acesso-rapido/centro-de-informacoes-nucleares/material-didatico-1/radioprotecao-e-dosimetria-fundamentos.pdf/@@download/file).
+
+The Brazilian course text for radiation protection and dosimetry, used in IRD training. Read it in parallel with the English lessons: it gives the Portuguese vocabulary a reader meets in Brazilian practice — atividade, meia-vida, interação da radiação com a matéria, dose absorvida, kerma, dose equivalente, dose efetiva, detectores, blindagem — and, according to the search-index excerpt of its preface, its chapter on radiological quantities was updated to follow the CNEN norm NN-3.01 "Diretrizes Básicas de Proteção Radiológica".
+
+The IRD page states that site content is published under Creative Commons Attribution-NoDerivatives 3.0 Unported; it does not say whether each PDF carries different terms, so treat the book as free to read and share unchanged. On 2026-12-10 the IRD listing (title, year, edition, PDF link, licence) was inspected; the PDF itself exceeded the fetch size limit and was not opened, so its table of contents was not seen and lessons assign it by topic. The two editions differ (9ª revisão 2013 at CNEN, 10ª edição 2014 at IRD); prefer the IRD file.
+
+**Return:** [Radiation and medical physics sources — textbooks, attenuation data, dosimetry and protection](../Sources.lingua#r_MQY3MRAV3M9PNWQAAF94EW5Q2J).
+} r_YS5K1SDXTQ42GR67DCTBS9RSDC

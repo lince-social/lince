@@ -1,0 +1,26 @@
+Import "Geodesy-and-surveying.lingua"
+Import "sources/Geodesy-for-the-Layman-DMA.lingua"
+Import "sources/EPSG-Geodetic-Parameter-Dataset.lingua"
+Import "sources/Principles-of-GPS-MIT-12-540.lingua"
+Import "sources/Surveying-and-Mapping-TU-Delft.lingua"
+Import "sources/Introduction-to-Geomatics-Bell.lingua"
+Import "sources/Recomendacoes-Levantamentos-GPS-IBGE.lingua"
+Import "sources/Modelo-hgeoHNOR2025-IBGE.lingua"
+Import "sources/SIRGAS2000-Resolucao-IBGE.lingua"
+
+Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards (@gds-sources: 0, is #chapter, #part-of @geodesy-and-surveying) { r_N0JMZ0TBWMZ5NT3TC12CJRPDPY
+Geodesy for the Layman gives the conceptual and historical first reading; the EPSG registry supplies authoritative ellipsoid parameters; TU Delft's open Surveying and Mapping is the surveying textbook; Bell's Introduction to Geomatics explains coordinates and projections; MIT 12.540 gives the mathematics of GNSS and estimation. IBGE's resolution adopting SIRGAS2000, its GNSS survey recommendations and its hgeoHNOR height model give the Brazilian, Portuguese-language practice.
+
+- [Geodesy for the Layman — Defense Mapping Agency, hosted by NOAA NGS](sources/Geodesy-for-the-Layman-DMA.lingua#r_NE3GYJ3VJ9DCN9P3QKPE6DB0ZV)
+- [EPSG Geodetic Parameter Dataset and Guidance Note 7-2 — IOGP](sources/EPSG-Geodetic-Parameter-Dataset.lingua#r_PETHGWS324YPN4CZAGTBJ1AAYP)
+- [Principles of the Global Positioning System — MIT OpenCourseWare 12.540](sources/Principles-of-GPS-MIT-12-540.lingua#r_PHZ7118783EBDNMAGSQA8CEQMP)
+- [Surveying and Mapping — Tiberius, van der Marel, Reudink and van Leijen](sources/Surveying-and-Mapping-TU-Delft.lingua#r_PWKANDM2CJQ1G80TETH7G2QS1Y)
+- [Introduction to Geomatics — Scott Bell](sources/Introduction-to-Geomatics-Bell.lingua#r_Q45M7DVQQ5070QD56SPZFDAZRC)
+- [Recomendações para levantamentos relativos estáticos – GPS — IBGE](sources/Recomendacoes-Levantamentos-GPS-IBGE.lingua#r_QFAMVQY0W13QXKZDZ5GC2JQTVS)
+- [Modelo hgeoHNOR2025 para conversão entre altitudes elipsoidais e normais — IBGE](sources/Modelo-hgeoHNOR2025-IBGE.lingua#r_QVW7QTHSF7H60PHQ5YMPZBPS9C)
+- [Resolução R.PR 1/2005, SIRGAS2000 as the Brazilian geodetic reference — IBGE](sources/SIRGAS2000-Resolucao-IBGE.lingua#r_RBPYYGC3V1702BFYK6VN8E0180)
+
+Checked on 2026-12-10. Inspection limits are stated in each Record: the TU Delft book's contents and Guidance Note 7-2's text were not seen, the hgeoHNOR report and the SIRGAS2000 annex were not read. Geodesy for the Layman states no copyright; MIT OCW and the TU Delft book are non-commercial Creative Commons; Bell is CC BY-SA; IBGE items state no licence. Nothing is copied into this repository.
+
+**Return:** [Geodesy and surveying](Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_N0JMZ0TBWMZ5NT3TC12CJRPDPY

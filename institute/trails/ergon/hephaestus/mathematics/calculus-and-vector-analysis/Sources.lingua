@@ -1,0 +1,22 @@
+Import "Calculus-and-vector-analysis.lingua"
+Import "sources/OpenStax-Calculus-Volumes-1-3.lingua"
+Import "sources/Active-Calculus-Boelkins.lingua"
+Import "sources/APEX-Calculus-Hartman.lingua"
+Import "sources/MIT-OCW-18-01SC-and-18-02SC.lingua"
+Import "sources/REAMAT-Calculo-UFRGS.lingua"
+
+Calculus and vector analysis sources — open textbooks, courses and a Brazilian collaborative book (@cva-sources: 0, is #chapter, #part-of @calculus-and-vector-analysis) { r_ES0VKWCRAWDS7F23D0AJHM7QC1
+OpenStax's three volumes are the reading spine; Active Calculus supplies activities, APEX a second explanation, MIT's Scholar courses spoken lectures and graded problems, and REAMAT a Brazilian Portuguese text for every topic. The lessons add original explanations, checked worked examples and exercises. Source links do not add a Record to the `calculus-and-vector-analysis` learning selection.
+
+- [Calculus, Volumes 1, 2 and 3 — Strang, Herman and contributors, OpenStax](sources/OpenStax-Calculus-Volumes-1-3.lingua#r_G0KR065M49AAJVS29PGA2QQ6Z8)
+- [Active Calculus, second edition — Matthew Boelkins and contributors](sources/Active-Calculus-Boelkins.lingua#r_G0Q4PP44R5W4ZMJAZRTRCPK40S)
+- [APEX Calculus, edition 5 — Gregory Hartman and editors](sources/APEX-Calculus-Hartman.lingua#r_H6PFJBF27ET1M0C5FQW3KZG0W1)
+- [Single Variable Calculus 18.01SC and Multivariable Calculus 18.02SC, Fall 2010 — MIT OpenCourseWare](sources/MIT-OCW-18-01SC-and-18-02SC.lingua#r_HMYH43E4W0PNJBSQ5KGC7DAMN3)
+- [Cálculo: livros colaborativos do REAMAT — UFRGS](sources/REAMAT-Calculo-UFRGS.lingua#r_HW5XBJCC439HXGK7RS99MMEAD0)
+
+The shared Mathematics source [Basic Analysis I by Jiri Lebl](../sources/Basic-Analysis-I-by-Jiri-Lebl.lingua#r_00D018D5107F06EE77E9066592) supports the proofs that the core lessons give; it is linked rather than duplicated.
+
+Access, licences and contents were checked on 2026-12-10. Books, PDFs and course videos stay external; download authorized copies to your own study storage when useful, never into this repository. OpenStax states that its calculus books may not be used to train large language models without written permission; the trail links them and writes its own explanations.
+
+**Return:** [Calculus and vector analysis](Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+} r_ES0VKWCRAWDS7F23D0AJHM7QC1

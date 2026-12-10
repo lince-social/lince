@@ -1,0 +1,20 @@
+Import "Meteorology-and-atmospheric-science.lingua"
+Import "sources/Practical-Meteorology-Stull.lingua"
+Import "sources/JetStream-NOAA.lingua"
+Import "sources/International-Cloud-Atlas-WMO.lingua"
+Import "sources/U-S-Standard-Atmosphere-1976.lingua"
+Import "sources/Massas-de-ar-frentes-e-ciclones-Reboita.lingua"
+
+Meteorology sources — an open textbook, a weather school, the cloud atlas, a reference atmosphere, and a Brazilian synoptic introduction (@atmo-sources: 0, is #chapter, #part-of @meteorology-and-atmospheric-science) { r_46GN75SHCPDTVKXR8NZGZHHW6W
+Stull's open textbook carries the sustained reading, chapter by chapter. NOAA's JetStream gives a gentler second explanation. The WMO International Cloud Atlas is the observing standard for clouds, and the 1976 U.S. Standard Atmosphere the reference profile for pressure, temperature and density. Reboita, Crespo and Gozzo give a Brazilian, Portuguese-language introduction to the air masses, fronts and cyclones that shape South American weather.
+
+- [Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull](sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N)
+- [JetStream — the National Weather Service online weather school, NOAA](sources/JetStream-NOAA.lingua#r_4HKAMJRXDJPDN7JE97S4ZYR67X)
+- [International Cloud Atlas: Manual on the Observation of Clouds and Other Meteors — WMO-No. 407](sources/International-Cloud-Atlas-WMO.lingua#r_4JXPX1AD3ZSQFXN55PCGR9FW26)
+- [U.S. Standard Atmosphere, 1976 — NOAA and NASA](sources/U-S-Standard-Atmosphere-1976.lingua#r_4TMDRG1K7ZYQJW7D1KYMJASHSD)
+- [Uma introdução à análise de massas de ar, frentes e ciclones extratropicais na América do Sul — Reboita, Crespo e Gozzo](sources/Massas-de-ar-frentes-e-ciclones-Reboita.lingua#r_4XFB6RA4HTQ2Z8V8RK381KHGM5)
+
+All five were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: Stull is CC BY-NC-SA 4.0, JetStream may be used freely, the Cloud Atlas is WMO material whose copyright page was not opened, the Standard Atmosphere is U.S. government work, and the Reboita article is CC BY 4.0. INMET's Manual de Observações Meteorológicas and the Varejão-Silva textbook Meteorologia e Climatologia were sought as further Portuguese sources: the first did not display on INMET's page and the only copy of the second found sits behind a university login, so neither is assigned. Books, articles and data stay external; download them into your own study storage, never into this repository.
+
+**Return:** [Meteorology and atmospheric science](Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_46GN75SHCPDTVKXR8NZGZHHW6W

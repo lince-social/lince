@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+Criptografia — S. C. Coutinho, OBMEP (@mcr-coutinho: 0, is #reference, #part-of @mcr-sources) { r_97BG426PRR8AQ0TB9J3FFA2HF9
+S. C. Coutinho. **Criptografia**. Apostila 7 of the Programa de Iniciação Científica (PIC) of the Olimpíada Brasileira de Matemática das Escolas Públicas (OBMEP). Preface signed Rio de Janeiro, 13 May 2008; page headers dated 2010. Português brasileiro. [OBMEP booklets page](https://www.obmep.org.br/apostilas.htm) · [PDF](https://www.obmep.org.br/docs/apostila7.pdf).
+
+**Access:** distributed free of charge by OBMEP. No ISBN, copyright or licence statement was found in the text layer or on the booklets page (the cover is an image that could not be read). Treat it as free to read and link, not as openly licensed.
+
+**Inspected on 10 December 2026:** the booklets page and the PDF table of contents: Introdução (Criptografia; Criptografia RSA); 1 Números Inteiros; 2 Aritmética Modular (2.1 Fenômenos Periódicos e Aritmética; 2.2 Definições e Primeiras Propriedades; 2.3 Critérios de Divisibilidade); 3 Inversos Modulares; 4 Algoritmo Chinês do Resto; 5 Potências (5.2 O Teorema de Fermat); 6 Criptografia RSA (6.1 Pré-codificação; 6.2 Codificando e Decodificando uma Mensagem; 6.3 Por que funciona?); 7 Encontrando Primos (7.3 Um Teste de Composição); Soluções. The introduction includes a Portuguese letter-frequency table. OBMEP's booklet 10, "Atividades de Contagem a partir da Criptografia", is related and was not opened.
+
+**How to use it:** an accessible Portuguese route through exactly the arithmetic needed for RSA, written for secondary-school students. Read it alongside the first five lessons.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_97BG426PRR8AQ0TB9J3FFA2HF9

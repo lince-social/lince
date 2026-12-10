@@ -1,0 +1,11 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+Math Modeling: Getting Started and Getting Solutions — SIAM handbook (@amm-src-siam: 0, is #reference, #part-of @amm-sources) { r_BHTYKBR01FCVFJYAGKB2RYD8T8
+*Math Modeling: Getting Started and Getting Solutions*. Society for Industrial and Applied Mathematics, Philadelphia, 2014; the handbook of the MathWorks Math Modeling Challenge. English. The American Institute of Mathematics open-textbook listing credits Karen M. Bliss, Kathleen R. Kavanagh, Benjamin J. Galluzzo and Rachel Levy across this handbook and its 2018 companion; the author line of the 2014 handbook itself could not be confirmed because the SIAM pages returned HTTP 403. [AIM listing with access details](https://textbooks.aimath.org/textbooks/additional-resources/siam-math-modeling/) · [SIAM handbook page](https://m3challenge.siam.org/resources/modeling-handbook) (blocked to automated access on the check date).
+
+Chapters: 1 Introduction; 2 Defining the Problem Statement; 3 Making Assumptions; 4 Defining Variables; 5 Building Solutions; 6 Analysis and Model Assessment; 7 Putting it All Together. It is a short, practical guide written for secondary and early undergraduate students, and the clearest open account of the first steps of a modelling project. The companion *Math Modeling: Computing and Communicating* (SIAM, 2018, ISBN 978-1-611975-23-9; chapters 1 Introduction, 2 Statistics, 3 Visualization, 4 Computations, 5 Programming and Simulation, 6 Resources: Choosing Your Tech Tool) is useful for the fitting and validation lessons.
+
+Access: AIM states that SIAM offers it as a free download in PDF and LaTeX form, with copyright held by SIAM; print copies are sold. No open licence is stated. Inspected on 2026-12-10: the AIM listing and the MathWorks page for the companion; the SIAM pages and PDFs were not reachable.
+
+**Return:** [Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations](../Sources.lingua#r_AKDY68Z2ME4Y2JFRPY1A1K0VHN).
+} r_BHTYKBR01FCVFJYAGKB2RYD8T8

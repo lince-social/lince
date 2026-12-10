@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Linear Algebra Done Wrong — Sergei Treil (@lma-treil: 0, is #reference, #part-of @lma-sources) { r_0NP5NBX0RVER3EQY76CTQ3QXJV
+Sergei Treil, Department of Mathematics, Brown University. **Linear Algebra Done Wrong**. Current version dated 31 August 2026; the PDF carries copyright years 2004 to 2026 and has 284 pages. English. No publisher. [Landing page](https://sites.google.com/a/brown.edu/sergei-treil-homepage/linear-algebra-done-wrong) · [Authorized PDF, 31 August 2026](https://www.math.brown.edu/~treil/papers/LADW/LADW_2026_08-31.pdf) · [HTML edition](https://www.math.brown.edu/~treil/papers/LADW/HTML_2026_08-31/LADW_2026_08-31.html).
+
+**Licence:** Creative Commons Attribution-NonCommercial-NoDerivs 3.0 Unported. The book may be read and shared unchanged for non-commercial purposes; it may not be adapted. This trail therefore only links it and writes its own explanations.
+
+**Inspected on 10 December 2026:** the landing page, the licence statement and the PDF table of contents. Chapters used: 1 "Basic Notions"; 2 "Systems of linear equations" (§5 Dimension, §7 Fundamental subspaces of a matrix. Rank, §8 Representation of a linear transformation in arbitrary bases. Change of coordinates formula); 3 "Determinants" (§2 What properties determinant should have, §3 Constructing the determinant, §4 Formal definition. Existence and uniqueness of the determinant); 4 "Introduction to spectral theory (eigenvalues and eigenvectors)"; 5 "Inner product spaces"; 6 "Structure of operators in inner product spaces" (§2 Spectral theorem for self-adjoint and normal operators, §3 Polar and singular value decompositions, §4 Applications of the singular value decomposition); 7 "Bilinear and quadratic forms"; 8 "Dual spaces and tensors" (§1 Dual spaces, §4 What is the difference between a space and its dual?, §5 Multilinear functions. Tensors, §6 Change of coordinates formula for tensors). Chapter contents were not audited line by line.
+
+**How to use it:** Treil is the bridge from matrix calculation to structure. Chapter 8 is the clearest open treatment found of the difference between a space and its dual and of how tensor components change with coordinates, which is exactly what physics and engineering readers need.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_0NP5NBX0RVER3EQY76CTQ3QXJV

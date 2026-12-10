@@ -1,0 +1,19 @@
+Import "../Plasma-physics.lingua"
+
+Magnetic moment, mirrors, and trapped particles (@pla-mirrors: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN", #source "../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569", #plasma-physics "Collisions-fluid-equations-and-plasma-beta.lingua#r_DKZQ5P522Z59MF8648KRZRBH9B") { r_CT9HX1RKYQXPK7JZ7512RRD874
+**Read:** [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN), chapter 2, the sections on non-uniform magnetic fields, the magnetic moment and magnetic mirrors; [Plasma Physics — Richard Fitzpatrick, lecture notes](../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569), chapter Charged Particle Motion, the sections on the magnetic moment, mirrors and the Van Allen belts.
+
+A gyrating particle is a tiny current loop with magnetic moment μ = m v⊥² / (2B), its perpendicular kinetic energy divided by the field strength. When the field changes slowly, compared with one gyration in time and over one Larmor radius in space, μ stays nearly constant. Quantities conserved under slow change are called adiabatic invariants; μ is the first and most useful one for plasmas.
+
+Combine the constancy of μ with conservation of kinetic energy. As a particle moves along a field line into a stronger field, its perpendicular energy μB must rise, so its parallel energy falls. If the field becomes strong enough, the parallel motion stops and reverses: the particle is reflected. A region of weak field between two strong ends is a magnetic mirror and traps particles. Only particles whose velocity points close enough to the field line escape: those inside the loss cone, with pitch angle θ at the weakest point satisfying sin² θ < B_min/B_max.
+
+**Worked example.** For a mirror ratio B_max/B_min = 4, sin θ = √(1/4) = 0.5, so the loss cone has half-angle 30°: particles at the weakest point moving within 30° of the field line leave through the ends, and the rest are reflected. A ratio of 10 narrows the loss cone to about 18.4°. Checked in Python.
+
+The Earth’s dipole field is a natural mirror. Particles trapped in it bounce between the northern and southern hemispheres and drift around the planet, forming the Van Allen radiation belts. Collisions scatter particles into the loss cone, which is one reason simple linear mirrors lose plasma too fast for fusion and why confinement research turned largely to closed toroidal configurations.
+
+**Work:** show, from constancy of μ and energy, that the mirror condition is sin² θ = B_min/B_max at the weakest point. Compute the fraction of an isotropic velocity distribution that lies inside the loss cone for a mirror ratio of 4, using the solid angle of two cones. Then explain why the condition does not depend on the particle’s charge, mass or energy, and what breaks the adiabatic picture for very energetic particles.
+
+**Continue:** [Collisions, fluid equations, and plasma beta](Collisions-fluid-equations-and-plasma-beta.lingua#r_DKZQ5P522Z59MF8648KRZRBH9B).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_CT9HX1RKYQXPK7JZ7512RRD874

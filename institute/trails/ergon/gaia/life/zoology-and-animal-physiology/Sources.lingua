@@ -1,0 +1,20 @@
+Import "Zoology-and-animal-physiology.lingua"
+Import "sources/Biology-2e-OpenStax.lingua"
+Import "sources/Comparative-Anatomy-and-Physiology-of-Animals-LibreTexts.lingua"
+Import "sources/Animal-Diversity-Web.lingua"
+Import "sources/Catalogo-Taxonomico-da-Fauna-do-Brasil.lingua"
+Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
+
+Zoology sources — open textbooks, an animal database, and the Brazilian fauna catalogue (@zoo-sources: 0, is #chapter, #part-of @zoology-and-animal-physiology) { r_1E8KP4AQVHMRASHA657RH6JBDY
+*Biology 2e* is the main textbook, through its animal-diversity and animal-physiology chapters; the Hanover College LibreTexts book, a CC BY remix of OpenStax material organised by physiological system, adds a thermoregulation chapter. The Animal Diversity Web from the University of Michigan supplies species accounts for comparison exercises, to be checked against the textbook. Brazil enters through two sources: the article describing the Catálogo Taxonômico da Fauna do Brasil, written by its national network of specialists, and the LibreTexts Portuguese translation of the OpenStax animal chapters. Source links and discovery imports do not add a Record to the zoology learning selection.
+
+- [Biology 2e, chapters 27–29, 33–34, 38–41, 43, and 45 — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-OpenStax.lingua#r_1YDEG48WAT257WSB816T2BXB82) — CC BY-NC-SA as now stated by OpenStax.
+- [Comparative Anatomy and Physiology of Animals — Hanover College course book remixed from OpenStax, LibreTexts](sources/Comparative-Anatomy-and-Physiology-of-Animals-LibreTexts.lingua#r_2FBYH2F4F00KH537NRA0XKAXEN) — CC BY 4.0.
+- [Animal Diversity Web — University of Michigan](sources/Animal-Diversity-Web.lingua#r_1HRJYHMY695HCH8XDW4DJ4SMM2) — no licence shown; link only.
+- [Catálogo Taxonômico da Fauna do Brasil: setting the baseline knowledge on the animal diversity in Brazil — Boeger, Valim, and about 625 co-authors, Zoologia 2024](sources/Catalogo-Taxonomico-da-Fauna-do-Brasil.lingua#r_1ZM3R43A6G1QRP2YN54AFREDWR) — CC BY 4.0.
+- [General Biology, OpenStax, tradução para o português, capítulos de diversidade animal e de estrutura e função animal — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_1VDNY9M76XN5B8GEAKQFXSS4ZT) — Portuguese, CC BY 4.0 as stated by LibreTexts.
+
+Metadata, chapter or section lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the catalogue site fauna.jbrj.gov.br itself (it showed an automated bot check, which was not bypassed); Kleiber's 1932 paper "Body size and metabolism" in *Hilgardia* (its hosts refused automated access, so the scaling relation is presented as a widely reported pattern); the eCampusOntario *Introductory Animal Physiology* books (their pages refused automated access); the sections inside the Hanover book's chapters; and a Brazilian-authored open zoology textbook, for which no inspectable candidate was found in this round. Books, databases, and articles stay external links.
+
+**Return:** [Zoology and animal physiology](Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY).
+} r_1E8KP4AQVHMRASHA657RH6JBDY

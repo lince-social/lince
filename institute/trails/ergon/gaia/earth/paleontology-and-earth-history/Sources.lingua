@@ -1,0 +1,22 @@
+Import "Paleontology-and-Earth-history.lingua"
+Import "sources/Digital-Encyclopedia-of-Ancient-Life-PRI.lingua"
+Import "sources/Evolution-101-Understanding-Evolution.lingua"
+Import "sources/Paleobiology-Database.lingua"
+Import "sources/Sitios-Geologicos-e-Paleontologicos-do-Brasil.lingua"
+Import "sources/Memorias-da-Terra-SGB.lingua"
+
+Paleontology and Earth history sources — an open paleontology textbook, evolution primer, occurrence database, and Brazilian fossil heritage (@pal-sources: 0, is #chapter, #part-of @paleontology-and-earth-history) { r_0KHJAMVHYXXVDDPZ00D6PNAYRS
+The Digital Encyclopedia of Ancient Life carries the sustained reading: fossils and their preservation, geological time, evolution, systematics and paleoecology. Understanding Evolution's "Evolution 101" gives a short, careful account of trees and macroevolution. The Paleobiology Database supplies real occurrence data and a time-scale table under a public-domain dedication. Two Brazilian books from the Serviço Geológico do Brasil, the SIGEP volumes on geological and paleontological heritage and Memórias da Terra on the national fossil collection, give Portuguese reading and Brazilian cases.
+
+- [Digital Encyclopedia of Ancient Life — Paleontological Research Institution](sources/Digital-Encyclopedia-of-Ancient-Life-PRI.lingua#r_0YBWBVZBYWNPWM3CP6G7P070NY)
+- [Evolution 101 — Understanding Evolution, University of California Museum of Paleontology](sources/Evolution-101-Understanding-Evolution.lingua#r_1W77GKV0QSK2H5MQP322DCT1ZC)
+- [The Paleobiology Database and its data service](sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK)
+- [Sítios geológicos e paleontológicos do Brasil — SIGEP, CPRM and DNPM](sources/Sitios-Geologicos-e-Paleontologicos-do-Brasil.lingua#r_2QZC58WGWTHZF4VAXG1XKV61YQ)
+- [Memórias da Terra — Rafael Costa da Silva, Museu de Ciências da Terra and SGB](sources/Memorias-da-Terra-SGB.lingua#r_3SXSAZSY91KGCD8S007GMX3E6H)
+
+Two sources already described by Geology are reused by reference rather than duplicated: [International Chronostratigraphic Chart — ICS and IUGS](../geology/sources/International-Chronostratigraphic-Chart.lingua#r_6RWJCRCKJD7BZS5RRKVKGE8MT3) for the official time scale and [Introduction to Historical Geology — Estrada and contributing authors](../geology/sources/Introduction-to-Historical-Geology.lingua#r_1JKSSECEDW0M9QG30TJ1D9KHZD) as a fuller historical-geology book.
+
+All five Records here were opened on their official pages on 2026-12-10; each says what was seen and what was not. Licences differ: DEAL pages are CC BY-SA 4.0 or CC BY-NC-SA 4.0 page by page, PBDB data are CC0, Understanding Evolution is copyright with its own use policy, and the two SGB books are open access without a stated open licence. Books, PDFs and datasets stay external; keep downloads in your own study storage, never in this repository.
+
+**Return:** [Paleontology and Earth history](Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_0KHJAMVHYXXVDDPZ00D6PNAYRS

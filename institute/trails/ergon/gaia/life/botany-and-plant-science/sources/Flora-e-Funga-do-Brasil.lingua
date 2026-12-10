@@ -1,0 +1,11 @@
+Import "../Botany-and-plant-science.lingua"
+
+Flora e Funga do Brasil — Lista Oficial, Jardim Botânico do Rio de Janeiro (@bot-src-flora-funga: 0, is #reference, #part-of @bot-sources) { r_6VT0MF0A6DB1CRFTB8AY2TH6SW
+Brazil Flora Group. *Flora e Funga do Brasil – Lista Oficial*. Instituto de Pesquisas Jardim Botânico do Rio de Janeiro (JBRJ), REFLORA programme. Checklist dataset, DOI [10.48580/d4g3](https://doi.org/10.48580/d4g3); version published 1 December 2026. Portuguese and English. [Official site](https://floradobrasil.jbrj.gov.br/) · [GBIF dataset metadata](https://api.gbif.org/v1/dataset/aacd816d-662c-49d2-ad1a-97e66e2a2908).
+
+The official, continually revised list of the plants, algae, fungi, and lichens known from Brazil, successor to the Flora do Brasil 2020 project, which produced descriptions, identification keys, and illustrations by specialist authors. Use it to check the accepted name of a Brazilian plant, its synonyms, whether it is native or endemic, and where in Brazil and in which vegetation types it occurs. It is a working tool for the identification lesson, not a textbook.
+
+The GBIF metadata record states CC BY 4.0 for the dataset and gives the citation above. The official site showed an automated-access challenge during the check, so its own pages, terms, and the REFLORA Virtual Herbarium were not inspected; open them in a browser and cite the version and date you consulted. GBIF record, licence, DOI, and description checked on 2026-12-10.
+
+**Return:** [Botany sources — open textbooks, a Brazilian flora, and practical guides](../Sources.lingua#r_03SYF1BCM0WZCHZCQNDZQBFBZ1).
+} r_6VT0MF0A6DB1CRFTB8AY2TH6SW

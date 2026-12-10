@@ -1,0 +1,24 @@
+Import "Biotechnology-and-bioprocess-science.lingua"
+Import "sources/Biology-2e-OpenStax.lingua"
+Import "sources/Microbiology-OpenStax.lingua"
+Import "sources/MIT-10-442-Biochemical-Engineering.lingua"
+Import "sources/NPTEL-Bioprocess-Engineering-Pandey.lingua"
+Import "sources/WHO-Laboratory-Biosafety-Manual.lingua"
+Import "sources/Biotecnologia-Embrapa-Faleiro.lingua"
+Import "sources/Lei-de-Biosseguranca.lingua"
+
+Biotechnology sources — open courses, books, biosafety guidance, and law (@bpt-sources: 0, is #chapter, #part-of @biotechnology-and-bioprocess-science) { r_0FACW9DTPX1ZXSV7KJW96E4V76
+The two OpenStax books give the biological background; the NPTEL lecture series and the MIT 10.442 calendar give the bioprocess spine from growth kinetics to recovery; the WHO manual gives the risk-based approach to biosafety; the Embrapa book and the Brazilian biosafety law give Portuguese-language context on agricultural biotechnology and on how such work is supervised in Brazil. Source links and discovery imports do not add a Record to the biotechnology learning selection.
+
+- [Biology 2e, chapter 17 — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-OpenStax.lingua#r_0SFMHCN138KZD84AFC52CSQ5WD) — CC BY-NC-SA 4.0 as now stated by OpenStax.
+- [Microbiology, chapters 9 and 12 — Parker, Schneegurt, Thi Tu, Lister, and Forster, OpenStax](sources/Microbiology-OpenStax.lingua#r_0VD74D9TK8HF4X5KTK4NF1ATS8) — CC BY-NC-SA as now stated by OpenStax.
+- [Biochemical Engineering — Kristala L. Jones Prather, MIT 10.442, Spring 2005](sources/MIT-10-442-Biochemical-Engineering.lingua#r_1M82DYSN5TPCZBGF4K3C8JCNRD) — CC BY-NC-SA 4.0; calendar only.
+- [Fundamentals of Bioprocess Engineering — Lalit M. Pandey, IIT Guwahati, NPTEL](sources/NPTEL-Bioprocess-Engineering-Pandey.lingua#r_1Y3W7AVG8J0GSZBJ592HN3N8YW) — CC BY-NC-SA.
+- [Laboratory biosafety manual, fourth edition — World Health Organization](sources/WHO-Laboratory-Biosafety-Manual.lingua#r_4XDQ2E97BT965VQ5JBP1JJ8FPQ) — CC BY-NC-SA 3.0 IGO.
+- [Biotecnologia: estado da arte e aplicações na agropecuária — Faleiro, Andrade, and Reis Junior](sources/Biotecnologia-Embrapa-Faleiro.lingua#r_54CYMQPH281N50Q16SJDEPCBZD) — Portuguese, CC BY-NC-ND 4.0.
+- [Lei nº 11.105, de 24 de março de 2005 — Lei de Biossegurança, Brasil](sources/Lei-de-Biosseguranca.lingua#r_723KTB3ZXNTFHVWJT678RACW03) — Portuguese, official legal text.
+
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the open Pressbooks book *Microbial Biotechnology: Fundamentals and Applications* (University of Houston Libraries), which refused automated access; the core chapter titles of the WHO manual; and the Embrapa book's table of contents. No open bioprocess textbook could be opened; the NPTEL lectures stand in for one. Courses, books, and laws stay external links.
+
+**Return:** [Biotechnology and bioprocess science](Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B).
+} r_0FACW9DTPX1ZXSV7KJW96E4V76

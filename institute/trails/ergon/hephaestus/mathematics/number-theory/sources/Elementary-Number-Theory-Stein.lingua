@@ -1,0 +1,13 @@
+Import "../Number-theory.lingua"
+
+Elementary Number Theory: Primes, Congruences, and Secrets — William Stein (@nt-stein: 0, is #reference, #part-of @nt-sources) { r_JZ5PJYZ4NT46B5WCV15KY0CFMZ
+William Stein. **Elementary Number Theory: Primes, Congruences, and Secrets**. Springer-Verlag, published November 2008 (the book page links Springer's ISBN 978-0-387-85524-0). English; a Korean translation by Pyung-Lyun Kang (2017) is also linked. [Book page with free PDF](https://wstein.org/ent/) · [Authorized PDF](https://wstein.org/ent/ent.pdf) · [LaTeX source](https://github.com/williamstein/ent).
+
+**Access:** the book page says Springer agreed to let the author make the book completely free online. No licence is named; read and link it, do not copy or adapt it. The Springer series and year were seen only in a search summary, because the Springer page required a login, so they are not stated here.
+
+**Inspected on 10 December 2026:** the book page (updated January 2017) and the chapter and section titles in the published LaTeX source. Section numbers below are inferred from their order in the source, not read from the printed pages: chapter 1 Prime Numbers (1.1 Prime Factorization; 1.2 The Sequence of Prime Numbers); chapter 2 The Ring of Integers Modulo n (2.1 Congruences Modulo n, with Linear Equations Modulo n, Euler's Theorem and Wilson's Theorem; 2.2 The Chinese Remainder Theorem; 2.3 Quickly Computing Inverses and Huge Powers; 2.4 Primality Testing; 2.5 The Structure of (Z/pZ)*, with Existence of Primitive Roots); chapter 3 Public-key Cryptography (3.2 The Diffie-Hellman Key Exchange; 3.3 The RSA Cryptosystem; 3.4 Attacking RSA); chapter 4 Quadratic Reciprocity (4.1 Statement of the Quadratic Reciprocity Law; 4.2 Euler's Criterion; 4.3 First Proof of Quadratic Reciprocity; 4.4 A Proof of Quadratic Reciprocity Using Gauss Sums; 4.5 Finding Square Roots); chapter 5 Continued Fractions; chapter 6 Elliptic Curves.
+
+**How to use it:** a concise, computational text that goes from primes to quadratic reciprocity and elliptic curves. Read chapters 1, 2 and 4 with the foundation lessons, and chapter 3 with Mathematical cryptography.
+
+**Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).
+} r_JZ5PJYZ4NT46B5WCV15KY0CFMZ

@@ -1,5 +1,49 @@
-Biochemistry (@biochemistry: 0, is #chapter, #outline) { r_69JW8BHGEX6WKH8X7FT49H75K1
+Import "Sources.lingua"
+Import "foundations/Water-weak-interactions-and-a-living-question.lingua"
+Import "foundations/Amino-acids-peptides-and-protein-structure.lingua"
+Import "foundations/Enzymes-catalysis-and-Michaelis-Menten-kinetics.lingua"
+Import "foundations/Nucleotides-nucleic-acids-and-information.lingua"
+Import "foundations/Carbohydrates-lipids-and-membranes.lingua"
+Import "foundations/Metabolism-coupled-reactions-and-energy-carriers.lingua"
+Import "foundations/Investigating-biomolecules-purification-and-assays.lingua"
+
+Biochemistry (@biochemistry: 0, is #chapter, #outline, #biochemistry "foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J") { r_69JW8BHGEX6WKH8X7FT49H75K1
 Biochemistry studies the molecules and chemical processes of living systems. The material connects proteins, nucleic acids, carbohydrates, lipids, enzymes, metabolism, and molecular regulation with methods of investigation, explaining how chemical interactions produce organised biological activity.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
+
+**Where to begin.** Start with [Begin biochemistry with water, weak interactions and a living question](foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J). No biology course is assumed; general chemistry's bonding, acids and bases, equilibrium and Gibbs energy are linked where used. The route visits each family of biomolecules once, introduces enzyme kinetics and metabolic energy, and ends with how biochemical claims are tested in the laboratory. Biology 2e gives a gentle first pass, Jakubowski and Flatt's open textbook the sustained reading, and a Brazilian classroom study in Portuguese a safe kinetic observation.
+
+| Reading area | Records |
+| --- | --- |
+| Water and the living question | [Begin biochemistry with water, weak interactions and a living question](foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J) |
+| Proteins and enzymes | [Read a protein from amino acids, peptide bonds and folding](foundations/Amino-acids-peptides-and-protein-structure.lingua#r_364DV7QEX7NVMSGAK7K5Q462FN) · [Explain enzyme catalysis and Michaelis–Menten kinetics as a model with assumptions](foundations/Enzymes-catalysis-and-Michaelis-Menten-kinetics.lingua#r_384635SSTVCY3ZP0Q99S27SNGA) |
+| Nucleic acids, carbohydrates and lipids | [Connect nucleic-acid structure with stored information](foundations/Nucleotides-nucleic-acids-and-information.lingua#r_3CMEJYMRGHPMKFGYFF6SZQN0Q3) · [Distinguish carbohydrates and lipids by structure, energy storage and membranes](foundations/Carbohydrates-lipids-and-membranes.lingua#r_3HS1THFV35W5MCGKWWRG13WZXA) |
+| Metabolism and methods | [Follow metabolism as coupled reactions, energy carriers and redox](foundations/Metabolism-coupled-reactions-and-energy-carriers.lingua#r_3QAAJ2CFRFHSK24D81VKB4MZGJ) · [Investigate biomolecules through purification, separation, spectroscopy and assays](foundations/Investigating-biomolecules-purification-and-assays.lingua#r_3SG2M9Q33EJQGJXA8JXFXEASXS) |
+
+**Shared foundations reused, not repeated.** [Use general chemistry to understand a biological chemical question](../general-chemistry/descriptive/Chemical-principles-in-living-systems.lingua#r_4HJ5BAQ365QCET6G4EB9X56JG8) is the bridge from [General chemistry](../general-chemistry/General-chemistry.lingua#r_206GS6CVXD8WSY1VX7PRF7136V), whose buffer, kinetics, Gibbs-energy, redox and spectroscopy lessons are linked from each lesson. Configuration and spatial identity come from the chemistry core lessons such as [Name a configuration without mistaking the label for a measurement](../core/Name-a-configuration-without-mistaking-the-label-for-a-measurement.lingua#r_0010477871934A2121590BEFBD). Biological production continues in [Industrial chemistry — chemical transformations, useful products and continuing production](../industrial-chemistry/Industrial-chemistry.lingua#r_3AKBAFB2ABJ0671QW6ZBQ0B618). Neighbouring subjects: [Cell and molecular biology](../../../gaia/life/cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS), [Genetics and genomics](../../../gaia/life/genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC), [Biotechnology and bioprocess science](../../../gaia/life/biotechnology-and-bioprocess-science/Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B), [Food and nutritional chemistry](../food-and-nutritional-chemistry/Food-and-nutritional-chemistry.lingua#r_78BKD1J97NYVP5RMP10MNWECTC) and [Catalysis and reaction science](../catalysis-and-reaction-science/Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+[Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study](Sources.lingua#r_3TWSG017QBYEP7G4YHMQF13NW2) lists the sources with inspection notes.
+
+Select both endpoints of `#biochemistry` learning assertions to follow this subject. Source references and other predicates keep their own meaning.
+
+**Round 1 foundation block — 2026-12-10.**
+
+*Completed work.* Seven foundation lessons in `foundations/`, one route from water and weak interactions through proteins, enzymes, nucleic acids, carbohydrates and lipids, and metabolism to experimental methods, continuing into the shared industrial lesson on biological production. Five source Records and one Sources index, which also documents two reused shared sources. Each lesson has reading, original explanation, a worked calculation, Work, shared links, Continue and Return.
+
+*Unfinished scope.* Round 2, the major branches: protein function, ligand binding and allostery, with haemoglobin as the classic case; enzyme mechanisms, inhibition and regulation; carbohydrate metabolism in full, glycolysis, gluconeogenesis and the pentose phosphate pathway; the citric acid cycle, oxidative phosphorylation and photosynthesis; lipid and amino-acid metabolism and nitrogen handling; the chemistry of replication, transcription and translation; membranes and transport in depth; signalling and integration of metabolism; structural methods, X-ray crystallography, NMR, cryo-electron microscopy and mass spectrometry. Round 3: quantitative enzyme-kinetics and binding studies with checked fitting, a metabolic-flux or thermodynamic network analysis, criticism of a published biochemical claim against its data, and an independent investigation.
+
+*Next breadth-first step.* Round 2 begins with protein function and enzyme mechanisms and inhibition, which every metabolic branch relies on.
+
+*Decisions recorded.* The textbook's two slightly different ΔG°′ values for glucose phosphorylation are used openly as a lesson on tabulated data rather than hidden. Biochemistry Free For All is named but not listed because its host could not be inspected. No sensitive stop was needed in round 1. In later rounds, toxins, pathogen biology and any enhancement of harmful agents stay at the level of published, general mechanisms with benign examples, following the Sensitive material rule.
+
+*Verification evidence.* On 2026-12-10 `lince lingua check` on this folder printed `checked 14 .lingua file(s)` with no errors. The link checker reported 14 files, 0 faults on this folder; on the whole `ergon` tree it reported only the 513 pre-existing duplicate-id faults elsewhere, none involving these files. Every new `@bch-` slug occurs once under `institute/`, and every new Record id came from the id generator. Calculations checked independently in Python: the phosphate ratio 1.55 at pH 7.40 with pKa 7.21; glycine's isoelectric point 5.97; the Gly-Ala-Ser molar mass 233.21 g mol⁻¹; Michaelis–Menten rates 2.0, 5.0, 8.0 and 9.1 µM s⁻¹, k_cat 1000 s⁻¹ and k_cat/K_M 5 × 10⁵ M⁻¹ s⁻¹; the duplex composition 28 % and 22 %; energy densities 15.6 and 38.9 kJ g⁻¹ from NIST combustion enthalpies; K′ 843 and 1212; 12.5 µmol L⁻¹, 0.625 g L⁻¹, 12-fold purification and 60 % yield. Sources inspected: the Biology 2e preface and chapter 3 introduction; the Jakubowski and Flatt book page, Unit I chapter list and sections 12.2 and 13.1; the MIT 5.07SC course page; the ExplorEnz home page; the first pages of the Química Nova na Escola article; the NIST WebBook entries for α-D-glucopyranose and hexadecanoic acid. Not inspected: Biology 2e chapters after 3, the MIT session titles, the ExplorEnz class list, the body of the Brazilian article, and Biochemistry Free For All, whose host returned HTTP 403. No laboratory work was performed.
+
+**Continue:** [Begin biochemistry with water, weak interactions and a living question](foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J).
 } r_69JW8BHGEX6WKH8X7FT49H75K1
+
+Extension @biochemistry "lince.vocabulary" {
+ definitions {
+  biochemistry "A useful continuation through the molecules of living systems, enzyme catalysis, metabolism and biochemical methods. Other learning selections and source references keep their own predicates."
+ }
+}

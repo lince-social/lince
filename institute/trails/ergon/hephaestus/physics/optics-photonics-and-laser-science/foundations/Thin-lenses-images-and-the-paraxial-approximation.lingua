@@ -1,0 +1,19 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+
+Thin lenses, images, and the paraxial approximation (@opt-lenses: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0", #source "../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14", #optics-photonics-and-laser-science "The-eye-cameras-microscopes-and-telescopes.lingua#r_3J3PHJAYWCFN9S34CK0Y9D437E") { r_3F5KCCM5J1BGDRGCC4CJK8C8WR
+**Read:** [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0), sections 2.1 Images Formed by Plane Mirrors, 2.2 Spherical Mirrors, 2.3 Images Formed by Refraction and 2.4 Thin Lenses in full; [Optics, MIT 2.71 — Barbastathis, Sheppard, and Oh](../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14), the lectures Focusing, Imaging, and the Paraxial Approximation and Sign Conventions; Thin Lenses; Real and Virtual Images.
+
+An image forms where rays leaving one object point meet again, or appear to come from one point. If they really meet, the image is real and can be caught on a screen; if they only appear to diverge from a point, as with a plane mirror, the image is virtual. A curved surface or a lens bends rays by different amounts at different heights, and that is what brings them back together.
+
+Exact ray tracing through spherical surfaces is messy. The paraxial approximation keeps only rays close to the axis and at small angles, so sin θ ≈ tan θ ≈ θ in radians. Under it a thin lens has a single focal length f and obeys the thin-lens equation 1/dₒ + 1/dᵢ = 1/f, with lateral magnification m = −dᵢ/dₒ. Sign conventions matter: in the convention of the reading, a converging lens has f > 0, a real image has dᵢ > 0 and a negative m means the image is inverted. Write the convention down before every calculation, because different books use different ones.
+
+**Worked example.** A converging lens of focal length 50 mm forms an image of an object 200 mm away. Then 1/dᵢ = 1/50 − 1/200 = 3/200, so dᵢ ≈ 66.7 mm, and m = −66.7/200 ≈ −0.33. The image is real, inverted and one third of the object’s size. If the object moves in to 50 mm, 1/dᵢ = 0, and the rays leave parallel: the image moves to infinity. Inside the focal length, dᵢ becomes negative and the image virtual and upright, which is how a magnifying glass works. The arithmetic was checked with exact fractions.
+
+The approximation has limits. Rays far from the axis focus at slightly different points; this is spherical aberration. Different wavelengths focus differently because the index varies; this is chromatic aberration. Real lens design trades these against cost and size. The thin-lens formula is the first model, not the final account of any real camera lens.
+
+**Work:** trace the three principal rays for an object at 1.5f and at 0.5f from a converging lens, and check each drawing against the thin-lens equation. Then take any camera or phone specification listing a focal length, estimate where the sensor must sit for an object at 2 m, and explain why that position barely changes for objects farther away.
+
+**Continue:** [The eye, cameras, microscopes, and telescopes](The-eye-cameras-microscopes-and-telescopes.lingua#r_3J3PHJAYWCFN9S34CK0Y9D437E).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_3F5KCCM5J1BGDRGCC4CJK8C8WR

@@ -1,0 +1,19 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+Read a concentration–response curve, occupancy, and inhibition constants (@mpc-response: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry, #source "../sources/Introduction-to-Medicinal-Chemistry-de-Araujo.lingua#r_1HRNZD9Q3R45P38PBYY28K9Q6M", #source "../sources/Pharmacology-for-Nurses-OpenStax.lingua#r_2CQ15TFE8BDRTMX1WHGDDRFCDJ", #medicinal-and-pharmaceutical-chemistry "Connect-structure-ionization-and-lipophilicity.lingua#r_5XJCRKW6C78E746D0XSTZB3XAY") { r_5X4B16Y85T28JYK7RJNNGJBKWY
+**Read:** [An Introduction to Medicinal Chemistry and Molecular Recognition — de Araujo and colleagues](../sources/Introduction-to-Medicinal-Chemistry-de-Araujo.lingua#r_1HRNZD9Q3R45P38PBYY28K9Q6M), page 1.3, section 3.2 Measuring Target-Compound Binding, and section 3.1.5 on fragment-based screening for an example of how weak binders are found and measured; [Pharmacology for Nurses — Barbour-Taylor, Mueller, Paris, and Weaver, OpenStax](../sources/Pharmacology-for-Nurses-OpenStax.lingua#r_2CQ15TFE8BDRTMX1WHGDDRFCDJ), section 2.2 Pharmacokinetics and Pharmacodynamics, the pharmacodynamics part.
+
+The simplest binding model gives the fraction of target occupied by a ligand at free concentration [L]: θ = [L]/([L] + Kd). It is a hyperbola on a linear axis and an S-shaped curve when [L] is plotted on a logarithmic axis, which is how concentration–response data are usually drawn. The model assumes one independent site, a ligand concentration not depleted by binding, and equilibrium at the time of measurement. When any assumption fails, the fitted midpoint is still a number but no longer equals Kd.
+
+Medicinal chemists rarely measure Kd directly at first. They measure an **IC50**, the inhibitor concentration that halves an observed activity under the assay's conditions. For a competitive inhibitor of an enzyme following Michaelis–Menten kinetics, the Cheng–Prusoff relation connects the two: Ki = IC50/(1 + [S]/Km), where [S] is the substrate concentration in the assay and Km the Michaelis constant. The IC50 therefore depends on how the assay was run, while Ki, under the model, does not. Two IC50 values from assays with different substrate concentrations are not directly comparable.
+
+A response is not the same as occupancy. **Potency** says how much substance is needed for an effect, usually as an EC50 or IC50. **Efficacy** says how large an effect the substance can produce at all. A full agonist and a partial agonist may bind with the same Kd yet give different maximal responses, and signal amplification inside a cell can make a large response follow a small occupancy.
+
+**Worked example.** For Kd = 10 nM, occupancy is 1/(1 + 10) = 0.091 at 1 nM, exactly 0.5 at 10 nM, and 0.9 at 90 nM. Going from 10 % to 90 % occupancy needs an 81-fold rise in concentration, from Kd/9 to 9 Kd, which is why curves are plotted on log axes. In an enzyme assay run at [S] = Km, an IC50 of 200 nM gives Ki = 200/2 = 100 nM; the same compound tested at [S] = 4 Km would show an IC50 of 500 nM, though its Ki is unchanged. Checked with a short Python calculation on 2026-12-10.
+
+**Work:** make a table of θ for [L] from Kd/100 to 100 Kd in factors of ten and sketch it on both linear and logarithmic axes. Then explain, for a reader who has only seen IC50 values in a paper, what extra information about the assay is needed before calling one compound "twice as potent" as another. The graph-reading habits of [Measurement and metrology](../../../inquiry/metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5) apply here.
+
+**Continue:** [Connect structure with ionization, lipophilicity, and drug-like properties](Connect-structure-ionization-and-lipophilicity.lingua#r_5XJCRKW6C78E746D0XSTZB3XAY).
+
+**Return:** [Medicinal and pharmaceutical chemistry](../Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+} r_5X4B16Y85T28JYK7RJNNGJBKWY

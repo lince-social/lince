@@ -1,0 +1,13 @@
+Import "../Information-and-coding-theory.lingua"
+
+Information Theory, Inference, and Learning Algorithms — David J. C. MacKay (@ict-src-mackay: 0, is #reference, #part-of @ict-sources) { r_34SP1EZ26ABRD8BV2HCCA7W3T2
+David J. C. MacKay. *Information Theory, Inference, and Learning Algorithms*. Cambridge University Press, 2003. ISBN 978-0-521-64298-9. English. [Book home page](https://www.inference.org.uk/mackay/itila/) · [download page with PDF, PostScript, DjVu and per-chapter files](https://www.inference.org.uk/mackay/itila/book.html) · [contents](https://www.inference.org.uk/mackay/itila/p0.html).
+
+**Passages used.** Chapter 1 *Introduction to Information Theory* (repetition codes and the Hamming code introduced through a noisy channel); chapter 2 *Probability, Entropy, and Inference*; Part I *Data Compression*: chapter 4 *The Source Coding Theorem*, chapter 5 *Symbol Codes*, chapter 6 *Stream Codes*; Part II *Noisy-Channel Coding*: chapter 8 *Dependent Random Variables*, chapter 9 *Communication over a Noisy Channel*, chapter 10 *The Noisy-Channel Coding Theorem*, chapter 11 *Error-Correcting Codes and Real Channels*. Chapters 13 *Binary Codes*, 14 *Very Good Linear Codes Exist* and Part VI *Sparse Graph Codes* (chapters 47–50, low-density parity-check, convolutional and turbo, repeat-accumulate and digital fountain codes) are named for rounds 2 and 3. The contents show inference and coding treated together in one book.
+
+**Access terms.** The download page states that the book is copyright Cambridge University Press, that the same copyright rules apply to the online copy as to printed books (copying the whole book onto paper is not permitted), and that readers are welcome to view it on screen. Free to read on screen; not openly licensed.
+
+**Inspection, 10 December 2026:** the home page, the download page (terms and formats) and the complete contents page were read. The book's PDF exceeded the fetch tool's size limit and was not opened; chapter bodies are not audited.
+
+**Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
+} r_34SP1EZ26ABRD8BV2HCCA7W3T2

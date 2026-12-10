@@ -1,0 +1,24 @@
+Import "Particle-physics-and-quantum-fields.lingua"
+Import "sources/Particle-Adventure-PDG.lingua"
+Import "sources/Modelo-Padrao-Moreira.lingua"
+Import "sources/Nuclear-and-Particle-Physics-Walet.lingua"
+Import "sources/Review-of-Particle-Physics-PDG.lingua"
+Import "sources/CERN-Open-Data-CMS-Education.lingua"
+Import "sources/MIT-8-701-Nuclear-and-Particle-Physics.lingua"
+Import "sources/Quantum-Field-Theory-and-Standard-Model-Tong.lingua"
+
+Particle physics sources — beginner tours, open texts, data compilations, and collision records (@ppq-sources: 0, is #chapter, #part-of @particle-physics-and-quantum-fields) { r_A4YYDCGWPKRARG8NPQSC684RWG
+The Particle Adventure and Moreira’s article give accessible entry in English and Portuguese; Walet’s open text is the undergraduate spine; the PDG Review supplies every number and the expert summaries; CERN Open Data supplies real collision records; MIT 8.701 and Tong’s notes mark the graduate continuation. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the particle-physics learning selection.
+
+- [The Particle Adventure and A Aventura das Partículas — Particle Data Group](sources/Particle-Adventure-PDG.lingua#r_54N9JGXA0ZFARGT49DKBNAABXB)
+- [O Modelo Padrão da Física de Partículas — Marco Antonio Moreira](sources/Modelo-Padrao-Moreira.lingua#r_55AAGN5AS2GY4MGHQ21MQ3PNS3)
+- [Nuclear and Particle Physics — Niels Walet, LibreTexts](sources/Nuclear-and-Particle-Physics-Walet.lingua#r_59GYY4GAKY277A4MB0E57V817C)
+- [Review of Particle Physics, 2026 edition — Particle Data Group](sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX)
+- [CMS guide for education, CERN Open Data portal](sources/CERN-Open-Data-CMS-Education.lingua#r_5HM33V73CK2CG72N8B5BW5589B)
+- [Introduction to Nuclear and Particle Physics, MIT 8.701 — Markus Klute](sources/MIT-8-701-Nuclear-and-Particle-Physics.lingua#r_67V24TYYHTFKZYA02Y4YY9MXTT)
+- [Quantum Field Theory and The Standard Model — David Tong, lecture notes](sources/Quantum-Field-Theory-and-Standard-Model-Tong.lingua#r_6PSFSXKGJCKPG79084526VPPBH)
+
+All sources were checked on 10 December 2026 through their official pages. PDFs and review texts were not opened in this round. Particle masses used in worked examples are PDG values recalled for this round, and every lesson asks the reader to re-read them on pdgLive with the edition noted. Datasets, books and notes remain external links.
+
+**Return:** [Particle physics and quantum fields](Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+} r_A4YYDCGWPKRARG8NPQSC684RWG

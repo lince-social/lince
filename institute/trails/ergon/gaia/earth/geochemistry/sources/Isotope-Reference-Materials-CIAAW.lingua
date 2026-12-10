@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+Isotopic reference materials for oxygen and carbon — IUPAC CIAAW (@gch-ciaaw: 0, is #reference, #part-of @gch-sources) { r_HGFS23AP1TKES3A0JAPQYXVHMV
+Commission on Isotopic Abundances and Atomic Weights (CIAAW) of the International Union of Pure and Applied Chemistry. Reference-material pages for [oxygen](https://www.ciaaw.org/oxygen-references.htm) and [carbon](https://www.ciaaw.org/carbon-references.htm). English.
+
+What the pages state, as seen: the δ(¹⁸O) VSMOW scale is defined by exact values VSMOW = 0 ‰ and SLAP = −55.5 ‰; NBS 19 has δ(¹⁸O) = +28.65 ‰ on that scale; values convert to the VPDB scale with δVPDB(¹⁸O) = 0.97001 × δVSMOW(¹⁸O) − 29.99 ‰. For carbon, NBS 19 = +1.95 ‰ and LSVEC = −46.6 ‰ were exact values defining the δ(¹³C) VPDB scale, with the note that LSVEC has not been recommended since 2017. The oxygen page cites Brand and others, Pure and Applied Chemistry 86, 425–467 (2014). The pages do not give an absolute ¹⁸O/¹⁶O ratio for VSMOW, so the lessons do not use one.
+
+This is the authority for delta notation: an isotope result means nothing without its scale and the reference materials that realise it. Pages checked on 2026-12-10; the IAEA reference sheets linked from them did not open. Not copied.
+
+**Return:** [Geochemistry sources — books, survey reports, software, courses, and reference scales](../Sources.lingua#r_DZKZ7MJFN79B8EG9HW732DKVDW).
+} r_HGFS23AP1TKES3A0JAPQYXVHMV

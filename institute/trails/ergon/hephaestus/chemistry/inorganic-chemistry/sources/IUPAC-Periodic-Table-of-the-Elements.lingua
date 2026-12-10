@@ -1,0 +1,11 @@
+Import "../Inorganic-chemistry.lingua"
+
+IUPAC Periodic Table of the Elements, version of 4 May 2022 (@inorg-ptable: 0, is #reference, #part-of @inorg-sources) { r_2RK6T79DVY4CYNK7K5MRGHBRDH
+International Union of Pure and Applied Chemistry. IUPAC Periodic Table of the Elements, version dated 4 May 2022. English. [IUPAC page](https://iupac.org/what-we-do/periodic-table-of-elements/) · [PDF](https://iupac.org/wp-content/uploads/2022/07/IUPAC_Periodic_Table-04May22_CRA.pdf).
+
+The current official table with IUPAC's standard atomic weights, including intervals for elements whose isotopic composition varies in nature. Use it as the reference table for every lesson, and compare its atomic weights with the values printed in textbooks.
+
+The page says only that the table is "yours to use", with no formal licence. The page and the date of the current version were inspected on 2026-12-10.
+
+**Return:** [Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text](../Sources.lingua#r_150QQJRGCNNHBT7MN5D9MKMN88).
+} r_2RK6T79DVY4CYNK7K5MRGHBRDH

@@ -1,0 +1,13 @@
+Import "../Geophysics.lingua"
+
+Essentials of Geophysics — Robert van der Hilst, MIT OpenCourseWare 12.201 (@gphys-mit-12-201: 0, is #reference, #part-of @gphys-sources) { r_07YS4099S0PHQY2B52AB90YJ4K
+Robert van der Hilst. 12.201 Essentials of Geophysics, Fall 2004. Massachusetts Institute of Technology: MIT OpenCourseWare. English. [Official course page](https://ocw.mit.edu/courses/12-201-essentials-of-geophysics-fall-2004/), with [lecture notes](https://ocw.mit.edu/courses/12-201-essentials-of-geophysics-fall-2004/pages/lecture-notes/).
+
+An undergraduate survey of geodesy, gravity, geomagnetism, seismology and geodynamics, with their relevance to other planets. It assumes no Earth-science background but expects vector calculus, classical mechanics and potential theory; this trail introduces those where needed and links the shared foundations. Resources: lecture notes and problem sets.
+
+Lecture-note sections seen, grouped by chapter: 1 The Earth in the Solar System (1.1–1.16, including radioactive decay, radiometric dating, radioactivity as a heat source, one-dimensional Earth structure and lateral heterogeneity in the mantle); 2 The Earth's Gravitational Field (2.1 Global Gravity, Potentials, Figure of the Earth, Geoid; 2.2–2.5 potentials, Poisson and Laplace equations, coordinates and spherical harmonics; 2.6 Global Gravity Anomalies; 2.7 Gravity Anomalies and the Reduction of Gravity Data; 2.8 Correlation between Gravity Anomalies and Topography; 2.9 Flexure and Gravity); 3 The Magnetic Field of the Earth (3.1–3.18, from the main, internal and external fields and the dipole through secular variation, the geodynamo, rock magnetism, paleomagnetism, reversals and magnetic anomaly profiles); 4 Seismology (4.1–4.23, from strain, stress and the wave equation through P and S waves, Snell's law, travel-time curves, radial Earth structure, surface waves, dispersion and free oscillations); 5 Geodynamics (5.1 Heat Flow; 5.2 Heat Flow, Geothermal Gradient, Diffusion; 5.3–5.4 thermal structure of the oceanic lithosphere; 5.5 flexure of a thin elastic plate; 5.6 the upper-mantle transition zone).
+
+Licence: Creative Commons BY-NC-SA 4.0, as labelled on the course page. Course page, lecture-notes list and licence checked on 2026-12-10; the note PDFs themselves were not opened, so the trail assigns them by the section titles above.
+
+**Return:** [Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction](../Sources.lingua#r_04G56K77HFA0VT2DWQC5NBA29E).
+} r_07YS4099S0PHQY2B52AB90YJ4K

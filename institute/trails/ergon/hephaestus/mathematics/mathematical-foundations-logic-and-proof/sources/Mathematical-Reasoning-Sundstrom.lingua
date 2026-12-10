@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Mathematical Reasoning: Writing and Proof, version 3 — Ted Sundstrom (@mflp-sundstrom: 0, is #reference, #part-of @mflp-sources) { r_BX4HYXQBA2PH1V7X12AD7A4G6J
+Ted Sundstrom, Grand Valley State University. **Mathematical Reasoning: Writing and Proof**, version 3, Grand Valley State University Libraries, Allendale, Michigan, March 2020 (version 2.1, June 2014, ISBN 9781492103851, is also archived). Earlier versions were published by Pearson Education. English. [Version 3 at GVSU ScholarWorks](https://scholarworks.gvsu.edu/books/24/) · [Version 2.1](https://scholarworks.gvsu.edu/books/9/) · [Online PreTeXt edition](https://gvsuoer.github.io/sundstrom-textbook/book-1.html).
+
+**Licence:** Creative Commons Attribution-NonCommercial-ShareAlike 3.0 (stated on the version 3 page and, as the Unported licence, in the online edition's colophon, ©2021, 2013 Ted Sundstrom).
+
+**Inspected on 10 December 2026:** the ScholarWorks pages for versions 2.1 and 3 (chapter titles) and the online edition's table of contents and colophon. The version 3 full-text PDF link returned an error (403), so chapter numbers below are those of the online edition, which match the ScholarWorks titles but were not compared with the printed version 3 page by page: 1 Introduction to Writing Proofs in Mathematics; 2 Logical Reasoning (Statements and Logical Operators; Logically Equivalent Statements; Open Sentences and Sets; Quantifiers and Negations); 3 Constructing and Writing Proofs in Mathematics (Direct Proofs; More Methods of Proof; Proof by Contradiction; Using Cases in Proofs; The Division Algorithm and Congruence); 4 Mathematical Induction; 5 Set Theory; 6 Functions (Injections, Surjections, and Bijections; Composition of Functions; Inverse Functions); 7 Equivalence Relations; 8 Topics in Number Theory; 9 Finite and Infinite Sets (Countable Sets; Uncountable Sets).
+
+**How to use it:** a patient proof-writing course with many preview activities and exercises; use it alongside Hammack for every lesson up to cardinality.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_BX4HYXQBA2PH1V7X12AD7A4G6J

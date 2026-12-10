@@ -1,0 +1,11 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+GAIMME, second edition — COMAP and SIAM (@amm-src-gaimme: 0, is #reference, #part-of @amm-sources) { r_BGP87DS53MJTVWWQ7KWWZ1YJB0
+*GAIMME: Guidelines for Assessment and Instruction in Mathematical Modeling Education*, second edition. Consortium for Mathematics and Its Applications (COMAP) and Society for Industrial and Applied Mathematics (SIAM), 2019, ebook of 236 pages. English (a first edition of 2016, a Chinese edition and a Spanish edition also exist). [COMAP's GAIMME page with the free report](https://comap.org/resources/free-resources/gaimme). Bookseller listings name Sol Garfunkel and Michelle Montgomery as editors and give ISBN 9781611974430; neither was confirmed on the official page, so cite the report by its corporate authors.
+
+Chapters as listed by COMAP: 1 What is Mathematical Modeling?; 2 Mathematical Modeling in the Early Grades: Prekindergarten through Grade 8; 3 Mathematical Modeling in High School: Grades 9 through 12; 4 Mathematical Modeling at the Undergraduate Level; 5 What is Mathematical Modeling, the Art and Flavor; Appendix A Mathematical Modeling Resources; Appendix B Modeling Examples, Elementary and Middle Grades; Appendix C Extended Examples; Appendix D Assessment Tools. Round 1 assigns chapters 1, 4 and 5 and selected extended examples of Appendix C, for the description of modelling as an iterative process of problem identification, assumptions, solution, analysis and reporting.
+
+COMAP states that the report "is freely downloadable from both the SIAM and COMAP websites"; no open licence is stated, so treat it as free to read, with copyright held by its publishers. The SIAM page returned HTTP 403 to automated access. Inspected on 2026-12-10: COMAP's page with edition list and contents; the PDF itself was not opened, so no section numbers or passages are cited.
+
+**Return:** [Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations](../Sources.lingua#r_AKDY68Z2ME4Y2JFRPY1A1K0VHN).
+} r_BGP87DS53MJTVWWQ7KWWZ1YJB0

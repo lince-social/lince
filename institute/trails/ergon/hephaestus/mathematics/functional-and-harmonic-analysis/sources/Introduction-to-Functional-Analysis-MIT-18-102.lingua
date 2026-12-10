@@ -1,0 +1,13 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Introduction to Functional Analysis — Casey Rodriguez, MIT 18.102 (@fha-src-mit18102: 0, is #reference, #part-of @fha-sources) { r_3132K4ADR5FKFT1VCDP2WNSCND
+Casey Rodriguez. *18.102 Introduction to Functional Analysis*, Spring 2021. Massachusetts Institute of Technology, MIT OpenCourseWare. English, undergraduate level. [Course home](https://ocw.mit.edu/courses/18-102-introduction-to-functional-analysis-spring-2021/) · [Lecture notes and readings](https://ocw.mit.edu/courses/18-102-introduction-to-functional-analysis-spring-2021/pages/lecture-notes-and-readings/).
+
+**Passages used.** The lecture notes are listed as 23 lectures. Round 1 points to Lecture 1 *Basic Banach Space Theory*, Lecture 2 *Bounded Linear Operators*, Lecture 14 *Basic Hilbert Space Theory*, Lecture 15 *Orthonormal Bases and Fourier Series* and Lecture 16 *Fejer's Theorem and Convergence of Fourier Series*. The measure-theoretic block (Lectures 6–13, ending with L^p space theory) and the spectral block (Lectures 17–22, ending with the spectral theorem for a compact self-adjoint operator, and Lecture 23 on the Dirichlet problem on an interval) are the reading spine for round 2. The course names Richard Melrose's Functional Analysis notes (Spring 2020) as companion reading; those notes were not opened for this trail.
+
+**Licence.** The OCW page footer gives CC BY-NC-SA 4.0. Keep attribution and the noncommercial share-alike condition when reusing course material; nothing from the course is copied here.
+
+**Inspection, 10 December 2026:** course page (instructor, term, licence, resource types) and the lecture-notes page (titles and reading schedule) were read. The PDFs of individual lectures were not opened; the assignment above is by lecture title only.
+
+**Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
+} r_3132K4ADR5FKFT1VCDP2WNSCND

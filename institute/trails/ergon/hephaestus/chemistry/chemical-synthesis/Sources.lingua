@@ -1,0 +1,19 @@
+Import "sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua"
+Import "sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua"
+Import "sources/Green-Chemistry-12-Principios-Lenardao.lingua"
+Import "sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua"
+
+Chemical synthesis sources — laboratory technique, green chemistry and synthetic strategy (@csy-sources: 0, is #chapter, #part-of @chemical-synthesis) { r_66N5ZJ58NS9PNQCY710CRB7D8P
+The organic chemistry textbook already described in the shared chemistry sources carries the reaction chemistry and route planning; the Records below add laboratory technique, green chemistry in Portuguese and a forward pointer to advanced synthetic strategy. Source links and discovery imports do not add a Record to the chemical-synthesis learning selection.
+
+- [Chemistry Laboratory Techniques and the Digital Lab Techniques Manual — MIT 5.301](sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua#r_6E344Y5SYXG4X0ZKHF5JM1DKKY)
+- [Organic Chemistry Laboratory Techniques — Lisa Nichols](sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua#r_6FCC9P44NBZAZCGBR69MPV4Y0H)
+- [Green chemistry — os 12 princípios da química verde, Lenardão, Freitag, Dabdoub, Batista and Silveira](sources/Green-Chemistry-12-Principios-Lenardao.lingua#r_6KJM7MEEWZ8VG47QFQF1H866AX)
+- [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP)
+
+Shared sources reused: [Organic Chemistry tenth edition by John McMurry](../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A); on 2026-12-10 its section 9.9, An Introduction to Organic Synthesis, with three worked examples on devising a synthesis route by working backward, was inspected on the OpenStax site. Also [The E factor 25 years on — Roger A. Sheldon](../industrial-chemistry/sources/E-Factor-Sheldon.lingua#r_37VYJ12P4GGC89VRW44RMBK0AT), [Química verde no Brasil: 2010–2030 — MCT/CGEE](../industrial-chemistry/sources/Quimica-Verde-no-Brasil-CGEE.lingua#r_6C2MG2T0DTT5FDCA24NFY2FTW5), [Prudent Practices in the Laboratory — National Research Council](../general-chemistry/sources/Prudent-Practices.lingua#r_3RPEFRP5NBW53ECS7EFQX6D6ZK) and [Safety in Academic Chemistry Laboratories — ACS, eighth edition](../general-chemistry/sources/ACS-Academic-Laboratories.lingua#r_1GAGRBYCJGJAY86HQCNE9S66EP).
+
+The CHEM21 solvent selection guide of Prat and colleagues, Green Chemistry 18, 288–296, 2016, CC BY-NC, and the ACS Green Chemistry Institute's page on the twelve principles were sought on 2026-12-10, but the hosts refused automated access or returned an empty page, so neither is listed as an inspected source. Each Record states what was and was not inspected. Media stay external.
+
+**Return:** [Chemical synthesis](Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+} r_66N5ZJ58NS9PNQCY710CRB7D8P

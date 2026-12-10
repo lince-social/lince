@@ -1,0 +1,22 @@
+Import "Discrete-mathematics-and-combinatorics.lingua"
+Import "sources/Levin-Discrete-Mathematics-Open-Introduction.lingua"
+Import "sources/Keller-Trotter-Applied-Combinatorics.lingua"
+Import "sources/Bogart-Combinatorics-Through-Guided-Discovery.lingua"
+Import "sources/OBMEP-Metodos-de-Contagem-e-Probabilidade.lingua"
+Import "sources/OBMEP-Principio-das-Casas-dos-Pombos.lingua"
+
+Discrete mathematics and combinatorics sources — open books and Brazilian olympiad material (@dmc-sources: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics) { r_T86ZH3R9JH7FBR1PTF2ERAZBBS
+Levin's open textbook is the reading spine; Keller and Trotter give a more demanding second treatment, Bogart a problem-driven route, and two OBMEP texts the Brazilian Portuguese entry to counting and the pigeonhole principle. The lessons add original explanations, checked worked examples and exercises. Source links do not add a Record to the `discrete-mathematics-and-combinatorics` learning selection.
+
+- [Discrete Mathematics: An Open Introduction, fourth edition — Oscar Levin](sources/Levin-Discrete-Mathematics-Open-Introduction.lingua#r_TTQR2H6KTR40482F3N6ZXBNTZM)
+- [Applied Combinatorics, 2017 edition — Mitchel T. Keller and William T. Trotter](sources/Keller-Trotter-Applied-Combinatorics.lingua#r_V22SGFZTK0HHGNWYJ5DXNR580H)
+- [Combinatorics Through Guided Discovery — Kenneth P. Bogart](sources/Bogart-Combinatorics-Through-Guided-Discovery.lingua#r_V5NCX8C6Z24NFVPNPGFCPEZDEA)
+- [Métodos de Contagem e Probabilidade — Paulo Cezar Pinto Carvalho, OBMEP](sources/OBMEP-Metodos-de-Contagem-e-Probabilidade.lingua#r_XC9JCPC9EYQ9N7D0AV6S4903C6)
+- [Princípio das Casas dos Pombos, material teórico — Magalhães and Caminha Muniz Neto, Portal da OBMEP](sources/OBMEP-Principio-das-Casas-dos-Pombos.lingua#r_XFCR5Z2S79AN2A09JPZYFGPVVH)
+
+Shared and sibling Records also cited rather than duplicated: [Book of Proof — Richard Hammack](../sources/Book-of-Proof-Hammack.lingua#r_027C6E588EEF719F2C13655FF8) and [Mathematics for Computer Science Lehman Leighton and Meyer](../sources/Mathematics-for-Computer-Science-Lehman-Leighton-and-Meyer.lingua#r_004640451E14878C1AA242D107) from the Mathematics sources, and [Equações de Diferenças e Sistemas com Aplicações Biológicas — Geraldo Lúcio Diniz, SBMAC](../applied-mathematics-and-mathematical-modelling/sources/Diniz-Equacoes-de-Diferencas-SBMAC.lingua#r_BYGW8TFHZW74J6TAV9RE72WWR8) from Applied mathematics, for linear recurrences in Portuguese.
+
+Considered and not used: Herbert Wilf's *generatingfunctionology*, whose official page refused automated access on the check date, so its edition, terms and contents could not be inspected. Access, licences and contents of the listed sources were checked on 2026-12-10. Books and PDFs stay external; never copy them into this repository.
+
+**Return:** [Discrete mathematics and combinatorics](Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_T86ZH3R9JH7FBR1PTF2ERAZBBS

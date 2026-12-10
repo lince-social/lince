@@ -1,0 +1,19 @@
+Import "../Algebra.lingua"
+
+Solve quadratic equations by completing the square and read what the discriminant decides (@alg-quadratic: 0, is #chapter, #part-of @algebra, #source "../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD", #source "../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX", #algebra "Symmetries-as-composable-operations.lingua#r_17XTBWM9E4Y1PAHK9BBXB5SB1V") { r_16RH2P5XEWJ7S5PH94ZFWFFBM6
+**Read:** [College Algebra 2e — Abramson and contributors, OpenStax](../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD), chapter 2, the sections Complex Numbers and Quadratic Equations, and 5.1 Quadratic Functions; [Pré-cálculo: Um Livro Colaborativo — REAMAT, UFRGS](../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX), 8.2 Equações do 2º grau.
+
+A quadratic equation ax² + bx + c = 0 with a ≠ 0 can always be solved by completing the square. Divide by a, move the constant, and add (b/2a)² to both sides so that the left side becomes the perfect square (x + b/2a)². The right side is then (b² − 4ac)/4a². Taking square roots, which is reversible only when both signs are kept, gives the familiar formula x = (−b ± √(b² − 4ac))/2a. Derive it yourself once; afterwards the formula is a summary of a reasoning you can reconstruct, not a rule to trust.
+
+The number Δ = b² − 4ac, the discriminant, decides the shape of the solution set before any root is computed. If Δ > 0 there are two real roots; if Δ = 0 there is one repeated root, −b/2a; if Δ < 0 there is no real root, because no real square equals a negative number. Extending the number system to the complex numbers, where i² = −1, restores two roots in every case, and they come as a conjugate pair. The shared lessons [Construct complex arithmetic and identify its algebraic limits](../../core/Construct-complex-arithmetic-and-identify-its-algebraic-limits.lingua#r_006DD1FF362C1C4973327211C7) and [Relate complex products powers and roots to rotations](../../core/Relate-complex-products-powers-and-roots-to-rotations.lingua#r_007A555DF9E363BDCFDBD9976D) build that system carefully.
+
+**Worked example.** Solve 2x² − 4x − 3 = 0. Here Δ = 16 + 24 = 40 > 0, so x = (4 ± √40)/4 = 1 ± √10/2, approximately 2.5811 and −0.5811. Two independent checks: substituting each decimal back gives a residual below 10⁻¹² in floating point, and the relations between roots and coefficients (Vieta's formulas) predict sum −b/a = 2 and product c/a = −3/2, which the two roots satisfy. These checks were run in Python on 2026-12-10.
+
+Vieta's formulas come straight from the factor theorem of the previous lesson: if r₁ and r₂ are the roots, then ax² + bx + c = a(x − r₁)(x − r₂), and comparing coefficients gives r₁ + r₂ = −b/a and r₁r₂ = c/a. They are a quick consistency check and a bridge to the idea, developed in later rounds, that the coefficients are symmetric functions of the roots — the observation that eventually led to group theory.
+
+**Work:** derive the quadratic formula by completing the square, keeping both signs. Solve x² + 2x + 5 = 0 over the complex numbers and verify one root by substitution. Find all real k for which x² + kx + 9 = 0 has a repeated root. For a rectangle of perimeter 20 m and area 21 m², set up and solve the quadratic for its sides.
+
+**Continue:** [Describe symmetries as invertible operations that compose](Symmetries-as-composable-operations.lingua#r_17XTBWM9E4Y1PAHK9BBXB5SB1V).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_16RH2P5XEWJ7S5PH94ZFWFFBM6

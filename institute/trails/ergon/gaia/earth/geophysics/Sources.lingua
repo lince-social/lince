@@ -1,0 +1,20 @@
+Import "Geophysics.lingua"
+Import "sources/Geophysics-for-Practicing-Geoscientists.lingua"
+Import "sources/MIT-Essentials-of-Geophysics.lingua"
+Import "sources/Introducao-a-Geofisica-IAG-USP.lingua"
+Import "sources/USGS-Magnitude-Energy-and-Intensity.lingua"
+Import "sources/IGRF-NOAA-NCEI.lingua"
+
+Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction (@gphys-sources: 0, is #chapter, #part-of @geophysics) { r_04G56K77HFA0VT2DWQC5NBA29E
+Two open sources carry the sustained reading: the UBC web book for applied methods, physical properties and the survey-to-interpretation workflow, and the MIT course notes for the physics of global gravity, geomagnetism, seismology and heat flow. The IAG-USP apostila gives a Portuguese introduction and vocabulary. The USGS page and the IGRF reference model are primary public references for earthquake size and for the main magnetic field.
+
+- [Geophysics for Practicing Geoscientists — Oldenburg, Jones, Heagy and the GeoSci developers](sources/Geophysics-for-Practicing-Geoscientists.lingua#r_052AV3DFXGE4RTCHH3AWS04R7Z)
+- [Essentials of Geophysics — Robert van der Hilst, MIT OpenCourseWare 12.201](sources/MIT-Essentials-of-Geophysics.lingua#r_07YS4099S0PHQY2B52AB90YJ4K)
+- [Introdução à Geofísica — apostila AGG0115, Departamento de Geofísica do IAG-USP](sources/Introducao-a-Geofisica-IAG-USP.lingua#r_0839K2R7PD6JVAAHPN1Y7ESDG1)
+- [Earthquake Magnitude, Energy Release, and Shaking Intensity — USGS Earthquake Hazards Program](sources/USGS-Magnitude-Energy-and-Intensity.lingua#r_0T82CTBJRVQXBXZWZ9PENY86KD)
+- [International Geomagnetic Reference Field — IAGA, distributed by NOAA NCEI](sources/IGRF-NOAA-NCEI.lingua#r_0WVV7E92GMYKDWY215SKGEB6ZC)
+
+All five were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: the UBC book is CC BY 4.0, MIT OpenCourseWare is CC BY-NC-SA 4.0, the USGS and NCEI material is U.S. government work, and the IAG-USP apostila states no licence. Earle's Physical Geology and the other sources of [Geology](../geology/Sources.lingua#r_3H47FYGCEYFZPW2VK77PMR0ECB) remain the reading for the geological side of interior structure and earthquakes. Books, notes, software and datasets stay external; download them into your own study storage, never into this repository.
+
+**Return:** [Geophysics](Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
+} r_04G56K77HFA0VT2DWQC5NBA29E

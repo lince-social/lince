@@ -1,0 +1,21 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+
+Fluctuation and dissipation: noise and friction (@snp-fdt: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/Kinetic-Theory-Tong.lingua#r_6MVW9FAJB0Q85JR40NWSSCCFBQ", #source "../sources/Einstein-e-a-teoria-do-movimento-browniano-Salinas-RBEF.lingua#r_6FVYP9CYNH0ZYS08V2B3KBR64W", #statistical-and-nonequilibrium-physics "Relaxation-master-equations-and-detailed-balance.lingua#r_3G226V29BY8J92KPT8N214XBVA") { r_1TXKBGQCSBRHRN2MBQFXA0JJWH
+**Read:** [Kinetic Theory lecture notes — David Tong](../sources/Kinetic-Theory-Tong.lingua#r_6MVW9FAJB0Q85JR40NWSSCCFBQ), chapter 4 Linear Response, its opening sections, and the parts of chapter 3 on the Langevin equation; [Einstein e a teoria do movimento browniano — Salinas, RBEF](../sources/Einstein-e-a-teoria-do-movimento-browniano-Salinas-RBEF.lingua#r_6FVYP9CYNH0ZYS08V2B3KBR64W), the section on Langevin's theory.
+
+The Einstein relation is the first example of a general principle. Any system that dissipates energy — a resistor, a damped pendulum, a viscous fluid — is also a source of fluctuations, and the size of those fluctuations is fixed by the dissipation and the temperature. This is the *fluctuation–dissipation theorem*. It means that one can learn how a system responds to a push by watching how it jiggles on its own, and that no dissipative system at a finite temperature can be perfectly quiet.
+
+The cleanest laboratory example is the thermal noise of a resistor, discovered by Johnson and explained by Nyquist in 1928. The conduction electrons in a resistor R at temperature T move randomly, producing a fluctuating voltage across its terminals with zero average and mean-square value ⟨V²⟩ = 4k_BTRΔf in a measurement bandwidth Δf. The resistance that converts electrical energy into heat (dissipation) is the same quantity that sets the size of the noise (fluctuation). Johnson noise limits every sensitive electrical measurement, and measuring it is one way to determine k_B or to build a primary thermometer.
+
+The theorem has limits. It holds near equilibrium, where the response is linear in the push and the system's fluctuations are thermal. Far from equilibrium — a driven system, a living cell, a turbulent flow — fluctuations and response are no longer tied together this way, and the *violation* of the relation becomes a measure of how far from equilibrium the system is. Round 3 returns to these ideas through fluctuation theorems.
+
+**Worked example.** A 1 kΩ resistor at 300 K measured over Δf = 10 kHz has an rms noise voltage √(4k_BTRΔf) = 0.41 μV; a 1 MΩ resistor in the same bandwidth gives 12.9 μV. Cooling the 1 kΩ resistor to 77 K (liquid nitrogen) lowers its noise by √(300/77) ≈ 2.0. (Checked with python3 with exact k_B.)
+
+**Work:** show that the Johnson formula has the units of volts squared. Estimate the smallest signal voltage detectable with a 10 kΩ sensor in a 1 Hz bandwidth at room temperature if a signal-to-noise ratio of 3 is required. Then explain, in a paragraph, why a pendulum clock in air cannot keep perfectly regular time, using the fluctuation–dissipation idea, and estimate the size of the thermal kinetic energy of its bob.
+
+Electrical resistance and dissipation are in the core's [Solve charge redistribution and account for the dissipated energy](../../core/Solve-charge-redistribution-and-account-for-the-dissipated-energy.lingua#r_00AA29526C7EBA203EF2EA6FB9); coupled fluxes and linear response in heat transfer are in [Coupled fluxes, Onsager relations and driving forces](../../thermodynamics-and-heat-transfer/microscopic/Coupled-fluxes-Onsager-relations-and-driving-forces.lingua#r_6Z9NJX0N7J73Q2KHB8R7DNSNSB); noise in a measurement chain is in [Changing signals — response correction, sampling, and dependent noise](../../../inquiry/metrology/applications/Dynamic-measurements-and-time-series.lingua#r_7VY283E2ZMNS2JTQ9Y7DNBW6KX).
+
+**Continue:** [Relaxation, master equations and detailed balance](Relaxation-master-equations-and-detailed-balance.lingua#r_3G226V29BY8J92KPT8N214XBVA).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_1TXKBGQCSBRHRN2MBQFXA0JJWH

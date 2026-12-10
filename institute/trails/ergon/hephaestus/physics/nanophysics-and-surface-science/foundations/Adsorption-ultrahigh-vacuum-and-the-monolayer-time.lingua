@@ -1,0 +1,21 @@
+Import "../Nanophysics-and-surface-science.lingua"
+
+Adsorption, ultrahigh vacuum and the monolayer time (@nano-adsorption: 0, is #chapter, #part-of @nanophysics-and-surface-science, #source "../sources/Surface-Science-Nix.lingua#r_C4NRP52683AEVJB5S0M16C54KB", #nanophysics-and-surface-science "Conductance-quanta-and-ballistic-transport.lingua#r_N1CJWR5PHFMYT9D3HJ2W2GJX9X") { r_MSX447QFFFK6AA0S1YBS2YHPXR
+**Read:** [Surface Science — Roger Nix](../sources/Surface-Science-Nix.lingua#r_C4NRP52683AEVJB5S0M16C54KB), chapter 2 Adsorption of Molecules on Surfaces, chapter 3 The Langmuir Isotherm and chapter 4 UHV and Effects of Gas Pressure, in full.
+
+Molecules from the gas strike every surface constantly. Some bounce off; some stick, either weakly by van der Waals forces (*physisorption*, binding energies of order tens of kJ mol⁻¹) or by forming chemical bonds (*chemisorption*, often hundreds of kJ mol⁻¹). The fraction of impacts that stick is the *sticking coefficient*. Adsorption changes a surface's electronic structure, work function and reactivity, and it is the first step of catalysis, corrosion, sensing and thin-film growth. For a surface scientist, it also means that a clean surface does not stay clean.
+
+Kinetic theory gives the rate at which molecules hit a unit area of surface: Z = p / √(2πm k_B T), with m the molecular mass. Divide the number of surface sites per area by Z (assuming every impact sticks) and you get the *monolayer time* — roughly how long a freshly cleaned surface stays clean. This number is why surface science is done in ultrahigh vacuum (UHV), at pressures of 10⁻⁷ Pa or lower: only there can a surface be prepared and studied before it is covered.
+
+At equilibrium, adsorption and desorption balance. Langmuir's model assumes identical, independent sites that hold at most one molecule each; it gives the fractional coverage θ = Kp / (1 + Kp), where K depends on temperature and binding energy. Coverage rises linearly at low pressure and saturates at a monolayer at high pressure. Real surfaces depart from Langmuir's assumptions — sites differ, adsorbed molecules interact, layers stack — and those departures are themselves informative.
+
+**Worked example.** Nitrogen at 300 K (m = 4.65 × 10⁻²⁶ kg) at 1.0 × 10⁻⁴ Pa strikes a surface at Z = 2.9 × 10¹⁸ molecules m⁻² s⁻¹. Taking the Cu(100) site density of the previous lesson, 1.53 × 10¹⁹ m⁻², and a sticking coefficient of 1, a monolayer forms in about 5.3 s. At 1.0 × 10⁻⁸ Pa the time is 10⁴ times longer, about 5.3 × 10⁴ s or 15 hours — long enough for an experiment. At atmospheric pressure it is a few nanoseconds. (Checked with python3; real sticking coefficients are often less than 1, which lengthens these times.)
+
+**Work:** compute the monolayer time for water vapour (molar mass 18 g mol⁻¹) at 10⁻⁶ Pa and 300 K, and for nitrogen at 77 K and the same pressure, and explain the differences. Then plot Langmuir coverage against pressure for two values of K differing by a factor of 100, and say what experiment would distinguish a weakly from a strongly binding surface.
+
+The mean free path and the vacuum environment are developed in the experimental-physics lesson [Vacuum, cryogenics and the experimental environment](../../experimental-physics-and-instrumentation/foundations/Vacuum-cryogenics-and-the-experimental-environment.lingua#r_XYZ0MGVKH6YQ4B3TEX1F9WSMZ3), and the kinetic origin of the wall flux in [Derive a wall pressure from momentum transfer and velocity moments](../../core/Derive-a-wall-pressure-from-momentum-transfer-and-velocity-moments.lingua#r_0E97E7965A096183F866D6F07C). Wetting, the macroscopic face of the same interactions, is in [Wetting, contact lines, hysteresis and coating](../../fluid-dynamics/interfaces/Wetting-contact-lines-hysteresis-and-coating.lingua#r_0QBZZTX53DYHBPJTHRAH7YTK1D).
+
+**Continue:** [Conductance quanta and ballistic transport](Conductance-quanta-and-ballistic-transport.lingua#r_N1CJWR5PHFMYT9D3HJ2W2GJX9X).
+
+**Return:** [Nanophysics and surface science](../Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
+} r_MSX447QFFFK6AA0S1YBS2YHPXR

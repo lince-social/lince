@@ -1,0 +1,22 @@
+Import "Real-and-complex-analysis.lingua"
+Import "sources/MIT-18-100A-Real-Analysis.lingua"
+Import "sources/Introduction-to-Real-Analysis-Trench.lingua"
+Import "sources/Notas-de-Calculo-Avancado-Tausk.lingua"
+Import "sources/Notas-de-Medida-e-Integracao-Tausk.lingua"
+Import "sources/First-Course-in-Complex-Analysis-Beck.lingua"
+Import "sources/MIT-18-04-Complex-Variables-Orloff.lingua"
+
+Real and complex analysis sources — open books, two MIT courses and Portuguese notes (@rca-sources: 0, is #chapter, #part-of @real-and-complex-analysis) { r_2Z9R2A4MDP2PWY579Y5ST9GGPA
+For real analysis the reading spine is MIT 18.100A with Lebl's *Basic Analysis I*, which the shared Mathematics core already cites as [Basic Analysis I by Jiri Lebl](../sources/Basic-Analysis-I-by-Jiri-Lebl.lingua#r_00D018D5107F06EE77E9066592) and which is reused here by link rather than duplicated; Trench is a second explanation. For complex analysis the spine is Beck, Marchesi, Pixton and Sabalka, with Orloff's MIT 18.04 for computation and applications. Daniel Tausk's notes give the Portuguese route through metric spaces and, later, measure and integration.
+
+- [Real Analysis — Casey Rodriguez, MIT OpenCourseWare 18.100A](sources/MIT-18-100A-Real-Analysis.lingua#r_32PSKA865XEQABTPZNCF34ZBTK) — CC BY-NC-SA 4.0.
+- [Introduction to Real Analysis — William F. Trench](sources/Introduction-to-Real-Analysis-Trench.lingua#r_33EHZH1R2PABARYJHJJ90D36BT) — CC BY-NC-SA 3.0; PDF not opened.
+- [Notas de Aula em Cálculo Avançado — Daniel Tausk](sources/Notas-de-Calculo-Avancado-Tausk.lingua#r_3745JC869R8FJ2M72M0T3862B6) — Portuguese, CC BY-SA 4.0.
+- [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4) — Portuguese, CC BY-SA 4.0.
+- [A First Course in Complex Analysis — Beck, Marchesi, Pixton and Sabalka](sources/First-Course-in-Complex-Analysis-Beck.lingua#r_3828TFFYX1EBZ5MRNW03D9ZT8Z) — CC BY 4.0.
+- [Complex Variables with Applications — Jeremy Orloff, MIT OpenCourseWare 18.04](sources/MIT-18-04-Complex-Variables-Orloff.lingua#r_39Y8N05WH6ZRVZ8X3JY46JDSG9) — CC BY-NC-SA 4.0.
+
+All six were checked on 2026-12-10. Each Record says what was opened: the Beck PDF's front matter and contents; Tausk's repositories and TeX sources (headings only); the MIT course pages and lecture lists; Trench's repository record only, since its PDF returned HTTP 403. No source text, figure or PDF is stored in Lince.
+
+**Return:** [Real and complex analysis](Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_2Z9R2A4MDP2PWY579Y5ST9GGPA

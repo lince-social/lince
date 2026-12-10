@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+New Directions in Cryptography — Whitfield Diffie and Martin E. Hellman, 1976 (@mcr-dh1976: 0, is #reference, #part-of @mcr-sources) { r_8QKQJ7V7WJ3MY2266G999C2Y6A
+Whitfield Diffie and Martin E. Hellman. "New Directions in Cryptography." **IEEE Transactions on Information Theory** IT-22(6), November 1976, pages 644–654. English. [Hellman's publication list, entry 24](https://ee.stanford.edu/~hellman/publications.html) · [Author-hosted PDF](https://ee.stanford.edu/~hellman/publications/24.pdf).
+
+**Access:** the author's page links the scan freely; no copyright or licence note is given there. Read and link it; do not copy it.
+
+**Inspected on 10 December 2026:** the publication list and the author-hosted PDF. The PDF is an 11-page image scan with no text layer, so its headings could not be read directly. A retyped copy hosted elsewhere gives the section titles Introduction; Conventional Cryptography; Public Key Cryptography; One-Way Authentication; Problem Interrelations and Trap Doors; Computational Complexity; Historical Perspective. The paper's own cross-references suggest Roman numerals; the numbering in the scan was not confirmed. Assignments below therefore name sections by title, not number.
+
+**How to use it:** read the sections "Public Key Cryptography" and "One-Way Authentication" with the key-exchange lesson. The paper proposes public-key cryptography and the key-exchange method now named after its authors; its complexity discussion reflects 1976 knowledge.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_8QKQJ7V7WJ3MY2266G999C2Y6A

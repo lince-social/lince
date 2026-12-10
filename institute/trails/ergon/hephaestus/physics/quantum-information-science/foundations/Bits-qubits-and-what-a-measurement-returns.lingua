@@ -1,0 +1,21 @@
+Import "../Quantum-information-science.lingua"
+
+Bits, qubits, and what a measurement returns (@qis-qubits: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV", #source "../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S", #source "../sources/Introducao-a-Computacao-Quantica-SBMAC.lingua#r_F4VTTKXD0R6K3GWKE458A9SFBM", #quantum-information-science "Gates-as-unitary-operations-and-circuits.lingua#r_G6BAJC6194KHF1V9GTJXY055NG") { r_G4EKM5VCS22N0Y9NW45CZQQ4RZ
+**Read:** [Basics of quantum information — John Watrous, IBM Quantum Learning](../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV), lesson Single systems in full; [Quantum Information Science I, MIT 8.370x — Chuang and Shor](../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S), part 1 week 1; [Uma introdução à computação quântica — Portugal, Lavor, Carvalho, and Maculan](../sources/Introducao-a-Computacao-Quantica-SBMAC.lingua#r_F4VTTKXD0R6K3GWKE458A9SFBM), its opening chapters on the qubit, as the Portuguese companion.
+
+A classical bit is 0 or 1. A probabilistic bit is described by two probabilities that add to one. A qubit is described by two complex numbers, amplitudes α and β, with |α|² + |β|² = 1, written α|0⟩ + β|1⟩. Measuring it in the standard basis returns 0 with probability |α|² and 1 with probability |β|², and afterwards the qubit is in the state that was found. The amplitudes are not probabilities: they can be negative or complex, and they combine before squaring, which is where interference and every quantum advantage come from.
+
+A single measurement returns one bit, never the amplitudes. Learning α and β requires many identically prepared copies and measurements in several bases; this is state tomography. One qubit therefore cannot store more retrievable classical information than one bit, even though its state needs continuous numbers to describe. Keep that distinction in view whenever a claim about “exponential information” appears.
+
+Any pure qubit state can be written, up to an unobservable overall phase, as cos(θ/2)|0⟩ + e^(iφ) sin(θ/2)|1⟩, a point on the Bloch sphere with polar angle θ and azimuth φ. The poles are |0⟩ and |1⟩; the equator holds equal superpositions differing only in relative phase, such as |+⟩ = (|0⟩ + |1⟩)/√2 and |−⟩ = (|0⟩ − |1⟩)/√2. Measuring in the basis |+⟩, |−⟩ distinguishes them perfectly, though both give 0 and 1 with equal probability in the standard basis.
+
+**Worked example.** A qubit with θ = 60° and any φ gives outcome 0 with probability cos²(30°) = 0.75. In 1000 independent repetitions the count of zeros has mean 750 and standard deviation √(1000 × 0.75 × 0.25) ≈ 13.7, so observing 741 zeros is entirely consistent with the state, while 650 would not be. Checked in Python.
+
+**Work:** for the states |0⟩, |+⟩ and (|0⟩ + i|1⟩)/√2, compute the outcome probabilities in the standard basis and in the |+⟩, |−⟩ basis, and place each on the Bloch sphere. Explain why the first measurement alone cannot tell |+⟩ from |−⟩. Then design the smallest set of measurement bases that would let you estimate an unknown qubit state, and say how many repetitions you would need for probabilities accurate to about 0.01.
+
+The physical premises behind this description are developed in [Begin quantum descriptions with preparation transformations and observed outcomes](../../core/Begin-quantum-descriptions-with-preparation-transformations-and-observed-outcomes.lingua#r_00B05CC7CF19E5F22AADA0F422) and [Represent a pure state without confusing amplitudes and probabilities](../../core/Represent-a-pure-state-without-confusing-amplitudes-and-probabilities.lingua#r_00E559710A7C552718A18212FA), and the finite-probability language in [Build a finite chance model from outcomes and weights](../../../inquiry/core/Build-a-finite-chance-model-from-outcomes-and-weights.lingua#r_0ECC7C2601996048D46E15C104).
+
+**Continue:** [Gates as unitary operations, and circuits](Gates-as-unitary-operations-and-circuits.lingua#r_G6BAJC6194KHF1V9GTJXY055NG).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_G4EKM5VCS22N0Y9NW45CZQQ4RZ

@@ -1,0 +1,26 @@
+Import "Food-and-nutritional-chemistry.lingua"
+Import "sources/Science-of-Food-Russel-LibreTexts.lingua"
+Import "sources/Chemistry-of-Cooking-Rodriguez-Velazquez.lingua"
+Import "sources/Human-Nutrition-2020-University-of-Hawaii.lingua"
+Import "sources/FAO-Food-energy-methods-of-analysis-and-conversion-factors.lingua"
+Import "sources/FoodData-Central-USDA.lingua"
+Import "sources/TACO-Tabela-Brasileira-de-Composicao-de-Alimentos.lingua"
+Import "sources/Carboidratos-estrutura-propriedades-e-funcoes-QNEsc.lingua"
+Import "sources/Biology-2e-macromolecules-OpenStax.lingua"
+
+Food and nutritional chemistry sources — open food-chemistry texts, a nutrition textbook, FAO energy factors, composition databases and a Brazilian table (@fnc-sources: 0, is #chapter, #part-of @food-and-nutritional-chemistry) { r_032430BHMVDSTHMA04Q1GVQY5F
+Two LibreTexts books give the chemistry of food and cooking at an accessible level; the University of Hawai'i Human Nutrition text gives the nutritional side; OpenStax Biology gives the macromolecular structures; FAO Food and Nutrition Paper 77 is the international reference on analysis and energy factors; FoodData Central and the Brazilian TACO table supply measured composition data; a Química Nova na Escola article gives Portuguese carbohydrate vocabulary. Source links and imports do not add a Record to the subject's learning selection.
+
+- [Science of Food — Whitworth University course text, LibreTexts](sources/Science-of-Food-Russel-LibreTexts.lingua#r_0J8P9ZWCPFY2N1N5KEW15GMTGK) — food, water and mixtures, acidity, cooking energy, carbohydrates, proteins, fats, flavour; CC BY.
+- [Chemistry of Cooking — Sorangel Rodriguez-Velazquez, LibreTexts](sources/Chemistry-of-Cooking-Rodriguez-Velazquez.lingua#r_0V71KCC33Z0HN6AX8BPQB76QG8) — thickening, flour, fat, sugar, leavening, dairy, eggs, chocolate, spices; CC BY-NC-SA 4.0.
+- [Human Nutrition: 2020 Edition — University of Hawai'i at Mānoa Food Science and Human Nutrition Program](sources/Human-Nutrition-2020-University-of-Hawaii.lingua#r_13SMERV74DDBKNWQY5DW0SNHGZ) — water, carbohydrates, lipids, protein, energy, vitamins, minerals, food safety; CC BY 4.0.
+- [Food energy – methods of analysis and conversion factors — FAO Food and Nutrition Paper 77](sources/FAO-Food-energy-methods-of-analysis-and-conversion-factors.lingua#r_24S6EKNS7AZKWDT4X1XWWAE64G) — methods of food analysis and energy conversion factors; free for non-commercial use with acknowledgement.
+- [FoodData Central — USDA Agricultural Research Service](sources/FoodData-Central-USDA.lingua#r_2ARB446B1W77K73MTFWX3635G4) — USDA food composition data; public domain, CC0 1.0.
+- [TACO — Tabela Brasileira de Composição de Alimentos, 4ª edição revisada e ampliada, NEPA–UNICAMP](sources/TACO-Tabela-Brasileira-de-Composicao-de-Alimentos.lingua#r_2XMYT90W812KPJQ8RXB1H7HZTA) — composição de 597 alimentos brasileiros, em português; reproduction permitted with citation.
+- [Carboidratos: estrutura, propriedades e funções — Wilmo E. Francisco Junior, Química Nova na Escola](sources/Carboidratos-estrutura-propriedades-e-funcoes-QNEsc.lingua#r_30D11MSN7AHV7NH4Z65V44AD5A) — estrutura e propriedades dos carboidratos, em português; open access.
+- [Biology 2e, chapter 3 Biological Macromolecules — Clark, Douglas and Choi, OpenStax](sources/Biology-2e-macromolecules-OpenStax.lingua#r_3XM4CYNDEYGFDNNYJNR5RYGCVB) — carbohydrates, lipids and proteins as macromolecules; CC BY-NC-SA.
+
+All eight were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the section bodies of the LibreTexts and Pressbooks texts, the FAO PDF and chapter bodies, FoodData Central's documentation pages, TACO's later tables and spreadsheet, the QNEsc article's last page and licence terms, and the OpenStax section pages. A LibreTexts Food Chemistry course from Shasta College was found but left out because its licence is not declared. Every document and dataset stays external to the repository.
+
+**Return:** [Food and nutritional chemistry](Food-and-nutritional-chemistry.lingua#r_78BKD1J97NYVP5RMP10MNWECTC).
+} r_032430BHMVDSTHMA04Q1GVQY5F

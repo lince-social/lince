@@ -1,0 +1,13 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+University Physics Volume 1, chapter 15 — OpenStax (@nlp-openstax: 0, is #reference, #part-of @nlp-sources) { r_56CXB220SARZ9R43052GG1G4CR
+William Moebs, Samuel J. Ling and Jeff Sanny. University Physics, Volume 1. OpenStax, Rice University, 2016 (web edition). English. [Publisher book](https://openstax.org/details/books/university-physics-volume-1) · [15.4 Pendulums](https://openstax.org/books/university-physics-volume-1/pages/15-4-pendulums) · [15.6 Forced Oscillations](https://openstax.org/books/university-physics-volume-1/pages/15-6-forced-oscillations).
+
+Section 15.4 has parts on the simple, physical and torsional pendulum. It replaces sin θ by θ for small angles — stated as below about 15°, where the two differ by less than 1 % — and its Example 15.3 notes that matching the precision of the measured length and period would need amplitudes below about 0.5°. Section 15.6 treats driven oscillations, resonance, and the quality factor Q ≈ mω₀/b for small damping.
+
+These sections are the *linear* reference against which this subject's nonlinear behaviour is measured: the small-angle pendulum, exponential damping and a single resonance peak. Read 15.1–15.6 in full if oscillations are unfamiliar; the first lesson shows where the linear account stops.
+
+The inspected pages show CC BY-NC-SA 4.0, with OpenStax trademarks excluded. Section headings, the small-angle statements and the Q definition were inspected on 2026-12-10; problems were not audited.
+
+**Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
+} r_56CXB220SARZ9R43052GG1G4CR

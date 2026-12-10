@@ -1,0 +1,19 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+
+Diffraction, gratings, and the limit of resolution (@opt-diffraction: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0", #source "../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14", #optics-photonics-and-laser-science "Polarization-reflection-and-light-in-materials.lingua#r_4J732CN4FJB9XGJEM96NJ0676F") { r_3XJBTCNV5JXVQSX4Q7CWHZQKN2
+**Read:** [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0), chapter 4: 4.1 Single-Slit Diffraction, 4.2 Intensity in Single-Slit Diffraction, 4.3 Double-Slit Diffraction, 4.4 Diffraction Gratings and 4.5 Circular Apertures and Resolution in full, and 4.6 X-Ray Diffraction and 4.7 Holography as reading; [Optics, MIT 2.71 — Barbastathis, Sheppard, and Oh](../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14), the lectures Gratings and Fraunhofer Diffraction; Fourier Transforms and Theorems.
+
+Diffraction is the spreading of a wave after it passes an opening or an edge. It is interference again, now among the many wavelets from across one aperture. For a single slit of width a, the first dark directions on a distant screen satisfy a sin θ = ±λ. The narrower the slit, the wider the central bright band: confining light in space spreads it in angle. This trade between size and angular spread recurs throughout optics, and later in quantum mechanics.
+
+A diffraction grating has many equally spaced slits or grooves, spacing d. Bright orders appear at d sin θ = mλ, as for two slits, but with many slits they become very narrow. Different wavelengths go to different angles, so a grating separates a spectrum more cleanly than a prism. Spectrometers in laboratories, telescopes and process monitors depend on this.
+
+A circular aperture of diameter D, such as a lens or a pupil, spreads a point of light into a small disc with rings. Two points are just resolved, by the Rayleigh criterion, when their angular separation is θ ≈ 1.22 λ/D. No lens of that aperture can do better, however perfect its shape. Larger telescopes resolve finer detail for this reason, and microscopes use shorter wavelengths or immersion oil.
+
+**Worked example.** A grating with 600 lines per millimetre has d = 1.667 μm. Green light of 532 nm emerges in first order at arcsin(0.532/1.667) ≈ 18.6° and in second order at about 39.7°; d/λ ≈ 3.1, so a third order still exists but not a fourth. A 5 mm eye pupil at 550 nm has a Rayleigh limit of 1.22 × 550 × 10⁻⁹ / 5 × 10⁻³ ≈ 1.34 × 10⁻⁴ rad, about 0.46 arcminutes; a 100 mm telescope reaches about 6.7 × 10⁻⁶ rad. Values checked with Python.
+
+**Work:** look at a distant street light through a fine fabric or a CD and describe the pattern, relating its spacing to the structure. Compute the first-order angles of the hydrogen red and blue-green lines, 656 nm and 486 nm, for the 600 lines per millimetre grating. Then estimate the smallest crater separation on the Moon, 3.84 × 10⁵ km away, that the 100 mm telescope could resolve, and say which assumptions the estimate ignores.
+
+**Continue:** [Polarization, reflection, and light in materials](Polarization-reflection-and-light-in-materials.lingua#r_4J732CN4FJB9XGJEM96NJ0676F).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_3XJBTCNV5JXVQSX4Q7CWHZQKN2

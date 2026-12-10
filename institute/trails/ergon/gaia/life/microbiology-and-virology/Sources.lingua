@@ -1,0 +1,24 @@
+Import "Microbiology-and-virology.lingua"
+Import "sources/Microbiology-OpenStax.lingua"
+Import "sources/Biology-2e-OpenStax.lingua"
+Import "sources/MIT-20-106J-Systems-Microbiology.lingua"
+Import "sources/ICTV-Report.lingua"
+Import "sources/WHO-Antimicrobial-resistance.lingua"
+Import "sources/Fiocruz-Virologia-Bacteriologia-Micologia.lingua"
+Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
+
+Microbiology and virology sources — open textbooks, an MIT course, a Fiocruz volume, the ICTV Report, and WHO data (@mic-sources: 0, is #chapter, #part-of @microbiology-and-virology) { r_20P8YSF7NBDHT6E2QWPNJBEZM2
+OpenStax *Microbiology* is the main textbook; chapters 21 and 22 of *Biology 2e* give a short first reading on viruses and prokaryotes; MIT 20.106J gives a lecture sequence that joins evolution, metabolism, ecology, and host interactions. The ICTV Report is the authority on virus classification, and the WHO fact sheet gives current estimates on antimicrobial resistance. Two Portuguese sources serve Brazilian readers: the Fiocruz/EPSJV volume for health-laboratory technicians, read only in its conceptual sections, and the LibreTexts Portuguese translation of the two OpenStax chapters. Source links and discovery imports do not add a Record to the microbiology learning selection.
+
+- [Microbiology, chapters 1–6, 8–9, 11, 14, and 16 — Parker, Schneegurt, Thi Tu, Lister, and Forster, OpenStax](sources/Microbiology-OpenStax.lingua#r_347NZJ88YWBDFK94XBXB5NSN1Q) — CC BY-NC-SA 4.0 as now stated by OpenStax.
+- [Biology 2e, chapters 21 Viruses and 22 Prokaryotes — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-OpenStax.lingua#r_2NKCQPTKW914Y1VQJS5HJ268SS) — CC BY-NC-SA as now stated by OpenStax.
+- [Systems Microbiology — David Schauer and Edward DeLong, MIT 20.106J, Fall 2006](sources/MIT-20-106J-Systems-Microbiology.lingua#r_3561857NQ939BEP463RAQR2TWJ) — CC BY-NC-SA 4.0.
+- [The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses](sources/ICTV-Report.lingua#r_2VZWNPK1296E8XDT9V60QSKW79) — CC BY 4.0 unless otherwise noted.
+- [Antimicrobial resistance, fact sheet — World Health Organization](sources/WHO-Antimicrobial-resistance.lingua#r_3HVN7FFRNPBWWTB8E09VS5D7XP) — WHO copyright terms, not read in detail.
+- [Virologia, Bacteriologia, and Micologia, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz](sources/Fiocruz-Virologia-Bacteriologia-Micologia.lingua#r_2SSK1BY4NZREK2K57KNZ8P2PAT) — Portuguese, open access, no licence named.
+- [General Biology, OpenStax, tradução para o português, capítulos 21 Vírus e 22 Procariontes — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_2N6CJJ9GYP9QYJZ41TCBA4XA1P) — Portuguese, CC BY 4.0 as stated by LibreTexts.
+
+Metadata, chapter or section lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: individual ICTV family chapters, the MIT lecture files, a Portuguese edition of OpenStax *Microbiology* (LibreTexts names one, but its pages were not found during the check), and NCBI Bookshelf books (not opened, because that host shows a CAPTCHA to automated readers). Sections on culturing, isolation, and laboratory diagnosis in any source are deliberately left out of this route. Books, reports, and courses stay external links.
+
+**Return:** [Microbiology and virology](Microbiology-and-virology.lingua#r_4WZAZDGHQ51KHDK4RG81E6XEXV).
+} r_20P8YSF7NBDHT6E2QWPNJBEZM2

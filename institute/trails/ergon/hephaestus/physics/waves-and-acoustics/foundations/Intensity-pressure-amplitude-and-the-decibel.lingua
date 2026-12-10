@@ -1,0 +1,21 @@
+Import "../Waves-and-acoustics.lingua"
+
+Intensity, pressure amplitude and the decibel (@wac-decibel: 0, is #chapter, #part-of @waves-and-acoustics, #source "../sources/University-Physics-Volume-1-Sound-OpenStax.lingua#r_6TDJCN1DRQ6Z0Y21C5YD3T324D", #source "../sources/Vibrations-and-Waves-MIT-8-03SC.lingua#r_5WGT22N437V9YBY28YQA1CS79F", #waves-and-acoustics "Acoustic-impedance-reflection-and-transmission.lingua#r_14RXRGXEW08RDM8Z46W0J4NF6Z") { r_01WH4X7G0A13QJ4RQW9BPVP4MX
+**Read:** [University Physics Volume 1, chapter 17 Sound — OpenStax](../sources/University-Physics-Volume-1-Sound-OpenStax.lingua#r_6TDJCN1DRQ6Z0Y21C5YD3T324D), section 17.3 Sound Intensity; [Physics III: Vibrations and Waves — Yen-Jie Lee, MIT 8.03SC](../sources/Vibrations-and-Waves-MIT-8-03SC.lingua#r_5WGT22N437V9YBY28YQA1CS79F), the Part I lectures on energy in traveling waves.
+
+A sound wave carries energy. Its *intensity* I — power per unit area perpendicular to the direction of travel, in W/m² — is related to the rms pressure excess p by I = p²/(ρc) for a plane wave. The product ρc, the *characteristic impedance* of the medium, appears again in the next lesson. The ear responds to an astonishing range: the faintest audible sound at 1 kHz has an rms pressure of about 20 μPa, while sounds of about 20 Pa begin to hurt — a factor of a million in pressure and a million million in intensity.
+
+Such ranges call for a logarithmic scale. The *sound pressure level* is L_p = 20 log₁₀(p/p₀) dB with p₀ = 20 μPa; the *intensity level* is L_I = 10 log₁₀(I/I₀) dB with I₀ = 10⁻¹² W/m². The factor 20 for pressure and 10 for intensity reflect that intensity goes as pressure squared. The two scales agree closely in air under ordinary conditions because the references were chosen to match. Decibels measure ratios: "94 dB" means 94 dB *relative to 20 μPa*, and a level without its reference is meaningless.
+
+Two rules follow from the logarithm. Independent (incoherent) sources add their *intensities*, not their levels: two equal sources give 3 dB more than one, not twice the decibels. A small source radiating equally in all directions spreads its power over a sphere, so its intensity falls as 1/r² and its level drops 6 dB for each doubling of distance. Real rooms and outdoor spaces add reflections, absorption and ground effects that modify both rules.
+
+**Worked example.** In air at 20 °C (ρ = 1.204 kg/m³, c = 343.2 m/s, ρc = 413 Pa·s/m), an rms pressure of 1 Pa has L_p = 20 log₁₀(1/(20 × 10⁻⁶)) = 94.0 dB and intensity 1/413 = 2.42 × 10⁻³ W/m², an intensity level of 93.8 dB — close to L_p, as expected. The pressure corresponding to I₀ = 10⁻¹² W/m² is 20.3 μPa. Two equal incoherent sources add 10 log₁₀ 2 = 3.0 dB; doubling the distance from a point source removes 20 log₁₀ 2 = 6.0 dB. (Checked with python3.)
+
+**Work:** a machine produces 85 dB at 1 m in free space; estimate its level at 4 m and at 16 m, and the level of four identical machines side by side at 1 m. Then use a free sound-level app on a phone to measure your room, a street and a kitchen appliance, record the weighting the app uses, and say how much you would trust each reading and why.
+
+Logarithmic scales and their pitfalls are developed in [Exponential change and logarithmic scales](../../../inquiry/quantitative-literacy/foundations/Exponential-and-logarithmic-scales.lingua#r_0NQPY7MA3SJ3TR97ZJRTW7ZQPG); wave energy transport in the core's [Derive local wave energy and transport across a boundary](../../core/Derive-local-wave-energy-and-transport-across-a-boundary.lingua#r_0015B67A83CB25AF990B8BABEF).
+
+**Continue:** [Acoustic impedance, reflection and transmission](Acoustic-impedance-reflection-and-transmission.lingua#r_14RXRGXEW08RDM8Z46W0J4NF6Z).
+
+**Return:** [Waves and acoustics](../Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4).
+} r_01WH4X7G0A13QJ4RQW9BPVP4MX

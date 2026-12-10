@@ -1,0 +1,26 @@
+Import "Planetary-science.lingua"
+Import "sources/Astronomy-2e-OpenStax.lingua"
+Import "sources/Astronomia-e-Astrofisica-UFRGS.lingua"
+Import "sources/Descobertas-de-exoplanetas-pelo-metodo-do-transito-RBEF.lingua"
+Import "sources/Introduction-to-Planetary-Geology-Laczniak.lingua"
+Import "sources/NASA-Planetary-Fact-Sheet.lingua"
+Import "sources/MIT-The-Solar-System.lingua"
+Import "sources/MIT-Extrasolar-Planets.lingua"
+Import "sources/NASA-Planetary-Data-System.lingua"
+
+Planetary science sources — open books, courses, reference data, and Portuguese texts (@pls-sources: 0, is #chapter, #part-of @planetary-science) { r_063YVH7D6JFS33ZDSH0MN7BFFG
+OpenStax Astronomy 2e is the accessible reading spine for the solar system and exoplanets, and Laczniak's open planetary-geology book fills its gaps on resonances, interiors, tides, and crater dating. The UFRGS pages and a Revista Brasileira de Ensino de Física article on the transit method are the Portuguese companions. NASA's Planetary Fact Sheet supplies the reference numbers, and the Planetary Data System the mission archive. Two MIT courses give published sequences for the solar system and for exoplanets. Source links do not add a Record to the subject's learning selection.
+
+- [Astronomy 2e, solar-system and exoplanet chapters — Fraknoi, Morrison, and Wolff, OpenStax](sources/Astronomy-2e-OpenStax.lingua#r_0QDA8FNVPZR40DZ5XYVRBPDFN5) — open textbook, CC BY-NC-SA 4.0.
+- [Astronomia e Astrofísica, solar-system pages — Kepler de Souza Oliveira Filho and Maria de Fátima Oliveira Saraiva, UFRGS](sources/Astronomia-e-Astrofisica-UFRGS.lingua#r_1BTJN7467MGN0PTVQBW0GTACQ8) — Portuguese, free online, all rights reserved.
+- [Descobertas de exoplanetas pelo método do trânsito — W. C. Santos and R. G. G. Amorim](sources/Descobertas-de-exoplanetas-pelo-metodo-do-transito-RBEF.lingua#r_1X30TJQR42KPAM4GJ9HRF3JJXN) — Portuguese, CC BY.
+- [Introduction to Planetary Geology — Dara Laczniak, CUNY Pressbooks](sources/Introduction-to-Planetary-Geology-Laczniak.lingua#r_2BPDR8W1Y2BW5G55YKR756F1HC) — open textbook, CC BY-NC-SA 4.0.
+- [Planetary Fact Sheet — David R. Williams, NASA NSSDCA](sources/NASA-Planetary-Fact-Sheet.lingua#r_2Z0AH61971K844W2HM3S41J9HP) — public NASA reference data, no licence stated.
+- [The Solar System — Richard Binzel, MIT 12.400](sources/MIT-The-Solar-System.lingua#r_34XYAZ5TPJKWATCDKBSX9G8PX7) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Extrasolar Planets, Physics and Detection Techniques — Sara Seager, MIT 12.425](sources/MIT-Extrasolar-Planets.lingua#r_36FYNZJSC7KZ8XPR5SR2KFK9S6) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+- [Planetary Data System — NASA](sources/NASA-Planetary-Data-System.lingua#r_3NC5AQWW85NJ2KP8JP4HW9EHMZ) — free archive, no licence stated.
+
+All eight were opened on 2026-12-10 through their official pages; each Record says what was and was not seen. The JPL Solar System Dynamics physical-parameters page was also seen and is named in the fact-sheet Record rather than listed separately. The Lunar and Planetary Institute's education pages were not inspected. Books, PDFs, and mission data stay external to this repository.
+
+**Return:** [Planetary science](Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+} r_063YVH7D6JFS33ZDSH0MN7BFFG

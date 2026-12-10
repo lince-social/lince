@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+A Method for Obtaining Digital Signatures and Public-Key Cryptosystems — Rivest, Shamir and Adleman, 1978 (@mcr-rsa1978: 0, is #reference, #part-of @mcr-sources) { r_8V0VDDJG34H2TAK39D9EXGFQCC
+R. L. Rivest, A. Shamir and L. Adleman. "A Method for Obtaining Digital Signatures and Public-Key Cryptosystems." **Communications of the ACM** 21(2), February 1978, pages 120–126. DOI 10.1145/359340.359342. English. [Rivest's publication list, entry 29](https://people.csail.mit.edu/rivest/pubs.html) · [Author-hosted PDF](https://people.csail.mit.edu/rivest/pubs/RSA78.pdf) · [Bibliographic entry](https://people.csail.mit.edu/rivest/pubs/RSA78.bib.txt).
+
+**Access:** freely linked from the author's page; no licence or permission notice was found in its text layer. Read and link it; do not copy it.
+
+**Inspected on 10 December 2026:** the publication list and the PDF's OCR text layer, which records "Received April 4, 1977; revised September 1, 1977". Headings read: III. Privacy; IV. Signatures; V. Our Encryption and Decryption Methods; VI. The Underlying Mathematics; VII. Algorithms (A. How to Encrypt and Decrypt Efficiently; B. How to Find Large Prime Numbers; C. How to Choose d; D. How to Compute e from d and φ(n)); VIII. A Small Example; IX. Security of the Method: Cryptanalytic Approaches; X. Avoiding "Reblocking" when Encrypting a Signed Message; XI. Conclusions. Headings I and II were not present in the extracted text.
+
+**How to use it:** read sections V, VI and VIII with the RSA lesson and section IV with the signature lesson. The toy example in the RSA lesson here is an independent one, not the paper's. The paper's parameter advice is historical; current guidance is in the NIST standard and in Boneh and Shoup.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_8V0VDDJG34H2TAK39D9EXGFQCC

@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Computational Biology: Genomes, Networks, and Evolution — Kellis and contributors, MIT 6.047 (@bcb-src-kellis: 0, is #reference, #part-of @bcb-sources) { r_9BEZ9T3XGCD57BJ2BD91EXMTMY
+Manolis Kellis and contributors (MIT course scribes and staff). *Computational Biology: Genomes, Networks, and Evolution*, the open textbook of MIT 6.047/6.878, hosted by LibreTexts Biology; English. [LibreTexts book](https://bio.libretexts.org/Bookshelves/Computational_Biology/Book%3A_Computational_Biology_-_Genomes_Networks_and_Evolution_(Kellis_et_al.)) · [MIT OpenCourseWare 6.047 Computational Biology, Fall 2015](https://ocw.mit.edu/courses/6-047-computational-biology-fall-2015/).
+
+The LibreTexts table of contents was inspected; it has 35 content chapters. Chapters assigned in this trail: Sequence Alignment and Dynamic Programming; Rapid Sequence Alignment and Database Search; Hidden Markov Models I and II; mRNA Sequencing for Expression Analysis; Gene Regulation I: Gene Expression Clustering; Molecular Evolution and Phylogenetics; Population Genetic Variation. The 6.047 lecture list was also inspected: 2 Alignment I (dynamic programming, global and local), 3 Alignment II (database search, BLAST, BLOSUM), 6 Transcript structure, 7 Expression analysis, 18 Phylogenetics, among others. The book is lecture-derived, so its chapters vary in polish; read it with the matching lecture slides where they exist.
+
+LibreTexts states the book is shared under CC BY-NC-SA 4.0; the OCW course footer links CC BY-NC-SA 4.0. No edition or year statement was found on the book's landing page, and individual chapter texts were not read in full during the check; the 6.047 "open textbook" page returned 404, so the LibreTexts host is the route used. Table of contents, lecture list, and licences checked on 2026-12-10. Nothing is copied here.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_9BEZ9T3XGCD57BJ2BD91EXMTMY

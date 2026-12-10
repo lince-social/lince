@@ -1,0 +1,11 @@
+Import "../Quantum-information-science.lingua"
+
+Quantum Computing: Lecture Notes — Ronald de Wolf (@qis-dewolf: 0, is #reference, #part-of @qis-sources) { r_F04BBBWA5HSXQQ5VC366QEJ78A
+Ronald de Wolf (QuSoft, CWI and University of Amsterdam). Quantum Computing: Lecture Notes. arXiv:1907.09415, version 6, 27 August 2026; first version July 2019. English. [arXiv abstract](https://arxiv.org/abs/1907.09415) · [HTML version 6](https://arxiv.org/html/1907.09415v6).
+
+Master’s-level notes centred on algorithms and complexity. Chapters read in the contents: 1 Quantum Computing; 2 The Circuit Model and the Deutsch-Jozsa Algorithm; 3 Simon’s Algorithm; 4 The Fourier Transform; 5 Shor’s Factoring Algorithm; 6 Hidden Subgroup Problem; 7 Grover’s Search Algorithm; 8 Quantum Walk Algorithms; 9 Hamiltonian Simulation; 10 The HHL Algorithm; 11 Quantum Query Lower Bounds; then complexity, encodings, communication complexity; 17 Entanglement and Non-Locality; 18 Quantum Cryptography; 19 Quantum Machine Learning; 20 Stabilizer States, Clifford Circuits, and One-Way Quantum Computing; 21 Error-Correction and Fault-Tolerance; appendix A Some Useful Linear Algebra. Round 1 assigns chapters 1, 2 and 7 and appendix A.
+
+arXiv’s non-exclusive distribution licence, not a Creative Commons licence; the preface reads “© Ronald de Wolf, August 2026” and states that translations into other languages are unauthorized, so no Portuguese adaptation may be made from it. Abstract, contents and preface checked checked on 10 December 2026; only the opening of the HTML text was read. Nothing is copied here.
+
+**Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
+} r_F04BBBWA5HSXQQ5VC366QEJ78A

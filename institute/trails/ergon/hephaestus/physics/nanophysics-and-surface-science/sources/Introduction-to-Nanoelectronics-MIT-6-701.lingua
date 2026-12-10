@@ -1,0 +1,13 @@
+Import "../Nanophysics-and-surface-science.lingua"
+
+Introduction to Nanoelectronics — MIT 6.701, Spring 2010 (@nano-mit6701: 0, is #reference, #part-of @nano-sources) { r_9AMVB3M1Z5E8MHPVHPDM303XZ7
+Marc Baldo. 6.701 Introduction to Nanoelectronics, Spring 2010. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/6-701-introduction-to-nanoelectronics-spring-2010/).
+
+The course builds current, voltage and resistance up from atoms: basic quantum mechanics; the electronic properties of molecules, carbon nanotubes and crystals; how energy bands form and why materials are metals, insulators or semiconductors; ballistic transport and the derivation of Ohm's law from it; ballistic versus bulk transistors; and possible fundamental limits to computation. The course page offers an open course textbook as a PDF, with problem sets and exams.
+
+Use the course and its textbook for the confinement, density-of-states and conductance lessons of this subject, and as the main text of the round-2 branch on mesoscopic transport. It is written for electrical-engineering students who have had introductory physics; the quantum mechanics it needs is developed inside it.
+
+OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page (instructor, description, list of materials, licence) was inspected on 2026-12-10. The textbook PDF and its chapter titles were not inspected — the readings and textbook subpages returned "not found" when fetched — so the lessons assign it by topic rather than by chapter number.
+
+**Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
+} r_9AMVB3M1Z5E8MHPVHPDM303XZ7

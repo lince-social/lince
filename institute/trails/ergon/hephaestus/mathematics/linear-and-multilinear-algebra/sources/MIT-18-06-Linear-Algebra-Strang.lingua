@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+MIT OpenCourseWare 18.06 Linear Algebra — Gilbert Strang (@lma-mit1806: 0, is #reference, #part-of @lma-sources) { r_18PS9J0RHK6N83Y96AGQGWYSGR
+Gilbert Strang. **18.06 Linear Algebra**, Massachusetts Institute of Technology, Spring 2010, undergraduate; and **18.06SC Linear Algebra**, Fall 2011 (self-paced version). English. [18.06 Spring 2010 course page](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/) · [Video lectures](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/video_galleries/video-lectures/) · [18.06SC Fall 2011](https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/).
+
+**Licence:** the course pages link to Creative Commons BY-NC-SA 4.0. Individual items can carry their own exceptions; check them before reuse.
+
+**Inspected on 10 December 2026:** both course pages and the full list of 18.06 lecture titles. Lectures used here, with their published titles: 9 "Independence, basis, and dimension"; 10 "The four fundamental subspaces"; 18 "Properties of determinants"; 19 "Determinant formulas and cofactors"; 20 "Cramer's rule, inverse matrix, and volume"; 21 "Eigenvalues and eigenvectors"; 22 "Diagonalization and powers of A"; 25 "Symmetric matrices and positive definiteness"; 27 "Positive definite matrices and minima"; 29 "Singular value decomposition"; 30 "Linear transformations and their matrices"; 31 "Change of basis; image compression". The videos themselves were not watched for this record.
+
+**How to use it:** the lectures give a matrix-centred, geometric view that complements the proof-based books. Watch the matching lecture before or after each lesson and do the problem sets of 18.06SC.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_18PS9J0RHK6N83Y96AGQGWYSGR

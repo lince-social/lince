@@ -1,0 +1,11 @@
+Import "../Topology.lingua"
+
+Introduction to Topology — James Munkres, MIT OpenCourseWare 18.901 (@topo-source-mit-901: 0, is #reference, #part-of @topo-sources) { r_5JXZ6EV3YTHCQ7170DSQ2YKW3K
+James Munkres. *18.901 Introduction to Topology*, Fall 2004, MIT Department of Mathematics, undergraduate level, with syllabus, readings, lecture notes and problem sets. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/18-901-introduction-to-topology-fall-2004/) · [readings](https://ocw.mit.edu/courses/18-901-introduction-to-topology-fall-2004/pages/readings/).
+
+A complete point-set course taught by the author of the standard textbook. The course page lists topological spaces and continuous functions, connectedness, compactness, separation axioms, function spaces, metrization and embedding theorems and the fundamental group. The readings page assigns sections of Munkres's *Topology*, second edition (Prentice Hall, 1999) — topologies and closed sets (sections 12–17), continuous functions and products (18–19), metric topologies (20–21), the quotient topology (22), connected and compact spaces (23–29), countability and separation axioms (30–32), the Urysohn lemma and metrization (33–34) and later topics. That textbook is **not** openly licensed: use a library copy, or follow the same topics in Hatcher's notes, and use the course's own problem sets and lecture notes, which are open.
+
+**Access and licence.** The course page states CC BY-NC-SA 4.0 under MIT OpenCourseWare's terms; this covers the course materials, not the textbook. **Inspected 2026-12-10:** course home (instructor, term, topics, licence, materials) and the readings page (textbook and section-by-session table). The lecture notes and problem sets were not opened.
+
+**Return:** [Topology sources — free notes and books, an MIT course and Portuguese notes](../Sources.lingua#r_59H4YMR50KQXS8XMF008A2A9WC).
+} r_5JXZ6EV3YTHCQ7170DSQ2YKW3K

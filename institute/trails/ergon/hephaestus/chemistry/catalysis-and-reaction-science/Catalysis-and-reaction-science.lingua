@@ -1,5 +1,48 @@
-Catalysis and reaction science (@catalysis-and-reaction-science: 0, is #chapter, #outline) { r_2BZF4DH3GCJ7M5V29Z3RKE0A0K
+Import "Sources.lingua"
+Import "foundations/A-reaction-a-rate-and-a-pathway-question.lingua"
+Import "foundations/Elementary-steps-catalytic-cycles-and-steady-state.lingua"
+Import "foundations/Turnover-selectivity-and-a-declared-basis.lingua"
+Import "foundations/Homogeneous-catalysis-acids-and-metal-complexes.lingua"
+Import "foundations/Heterogeneous-catalysis-adsorption-and-surface-rates.lingua"
+Import "foundations/Enzymes-compared-with-other-catalysts.lingua"
+Import "foundations/Transport-limits-and-catalyst-deactivation.lingua"
+
+Catalysis and reaction science (@catalysis-and-reaction-science: 0, is #chapter, #outline, #catalysis-and-reaction-science "foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS") { r_2BZF4DH3GCJ7M5V29Z3RKE0A0K
 Catalysis studies how reaction pathways and rates can be altered by suitable chemical environments or catalysts. The material joins homogeneous, heterogeneous, and biological catalysis with mechanisms, kinetics, selectivity, deactivation, and characterisation, connecting molecular explanations to practical chemical transformations.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
+
+**Where to begin.** Start with [Begin catalysis with a reaction, a rate and a pathway question](foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS). The route assumes general chemistry's rate laws and the Arrhenius equation, which it links where used. It moves from what a catalyst can and cannot change, through catalytic cycles and the steady state, to defining turnover and selectivity honestly, then compares homogeneous, heterogeneous and enzyme catalysis and ends with transport limits and deactivation, handing over to the shared industrial lesson on catalyst life. The first reading is available in Portuguese.
+
+| Reading area | Records |
+| --- | --- |
+| What a catalyst does | [Begin catalysis with a reaction, a rate and a pathway question](foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS) · [Connect elementary steps, catalytic cycles and the steady state](foundations/Elementary-steps-catalytic-cycles-and-steady-state.lingua#r_48JHR046R73CAX0PA73SF96TSA) · [Define turnover, selectivity and yield on a declared basis](foundations/Turnover-selectivity-and-a-declared-basis.lingua#r_4A9WH7F4DKXVMH0XRXHAYC0H44) |
+| Catalyst families | [Read a homogeneous catalytic cycle: acids, ligands, oxidation states and regeneration](foundations/Homogeneous-catalysis-acids-and-metal-complexes.lingua#r_4GNZS75VBWP41A819S4W47DZ0D) · [Explain heterogeneous catalysis through adsorption, surface sites and Langmuir rates](foundations/Heterogeneous-catalysis-adsorption-and-surface-rates.lingua#r_4GRG0PD4QGK2252J59TBJGF32N) · [Compare enzymes with other catalysts through specificity, saturation and conditions](foundations/Enzymes-compared-with-other-catalysts.lingua#r_4HX2TP142D44N3BQ727QN0NPNP) |
+| Real catalysts at work | [Separate intrinsic kinetics from transport limits and deactivation](foundations/Transport-limits-and-catalyst-deactivation.lingua#r_4KH1PHA39814CKM688A84FFM6D) |
+
+**Shared foundations reused, not repeated.** [Relate catalysis to pathways, selectivity, and equilibrium constraints](../general-chemistry/kinetics/Catalysis-and-competing-pathways.lingua#r_4Z85MENW43NS707PTCHNTDTDME) and the other kinetics lessons of [General chemistry](../general-chemistry/General-chemistry.lingua#r_206GS6CVXD8WSY1VX7PRF7136V); rate evidence and reversible models from the chemistry core, such as [Distinguish rate evidence from mechanism transport and instrument response](../core/Distinguish-rate-evidence-from-mechanism-transport-and-instrument-response.lingua#r_061D260150F0C26CE4B3280AA5); reactors, transport and catalyst life from [Industrial chemistry — chemical transformations, useful products and continuing production](../industrial-chemistry/Industrial-chemistry.lingua#r_3AKBAFB2ABJ0671QW6ZBQ0B618). Enzymes are developed in [Biochemistry](../biochemistry/Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1); surfaces in [Surface, colloid, and interface chemistry](../surface-colloid-and-interface-chemistry/Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX); catalytic routes to target molecules in [Chemical synthesis](../chemical-synthesis/Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A); electrocatalysis in [Electrochemistry](../electrochemistry/Electrochemistry.lingua#r_7AEG85VZY7JMWJZEPMWM8SCNNB).
+
+[Catalysis sources — benchmarking, surface kinetics and Portuguese introductions](Sources.lingua#r_4RGPQS67CB5Y4J0G9DKAT1GKTJ) lists the sources with inspection notes.
+
+Select both endpoints of `#catalysis-and-reaction-science` learning assertions to follow this subject. Source references and other predicates keep their own meaning.
+
+**Round 1 foundation block — 2026-12-10.**
+
+*Completed work.* Seven foundation lessons in `foundations/`, one route ending in the shared industrial lesson on catalyst state and lifetime. Four new source Records and one Sources index, which also documents five reused shared sources, including this round's Biochemistry textbook Record. Each lesson has reading, original explanation, a worked calculation, Work, shared links, Continue and Return.
+
+*Unfinished scope.* Round 2, the major branches: experimental kinetics and mechanism determination, including isotope effects and in situ spectroscopy; catalyst preparation and characterization, surface area, chemisorption, diffraction, microscopy and photoelectron spectroscopy; solid acids and zeolites; supported metals and structure sensitivity; organometallic catalysis in depth, with ligand design and asymmetric catalysis; organocatalysis; electrocatalysis and photocatalysis; enzyme engineering for biocatalysis; catalytic reactor design with heat and mass balances; deactivation, regeneration and catalyst recycling. Round 3: computational catalysis, transition-state theory, scaling relations and volcano plots, with checked numerics; a microkinetic model fitted to published data; criticism of a published catalyst comparison against benchmarking practice; an independent investigation.
+
+*Next breadth-first step.* Round 2 begins with experimental kinetics and catalyst characterization, which turn the turnover definitions of round 1 into measurable quantities.
+
+*Decisions recorded.* The Biochemistry subject's textbook Record, created in this same round, is reused for enzymes rather than duplicated. The IUPAC Gold Book and the Michaelis–Menten translation are named but not listed because they could not be inspected. Homogeneous catalysis is taught through generic named steps and electron counting, without specific reagents, quantities or conditions. No sensitive stop was needed.
+
+*Verification evidence.* On 2026-12-10 `lince lingua check` on this folder printed `checked 13 .lingua file(s)` with no errors. The link checker reported 13 files, 0 faults on this folder after one relative-path fix; on the whole `ergon` tree it reported only the 513 pre-existing duplicate-id faults elsewhere, none involving these files. Every new `@crs-` slug occurs once under `institute/`, and every new Record id came from the id generator. Calculations checked independently in Python: the Arrhenius factor 3.2 × 10³ for 20 kJ mol⁻¹ at 298.15 K; the two-step cycle K = 0.015 mol L⁻¹, r = 4.3 × 10⁻³ mol L⁻¹ s⁻¹ and 4.3 turnovers per second; TON 2500, TOF 500 h⁻¹ = 0.14 s⁻¹, conversion 80 %, selectivity 75 %, yield 60 %; acid-catalysed half-lives 19 h and 190 h; Langmuir coverages 0.50 and 0.91, the Langmuir–Hinshelwood values 0.111, 0.125 and 0.111, surface platinum 2.05 × 10⁻⁵ mol and TOF 0.49 s⁻¹; k_cat/K_M 1.0 × 10⁶ L mol⁻¹ s⁻¹; φ = 10 and η = 0.27; activity 37 % after 100 h and a 69 h half-life. Sources inspected: the OSTI record and opening of the eScholarship PDF of Bligaard and colleagues; the chapter 3 page of Nix's Surface Science; the Portuguese OpenStax section 12.7; the title block and abstracts of the Dias, Ferreira and Cunha review; the MIT 10.37 course page. Not inspected: the later sections of the benchmarking article, whose text could not be extracted, the Nix section bodies, the Rawlings and Ekerdt chapters assigned, the IUPAC Gold Book and the Michaelis–Menten translation, whose hosts refused automated access. No experiment was performed.
+
+**Continue:** [Begin catalysis with a reaction, a rate and a pathway question](foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS).
 } r_2BZF4DH3GCJ7M5V29Z3RKE0A0K
+
+Extension @catalysis-and-reaction-science "lince.vocabulary" {
+ definitions {
+  catalysis-and-reaction-science "A useful continuation through catalytic pathways, kinetics, turnover and selectivity, homogeneous, heterogeneous and enzyme catalysis, transport limits and deactivation. Other learning selections and source references keep their own predicates."
+ }
+}

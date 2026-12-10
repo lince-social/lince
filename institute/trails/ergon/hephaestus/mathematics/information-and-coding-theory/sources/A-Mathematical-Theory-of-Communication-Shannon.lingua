@@ -1,0 +1,13 @@
+Import "../Information-and-coding-theory.lingua"
+
+A Mathematical Theory of Communication — Claude E. Shannon (@ict-src-shannon: 0, is #reference, #part-of @ict-sources) { r_78WBPPPJ1DTXYQAXGPVJF86HGE
+C. E. Shannon. "A Mathematical Theory of Communication". *The Bell System Technical Journal*, vol. 27, pp. 379–423 and 623–656, July and October 1948. English. The copy read is a 55-page reprint "with corrections" hosted on a Harvard University mathematics department web page: [reprint PDF](https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf).
+
+**Passages used.** The introduction (the fundamental problem of communication and the five-part diagram of source, transmitter, channel, receiver and destination); Part I *Discrete Noiseless Systems*, sections 1 *The Discrete Noiseless Channel*, 2 *The Discrete Source of Information*, 3 *The Series of Approximations to English*, 6 *Choice, Uncertainty and Entropy*, 8 *Representation of the Encoding and Decoding Operations* and 9 *The Fundamental Theorem for a Noiseless Channel*; Part II *The Discrete Channel with Noise*, sections 11 *Representation of a Noisy Discrete Channel*, 13 *The Fundamental Theorem for a Discrete Channel with Noise*, 15 *Example of a Discrete Channel and its Capacity* and 17 *An Example of Efficient Coding*. Parts III–V (continuous channels and sources) are named for round 2. Reading the founding paper alongside modern texts shows which ideas were present from the start and which were sharpened later.
+
+**Access terms.** The paper is copyrighted journal material; neither the reprint's first page nor the hosting location states a licence. Read and link; do not copy.
+
+**Inspection, 10 December 2026:** the reprint's first page (citation, title, author, introduction) and all section headings were read as extracted text. The full argument of each section was not audited.
+
+**Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
+} r_78WBPPPJ1DTXYQAXGPVJF86HGE

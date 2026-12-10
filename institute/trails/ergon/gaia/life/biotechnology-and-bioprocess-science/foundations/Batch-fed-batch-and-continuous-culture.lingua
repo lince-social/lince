@@ -1,0 +1,21 @@
+Import "../Biotechnology-and-bioprocess-science.lingua"
+
+Compare batch, fed-batch, and continuous culture through balances (@bpt-culture-modes: 0, is #chapter, #part-of @biotechnology-and-bioprocess-science, #source "../sources/MIT-10-442-Biochemical-Engineering.lingua#r_1M82DYSN5TPCZBGF4K3C8JCNRD", #source "../sources/NPTEL-Bioprocess-Engineering-Pandey.lingua#r_1Y3W7AVG8J0GSZBJ592HN3N8YW", #biotechnology-and-bioprocess-science "Sterilisation-kinetics-and-contamination-control.lingua#r_NP4APKJEMS56WADFK5QN47MAYT") { r_J7RRY2ESHZX7SH5CV31TFVJ7T9
+**Read:** [Biochemical Engineering — Kristala L. Jones Prather, MIT 10.442, Spring 2005](../sources/MIT-10-442-Biochemical-Engineering.lingua#r_1M82DYSN5TPCZBGF4K3C8JCNRD), calendar sessions 15–16 Continuous culture and 17–19 Bioreactor design; [Fundamentals of Bioprocess Engineering — Lalit M. Pandey, IIT Guwahati, NPTEL](../sources/NPTEL-Bioprocess-Engineering-Pandey.lingua#r_1Y3W7AVG8J0GSZBJ592HN3N8YW), week 7, lectures 31–33 on batch, fed-batch, continuous, and CSTR operation, and lecture 34 Special Bioreactors.
+
+A bioreactor can be operated in three basic ways. In batch culture everything is added at the start and nothing leaves until harvest; concentrations change throughout. In fed-batch culture fresh substrate is added during the run, which keeps the substrate low enough to avoid inhibition or unwanted by-products while the volume grows. In continuous culture fresh medium flows in and culture flows out at the same rate, so the volume is constant and, if all goes well, the culture settles to a steady state.
+
+Every mode is analysed with balances: accumulation = in − out + produced − consumed, written for biomass, substrate, and product. For a well-mixed continuous vessel (a chemostat) of volume V with flow F, the dilution rate is D = F/V. At steady state the biomass balance gives μ = D: the cells grow exactly as fast as they are washed out. With the Monod relation this fixes the steady substrate concentration S* = K_s·D / (μ_max − D), and the substrate balance gives the biomass X* = Y_X/S·(S₀ − S*), where S₀ is the feed concentration.
+
+Worked example. With μ_max = 0.5 h⁻¹, K_s = 0.2 g L⁻¹, Y_X/S = 0.5 g g⁻¹, S₀ = 20 g L⁻¹, and D = 0.25 h⁻¹: S* = 0.2 × 0.25 / 0.25 = 0.2 g L⁻¹ and X* = 0.5 × (20 − 0.2) = 9.9 g L⁻¹. Biomass productivity is D·X* ≈ 2.48 g L⁻¹ h⁻¹. If D exceeds μ_max·S₀/(K_s + S₀) ≈ 0.495 h⁻¹, no steady state with cells exists and the culture washes out. Calculations checked in Python on 2026-12-10.
+
+The choice of mode is a trade-off. Continuous culture gives steady conditions and high productivity, but long runs risk contamination and genetic drift of the strain. Batch is simple and each batch is traceable. Fed-batch is the common industrial compromise. Real vessels are not perfectly mixed, and their behaviour depends on transport of oxygen and heat, treated two lessons ahead.
+
+**Work:** using the chemostat equations, compute S*, X*, and productivity for D from 0.05 to 0.49 h⁻¹ and plot them. Find the dilution rate of maximum productivity and explain why operating right at it is risky. Then write the balances for a fed-batch vessel with constant feed and say which quantity is constant in place of the volume.
+
+Shared preparation: [Compare continuous reactor arrangements through balances and useful product](../../../../hephaestus/chemistry/industrial-chemistry/reactors/Stirred-flow-and-packed-bed-reactor-accounts.lingua#r_4ZM75C2HFZY6FZWDMQE26ENGXJ) and [Model batch and semi-batch chemistry with feed history, inventory and thermal response](../../../../hephaestus/chemistry/industrial-chemistry/reactors/Batch-semi-batch-addition-and-changing-inventories.lingua#r_0XQR509GVT9DHKFW280V98DMAJ) develop the same balances for chemical reactors; engineering practice continues in [Chemical and process engineering](../../../../hephaestus/engineering/chemical-and-process-engineering/Chemical-and-process-engineering.lingua#r_7JR1TSS73ENXHDTX07BZEZBNVJ).
+
+**Continue:** [Plan sterilisation with death kinetics and keep contamination out](Sterilisation-kinetics-and-contamination-control.lingua#r_NP4APKJEMS56WADFK5QN47MAYT).
+
+**Return:** [Biotechnology and bioprocess science](../Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B).
+} r_J7RRY2ESHZX7SH5CV31TFVJ7T9

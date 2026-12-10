@@ -1,0 +1,13 @@
+Import "../Computational-physics.lingua"
+
+What every computer scientist should know about floating-point arithmetic — David Goldberg (@cph-goldberg: 0, is #reference, #part-of @cph-sources) { r_JWZYDCPB7QVV83NDNYT9FFRZ1F
+David Goldberg, Xerox Palo Alto Research Center. What every computer scientist should know about floating-point arithmetic. ACM Computing Surveys 23(1), 5–48, March 1991. DOI [10.1145/103162.103163](https://doi.org/10.1145/103162.103163). English. [Edited reprint as Appendix D of a vendor's Numerical Computation Guide](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html).
+
+The reprint's sections are Rounding Error (with Floating-point Formats, Relative Error and Ulps, Guard Digits, Cancellation, and Exactly Rounded Operations), The IEEE Standard, and Systems Aspects. Only the first part was read in round 1. The floating-point lesson assigns the Rounding Error section.
+
+It is the classic careful explanation of how finite-precision numbers behave; most later accounts, including the Python tutorial's, rest on it.
+
+The reprint carries the notice "Copyright 1991, Association for Computing Machinery, Inc., reprinted by permission". The ACM page refused automated access, so free access there was not checked. Bibliography and reprint notice checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_JWZYDCPB7QVV83NDNYT9FFRZ1F

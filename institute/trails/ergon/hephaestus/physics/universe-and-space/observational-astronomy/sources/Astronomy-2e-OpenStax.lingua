@@ -1,0 +1,13 @@
+Import "../Observational-astronomy.lingua"
+
+Astronomy 2e, sky and instrument chapters — Fraknoi, Morrison, and Wolff, OpenStax (@obs-openstax: 0, is #reference, #part-of @obs-sources) { r_02TXAQSZ8TP2EMEWHPHHX3TWK5
+Andrew Fraknoi, David Morrison, and Sidney C. Wolff, senior contributing authors. Astronomy 2e. OpenStax, Rice University, Houston, published 9 March 2022. English. [Preface](https://openstax.org/books/astronomy-2e/pages/preface).
+
+Sections confirmed on their own pages, with the URL pattern `https://openstax.org/books/astronomy-2e/pages/<number-and-title>`: 2.1 The Sky Above, with The Celestial Sphere, Celestial Poles and Celestial Equator, and Rising and Setting of the Sun; 4.1 Earth and Sky; 4.2 The Seasons; 4.3 Keeping Time, which defines the sidereal day; 5.1 The Behavior of Light; 5.2 The Electromagnetic Spectrum; 5.3 Spectroscopy in Astronomy; 5.6 The Doppler Effect; 6.1 Telescopes; 6.2 Telescopes Today, with Picking the Best Observing Sites and The Resolution of a Telescope; 6.3 Visible-Light Detectors and Instruments; 6.4 Radio Telescopes, with Radio Interferometry; 6.5 Observations outside Earth's Atmosphere; 6.6 The Future of Large Telescopes; 17.1 The Brightness of Stars; 19.2 Surveying the Stars; and 24.7 Gravitational Wave Astronomy.
+
+The accessible reading spine. The pages seen do not treat hour angle, airmass, calibration frames, the CCD signal-to-noise equation, or spectral resolving power, so those come from the UFRGS pages, the Stellarium guide, and the Astropy guide, or are derived in the lessons.
+
+The preface states a Creative Commons Attribution-NonCommercial-ShareAlike licence, and the pages say the book may not be used to train large language models without OpenStax's written permission. Nothing is copied here. Bibliography, section titles, and licence checked on 2026-12-10.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_02TXAQSZ8TP2EMEWHPHHX3TWK5

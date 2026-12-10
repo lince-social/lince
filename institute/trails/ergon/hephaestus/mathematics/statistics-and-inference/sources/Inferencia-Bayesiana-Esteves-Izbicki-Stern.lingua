@@ -1,0 +1,11 @@
+Import "../Statistics-and-inference.lingua"
+
+Inferência Bayesiana — Luís Gustavo Esteves, Rafael Izbicki and Rafael Bassi Stern (@stat-source-bayesiana: 0, is #reference, #part-of @stat-sources) { r_4JT7HCKKSJ7FRYF3NTHQF79XJN
+Luís Gustavo Esteves, Rafael Izbicki and Rafael Bassi Stern. *Inferência Bayesiana* (Livro de Inferência Bayesiana), lecture notes built with knitr and LaTeX, maintained in a public repository; linked from Rafael Izbicki's page among his Portuguese materials. Português. [Repository with source and compiled book.pdf](https://github.com/rbstern/bayesian_inference_book) · [author's page listing it](https://www.rafaelizbicki.com).
+
+The Portuguese companion, and the main source for the Bayesian lesson. Its table of contents: 1 Revisão; 2 Aprendizado e atualização de incertezas (2.1 O Teorema de Bayes, 2.2 Modelo estatístico); 3 Coerência e Probabilidade: como evitar prejuízos certos?; 4 Explorando o modelo estatístico (4.1 Predições usando o modelo estatístico, 4.3 Famílias conjugadas, with 4.3.1 O modelo beta-binomial and 4.3.2 O modelo normal-normal); 5 a review; 6 Tomando decisões conscientemente; 7 Inferência Bayesiana (7.1 Estimação Pontual, 7.2 Regiões de credibilidade, 7.3 Testes de hipótese, 7.4 Princípio da verossimilhança); 8 a review; 9 Estatística Bayesiana Computacional (Monte Carlo, Markov chain Monte Carlo, Metropolis–Hastings, Gibbs); 10 Revisão final. Round 1 assigns 2.1–2.2, 4.3.1 and 7.1–7.2; chapters 6 and 9 serve round 2.
+
+**Access and licence.** The repository README and LICENSE.txt state Creative Commons Attribution-ShareAlike 4.0 International. **Inspected 2026-12-10:** the repository page and README (title, authors, licence, build steps, file list), the repository's book.toc file (the table of contents above) and the author's page listing. The compiled book.pdf itself was not opened, so no passage was read.
+
+**Return:** [Statistics and inference sources — open textbooks, two MIT courses and a Portuguese Bayesian text](../Sources.lingua#r_3RQKFGPAFWDJ67Z7X6V4JK3XK3).
+} r_4JT7HCKKSJ7FRYF3NTHQF79XJN

@@ -1,0 +1,11 @@
+Import "../Algebra.lingua"
+
+Group Theory, version 4.01 — J. S. Milne (@alg-src-milne: 0, is #reference, #part-of @alg-sources) { r_56WNJ7A5H375DMCG7P0Q9NE7FF
+James S. Milne. *Group Theory*, course notes, version 4.01, 2021 (version 4.00 is dated 23 June 2021). English. [Author's page with the PDF and history](https://www.jmilne.org/math/CourseNotes/gt.html).
+
+Chapters: 1 Basic Definitions and Results; 2 Free Groups and Presentations; Coxeter Groups; 3 Automorphisms and Extensions; 4 Groups Acting on Sets; 5 The Sylow Theorems; Applications; 6 Subnormal Series; Solvable and Nilpotent Groups; 7 Representations of Finite Groups. Round 1 assigns only chapter 1, as a compact graduate-level restatement of groups, subgroups, cosets and Lagrange's theorem that the reader can compare with Judson's longer treatment. Chapters 2–7 belong to later rounds.
+
+The author's page offers the notes as a free PDF under Creative Commons BY-NC-SA 4.0 and states that version 4.0 includes its source files. Inspected on 2026-12-10: the author's page (bibliographic data, licence and chapter list); the PDF itself was not read for this Record.
+
+**Return:** [Algebra sources — school algebra, groups, rings and fields](../Sources.lingua#r_2N56FB0DMFDJAH9A10GNQ6RZ2G).
+} r_56WNJ7A5H375DMCG7P0Q9NE7FF

@@ -1,7 +1,45 @@
-Plasma physics (@plasma-physics: 0, is #chapter, #outline) { r_0S8HNABDKT1SVXEGYD76B04ERN
+Import "Sources.lingua"
+Import "foundations/What-makes-an-ionized-gas-a-plasma.lingua"
+Import "foundations/Debye-shielding-and-the-plasma-parameter.lingua"
+Import "foundations/Plasma-frequency-and-collective-oscillation.lingua"
+Import "motion-and-fluids/Gyration-and-drifts-of-charged-particles.lingua"
+Import "motion-and-fluids/Magnetic-moment-mirrors-and-trapped-particles.lingua"
+Import "motion-and-fluids/Collisions-fluid-equations-and-plasma-beta.lingua"
+Import "motion-and-fluids/Waves-confinement-and-plasmas-at-work.lingua"
+
+Plasma physics (@plasma-physics: 0, is #chapter, #outline, #plasma-physics "foundations/What-makes-an-ionized-gas-a-plasma.lingua#r_BQK1T7YEP9AA9ZYA7Q69198MQW") { r_0S8HNABDKT1SVXEGYD76B04ERN
 Plasma physics studies collective behaviour in matter containing mobile charged particles. The material covers particle motion, electromagnetic coupling, waves, instabilities, transport, confinement, and high-energy-density conditions, connecting laboratory plasmas, fusion research, industrial processing, and naturally occurring space plasmas.
 
-**Common preparation developed:** the [uniform-field motion lesson](../core/Derive-uniform-magnetic-motion-without-assigning-work-to-deflection.lingua) derives signed nonrelativistic motion, center and conserved kinetic energy under a prescribed external field. Its exact investigation distinguishes deflection from work; collective behavior, self-consistent fields, collisions, instabilities and full plasma formation remain pending.
+**Where to begin.** Start with [What makes an ionized gas a plasma](foundations/What-makes-an-ionized-gas-a-plasma.lingua#r_BQK1T7YEP9AA9ZYA7Q69198MQW). The route assumes the electricity and magnetism of the shared physics foundations and introduces the plasma parameters one at a time, each with a worked estimate. It moves from screening and oscillation to single-particle motion, then to the fluid picture, and ends with waves, confinement and applications. [Plasma physics sources — online texts, a formulary, and a fusion reference](Sources.lingua#r_EVBB2B23915TKXV5KFK8QWVG39) lists the readings.
+
+| Reading area | Records |
+| --- | --- |
+| What a plasma is | [What makes an ionized gas a plasma](foundations/What-makes-an-ionized-gas-a-plasma.lingua#r_BQK1T7YEP9AA9ZYA7Q69198MQW) · [Debye shielding and the plasma parameter](foundations/Debye-shielding-and-the-plasma-parameter.lingua#r_C5ATZP914YY2JGWCPA5T3TQE8B) · [Plasma frequency and collective oscillation](foundations/Plasma-frequency-and-collective-oscillation.lingua#r_CDD4FYZ1225Z9MH9PV7BKY0D8Y) |
+| Particle motion, fluids and applications | [Gyration and drifts of charged particles](motion-and-fluids/Gyration-and-drifts-of-charged-particles.lingua#r_CSWRNW98HMYW6SZQ2GF660NHYT) · [Magnetic moment, mirrors, and trapped particles](motion-and-fluids/Magnetic-moment-mirrors-and-trapped-particles.lingua#r_CT9HX1RKYQXPK7JZ7512RRD874) · [Collisions, fluid equations, and plasma beta](motion-and-fluids/Collisions-fluid-equations-and-plasma-beta.lingua#r_DKZQ5P522Z59MF8648KRZRBH9B) · [Waves, confinement, and plasmas at work](motion-and-fluids/Waves-confinement-and-plasmas-at-work.lingua#r_DXC8MT18PKSREYS5XV4X19XW7R) |
+
+**Shared foundations reused.** The [uniform-field motion lesson](../core/Derive-uniform-magnetic-motion-without-assigning-work-to-deflection.lingua#r_00790A783DA8CDBA03CB1FFFF4) derives signed nonrelativistic motion, center and conserved kinetic energy under a prescribed external field. Its exact investigation distinguishes deflection from work; collective behavior, self-consistent fields, collisions, instabilities and full plasma formation remain pending. Further foundations linked rather than repeated: [Poisson, Laplace and boundary data](../electromagnetism/electrostatics/Poisson-Laplace-and-boundary-data.lingua#r_2ED6JFNCPEGRT1P8KTP2Y7WPZG), [Magnetic force, orbits and energy transfer](../electromagnetism/magnetostatics/Magnetic-force-orbits-and-energy-transfer.lingua#r_34G06XMD2AYC7EC9ADQQNQFA0R), [Drude, Lorentz and relaxation models](../electromagnetism/matter/Drude-Lorentz-relaxation-and-macroscopic-response.lingua#r_084K320NPDJ1J0AX7D3K207X50), [Obtain energy entropy and response from a normalized thermal model](../core/Obtain-energy-entropy-and-response-from-a-normalized-thermal-model.lingua#r_008071436CDCAF56B4074E84AD), [Connect a restoring interaction to an oscillating physical state](../core/Connect-a-restoring-interaction-to-an-oscillating-physical-state.lingua#r_008CD8E3B5B6619C71A1297FF2), [Connect many constituents to a macroscopic material state](../core/Connect-many-constituents-to-a-macroscopic-material-state.lingua#r_0830CAE5F449015AF4585C7380), [Integral and local conservation of mass](../fluid-dynamics/balances/Integral-and-local-conservation-of-mass.lingua#r_788QM37A7NFT52RQGTMS01Q89Q) and [Stress, traction and the local momentum equation](../fluid-dynamics/constitutive/Stress-traction-and-the-local-momentum-equation.lingua#r_7CCBAA58W97CSN9A250DXPZNVJ).
 
 **Parent:** [Physics — fields, matter, motion and physical evidence](../Physics.lingua#r_04A5CP8RTBERZEN4XCCDQ3T47W).
+
+**Round 1 foundation block — 2026-12-10.**
+
+*Completed work.* Seven foundation lessons in two folders (foundations: what a plasma is, Debye shielding, plasma frequency; motion-and-fluids: gyration and drifts, mirrors, collisions and fluids, waves and applications), one connected route, five inspected source Records and the sources index.
+
+*Unfinished scope.* Round 2: guiding-centre drifts in full, including gradient and curvature drifts; Coulomb collisions and transport coefficients; two-fluid theory and MHD equilibrium; cold- and warm-plasma waves with cutoffs and resonances; kinetic theory, the Vlasov equation and Landau damping; sheaths and low-temperature plasma processing; plasma diagnostics. Round 3: MHD and microinstabilities, turbulence and transport, toroidal confinement physics, magnetic reconnection, space and astrophysical plasmas, and independent study with published data. The subject keeps its outline mark.
+
+*Next breadth-first step.* Guiding-centre drifts and Coulomb collisions, which complete the single-particle picture and prepare transport and the fluid equations.
+
+*Missing source.* No Portuguese-language source yet; see the sources index.
+
+**TODO — sensitive data.** High-energy-density plasmas and inertial-confinement fusion are named in this subject’s scope. They will be treated only through published general physics: scales, energy balances and published facility results. Target and implosion design, and any detail with weapons relevance, stay out of this trail. The IAEA chapter on inertial fusion energy is not assigned. Safe remaining scope: all magnetic-confinement, space, astrophysical and low-temperature plasma physics, and the general physics of dense plasmas.
+
+*Decisions.* The last lesson has no subject-predicate continuation yet; round 2 attaches there. Example plasma values are representative assumptions, labelled as such; the arithmetic was checked.
+
+*Verification evidence.* The CI-built lingua check printed “checked 14 .lingua file(s)” for this folder with no error lines. The link, assertion-target, Import and duplicate-id script, run over the whole ergon tree, found no fault in this subject’s files; its total of 513 faults is the same set of duplicate-id definitions elsewhere in the tree that the base commit already reports. Every new slug occurs once under the institute. Calculations checked in Python with CODATA constants: the electronvolt–kelvin conversion; Debye lengths and plasma parameters for four plasmas; plasma frequencies and the critical density; electron and proton gyrofrequencies, thermal speeds and Larmor radii; the E × B drift; loss-cone angles; pressures, magnetic pressure and β; the Alfvén speed. Sources inspected: Hutchinson’s online text (chapters and chapter-1 sections), MIT 22.611J (course pages), Fitzpatrick’s notes (chapters and sections), the NRL formulary and the IAEA book (both through archive snapshots of their official pages, with their PDFs’ front matter). Not inspected: Hutchinson’s print PDF, the OCW PDFs, IAEA section titles; no Portuguese source.
 } r_0S8HNABDKT1SVXEGYD76B04ERN
+
+Extension @plasma-physics "lince.vocabulary" {
+ definitions {
+  plasma-physics "A useful continuation through ionized matter, screening, collective oscillation, charged-particle motion, collisions, fluid and kinetic descriptions, waves, confinement and plasmas in nature and industry. Source references and other learning selections keep their own predicates."
+ }
+}

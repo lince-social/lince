@@ -1,0 +1,21 @@
+Import "../Quantum-information-science.lingua"
+
+Gates as unitary operations, and circuits (@qis-gates: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV", #source "../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A", #source "../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S", #quantum-information-science "Two-qubits-tensor-products-and-the-controlled-NOT.lingua#r_G8TZHWRQ2J6WCVGNXP2KN783VA") { r_G6BAJC6194KHF1V9GTJXY055NG
+**Read:** [Basics of quantum information — John Watrous, IBM Quantum Learning](../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV), lesson Quantum circuits, sections Circuits and Inner products and projections; [Quantum Computing: Lecture Notes — Ronald de Wolf](../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A), appendix A Some Useful Linear Algebra and chapter 2 The Circuit Model and the Deutsch-Jozsa Algorithm, up to the Deutsch–Jozsa part; [Quantum Information Science I, MIT 8.370x — Chuang and Shor](../sources/MIT-8-370x-Quantum-Information-Science.lingua#r_EZY76H43KGG9TAZ36CAAFE852S), part 1 week 2, reversible computation.
+
+A closed quantum system evolves by a unitary operation: a linear map U that preserves lengths, so that U†U = I, where U† is the conjugate transpose. Unitaries keep total probability equal to one and are always reversible. In quantum computing they are called gates and drawn as boxes on wires, one wire per qubit, read from left to right. Measurements, drawn at the end, are not unitary.
+
+The most used one-qubit gates are written as two-by-two matrices acting on the column (α, β). The Pauli X gate swaps the amplitudes, a quantum NOT. The Z gate flips the sign of the |1⟩ amplitude, changing relative phase without changing standard-basis probabilities. The Hadamard gate H = (1/√2) times the matrix with rows (1, 1) and (1, −1) maps |0⟩ to |+⟩ and |1⟩ to |−⟩, and back again. Phase gates rotate the Bloch sphere about its vertical axis.
+
+**Worked example.** Apply H to |0⟩: the result is |+⟩, and a measurement gives 0 or 1 with probability ½ each. Apply H again: the amplitudes recombine to |0⟩ exactly, because H times H is the identity. A random coin flipped twice stays random; the quantum gate undoes itself because the two paths to |1⟩ carry opposite signs and cancel. Multiplying the matrices shows that H Z H = X: a phase flip sandwiched between Hadamards is a bit flip. Both products were checked numerically.
+
+Reversibility has a cost and a lesson. Classical gates such as AND discard information and cannot be implemented directly as unitaries; they are embedded in reversible gates with extra wires, such as the Toffoli gate. Any classical computation can be done reversibly, so a quantum computer can do anything a classical one can, with modest overhead.
+
+**Work:** verify by matrix multiplication that X, Z and H are unitary and that each is its own inverse. Compute the action of the circuit H, then Z, then H on |0⟩ and on |1⟩, and explain the result as interference of two paths. Then show that the gate S = diag(1, i) is unitary but not its own inverse, and find its inverse.
+
+The finite complex linear algebra is developed in [Derive the adjoint from the pairing and preserve composition order](../../../mathematics/core/Derive-the-adjoint-from-the-pairing-and-preserve-composition-order.lingua#r_0059AAD309397F8950E26E3CEC) and [Resolve a finite Hermitian model with explicit eigenvectors and projectors](../../../mathematics/core/Resolve-a-finite-Hermitian-model-with-explicit-eigenvectors-and-projectors.lingua#r_005654A44ED120041A95A87694); the physical link between unitary evolution and a Hamiltonian in [Connect a Hamiltonian to unitary evolution and measurable phase differences](../../core/Connect-a-Hamiltonian-to-unitary-evolution-and-measurable-phase-differences.lingua#r_001692F75C18D33546CD6B40A9).
+
+**Continue:** [Two qubits, tensor products, and the controlled NOT](Two-qubits-tensor-products-and-the-controlled-NOT.lingua#r_G8TZHWRQ2J6WCVGNXP2KN783VA).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_G6BAJC6194KHF1V9GTJXY055NG

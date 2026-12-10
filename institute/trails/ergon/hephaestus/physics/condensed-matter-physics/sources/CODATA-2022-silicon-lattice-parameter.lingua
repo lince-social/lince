@@ -1,0 +1,13 @@
+Import "../Condensed-matter-physics.lingua"
+
+Lattice parameter of silicon, CODATA 2022 — NIST (@cmp-codata-si: 0, is #reference, #part-of @cmp-sources) { r_SEQCQZZRNDNYHD2BBQH8TAZNPN
+NIST Physical Measurement Laboratory. The NIST Reference on Constants, Units, and Uncertainty, NIST Standard Reference Database 121, CODATA 2022 adjustment: lattice parameter of silicon. English. [Value page](https://physics.nist.gov/cgi-bin/cuu/Value?asil) · [Constants home](https://physics.nist.gov/cuu/Constants/).
+
+Value read on the check date: a = 5.431 020 511 × 10⁻¹⁰ m, with standard uncertainty 0.000 000 089 × 10⁻¹⁰ m, about 543.102 pm. The value refers to an idealized silicon crystal under reference conditions defined in the CODATA adjustment; those conditions were not read in round 1, so check them before any comparison at the parts-per-million level.
+
+Silicon's lattice parameter is among the best-measured lengths in physics, because silicon crystals link X-ray wavelengths to the metre and served in determining the Avogadro constant. The lattice and diffraction lessons use it as their measured reference. Other constants in the calculations are exact SI values or standard CODATA values from the same site.
+
+NIST data pages carry U.S. government terms; cite the adjustment and access date. Value and uncertainty checked on 2026-12-10.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_SEQCQZZRNDNYHD2BBQH8TAZNPN

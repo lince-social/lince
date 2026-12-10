@@ -1,0 +1,22 @@
+Import "Applied-mathematics-and-mathematical-modelling.lingua"
+Import "sources/GAIMME-COMAP-SIAM-2019.lingua"
+Import "sources/Math-Modeling-Getting-Started-SIAM.lingua"
+Import "sources/MIT-OCW-18-311-Principles-of-Applied-Mathematics.lingua"
+Import "sources/Scaling-of-Differential-Equations-Langtangen-Pedersen.lingua"
+Import "sources/Diniz-Equacoes-de-Diferencas-SBMAC.lingua"
+
+Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations (@amm-sources: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling) { r_AKDY68Z2ME4Y2JFRPY1A1K0VHN
+The guides describe the modelling cycle; the course and books supply the mathematics of balances, scaling and discrete models; the lessons add original explanations, checked worked examples and exercises. Free-to-read material without an open licence is distinguished from openly licensed material in each Record. Source links do not add a Record to the `applied-mathematics-and-mathematical-modelling` learning selection.
+
+- [GAIMME, second edition — COMAP and SIAM](sources/GAIMME-COMAP-SIAM-2019.lingua#r_BGP87DS53MJTVWWQ7KWWZ1YJB0): what modelling is and how it proceeds, at every level.
+- [Math Modeling: Getting Started and Getting Solutions — SIAM handbook](sources/Math-Modeling-Getting-Started-SIAM.lingua#r_BHTYKBR01FCVFJYAGKB2RYD8T8): the practical steps of a modelling project.
+- [Principles of Applied Mathematics, MIT 18.311, Spring 2014 — Rodolfo Rosales](sources/MIT-OCW-18-311-Principles-of-Applied-Mathematics.lingua#r_BJ3ESPMK9R18GS85FKGSNAMNPP): conservation laws, continuum models and dimensional analysis.
+- [Scaling of Differential Equations — Hans Petter Langtangen and Geir K. Pedersen](sources/Scaling-of-Differential-Equations-Langtangen-Pedersen.lingua#r_BXD691TRQN6PFDQ0BG0M0VBV0X): scaling model equations to dimensionless form.
+- [Equações de Diferenças e Sistemas com Aplicações Biológicas — Geraldo Lúcio Diniz, SBMAC](sources/Diniz-Equacoes-de-Diferencas-SBMAC.lingua#r_BYGW8TFHZW74J6TAV9RE72WWR8): Brazilian Portuguese text on modelling with difference equations.
+
+A shared Inquiry source is also used: [Street-Fighting Mathematics — Mahajan](../../inquiry/quantitative-literacy/sources/Street-Fighting-Mathematics.lingua#r_082F9E0A0TMB43HS5DHW4PZHSA), for dimensions, easy cases and approximation. It keeps its own Record rather than being duplicated here.
+
+Access, licences and contents were checked on 2026-12-10 where hosts permitted; SIAM's pages refused automated access, which each affected Record states. Books, PDFs and course media stay external; download authorized copies to your own study storage when useful, never into this repository.
+
+**Return:** [Applied mathematics and mathematical modelling](Applied-mathematics-and-mathematical-modelling.lingua#r_1TNNPVRP2TYCN2GW6FYAJYQAW4).
+} r_AKDY68Z2ME4Y2JFRPY1A1K0VHN

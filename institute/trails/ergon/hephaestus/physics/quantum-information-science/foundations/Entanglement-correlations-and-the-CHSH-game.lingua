@@ -1,0 +1,21 @@
+Import "../Quantum-information-science.lingua"
+
+Entanglement, correlations, and the CHSH game (@qis-chsh: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV", #source "../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A", #source "../sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5", #quantum-information-science "../protocols/No-cloning-teleportation-and-superdense-coding.lingua#r_GSN4X8CFE2TMG73EHWJQM3TNC0") { r_GQPB46JQ4PFKTRW012SN9GFPY6
+**Read:** [Basics of quantum information — John Watrous, IBM Quantum Learning](../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV), lesson Entanglement in action, section CHSH game; [Quantum Computing: Lecture Notes — Ronald de Wolf](../sources/Quantum-Computing-Lecture-Notes-de-Wolf.lingua#r_F04BBBWA5HSXQQ5VC366QEJ78A), chapter 17 Entanglement and Non-Locality, its opening and the CHSH part; [Quantum Computation, Physics 219 — John Preskill, lecture notes](../sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5), chapter 1 Introduction and Overview, the passages on entanglement, as orientation.
+
+The CHSH game makes entanglement measurable. A referee sends random bits x to Alice and y to Bob, who are far apart and cannot communicate. They answer bits a and b. They win if a ⊕ b, their sum modulo two, equals the product x·y: they must agree unless both questions are 1, when they must disagree. Any classical strategy, including shared random numbers prepared in advance, wins at most 3/4 of the time; checking the sixteen deterministic strategies proves it, and randomness cannot beat the best of them.
+
+If Alice and Bob share the Bell state Φ⁺, they can do better. Each measures in a basis chosen by the question bit: Alice at angle 0 or π/4, Bob at π/8 or −π/8, measuring along real directions in the qubit plane. Every pair of choices then has a winning probability of cos²(π/8) ≈ 0.854. In correlation form, the CHSH quantity S, a combination of four averaged products of ±1 outcomes, is at most 2 classically and reaches 2√2 ≈ 2.83 quantumly; the winning probability is ½ + S/8.
+
+**Worked example.** Using the Bell state and the four measurement directions above, compute each correlation as the expectation of the product of two ±1 observables. Three correlations equal cos(π/4) and the fourth −cos(π/4), so S = 4 × 0.7071 ≈ 2.828, and the winning probability is ½ + 2.828/8 ≈ 0.854. This was checked by direct four-by-four matrix computation in Python.
+
+Experiments with photons, atoms and superconducting circuits have violated the classical bound, with increasingly careful closing of loopholes. The violation does not allow signalling: Alice’s own outcomes are uniformly random whatever Bob does, and the correlation only appears when their records are compared over an ordinary channel. Entanglement is a resource for protocols, not a faster-than-light telephone.
+
+**Work:** enumerate the sixteen deterministic classical strategies and confirm that none wins more than three of the four question pairs. Compute the quantum winning probability for each question pair with the angles given. Then show that Alice’s outcome probabilities do not depend on Bob’s choice of angle, and explain why that blocks signalling.
+
+The careful separation of entanglement from classical correlation, and of marginal from joint statistics, is in [Introduce composite states and separate entanglement from a classical correlation](../../core/Introduce-composite-states-and-separate-entanglement-from-a-classical-correlation.lingua#r_002A260BF999C8071224251C96).
+
+**Continue:** [No cloning, teleportation, and superdense coding](../protocols/No-cloning-teleportation-and-superdense-coding.lingua#r_GSN4X8CFE2TMG73EHWJQM3TNC0).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_GQPB46JQ4PFKTRW012SN9GFPY6

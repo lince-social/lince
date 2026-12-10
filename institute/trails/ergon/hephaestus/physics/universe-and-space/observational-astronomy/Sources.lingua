@@ -1,0 +1,26 @@
+Import "Observational-astronomy.lingua"
+Import "sources/Astronomy-2e-OpenStax.lingua"
+Import "sources/Astronomia-e-Astrofisica-UFRGS.lingua"
+Import "sources/Ensino-de-optica-com-construcao-de-telescopios-RBEF.lingua"
+Import "sources/Stellarium-User-Guide.lingua"
+Import "sources/CCD-Data-Reduction-Guide-Astropy.lingua"
+Import "sources/Gaia-Data-Release-3-ESA.lingua"
+Import "sources/Astronomical-Data-in-Python-Downey.lingua"
+Import "sources/MIT-Hands-On-Astronomy.lingua"
+
+Observational astronomy sources — open books, guides, data, and Portuguese texts (@obs-sources: 0, is #chapter, #part-of @observational-astronomy) { r_00D15MNMYKX7QPMBSJF5A092C3
+OpenStax Astronomy 2e is the accessible reading spine for the sky, light, and instruments. The UFRGS pages are the Portuguese companion and supply coordinates, sidereal time, extinction, and CCD processing; a Revista Brasileira de Ensino de Física article adds telescope building. The Stellarium guide supports practice with free planetarium software, the Astropy CCD guide supports image calibration with open code, Gaia Data Release 3 and Downey's notebooks support catalogue work, and MIT 12.409 gives a model observing course. Source links do not add a Record to the subject's learning selection.
+
+- [Astronomy 2e, sky and instrument chapters — Fraknoi, Morrison, and Wolff, OpenStax](sources/Astronomy-2e-OpenStax.lingua#r_02TXAQSZ8TP2EMEWHPHHX3TWK5) — open textbook, CC BY-NC-SA 4.0.
+- [Astronomia e Astrofísica, sky and instrument pages — Kepler de Souza Oliveira Filho and Maria de Fátima Oliveira Saraiva, UFRGS](sources/Astronomia-e-Astrofisica-UFRGS.lingua#r_0RG2CSCYXTA743WNCW6GCAKGJY) — Portuguese, free online, all rights reserved.
+- [Abordando o ensino de óptica através da construção de telescópios — Bernardes, Barbosa, Iachel, Batagin Neto, Pinheiro, and Scalvi](sources/Ensino-de-optica-com-construcao-de-telescopios-RBEF.lingua#r_210B20WGEYG716S76XHXVJ3Z5K) — Portuguese, open access with a CC BY 4.0 badge.
+- [Stellarium 26.3 User Guide — Georg Zotti and Alexander Wolf, editors](sources/Stellarium-User-Guide.lingua#r_26MSFC943FZF5ZFYB84EDHT89D) — GNU Free Documentation License 1.3.
+- [CCD Data Reduction Guide — Matt Craig and Lauren Chambers, Astropy](sources/CCD-Data-Reduction-Guide-Astropy.lingua#r_2G7YK10Q44MGGSDG7WW061TYG8) — CC BY 4.0.
+- [Gaia Data Release 3 — European Space Agency and the Gaia Data Processing and Analysis Consortium](sources/Gaia-Data-Release-3-ESA.lingua#r_2M12VZGJKYK6S0AGKXRC3MDN4S) — CC BY-NC 3.0 IGO.
+- [Astronomical Data in Python — Allen B. Downey](sources/Astronomical-Data-in-Python-Downey.lingua#r_2W5AFS13HMMN2H60FVAAH5B2ZP) — text CC BY 4.0, code MIT.
+- [Hands-On Astronomy, Observing Stars and Planets — James Elliot, MIT 12.409](sources/MIT-Hands-On-Astronomy.lingua#r_3FBB8CWTH5NKF0KH8EJNZY739F) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
+
+All eight were opened on 2026-12-10 through their official pages; each Record says what was and was not seen. Philip Massey's IRAF guides to CCD reduction and photometry and Massey and Hanson's Astronomical Spectroscopy, arXiv:1010.5270, were found but their contents were not opened, so they are not listed; they are candidates for round 2. No open source seen states the CCD signal-to-noise equation or spectral resolving power, so the lessons derive them. Books, PDFs, software, and data stay external to this repository.
+
+**Return:** [Observational astronomy](Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW).
+} r_00D15MNMYKX7QPMBSJF5A092C3

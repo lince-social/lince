@@ -1,0 +1,13 @@
+Import "../Information-and-coding-theory.lingua"
+
+Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441 (@ict-src-mit6441: 0, is #reference, #part-of @ict-sources) { r_8V9FH1TFVCJC3KNFGDD433X8N7
+Yury Polyanskiy (instructor) and Yihong Wu. *6.441 Information Theory*, Spring 2016, lecture notes. Massachusetts Institute of Technology, MIT OpenCourseWare; graduate level. English. [Course home](https://ocw.mit.edu/courses/6-441-information-theory-spring-2016/) · [lecture notes](https://ocw.mit.edu/courses/6-441-information-theory-spring-2016/pages/lecture-notes/).
+
+**Passages used.** Part I *Information Measures*: chapter 1 *Information measures: Entropy and divergence* and chapter 2 *Information measures: Mutual information*; Part II *Lossless Data Compression*: chapter 6 *Variable-length Lossless Compression*; Part IV *Channel Coding*: chapter 14 *Channel coding* and chapter 16 *Linear codes. Channel capacity.* The remaining chapters (hypothesis testing, achievability bounds, Gaussian channels, rate-distortion theory, multiple-access channels) are the rigorous spine for rounds 2 and 3. These notes are mathematically demanding; in round 1 read them after the corresponding accessible lesson, as a statement of the precise theorems.
+
+**Licence.** The OCW course page links CC BY-NC-SA 4.0.
+
+**Inspection, 10 December 2026:** the course page (instructor, term, licence, materials) and the lecture-notes page (authors and all 28 chapter titles in six parts) were read. The chapter PDFs were not opened.
+
+**Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
+} r_8V9FH1TFVCJC3KNFGDD433X8N7

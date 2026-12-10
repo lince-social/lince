@@ -1,0 +1,11 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Notas Para o Curso de Medida e Integração — Daniel V. Tausk (@rca-source-tausk-medida: 0, is #reference, #part-of @rca-sources) { r_37XM02PB1GC19ER804QY88B5D4
+Daniel V. Tausk (IME-USP). *Notas Para o Curso de Medida e Integração*, dated 9 August 2004, LaTeX source NotasMedida.tex, published with build instructions for PDF and HTML in a repository maintained by Leonardo T. Rolla. Português. [Repository](https://github.com/leorolla/tauskmedida).
+
+The measure-theory text for round 3 of this subject and for measure-theoretic probability, cited now so that the integrability lesson can name where the Lebesgue theory continues. Its first chapter, *Medida de Lebesgue e Espaços de Medida*, has sections on arithmetic on the extended real line, the measure problem, volume of rectangular blocks, Lebesgue measure on ℝⁿ, Cantor sets and non-measurable sets. Later chapters were not inspected.
+
+**Access and licence.** The README states CC BY-SA 4.0. No compiled PDF is published. **Inspected 2026-12-10:** the repository page and README (title, author, licence, build instructions) and the opening of the LaTeX source (title, date, first chapter and its sections). Everything after the first chapter's section list was **not inspected**.
+
+**Return:** [Real and complex analysis sources — open books, two MIT courses and Portuguese notes](../Sources.lingua#r_2Z9R2A4MDP2PWY579Y5ST9GGPA).
+} r_37XM02PB1GC19ER804QY88B5D4

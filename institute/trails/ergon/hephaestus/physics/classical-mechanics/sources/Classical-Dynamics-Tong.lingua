@@ -1,0 +1,13 @@
+Import "../Classical-mechanics.lingua"
+
+Classical Dynamics — David Tong (@clm-tong-classical: 0, is #reference, #part-of @clm-sources) { r_DF45RF34MJ4948RWNXB03R2YFG
+David Tong, University of Cambridge. Classical Dynamics, lecture notes for final-year undergraduates, with four problem sheets. English. [Author's course page and notes](https://davidtong.org/teaching/classical-dynamics/).
+
+Chapters as listed: 1 Newtonian Mechanics; 2 The Lagrangian Formulation (principle of least action, changing coordinate systems, constraints and generalised coordinates, Noether's theorem and symmetries, applications, small oscillations and stability); 3 The Motion of Rigid Bodies (kinematics, the inertia tensor, Euler's equations, free tops, Euler's angles, the heavy symmetric top, deformable bodies); 4 The Hamiltonian Formulation (Hamilton's equations, Liouville's theorem, Poincaré recurrence, Poisson brackets, canonical transformations, action–angle variables, adiabatic invariants, Hamilton–Jacobi theory, the relationship to quantum mechanics).
+
+It is the formal reading for the Lagrangian, Hamiltonian, and rigid-body lessons and the main text for round 2. Another trail in this repository already cites it for mechanical design; this Record serves the physics subject separately.
+
+The course page shows no date or licence; treat the notes as freely readable author-hosted material and keep them external. Course page and chapter topics checked on 2026-12-10.
+
+**Return:** [Classical mechanics sources — open books, lecture notes, and courses](../Sources.lingua#r_CFV970FS0JXNFZQGT8JDGMDSMQ).
+} r_DF45RF34MJ4948RWNXB03R2YFG

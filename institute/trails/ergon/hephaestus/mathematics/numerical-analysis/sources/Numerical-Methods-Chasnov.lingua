@@ -1,0 +1,13 @@
+Import "../Numerical-analysis.lingua"
+
+Numerical Methods, lecture notes for Math 3311 — Jeffrey R. Chasnov (@na-chasnov: 0, is #reference, #part-of @na-sources) { r_V5N04NM8CTV8VY2B9XDFXF02B4
+Jeffrey R. Chasnov, Hong Kong University of Science and Technology. **Numerical Methods**, lecture notes for the course Math 3311. English. [Author's notes page](https://www.math.hkust.edu.hk/~machas/?menu=3) · [PDF](https://www.math.hkust.edu.hk/~machas/numerical-methods.pdf). A different set of his notes, **Scientific Computing** (from a Harvey Mudd course), is on LibreTexts under CC BY 3.0: [LibreTexts book](https://math.libretexts.org/Bookshelves/Scientific_Computing_Simulations_and_Modeling/Scientific_Computing_(Chasnov)).
+
+**Access:** the HKUST page states no licence, only the site footer "Copyright © HKUST. All rights reserved."; read and link the PDF, do not copy it. The LibreTexts book is openly licensed and can serve where an adaptable text is needed.
+
+**Inspected on 10 December 2026:** the HKUST page and the PDF's bookmarks (its title page, date and licence text could not be read), and the LibreTexts book's licence and chapter list. Math 3311 notes: 1 IEEE Arithmetic (including 1.10 Machine epsilon and 1.12 Roundoff error example); 2 Root Finding (2.1 Bisection Method; 2.2 Newton's Method; 2.3 Secant Method; 2.4 Order of convergence); 3 Systems of equations (3.1 Gaussian Elimination; 3.2 LU decomposition; 3.3 Partial pivoting; 3.4 Operation counts); 4 Least-squares approximation; 5 Interpolation (5.1 Polynomial interpolation, with Vandermonde, Lagrange and Newton forms; 5.3 Cubic spline interpolation); 6 Integration (6.1.2 Trapezoidal rule; 6.1.3 Simpson's rule; 6.2 Composite rules; 6.3 Local versus global error; 6.4 Adaptive integration); 7 Ordinary differential equations (7.2.1 Euler method through 7.2.5 Adaptive Runge-Kutta Methods). LibreTexts Scientific Computing, Part I: 1 IEEE Arithmetic; 2 Root Finding; 3 Integration; 4 Differential Equations; 5 Linear Algebra; 6 Finite Difference Approximation; 7 Iterative Methods; 8 Interpolation; 9 Least-Squares Approximation.
+
+**How to use it:** short, clear notes that state each method and its error in a few pages; useful for review after a textbook section.
+
+**Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).
+} r_V5N04NM8CTV8VY2B9XDFXF02B4

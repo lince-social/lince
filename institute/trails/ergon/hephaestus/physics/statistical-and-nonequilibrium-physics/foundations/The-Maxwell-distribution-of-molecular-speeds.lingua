@@ -1,0 +1,21 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+
+The Maxwell distribution of molecular speeds (@snp-maxwell: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/University-Physics-Volume-2-Kinetic-Theory-OpenStax.lingua#r_4Y7YG7WSAVN05K4ZZQCVEWG8T2", #source "../sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P", #statistical-and-nonequilibrium-physics "Equipartition-heat-capacities-and-where-classical-physics-fails.lingua#r_0SBHB30YFXR5B0Z93YDWJD4AQT") { r_3VFQVZJT5WSY5MXH76G58MP3XK
+**Read:** [University Physics Volume 2, chapter 2 — OpenStax](../sources/University-Physics-Volume-2-Kinetic-Theory-OpenStax.lingua#r_4Y7YG7WSAVN05K4ZZQCVEWG8T2), sections 2.2 Pressure, Temperature, and RMS Speed and 2.4 Distribution of Molecular Speeds; [Statistical Physics lecture notes — David Tong](../sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P), chapter 2, section Maxwell Distribution.
+
+In a gas at temperature T the molecules do not share one speed. The canonical weight of a molecule with velocity v is proportional to exp(−mv²/(2k_BT)), the Boltzmann factor for its kinetic energy. Each velocity component is therefore normally distributed with mean zero and variance k_BT/m. Converting from velocity to speed brings in the area of a sphere of radius v, and the speed distribution becomes f(v) = 4π (m/(2πk_BT))^(3/2) v² exp(−mv²/(2k_BT)): it starts at zero, rises as v², peaks and falls off rapidly.
+
+Three characteristic speeds summarise it: the most probable speed √(2k_BT/m), the mean speed √(8k_BT/(πm)) and the root-mean-square speed √(3k_BT/m), always in the ratio 1 : 1.128 : 1.225. The rms speed connects to pressure, as the core showed by counting momentum transfer at a wall; the mean speed governs how often molecules hit a surface and how fast they leak through a small hole (*effusion*), which is proportional to √(1/m) at fixed temperature.
+
+The long tail matters more than its size suggests. Chemical reactions, evaporation and the escape of gases from planetary atmospheres depend on the few fast molecules with energies several times k_BT, and their fraction falls exponentially with energy. Light hydrogen and helium, whose tails extend to high speeds, leak from Earth's atmosphere over geological time; heavier nitrogen and oxygen do not. The distribution was among the first predictions of statistical physics to be tested directly, with molecular beams and rotating slotted discs.
+
+**Worked example.** For nitrogen (m = 28.0134 u) at 300 K: most probable speed 422 m/s, mean speed 476 m/s, rms speed 517 m/s. Hydrogen molecules at the same temperature have an rms speed of 1927 m/s. Helium effuses through a small hole √(39.948/4.0026) = 3.16 times faster than argon at the same temperature and number density. (Checked with python3 with exact k_B and the 2019 atomic mass unit.)
+
+**Work:** derive the three characteristic speeds from f(v). Then compute the fraction of nitrogen molecules at 300 K faster than 1000 m/s (integrate f(v) numerically or with the error function) and repeat at 600 K; explain why a modest temperature rise speeds up processes that need fast molecules so much. Compare the escape speed from Earth, 11.2 km/s, with the rms speeds of hydrogen and nitrogen in the upper atmosphere (take 1000 K).
+
+The wall-pressure derivation is in the core's [Derive a wall pressure from momentum transfer and velocity moments](../../core/Derive-a-wall-pressure-from-momentum-transfer-and-velocity-moments.lingua#r_0E97E7965A096183F866D6F07C); normal distributions and probability densities over intervals are in [Assign continuous probability to intervals rather than individual density values](../../../inquiry/core/Assign-continuous-probability-to-intervals-rather-than-individual-density-values.lingua#r_001CB0C3AE88E7CFC0E0B77898).
+
+**Continue:** [Equipartition, heat capacities and where classical physics fails](Equipartition-heat-capacities-and-where-classical-physics-fails.lingua#r_0SBHB30YFXR5B0Z93YDWJD4AQT).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_3VFQVZJT5WSY5MXH76G58MP3XK

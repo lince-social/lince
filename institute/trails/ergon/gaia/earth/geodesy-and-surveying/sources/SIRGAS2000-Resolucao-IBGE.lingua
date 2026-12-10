@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Resolução R.PR 1/2005, SIRGAS2000 as the Brazilian geodetic reference — IBGE (@gds-ibge-sirgas: 0, is #reference, #part-of @gds-sources) { r_RBPYYGC3V1702BFYK6VN8E0180
+IBGE. Resolução do Presidente R.PR – 1/2005: altera a caracterização do Sistema Geodésico Brasileiro. Dated 25 February 2005, signed by Eduardo Pereira Nunes, president. Português brasileiro. [IBGE page of the reference-system change project (PMRG)](https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/sirgas/16691-projeto-mudanca-do-referencial-geodesico-pmrg.html) and [resolution PDF](https://geoftp.ibge.gov.br/metodos_e_outros_documentos_de_referencia/normas/rpr_01_25fev2005.pdf).
+
+As seen: article 1 changes the characterisation of the Brazilian Geodetic System "na forma do ANEXO", and article 2 revokes section 2.1 of chapter I of resolution R.PR 22 of 21 July 1983. This is the legal act by which Brazil adopted SIRGAS2000; the same page links Resolução 1/2015, which concluded the transition, not opened here. Use it in the reference-system lessons to see that a datum is also an official, dated decision.
+
+Inspection limit: the annex, which holds the system's defining parameters, appears to be images and was not read on 2026-12-10; the lessons take the ellipsoid parameters from the EPSG registry instead. No licence statement was seen. Not copied.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_RBPYYGC3V1702BFYK6VN8E0180

@@ -1,0 +1,28 @@
+Import "Mathematical-foundations-logic-and-proof.lingua"
+Import "sources/Sets-Logic-Computation-Open-Logic.lingua"
+Import "sources/Conjuntos-Logica-Computacao-Open-Logic.lingua"
+Import "sources/Mathematical-Reasoning-Sundstrom.lingua"
+Import "sources/Infinite-Descent-Newstead.lingua"
+Import "sources/SEP-Set-Theory-Bagaria.lingua"
+Import "sources/SEP-Goedel-Incompleteness-Raatikainen.lingua"
+Import "sources/SEP-Turing-Machines-De-Mol.lingua"
+
+Mathematical foundations, logic, and proof sources — open books and reference entries (@mflp-sources: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof) { r_BM0WQ422S6JFD6M894X8NWZW0R
+The sustained reading pairs open proof-writing books with an open metalogic text in English and Portuguese and three reference entries of the Stanford Encyclopedia of Philosophy. The lessons give original explanations and examples and point to exact chapters and sections. All books and entries stay external.
+
+The following new source Records belong to this subject:
+
+- [Sets, Logic, Computation: An Open Introduction to Metalogic — Richard Zach and the Open Logic Project](sources/Sets-Logic-Computation-Open-Logic.lingua#r_BP2HENX5FW0FZER9W9P506BNC4)
+- [Conjuntos, Lógica, Computação: Uma Introdução Aberta à Metalógica — Richard Zach, translated by Pedro Lima](sources/Conjuntos-Logica-Computacao-Open-Logic.lingua#r_BSA1DNDJ84H60EPP6YS202HTTX)
+- [Mathematical Reasoning: Writing and Proof, version 3 — Ted Sundstrom](sources/Mathematical-Reasoning-Sundstrom.lingua#r_BX4HYXQBA2PH1V7X12AD7A4G6J)
+- [An Infinite Descent into Pure Mathematics — Clive Newstead](sources/Infinite-Descent-Newstead.lingua#r_C0Y2V2KAS3GXYTMQXV07806ADE)
+- [Set Theory — Joan Bagaria, Stanford Encyclopedia of Philosophy](sources/SEP-Set-Theory-Bagaria.lingua#r_CZCV3Q5PXW2MHQBTZWPSA5JD8N)
+- [Gödel's Incompleteness Theorems — Panu Raatikainen, Stanford Encyclopedia of Philosophy](sources/SEP-Goedel-Incompleteness-Raatikainen.lingua#r_DRRJE5E21CZQJ8Y0KZNA02R24E)
+- [Turing Machines — Liesbeth De Mol, Stanford Encyclopedia of Philosophy](sources/SEP-Turing-Machines-De-Mol.lingua#r_DYYSF9XKWB3MWHJZ8WBBCP3N5E)
+
+Shared mathematics sources used here, kept in their own Records: [Book of Proof — Richard Hammack](../sources/Book-of-Proof-Hammack.lingua#r_027C6E588EEF719F2C13655FF8), the main proof-writing text for the first six lessons; [forall x Calgary formal logic](../sources/forall-x-Calgary-formal-logic.lingua#r_00A7D972F37307C8A2E5871D87), already used by the foundations and structures block for formal logic; and [Mathematics for Computer Science Lehman Leighton and Meyer](../sources/Mathematics-for-Computer-Science-Lehman-Leighton-and-Meyer.lingua#r_004640451E14878C1AA242D107) for proofs about computation.
+
+All new entries were checked on 10 December 2026. The Open Logic Project books are CC BY 4.0, Newstead's book CC BY-SA 4.0 and Sundstrom's CC BY-NC-SA 3.0; the encyclopedia entries are free to read under the encyclopedia's terms, with authors keeping copyright. A Portuguese OBMEP booklet on induction and a 2025 Portuguese book from Atena Editora were considered but not added, because their texts or licences could not be read on the check date.
+
+**Return:** [Mathematical foundations, logic, and proof](Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_BM0WQ422S6JFD6M894X8NWZW0R

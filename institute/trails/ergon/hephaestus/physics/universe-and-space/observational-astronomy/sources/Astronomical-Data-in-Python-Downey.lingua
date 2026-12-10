@@ -1,0 +1,13 @@
+Import "../Observational-astronomy.lingua"
+
+Astronomical Data in Python — Allen B. Downey (@obs-downey: 0, is #reference, #part-of @obs-sources) { r_2W5AFS13HMMN2H60FVAAH5B2ZP
+Allen B. Downey. Astronomical Data in Python: Notebooks, 2023, built from the Carpentries lesson Foundations of Astronomical Data Science, which the page says was retired in 2026. English. [Notebooks](https://allendowney.github.io/AstronomicalData/).
+
+Notebooks seen: 1 Queries; 2 Coordinates and Units; 3 Proper Motion; 4 Transformation and Selection; 5 Joining Tables; 6 Photometry; 7 Visualization. They use the Gaia archive and Pan-STARRS data, so they practise catalogue queries, coordinate transformations, cross-matching, and selection.
+
+The practical companion for the surveys lesson. The page does not state which Gaia release the notebooks query, so check the queries against the current archive before relying on their numbers.
+
+The page states that the code is under the MIT License and the text under Creative Commons Attribution 4.0. Bibliography, notebook titles, and licences checked on 2026-12-10.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_2W5AFS13HMMN2H60FVAAH5B2ZP

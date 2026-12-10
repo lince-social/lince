@@ -1,0 +1,11 @@
+Import "../Biochemistry.lingua"
+
+ExplorEnz — the IUBMB enzyme list, McDonald, Boyce and Tipton (@bch-explorenz: 0, is #reference, #part-of @bch-sources) { r_435ZAXTRP81R8573PDEW9E5ZTZ
+Andrew G. McDonald, maintainer, for the Nomenclature Committee of the International Union of Biochemistry and Molecular Biology. ExplorEnz: the primary source of the IUBMB enzyme list. Online database, Trinity College Dublin, since 2005; continuously updated. English. [Database home](https://www.enzyme-database.org/). Recommended citation: A. G. McDonald, S. Boyce and K. F. Tipton, ExplorEnz: the primary source of the IUBMB enzyme list, Nucleic Acids Research 37, D593–D597, 2009, doi:10.1093/nar/gkn582.
+
+ExplorEnz gives each enzyme its EC number, recommended and systematic names, the reaction catalysed and references, browsable by class. Use it in the enzyme lesson to read an enzyme name as a statement about the reaction catalysed, and to check the class of an enzyme met in reading.
+
+Entries are copyright IUBMB and the website copyright Andrew G. McDonald; the list can be downloaded as SQL or XML and is also published as PDFs. No open adaptation licence is stated. Checked on 2026-12-10: the home page with its description, maintainer, support, copyright lines, download formats and citation. The list of EC classes was not shown on the page inspected and should be read from the class browser.
+
+**Return:** [Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study](../Sources.lingua#r_3TWSG017QBYEP7G4YHMQF13NW2).
+} r_435ZAXTRP81R8573PDEW9E5ZTZ

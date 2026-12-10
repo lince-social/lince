@@ -1,0 +1,19 @@
+Import "../Algebra.lingua"
+
+Add, multiply and compare polynomials as formal expressions and as functions (@alg-polynomials: 0, is #chapter, #part-of @algebra, #source "../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD", #source "../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX", #source "../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9", #algebra "Division-remainders-roots-and-factors.lingua#r_0TS83P5C0PVFSVJ7TAVFY41NK8") { r_0T3V23PRAD6NAVPY8G9QFC42E2
+**Read:** [College Algebra 2e — Abramson and contributors, OpenStax](../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD), 1.4 Polynomials and 1.5 Factoring Polynomials, in full; [Pré-cálculo: Um Livro Colaborativo — REAMAT, UFRGS](../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX), 6.2 Binômio de Newton and the exercises of capítulo 7 Polinômios. Look ahead, without working it yet, at the opening of chapter 17 Polynomials in [Abstract Algebra: Theory and Applications, 2026 edition — Thomas W. Judson](../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9).
+
+A polynomial in x is a finite sum of terms a·xⁿ, where n is a nonnegative whole number and the coefficient a is a number. Written in descending powers, 2x³ − 3x² − 11x + 6 has degree 3 (the highest power with a nonzero coefficient), leading coefficient 2 and constant term 6. Polynomials are added term by term, collecting equal powers, and multiplied by distributing every term of one factor over every term of the other.
+
+The degree behaves predictably under multiplication: if p has degree m and q has degree n, and neither is the zero polynomial, the product has degree m + n, because the product of the two leading terms cannot be cancelled by anything else. This argument silently uses the fact that the product of two nonzero real numbers is nonzero. Remember that assumption; it fails for remainders modulo 6, where 2·3 leaves remainder 0, and a later lesson shows the consequences.
+
+**Worked example.** Multiply (2x² − 3x + 1)(x + 4). The six partial products are 2x³, 8x², −3x², −12x, x and 4; collecting powers gives 2x³ + 5x² − 11x + 4. The degrees add (2 + 1 = 3) and the leading coefficient is 2·1 = 2. As an independent check, evaluate both sides at x = 1: the left gives 0·5 = 0 and the right gives 2 + 5 − 11 + 4 = 0. The coefficient list was also confirmed with an exact multiplication in Python on 2026-12-10.
+
+A polynomial can be read in two ways: as a formal expression, identified by its list of coefficients, or as a function that turns an input number into an output. Over the real numbers the two readings agree: two polynomials that give the same output for every real input have the same coefficients. That is not automatic. Working with remainders modulo 2, the polynomial x² + x is not the zero polynomial, yet it outputs 0 at both possible inputs, 0 and 1. Keep the distinction in mind; the shared lesson [Connect domains, composition and inverse questions](../../core/Domains-composition-and-inverse-questions.lingua#r_07C292DB06749E12B30235383A) treats functions, their domains and composition in general.
+
+**Work:** expand (x − 1)(x² + x + 1) and (x + y)⁴, and check each by evaluating at two inputs. Factor 6x² + x − 2 completely and confirm by multiplying back. Prove in two sentences that the sum of two polynomials of degree 3 can have degree smaller than 3, and give an example.
+
+**Continue:** [Divide polynomials and connect remainders, roots and factors](Division-remainders-roots-and-factors.lingua#r_0TS83P5C0PVFSVJ7TAVFY41NK8).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_0T3V23PRAD6NAVPY8G9QFC42E2

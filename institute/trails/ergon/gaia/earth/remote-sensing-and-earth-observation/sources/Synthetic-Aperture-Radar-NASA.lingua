@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Synthetic Aperture Radar — NASA Earthdata (@rs-nasa-sar: 0, is #reference, #part-of @rs-sources) { r_30E2RG0SNQG7ZZ0PY55CC75DEF
+NASA Earth Science Data Systems, Earthdata. "Synthetic Aperture Radar (SAR)", a backgrounder in Earth Observation Data Basics. No individual author or date given. English. [Official page](https://www.earthdata.nasa.gov/learn/earth-observation-data-basics/sar).
+
+The reading for active microwave sensing. Sections seen: What is Synthetic Aperture Radar?, which explains that the resolution of a real-aperture radar depends on the ratio of wavelength to antenna length and gives the example that a C-band radar, wavelength about 5 cm, would need an antenna about 4250 m long for 10 m resolution, and that a synthetic aperture combines a sequence of acquisitions to simulate a longer antenna; slant range and ground range; The Roles of Frequency and Wavelength, with a table of bands from Ka to P and their typical uses, and the contrast between X-band, about 3 cm, interacting with the top of a forest canopy and L-band, about 23 cm, penetrating to branches and trunks; Polarization and Scattering Mechanisms; Resolution and Speckle; and Interferometry. Figures credit the NASA SAR Handbook, a fuller later assignment.
+
+No licence statement was found on the page; see the note on NASA material in the Earthdata basics Record. Page checked on 2026-12-10. Linked, not copied.
+
+**Return:** [Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation](../Sources.lingua#r_09RBVW8D35BHH35YDR81RQYWS9).
+} r_30E2RG0SNQG7ZZ0PY55CC75DEF

@@ -1,0 +1,13 @@
+Import "../Computational-physics.lingua"
+
+Computational Physics — Y. D. Chong (@cph-chong: 0, is #reference, #part-of @cph-sources) { r_HVCSE2GA3T1P2TRW2X99YE18HQ
+Y. D. Chong, Nanyang Technological University. Computational Physics, course notes (PH4505). English. [LibreTexts edition](https://phys.libretexts.org/Bookshelves/Mathematical_Physics_and_Pedagogy/Computational_Physics_(Chong)) · [Author's teaching page](https://spmslabs.sg/ydchong/teaching.html).
+
+Chapters as numbered on LibreTexts: 1 Scipy Tutorial; 2 Scipy Tutorial (Part 2); 3 Numbers, Arrays, and Scaling; 4 Numerical Linear Algebra; 5 Gaussian Elimination; 6 Eigenvalue Problems; 7 Finite-Difference Equations; 8 Sparse Matrices; 9 Numerical Integration; 10 Numerical Integration of ODEs; 11 Discrete Fourier Transforms; 12 Markov Chains; 13 The Markov Chain Monte Carlo Method. Sections seen: 3.1 A Model of Computing, 3.2 Integers and Floating-Point Numbers, 3.3 Arrays; 9.1 Mid-Point Rule, 9.2 Trapezium Rule, 9.3 Simpson's Rule, 9.4 Gaussian Quadratures, 9.5 Monte Carlo Integration; 10.1 Example- Equations of Motion in Classical Mechanics, 10.2 Forward Euler Method, 10.3 Backward Euler Method, 10.4 Adams-Moulton Method, 10.5 Runge-Kutta Methods, 10.6 Integrating ODEs with Scipy. The author's own site numbers the same chapters from 0; this trail uses the LibreTexts numbering throughout.
+
+It is the main reading of the subject: concise, Python-based, and openly licensed. It has no section on Verlet or leapfrog integration; the orbit lesson develops that method independently.
+
+LibreTexts states CC BY-SA 4.0, and the author's page states Creative Commons Attribution-ShareAlike 4.0 International. Chapter and section titles and licence checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_HVCSE2GA3T1P2TRW2X99YE18HQ

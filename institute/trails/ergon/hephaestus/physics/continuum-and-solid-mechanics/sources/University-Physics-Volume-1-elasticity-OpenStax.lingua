@@ -1,0 +1,13 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+
+University Physics Volume 1, chapter 12 — OpenStax (@csm-openstax: 0, is #reference, #part-of @csm-sources) { r_37JNPWK9X77X21CPDCY1W79E7C
+William Moebs, Samuel J. Ling and Jeff Sanny. University Physics, Volume 1. OpenStax, Rice University, 2016 (web edition). English. [Publisher book](https://openstax.org/details/books/university-physics-volume-1) · [12.3 Stress, Strain, and Elastic Modulus](https://openstax.org/books/university-physics-volume-1/pages/12-3-stress-strain-and-elastic-modulus) · [12.4 Elasticity and Plasticity](https://openstax.org/books/university-physics-volume-1/pages/12-4-elasticity-and-plasticity).
+
+Read sections 12.3 and 12.4 in full with their worked examples and end-of-chapter problems. Section 12.3 has three parts: tensile or compressive stress, strain and Young's modulus; bulk stress, strain and modulus; and shear stress, strain and modulus. Section 12.4 treats the elastic limit, the linearity (proportionality) limit, plastic behaviour and breaking stress on a stress–strain diagram. Table 12.1 lists approximate moduli for common materials; the trail's worked examples use the round value 2.0 × 10¹¹ Pa for steel, which matches that table. Read sections 12.1–12.2 first if static equilibrium is unfamiliar.
+
+This is the accessible entry point of the subject: algebraic, one-dimensional and illustrated. It does not develop the stress tensor, compatibility or general constitutive theory; those come from [Solid Mechanics lecture notes — Piaras Kelly](Solid-Mechanics-Lecture-Notes-Kelly.lingua#r_AMBMZDEW57HRN483DCDFAYJQ16) and [Mechanics of Materials — David Roylance](Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q).
+
+The inspected pages show CC BY-NC-SA 4.0, with OpenStax names, logos and trademarks excluded. Free reading is not unrestricted reuse; preserve authors, edition and the notice of the accessed component. Section headings, Table 12.1 values for steel and aluminium, and the stress–strain-diagram terms were inspected on 2026-12-10. Complete problem sets were not audited. Only links are kept here; no text, figure or exercise is copied.
+
+**Return:** [Continuum and solid mechanics sources — open books, course notes and a Brazilian apostila](../Sources.lingua#r_0PXHS2QBTEX4TC8AY79ZSTGFMC).
+} r_37JNPWK9X77X21CPDCY1W79E7C

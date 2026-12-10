@@ -1,0 +1,17 @@
+Import "../Computational-physics.lingua"
+
+Choose a finite-difference step by balancing truncation and roundoff (@cph-differentiation: 0, is #chapter, #part-of @computational-physics, #source "../sources/Computational-Physics-Chong.lingua#r_HVCSE2GA3T1P2TRW2X99YE18HQ", #source "../sources/Floating-Point-Arithmetic-Goldberg.lingua#r_JWZYDCPB7QVV83NDNYT9FFRZ1F", #computational-physics "Integrate-numerically-and-confirm-the-convergence-order.lingua#r_H612HVT865BP0NX4TX9BMKA9QX") { r_H5Z91687FPERDHFWWMT7R1VH6Q
+**Read:** [Computational Physics — Y. D. Chong](../sources/Computational-Physics-Chong.lingua#r_HVCSE2GA3T1P2TRW2X99YE18HQ), chapter 7, Finite-Difference Equations, the parts on approximating derivatives; return to the Cancellation part of [What every computer scientist should know about floating-point arithmetic — David Goldberg](../sources/Floating-Point-Arithmetic-Goldberg.lingua#r_JWZYDCPB7QVV83NDNYT9FFRZ1F).
+
+A derivative is a limit, and a computer cannot take limits. It approximates the derivative of f at x by a finite difference, such as the forward difference [f(x + h) − f(x)]/h or the central difference [f(x + h) − f(x − h)]/(2h). Taylor's theorem shows how wrong each is when arithmetic is exact. The forward difference has a truncation error of about h f″/2, first order in h. In the central difference the second-derivative terms cancel, leaving about h² f‴/6, second order. The shared lesson [Define a derivative as a justified local rate](../../../mathematics/core/Define-a-derivative-as-a-justified-local-rate.lingua#r_02335A93A6AF69D38C38651917) gives the underlying definition.
+
+The previous lesson adds a second error. The two function values in the numerator are each rounded with relative error near ε ≈ 10⁻¹⁶, and their difference is divided by a small h, so the roundoff contribution grows like ε|f|/h. The total error is roughly the sum of a term that falls with h and one that rises as h falls. It is smallest where they balance: for the forward difference near h ≈ √ε ≈ 10⁻⁸, with a best error of the same size; for the central difference near h ≈ ε^(1/3) ≈ 6 × 10⁻⁶, with a best error near 10⁻¹¹. Making h ever smaller does not make the answer better; past the optimum it makes it worse.
+
+**Worked example.** Differentiate sin x at x = 1, where the exact derivative is cos 1. In double precision, the forward-difference error is 4.3 × 10⁻² at h = 0.1, 4.2 × 10⁻⁵ at h = 10⁻⁴, and 3.0 × 10⁻⁹ at h = 10⁻⁸; then it rises to 5.9 × 10⁻⁸ at h = 10⁻¹⁰ and 4.3 × 10⁻⁵ at h = 10⁻¹². The central-difference error falls a hundredfold for each tenfold reduction in h, from 9.0 × 10⁻⁴ at h = 0.1 to 9.0 × 10⁻¹⁰ at h = 10⁻⁴, reaches 2.8 × 10⁻¹¹ near h = 10⁻⁶, and then also rises. A log–log plot of error against h shows the two slopes and the V-shaped turn. Values from a Python 3 run on 2026-12-10.
+
+**Work:** reproduce the table for both differences and plot it on log–log axes. Fit the slopes on the truncation side and confirm first and second order. Derive the optimal step for the central difference by minimising h²|f‴|/6 + ε|f|/h. Then differentiate a noisy data set, such as positions sampled from a measured trajectory, and explain why measurement noise plays the role that roundoff played here, with a far larger ε.
+
+**Continue:** [Integrate numerically and confirm the convergence order](Integrate-numerically-and-confirm-the-convergence-order.lingua#r_H612HVT865BP0NX4TX9BMKA9QX).
+
+**Return:** [Computational physics](../Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+} r_H5Z91687FPERDHFWWMT7R1VH6Q

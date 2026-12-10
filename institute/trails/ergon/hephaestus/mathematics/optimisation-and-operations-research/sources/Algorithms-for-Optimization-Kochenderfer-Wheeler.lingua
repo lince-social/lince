@@ -1,0 +1,13 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Algorithms for Optimization — Mykel J. Kochenderfer and Tim A. Wheeler (@opt-source-kochenderfer: 0, is #reference, #part-of @opt-sources) { r_0ZD3ATEWQ2Y661N7WKKTC593VE
+Mykel J. Kochenderfer and Tim A. Wheeler. *Algorithms for Optimization*. The MIT Press, first edition 2019; a second edition is announced for 5 January 2027. English. Examples are written in Julia. [Publisher-sanctioned book page with free PDFs of both editions](https://algorithmsbook.com/optimization/).
+
+Use it for the algorithmic side: how a method moves from one guess to the next, and what it needs to know about the objective. The round-1 lessons assign, by chapter name as listed for the second edition on the book page, *Derivatives and Gradients*, *Local Descent*, *First-Order Methods*, *Second-Order Methods*, *Constraints*, *Duality*, *Linear Programming* and *Discrete Optimization*. Match the names to the edition you open; chapter numbers differ between editions, so this Record does not cite them.
+
+The book is more computational and less proof-centred than Boyd and Vandenberghe. Run its small algorithms on the examples in the Lince lessons and compare the iterates with the hand calculations there.
+
+**Access and licence.** The book page states that the PDFs are shared under Creative Commons CC BY-NC-ND, with copyright licensed exclusively to The MIT Press. Reading and non-commercial sharing of the unchanged PDF are allowed; adaptation is not. Lince links to it and writes its own explanations. **Inspected 2026-12-10:** the book page (authors, publisher, editions, licence statement, second-edition chapter list). The PDF link redirects to a file-hosting service and was not opened, so no passage was read.
+
+**Return:** [Optimisation and operations research sources — open books, a course and a Brazilian text](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_0ZD3ATEWQ2Y661N7WKKTC593VE

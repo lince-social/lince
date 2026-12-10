@@ -1,5 +1,47 @@
-Environmental systems science (@environmental-systems-science: 0, is #chapter, #outline) { r_52CP06B7XRSDSDAA5CW1A7ZHX6
+Import "Sources.lingua"
+Import "foundations/Systems-boundaries-and-an-environmental-question.lingua"
+Import "foundations/Stocks-flows-and-residence-time.lingua"
+Import "foundations/Feedback-delay-and-dynamic-behaviour.lingua"
+Import "foundations/Energy-flow-and-productivity-in-ecosystems.lingua"
+Import "foundations/Material-cycles-and-limiting-nutrients.lingua"
+Import "foundations/Pollution-sources-pathways-and-mixing-balances.lingua"
+Import "foundations/Resource-use-drivers-and-planetary-boundaries.lingua"
+Import "foundations/Monitoring-indicators-and-life-cycle-assessment.lingua"
+
+Environmental systems science (@environmental-systems-science: 0, is #chapter, #outline, #environmental-systems-science "foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF") { r_52CP06B7XRSDSDAA5CW1A7ZHX6
 Environmental systems science studies interactions between physical environments, living systems, and human activity. This material connects material cycles, ecosystem processes, pollution, resource use, environmental monitoring, and system assessment, helping readers follow effects across boundaries that individual disciplines often separate.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
+
+**Where to begin.** Start with [Begin with a system, its boundary, and an environmental question](foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF). Nothing beyond school arithmetic is assumed; exponentials, unit conversions and simple balance equations are introduced as they are used. The route first builds the systems tools (boundary, stock, flow, feedback), then applies them to energy flow, material cycles and pollution, and ends with resource use, global limits and assessment methods.
+
+| Reading area | Records |
+| --- | --- |
+| Systems tools | [Begin with a system, its boundary, and an environmental question](foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF) · [Account for stocks, flows, and residence time](foundations/Stocks-flows-and-residence-time.lingua#r_AN1D4EM01TA8ZC8MZ77KQYB631) · [Trace feedback loops, delays, and the behaviour they produce](foundations/Feedback-delay-and-dynamic-behaviour.lingua#r_AW3CTVGFJ5ZW8WTV42MFH2DSY4) |
+| Living systems, cycles, and pollution | [Follow energy through ecosystems and measure productivity](foundations/Energy-flow-and-productivity-in-ecosystems.lingua#r_BD94JMCD29TPCH0H7AGQXHH6RD) · [Connect material cycles with limiting nutrients](foundations/Material-cycles-and-limiting-nutrients.lingua#r_CJSMVXXZ1J6B56GXFX18F8N38T) · [Follow pollution from source to receptor with a mixing balance](foundations/Pollution-sources-pathways-and-mixing-balances.lingua#r_CX8GFGX7C9712550563VHTKKDC) |
+| Human activity and assessment | [Relate resource use to its drivers and to planetary boundaries](foundations/Resource-use-drivers-and-planetary-boundaries.lingua#r_D4T73ZAMAF2EW510NP81QQYEZ6) · [Assess a system with monitoring, indicators, and life cycle assessment](foundations/Monitoring-indicators-and-life-cycle-assessment.lingua#r_DWZG665AS2JTHTK4VCMHJFPTGG) |
+
+**Shared foundations reused, not repeated.** Balances and rates come from [Mass and component balances — account for every stream](../../../hephaestus/inquiry/quantitative-literacy/practice/Mass-and-component-balances.lingua#r_163GVDJGRJ1DD4JT2398GM371H) and [Rates, accumulation, and the boundary of an account](../../../hephaestus/inquiry/quantitative-literacy/practice/Rates-and-accumulation.lingua#r_0NTXN5E5ZJ1A8C149BQF4G2YCZ); exponential behaviour from [Define exponential change by an inverse and prove its rate law](../../../hephaestus/chemistry/core/Define-exponential-change-by-an-inverse-and-prove-its-rate-law.lingua#r_00708D2CC09F8E0AA4DEC25359); transport from [Advection, diffusion, reaction and conservative scalar balances](../../../hephaestus/physics/fluid-dynamics/transport/Advection-diffusion-reaction-and-conservative-scalar-balances.lingua#r_1K58Z7J4TJTKSNRNK4ENXN4YPM); water quality from [Define water quality through species, use, and a measurement chain](../../../hephaestus/chemistry/general-chemistry/connections/Water-chemistry-and-purpose-specific-quality.lingua#r_4KTZB3C20MY7CC4ZKG7ZS3B2AG); sampling and uncertainty from [Measurement and metrology](../../../hephaestus/inquiry/metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5). Neighbouring subjects keep their own depth: [Climate science](../climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35), [Geochemistry](../geochemistry/Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE), [Hydrology and water science](../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25), [Soil science](../soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK), [Ecology and conservation biology](../../life/ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3) and [Environmental chemistry](../../../hephaestus/chemistry/environmental-chemistry/Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
+
+[Environmental systems science sources — textbooks, courses, assessments, and Brazilian reports](Sources.lingua#r_892PZZWG1AGJKN7RVJHV1XRH4W) lists editions, access and licences. Select both endpoints of `#environmental-systems-science` learning assertions to follow this route; `#source` references and other predicates keep their own meaning.
+
+**Round 1 foundation block — 2026-12-10**
+
+*Completed work.* Eight foundation lessons in `foundations/` forming one `#environmental-systems-science` route; eight source Records in `sources/` and the Sources index. Each lesson has a Read section with chapter, session or section assignments, original explanation, a worked example with invented, labelled values, Work, links into shared foundations and neighbouring subjects, Continue and Return.
+
+*Unfinished scope.* Round 2, the major branches: system dynamics modelling with a runnable, checked model (multiple stocks, delays, oscillation, overshoot and collapse); watershed systems and water accounts with real ANA data; biogeochemical cycles in depth with budgets and isotopic tracers; ecosystem services and their valuation; pollutant fate and transport models in air, water and soil; urban and agricultural systems; environmental impact assessment and Brazilian licensing practice; LCA inventory and impact methods with uncertainty; monitoring network design and statistics. Round 3: coupled human–natural systems and resilience, scenario and integrated assessment, critique of indicators and boundaries, an independent assessment study of a real system, and continuations into engineering and policy.
+
+*Next breadth-first step.* Begin round 2 with "A runnable two-stock model and its verification", then "A watershed water and nutrient account" built on an ANA basin.
+
+*Decisions recorded.* The route teaches systems tools first, because every later topic in this subject is a stock, a flow, a feedback or a boundary choice; ecology, chemistry and hydrology details are linked to their own subjects. All worked examples use invented values, labelled as such, so the arithmetic is transparent; real data enter through the Work tasks (ANA, Embrapa, GEO-6, Richardson). The 10 % trophic transfer figure is presented as a rough teaching value with its variability stated.
+
+*Verification.* `check.sh` on this folder: `checked 18 .lingua file(s)` with no error lines. `links.py` on the clone's `institute/trails/ergon`: no fault in this folder (the tree's only faults are pre-existing duplicate-id reports elsewhere, identical to main). Slug uniqueness grep for every new `envs-` slug: one definition each. Calculations checked with `python3 -I -c`: reservoir residence time 2.0 years; lake steady state 0.025 g m⁻³, τ = 1.0 year and half-life 0.69 years; doubling time 34.7 years at 2 %; N:P molar ratios 6.6 and 15.5; mixed concentration 0.34 mg L⁻¹ and load 518 kg per day; emissions 35 Mt CO₂ and the 1.04 factor; LCA break-even at 100 uses. Sources inspected: all eight records, with limits stated (Fisher, GEO-6 and Richardson through catalogue or repository records; EPA read in part; Embrapa chapter titles only; ANA's large PDF not opened). Not inspected or not used: Freedman's Canadian environmental-science book, IBGE's sustainable-development indicators (page refused access), the Millennium Ecosystem Assessment synthesis (contents not readable). No sensitive stop applies.
+
+**Continue:** [Begin with a system, its boundary, and an environmental question](foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF).
 } r_52CP06B7XRSDSDAA5CW1A7ZHX6
+
+Extension @environmental-systems-science "lince.vocabulary" {
+ definitions {
+  environmental-systems-science "A useful continuation through system boundaries, stocks and flows, feedback, energy flow, material cycles, pollution pathways, resource use and environmental assessment. Source references and other learning selections keep their own predicates."
+ }
+}

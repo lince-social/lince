@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+An Introduction to Mathematical Cryptography, second edition — Hoffstein, Pipher and Silverman (@mcr-hps: 0, is #reference, #part-of @mcr-sources) { r_83HXQD2A0Z2YB4FAKH1YKY9TS3
+Jeffrey Hoffstein, Jill Pipher and Joseph H. Silverman. **An Introduction to Mathematical Cryptography**, second edition. Undergraduate Texts in Mathematics. Springer, New York, 2014; XVII + 538 pages. ISBN 978-1-4939-1710-5 (hardcover), 978-1-4939-1711-2 (eBook); DOI 10.1007/978-1-4939-1711-2. English. [Publisher page](https://link.springer.com/book/10.1007/978-1-4939-1711-2) · [Authors' book page with sample material and errata](https://www.math.brown.edu/johsilve/MathCryptoHome.html).
+
+**Access:** paywalled at the publisher (subscription content or purchase). The authors' page offers the preface, introduction, table of contents, sample sections and errata free of charge. Library access is the expected route for the full book.
+
+**Inspected on 10 December 2026:** the Springer page (edition, dates, ISBNs, chapter list) and the authors' page. Second-edition chapters: 1 An Introduction to Cryptography; 2 Discrete Logarithms and Diffie–Hellman; 3 Integer Factorization and RSA; 4 Digital Signatures; 5 Combinatorics, Probability, and Information Theory; 6 Elliptic Curves and Cryptography; 7 Lattices and Cryptography; 8 Additional Topics in Cryptography. The free table of contents on the authors' page is from the first edition (generated 2008) and orders chapters differently; section numbers from it are not used for the second edition. The second edition's section-level contents were not seen.
+
+**How to use it:** it is the best-matched undergraduate textbook for this subject, mathematically gentler than Boneh and Shoup. Assignments here name only second-edition chapters. Where no library copy is available, Boneh and Shoup, Stein (in Number theory) and Coutinho cover the same foundation material.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_83HXQD2A0Z2YB4FAKH1YKY9TS3

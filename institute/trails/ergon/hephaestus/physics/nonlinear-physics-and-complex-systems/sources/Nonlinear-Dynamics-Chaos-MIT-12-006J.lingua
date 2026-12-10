@@ -1,0 +1,13 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+Nonlinear Dynamics: Chaos — MIT 12.006J, Fall 2022 (@nlp-mit12006: 0, is #reference, #part-of @nlp-sources) { r_6X5ZQ5HGB1ZMGT4104AXXTQFW6
+Daniel Rothman. 12.006J / 18.353J / 2.050J Nonlinear Dynamics: Chaos, Fall 2022. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/12-006j-nonlinear-dynamics-chaos-fall-2022/) · [Lecture notes](https://ocw.mit.edu/courses/12-006j-nonlinear-dynamics-chaos-fall-2022/pages/lecture-notes/).
+
+An undergraduate introduction to nonlinear dynamics and chaos in dissipative systems, emphasizing simple models with few variables, their mathematical theory, their relevance to natural phenomena, and data analysis. The inspected lecture notes run: 1 introduction; 2–3 flows and bifurcations in one dimension; 4–5 the pendulum and stability in two dimensions; 6–7 dissipation and contraction of phase-space volumes; 8–9 forced oscillators and limit cycles; 10–11 bifurcations in two dimensions; 12–14 spectral analysis; 15–16 Poincaré sections; 17–18 fluid dynamics and Rayleigh–Bénard convection; 19 strange attractors; 20–21 the Lorenz equations; 22 the Hénon attractor; 23 fractal dimension; 24 Lyapunov exponents; 25–27 the period-doubling route to chaos; 28 intermittency and quasiperiodicity. Problem sets and a final project accompany them.
+
+This is the main text of the round-1 route; each lesson names the matching lecture notes. The course uses calculus and ordinary differential equations; the lessons introduce what they need.
+
+OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page and the lecture-note list were inspected on 2026-12-10; the notes' PDFs and the problem sets were not opened.
+
+**Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
+} r_6X5ZQ5HGB1ZMGT4104AXXTQFW6

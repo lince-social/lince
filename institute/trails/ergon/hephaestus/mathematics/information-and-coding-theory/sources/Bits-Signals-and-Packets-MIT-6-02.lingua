@@ -1,0 +1,13 @@
+Import "../Information-and-coding-theory.lingua"
+
+Bits, Signals, and Packets — Balakrishnan, Terman and Verghese, MIT 6.02 course notes (@ict-src-mit602: 0, is #reference, #part-of @ict-sources) { r_CJFAM8V1WVZXV7DE9A1PSYCPSM
+Hari Balakrishnan, Christopher Terman and George Verghese. *Bits, Signals, and Packets: An Introduction to Digital Communications and Networks*, course notes for *6.02 Introduction to EECS II: Digital Communication Systems*, Fall 2012 (instructors Hari Balakrishnan and George Verghese). Massachusetts Institute of Technology, MIT OpenCourseWare; undergraduate level. English. [Course home](https://ocw.mit.edu/courses/6-02-introduction-to-eecs-ii-digital-communication-systems-fall-2012/) · [readings](https://ocw.mit.edu/courses/6-02-introduction-to-eecs-ii-digital-communication-systems-fall-2012/pages/readings/).
+
+**Passages used.** Chapter 2 *Information, Entropy, and the Motivation for Source Codes*; chapter 3 *Compression Algorithms: Huffman and Lempel-Ziv-Welch (LZW)*; chapter 5 *Coping with Bit Errors using Error Correction Codes*; chapter 6 *Linear Block Codes: Encoding and Syndrome Decoding*. Chapters 7–8 on convolutional codes and Viterbi decoding, and 9–10 on noise and channel models, are named for round 2. The notes are the most accessible source in this list and are written for engineering students meeting the ideas for the first time.
+
+**Access terms.** The OCW site uses CC BY-NC-SA 4.0, but the readings page marks the notes as "courtesy of" the three authors and "used with permission", which on OCW indicates material that may be excluded from the site's Creative Commons licence. Treat the notes as free to read, and check the notice on each file before any reuse.
+
+**Inspection, 10 December 2026:** the course home page (instructors, term, description, licence link) and the readings page (authors and all 19 chapter titles) were read. The chapter PDFs were not opened.
+
+**Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
+} r_CJFAM8V1WVZXV7DE9A1PSYCPSM

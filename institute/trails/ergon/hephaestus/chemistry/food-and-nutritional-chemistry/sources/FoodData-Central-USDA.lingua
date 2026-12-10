@@ -1,0 +1,11 @@
+Import "../Food-and-nutritional-chemistry.lingua"
+
+FoodData Central — USDA Agricultural Research Service (@fnc-fdc: 0, is #reference, #part-of @fnc-sources) { r_2ARB446B1W77K73MTFWX3635G4
+U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center; hosted by the National Agricultural Library. FoodData Central. Continuously updated database. English. [FoodData Central](https://fdc.nal.usda.gov/).
+
+Data types: Foundation Foods, SR Legacy Foods, Survey Foods (FNDDS), Experimental Foods and Branded Foods. Foundation Foods carry analytical values with information on samples and methods, which makes them the right data type for checking the composition and energy calculations of the route against measured data.
+
+The data are stated to be in the public domain and published under CC0 1.0; USDA asks users to credit FoodData Central. The home page, data-type list and terms were inspected on 2026-12-10; individual data-type documentation pages were not.
+
+**Return:** [Food and nutritional chemistry sources — open food-chemistry texts, a nutrition textbook, FAO energy factors, composition databases and a Brazilian table](../Sources.lingua#r_032430BHMVDSTHMA04Q1GVQY5F).
+} r_2ARB446B1W77K73MTFWX3635G4

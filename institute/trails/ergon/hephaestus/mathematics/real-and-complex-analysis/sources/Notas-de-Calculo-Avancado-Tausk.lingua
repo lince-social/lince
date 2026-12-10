@@ -1,0 +1,11 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Notas de Aula em Cálculo Avançado — Daniel Tausk (@rca-source-tausk-calculo: 0, is #reference, #part-of @rca-sources) { r_3745JC869R8FJ2M72M0T3862B6
+Daniel V. Tausk (IME-USP). *Notas de Aula em Cálculo Avançado*, lecture notes from a 2001 course, plain-TeX source file aulaspos2001.tex, published with build instructions in a repository maintained by Leonardo T. Rolla. Português. [Repository](https://github.com/leorolla/tauskcalcavancado).
+
+The Portuguese companion for the metric-space and fixed-point lessons, and later for differentiation in several variables. The notes are organised by numbered lectures (aulas 2–25, dated March to June). Lecture 2 develops differentiability, Jacobian matrices and gradients; lecture 5 opens the basic terminology of metric spaces (the metric axioms, sequences, limits and continuous functions, equivalent metrics, subspaces and induced topology); compactness and completeness appear from lecture 7 onwards; the Banach fixed-point theorem and the inverse and implicit function theorems appear around lecture 22. These locations come from reading the TeX source; the exact theorem statements were not checked against a compiled PDF.
+
+**Access and licence.** The repository README states that the material is available under CC BY-SA 4.0. No compiled PDF is published; the README gives the command to build one with TeX. **Inspected 2026-12-10:** the repository page and README (title, author, licence, build instructions) and the TeX source, read for lecture headings, the metric-space definitions of lecture 5 and the lectures where compactness, completeness and fixed points occur. A compiled copy was not produced or read.
+
+**Return:** [Real and complex analysis sources — open books, two MIT courses and Portuguese notes](../Sources.lingua#r_2Z9R2A4MDP2PWY579Y5ST9GGPA).
+} r_3745JC869R8FJ2M72M0T3862B6

@@ -1,0 +1,13 @@
+Import "../Nuclear-physics.lingua"
+
+NuDat 3 and the Nuclear Wallet Cards — National Nuclear Data Center (@nuc-nudat: 0, is #reference, #part-of @nuc-sources) { r_AES2TM7BJCSCXQ4KZMSKTY2JNZ
+National Nuclear Data Center (NNDC), Brookhaven National Laboratory. NuDat 3.0, interactive nuclear structure and decay data, and the Nuclear Wallet Cards search. English. [NuDat 3](https://www.nndc.bnl.gov/nudat3/) · [Nuclear Wallet Cards search](https://www.nndc.bnl.gov/nudat3/indx_sigma.jsp).
+
+NuDat searches and plots evaluated nuclear data: ground- and isomeric-state properties (half-lives, decay modes, mass excess), excited levels and gamma rays from the Evaluated Nuclear Structure Data File (ENSDF), decay radiation, Q-values, separation energies, pairing gaps, deformations, capture cross sections and fission yields, with a chart of nuclides and CSV/JSON export. The Wallet Cards page searches compact nuclide properties by Z, N, A, half-life, spin–parity, mass excess and abundance, and notes that typos have been corrected since the 2023 printed booklet.
+
+Use it as the data source for every number in this subject that comes from measurement: half-lives, decay energies and masses. The lessons' worked examples use standard atomic masses; the Work tasks ask the reader to look the values up here, so that the lesson's arithmetic is checked against evaluated data rather than trusted.
+
+A public service of the US Department of Energy's nuclear data programme; no terms of use or citation instructions were visible on the inspected pages (the user guide was not opened). The two search pages were inspected on 2026-12-10. The IAEA's Live Chart of Nuclides and Atomic Mass Data Center pages, the natural alternatives, refused automated access (HTTP 402) and were not inspected.
+
+**Return:** [Nuclear physics sources — an open textbook chapter, a nuclear-engineering course, nuclear data and a Brazilian booklet](../Sources.lingua#r_0EE28M3RN3YPN35X4TAXEPZZ5Q).
+} r_AES2TM7BJCSCXQ4KZMSKTY2JNZ

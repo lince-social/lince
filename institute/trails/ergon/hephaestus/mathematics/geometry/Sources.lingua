@@ -1,0 +1,20 @@
+Import "Geometry.lingua"
+Import "sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua"
+Import "sources/Geometry-with-Cosmic-Topology-Hitchman.lingua"
+Import "sources/Euclid-Elements-Clark-University.lingua"
+Import "sources/Encontros-de-Geometria-OBMEP.lingua"
+
+Geometry sources — open axiomatic texts, Euclid, and a Brazilian olympiad workbook (@geom-sources: 0, is #chapter, #part-of @geometry) { r_D9905GWC7P6T911N7EK1WJD002
+The round-1 lessons read a modern axiomatic text as the spine, Euclid for the historical method, a Brazilian workbook for an accessible start in Portuguese, and an open text on transformational and non-Euclidean geometry for the last lessons. Explanations, worked examples and exercises in the lessons are original.
+
+- [Euclidean plane and its relatives — Anton Petrunin](sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ) — CC BY-SA 4.0; metric axioms, congruence, similarity, parallels, circles, inversion, neutral and hyperbolic planes, area.
+- [Geometry with an Introduction to Cosmic Topology — Michael P. Hitchman](sources/Geometry-with-Cosmic-Topology-Hitchman.lingua#r_73H8M9DQ91WS8TWNHTKSSR33W7) — CC BY-SA 4.0; Möbius transformations and the hyperbolic and elliptic planes.
+- [Euclid's Elements — online edition with commentary, Clark University](sources/Euclid-Elements-Clark-University.lingua#r_B8WFVQCECY5113194TS7ZQVXK8) — free to read, no stated licence for the modern translation and commentary; all thirteen books.
+- [Encontros de Geometria — Parte 1 — Cadar and Dutenhefner, OBMEP](sources/Encontros-de-Geometria-OBMEP.lingua#r_C2NRHD9PQ03YXYZD5S7APF9AGA) — free download, all rights reserved by IMPA; Portuguese; angles, triangles, parallels, circles, loci, areas, Pythagoras.
+
+The shared [OpenStax Algebra and Trigonometry](../../inquiry/quantitative-literacy/sources/Algebra-and-Trigonometry.lingua#r_7FKH7S2VNZT97STHJ10KB186YX) source, already recorded for quantitative literacy, is reused for right-triangle trigonometry and is not duplicated here.
+
+All books and PDFs remain external. Note the revision of the arXiv book you read (version 25 was current on 10 December 2026).
+
+**Return:** [Geometry](Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_D9905GWC7P6T911N7EK1WJD002

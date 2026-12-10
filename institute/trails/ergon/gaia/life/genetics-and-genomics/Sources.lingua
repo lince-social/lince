@@ -1,0 +1,22 @@
+Import "Genetics-and-genomics.lingua"
+Import "sources/Online-Open-Genetics.lingua"
+Import "sources/Biology-2e-Genetics-OpenStax.lingua"
+Import "sources/MIT-7-03-Genetics.lingua"
+Import "sources/MedlinePlus-Help-Me-Understand-Genetics.lingua"
+Import "sources/Genetica-na-Escola-SBG.lingua"
+Import "sources/Biologia-Geral-Genetica-Portugues.lingua"
+
+Genetics and genomics sources — an open genetics textbook, OpenStax, MIT, the US National Library of Medicine, and a Brazilian journal (@ggn-sources: 0, is #chapter, #part-of @genetics-and-genomics) { r_52WSW0ZX82BPCW75MZ1RCPT79D
+*Online Open Genetics* is the main textbook because it teaches genetics through crosses, pedigrees, and data, with exercises in every chapter; OpenStax Biology 2e, unit 3, is a second, more descriptive reading; MIT 7.03 is a rigorous university course; MedlinePlus's handbook gives human examples in plain language. Two Portuguese sources serve Brazilian readers: articles from *Genética na Escola*, the Brazilian Genetics Society's teaching journal, and the LibreTexts translation of the OpenStax chapters. Source links and discovery imports do not add a Record to the genetics and genomics learning selection.
+
+- [Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts](sources/Online-Open-Genetics.lingua#r_55X1G844J3PH0GXCVCTQCRQQAV) — CC BY-SA 3.0.
+- [Biology 2e, unit 3 Genetics — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-Genetics-OpenStax.lingua#r_58CEAS2BWWWX2CGGNKKM5J89DZ) — CC BY-NC-SA 4.0 as now stated by OpenStax, with a restriction on training language models; link only.
+- [Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004](sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44) — CC BY-NC-SA 4.0.
+- [Help Me Understand Genetics — MedlinePlus Genetics, US National Library of Medicine](sources/MedlinePlus-Help-Me-Understand-Genetics.lingua#r_5BDB6WQ9HAR3MGCAZN53AX5548) — public domain.
+- [Genética na Escola — Sociedade Brasileira de Genética, selected articles](sources/Genetica-na-Escola-SBG.lingua#r_5BQ30NH7B7T2SNCPX5JH2HWD0K) — Portuguese, free to read, no licence statement found.
+- [General Biology, OpenStax, tradução para o português, unidade III Genética — LibreTexts](sources/Biologia-Geral-Genetica-Portugues.lingua#r_5HMGB2NJKEZRH7KDZYGJ5NFZTR) — Portuguese, CC BY 4.0 as shown by LibreTexts.
+
+Metadata, contents, and access terms were checked on 2026-12-10. Not inspected: the texts of the assigned articles and chapters in full, and sections of *Online Open Genetics* chapters 8–10 and 12–13. Books, articles, and files stay external links.
+
+**Return:** [Genetics and genomics](Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC).
+} r_52WSW0ZX82BPCW75MZ1RCPT79D

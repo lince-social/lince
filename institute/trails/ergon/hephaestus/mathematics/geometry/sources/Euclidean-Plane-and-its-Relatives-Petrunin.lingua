@@ -1,0 +1,13 @@
+Import "../Geometry.lingua"
+
+Euclidean plane and its relatives — Anton Petrunin (@geom-src-petrunin: 0, is #reference, #part-of @geom-sources) { r_384P5PBH12ZXWA4NDZZPEJ68EQ
+Anton Petrunin. *Euclidean plane and its relatives: a minimalist introduction*. Third edition, tenth printing (print ISBN 978-1650229676); arXiv:1302.1630, version 25, 7 July 2025. English. [arXiv record](https://arxiv.org/abs/1302.1630) · [PDF of the current version](https://arxiv.org/pdf/1302.1630).
+
+**Passages used.** Chapter 1 *Preliminaries* (what the axiomatic approach and a model are, metric spaces, isometries, angles, congruent triangles); chapter 2 *Axioms*; chapter 4 *Congruent triangles*; chapter 5 *Perpendicular lines* (including the perpendicular bisector and reflection across a line); chapter 6 *Similar triangles* (similarity conditions, the Pythagorean theorem); chapter 7 *Parallel lines*; chapter 8 *Triangle geometry*; chapter 9 *Inscribed angles*; chapter 10 *Inversion*; chapter 11 *Neutral plane*; chapter 12 *Hyperbolic plane*; chapter 16 *Spherical insights*; chapter 20 *Area*. The book builds Euclidean geometry from a short list of axioms in which distance and angle measure are primitive, which makes it close to the coordinate and metric habits of the rest of this trail. It is written for a one-semester university course and assumes familiarity with real numbers and proofs.
+
+**Licence.** CC BY-SA 4.0, stated on the arXiv record and on the PDF's first page. Adaptations must keep attribution and the same licence.
+
+**Inspection, 10 December 2026:** the arXiv record (version, date, licence, comments) and the PDF's licence notice, complete table of contents and the opening of the preface were read as extracted text. Chapter bodies and exercises were not audited.
+
+**Return:** [Geometry sources — open axiomatic texts, Euclid, and a Brazilian olympiad workbook](../Sources.lingua#r_D9905GWC7P6T911N7EK1WJD002).
+} r_384P5PBH12ZXWA4NDZZPEJ68EQ

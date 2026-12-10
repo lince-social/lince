@@ -1,0 +1,11 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Optimization Methods in Management Science — MIT OpenCourseWare 15.053 (@opt-source-mit: 0, is #reference, #part-of @opt-sources) { r_10MSP6XFCQMNY1QNNM9MCCR0P2
+James Orlin and Ebrahim Nasrabadi. *15.053 Optimization Methods in Management Science*, Spring 2013. MIT Sloan School of Management, undergraduate level. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/15-053-optimization-methods-in-management-science-spring-2013/) · [lecture notes](https://ocw.mit.edu/courses/15-053-optimization-methods-in-management-science-spring-2013/pages/lecture-notes/).
+
+The operations-research companion: formulations with logistics, manufacturing and project examples, then algorithms. The lecture-note sequence is L1 Introduction; L2 Formulations of linear and non-linear programs; L3 Geometry and visualizations of linear programs; L4–L5 The simplex method; L6 Sensitivity analysis and shadow prices; L7–L8 Game theory; L9 slack versus artificial variables; L10–L14 integer programming (introduction, formulations, branch and bound, cutting planes); L15–L17 networks (shortest path, network flows, travelling salesman); L18–L19 decision trees and the value of information; L20–21 behavioural economics. Round 1 assigns L1–L6, L10–L12 and the matching problem sets; later rounds use the network, decision-tree and project material.
+
+**Access and licence.** The course page states Creative Commons BY-NC-SA 4.0 (MIT OpenCourseWare's terms, which exclude some third-party content marked in the materials). **Inspected 2026-12-10:** course home (title, number, instructors, term, licence, materials offered) and the lecture-notes index. The lecture PDFs themselves were not opened for this Record.
+
+**Return:** [Optimisation and operations research sources — open books, a course and a Brazilian text](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_10MSP6XFCQMNY1QNNM9MCCR0P2

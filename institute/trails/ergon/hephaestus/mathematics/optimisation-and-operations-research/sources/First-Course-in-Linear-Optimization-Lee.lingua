@@ -1,0 +1,13 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+A First Course in Linear Optimization — Jon Lee (@opt-source-lee: 0, is #reference, #part-of @opt-sources) { r_0SG86TKXJB8KWD249NGF8N5YGA
+Jon Lee. *A First Course in Linear Optimization — a dynamic book*. Third edition (version 3.00), Reex Press, 2013–2017; later releases up to version 4.08 (fall 2024, computational modules in Python) are published in the author's repository. English. [Version 3.00 PDF at Optimization Online](https://optimization-online.org/2013/12/4161/) · [author's repository with every release](https://github.com/jon77lee/JLee_LinearOptimizationBook).
+
+The linear-programming spine of round 1. Version 3.00 is organised as: 1 Let's Get Started (standard form, a problem and its dual, a linear-algebra review); 2 Modeling (a production problem, norm minimization, network flow, a modelling language); 3 Algebra Versus Geometry (basic feasible solutions and extreme points); 4 The Simplex Algorithm; 5 Duality (strong duality, complementary slackness); 6 Sensitivity Analysis; 7 Large-Scale Linear Optimization (decomposition, Lagrangian relaxation, cutting stock); 8 Integer-Linear Optimization (total unimodularity, modelling techniques, branch-and-bound). The lessons assign chapters 1–6 and section 8.4 in that version; check section names if you read a newer release.
+
+The author writes for readers comfortable with matrix algebra and says his aim is not hand-solving small problems. The Lince lessons therefore do the small hand calculations, and the book supplies the general algebra and proofs.
+
+**Access and licence.** The version 3.00 front matter states CC BY 3.0 Unported, with sharing and adaptation allowed under attribution. The author also notes that some pictures were taken from the web under fair use, so the figures are not covered by his licence; do not reuse them. **Inspected 2026-12-10:** the Optimization Online entry; the version 3.00 PDF title page, licence page, preface and table of contents; the repository README (version 4.08 notice). The chapters' text was not read in full.
+
+**Return:** [Optimisation and operations research sources — open books, a course and a Brazilian text](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_0SG86TKXJB8KWD249NGF8N5YGA

@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari (@tcc-mit-3-320: 0, is #reference, #part-of @tcc-sources) { r_01T39RA8VF9GVQZ62TA8T0M4TM
+Gerbrand Ceder and Nicola Marzari. Atomistic Computer Modeling of Materials, MIT course 3.320 (also SMA 5107), Spring 2005, graduate. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/3-320-atomistic-computer-modeling-of-materials-sma-5107-spring-2005/) · [Lecture notes](https://ocw.mit.edu/courses/3-320-atomistic-computer-modeling-of-materials-sma-5107-spring-2005/pages/lecture-notes/).
+
+The course applies atomistic simulation to predict the properties of real materials, from classical force fields to first-principles methods, with labs, video lectures and problem sets. Lecture titles seen and cited on 2026-12-10: 2 Potentials, Supercells, Relaxation, Methodology; 3 Potentials for Organic Materials and Oxides; It's a Quantum World!; 5 First Principles Energy Methods: The Many-Body Problem; 6 First Principles Energy Methods: Hartree-Fock and DFT; 7 Technical Aspects of Density Functional Theory; 9 Advanced DFT - Success and Failure; DFT Applications and Performance; 11 Finite Temperature - Review of Stat Mech and Thermodynamics; Excitations in Materials and How to Sample Them; 13 and 14 Molecular Dynamics I and II; 17 Monte Carlo Simulations: Application to Lattice Models, Sampling Errors, Metastability; 18 Monte Carlo Simulation II and Free Energies. Labs 1 to 5 cover empirical potentials, density functional theory, molecular dynamics and Monte Carlo.
+
+The computational spine of the route: one course that covers force fields, electronic structure and simulation together, with an emphasis on error analysis. It is written for materials, so molecular examples come from the chemistry sources. The lecture-note PDFs and labs were not opened in round 1.
+
+The course page links CC BY-NC-SA 4.0. Instructors, term, description, lecture list and licence checked on 2026-12-10.
+
+**Return:** [Theoretical and computational chemistry sources — a course, a benchmark database, open software, and a Brazilian article](../Sources.lingua#r_36J8RCM1R9S29C42WVCVH6GYJD).
+} r_01T39RA8VF9GVQZ62TA8T0M4TM

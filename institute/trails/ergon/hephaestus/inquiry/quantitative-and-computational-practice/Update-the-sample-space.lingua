@@ -1,0 +1,13 @@
+Import "Quantitative-and-computational-practice.lingua"
+
+Update the sample space (@quantitative-and-computational-practice-update-the-sample-space: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_163KYF6S0RZHM0SXVVQYM4YR1S
+**Read.** [Condition on information without assuming independence](../core/Condition-on-information-without-assuming-independence.lingua#r_07DA2E41CFC98507FD5297EA72). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_1HABSZW7R596VT59SSSVFPDYB3).
+
+Three of four equally weighted cards are blue. Of the blue cards one is torn. After learning the card is blue, the chance of a tear among those cards is one third.
+
+**Work.** Restrict the outcome table to a known event. Show the denominator used when scaling the remaining weights.
+
+**Continue.** [Track shared inputs](Track-shared-inputs.lingua#r_0ZV8QAEH3A8J0EMQDYZZ2WAQ0Z)
+
+**Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+} r_163KYF6S0RZHM0SXVVQYM4YR1S

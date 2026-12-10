@@ -1,5 +1,26 @@
+Import "From-depth-to-volume.lingua"
+Import "Separate-weather-and-canopy.lingua"
+Import "Recognise-growth-stages.lingua"
+Import "Interpolate-a-coefficient.lingua"
+Import "Account-for-stored-water.lingua"
+Import "Design-a-field-comparison.lingua"
+Import "Sources.lingua"
+
 Agriculture and agronomy (@agriculture-and-agronomy: 0, is #chapter, #outline) { r_5WNCD0H2PEAHZRZKPQEM7JMC7P
 Agronomy studies crops and the systems that sustain their production. The material connects soil, water, climate, plant development, breeding, pests, management, field experimentation, and harvesting, showing how scientific understanding and recurring work become dependable food, fibre, and other agricultural outputs.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
+
+**Foundation reading order**
+
+| Lesson | Source passage |
+|---|---|
+| [From depth to volume](From-depth-to-volume.lingua#r_2AFW6RYPPC2V61CJ3N456JBX1D) | Calculating ETc |
+| [Separate weather and canopy](Separate-weather-and-canopy.lingua#r_0VCCSCH3TFA2ERHDNC441J23W9) | Equation 58 |
+| [Recognise growth stages](Recognise-growth-stages.lingua#r_27ZTE6NAKMTQNMV15M02TYA0BC) | Length of growth stages, table 11 |
+| [Interpolate a coefficient](Interpolate-a-coefficient.lingua#r_4QC4SC4MMHDH309QS88T32GHZY) | Construction of the Kc curve |
+| [Account for stored water](Account-for-stored-water.lingua#r_2JCS9TFDYYGRSA1J8WWJJK160G) | Chapter opening, standard conditions |
+| [Design a field comparison](Design-a-field-comparison.lingua#r_7K1K6H11S4365SWBRB0Q37SQGN) | Transferability of previous Kc values |
+
+[Sources for Agriculture and agronomy](Sources.lingua#r_02WFXEDNNM08D124QG9G3N2XEJ). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
 } r_5WNCD0H2PEAHZRZKPQEM7JMC7P

@@ -1,3 +1,10 @@
+Import "Learn-a-distinction.lingua"
+Import "Read-the-diagram.lingua"
+Import "Elicit-a-prediction.lingua"
+Import "Change-the-cue.lingua"
+Import "Test-retention.lingua"
+Import "Review-the-reasoning.lingua"
+Import "Sources.lingua"
 Import "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua"
 
 Learning and teaching (@learning-and-teaching: 0, is #chapter, #outline, #contains "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM") { r_1JERVDF9ND9GX4T1AGV0PE1HT3
@@ -8,4 +15,29 @@ Organise one's learning; teach a selected idea; hand over a practical method. Th
 **Branches:**
 
 - [Teaching, apprenticeship, and assessment](teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM)
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Learn a distinction](Learn-a-distinction.lingua#r_1RMMZQRP261NDD4R34P6JK210R) | Separate remembering a definition from applying it when an example changes. |
+| 2. [Read the diagram](Read-the-diagram.lingua#r_2YX91PAV2CC13ZWBBCKSX5HYPJ) | Offer two explanations for a learner hesitating at a diagram and a question to distinguish them. |
+| 3. [Elicit a prediction](Elicit-a-prediction.lingua#r_505GYCFZQGJPW1W9SDZ2D2190M) | Ask the learner to predict a next step before revealing it. Preserve help and timing. |
+| 4. [Change the cue](Change-the-cue.lingua#r_06B2PKPJGB9021ABJH5YA2BZCX) | Replace an assessment item that rewards a surface cue while allowing the same answer by guessing. |
+| 5. [Test retention](Test-retention.lingua#r_7ZJXQTFJ52PCF5MEVZHS22RRXW) | Design a delayed follow-up and specify how practice between sessions would affect interpretation. |
+| 6. [Review the reasoning](Review-the-reasoning.lingua#r_6S74MWM9A07WFPZM2M8RWYAKXN) | Compare two reasoned responses with different final answers. Identify the evidence each gives. |
+
+**Source reading.** [Sources for Learning and teaching](Sources.lingua#r_4FA67QPFD04EAE68MSPPD2Y1YK). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Hand over a practical method and make its limits observable](../core/Hand-over-a-practical-method-and-make-its-limits-observable.lingua#r_003F2F980FE4FCF88BC8DFD75D)
+
+[Investigate a lesson through contrasting responses and independent transfer](../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551)
+
+[Review learning assessment and the evidence for independent capability](../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_1JERVDF9ND9GX4T1AGV0PE1HT3

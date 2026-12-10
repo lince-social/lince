@@ -1,0 +1,13 @@
+Import "Quantitative-and-computational-practice.lingua"
+
+Define a measurand (@quantitative-and-computational-practice-define-a-measurand: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_3NKG09HQ2YWAJGYTQW6XXAQ702
+**Read.** [Distinguish error correction uncertainty and variation](../core/Distinguish-error-correction-uncertainty-and-variation.lingua#r_0045C26C08EFF750F1BF509B4E). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_1HABSZW7R596VT59SSSVFPDYB3).
+
+“Room temperature” can denote a doorway reading or a time-average at a desk. More digits cannot reconcile these definitions.
+
+**Work.** Identify the measurand, its units and the part of its uncertainty shared between repeats.
+
+**Continue.** [Check an implementation](Check-an-implementation.lingua#r_1WBK5H1QKE9JY1CGTEN7H9MYY7)
+
+**Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+} r_3NKG09HQ2YWAJGYTQW6XXAQ702

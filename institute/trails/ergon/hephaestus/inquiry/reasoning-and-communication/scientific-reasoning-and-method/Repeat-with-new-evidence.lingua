@@ -1,0 +1,13 @@
+Import "Scientific-reasoning-and-method.lingua"
+
+Repeat with new evidence (@scientific-reasoning-and-method-repeat-with-new-evidence: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_4XZKP2QMCCSNAG35YZN37X9YXD
+**Read.** [Specify which result another investigator can reconstruct](../../core/Specify-which-result-another-investigator-can-reconstruct.lingua#r_0B84B9BB7199B19E8B2B61EF3F). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_5V1XP5M289E7D6SCN90EP80EZY).
+
+Recreating yesterday’s graph from its file establishes one computational fact. A new reading tests how well yesterday’s model travels to another observation.
+
+**Work.** Describe an independent observation that could challenge a computation even after a successful rerun.
+
+**Continue.** [Construct different causal models with the same observed distribution](../../core/Construct-different-causal-models-with-the-same-observed-distribution.lingua#r_00439239A656E00CF2A399CE63)
+
+**Return.** [Scientific reasoning and method](Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT)
+} r_4XZKP2QMCCSNAG35YZN37X9YXD

@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Name the sampling unit (@measurement-and-research-name-the-sampling-unit: 0, is #chapter, #part-of @measurement-and-research) { r_6YGHE2AH9HG7PQ6SEEABEPQRZZ
+**Read.** [Define the units and comparisons before choosing an allocation](../core/Define-the-units-and-comparisons-before-choosing-an-allocation.lingua#r_0D6650DB3035D66F497D72ADE2). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_3B9NRRVE12NMHDCKSKHAQRJ990).
+
+Measuring one doorway ten times improves information about that doorway. Estimating variation among rooms requires measurements from different rooms.
+
+**Work.** Distinguish an independently sampled room from repeated observations at its doorway.
+
+**Continue.** [Create blocks](Create-blocks.lingua#r_4HCZMSAK9AP9JJQ0RB29HM9GJE)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_6YGHE2AH9HG7PQ6SEEABEPQRZZ

@@ -1,7 +1,39 @@
+Import "Choose-the-response.lingua"
+Import "Identify-independent-units.lingua"
+Import "Hold-a-cause-steady.lingua"
+Import "Randomize-within-a-pair.lingua"
+Import "Choose-the-statistic.lingua"
+Import "Keep-losses-visible.lingua"
+Import "Sources.lingua"
 Research design and experimentation (@research-design-and-experimentation: 0, is #chapter, #outline) { r_46ZFQQBMNRDP7HA63J3B7AJR8H
 Research design turns a question into a study capable of providing useful evidence. The material joins experimental controls, sampling, field observation, laboratory methods, simulation studies, and analysis planning, including reproducibility and the organisation of research with limited resources.
 
 **Common preparation developed:** [Identification and selection investigation](../../core/Investigate-identification-selection-and-competing-causal-accounts.lingua) joins general conditional derivations with exact model comparisons, enumerated assignment laws, incomplete-outcome bounds and a bounded published reconstruction. Existing design/probability programs are reused unchanged. These checks do not establish causal validity for an actual study or observed learner competence; full research-design formation remains pending.
 
 **Parent:** [Measurement and research](../Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0).
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Choose the response](Choose-the-response.lingua#r_2VTB5C4QVWHEQ6TV5J7R5C1SJK) | Turn a claim about two paper-folding methods into a measurable question. |
+| 2. [Identify independent units](Identify-independent-units.lingua#r_46RGBJ9CWYZXPFEVGTF6TDQJHR) | Distinguish the sheet assigned a method from the three measurements taken on that sheet. |
+| 3. [Hold a cause steady](Hold-a-cause-steady.lingua#r_3N7TRT8X7RN65FG3EYJE88GSAE) | Arrange a comparison within paper batches. Predict what a thickness effect alone would produce. |
+| 4. [Randomize within a pair](Randomize-within-a-pair.lingua#r_21HXXVQR9XJVDQ74928Q0VFA22) | List the allocations of two methods to a pair of sheets with one sheet per method. |
+| 5. [Choose the statistic](Choose-the-statistic.lingua#r_7PN1FDA0B0ZYWA1AYDH31SWK3W) | Choose a discrepancy statistic before looking at the folds. Defend which swaps the design permits. |
+| 6. [Keep losses visible](Keep-losses-visible.lingua#r_73KBPBZW6NV4GXYMZEBE66HD1Z) | A sheet was discarded after assignment. Show how retaining its identifier changes the report. |
+
+**Source reading.** [Sources for Research design and experimentation](Sources.lingua#r_22MW5ZCAA38M4TFWQ5XGBHMBWN). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[State the assumptions that turn observed means into intervention means](../../core/State-the-assumptions-that-turn-observed-means-into-intervention-means.lingua#r_0035AEB6229B495C55A10B6651)
+
+[Investigate complete and paired allocations with exact finite evidence](../../core/Investigate-complete-and-paired-allocations-with-exact-finite-evidence.lingua#r_025C0CC5AAE41742537448C79B)
+
+[Review design dependence and the scope of finite evidence](../../core/Review-design-dependence-and-the-scope-of-finite-evidence.lingua#r_0B79BA988B7379FFA3C6499DD5)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_46ZFQQBMNRDP7HA63J3B7AJR8H

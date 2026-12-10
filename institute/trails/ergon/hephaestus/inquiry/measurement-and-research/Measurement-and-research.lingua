@@ -1,3 +1,10 @@
+Import "Choose-the-location.lingua"
+Import "Identify-a-correction.lingua"
+Import "Track-the-series.lingua"
+Import "Name-the-sampling-unit.lingua"
+Import "Create-blocks.lingua"
+Import "Report-a-borderline-result.lingua"
+Import "Sources.lingua"
 Import "research-design-and-experimentation/Research-design-and-experimentation.lingua"
 Import "../metrology/Metrology.lingua"
 
@@ -10,4 +17,29 @@ Make and report a bounded measurement; design an informative comparison; follow 
 
 - [Research design and experimentation](research-design-and-experimentation/Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H)
 - [Measurement and metrology](../metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5)
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Choose the location](Choose-the-location.lingua#r_0MQCM1PP9ARVRBAW9S1WTVEVKS) | Define the quantity intended by a report of a room temperature, including location and time. |
+| 2. [Identify a correction](Identify-a-correction.lingua#r_41G5M56KRHYADEHMR1CWVQB785) | Separate sensor resolution from a correction estimated by comparison. |
+| 3. [Track the series](Track-the-series.lingua#r_48SZDDNCS6X8AEVFGDRVPGA1A8) | Compare repeatability within one day with changes between days. |
+| 4. [Name the sampling unit](Name-the-sampling-unit.lingua#r_6YGHE2AH9HG7PQ6SEEABEPQRZZ) | Distinguish an independently sampled room from repeated observations at its doorway. |
+| 5. [Create blocks](Create-blocks.lingua#r_4HCZMSAK9AP9JJQ0RB29HM9GJE) | Design a blocked comparison of two sensors with a declared order within each room. |
+| 6. [Report a borderline result](Report-a-borderline-result.lingua#r_055MG9HN7WE7B4Z36GMH4AVVPD) | Report a result near a decision boundary and identify what further observation could change the decision. |
+
+**Source reading.** [Sources for Measurement and research](Sources.lingua#r_739VPA25YZHC52QQN5EHFNVKWM). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Derive affine propagation and common source cancellation](../core/Derive-affine-propagation-and-common-source-cancellation.lingua#r_0048ADA9C3341D57921ECA3B7D)
+
+[Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292)
+
+[Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_63SRHN81RMJ2MTA76HE11C5WR0

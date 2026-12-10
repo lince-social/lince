@@ -1,0 +1,13 @@
+Import "Agriculture-and-agronomy.lingua"
+
+Recognise growth stages (@agriculture-and-agronomy-recognise-growth-stages: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_27ZTE6NAKMTQNMV15M02TYA0BC
+**Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1), Length of growth stages, table 11.
+
+A calendar is a starting estimate. Emergence and canopy expansion depend on local conditions. Two lettuce plantings can reach cover at different times even when the same number of days has elapsed.
+
+**Work.** Choose two lettuce entries. Identify the planting seasons and a field observation that would justify revising the stage boundary.
+
+**Continue.** [Interpolate a coefficient](Interpolate-a-coefficient.lingua#r_4QC4SC4MMHDH309QS88T32GHZY)
+
+**Return.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)
+} r_27ZTE6NAKMTQNMV15M02TYA0BC

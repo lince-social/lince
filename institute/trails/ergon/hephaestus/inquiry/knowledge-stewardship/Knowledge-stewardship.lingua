@@ -1,3 +1,10 @@
+Import "Record-custody.lingua"
+Import "Describe-an-edition.lingua"
+Import "Name-the-copy.lingua"
+Import "Restore-meaning.lingua"
+Import "Correct-a-catalogue.lingua"
+Import "Practice-succession.lingua"
+Import "Sources.lingua"
 Import "knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua"
 
 Knowledge stewardship (@knowledge-stewardship: 0, is #chapter, #outline, #contains "knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua#r_1RJHMW0B674DTNETXVQXBGVFGH") { r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53
@@ -8,4 +15,29 @@ Connect a small reading collection; describe an edition and useful passage; pres
 **Branches:**
 
 - [Knowledge stewardship and open publication](knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua#r_1RJHMW0B674DTNETXVQXBGVFGH)
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Record custody](Record-custody.lingua#r_6X1AJC3RJS36V1C033T8960KX0) | Inventory the evidence behind a catalogue claim and identify its custodian. |
+| 2. [Describe an edition](Describe-an-edition.lingua#r_2MDCXQ2Q687YPA3JKWAC6JNB5S) | Interview a hypothetical future reader by listing what they would need to know after a move. |
+| 3. [Name the copy](Name-the-copy.lingua#r_565Z7RT0AK00T4Q6A7W8RKHF0W) | Specify identifiers for a record, an edition and a physical copy. Give an example where one changes alone. |
+| 4. [Restore meaning](Restore-meaning.lingua#r_2Z7JGMXA0RXA5T1MGS5RY81FJ7) | Distinguish a checksum test from a test of interpretability after restoration. |
+| 5. [Correct a catalogue](Correct-a-catalogue.lingua#r_5XRGC0NXZ8H0CGZ9PG8M24J1FC) | Describe the fate of a citation after a correction. Preserve the route to the earlier edition. |
+| 6. [Practice succession](Practice-succession.lingua#r_0GRSPR4TYE5ZF7T2697FPY5RK3) | Plan transfer to a successor who has never seen the archive. Identify a failure that access alone cannot reveal. |
+
+**Source reading.** [Sources for Knowledge stewardship](Sources.lingua#r_7ZM9N0J6NBW3PC1CSGX60EXTV5). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Specify which result another investigator can reconstruct](../core/Specify-which-result-another-investigator-can-reconstruct.lingua#r_0B84B9BB7199B19E8B2B61EF3F)
+
+[Investigate a traceable report correction and fresh restoration](../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6)
+
+[Review reporting criticism and the limits of reproduced evidence](../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53

@@ -1,0 +1,13 @@
+Import "Research-design-and-experimentation.lingua"
+
+Choose the statistic (@research-design-and-experimentation-choose-the-statistic: 0, is #chapter, #part-of @research-design-and-experimentation) { r_7PN1FDA0B0ZYWA1AYDH31SWK3W
+**Read.** [State the null model and limits of an exact probability comparison](../../core/State-the-null-model-and-limits-of-an-exact-probability-comparison.lingua#r_0ACF4290939593619C55D72DC9). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_76DGVZ1CC3QFEFNH0V3DR7AS0T).
+
+An absolute difference detects departures in either direction. A signed contrast encodes direction. Deciding after observing the larger difference changes the implied comparison.
+
+**Work.** Choose a discrepancy statistic before looking at the folds. Defend which swaps the design permits.
+
+**Continue.** [Keep losses visible](Keep-losses-visible.lingua#r_73KBPBZW6NV4GXYMZEBE66HD1Z)
+
+**Return.** [Research design and experimentation](Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H)
+} r_7PN1FDA0B0ZYWA1AYDH31SWK3W

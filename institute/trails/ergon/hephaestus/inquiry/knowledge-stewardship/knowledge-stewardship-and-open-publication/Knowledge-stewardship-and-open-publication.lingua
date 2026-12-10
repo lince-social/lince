@@ -1,5 +1,37 @@
+Import "The-vanished-table.lingua"
+Import "A-derived-table.lingua"
+Import "Relative-paths.lingua"
+Import "Equivalent-values.lingua"
+Import "Two-editions.lingua"
+Import "Permission-to-reuse.lingua"
+Import "Sources.lingua"
 Knowledge stewardship and open publication (@knowledge-stewardship-and-open-publication: 0, is #chapter, #outline) { r_1RJHMW0B674DTNETXVQXBGVFGH
 Knowledge stewardship keeps sources, explanations, data, software, and records discoverable and usable over time. The material joins classification, bibliography, provenance, attribution, publication terms, translation, revision, digital preservation, and offline libraries, supporting continuity between contributors and generations.
 
 **Parent:** [Knowledge stewardship](../Knowledge-stewardship.lingua#r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53).
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [The vanished table](The-vanished-table.lingua#r_35TN0S4YGM3P9R4YWQRZ3A8ET1) | Distinguish a catalogue entry from the object it names. Try retrieving the table using only the entry. |
+| 2. [A derived table](A-derived-table.lingua#r_283656GEPXRE0VNNH8W2XPVJF5) | Draw a derivation connecting a row, a calculation and a published sentence. Mark who can correct each one. |
+| 3. [Relative paths](Relative-paths.lingua#r_3RREWWVJC5GZCMDP0ZWAWTSXWB) | Write a restoration instruction for someone who lacks the original directory layout. |
+| 4. [Equivalent values](Equivalent-values.lingua#r_43Q1BM24EHX2B3BWDBKNN48Y1T) | Specify two legitimate serializations of one table. Decide which differences a consumer can tolerate. |
+| 5. [Two editions](Two-editions.lingua#r_7RDSWH0QDJ8AC9ZXNWVJCEBMD8) | Issue a corrected release while keeping an old citation resolvable. Explain what a reader of each edition sees. |
+| 6. [Permission to reuse](Permission-to-reuse.lingua#r_3F7Q49DP8BQDKT0HPWHYJ9500P) | Answer a reviewer who can find the data but cannot determine permission for redistribution. |
+
+**Source reading.** [Sources for Knowledge stewardship and open publication](Sources.lingua#r_5C0SBCZ2M7VJHFCBGTZDCHZN4B). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Present fitted results without changing their meaning](../../core/Present-fitted-results-without-changing-their-meaning.lingua#r_007FB1C73A1E7E95BA1ABE68C8)
+
+[Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6)
+
+[Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_1RJHMW0B674DTNETXVQXBGVFGH

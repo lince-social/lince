@@ -1,0 +1,13 @@
+Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
+
+Define the landing frame (@fisheries-aquaculture-and-aquatic-biology-define-the-landing-frame: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_05H062981PB8M5ZY4P2BSJ96E8
+**Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567), 5.2 Information requirements.
+
+A list of four markets omits fish consumed by the fishing households themselves. A market total therefore measures a channel of supply. Expanding it to all catches needs evidence about the missing channel.
+
+**Work.** Draw the route from vessel to household and identify possible repeated counts.
+
+**Continue.** [Choose the sampling unit](Choose-the-sampling-unit.lingua#r_3TQ17M31967VQ0DDTS88T8PFPH)
+
+**Return.** [Fisheries, aquaculture, and aquatic biology](Fisheries-aquaculture-and-aquatic-biology.lingua#r_7Q1DAC2DFXNP55JEQXJG8CPC8X)
+} r_05H062981PB8M5ZY4P2BSJ96E8

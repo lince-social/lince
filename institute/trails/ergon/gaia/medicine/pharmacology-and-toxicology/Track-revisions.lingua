@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Track revisions (@pharmacology-and-toxicology-track-revisions: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_7879G4XDB1H4JPV2W69RZR4JTN
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), How adverse events are collected.
+
+An initial account has one reaction. A follow-up adds the date of recovery. Counting both submissions as independent patients makes a single history appear twice.
+
+**Work.** Create an invented three-row ledger with one follow-up. State the unit used for each count.
+
+**Continue.** [Recognise selection](Recognise-selection.lingua#r_7SC9CG5G56M0XSR82DTNBX1DHS)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_7879G4XDB1H4JPV2W69RZR4JTN

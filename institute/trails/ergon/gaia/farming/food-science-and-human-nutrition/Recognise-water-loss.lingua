@@ -1,0 +1,13 @@
+Import "Food-science-and-human-nutrition.lingua"
+
+Recognise water loss (@food-science-and-human-nutrition-recognise-water-loss: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_55WGDN61MF93A718T65ZS6M0P4
+**Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9), Introduction and sample description.
+
+A 100 g sample with 5 g of a retained constituent dries to 80 g. Its concentration rises to 6.25 g per 100 g while the sample still contains 5 g. Drying can also change constituents, so conservation is an explicit premise.
+
+**Work.** Draw before and after mass accounts. Identify what would need chemical analysis.
+
+**Continue.** [Retain sampling variation](Retain-sampling-variation.lingua#r_6D78JN9HJFZV2XY7J2NF8CDWV6)
+
+**Return.** [Food science and human nutrition](Food-science-and-human-nutrition.lingua#r_264041REESKFNAYEN2AHRH04YC)
+} r_55WGDN61MF93A718T65ZS6M0P4

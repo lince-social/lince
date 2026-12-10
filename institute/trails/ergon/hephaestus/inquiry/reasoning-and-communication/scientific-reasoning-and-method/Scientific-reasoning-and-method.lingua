@@ -1,7 +1,39 @@
+Import "Specify-a-prediction.lingua"
+Import "Discriminate-explanations.lingua"
+Import "Locate-variation.lingua"
+Import "Separate-fit-and-mechanism.lingua"
+Import "Hold-a-point-aside.lingua"
+Import "Repeat-with-new-evidence.lingua"
+Import "Sources.lingua"
 Scientific reasoning and method (@scientific-reasoning-and-method: 0, is #chapter, #outline) { r_1M32MPPA03R1H4RJ3M3SSG8TXT
 Scientific reasoning connects questions, observations, models, predictions, and evidence. The material examines how explanations are proposed, tested, criticised, and revised, including causality, uncertainty, competing hypotheses, and the difference between a useful model and the world it describes.
 
 **Common preparation developed:** [Intervention questions](../../core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua) begin the eighth inquiry block. Explicit identification assumptions, competing causal accounts with the same observed law, adjustment/selection counterexamples and sensitivity reasoning prepare branch entry. Full scientific-method, advanced causal and independent research formation remain pending.
 
 **Parent:** [Reasoning and communication](../Reasoning-and-communication.lingua#r_4HHN23A6WFE0YZ8394FZ4A5DTB).
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Specify a prediction](Specify-a-prediction.lingua#r_6176952HN362WPVJXPHH48B1FP) | Rewrite a universal statement so that a single observation could contradict it. |
+| 2. [Discriminate explanations](Discriminate-explanations.lingua#r_6ZV1H58PHTNAR01DNSSQX44PS6) | Find two explanations for the same reading and choose an observation on which they disagree. |
+| 3. [Locate variation](Locate-variation.lingua#r_31XRDMDBQW26Z9YX7ERZHN3WP7) | Label repeat readings from one instrument and readings across instruments. Compare the questions each set answers. |
+| 4. [Separate fit and mechanism](Separate-fit-and-mechanism.lingua#r_531647D32MM3ZQAJNZ069763ZS) | Separate a prediction rule from a story about why deviations occur. |
+| 5. [Hold a point aside](Hold-a-point-aside.lingua#r_4046AJCZ4MZ57EBJ6T5X05HSJ6) | Hide one observation before fitting. Predict it and explain what you learn when the prediction misses. |
+| 6. [Repeat with new evidence](Repeat-with-new-evidence.lingua#r_4XZKP2QMCCSNAG35YZN37X9YXD) | Describe an independent observation that could challenge a computation even after a successful rerun. |
+
+**Source reading.** [Sources for Scientific reasoning and method](Sources.lingua#r_2QQPHRCWK3X57VT00V7JJVTT2R). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Construct different causal models with the same observed distribution](../../core/Construct-different-causal-models-with-the-same-observed-distribution.lingua#r_00439239A656E00CF2A399CE63)
+
+[Investigate measurement comparisons sampling and rival explanations](../../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088)
+
+[Review the chain from question to shared scientific claim](../../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_1M32MPPA03R1H4RJ3M3SSG8TXT

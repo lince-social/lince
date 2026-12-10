@@ -1,3 +1,10 @@
+Import "A-blank-workbench.lingua"
+Import "Locate-the-obstacle.lingua"
+Import "Document-the-cue.lingua"
+Import "A-changed-task.lingua"
+Import "Score-the-reason.lingua"
+Import "Prepare-a-handover.lingua"
+Import "Sources.lingua"
 Teaching, apprenticeship, and assessment (@teaching-apprenticeship-and-assessment: 0, is #chapter, #outline) { r_757VJ3M3MM162D3AEZ2TWFSSQM
 Teaching reproduces a society's ability to understand and perform skilled work. This material covers prerequisites, explanations, practice, feedback, demonstrations, supervised experience, and assessment, including transferring tacit expertise and training the next teachers, researchers, technicians, and operators.
 
@@ -8,4 +15,29 @@ Teaching reproduces a society's ability to understand and perform skilled work. 
 **Development scope — From learner to a continuing skilled workforce.**
 
 This route investigates how a community reproduces its capacity to investigate, build, operate, and maintain complex systems. It connects foundational education, specialised study, apprenticeship, practice, assessment, teaching, technical documentation, and succession, linking individual understanding to the continued availability of skilled work.
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [A blank workbench](A-blank-workbench.lingua#r_5ET7N0B6KF6P94DKA851EQFX7X) | Choose a harmless manual task. Define what a novice must do when the demonstration is covered. |
+| 2. [Locate the obstacle](Locate-the-obstacle.lingua#r_7WYQ3F6BP2W29JS6WM5XVRHMR1) | Write a one-minute diagnostic that separates a missing prerequisite from an unfamiliar term. |
+| 3. [Document the cue](Document-the-cue.lingua#r_72Y5DVZATK3RJJR495VEMRM30N) | Give a cue after a first attempt. Preserve both responses so that the cue remains visible in the evidence. |
+| 4. [A changed task](A-changed-task.lingua#r_2WZJ2M4SFRMWQ8JJQSYTZAAFSF) | Design a task where copying a worked answer earns no evidence for the intended skill. |
+| 5. [Score the reason](Score-the-reason.lingua#r_6WXSAPGJC68ZBM7VT8E3X6CDGN) | Score a correct answer with a mistaken explanation. Identify the exact criterion that fails. |
+| 6. [Prepare a handover](Prepare-a-handover.lingua#r_47VTBW7F8GPS9YKE2KVMMDY209) | Write handover notes for a second instructor, including when to step in and what to record. |
+
+**Source reading.** [Sources for Teaching, apprenticeship, and assessment](Sources.lingua#r_4YGSPXVKZ0Z367VNKW3GN0JS9M). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Compare learning arrangements without confusing practice with evidence of an effect](../../core/Compare-learning-arrangements-without-confusing-practice-with-evidence-of-an-effect.lingua#r_0045A77E6ECD510BD893851188)
+
+[Investigate a lesson through contrasting responses and independent transfer](../../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551)
+
+[Review learning assessment and the evidence for independent capability](../../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_757VJ3M3MM162D3AEZ2TWFSSQM

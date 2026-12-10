@@ -1,0 +1,13 @@
+Import "Scientific-reasoning-and-method.lingua"
+
+Specify a prediction (@scientific-reasoning-and-method-specify-a-prediction: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_6176952HN362WPVJXPHH48B1FP
+**Read.** [State the question and the kind of evidence its answer needs](../../core/State-the-question-and-the-kind-of-evidence-its-answer-needs.lingua#r_0E928F81D1D0CA612417C8B8CA). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_0BCHRH3ZPEMMS3SME94R7T6H02).
+
+A claim that a clock always gains time is contradicted by a reliable observation of a loss. Specify what serves as the reference clock and how the difference is read.
+
+**Work.** Rewrite a universal statement so that a single observation could contradict it.
+
+**Continue.** [Discriminate explanations](Discriminate-explanations.lingua#r_6ZV1H58PHTNAR01DNSSQX44PS6)
+
+**Return.** [Scientific reasoning and method](Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT)
+} r_6176952HN362WPVJXPHH48B1FP

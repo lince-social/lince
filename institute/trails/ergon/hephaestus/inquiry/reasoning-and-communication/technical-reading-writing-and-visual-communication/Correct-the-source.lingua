@@ -1,0 +1,13 @@
+Import "Technical-reading-writing-and-visual-communication.lingua"
+
+Correct the source (@technical-reading-writing-and-visual-communication-correct-the-source: 0, is #chapter, #part-of @technical-reading-writing-and-visual-communication) { r_1PN42PBBEABDFV995443QWP8ZN
+**Read.** [Propagate an input correction through results and claims](../../core/Propagate-an-input-correction-through-results-and-claims.lingua#r_00C74BD12910BF5B4A3ACDBD21). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_6EFG99NPKAJB9MZDHX8Z235YR0).
+
+A table header labels hours as minutes. If every underlying duration is in hours, changing only the caption may still leave a derived rate off by a factor of sixty.
+
+**Work.** Correct one unit in a source table and identify each dependent sentence and axis label.
+
+**Continue.** [Make an argument understandable challengeable and preservable](../../core/Make-an-argument-understandable-challengeable-and-preservable.lingua#r_094622380644F206A98B67A516)
+
+**Return.** [Technical reading, writing, and visual communication](Technical-reading-writing-and-visual-communication.lingua#r_25XMNVFPR8DZ9N117APVD4ZDJ7)
+} r_1PN42PBBEABDFV995443QWP8ZN

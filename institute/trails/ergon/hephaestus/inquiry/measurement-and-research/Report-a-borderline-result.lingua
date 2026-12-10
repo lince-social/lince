@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Report a borderline result (@measurement-and-research-report-a-borderline-result: 0, is #chapter, #part-of @measurement-and-research) { r_055MG9HN7WE7B4Z36GMH4AVVPD
+**Read.** [Report uncertainty with its interpretation and decision boundary](../core/Report-uncertainty-with-its-interpretation-and-decision-boundary.lingua#r_00C8CF675ED315159661399E79). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_3B9NRRVE12NMHDCKSKHAQRJ990).
+
+A decision limit falls inside the stated uncertainty range. Show the range and the premise behind it before a decision maker chooses whether another observation is worthwhile.
+
+**Work.** Report a result near a decision boundary and identify what further observation could change the decision.
+
+**Continue.** [Derive affine propagation and common source cancellation](../core/Derive-affine-propagation-and-common-source-cancellation.lingua#r_0048ADA9C3341D57921ECA3B7D)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_055MG9HN7WE7B4Z36GMH4AVVPD

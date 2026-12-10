@@ -1,0 +1,7 @@
+Import "sources/fair.lingua"
+Import "sources/prov.lingua"
+
+Sources for Knowledge stewardship and open publication (@knowledge-stewardship-and-open-publication-sources: 0, is #chapter, #part-of @knowledge-stewardship-and-open-publication) { r_5C0SBCZ2M7VJHFCBGTZDCHZN4B
+- [Findability and reuse](sources/fair.lingua#r_59C1QM4YXGBB8GE2BKW920HX53)
+- [A provenance model](sources/prov.lingua#r_0FN02K05ZB4DFH1GBH6TA37TT1)
+} r_5C0SBCZ2M7VJHFCBGTZDCHZN4B

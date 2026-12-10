@@ -1,0 +1,13 @@
+Import "Medical-and-clinical-sciences.lingua"
+
+Compare measurements (@medical-and-clinical-sciences-compare-measurements: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_0R0692K0ADAFJZ15B5BSZFA5XY
+**Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8), Reference ranges and different laboratories.
+
+A patient’s two reports use different units. A fictional analyte measured as 2 mg/L is also 2,000 micrograms/L. Comparing the printed numerals would manufacture a change.
+
+**Work.** Convert both entries to one unit. Identify another comparability issue that unit conversion cannot resolve.
+
+**Continue.** [Understand positive predictions](Understand-positive-predictions.lingua#r_1TMTXEMC46BW6CF8HSB60G4VD7)
+
+**Return.** [Medical and clinical sciences](Medical-and-clinical-sciences.lingua#r_7HJ8WFCVHVKEB5PT4EWBB8D72E)
+} r_0R0692K0ADAFJZ15B5BSZFA5XY

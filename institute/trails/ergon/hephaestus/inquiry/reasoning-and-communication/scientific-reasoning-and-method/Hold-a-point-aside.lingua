@@ -1,0 +1,13 @@
+Import "Scientific-reasoning-and-method.lingua"
+
+Hold a point aside (@scientific-reasoning-and-method-hold-a-point-aside: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_4046AJCZ4MZ57EBJ6T5X05HSJ6
+**Read.** [Challenge a fitted model with evidence it did not fit](../../core/Challenge-a-fitted-model-with-evidence-it-did-not-fit.lingua#r_000F183C16A66438AC6F589418). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_0BCHRH3ZPEMMS3SME94R7T6H02).
+
+A straight line and a curve can agree at two endpoints and disagree between them. A preregistered middle reading can distinguish these particular predictions.
+
+**Work.** Hide one observation before fitting. Predict it and explain what you learn when the prediction misses.
+
+**Continue.** [Repeat with new evidence](Repeat-with-new-evidence.lingua#r_4XZKP2QMCCSNAG35YZN37X9YXD)
+
+**Return.** [Scientific reasoning and method](Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT)
+} r_4046AJCZ4MZ57EBJ6T5X05HSJ6

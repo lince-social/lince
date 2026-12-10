@@ -1,5 +1,26 @@
+Import "Define-the-inventory-area.lingua"
+Import "Measure-area-and-density.lingua"
+Import "Define-an-eligible-stem.lingua"
+Import "Track-regeneration.lingua"
+Import "Reconcile-revisits.lingua"
+Import "Compare-land-use-claims.lingua"
+Import "Sources.lingua"
+
 Forestry and land stewardship (@forestry-and-land-stewardship: 0, is #chapter, #outline) { r_2YCQFY7S7YR040JSVP7DNK6WTR
 Forestry studies trees, forests, and their management across long biological and economic timescales. The material connects forest ecology, regeneration, soils, water, disturbance, inventory, harvesting, and restoration, relating the production of timber and other services to continuing ecosystem function.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
+
+**Foundation reading order**
+
+| Lesson | Source passage |
+|---|---|
+| [Define the inventory area](Define-the-inventory-area.lingua#r_7PJ6DB7F5C7P2JJWF0J1MVRW9H) | Section 2.1, tract selection |
+| [Measure area and density](Measure-area-and-density.lingua#r_3CRJ1PDEH8QHNXMKQSXB832ZR8) | Section 2.2, tract description |
+| [Define an eligible stem](Define-an-eligible-stem.lingua#r_61XS6QBCJ4RQYY6C7KFG27W7NM) | Section 5.3, F3 tree and stump form |
+| [Track regeneration](Track-regeneration.lingua#r_3Z348E9B8HEMYH22DWJJCH488B) | Section 5.4, F4 subplot form |
+| [Reconcile revisits](Reconcile-revisits.lingua#r_49EDQGDS6FNBCNDXJTKGJQQTZY) | Sections 4.4.3 and 4.4.4, permanent plot and data collection |
+| [Compare land-use claims](Compare-land-use-claims.lingua#r_041S3W6C26BF69Z2HD23DV0AW6) | Sections 5.5 and 5.6, land use and products and services |
+
+[Sources for Forestry and land stewardship](Sources.lingua#r_1765FYZWB1G1Y362X8SSK3GD6T). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
 } r_2YCQFY7S7YR040JSVP7DNK6WTR

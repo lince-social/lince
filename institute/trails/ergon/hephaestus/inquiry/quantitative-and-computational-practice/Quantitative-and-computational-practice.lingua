@@ -1,3 +1,10 @@
+Import "Assign-weights.lingua"
+Import "Match-means.lingua"
+Import "Update-the-sample-space.lingua"
+Import "Track-shared-inputs.lingua"
+Import "Define-a-measurand.lingua"
+Import "Check-an-implementation.lingua"
+Import "Sources.lingua"
 Import "../quantitative-literacy/Quantitative-literacy.lingua"
 Import "../reproducible-computation/Reproducible-computation.lingua"
 
@@ -18,4 +25,29 @@ Shared quantitative and computational practice is available through the [Inquiry
 - [Reproducible computational work](../reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ)
 
 **Connected opening:** [Keep reliable stock and follow replenishment](../../engineering/logistics-and-exchange/Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1); its scope and development work are kept in that entrance.
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Assign weights](Assign-weights.lingua#r_3CW3QK0YA4J0M00TMCE662EYJC) | Assign weights to the possible readings of a two-state indicator and check their sum. |
+| 2. [Match means](Match-means.lingua#r_7KAE7H2D4T6B97DKG9MGGR6SDC) | Construct two indicator distributions with equal mean but different spread. |
+| 3. [Update the sample space](Update-the-sample-space.lingua#r_163KYF6S0RZHM0SXVVQYM4YR1S) | Restrict the outcome table to a known event. Show the denominator used when scaling the remaining weights. |
+| 4. [Track shared inputs](Track-shared-inputs.lingua#r_0ZV8QAEH3A8J0EMQDYZZ2WAQ0Z) | Trace a common calibration offset into two outputs. Decide which comparisons preserve the offset. |
+| 5. [Define a measurand](Define-a-measurand.lingua#r_3NKG09HQ2YWAJGYTQW6XXAQ702) | Identify the measurand, its units and the part of its uncertainty shared between repeats. |
+| 6. [Check an implementation](Check-an-implementation.lingua#r_1WBK5H1QKE9JY1CGTEN7H9MYY7) | Design an exact check for a table of rational weights before converting them to machine decimals. |
+
+**Source reading.** [Sources for Quantitative and computational practice](Sources.lingua#r_2AXSSM1357WAMJ0TK7EKMZXRYE). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Propagate a finite distribution through a nonlinear measurement](../core/Propagate-a-finite-distribution-through-a-nonlinear-measurement.lingua#r_000B95CB68E29E07590E71513A)
+
+[Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292)
+
+[Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_7JPGRRFCD72G9ZT8EMV0FEPH00

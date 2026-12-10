@@ -1,0 +1,13 @@
+Import "Reasoning-and-communication.lingua"
+
+Surface a premise (@reasoning-and-communication-surface-a-premise: 0, is #chapter, #part-of @reasoning-and-communication) { r_2X10M3EQVBT0B174MJZ4T01KT5
+**Read.** [Make an argument understandable challengeable and preservable](../core/Make-an-argument-understandable-challengeable-and-preservable.lingua#r_094622380644F206A98B67A516). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_540EFNQ9Q0KHEM232FGGG0CH7Z).
+
+A report treats every ticket as one person. A visitor who opens two tickets violates that premise even if the total number of tickets is exact.
+
+**Work.** Identify one premise a reader could reasonably dispute even if the arithmetic is exact.
+
+**Continue.** [Recover a row](Recover-a-row.lingua#r_4FH9YXGBHF0TQ4FWY4B3T36WT5)
+
+**Return.** [Reasoning and communication](Reasoning-and-communication.lingua#r_4HHN23A6WFE0YZ8394FZ4A5DTB)
+} r_2X10M3EQVBT0B174MJZ4T01KT5

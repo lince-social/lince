@@ -1,0 +1,7 @@
+Import "sources/prov.lingua"
+Import "sources/block.lingua"
+
+Sources for Quantitative and computational practice (@quantitative-and-computational-practice-sources: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_2AXSSM1357WAMJ0TK7EKMZXRYE
+- [A provenance model](sources/prov.lingua#r_1HABSZW7R596VT59SSSVFPDYB3)
+- [Blocking an experiment](sources/block.lingua#r_7WKSQZKXXDM71FTRZBP6EP1G4H)
+} r_2AXSSM1357WAMJ0TK7EKMZXRYE

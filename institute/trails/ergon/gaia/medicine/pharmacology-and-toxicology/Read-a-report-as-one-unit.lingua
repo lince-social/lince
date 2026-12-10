@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Read a report as one unit (@pharmacology-and-toxicology-read-a-report-as-one-unit: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_4QNGEH7VE7XF6Q1W2XRHX8AC9T
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), How adverse events are formatted and organized.
+
+A report lists products A and B and reactions X and Y. Expanding the lists yields four candidate pairs. The form supplies no assignment of an individual reaction to an individual product.
+
+**Work.** Draw a report-level diagram. Mark the edges actually recorded and the edges an analyst would be assuming.
+
+**Continue.** [Track revisions](Track-revisions.lingua#r_7879G4XDB1H4JPV2W69RZR4JTN)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_4QNGEH7VE7XF6Q1W2XRHX8AC9T

@@ -1,7 +1,28 @@
+Import "Frame-the-clinical-question.lingua"
+Import "Preserve-sample-identity.lingua"
+Import "Interpret-a-reference-interval.lingua"
+Import "Compare-measurements.lingua"
+Import "Understand-positive-predictions.lingua"
+Import "Prepare-a-clinical-evidence-summary.lingua"
+Import "Sources.lingua"
+
 Medical and clinical sciences (@medical-and-clinical-sciences: 0, is #chapter, #outline) { r_7HJ8WFCVHVKEB5PT4EWBB8D72E
 Medical science investigates disease, injury, prevention, diagnosis, and treatment through biological and clinical evidence. The material connects pathology, immunology, infection, clinical investigation, and the organisation of care, explaining how research and professional practice depend on laboratories, equipment, supplies, and trained teams.
 
 **Reading now:** [Medicine](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65) introduces shared medical vocabulary, tissues, body systems, clinical questions, and evidence. Its developed regional sequence continues through musculoskeletal foundations and orthopedics to shoulder anatomy, function, possible problems, and sustained investigation, using English and Portuguese sources.
 
 **Parent:** [Medicine — understanding the body and its care](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65).
+
+**Foundation reading order**
+
+| Lesson | Source passage |
+|---|---|
+| [Frame the clinical question](Frame-the-clinical-question.lingua#r_22HZ6ZS4PETD1S3N7HF05SV1RX) | Why do I need a lab test? |
+| [Preserve sample identity](Preserve-sample-identity.lingua#r_7GM6PF40W95R84N6D8YTCJT900) | What is a laboratory test? |
+| [Interpret a reference interval](Interpret-a-reference-interval.lingua#r_0R36DA58G7G7GSA1HWKSS46J35) | What is a reference range? |
+| [Compare measurements](Compare-measurements.lingua#r_0R0692K0ADAFJZ15B5BSZFA5XY) | Reference ranges and different laboratories |
+| [Understand positive predictions](Understand-positive-predictions.lingua#r_1TMTXEMC46BW6CF8HSB60G4VD7) | How are lab results described? |
+| [Prepare a clinical evidence summary](Prepare-a-clinical-evidence-summary.lingua#r_0RHMG3QTAZE3ZDG72XHHBA31AE) | What is a laboratory test?, final paragraphs |
+
+[Sources for Medical and clinical sciences](Sources.lingua#r_3E7MWZMNEDW3947JMXXG6BJC5C). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
 } r_7HJ8WFCVHVKEB5PT4EWBB8D72E

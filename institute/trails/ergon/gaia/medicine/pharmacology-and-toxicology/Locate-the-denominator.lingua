@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Locate the denominator (@pharmacology-and-toxicology-locate-the-denominator: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_675TXMEESM2Y0CTNTS54WV0AT2
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8), Key facts and About FAERS data.
+
+Twelve reports mention A and four mention B. The numbers of exposed people and unreported events are missing. Even the ordering of risks cannot be inferred from those counts.
+
+**Work.** Construct two fictional exposure populations giving opposite orderings of crude report-to-exposure ratios. Explain why neither ratio alone measures incidence.
+
+**Continue.** [Plan corroboration](Plan-corroboration.lingua#r_1DETK4K983T61MG8E628KBC316)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_675TXMEESM2Y0CTNTS54WV0AT2

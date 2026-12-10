@@ -1,0 +1,13 @@
+Import "Public-health-and-epidemiology.lingua"
+
+Accumulate time at risk (@public-health-and-epidemiology-accumulate-time-at-risk: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_08BD5NH7FRMKJ7DXBSA8J9RHDZ
+**Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49), Incidence rate, denominator.
+
+Three participants supply 2, 3 and 5 person-years before an event or the end of observation. Two events in ten person-years give 0.2 per person-year. This measure carries units of inverse time.
+
+**Work.** Draw timelines producing these contributions. Explain why the answer cannot simply be labelled a proportion.
+
+**Continue.** [Compare service areas](Compare-service-areas.lingua#r_34A6RZTXAD11DDBT9RC1MHAMAX)
+
+**Return.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+} r_08BD5NH7FRMKJ7DXBSA8J9RHDZ

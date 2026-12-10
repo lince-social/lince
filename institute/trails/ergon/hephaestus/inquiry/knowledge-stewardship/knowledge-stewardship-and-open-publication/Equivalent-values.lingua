@@ -1,0 +1,13 @@
+Import "Knowledge-stewardship-and-open-publication.lingua"
+
+Equivalent values (@knowledge-stewardship-and-open-publication-equivalent-values: 0, is #chapter, #part-of @knowledge-stewardship-and-open-publication) { r_43Q1BM24EHX2B3BWDBKNN48Y1T
+**Read.** [Choose what reproduction and agreement must mean](../../core/Choose-what-reproduction-and-agreement-must-mean.lingua#r_0007920F72B17072C61C9F4689). Read the opening argument and its worked case. For the primary reading use the assigned passage in [A provenance model](sources/prov.lingua#r_0FN02K05ZB4DFH1GBH6TA37TT1).
+
+The rows in two exports appear in different orders. If station identifiers define a set of readings, compare keyed values. If order encodes time with no timestamp, rearranging rows destroys information.
+
+**Work.** Specify two legitimate serializations of one table. Decide which differences a consumer can tolerate.
+
+**Continue.** [Two editions](Two-editions.lingua#r_7RDSWH0QDJ8AC9ZXNWVJCEBMD8)
+
+**Return.** [Knowledge stewardship and open publication](Knowledge-stewardship-and-open-publication.lingua#r_1RJHMW0B674DTNETXVQXBGVFGH)
+} r_43Q1BM24EHX2B3BWDBKNN48Y1T

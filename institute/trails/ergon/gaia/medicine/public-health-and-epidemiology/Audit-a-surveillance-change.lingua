@@ -1,0 +1,13 @@
+Import "Public-health-and-epidemiology.lingua"
+
+Audit a surveillance change (@public-health-and-epidemiology-audit-a-surveillance-change: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_7Y90HRNYCHQV80M9Z914M45T88
+**Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49), Prevalence and incidence, worked examples.
+
+A register introduces an extra screening site halfway through the year. Counts may increase because the service observes people previously missing. A genuine change in disease occurrence remains another explanation.
+
+**Work.** Design a comparison using a stable group of sites. State who remains outside the frame and how your conclusion depends on them.
+
+**Continue.** [Sources for Public health and epidemiology](Sources.lingua#r_3C9H2HRJCN0B5DGCQFNXHM4V5T)
+
+**Return.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+} r_7Y90HRNYCHQV80M9Z914M45T88

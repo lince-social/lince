@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Identify a correction (@measurement-and-research-identify-a-correction: 0, is #chapter, #part-of @measurement-and-research) { r_41G5M56KRHYADEHMR1CWVQB785
+**Read.** [Distinguish error correction uncertainty and variation](../core/Distinguish-error-correction-uncertainty-and-variation.lingua#r_0045C26C08EFF750F1BF509B4E). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_3B9NRRVE12NMHDCKSKHAQRJ990).
+
+A display shows tenths of a degree. A comparison reveals an offset. Dividing the scale more finely would leave the offset in place.
+
+**Work.** Separate sensor resolution from a correction estimated by comparison.
+
+**Continue.** [Track the series](Track-the-series.lingua#r_48SZDDNCS6X8AEVFGDRVPGA1A8)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_41G5M56KRHYADEHMR1CWVQB785

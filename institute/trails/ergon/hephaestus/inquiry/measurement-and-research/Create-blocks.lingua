@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Create blocks (@measurement-and-research-create-blocks: 0, is #chapter, #part-of @measurement-and-research) { r_4HCZMSAK9AP9JJQ0RB29HM9GJE
+**Read.** [Design comparisons that can distinguish competing explanations](../core/Design-comparisons-that-can-distinguish-competing-explanations.lingua#r_0A7E63167B1C0C05400C73A84E). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_3B9NRRVE12NMHDCKSKHAQRJ990).
+
+Put both sensors in each room and vary which one is read first. Comparing each sensor only in its own room would mix sensor and room effects.
+
+**Work.** Design a blocked comparison of two sensors with a declared order within each room.
+
+**Continue.** [Report a borderline result](Report-a-borderline-result.lingua#r_055MG9HN7WE7B4Z36GMH4AVVPD)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_4HCZMSAK9AP9JJQ0RB29HM9GJE

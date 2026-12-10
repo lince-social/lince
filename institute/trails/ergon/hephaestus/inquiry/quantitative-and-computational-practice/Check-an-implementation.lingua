@@ -1,0 +1,13 @@
+Import "Quantitative-and-computational-practice.lingua"
+
+Check an implementation (@quantitative-and-computational-practice-check-an-implementation: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_1WBK5H1QKE9JY1CGTEN7H9MYY7
+**Read.** [Specify which result another investigator can reconstruct](../core/Specify-which-result-another-investigator-can-reconstruct.lingua#r_0B84B9BB7199B19E8B2B61EF3F). Read the opening argument and its worked case. For the primary reading use the assigned passage in [Blocking an experiment](sources/block.lingua#r_7WKSQZKXXDM71FTRZBP6EP1G4H).
+
+A program sums probabilities stored as rounded percentages. Testing that exact fractional inputs sum to one provides an independent check distinct from checking printed rounding.
+
+**Work.** Design an exact check for a table of rational weights before converting them to machine decimals.
+
+**Continue.** [Propagate a finite distribution through a nonlinear measurement](../core/Propagate-a-finite-distribution-through-a-nonlinear-measurement.lingua#r_000B95CB68E29E07590E71513A)
+
+**Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+} r_1WBK5H1QKE9JY1CGTEN7H9MYY7

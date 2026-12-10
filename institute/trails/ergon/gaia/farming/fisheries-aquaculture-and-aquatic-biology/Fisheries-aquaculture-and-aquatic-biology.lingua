@@ -1,5 +1,26 @@
+Import "Define-the-landing-frame.lingua"
+Import "Choose-the-sampling-unit.lingua"
+Import "Keep-effort-beside-catch.lingua"
+Import "Expand-a-sample.lingua"
+Import "Stratify-by-landing-site.lingua"
+Import "Bring-the-account-back-to-users.lingua"
+Import "Sources.lingua"
+
 Fisheries, aquaculture, and aquatic biology (@fisheries-aquaculture-and-aquatic-biology: 0, is #chapter, #outline) { r_7Q1DAC2DFXNP55JEQXJG8CPC8X
 This material investigates aquatic organisms and systems used to obtain or cultivate them. It connects ecology, reproduction, nutrition, water conditions, population assessment, production methods, and monitoring with food systems, resource stewardship, and the recurring work of aquatic facilities.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
+
+**Foundation reading order**
+
+| Lesson | Source passage |
+|---|---|
+| [Define the landing frame](Define-the-landing-frame.lingua#r_05H062981PB8M5ZY4P2BSJ96E8) | 5.2 Information requirements |
+| [Choose the sampling unit](Choose-the-sampling-unit.lingua#r_3TQ17M31967VQ0DDTS88T8PFPH) | 5.4.1 Definitions |
+| [Keep effort beside catch](Keep-effort-beside-catch.lingua#r_4WPJZY7QKBC7DQCY1162TDTKAC) | 5.4.2 Deciding between complete enumeration and sampling |
+| [Expand a sample](Expand-a-sample.lingua#r_513JZWKECD8WVVGPRDSDF1Q7RQ) | 5.4.2, raising factor example |
+| [Stratify by landing site](Stratify-by-landing-site.lingua#r_567VTNB5BM5VK6ZDPZSQ03HK4S) | 5.6 Sample-based approaches |
+| [Bring the account back to users](Bring-the-account-back-to-users.lingua#r_4Y4SEABVDHNQ19HFMEZPXEG3KQ) | 5.3 Co-management and system design |
+
+[Sources for Fisheries, aquaculture, and aquatic biology](Sources.lingua#r_2ZGSMYZSHPP94P24YG2PWM2XCJ). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
 } r_7Q1DAC2DFXNP55JEQXJG8CPC8X

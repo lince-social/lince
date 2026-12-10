@@ -1,0 +1,13 @@
+Import "Public-health-and-epidemiology.lingua"
+
+Measure incidence proportion (@public-health-and-epidemiology-measure-incidence-proportion: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_1PEQMACR3KHV572G3QR0CZQ40B
+**Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49), Incidence proportion, definition and method.
+
+A closed group starts with 50 eligible, condition-free people. Five new cases during one complete observation period give a risk of 0.10 over that period. The duration belongs in the reported result.
+
+**Work.** Decide how an already affected member should be treated. Explain the issue if a participant leaves early.
+
+**Continue.** [Accumulate time at risk](Accumulate-time-at-risk.lingua#r_08BD5NH7FRMKJ7DXBSA8J9RHDZ)
+
+**Return.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+} r_1PEQMACR3KHV572G3QR0CZQ40B

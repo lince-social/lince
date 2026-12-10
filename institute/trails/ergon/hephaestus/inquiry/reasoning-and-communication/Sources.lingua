@@ -1,0 +1,7 @@
+Import "sources/prov.lingua"
+Import "sources/block.lingua"
+
+Sources for Reasoning and communication (@reasoning-and-communication-sources: 0, is #chapter, #part-of @reasoning-and-communication) { r_1FFX3V68CSPFHRZ6VMETPGRPWA
+- [A provenance model](sources/prov.lingua#r_7Q8TB7CDNW0FX9PJNPEDBN2ZHE)
+- [Blocking an experiment](sources/block.lingua#r_540EFNQ9Q0KHEM232FGGG0CH7Z)
+} r_1FFX3V68CSPFHRZ6VMETPGRPWA

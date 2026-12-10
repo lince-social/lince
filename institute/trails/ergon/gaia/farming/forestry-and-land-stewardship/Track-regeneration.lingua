@@ -1,0 +1,13 @@
+Import "Forestry-and-land-stewardship.lingua"
+
+Track regeneration (@forestry-and-land-stewardship-track-regeneration: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_3Z348E9B8HEMYH22DWJJCH488B
+**Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q), Section 5.4, F4 subplot form.
+
+A plot has many mature trees but no recorded small stems. A tall-stem inventory alone cannot distinguish poor regeneration from a form that never asked about seedlings.
+
+**Work.** Design a nested subplot record and identify a seasonal reason to repeat the count.
+
+**Continue.** [Reconcile revisits](Reconcile-revisits.lingua#r_49EDQGDS6FNBCNDXJTKGJQQTZY)
+
+**Return.** [Forestry and land stewardship](Forestry-and-land-stewardship.lingua#r_2YCQFY7S7YR040JSVP7DNK6WTR)
+} r_3Z348E9B8HEMYH22DWJJCH488B

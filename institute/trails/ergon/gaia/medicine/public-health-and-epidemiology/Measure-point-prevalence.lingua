@@ -1,0 +1,13 @@
+Import "Public-health-and-epidemiology.lingua"
+
+Measure point prevalence (@public-health-and-epidemiology-measure-point-prevalence: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_0E3MNPMK2Q1ZFMMR5CRGWV0C1J
+**Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49), Point prevalence.
+
+At noon, eight of 80 observed people meet a case definition. Point prevalence is 10 percent. The count includes cases that began earlier and persist to noon.
+
+**Work.** Move the observation to the evening and give a reason the answer can change without any new cases.
+
+**Continue.** [Measure incidence proportion](Measure-incidence-proportion.lingua#r_1PEQMACR3KHV572G3QR0CZQ40B)
+
+**Return.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+} r_0E3MNPMK2Q1ZFMMR5CRGWV0C1J

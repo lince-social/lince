@@ -1,3 +1,10 @@
+Import "Define-service-time.lingua"
+Import "Surface-a-premise.lingua"
+Import "Recover-a-row.lingua"
+Import "Compare-alternatives.lingua"
+Import "Choose-a-representation.lingua"
+Import "Narrow-the-conclusion.lingua"
+Import "Sources.lingua"
 Import "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua"
 Import "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua"
 
@@ -12,4 +19,29 @@ Reconstruct and question an argument; compare explanation with evidence; read an
 - [Technical reading, writing, and visual communication](technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua#r_25XMNVFPR8DZ9N117APVD4ZDJ7)
 
 **Connected opening:** [Construct and explain a mathematical proof](../../mathematics/Mathematics.lingua#r_0BDE857C410434BA79D017008C); its scope and development work are kept in that entrance.
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Define service time](Define-service-time.lingua#r_5DH535C1YKHQNG69J2YM69KEPC) | Turn an ambiguous claim about faster service into a question with units and a comparison. |
+| 2. [Surface a premise](Surface-a-premise.lingua#r_2X10M3EQVBT0B174MJZ4T01KT5) | Identify one premise a reader could reasonably dispute even if the arithmetic is exact. |
+| 3. [Recover a row](Recover-a-row.lingua#r_4FH9YXGBHF0TQ4FWY4B3T36WT5) | Trace a report sentence to a cell and then to its observation rule. |
+| 4. [Compare alternatives](Compare-alternatives.lingua#r_1DDSN6V0QJZ40ND75A7VHA2BP7) | Write a rival account and propose a comparison that distinguishes it. |
+| 5. [Choose a representation](Choose-a-representation.lingua#r_5JZBA090NC58EGX6J7CTERWZJ8) | Produce a diagram and a table of the same observations. Mark information lost in either representation. |
+| 6. [Narrow the conclusion](Narrow-the-conclusion.lingua#r_3Y2P6NK2EW08SP03VA14YND3XD) | Respond to a challenge by revising the narrowest claim the evidence no longer supports. |
+
+**Source reading.** [Sources for Reasoning and communication](Sources.lingua#r_1FFX3V68CSPFHRZ6VMETPGRPWA). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Propagate an input correction through results and claims](../core/Propagate-an-input-correction-through-results-and-claims.lingua#r_00C74BD12910BF5B4A3ACDBD21)
+
+[Investigate measurement comparisons sampling and rival explanations](../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088)
+
+[Review the chain from question to shared scientific claim](../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_4HHN23A6WFE0YZ8394FZ4A5DTB

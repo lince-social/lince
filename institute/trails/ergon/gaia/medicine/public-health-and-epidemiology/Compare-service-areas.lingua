@@ -1,0 +1,13 @@
+Import "Public-health-and-epidemiology.lingua"
+
+Compare service areas (@public-health-and-epidemiology-compare-service-areas: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_34A6RZTXAD11DDBT9RC1MHAMAX
+**Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49), Table 3.3, denominators.
+
+One area reports 12 current cases among 100 people and a second 18 among 300. The second has more cases but a lower observed prevalence. Service volume and the fraction affected differ.
+
+**Work.** Find the pooled prevalence. Describe when an equal-area average would answer a different policy question.
+
+**Continue.** [Audit a surveillance change](Audit-a-surveillance-change.lingua#r_7Y90HRNYCHQV80M9Z914M45T88)
+
+**Return.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+} r_34A6RZTXAD11DDBT9RC1MHAMAX

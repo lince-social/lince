@@ -1,0 +1,13 @@
+Import "Agriculture-and-agronomy.lingua"
+
+Separate weather and canopy (@agriculture-and-agronomy-separate-weather-and-canopy: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_0VCCSCH3TFA2ERHDNC441J23W9
+**Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1), Equation 58.
+
+Reference evapotranspiration describes atmospheric demand over a reference surface. A crop coefficient scales it for the crop under the model assumptions. A reference of 4 mm/day with coefficient 0.75 gives 3 mm/day.
+
+**Work.** Keep the crop fixed and vary the weather. Which model input changes?
+
+**Continue.** [Recognise growth stages](Recognise-growth-stages.lingua#r_27ZTE6NAKMTQNMV15M02TYA0BC)
+
+**Return.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)
+} r_0VCCSCH3TFA2ERHDNC441J23W9

@@ -1,0 +1,13 @@
+Import "Medical-and-clinical-sciences.lingua"
+
+Interpret a reference interval (@medical-and-clinical-sciences-interpret-a-reference-interval: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_0R36DA58G7G7GSA1HWKSS46J35
+**Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8), What is a reference range?.
+
+A reference interval describes results in a defined comparison population. A value near a limit may cross it on a second measurement. Interpretation depends on context and the test method.
+
+**Work.** Sketch a distribution with a reference limit. Mark two nearly equal values on opposite sides and describe what the label alone tells you.
+
+**Continue.** [Compare measurements](Compare-measurements.lingua#r_0R0692K0ADAFJZ15B5BSZFA5XY)
+
+**Return.** [Medical and clinical sciences](Medical-and-clinical-sciences.lingua#r_7HJ8WFCVHVKEB5PT4EWBB8D72E)
+} r_0R36DA58G7G7GSA1HWKSS46J35

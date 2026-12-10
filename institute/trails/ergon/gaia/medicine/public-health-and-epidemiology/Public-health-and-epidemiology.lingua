@@ -1,5 +1,26 @@
+Import "Define-a-case-and-its-population.lingua"
+Import "Measure-point-prevalence.lingua"
+Import "Measure-incidence-proportion.lingua"
+Import "Accumulate-time-at-risk.lingua"
+Import "Compare-service-areas.lingua"
+Import "Audit-a-surveillance-change.lingua"
+Import "Sources.lingua"
+
 Public health and epidemiology (@public-health-and-epidemiology: 0, is #chapter, #outline) { r_3BSVZ18VDVSAAXGVRS9W9JZDZV
 Public health studies and supports health at population scale, while epidemiology investigates the distribution and causes of health-related outcomes. This material connects surveillance, study design, prevention, environmental conditions, interventions, and health systems with the interpretation of population evidence.
 
 **Parent:** [Medicine — understanding the body and its care](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65).
+
+**Foundation reading order**
+
+| Lesson | Source passage |
+|---|---|
+| [Define a case and its population](Define-a-case-and-its-population.lingua#r_4K0YHHW7C9CWQ6ZJ13TJPCH7Y1) | Table 3.3 |
+| [Measure point prevalence](Measure-point-prevalence.lingua#r_0E3MNPMK2Q1ZFMMR5CRGWV0C1J) | Point prevalence |
+| [Measure incidence proportion](Measure-incidence-proportion.lingua#r_1PEQMACR3KHV572G3QR0CZQ40B) | Incidence proportion, definition and method |
+| [Accumulate time at risk](Accumulate-time-at-risk.lingua#r_08BD5NH7FRMKJ7DXBSA8J9RHDZ) | Incidence rate, denominator |
+| [Compare service areas](Compare-service-areas.lingua#r_34A6RZTXAD11DDBT9RC1MHAMAX) | Table 3.3, denominators |
+| [Audit a surveillance change](Audit-a-surveillance-change.lingua#r_7Y90HRNYCHQV80M9Z914M45T88) | Prevalence and incidence, worked examples |
+
+[Sources for Public health and epidemiology](Sources.lingua#r_3C9H2HRJCN0B5DGCQFNXHM4V5T). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
 } r_3BSVZ18VDVSAAXGVRS9W9JZDZV

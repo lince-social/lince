@@ -1,5 +1,37 @@
+Import "Choose-a-reader.lingua"
+Import "Follow-one-numeral.lingua"
+Import "Encode-the-comparison.lingua"
+Import "Declare-agreement.lingua"
+Import "Resolve-an-objection.lingua"
+Import "Correct-the-source.lingua"
+Import "Sources.lingua"
 Technical reading, writing, and visual communication (@technical-reading-writing-and-visual-communication: 0, is #chapter, #outline) { r_25XMNVFPR8DZ9N117APVD4ZDJ7
 Technical communication explains complex ideas and procedures while preserving their assumptions and limits. The material covers scientific papers, mathematical exposition, specifications, drawings, diagrams, reports, and communication across disciplines, including the connecting explanations that make a joined library useful.
 
 **Parent:** [Reasoning and communication](../Reasoning-and-communication.lingua#r_4HHN23A6WFE0YZ8394FZ4A5DTB).
+
+**Foundation lessons.** Read the linked lesson through its worked argument. Complete its practice and the subject-specific work in the table. Continue down the table and return here between lessons.
+
+| Read in order | Work to keep |
+|---|---|
+| 1. [Choose a reader](Choose-a-reader.lingua#r_2WKZ10F7D006A36Q8T5VBMXBVW) | Write captions for a maintainer and a researcher reading the same table. Which decision does each caption support? |
+| 2. [Follow one numeral](Follow-one-numeral.lingua#r_50P7XRR1S2ECZ8NW837ZYNNGAK) | Annotate a technical paragraph with evidence links for every measured quantity. |
+| 3. [Encode the comparison](Encode-the-comparison.lingua#r_543ZHXMY24W795SKVQCZEPDGYB) | Sketch a chart with the same axis units as the source table. Explain exactly what each mark represents. |
+| 4. [Declare agreement](Declare-agreement.lingua#r_62G8C1Y2MKNR9J00A1E7VGC9FA) | State how a reader could test numerical agreement after changing the printed precision. |
+| 5. [Resolve an objection](Resolve-an-objection.lingua#r_4EPSAE6QRDWTYVH4J07RGXQRAE) | Respond to a reader who mistook a model interval for measured scatter. Preserve the objection. |
+| 6. [Correct the source](Correct-the-source.lingua#r_1PN42PBBEABDFV995443QWP8ZN) | Correct one unit in a source table and identify each dependent sentence and axis label. |
+
+**Source reading.** [Sources for Technical reading, writing, and visual communication](Sources.lingua#r_17MB34WHV0QZ6FRM1PXDJMKYKT). Use the named passages to identify one premise in your work that a reader can check independently.
+
+**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+
+**Further methods and independent investigation.**
+
+[Make an argument understandable challengeable and preservable](../../core/Make-an-argument-understandable-challengeable-and-preservable.lingua#r_094622380644F206A98B67A516)
+
+[Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6)
+
+[Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA)
+
+Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
 } r_25XMNVFPR8DZ9N117APVD4ZDJ7

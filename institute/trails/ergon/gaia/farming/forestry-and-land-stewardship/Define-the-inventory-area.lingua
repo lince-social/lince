@@ -1,0 +1,13 @@
+Import "Forestry-and-land-stewardship.lingua"
+
+Define the inventory area (@forestry-and-land-stewardship-define-the-inventory-area: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_7PJ6DB7F5C7P2JJWF0J1MVRW9H
+**Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q), Section 2.1, tract selection.
+
+A woodland beside a road is easy to reach. Choosing every plot from that edge overrepresents the edge habitat, even if each tree there is measured exactly.
+
+**Work.** Sketch a sampling frame including the interior. Mark an inaccessible plot without silently replacing it.
+
+**Continue.** [Measure area and density](Measure-area-and-density.lingua#r_3CRJ1PDEH8QHNXMKQSXB832ZR8)
+
+**Return.** [Forestry and land stewardship](Forestry-and-land-stewardship.lingua#r_2YCQFY7S7YR040JSVP7DNK6WTR)
+} r_7PJ6DB7F5C7P2JJWF0J1MVRW9H

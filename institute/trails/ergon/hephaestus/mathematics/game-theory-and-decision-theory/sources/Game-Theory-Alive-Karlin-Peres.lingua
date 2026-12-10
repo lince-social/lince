@@ -1,0 +1,13 @@
+Import "../Game-theory-and-decision-theory.lingua"
+
+Game Theory, Alive — Anna R. Karlin and Yuval Peres (@gtd-src-karlin-peres: 0, is #reference, #part-of @gtd-sources) { r_0NJM5S7FCBTRWQH557TXHVMPV0
+Anna R. Karlin and Yuval Peres. *Game Theory, Alive*. American Mathematical Society, 2017 (print). English. The authors' posted PDF carries the title-page date 13 December 2016 and the notice "Licensed to AMS. License or copyright restrictions may apply to redistribution", with a pointer to the AMS e-book terms. [Author-posted PDF, University of Washington](https://homes.cs.washington.edu/~karlin/GameTheoryBook.pdf).
+
+**Passages used.** Part I *Analyzing games: Strategies and equilibria*: chapter 2 *Two-person zero-sum games* (2.1 Examples, 2.2 Definitions, 2.3 The Minimax Theorem and its meaning, 2.4 Simplifying and solving zero-sum games, 2.5 Nash equilibria, equalizing payoffs, and optimal strategies); chapter 4 *General-sum games* (4.1 Some examples, 4.2 Nash equilibria); chapter 5 *Existence of Nash equilibria and fixed points* (5.1 The proof of Nash's Theorem); chapter 6 *Games in extensive form* (6.1 Introduction, 6.4 Repeated games). Later chapters on evolutionary and correlated equilibria, the price of anarchy, stable matching, cooperative games, social choice and voting, and auctions are named for rounds 2 and 3. The book is mathematically careful and assumes linear algebra and some probability, with starred sections that can be skipped.
+
+**Access terms.** Free to read as the authors' posted copy; redistribution is restricted by the AMS notice. Link to it, do not copy it.
+
+**Inspection, 10 December 2026:** the PDF's metadata, title page, licence notice and the complete table of contents (chapter and section titles) were read as extracted text. Chapter bodies were not audited; the assignments are by section title.
+
+**Return:** [Game theory and decision theory sources — open books, recorded lectures, and encyclopedia surveys](../Sources.lingua#r_6JTH62E5XJS08DK5YVCEWJ0E5V).
+} r_0NJM5S7FCBTRWQH557TXHVMPV0

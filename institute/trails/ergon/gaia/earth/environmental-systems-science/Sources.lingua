@@ -1,0 +1,26 @@
+Import "Environmental-systems-science.lingua"
+Import "sources/Environmental-Biology-Fisher.lingua"
+Import "sources/Introduction-to-System-Dynamics-MIT-15-871.lingua"
+Import "sources/Ecology-I-Earth-System-MIT-1-018J.lingua"
+Import "sources/Global-Environment-Outlook-6-UNEP.lingua"
+Import "sources/Planetary-Boundaries-Richardson-2023.lingua"
+Import "sources/Life-Cycle-Assessment-EPA-2006.lingua"
+Import "sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua"
+Import "sources/Servicos-ambientais-Mata-Atlantica-Embrapa.lingua"
+
+Environmental systems science sources — textbooks, courses, assessments, and Brazilian reports (@envs-sources: 0, is #chapter, #part-of @environmental-systems-science) { r_892PZZWG1AGJKN7RVJHV1XRH4W
+An open environmental-biology textbook carries the first reading. Two MIT courses supply systems tools (stocks, flows and feedback) and Earth-system ecology (productivity, cycles, limiting nutrients). GEO-6 and the 2023 planetary-boundaries article give assessed global evidence; the EPA guide introduces life cycle assessment. ANA's national water report and an Embrapa volume on environmental services give Brazilian, Portuguese-language data and indicators.
+
+- [Environmental Biology — Matthew R. Fisher, editor](sources/Environmental-Biology-Fisher.lingua#r_8FNJ9E0T9KAZNGEVWTRPRT69AK)
+- [Introduction to System Dynamics — MIT OpenCourseWare 15.871](sources/Introduction-to-System-Dynamics-MIT-15-871.lingua#r_8NZE3CABR7THH9RDXY9A403VJ9)
+- [Ecology I: The Earth System — MIT OpenCourseWare 1.018J](sources/Ecology-I-Earth-System-MIT-1-018J.lingua#r_8Q7F0EKH23R1V4NGZ55P1Y5M8G)
+- [Global Environment Outlook – GEO-6: Healthy Planet, Healthy People — UN Environment](sources/Global-Environment-Outlook-6-UNEP.lingua#r_8Z2JW29ZRF8H4P7NFQV3A17JWX)
+- [Earth beyond six of nine planetary boundaries — Richardson and colleagues](sources/Planetary-Boundaries-Richardson-2023.lingua#r_90S026C8G4MF5JHS5RHX4KWW4Q)
+- [Life Cycle Assessment: Principles and Practice — US EPA](sources/Life-Cycle-Assessment-EPA-2006.lingua#r_9C2Q3QCJN6Y85XNHGHG2BZSDS2)
+- [Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico](sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_AJ0NER80RP46PKF865PD890FRM)
+- [Serviços ambientais em sistemas agrícolas e florestais do Bioma Mata Atlântica — Embrapa](sources/Servicos-ambientais-Mata-Atlantica-Embrapa.lingua#r_AMJZ7A3YVJCFYC5SN2GBTTGM9A)
+
+Checked on 2026-12-10. Where an official page refused automated access (Fisher's Pressbooks site, the UNEP landing page, the Science Advances page), the Record says which catalogue or repository record was read instead. Licences range from CC BY (Fisher) through non-commercial and no-derivative licences to unstated terms; each Record states them. Everything stays external to this repository.
+
+**Return:** [Environmental systems science](Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
+} r_892PZZWG1AGJKN7RVJHV1XRH4W

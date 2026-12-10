@@ -1,0 +1,21 @@
+Import "sources/OpenStax-Biology-2e.lingua"
+Import "sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua"
+Import "sources/MIT-5-07SC-Biological-Chemistry-I.lingua"
+Import "sources/ExplorEnz-IUBMB-Enzyme-List.lingua"
+Import "sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua"
+
+Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study (@bch-sources: 0, is #chapter, #part-of @biochemistry) { r_3TWSG017QBYEP7G4YHMQF13NW2
+An introductory biology textbook gives the first pass, an open biochemistry textbook carries the sustained reading, an MIT course adds a mechanism-centred view with problem sets, the IUBMB list fixes enzyme names, and a Brazilian classroom report in Portuguese connects enzyme kinetics with a safe observation. Source links and discovery imports do not add a Record to the biochemistry learning selection.
+
+- [Biology 2e — Clark, Choi and Douglas, OpenStax](sources/OpenStax-Biology-2e.lingua#r_3VRQQRTAGVYEGWGQEKSP9P6SWH)
+- [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN)
+- [Biological Chemistry I — MIT 5.07SC, Fall 2013](sources/MIT-5-07SC-Biological-Chemistry-I.lingua#r_425T4N51FXMG2TV6SQ56JDPVEW)
+- [ExplorEnz — the IUBMB enzyme list, McDonald, Boyce and Tipton](sources/ExplorEnz-IUBMB-Enzyme-List.lingua#r_435ZAXTRP81R8573PDEW9E5ZTZ)
+- [Atividades experimentais simples para cinética enzimática — Novaes, Aguiar, Barreto and Afonso](sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua#r_462NH4CY3RY4X1K5EKMG4QRMC0)
+
+Shared sources reused: [Chemistry 2e — Flowers, Theopold, Langley, and Robinson](../general-chemistry/sources/Chemistry-OpenStax.lingua#r_02Y5N2VMTTPBDSNYPD4Z26EZ94) for acids, buffers and thermodynamics, and [NIST Chemistry WebBook — evaluated properties and their sources](../general-chemistry/sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP); on 2026-12-10 its α-D-glucopyranose entry, with combustion enthalpies −2799.8, −2803.3 and −2801.5 kJ mol⁻¹ from three bomb-calorimetry studies, and its hexadecanoic acid entry, −9977.6 ± 8.8 kJ mol⁻¹, were inspected for the energy-storage example.
+
+Kevin Ahern, Indira Rajagopal and Taralyn Tan's Biochemistry Free For All, Oregon State University, CC BY-NC, is a good further open textbook; its host refused automated access on 2026-12-10, so it is not listed as an inspected source. Access and licences were checked on 2026-12-10; each Record states what was and was not inspected. Media stay external.
+
+**Return:** [Biochemistry](Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+} r_3TWSG017QBYEP7G4YHMQF13NW2

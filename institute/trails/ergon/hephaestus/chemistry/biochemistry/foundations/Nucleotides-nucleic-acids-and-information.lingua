@@ -1,0 +1,21 @@
+Import "../Biochemistry.lingua"
+
+Connect nucleic-acid structure with stored information (@bch-nucleic: 0, is #chapter, #part-of @biochemistry, #source "../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN", #source "../sources/OpenStax-Biology-2e.lingua#r_3VRQQRTAGVYEGWGQEKSP9P6SWH", #biochemistry "Carbohydrates-lipids-and-membranes.lingua#r_3HS1THFV35W5MCGKWWRG13WZXA") { r_3CMEJYMRGHPMKFGYFF6SZQN0Q3
+**Read:** [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN), chapter 8, Nucleotides and Nucleic Acids, in full, and chapter 9, Investigating DNA, its opening sections; [Biology 2e — Clark, Choi and Douglas, OpenStax](../sources/OpenStax-Biology-2e.lingua#r_3VRQQRTAGVYEGWGQEKSP9P6SWH), section 3.5, Nucleic Acids.
+
+A nucleotide has three parts: a nitrogenous base, a five-carbon sugar and one or more phosphate groups. In DNA the sugar is deoxyribose and the bases are adenine, guanine, cytosine and thymine; in RNA the sugar is ribose and uracil replaces thymine. Phosphodiester bonds link the 3′ carbon of one sugar to the 5′ carbon of the next, giving a backbone with a direction and a negative charge at each phosphate. Information is carried by the order of bases along the chain.
+
+In double-stranded DNA two antiparallel strands are held together by hydrogen bonds between complementary bases, A with T and G with C, and stabilized further by stacking of the flat bases on one another. Complementarity is the chemical basis of copying: each strand determines the sequence of its partner. A G–C pair forms three hydrogen bonds and an A–T pair two, and GC-rich duplexes generally need more heat to separate, though stacking contributes as much as hydrogen bonding to that stability.
+
+Nucleotides are also energy carriers and signals. ATP, a ribonucleotide with three phosphates, couples energy-releasing to energy-requiring reactions, the topic of the metabolism lesson. Nucleic acids absorb ultraviolet light strongly near 260 nm because of their aromatic bases, which is used to measure their concentration and to follow the separation of strands.
+
+Worked example, a logical check: one strand of a DNA segment has base composition A 32 %, T 24 %, G 19 % and C 25 %. By complementarity the other strand has A 24 %, T 32 %, G 25 % and C 19 %. The duplex as a whole therefore has A = T = 28 % and G = C = 22 %, a GC content of 44 %. Equal A and T, and equal G and C, hold for the duplex but not for a single strand, a point Chargaff's rules are often misquoted on. The averages were checked in Python.
+
+**Work:** draw a dinucleotide with its 5′ and 3′ ends and the phosphodiester bond. For a strand composition of your choosing, derive the partner strand and duplex composition. Explain why single-stranded RNA need not obey A = U and G = C. Describe what a rise in absorbance at 260 nm on heating tells you and what it does not.
+
+Shared preparation: [Recognize carbon structures, isomers, and functional-group questions](../../general-chemistry/descriptive/Carbon-structure-and-functional-groups.lingua#r_38833EZY8VJXQ3VJKMCWFTWJSV), [Explain bulk properties through interactions and collective states](../../general-chemistry/states/Intermolecular-forces-and-collective-behavior.lingua#r_2QKWV1YDBB61H0GZN5A4GWRAYH) and [Use a spectrum as chemical evidence with an observation model](../../general-chemistry/measurement/Spectroscopic-evidence-and-calibration.lingua#r_5KF8FB97G6AMW8SNB4Y21E2ZHZ). Inheritance and genomes continue in [Genetics and genomics](../../../../gaia/life/genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC) and [Cell and molecular biology](../../../../gaia/life/cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
+
+**Continue:** [Distinguish carbohydrates and lipids by structure, energy storage and membranes](Carbohydrates-lipids-and-membranes.lingua#r_3HS1THFV35W5MCGKWWRG13WZXA).
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+} r_3CMEJYMRGHPMKFGYFF6SZQN0Q3

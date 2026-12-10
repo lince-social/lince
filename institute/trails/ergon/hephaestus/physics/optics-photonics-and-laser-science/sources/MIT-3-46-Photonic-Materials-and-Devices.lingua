@@ -1,0 +1,11 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+
+Photonic Materials and Devices, MIT 3.46 — Kimerling and Saini (@optics-mit-346: 0, is #reference, #part-of @optics-sources) { r_61RS5RNQA7TWKNR9RKDRJCCNTM
+Lionel C. Kimerling and Sajan Saini. 3.46 Photonic Materials and Devices, Spring 2006. MIT OpenCourseWare, Department of Materials Science and Engineering, graduate level. English. [Course home](https://ocw.mit.edu/courses/3-46-photonic-materials-and-devices-spring-2006/) · [Lecture notes](https://ocw.mit.edu/courses/3-46-photonic-materials-and-devices-spring-2006/pages/lecture-notes/).
+
+The device half of the round-2 branches. The course description joins optical materials (semiconductors, dielectrics, polymers) with ray, electromagnetic and guided-wave optics, light–matter interaction and devices. The lecture-notes page lists 21 lectures; those read by title and used here are 4 Ray Optics, EM Optics and Guided Wave Optics; 5 Waveguide Design; 6 WDM Filters: The Microcavity and the Ring Resonator; 9 Photons in Semiconductors and Dielectrics; 10 LEDs; 11 Optical Amplifiers and Lasers; 13 Nonlinear Optics and Modulators; 16 and 17 Detectors 1 and 2; 18 and 19 Microphotonics 1 and 2. Lecture 3, System Design: TDM, WDM, frames the communication link.
+
+OpenCourseWare states CC BY-NC-SA 4.0. The course page, its description, the licence and the lecture-notes list were checked on 10 December 2026. The lecture PDFs were not opened, so lessons cite lectures by number and title only. The course is graduate level; the round-2 lessons use it as the next reading after the undergraduate explanation. Nothing is copied here.
+
+**Return:** [Optics sources — open books, courses, Portuguese companions, and safety guidance](../Sources.lingua#r_4XMZNWKGVZYDBMJZFZER96V9PA).
+} r_61RS5RNQA7TWKNR9RKDRJCCNTM

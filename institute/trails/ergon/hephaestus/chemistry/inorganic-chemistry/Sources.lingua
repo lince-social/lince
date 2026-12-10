@@ -1,0 +1,24 @@
+Import "Inorganic-chemistry.lingua"
+Import "sources/Introduction-to-Inorganic-Chemistry-Wikibook.lingua"
+Import "sources/Inorganic-Chemistry-LibreTexts-Haas.lingua"
+Import "sources/Chemistry-2e-chapters-18-19-OpenStax.lingua"
+Import "sources/IUPAC-Red-Book-2005.lingua"
+Import "sources/IUPAC-Periodic-Table-of-the-Elements.lingua"
+Import "sources/Principles-of-Inorganic-Chemistry-III-MIT-5-05.lingua"
+Import "sources/Quimica-Inorganica-I-UFMG.lingua"
+
+Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text (@inorg-sources: 0, is #chapter, #part-of @inorganic-chemistry) { r_150QQJRGCNNHBT7MN5D9MKMN88
+Haas's LibreTexts book is the main text and the Penn State Wikibook a second, solid-state-minded one; OpenStax chapters 18 and 19 give the descriptive base; IUPAC's Red Book and periodic table are the authorities for names and atomic weights; MIT 5.05 shows where main-group chemistry goes next; UFMG's distance-education book gives the same foundation in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
+
+- [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2) — atomic structure, symmetry, acid–base, solid state, main group, coordination, organometallics; CC BY 4.0.
+- [Introduction to Inorganic Chemistry — Wikibook by students of Penn State Chemistry 310 and Penn Chemistry 2610](sources/Introduction-to-Inorganic-Chemistry-Wikibook.lingua#r_1EX8C0Z2H7HG38SR4BNF654MTE) — bonding, MO theory, acid–base, redox, coordination, solids and their energetics, materials; CC BY-SA 4.0.
+- [Chemistry 2e, chapters 18 and 19 — Flowers, Theopold, Langley and Robinson, OpenStax](sources/Chemistry-2e-chapters-18-19-OpenStax.lingua#r_1JZKNN3V9KV386ZGEBNYZH61QR) — representative metals, metalloids, non-metals, transition metals, coordination; CC BY-NC-SA 4.0.
+- [Nomenclature of Inorganic Chemistry, IUPAC Recommendations 2005 — the Red Book](sources/IUPAC-Red-Book-2005.lingua#r_28P061Y32SCH9C8GMJQRXFSRB4) — IUPAC nomenclature of inorganic and coordination compounds; free to read, all rights reserved.
+- [IUPAC Periodic Table of the Elements, version of 4 May 2022](sources/IUPAC-Periodic-Table-of-the-Elements.lingua#r_2RK6T79DVY4CYNK7K5MRGHBRDH) — the current IUPAC periodic table and standard atomic weights; free to use.
+- [Principles of Inorganic Chemistry III — Christopher Cummins, MIT 5.05, Spring 2005](sources/Principles-of-Inorganic-Chemistry-III-MIT-5-05.lingua#r_2XN9KXFRYEZEY0D4CVV0HJ65CM) — graduate main-group chemistry; CC BY-NC-SA 4.0.
+- [Química Inorgânica I — José Danilo Ayala e Vito Modesto De Bellis, UFMG](sources/Quimica-Inorganica-I-UFMG.lingua#r_36TEVTHX6KN42P482CDT2DQ95D) — princípios, ácidos e bases, química descritiva, coordenação, campo cristalino, em português; CC BY-NC-ND 3.0.
+
+All seven were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the chapter bodies of the textbooks, the MIT 5.05 lecture notes, the RSC e-book page of the Red Book, the Portuguese Red Book translation itself, and the unit bodies of the UFMG text. MIT 5.03 has no open edition and the archived 5.04 pages could not be opened, so neither is a source Record. Every document stays external to the repository.
+
+**Return:** [Inorganic chemistry](Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
+} r_150QQJRGCNNHBT7MN5D9MKMN88

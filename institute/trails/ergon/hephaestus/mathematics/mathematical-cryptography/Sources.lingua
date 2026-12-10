@@ -1,0 +1,30 @@
+Import "Mathematical-cryptography.lingua"
+Import "sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua"
+Import "sources/Introduction-to-Mathematical-Cryptography-Hoffstein-Pipher-Silverman.lingua"
+Import "sources/Communication-Theory-of-Secrecy-Systems-Shannon.lingua"
+Import "sources/New-Directions-in-Cryptography-Diffie-Hellman.lingua"
+Import "sources/Digital-Signatures-and-Public-Key-Cryptosystems-RSA.lingua"
+Import "sources/Secure-Hash-Standard-FIPS-180-4.lingua"
+Import "sources/Digital-Signature-Standard-FIPS-186-5.lingua"
+Import "sources/Criptografia-Coutinho-OBMEP.lingua"
+
+Mathematical cryptography sources — textbooks, founding papers, and standards (@mcr-sources: 0, is #chapter, #part-of @mathematical-cryptography) { r_6ERB1PVWY2A8PNFYZ1859B24JF
+The sustained reading combines one free graduate textbook, one standard undergraduate textbook with restricted access, three founding papers, two free federal standards and one Brazilian Portuguese booklet. The lessons give original explanations, toy-sized worked examples and exercises; they assign exact chapters and sections. Founding papers are read for their ideas and history, not as current engineering guidance. All books, papers and standards stay external.
+
+The following source Records belong to this subject:
+
+- [A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup](sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF)
+- [An Introduction to Mathematical Cryptography, second edition — Hoffstein, Pipher and Silverman](sources/Introduction-to-Mathematical-Cryptography-Hoffstein-Pipher-Silverman.lingua#r_83HXQD2A0Z2YB4FAKH1YKY9TS3)
+- [Communication Theory of Secrecy Systems — Claude E. Shannon, 1949](sources/Communication-Theory-of-Secrecy-Systems-Shannon.lingua#r_8EPT2GMYC0GNYBGNTV2XQPXX69)
+- [New Directions in Cryptography — Whitfield Diffie and Martin E. Hellman, 1976](sources/New-Directions-in-Cryptography-Diffie-Hellman.lingua#r_8QKQJ7V7WJ3MY2266G999C2Y6A)
+- [A Method for Obtaining Digital Signatures and Public-Key Cryptosystems — Rivest, Shamir and Adleman, 1978](sources/Digital-Signatures-and-Public-Key-Cryptosystems-RSA.lingua#r_8V0VDDJG34H2TAK39D9EXGFQCC)
+- [FIPS 180-4 Secure Hash Standard — NIST, 2015](sources/Secure-Hash-Standard-FIPS-180-4.lingua#r_94K00R6Y9WK5RBSTT2JXZ2N4PG)
+- [FIPS 186-5 Digital Signature Standard — NIST, 2023](sources/Digital-Signature-Standard-FIPS-186-5.lingua#r_95DPBX2TT1TYRRG2HPNJE88HP4)
+- [Criptografia — S. C. Coutinho, OBMEP](sources/Criptografia-Coutinho-OBMEP.lingua#r_97BG426PRR8AQ0TB9J3FFA2HF9)
+
+Access differs: Boneh and Shoup is a free download with no licence stated; Hoffstein, Pipher and Silverman is paywalled apart from sample material on the authors' page; the NIST standards are free of charge; the founding papers are author-hosted scans or archive copies without a stated licence; Coutinho's booklet is free from OBMEP with no licence stated. Each Record gives the details.
+
+All entries were checked on 10 December 2026. The Nokia Bell Labs and IEEE Xplore pages for Shannon's paper could not be opened, so the Internet Archive copy is cited; the Diffie–Hellman author copy is an image scan whose headings could not be read and were taken from a retyped copy, as its Record explains.
+
+**Return:** [Mathematical cryptography](Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+} r_6ERB1PVWY2A8PNFYZ1859B24JF

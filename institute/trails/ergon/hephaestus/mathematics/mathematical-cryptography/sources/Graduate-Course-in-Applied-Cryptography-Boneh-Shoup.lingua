@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup (@mcr-boneh-shoup: 0, is #reference, #part-of @mcr-sources) { r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF
+Dan Boneh and Victor Shoup. **A Graduate Course in Applied Cryptography**, version 0.6, January 2023 (the version list dates it 14 January 2023). English. Self-published draft. [Book page](https://toc.cryptobook.us/) · [Authorized PDF, version 0.6](https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf). Earlier versions 0.2–0.5 are listed on the same page.
+
+**Access:** offered as a free download. No licence is stated on the page or in the parts of the PDF that were read; treat it as free to read and link, not as licensed for copying or adaptation.
+
+**Inspected on 10 December 2026:** the book page, the version list and the table of contents of the version 0.6 PDF. Sections used here: 1.1 Historic ciphers; 2.1 Shannon ciphers and perfect security (2.1.1–2.1.3); 2.2 Computational ciphers and semantic security; 2.3 Mathematical details; 3.3 Stream cipher limitations: attacks on the one time pad (3.3.1 The two-time pad is insecure; 3.3.2 The one-time pad is malleable); 6.1 Definition of a message authentication code; 8.1 Definition of collision resistant hashing; 8.3 Birthday attacks on collision resistant hash functions; 8.6 Case study: SHA256; 8.7 Case study: HMAC; 10.2 One-way trapdoor functions; 10.3 A trapdoor permutation scheme based on RSA; 10.4 Diffie-Hellman key exchange; 10.5 Discrete logarithm and related assumptions; 13.1 Definition of a digital signature; 13.3 Signatures from trapdoor permutations: the full domain hash; 15.1–15.3 on elliptic curves; 16.1 and 16.4 on attacks against the number-theoretic assumptions; chapter 17 Post-quantum cryptography from lattices; appendices A Basic number theory and B Basic probability theory. Chapter texts were not audited line by line.
+
+**How to use it:** this is the main text for definitions, security games and reductions. It is demanding; the foundation lessons prepare the number theory and probability it assumes and point to the specific sections.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF

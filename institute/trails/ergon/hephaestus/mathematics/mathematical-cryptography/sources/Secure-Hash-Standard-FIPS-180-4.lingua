@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+FIPS 180-4 Secure Hash Standard — NIST, 2015 (@mcr-fips180: 0, is #reference, #part-of @mcr-sources) { r_94K00R6Y9WK5RBSTT2JXZ2N4PG
+National Institute of Standards and Technology. **FIPS PUB 180-4: Secure Hash Standard (SHS)**. August 2015 (cover dated July 2015); supersedes the March 2012 version. DOI 10.6028/NIST.FIPS.180-4. English. [Publication page](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) · [Free PDF](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
+
+**Access:** the cover states the publication is available free of charge. No copyright statement appears in the document. A planning note of 7 March 2023 on the publication page says NIST has decided to revise FIPS 180-4; check for a successor before relying on details.
+
+**Inspected on 10 December 2026:** the publication page and the PDF contents: 1 Introduction; 2 Definitions; 3 Notation and Conventions; 4 Functions and Constants; 5 Preprocessing (5.1 Padding the Message; 5.2 Parsing the Message; 5.3 Setting the Initial Hash Value); 6 Secure Hash Algorithms (6.1 SHA-1 through 6.7 SHA-512/256); 7 Truncation of a Message Digest; Appendix A Additional Information.
+
+**How to use it:** with the hash lesson, read sections 1, 5 and 6.2 to see how an actual hash function is specified: message padding, fixed-size blocks and a compression step. The standard specifies the algorithms; it does not prove their security.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_94K00R6Y9WK5RBSTT2JXZ2N4PG

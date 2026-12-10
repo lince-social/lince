@@ -4,6 +4,12 @@ Import "sources/GUM-and-VIM-JCGM.lingua"
 Import "sources/GUM-VIM-and-SI-INMETRO.lingua"
 Import "sources/About-Lock-In-Amplifiers-SRS.lingua"
 Import "sources/University-Physics-Volume-2-kinetic-theory-OpenStax.lingua"
+Import "sources/Introduction-to-Electronics-Signals-and-Measurement-MIT-6-071J.lingua"
+Import "sources/Particle-Detectors-at-Accelerators-PDG.lingua"
+Import "sources/Statistics-review-PDG.lingua"
+Import "sources/Vacuum-systems-Baglin-Kersevan-CERN.lingua"
+Import "sources/University-Physics-Volume-3-Michelson-OpenStax.lingua"
+Import "sources/Constante-de-Planck-com-LEDs-RBEF.lingua"
 
 Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory (@xp-sources: 0, is #chapter, #part-of @experimental-physics-and-instrumentation) { r_1FKNBDB1E8QR9SM28HNEKA1JPT
 The MIT Junior Lab course is the laboratory spine; the JCGM and Inmetro guides fix the vocabulary of measurement in English and Portuguese; the Stanford Research Systems note explains phase-sensitive detection; OpenStax supplies the kinetic theory behind vacuum. The Lince metrology trail is the shared, deeper treatment of uncertainty and calibration and is linked from the lessons rather than re-sourced here. Source links and imports do not add a Record to the subject's learning selection.
@@ -14,7 +20,16 @@ The MIT Junior Lab course is the laboratory spine; the JCGM and Inmetro guides f
 - [About Lock-In Amplifiers, Application Note 3 — Stanford Research Systems](sources/About-Lock-In-Amplifiers-SRS.lingua#r_FA83E4WNK0CKMCVSHX0S5J6XPM) — phase-sensitive detection; free manufacturer's note.
 - [University Physics Volume 2, chapter 2 — OpenStax](sources/University-Physics-Volume-2-kinetic-theory-OpenStax.lingua#r_FB9FJ368KRQNBFPEVNWTM69456) — kinetic theory and mean free path; CC BY-NC-SA 4.0.
 
-All five were inspected on 2026-12-10 at the level stated in each Record. Lab guides, the GUM text itself and complete problem sets were not audited. Every document stays external.
+Round 2 adds six sources for the electronics, detectors, laboratory and analysis branches:
+
+- [Introduction to Electronics, Signals, and Measurement — MIT 6.071J, Spring 2006](sources/Introduction-to-Electronics-Signals-and-Measurement-MIT-6-071J.lingua#r_1DN27DEAX5GVEC7RS3082SNVJ5) — circuits, filters and operational amplifiers for measurement; CC BY-NC-SA 4.0.
+- [Particle Detectors at Accelerators — Review of Particle Physics, PDG 2024](sources/Particle-Detectors-at-Accelerators-PDG.lingua#r_1ECFSNZ1DK06R25P2TV780NQVT) — photon detectors, scintillators, semiconductor detectors and low-noise readout; free to read.
+- [Statistics — Review of Particle Physics, PDG 2024, Glen Cowan](sources/Statistics-review-PDG.lingua#r_1EH7XMEVWSZW6BAD0HQNXEDAPH) — least squares, likelihood, tests and goodness of fit; free to read.
+- [Vacuum systems — Vincent Baglin and Roberto Kersevan, CERN Yellow Reports 2024](sources/Vacuum-systems-Baglin-Kersevan-CERN.lingua#r_1RYAVNFQJ9G5SMDWDYY6CS2ZTN) — gas flow, conductance, pumps, gauges and outgassing; CC BY 4.0.
+- [University Physics Volume 3, section 3.5 The Michelson Interferometer — OpenStax](sources/University-Physics-Volume-3-Michelson-OpenStax.lingua#r_2W65JM2518P1B87KJ3TTTZ6HT8) — fringe counting; CC BY-NC-SA 4.0.
+- [Constante de Planck com LEDs e Arduíno — Oliveira e colaboradores, Revista Brasileira de Ensino de Física](sources/Constante-de-Planck-com-LEDs-RBEF.lingua#r_2783WBYJRH5Q9S86E5MEBWB4J3) — a Brazilian LED experiment and its analysis, in Portuguese; CC BY 4.0.
+
+All eleven were inspected on 2026-12-10 at the level stated in each Record. Lab guides, the GUM text itself and complete problem sets were not audited. Every document stays external.
 
 **Return:** [Experimental physics and instrumentation](Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
 } r_1FKNBDB1E8QR9SM28HNEKA1JPT

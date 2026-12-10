@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+Constante de Planck com LEDs e Arduíno — Oliveira e colaboradores, Revista Brasileira de Ensino de Física (@xp-rbef-led: 0, is #reference, #part-of @xp-sources) { r_2783WBYJRH5Q9S86E5MEBWB4J3
+Ivanor N. de Oliveira, Jorge A. P. Ramos, Wilton L. Silva, Valteni D. Chaves e Clênia A. O. de Melo. Estudo das propriedades do Diodo Emissor de Luz (LED) para a determinação da constante de Planck numa maquete automatizada com o auxílio da plataforma Arduíno. Revista Brasileira de Ensino de Física, vol. 42, 2020. DOI 10.1590/1806-9126-RBEF-2019-0105. Português brasileiro, com resumo em inglês. [SciELO article page](https://www.scielo.br/j/rbef/a/tYxCGJshXSRQY5wDgZMdCqM/?lang=pt).
+
+Leia em português. The authors drive each LED through a 120 Ω resistor from a smoothed Arduino PWM output, record its current–voltage curve automatically, define the threshold voltage U₀ by a least-squares line through the quasi-linear part of the curve, and measure each LED's wavelength with a diffraction grating instead of trusting the datasheet. The inspected sections include 3 O princípio de funcionamento do LED, 5 Maquete experimental construída, 6 Circuito eletrônico para medição da dependência I × V, 10 Apresentação dos resultados (10.1 Regressão linear) and 11 Determinação da constante de Planck. They report one value of h per LED — red, green and blue — differing from the reference by a few per cent at most.
+
+It is the Brazilian source for the investigation of round 2, which uses the same physical idea but fits a line through several LEDs, so that a common offset cancels, and studies the systematic effects that the per-LED method leaves in.
+
+The article is open access under CC BY 4.0. Title, authors, DOI, licence, section headings, method and reported results were inspected on 2026-12-10 from the SciELO page. The per-LED values are summarized, not reused; the percentage deviations printed in the article were not recomputed from its tables.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_2783WBYJRH5Q9S86E5MEBWB4J3

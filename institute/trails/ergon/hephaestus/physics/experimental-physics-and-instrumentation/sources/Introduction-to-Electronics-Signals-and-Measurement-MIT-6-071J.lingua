@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+Introduction to Electronics, Signals, and Measurement — MIT 6.071J, Spring 2006 (@xp-mit6071: 0, is #reference, #part-of @xp-sources) { r_1DN27DEAX5GVEC7RS3082SNVJ5
+David Cory, Ian Hutchinson and Manos Chaniotakis. 6.071J / 22.071J Introduction to Electronics, Signals, and Measurement, Spring 2006. MIT OpenCourseWare. English. [Lecture notes](https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/pages/lecture-notes/).
+
+An electronics course written for scientists and engineers who build measurements rather than circuits for their own sake. The inspected lecture list runs from transducers and signals (lectures 1–4, including sampling and aliasing), through circuit analysis (5–9, 11), capacitors, impedance and frequency response with filters and Q (12–17), transients (18, 20–21), diodes and transistors (22–26), to operational amplifiers: lecture 28 Op Amp, 29 fundamental amplifier circuits and input/output impedance, 30 active filters, superdiode, log and antilog circuits, and 33 positive feedback and the Schmitt trigger, followed by control (31–32), a design-and-build heart-rate monitor (34–36) and digital circuits (37–38).
+
+Use lectures 28–30 and 33 with the electronics branch of this subject and lectures 16–17 for filters. The lecture list has no separate noise lecture; noise is taken from round 1 and from the detector-readout section of the Particle Data Group review.
+
+OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page, instructors, licence and lecture list were inspected on 2026-12-10; the lecture PDFs themselves were not audited.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_1DN27DEAX5GVEC7RS3082SNVJ5

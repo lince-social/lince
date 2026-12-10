@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+Statistics — Review of Particle Physics, PDG 2024, Glen Cowan (@xp-pdg-statistics: 0, is #reference, #part-of @xp-sources) { r_1EH7XMEVWSZW6BAD0HQNXEDAPH
+Glen Cowan (Royal Holloway, University of London), chapter 40 Statistics, revised August 2023, in Particle Data Group, S. Navas et al., Review of Particle Physics, Physical Review D 110, 030001 (2024). English. [Review PDF on the PDG site](https://pdg.lbl.gov/2024/reviews/rpp2024-rev-statistics.pdf).
+
+A compact statement of the statistical methods physicists actually use to fit and test data, from both frequentist and Bayesian sides. The inspected sections are 40.1 Fundamental concepts; 40.2 Parameter estimation (40.2.1 estimators for mean, variance and median; 40.2.2 the method of maximum likelihood, with 40.2.2.1 maximum likelihood with binned data and 40.2.2.2 nuisance parameters; 40.2.3 the method of least squares; 40.2.4 estimation with constraints; 40.2.5 unfolding; 40.2.6 the Bayesian approach); 40.3 Statistical tests (40.3.1 hypothesis tests, 40.3.2 tests of significance with the look-elsewhere effect, 40.3.3 goodness of fit, 40.3.4 Bayes factors); 40.4 Intervals and limits (Bayesian intervals, the Neyman construction, Gaussian and Poisson data, low sensitivity); 40.5 Experimental sensitivity.
+
+It is the reference for the analysis branch: least squares, binned Poisson likelihood, likelihood-ratio significance and goodness of fit. Read 40.2.2–40.2.3 with the fitting lessons and 40.3 with the peak-search lesson.
+
+Free to read on the PDG website; no licence statement was found on the pages inspected. Author, revision date and the section headings were inspected on 2026-12-10 from the PDF, read outside the repository; the formulas were not audited one by one.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_1EH7XMEVWSZW6BAD0HQNXEDAPH

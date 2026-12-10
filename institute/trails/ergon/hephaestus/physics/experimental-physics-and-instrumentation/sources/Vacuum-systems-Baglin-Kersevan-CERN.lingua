@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+Vacuum systems — Vincent Baglin and Roberto Kersevan, CERN Yellow Reports 2024 (@xp-cern-vacuum: 0, is #reference, #part-of @xp-sources) { r_1RYAVNFQJ9G5SMDWDYY6CS2ZTN
+Vincent Baglin and Roberto Kersevan (CERN). Chapter II.8 Vacuum systems, in Proceedings of the Joint Universities Accelerator School (JUAS) — Courses and exercises, CERN Yellow Reports: School Proceedings, vol. 3 (2024), CERN-2024-003, published 19 November 2024. DOI 10.23730/CYRSP-2024-003.1259. English. [Article page](https://e-publishing.cern.ch/index.php/CYRSP/article/view/1624).
+
+A lecture chapter with exercises, written for accelerator students but usable by anyone building a vacuum system. The inspected sections are II.8.1 Introduction; II.8.2 Basic concepts (II.8.2.1 gas kinetic theory, II.8.2.2 gas flow, with conductances in series and parallel, Eq. II.8.11, the molecular-flow conductance of an orifice and of a tube, Eqs. II.8.12–II.8.15, and the worked figures of about 900 l/s for a 10 cm orifice in air and about 12 l/s for a 10 m tube of 10 cm diameter); II.8.3 Instrumentation (gauges, gas analysis, pumps); II.8.4 Outgassing (adsorption and desorption, unbaked systems with the water outgassing rate falling as 1/t in Eq. II.8.30, baked systems, hydrogen reduction, non-metallic materials, qualification of materials); II.8.5 Cryo-vacuum; II.8.6 interactions with circulating beams; II.8.7 design and operation of beam vacuum systems; II.8.8 solutions to the exercises.
+
+It is the source for the vacuum-systems lesson of round 2 and goes well beyond it; its exercises can be worked alongside.
+
+The article page states Creative Commons Attribution 4.0 International, with copyright retained by CERN. The article page, licence, abstract, section headings and the passages on conductance and unbaked outgassing were inspected on 2026-12-10 from the PDF, read outside the repository; other passages were not audited.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_1RYAVNFQJ9G5SMDWDYY6CS2ZTN

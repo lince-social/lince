@@ -3,6 +3,9 @@ Import "sources/University-Physics-Volume-3-nuclear-OpenStax.lingua"
 Import "sources/Introduction-to-Applied-Nuclear-Physics-MIT-22-02.lingua"
 Import "sources/NuDat-3-NNDC.lingua"
 Import "sources/A-Energia-Nuclear-CNEN.lingua"
+Import "sources/Astronomy-2e-chapter-16-OpenStax.lingua"
+Import "sources/Neutron-Science-and-Reactor-Physics-MIT-22-05.lingua"
+Import "sources/Geradores-de-Tecnecio-IPEN.lingua"
 
 Nuclear physics sources — an open textbook chapter, a nuclear-engineering course, nuclear data and a Brazilian booklet (@nuc-sources: 0, is #chapter, #part-of @nuclear-physics) { r_0EE28M3RN3YPN35X4TAXEPZZ5Q
 OpenStax chapter 10 is the accessible spine; Cappellaro's MIT 22.02 notes carry the quantitative development; NuDat supplies evaluated masses, half-lives and decay energies; CNEN's booklet gives the Brazilian context and vocabulary in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
@@ -12,7 +15,13 @@ OpenStax chapter 10 is the accessible spine; Cappellaro's MIT 22.02 notes carry 
 - [NuDat 3 and the Nuclear Wallet Cards — National Nuclear Data Center](sources/NuDat-3-NNDC.lingua#r_AES2TM7BJCSCXQ4KZMSKTY2JNZ) — evaluated nuclear data; public service.
 - [Apostila educativa: A Energia Nuclear — Eliezer de Moura Cardoso, CNEN](sources/A-Energia-Nuclear-CNEN.lingua#r_BW9DWGWX4YZ0PN6169C68WG4NP) — Portuguese introductory booklet; free to read.
 
-All four were inspected on 2026-12-10 at the level stated in each Record. The MIT note PDFs, OpenStax sections 10.3–10.7 beyond their titles, and the IAEA data pages (which refused automated access) were not inspected. Every document and dataset stays external.
+Round 2 adds three sources:
+
+- [Astronomy 2e, chapter 16 The Sun: A Nuclear Powerhouse — OpenStax](sources/Astronomy-2e-chapter-16-OpenStax.lingua#r_0DPZM7G6HD32BFFCPWG5NW6QQA) — hydrogen fusion and the solar interior; CC BY-NC-SA 4.0.
+- [Neutron Science and Reactor Physics — MIT 22.05, Fall 2009](sources/Neutron-Science-and-Reactor-Physics-MIT-22-05.lingua#r_0GQGNMT46JSPF18SS7G5DCG29X) — cross sections, moderation, the neutron life cycle, delayed neutrons and feedback, used within the sensitive-data limit; CC BY-NC-SA 4.0.
+- [IPEN 70 anos: geradores de molibdênio-99 e tecnécio-99m — Instituto de Pesquisas Energéticas e Nucleares](sources/Geradores-de-Tecnecio-IPEN.lingua#r_0HYGS23YSV1CEWTS21WRDAZGNE) — Brazil's Mo-99/Tc-99m generator supply, in Portuguese; CC BY-ND 3.0.
+
+All seven were inspected on 2026-12-10 at the level stated in each Record. The OpenStax Record now also lists the inspected subsections of section 10.4. The MIT 22.02 and 22.05 note PDFs, OpenStax sections 10.3 and 10.5–10.7 beyond their titles, NuDat's numerical values and the IAEA data pages (which refused automated access) were not inspected. Every document and dataset stays external.
 
 **Return:** [Nuclear physics](Nuclear-physics.lingua#r_3AGVT8PFMNSTXS10HTA3WSS5B2).
 } r_0EE28M3RN3YPN35X4TAXEPZZ5Q

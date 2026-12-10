@@ -27,6 +27,7 @@ use lince_stage::stage::{
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
 mod automation;
+mod guests;
 mod lock;
 mod opening;
 pub mod profile;
@@ -50,12 +51,18 @@ pub type WindowListener = Box<dyn Fn(Vec<(lince_wire::WindowId, Arc<str>)>) + Se
 /// Stage window ids.
 pub type NotRespondingListener = Box<dyn Fn(Vec<lince_wire::WindowId>) + Send>;
 
+/// Who hears which program windows are shared with a call's guests and how many guests may
+/// operate each (stage 026): called with each new set, sorted by Stage window id.
+pub type SharedListener = Box<dyn Fn(Vec<(lince_wire::WindowId, u8)>) + Send>;
+
 #[derive(Default)]
 struct WindowListInner {
     list: Vec<(lince_wire::WindowId, Arc<str>)>,
     to: Option<WindowListener>,
     not_responding: Vec<lince_wire::WindowId>,
     to_not_responding: Option<NotRespondingListener>,
+    shared: Vec<(lince_wire::WindowId, u8)>,
+    to_shared: Option<SharedListener>,
 }
 
 impl std::fmt::Debug for WindowList {
@@ -95,6 +102,28 @@ impl WindowList {
         if let Some(to) = &g.to_not_responding {
             to(g.not_responding.clone());
         }
+    }
+
+    /// The windows shared with a call's guests: told to the listener when the set differs from
+    /// the last one.
+    fn set_shared(&self, list: Vec<(lince_wire::WindowId, u8)>) {
+        let Ok(mut g) = self.0.lock() else { return };
+        if g.shared == list {
+            return;
+        }
+        g.shared = list;
+        if let Some(to) = &g.to_shared {
+            to(g.shared.clone());
+        }
+    }
+
+    /// `to` hears which windows are shared with a call's guests, now and at every change (a
+    /// grant given, revoked, withdrawn or expired). The Program shows each as an ordinary
+    /// element on its window.
+    pub fn connect_shared(&self, to: SharedListener) {
+        let Ok(mut g) = self.0.lock() else { return };
+        to(g.shared.clone());
+        g.to_shared = Some(to);
     }
 
     /// `to` hears which windows' programs are not responding, now and at every change (rare: a
@@ -895,6 +924,11 @@ impl Programs {
             .set_nonblocking(true)
             .map_err(|e| format!("the drop wake-up: {e}"))?;
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
+        if let Ok(waker) = wake.1.try_clone()
+            && waker.set_nonblocking(true).is_ok()
+        {
+            crate::media::guests::set_waker(waker);
+        }
         let automation = automation::AutomationState::new(
             wake.1
                 .try_clone()
@@ -2199,6 +2233,7 @@ impl<H: Host> StageExtension<H> for Programs {
         self.drain_events(stage);
         self.automation_refresh(stage);
         self.drain_events(stage);
+        self.guests_follow(stage);
         self.comp.flush();
     }
 

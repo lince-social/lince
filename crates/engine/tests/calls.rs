@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use engine::{
     Engine,
-    calls::{Identity, Operation, Request, Signal, Tracks},
+    calls::{Identity, InputEvent, Operation, Request, Signal, Tracks, WindowShare},
     wire::{Reach, Wire},
 };
 
@@ -514,5 +514,158 @@ async fn ordinary_record_threads_support_calls_without_a_replication_grant() {
             .await
             .unwrap()
             .is_none()
+    );
+}
+
+#[tokio::test]
+async fn guest_input_and_window_shares_are_bounded_and_relayed_to_the_admitted_host() {
+    let (engine, _wire, organ, thread, people) = fixture().await;
+    let id = call(&engine, &thread, &people[0], "host", Operation::Start)
+        .await
+        .unwrap()
+        .call
+        .unwrap();
+    call(
+        &engine,
+        &thread,
+        &people[1],
+        "guest",
+        Operation::Join { call: id.clone() },
+    )
+    .await
+    .unwrap();
+    let host = Identity {
+        organ: organ.clone(),
+        person: people[0].clone(),
+        device: "host".into(),
+    };
+    let click = InputEvent::Button {
+        x: 0.5,
+        y: 0.25,
+        button: 0x110,
+        pressed: true,
+    };
+    let send = |signal: Signal| Operation::Signal {
+        call: id.clone(),
+        to: host.clone(),
+        signal,
+    };
+    for bad in [
+        Signal::Input(Vec::new()),
+        Signal::Input(vec![click; 33]),
+        Signal::Input(vec![InputEvent::Motion { x: 2.0, y: 0.0 }]),
+        Signal::Input(vec![InputEvent::Key {
+            keysym: 0x61,
+            mods: 0x100,
+            pressed: true,
+        }]),
+    ] {
+        assert!(
+            call(&engine, &thread, &people[1], "guest", send(bad))
+                .await
+                .is_err()
+        );
+    }
+    assert!(
+        call(
+            &engine,
+            &thread,
+            &people[2],
+            "outsider",
+            send(Signal::Input(vec![click]))
+        )
+        .await
+        .is_err(),
+        "only a device in the call"
+    );
+    call(
+        &engine,
+        &thread,
+        &people[1],
+        "guest",
+        send(Signal::Input(vec![click])),
+    )
+    .await
+    .unwrap();
+    let inbox = call(
+        &engine,
+        &thread,
+        &people[0],
+        "host",
+        Operation::Poll { call: id.clone() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(inbox.signals.len(), 1);
+    assert_eq!(inbox.signals[0].from.person, people[1]);
+    assert_eq!(inbox.signals[0].from.device, "guest");
+    assert!(matches!(&inbox.signals[0].signal, Signal::Input(events) if events == &vec![click]));
+    let share = WindowShare {
+        title: "Editor".into(),
+        rate_hz: 10,
+        expires_at: 1_900_000_000,
+        controllers: vec!["Person 1".into()],
+    };
+    let tracks = |screen: bool, window: WindowShare| Operation::Tracks {
+        call: id.clone(),
+        tracks: Tracks {
+            screen,
+            window: Some(window),
+            ..Default::default()
+        },
+    };
+    assert!(
+        call(
+            &engine,
+            &thread,
+            &people[0],
+            "host",
+            tracks(false, share.clone())
+        )
+        .await
+        .is_err(),
+        "a window share is the screen source"
+    );
+    assert!(
+        call(
+            &engine,
+            &thread,
+            &people[0],
+            "host",
+            tracks(
+                true,
+                WindowShare {
+                    rate_hz: 11,
+                    ..share.clone()
+                }
+            )
+        )
+        .await
+        .is_err(),
+        "above the admitted rate"
+    );
+    call(
+        &engine,
+        &thread,
+        &people[0],
+        "host",
+        tracks(true, share.clone()),
+    )
+    .await
+    .unwrap();
+    let seen = call(
+        &engine,
+        &thread,
+        &people[1],
+        "guest",
+        Operation::Poll { call: id.clone() },
+    )
+    .await
+    .unwrap();
+    assert!(
+        seen.participants
+            .iter()
+            .any(|p| p.identity.device == "host" && p.tracks.window.as_ref() == Some(&share)),
+        "the guest sees the shared window, its rate, lifetime and who operates it"
     );
 }

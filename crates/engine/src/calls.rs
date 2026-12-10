@@ -23,6 +23,93 @@ pub struct Tracks {
     pub camera: bool,
     pub screen: bool,
     pub shared_audio: bool,
+    /// The screen source is one Park window, published under its guest media grant (stage 026,
+    /// R0284): what both sides' call panels show of the stream. Absent from older peers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowShare>,
+}
+
+/// The longest shared window title, the most guests named as holding input, and the longest name.
+pub const MAX_SHARE_TITLE: usize = 128;
+pub const MAX_CONTROLLERS: usize = 5;
+pub const MAX_CONTROLLER_NAME: usize = 512;
+/// The highest admitted picture rate of a window share.
+pub const MAX_SHARE_RATE_HZ: u32 = 10;
+
+/// A shared Park window as the call's participants see it: its title, the admitted picture rate,
+/// when the grant ends (Unix seconds) and the guests the host lets operate it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowShare {
+    pub title: String,
+    pub rate_hz: u32,
+    pub expires_at: u64,
+    pub controllers: Vec<String>,
+}
+
+impl WindowShare {
+    fn valid(&self) -> bool {
+        self.title.len() <= MAX_SHARE_TITLE
+            && !self.title.chars().any(char::is_control)
+            && (1..=MAX_SHARE_RATE_HZ).contains(&self.rate_hz)
+            && self.controllers.len() <= MAX_CONTROLLERS
+            && self
+                .controllers
+                .iter()
+                .all(|name| name.len() <= MAX_CONTROLLER_NAME)
+    }
+}
+
+/// Input events one [`Signal::Input`] carries at most.
+pub const MAX_INPUT_EVENTS: usize = 32;
+
+/// A guest's pointer or key on the window another participant shares (stage 026, R0284), relayed
+/// like any call signal. Points are fractions of the shared picture (0 to 1 across and down);
+/// keys are keysyms with Shift (1), Ctrl (2), Alt (4) and logo (8). The receiving host applies an
+/// event only to its shared window, and only while it has granted this sender input there.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum InputEvent {
+    Motion {
+        x: f32,
+        y: f32,
+    },
+    Button {
+        x: f32,
+        y: f32,
+        button: u32,
+        pressed: bool,
+    },
+    Wheel {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+    },
+    Key {
+        keysym: u32,
+        mods: u32,
+        pressed: bool,
+    },
+}
+
+impl InputEvent {
+    /// Within bounds: points inside the picture, a pointer button (`BTN_LEFT` to `BTN_TASK`), at
+    /// most ten wheel steps, a 29-bit keysym, only the four modifiers.
+    pub fn valid(&self) -> bool {
+        let unit = |v: f32| v.is_finite() && (0.0..=1.0).contains(&v);
+        let steps = |v: f32| v.is_finite() && v.abs() <= 10.0;
+        match *self {
+            Self::Motion { x, y } => unit(x) && unit(y),
+            Self::Button { x, y, button, .. } => {
+                unit(x) && unit(y) && (0x110..=0x117).contains(&button)
+            }
+            Self::Wheel { x, y, dx, dy } => {
+                unit(x) && unit(y) && steps(dx) && steps(dy) && (dx != 0.0 || dy != 0.0)
+            }
+            Self::Key { keysym, mods, .. } => {
+                (1..=0x1fff_ffff).contains(&keysym) && mods & !0xf == 0
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +121,8 @@ pub enum Signal {
         line: i32,
         candidate: String,
     },
+    /// A guest's input for the recipient's shared window: one to [`MAX_INPUT_EVENTS`] events.
+    Input(Vec<InputEvent>),
 }
 
 impl Signal {
@@ -41,6 +130,7 @@ impl Signal {
         match self {
             Self::Offer(value) | Self::Answer(value) => value.len(),
             Self::Candidate { mid, candidate, .. } => mid.len() + candidate.len(),
+            Self::Input(events) => events.len() * 16,
         }
     }
     fn valid(&self) -> bool {
@@ -53,6 +143,10 @@ impl Signal {
                 line,
                 candidate,
             } => mid.len() <= 64 && (0..4).contains(line) && candidate.len() <= 4096,
+            Self::Input(events) => {
+                (1..=MAX_INPUT_EVENTS).contains(&events.len())
+                    && events.iter().all(InputEvent::valid)
+            }
         }
     }
 }
@@ -535,6 +629,13 @@ impl Engine {
         let polling = matches!(request.operation, Operation::Poll { .. });
         match request.operation {
             Operation::Tracks { tracks, .. } => {
+                if tracks
+                    .window
+                    .as_ref()
+                    .is_some_and(|share| !tracks.screen || !share.valid())
+                {
+                    return Err(denied("Invalid window share"));
+                }
                 if tracks.screen
                     && active.occupants.iter().any(|occupant| {
                         occupant.participant.identity != identity
@@ -708,5 +809,117 @@ impl Engine {
         transaction.commit().await?;
         self.notify_query_changed();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_signals_are_bounded() {
+        let click = InputEvent::Button {
+            x: 0.5,
+            y: 1.0,
+            button: 0x110,
+            pressed: true,
+        };
+        assert!(Signal::Input(vec![click]).valid());
+        assert!(!Signal::Input(Vec::new()).valid(), "no events");
+        assert!(
+            !Signal::Input(vec![click; MAX_INPUT_EVENTS + 1]).valid(),
+            "too many events"
+        );
+        assert!(Signal::Input(vec![click; MAX_INPUT_EVENTS]).valid());
+        for bad in [
+            InputEvent::Motion { x: -0.1, y: 0.0 },
+            InputEvent::Motion {
+                x: f32::NAN,
+                y: 0.0,
+            },
+            InputEvent::Motion {
+                x: 0.0,
+                y: f32::INFINITY,
+            },
+            InputEvent::Button {
+                x: 0.0,
+                y: 0.0,
+                button: 0x118,
+                pressed: true,
+            },
+            InputEvent::Wheel {
+                x: 0.0,
+                y: 0.0,
+                dx: 0.0,
+                dy: 0.0,
+            },
+            InputEvent::Wheel {
+                x: 0.0,
+                y: 0.0,
+                dx: 0.0,
+                dy: 10.5,
+            },
+            InputEvent::Key {
+                keysym: 0,
+                mods: 0,
+                pressed: true,
+            },
+            InputEvent::Key {
+                keysym: 0x2000_0000,
+                mods: 0,
+                pressed: true,
+            },
+            InputEvent::Key {
+                keysym: 0x61,
+                mods: 0x10,
+                pressed: true,
+            },
+        ] {
+            assert!(!bad.valid(), "{bad:?}");
+            assert!(!Signal::Input(vec![click, bad]).valid(), "{bad:?}");
+        }
+        assert_eq!(Signal::Input(vec![click; 4]).len(), 64);
+    }
+
+    #[test]
+    fn a_window_share_is_bounded_and_older_peers_tracks_still_read() {
+        let share = WindowShare {
+            title: "Editor".into(),
+            rate_hz: 10,
+            expires_at: 1,
+            controllers: vec!["Ana".into()],
+        };
+        assert!(share.valid());
+        for bad in [
+            WindowShare {
+                title: "x".repeat(MAX_SHARE_TITLE + 1),
+                ..share.clone()
+            },
+            WindowShare {
+                title: "a\nb".into(),
+                ..share.clone()
+            },
+            WindowShare {
+                rate_hz: 0,
+                ..share.clone()
+            },
+            WindowShare {
+                rate_hz: MAX_SHARE_RATE_HZ + 1,
+                ..share.clone()
+            },
+            WindowShare {
+                controllers: vec![String::new(); MAX_CONTROLLERS + 1],
+                ..share.clone()
+            },
+        ] {
+            assert!(!bad.valid(), "{bad:?}");
+        }
+        let old: Tracks = serde_json::from_str(
+            r#"{"microphone":true,"camera":false,"screen":true,"shared_audio":false}"#,
+        )
+        .unwrap();
+        assert_eq!(old.window, None);
+        let plain = serde_json::to_string(&Tracks::default()).unwrap();
+        assert!(!plain.contains("window"), "{plain}");
     }
 }

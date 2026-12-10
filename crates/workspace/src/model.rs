@@ -264,6 +264,10 @@ pub struct Model {
     /// (`WindowList::connect_not_responding`); empty while every program answers. Closing such a
     /// window (`World::close_windows`) ends its program.
     pub not_responding: Signal<Vec<WindowId>>,
+    /// Program windows shared with a call's guests and how many guests may operate each (stage
+    /// 026), as sorted Stage window ids: set by the Program from the glue's window list
+    /// (`WindowList::connect_shared`); empty while no window is shared.
+    pub shared_windows: Signal<Vec<(WindowId, u8)>>,
     /// Why the Stage refused the newest group command (`ShellEvent::CommandRefused`, DS-50), until
     /// the selection changes.
     pub refused: Signal<Option<Arc<str>>>,
@@ -336,6 +340,7 @@ impl Model {
             selection_windows: w.signal(Vec::new()),
             windows: w.signal(Vec::new()),
             not_responding: w.signal(Vec::new()),
+            shared_windows: w.signal(Vec::new()),
             refused: w.signal(None),
             store: w.signal(Vec::new()),
             gallery: w.signal(None),

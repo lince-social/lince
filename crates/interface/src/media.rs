@@ -5,6 +5,7 @@ pub(crate) mod capture;
 pub(crate) mod credential;
 pub(crate) mod devices;
 pub(crate) mod embedded;
+pub(crate) mod guests;
 pub(crate) mod hand;
 pub(crate) mod model;
 

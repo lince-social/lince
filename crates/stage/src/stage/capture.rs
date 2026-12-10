@@ -703,7 +703,7 @@ impl<H: Host> Stage<H> {
                     .window_of_root(root)
                     .is_some_and(|(_, w)| self.surfaces.windows[w as usize].row == row)
                 {
-                    self.stop_window_captures(root);
+                    self.stop_window_captures(root, false);
                 }
             }
         }
@@ -745,12 +745,15 @@ impl<H: Host> Stage<H> {
             .unwrap_or(0)
     }
 
-    /// Fails every queued frame of the window whose root surface is `root`.
-    fn stop_window_captures(&mut self, root: u64) {
+    /// Fails every queued frame of the window whose root surface is `root`; with `guests` false,
+    /// only those of capture clients (a guest grant does not depend on the local capture grant).
+    fn stop_window_captures(&mut self, root: u64, guests: bool) {
         let caps = &mut self.surfaces.captures;
         let mut k = 0;
         while k < caps.queued.len() {
-            if caps.queued[k].target == (CaptureTarget::Window { root }) {
+            if caps.queued[k].target == (CaptureTarget::Window { root })
+                && (guests || caps.queued[k].session & super::guests::GUEST_SESSION == 0)
+            {
                 let r = caps.queued.remove(k);
                 caps.events.push(CaptureEvent::Failed {
                     frame: r.frame,
@@ -839,7 +842,9 @@ impl<H: Host> Stage<H> {
                     return fail(self, CaptureFailure::Stopped);
                 };
                 let row = self.surfaces.windows[window as usize].row;
-                if self.shell.placements.flags[row as usize] & pl_flags::CAPTURE_OK == 0 {
+                if self.shell.placements.flags[row as usize] & pl_flags::CAPTURE_OK == 0
+                    && !self.guest_capture_admitted(session, window)
+                {
                     return fail(self, CaptureFailure::Stopped);
                 }
                 let s = w as f32 / rect[2].max(1e-3);
@@ -922,7 +927,7 @@ impl<H: Host> Stage<H> {
 
     /// The window whose root surface is `root` went away: its queued captures stop.
     pub(crate) fn capture_window_gone(&mut self, root: u64) {
-        self.stop_window_captures(root);
+        self.stop_window_captures(root, true);
     }
 
     /// Before output `o` records its frame: the window captures it carries get their pass (the

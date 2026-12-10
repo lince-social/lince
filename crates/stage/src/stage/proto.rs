@@ -138,6 +138,44 @@ pub enum SurfaceCtl {
     },
 }
 
+/// Remote call guests' grants through the control ring: what the glue calls on the Stage
+/// directly (`Stage::grant_guest_media` and the rest), for tests and other drivers.
+#[derive(Debug)]
+pub enum GuestCtl {
+    /// `Stage::grant_guest_media` (`Some`: the feed, the rate asked for, the lifetime) or
+    /// `Stage::revoke_guest_media` (`None`); the reply has the admitted rate (0 for a revoke).
+    Media {
+        window: WindowId,
+        grant: Option<(crate::stage::guests::GuestFeed, u32, Ns)>,
+        reply: Option<mpsc::Sender<Result<u32, crate::stage::guests::GuestError>>>,
+    },
+    /// `Stage::grant_guest_input` or `Stage::revoke_guest_input`.
+    Input {
+        window: WindowId,
+        guest: std::sync::Arc<str>,
+        granted: bool,
+        reply: Option<mpsc::Sender<Result<(), crate::stage::guests::GuestError>>>,
+    },
+    /// `Stage::guest_input`.
+    Event {
+        window: WindowId,
+        guest: std::sync::Arc<str>,
+        ev: crate::stage::guests::GuestEvent,
+        reply: Option<mpsc::Sender<Result<(), crate::stage::guests::GuestRefusal>>>,
+    },
+    /// `Stage::withdraw_guest_grants`.
+    Withdraw {
+        why: crate::stage::guests::Withdrawal,
+    },
+    /// What the Stage holds: `Stage::guest_shares` and `Stage::guest_counts`.
+    Probe {
+        reply: mpsc::Sender<(
+            Vec<crate::stage::guests::GuestShare>,
+            crate::stage::guests::GuestCounts,
+        )>,
+    },
+}
+
 /// Driver → Stage: what the proof's scenarios and tests do to the Stage. Stands in for device
 /// input and shell commands.
 #[derive(Debug)]
@@ -236,6 +274,8 @@ pub enum StageCtl {
     },
     /// The surface API.
     Surface(SurfaceCtl),
+    /// Remote call guests' grants on program windows (`stage::guests`, stage 026).
+    Guest(GuestCtl),
     /// The pointer on output `output` at device point `pos` (C12: hit testing, presses by mode,
     /// the wheel). Content's real-Stage tests drive input with it.
     Pointer {

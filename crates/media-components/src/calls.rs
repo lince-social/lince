@@ -50,6 +50,116 @@ pub enum Command {
     Pattern,
     Leave,
     End,
+    /// This guest's input on another participant's shared Park window, from its tile (stage 026):
+    /// sent only when that host lets this device operate it, applied by the host only then.
+    Remote {
+        tile: String,
+        input: RemoteInput,
+    },
+}
+
+/// A guest's input on a shared window's tile. Points are in ten-thousandths of the picture,
+/// across and down; keys are keysyms with Shift (1), Ctrl (2), Alt (4) and logo (8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RemoteInput {
+    Click { at: [u16; 2] },
+    Wheel { at: [u16; 2], steps: [i8; 2] },
+    Key { keysym: u32, mods: u32 },
+}
+
+/// Keysyms a shared window's tile leaves to the interface: Tab, Shift+Tab and Escape move the
+/// focus on, and modifiers alone travel with the next key.
+fn kept_by_interface(keysym: u32) -> bool {
+    matches!(keysym, 0xff09 | 0xfe20 | 0xff1b | 0xffe1..=0xffee | 0xfe03)
+}
+
+/// Where point `p` of media node `n` (its own logical px) falls on its picture of `size`, fitted
+/// whole inside the node: in ten-thousandths, or `None` off the picture.
+fn picture_point(w: &World, n: NodeIdx, size: [u32; 2], p: [f32; 2]) -> Option<[u16; 2]> {
+    let b = w.rows.lbox.get(n as usize)?;
+    let (sw, sh) = (size[0] as f32, size[1] as f32);
+    if b.w <= 0. || b.h <= 0. || sw <= 0. || sh <= 0. {
+        return None;
+    }
+    let s = (b.w / sw).min(b.h / sh);
+    let f = [
+        (p[0] - (b.w - sw * s) * 0.5) / (sw * s),
+        (p[1] - (b.h - sh * s) * 0.5) / (sh * s),
+    ];
+    f.iter().all(|v| (0.0..=1.0).contains(v)).then(|| {
+        [
+            (f[0] * 10_000.).round() as u16,
+            (f[1] * 10_000.).round() as u16,
+        ]
+    })
+}
+
+/// A remote participant's shared window tile takes this guest's clicks, wheel and keys and sends
+/// them to its host as [`Command::Remote`]; the host decides whether they apply.
+fn operable(w: &mut World, panel: Rc<Panel>, n: NodeIdx, tile: &Tile) {
+    let size = tile.source.size();
+    let last = Rc::new(std::cell::Cell::new([5_000u16, 5_000]));
+    let (press_panel, press_tile, press_last) = (panel.clone(), tile.name.clone(), last.clone());
+    let (wheel_panel, wheel_tile) = (panel.clone(), tile.name.clone());
+    let key_tile = tile.name.clone();
+    let h = w.rows.handlers.entry(n).or_default();
+    h.focusable = true;
+    h.press = Some(Rc::new(
+        move |w: &mut World, n: NodeIdx, p: [f32; 2], _clicks: u8, _mods: lince_wire::Mods| {
+            if let Some(at) = picture_point(w, n, size, p) {
+                press_last.set(at);
+                press_panel.send(
+                    w,
+                    Command::Remote {
+                        tile: press_tile.clone(),
+                        input: RemoteInput::Click { at },
+                    },
+                );
+            }
+        },
+    ));
+    h.wheel = Some(Rc::new(
+        move |w: &mut World, _n: NodeIdx, steps: [f32; 2]| {
+            let step = |v: f32| v.round().clamp(-10., 10.) as i8;
+            let steps = [step(steps[0]), step(steps[1])];
+            if steps != [0, 0] {
+                wheel_panel.send(
+                    w,
+                    Command::Remote {
+                        tile: wheel_tile.clone(),
+                        input: RemoteInput::Wheel {
+                            at: last.get(),
+                            steps,
+                        },
+                    },
+                );
+            }
+        },
+    ));
+    h.key_mods = Some(Rc::new(
+        move |w: &mut World, _n: NodeIdx, keysym: u32, mods: lince_wire::Mods, _repeat: bool| {
+            if kept_by_interface(keysym) {
+                return false;
+            }
+            panel.send(
+                w,
+                Command::Remote {
+                    tile: key_tile.clone(),
+                    input: RemoteInput::Key {
+                        keysym,
+                        mods: mods.0 & 0xf,
+                    },
+                },
+            );
+            true
+        },
+    ));
+    look::tip(
+        w,
+        n,
+        "Shared window: click, scroll or type here to operate it once its host lets you",
+        false,
+    );
 }
 #[derive(Clone)]
 pub struct Tile {
@@ -342,14 +452,15 @@ impl Panel {
                 );
                 let tiles = look::column(w, root, 4.);
                 let read = p.clone();
+                let panel = p.clone();
                 look::keyed(
                     w,
                     tiles,
                     move |w| read.controls(w).map(|c| c.tiles).unwrap_or_default(),
-                    |w, parent, tile| {
+                    move |w, parent, tile: &Tile| {
                         let col = look::column(w, parent, 2.);
                         look::label(w, col, look::SMALL, look::INK, &tile.name);
-                        w.media(
+                        let media = w.media(
                             col,
                             LayoutStyle::default()
                                 .w(Sizing::Fill(1.))
@@ -358,6 +469,9 @@ impl Panel {
                             &tile.source,
                             ImageFit::Contain,
                         );
+                        if tile.name.ends_with("/screen") && !tile.name.starts_with("local/") {
+                            operable(w, panel.clone(), media, tile);
+                        }
                         col
                     },
                 );

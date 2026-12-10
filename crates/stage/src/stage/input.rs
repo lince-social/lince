@@ -1537,6 +1537,7 @@ impl<H: Host> Stage<H> {
         if o >= self.outputs.len() {
             return;
         }
+        self.guest_host_input(now_ns());
         if self.seat.hand_owner.is_some()
             && matches!(kind, PointerCtl::Press { .. } | PointerCtl::Leave)
         {
@@ -2313,6 +2314,7 @@ impl<H: Host> Stage<H> {
     /// implicit grab, a constraint or a cursor, and the host's parent pointer is let go if it held
     /// it (DS-40). The glue clears the constraint before; this is the Stage's own guarantee.
     pub(crate) fn input_window_unmapped(&mut self, window: WindowId) {
+        self.guest_window_gone(window);
         if let Some(row) = self.window_row(window) {
             self.unselect_row(row);
             self.sizing_forget(row);
@@ -2955,6 +2957,7 @@ impl<H: Host> Stage<H> {
         if o >= self.outputs.len() {
             return;
         }
+        self.guest_host_input(now_ns());
         if self.seat.program_drag && phase != TouchPhase::Down {
             self.drag_event(
                 o,
@@ -4573,6 +4576,7 @@ impl<H: Host> Stage<H> {
     ) -> InputSeq {
         #[cfg(feature = "measure")]
         let t_stage = now_ns();
+        self.guest_host_input(now_ns());
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
@@ -4823,6 +4827,10 @@ impl<H: Host> Stage<H> {
             (a, b) => a.or(b),
         };
         let d = match (d, self.arrangement_trial()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        let d = match (d, self.guests_deadline()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
@@ -5131,6 +5139,7 @@ impl<H: Host> Stage<H> {
     /// a key repeat that came due, for native content only.
     pub(crate) fn input_tick(&mut self) {
         self.flush_motion();
+        self.guests_tick(now_ns());
         self.grant_first_items();
         self.slide_tick(now_ns());
         self.recycle_rows();

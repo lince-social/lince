@@ -1,13 +1,18 @@
 use super::{Outcome, RunCtx, devices, tiles::Tiles};
 use crate::bus::{Progress, Reply};
-use engine::calls::{Identity, Operation, Signal, Snapshot, Tracks};
+use crate::media::guests;
+use engine::calls::{
+    Identity, InputEvent, Operation, Participant as Member, Signal, Snapshot, Tracks, WindowShare,
+};
 use lince_media::native::{
     capture::AudioInput,
     peer,
     preview::{Command as Capture, Devices, Preview},
-    session::{Command as Media, Event, Session},
+    session::{Command as Media, Event, Feed, Session},
 };
-use lince_media_components::calls::{Command, Controls, Intent};
+use lince_media::video::{LatestVideo, VideoFrame};
+use lince_media_components::calls::{Command, Controls, Intent, RemoteInput};
+use lince_stage::stage::guests::{GuestEvent, GuestFeed};
 use std::{
     collections::BTreeMap,
     sync::Arc,
@@ -60,6 +65,157 @@ fn key(id: &Identity) -> String {
     format!("{}:{}:{}", id.organ, id.person, id.device)
 }
 
+/// This device in the call's snapshot.
+fn own<'a>(snapshot: &'a Snapshot, me: &Participant) -> Option<&'a Member> {
+    snapshot
+        .participants
+        .iter()
+        .find(|p| p.identity.device == me.device && p.identity.person == me.person)
+}
+
+/// While this device is in a call, the Park knows who else is in it (to offer each an input
+/// grant); when the call task ends, for whatever reason, every guest grant is withdrawn.
+struct InCall;
+impl Drop for InCall {
+    fn drop(&mut self) {
+        guests::call_ended();
+    }
+}
+
+/// The Park window this device publishes as its screen source (stage 026): its feed, the
+/// pictures handed to the media worker and what the call is told of it.
+struct Sharing {
+    window: u32,
+    feed: GuestFeed,
+    frames: LatestVideo,
+    share: WindowShare,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// What the call is told of a shared window: its title (cut to the call's bound), the admitted
+/// rate, when the grant ends and who may operate it.
+fn window_share(s: &guests::Shared) -> WindowShare {
+    let mut title: String = s.title.chars().filter(|c| !c.is_control()).collect();
+    while title.len() > engine::calls::MAX_SHARE_TITLE {
+        title.pop();
+    }
+    WindowShare {
+        title,
+        rate_hz: s.rate_hz.clamp(1, engine::calls::MAX_SHARE_RATE_HZ),
+        expires_at: s.expires_at,
+        controllers: s
+            .controllers
+            .iter()
+            .filter(|k| k.len() <= engine::calls::MAX_CONTROLLER_NAME)
+            .take(engine::calls::MAX_CONTROLLERS)
+            .map(|k| k.to_string())
+            .collect(),
+    }
+}
+
+/// A participant's shared window in words, for both sides' participant lines: the call's
+/// resource view of the stream.
+fn share_words(share: &WindowShare, members: &[Member]) -> String {
+    let left = share.expires_at.saturating_sub(unix_now()) / 60;
+    let mut words = format!(
+        " · sharing window “{}” · {} pictures a second · {} min left",
+        share.title, share.rate_hz, left
+    );
+    if !share.controllers.is_empty() {
+        let names: Vec<&str> = share
+            .controllers
+            .iter()
+            .map(|k| {
+                members
+                    .iter()
+                    .find(|m| &key(&m.identity) == k)
+                    .map_or("a guest who left", |m| m.name.as_str())
+            })
+            .collect();
+        words.push_str(&format!(" · operated by {}", names.join(", ")));
+    }
+    words
+}
+
+/// A host's view of a guest's input event.
+fn guest_event(e: &InputEvent) -> GuestEvent {
+    match *e {
+        InputEvent::Motion { x, y } => GuestEvent::Motion { at: [x, y] },
+        InputEvent::Button {
+            x,
+            y,
+            button,
+            pressed,
+        } => GuestEvent::Button {
+            at: [x, y],
+            button,
+            pressed,
+        },
+        InputEvent::Wheel { x, y, dx, dy } => GuestEvent::Axis {
+            at: [x, y],
+            steps: [dx, dy],
+        },
+        InputEvent::Key {
+            keysym,
+            mods,
+            pressed,
+        } => GuestEvent::Key {
+            keysym,
+            mods: lince_wire::Mods(mods),
+            pressed,
+        },
+    }
+}
+
+/// The events a guest's tile input sends: a click is a motion, a press and a release; a key is a
+/// press and a release.
+fn remote_events(input: &RemoteInput) -> Vec<InputEvent> {
+    let f = |v: u16| f32::from(v.min(10_000)) / 10_000.;
+    match *input {
+        RemoteInput::Click { at } => {
+            let (x, y) = (f(at[0]), f(at[1]));
+            vec![
+                InputEvent::Motion { x, y },
+                InputEvent::Button {
+                    x,
+                    y,
+                    button: 0x110,
+                    pressed: true,
+                },
+                InputEvent::Button {
+                    x,
+                    y,
+                    button: 0x110,
+                    pressed: false,
+                },
+            ]
+        }
+        RemoteInput::Wheel { at, steps } => vec![InputEvent::Wheel {
+            x: f(at[0]),
+            y: f(at[1]),
+            dx: f32::from(steps[0]),
+            dy: f32::from(steps[1]),
+        }],
+        RemoteInput::Key { keysym, mods } => vec![
+            InputEvent::Key {
+                keysym,
+                mods,
+                pressed: true,
+            },
+            InputEvent::Key {
+                keysym,
+                mods,
+                pressed: false,
+            },
+        ],
+    }
+}
+
 fn admitted(media: &Session, me: &Participant, snapshot: &Snapshot) -> Result<(), String> {
     let own = snapshot
         .participants
@@ -79,8 +235,23 @@ fn admitted(media: &Session, me: &Participant, snapshot: &Snapshot) -> Result<()
         .collect();
     send(media, Media::Renew)?;
     send(media, Media::Attendance(peers))?;
+    guests::in_call(
+        snapshot
+            .participants
+            .iter()
+            .filter(|p| key(&p.identity) != own)
+            .map(|p| guests::Person {
+                key: key(&p.identity).into(),
+                name: p.name.as_str().into(),
+            })
+            .collect(),
+    );
     for message in &snapshot.signals {
         let signal = match message.signal.clone() {
+            Signal::Input(events) => {
+                guests::push_input(key(&message.from).into(), events.iter().map(guest_event));
+                continue;
+            }
             Signal::Offer(s) => peer::Signal::Offer(s),
             Signal::Answer(s) => peer::Signal::Answer(s),
             Signal::Candidate {
@@ -169,6 +340,9 @@ pub(super) async fn run(
     let mut tracks = Tracks::default();
     let mut session = None;
     let mut joined = None;
+    let mut in_call = None;
+    let mut sharing: Option<Sharing> = None;
+    let mut share_tried: Option<Instant> = None;
     let mut initial = Vec::new();
     if let Some((thread, person, intent)) = who {
         ctx.progress(Progress {
@@ -213,6 +387,7 @@ pub(super) async fn run(
         };
         joined = Some(member);
         session = Some(media);
+        in_call = Some(InCall);
     }
     let probe = Preview::spawn().map_err(|e| e.to_string())?;
     let (tx, mut commands) = tokio::sync::mpsc::channel(24);
@@ -241,6 +416,7 @@ pub(super) async fn run(
             _ = timer.tick() => {}
             Some(command) = commands.recv() => {
                 if matches!(command, Command::Leave | Command::End) {
+                    drop(in_call.take());
                     drop(session.take());
                     drop(lease.take());
                     if let Some(j) = joined.as_mut() {
@@ -250,6 +426,43 @@ pub(super) async fn run(
                     return Ok(None);
                 }
                 let requested = async {
+                    if let Command::Remote { tile, input } = &command {
+                        let j = joined.as_ref().ok_or("Join a call to operate a shared window")?;
+                        let to = tile
+                            .rsplit_once('/')
+                            .filter(|(_, source)| *source == "screen")
+                            .and_then(|(peer, _)| {
+                                participants
+                                    .participants
+                                    .iter()
+                                    .find(|p| key(&p.identity) == peer)
+                            })
+                            .ok_or("This tile is not a shared window")?;
+                        let me = own(&participants, &j.me)
+                            .map(|p| key(&p.identity))
+                            .ok_or("This device lost call admission")?;
+                        if !to
+                            .tracks
+                            .window
+                            .as_ref()
+                            .is_some_and(|share| share.controllers.contains(&me))
+                        {
+                            return Err("Its host has not let you operate this window".into());
+                        }
+                        j.me.act(Operation::Signal {
+                            call: j.call.clone(),
+                            to: to.identity.clone(),
+                            signal: Signal::Input(remote_events(input)),
+                        })
+                        .await?;
+                        return Ok("Sent to the shared window".to_string());
+                    }
+                    if sharing.is_some() && matches!(command, Command::Screen(_)) {
+                        return Err("A Park window is shared. Stop sharing it before choosing a screen.".into());
+                    }
+                    if sharing.is_some() && command == Command::StopScreen {
+                        guests::stop_sharing();
+                    }
                     if command == Command::Devices || (command == Command::Screen(None) && !lince_media::native::preview::screen_uses_picker()) {
                         probe.send(Capture::Devices).map_err(|e| e.to_string())?;
                         probe_at = Some(Instant::now());
@@ -279,7 +492,15 @@ pub(super) async fn run(
             if !s.active() {
                 return Err("Media stopped. Join again to reconnect".into());
             }
-            if poll.elapsed() >= Duration::from_secs(1) {
+            let operated = sharing
+                .as_ref()
+                .is_some_and(|s| !s.share.controllers.is_empty());
+            let every = if operated {
+                Duration::from_millis(200)
+            } else {
+                Duration::from_secs(1)
+            };
+            if poll.elapsed() >= every {
                 participants =
                     j.me.act(Operation::Poll {
                         call: j.call.clone(),
@@ -307,6 +528,7 @@ pub(super) async fn run(
                             camera,
                             screen,
                             shared_audio,
+                            window: sharing.as_ref().filter(|_| screen).map(|s| s.share.clone()),
                         };
                         if microphone {
                             mic_opened = true;
@@ -348,6 +570,72 @@ pub(super) async fn run(
                     }
                 }
             }
+            let granted = guests::shared().filter(|g| g.feed.live());
+            if let Some(cur) = &sharing
+                && !granted
+                    .as_ref()
+                    .is_some_and(|g| g.window == cur.window && g.feed.same(&cur.feed))
+            {
+                let _ = send(s, Media::Feed(None));
+                sharing = None;
+                share_tried = None;
+            }
+            if let Some(g) = &granted
+                && sharing.is_none()
+                && share_tried.is_none_or(|t| t.elapsed() >= Duration::from_secs(5))
+            {
+                share_tried = Some(Instant::now());
+                let share = window_share(g);
+                let mut reserve = tracks.clone();
+                reserve.screen = true;
+                reserve.window = Some(share.clone());
+                let ack =
+                    j.me.act(Operation::Tracks {
+                        call: j.call.clone(),
+                        tracks: reserve,
+                    })
+                    .await;
+                if ack.is_ok_and(|ack| {
+                    own(&ack, &j.me).is_some_and(|p| p.tracks.window.as_ref() == Some(&share))
+                }) {
+                    let frames = LatestVideo::default();
+                    send(
+                        s,
+                        Media::Feed(Some(Feed {
+                            frames: frames.clone(),
+                            live: g.feed.live_flag(),
+                        })),
+                    )?;
+                    status = format!("Sharing “{}” with the call", share.title);
+                    sharing = Some(Sharing {
+                        window: g.window,
+                        feed: g.feed.clone(),
+                        frames,
+                        share,
+                    });
+                } else {
+                    status = "Someone else is sharing a screen. The Park window is shared once they stop.".into();
+                }
+            }
+            if let (Some(cur), Some(g)) = (sharing.as_mut(), &granted) {
+                let share = window_share(g);
+                if share != cur.share {
+                    cur.share = share;
+                    if tracks.screen {
+                        tracks.window = Some(cur.share.clone());
+                        j.me.act(Operation::Tracks {
+                            call: j.call.clone(),
+                            tracks: tracks.clone(),
+                        })
+                        .await?;
+                    }
+                }
+                if let Some(picture) = cur.feed.take()
+                    && let Ok(frame) = VideoFrame::new(picture.width, picture.height, picture.rgba)
+                {
+                    cur.frames.publish(frame);
+                }
+            }
             for (key, frame) in s.frames() {
                 tiles.frame(key, frame)?;
             }
@@ -380,6 +668,7 @@ pub(super) async fn run(
                 camera: local.camera,
                 screen: local.screen,
                 shared_audio: local.shared_audio,
+                window: None,
             };
             if local.microphone {
                 mic_opened = true;
@@ -410,7 +699,7 @@ pub(super) async fn run(
             .iter()
             .map(|p| {
                 format!(
-                    "{} · {} · {}{}",
+                    "{} · {} · {}{}{}",
                     p.name,
                     p.organ_name,
                     if p.tracks.microphone {
@@ -418,6 +707,11 @@ pub(super) async fn run(
                     } else {
                         "muted"
                     },
+                    p.tracks
+                        .window
+                        .as_ref()
+                        .map(|share| share_words(share, &participants.participants))
+                        .unwrap_or_default(),
                     links
                         .get(&key(&p.identity))
                         .map(|s| format!(" · {s}"))

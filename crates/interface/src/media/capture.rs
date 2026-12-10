@@ -1,5 +1,12 @@
 //! Privacy settings use the same Stage placement identity for inspect, comparison and save.
 //! A window also names its Wayland surface so a recycled Stage slot cannot acquire its grant.
+//!
+//! Below a program window's capture setting are its two guest grants (stage 026; R0284), apart
+//! from it and from each other: "Share with call guests" publishes this window alone as the
+//! call's screen source, and, while it is shared, "Let … operate this window" lets one call
+//! participant send it pointer and keys. Neither is saved: a lock, the call's end or the window
+//! going ends them, and nothing grants them again by itself.
+use crate::media::guests;
 use crate::{programs::Programs, store::Placing};
 use lince_content::{
     jobs::Poster,
@@ -9,6 +16,8 @@ use lince_content::{
 };
 use lince_controls::look;
 use lince_scene::Pid;
+use lince_stage::stage::guests::{GuestError, GuestFeed, GuestShare};
+use lince_stage::time::{NS_PER_SEC, Ns};
 use lince_stage::{host::Host, stage::Stage};
 use lince_wire::Placed;
 use std::{rc::Rc, sync::Arc};
@@ -21,6 +30,18 @@ pub struct Target {
     workspace: u8,
     allowed: bool,
     title: Arc<str>,
+    /// A program window's guest grants (`None` for an element).
+    guests: Option<Guests>,
+}
+
+/// A window's guest grants as the Stage holds them, with the call's participants.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Guests {
+    shared: bool,
+    /// What the grant admits and who operates the window, in words.
+    line: Arc<str>,
+    /// Each participant of the call (key, name) and whether it may operate the window.
+    people: Vec<(Arc<str>, Arc<str>, bool)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
@@ -33,6 +54,10 @@ pub enum Change {
     Inspect,
     Set(Target, bool),
     Stop(Session),
+    /// Grant (`true`) or revoke a window's guest media.
+    Share(Target, bool),
+    /// Grant (`true`) or revoke a participant's input on a shared window.
+    Operate(Target, Arc<str>, bool),
 }
 pub struct Job {
     op: Change,
@@ -139,6 +164,34 @@ fn page(w: &mut World, parent: NodeIdx) {
                 w.set(draft, original);
                 refresh(w, Change::Inspect);
             });
+            if let Some(g) = &target.guests {
+                look::label(w, col, look::SMALL, look::INK, &g.line);
+                let row = look::wrap_row(w, col);
+                let share = edit.clone();
+                let (t, on) = (target.clone(), !g.shared);
+                let label = if g.shared {
+                    "Stop sharing with call guests"
+                } else {
+                    "Share with call guests"
+                };
+                look::button(w, row, label, move |w| {
+                    share(w, Change::Share(t.clone(), on))
+                });
+                if g.shared {
+                    for (key, name, granted) in &g.people {
+                        let operate = edit.clone();
+                        let (t, key, on) = (target.clone(), key.clone(), !granted);
+                        let label = if *granted {
+                            format!("Stop {name} operating this window")
+                        } else {
+                            format!("Let {name} operate this window")
+                        };
+                        look::button(w, row, &label, move |w| {
+                            operate(w, Change::Operate(t.clone(), key.clone(), on))
+                        });
+                    }
+                }
+            }
             col
         },
     );
@@ -169,7 +222,54 @@ fn page(w: &mut World, parent: NodeIdx) {
     );
 }
 
+/// Unix seconds now.
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// A window's guest grants in words: whether it is shared, at what rate, for how long, operated
+/// by whom.
+fn guest_line(share: Option<&GuestShare>, people: &[guests::Person], now: Ns) -> String {
+    let Some(s) = share else {
+        return if guests::people().is_some() {
+            "Not shared with call guests".into()
+        } else {
+            "Not shared with call guests · join a call to share this window".into()
+        };
+    };
+    let minutes = s.until.saturating_sub(now) / (60 * NS_PER_SEC);
+    let mut line = format!(
+        "Shared with call guests · {} pictures a second · {} min left · {} sent",
+        s.rate_hz, minutes, s.frames
+    );
+    if s.guests.is_empty() {
+        line.push_str(" · no one else can operate it");
+    } else {
+        let names: Vec<&str> = s
+            .guests
+            .iter()
+            .map(|k| {
+                people
+                    .iter()
+                    .find(|p| &p.key == k)
+                    .map_or("a guest who left", |p| &*p.name)
+            })
+            .collect();
+        line.push_str(&format!(" · operated by {}", names.join(", ")));
+    }
+    let dropped = guests::dropped();
+    if dropped > 0 {
+        line.push_str(&format!(" · {dropped} guest events dropped"));
+    }
+    line
+}
+
 fn selected<H: Host>(stage: &Stage<H>, programs: &Programs) -> Vec<Target> {
+    let shares = stage.guest_shares();
+    let people = guests::people().unwrap_or_default();
+    let now = lince_stage::time::now_ns();
     let natives = stage.selection().into_iter().map(Placed::Item);
     let windows = stage.selected_windows().into_iter().map(Placed::Window);
     natives
@@ -187,6 +287,23 @@ fn selected<H: Host>(stage: &Stage<H>, programs: &Programs) -> Vec<Target> {
                 return None;
             }
             let placements = &stage.shell().placements;
+            let guests = match placed {
+                Placed::Window(window) => {
+                    let share = shares.iter().find(|s| s.window == window);
+                    Some(Guests {
+                        shared: share.is_some(),
+                        line: guest_line(share, &people, now).into(),
+                        people: people
+                            .iter()
+                            .map(|p| {
+                                let granted = share.is_some_and(|s| s.guests.contains(&p.key));
+                                (p.key.clone(), p.name.clone(), granted)
+                            })
+                            .collect(),
+                    })
+                }
+                Placed::Item(_) => None,
+            };
             Some(Target {
                 placed,
                 pid,
@@ -196,6 +313,7 @@ fn selected<H: Host>(stage: &Stage<H>, programs: &Programs) -> Vec<Target> {
                 title: placements.summary_title[row as usize]
                     .clone()
                     .unwrap_or_else(|| format!("{placed:?}").into()),
+                guests,
             })
         })
         .collect()
@@ -238,10 +356,13 @@ pub fn apply<H: Host>(stage: &mut Stage<H>, programs: Option<&mut Programs>, job
                 Err("The original placement is unavailable")
             }
         }
-        Change::Set(_, _) => {
+        Change::Share(t, on) if targets.contains(&t) => share(stage, &t, on),
+        Change::Operate(t, guest, on) if targets.contains(&t) => operate(stage, &t, &guest, on),
+        Change::Set(_, _) | Change::Share(..) | Change::Operate(..) => {
             Err("The selection or capture setting changed. Refresh before applying.")
         }
     };
+    programs.publish_shared(stage);
     let view = View {
         targets: selected(stage, programs),
         sessions: programs.sharing(),
@@ -253,4 +374,89 @@ pub fn apply<H: Host>(stage: &mut Stage<H>, programs: Option<&mut Programs>, job
             w.set(status, result.unwrap_or_else(|e| e).into());
         }
     });
+}
+
+/// Grants (`on`) or revokes window `t`'s guest media: its pictures alone become the call's screen
+/// source. The local capture setting is not touched.
+fn share<H: Host>(
+    stage: &mut Stage<H>,
+    t: &Target,
+    on: bool,
+) -> Result<&'static str, &'static str> {
+    let Placed::Window(window) = t.placed else {
+        return Err("Only a program window can be shared with call guests");
+    };
+    if !on {
+        stage.revoke_guest_media(window);
+        if guests::shared().is_some_and(|s| s.window == window) {
+            guests::set_shared(None);
+        }
+        return Ok("Stopped sharing with call guests. They no longer see or operate this window.");
+    }
+    if guests::people().is_none() {
+        return Err("Join a call to share this window with its guests");
+    }
+    if guests::shared().is_some_and(|s| s.window != window) {
+        return Err("Another window is shared with call guests. Stop sharing it first.");
+    }
+    let feed = GuestFeed::new();
+    match stage.grant_guest_media(
+        window,
+        feed.clone(),
+        guests::SHARE_RATE_HZ,
+        guests::SHARE_SECONDS * NS_PER_SEC,
+    ) {
+        Ok(rate_hz) => {
+            guests::set_shared(Some(guests::Shared {
+                window,
+                title: t.title.clone(),
+                feed,
+                rate_hz,
+                expires_at: unix_now() + guests::SHARE_SECONDS,
+                controllers: Vec::new(),
+            }));
+            Ok(
+                "Shared with call guests. They see this window only, and it takes no input from them until you let someone operate it.",
+            )
+        }
+        Err(_) => Err("This window is no longer shown"),
+    }
+}
+
+/// Grants (`on`) or revokes call participant `guest`'s input on shared window `t`.
+fn operate<H: Host>(
+    stage: &mut Stage<H>,
+    t: &Target,
+    guest: &Arc<str>,
+    on: bool,
+) -> Result<&'static str, &'static str> {
+    let Placed::Window(window) = t.placed else {
+        return Err("Only a program window can be operated by call guests");
+    };
+    let Some(mut shared) = guests::shared().filter(|s| s.window == window) else {
+        return Err("Share this window with call guests first");
+    };
+    if !on {
+        stage.revoke_guest_input(window, guest);
+        shared.controllers.retain(|k| k != guest);
+        guests::set_shared(Some(shared));
+        return Ok("This guest can no longer operate the window");
+    }
+    if !guests::people().is_some_and(|people| people.iter().any(|p| &p.key == guest)) {
+        return Err("This guest has left the call");
+    }
+    match stage.grant_guest_input(window, guest) {
+        Ok(()) => {
+            if !shared.controllers.contains(guest) {
+                shared.controllers.push(guest.clone());
+            }
+            guests::set_shared(Some(shared));
+            Ok(
+                "This guest can operate the window while it has your focus. Your own input always comes first.",
+            )
+        }
+        Err(GuestError::TooManyGuests) => Err("At most five guests can operate one window"),
+        Err(GuestError::NotShared) => Err("Share this window with call guests first"),
+        Err(_) => Err("This guest cannot be given input"),
+    }
 }

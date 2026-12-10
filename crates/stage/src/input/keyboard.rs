@@ -257,6 +257,43 @@ impl Keyboard {
         }
     }
 
+    /// A remote call guest's key (stage 026, R0284), which never passes through this state: the
+    /// evdev code of the first key whose first or second level types `keysym` in the effective
+    /// layout, and the masks a program gets with it — the guest's `mods` (Shift, Ctrl, Alt, logo;
+    /// Shift also when only the second level types it) as depressed, nothing latched, this
+    /// keyboard's locks and layout. `None` without a keymap or when no key types `keysym`. The
+    /// host's own modifiers are not mixed in and the state does not change.
+    pub fn guest_key(&self, keysym: Keysym, mods: Mods) -> Option<(u32, [u32; 4])> {
+        let c = self.compiled.as_ref()?;
+        let layout = c.state.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE);
+        let (min, max) = (c.keymap.min_keycode().raw(), c.keymap.max_keycode().raw());
+        let (code, shifted) = (min.max(8)..=max).find_map(|raw| {
+            (0..2).find_map(|level| {
+                c.keymap
+                    .key_get_syms_by_level(xkb::Keycode::new(raw), layout, level)
+                    .iter()
+                    .any(|s| s.raw() == keysym)
+                    .then_some((raw - 8, level == 1))
+            })
+        })?;
+        let bit = |i: xkb::ModIndex| if i < 32 { 1u32 << i } else { 0 };
+        let mut depressed = 0;
+        if shifted || mods.has(Mods::SHIFT) {
+            depressed |= bit(c.idx.shift);
+        }
+        if mods.has(Mods::CTRL) {
+            depressed |= bit(c.idx.ctrl);
+        }
+        if mods.has(Mods::ALT) {
+            depressed |= bit(c.idx.alt);
+        }
+        if mods.has(Mods::SUPER) {
+            depressed |= bit(c.idx.logo);
+        }
+        let locked = c.state.serialize_mods(xkb::STATE_MODS_LOCKED);
+        Some((code, [depressed, 0, locked, layout]))
+    }
+
     /// The lock LEDs the state lights, `[caps, num, scroll]` (a host's keyboard, P-8).
     pub fn leds(&self) -> [bool; 3] {
         let Some(c) = &self.compiled else {

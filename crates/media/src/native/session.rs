@@ -23,10 +23,25 @@ use crate::{
 
 pub enum Command {
     Attendance(Vec<(String, bool)>),
-    Signal { peer: String, signal: Signal },
+    Signal {
+        peer: String,
+        signal: Signal,
+    },
     Capture(Capture),
+    /// The screen source takes its pictures from a feed instead of a screen capture (`Some`), or
+    /// stops (`None`).
+    Feed(Option<Feed>),
     Renew,
     Stop,
+}
+
+/// Pictures handed to the call as its screen source by the program that made them: a Park
+/// window under its guest media grant (stage 026). The source stops as soon as `live` is false,
+/// whatever pictures are still waiting.
+#[derive(Clone)]
+pub struct Feed {
+    pub frames: LatestVideo,
+    pub live: Arc<AtomicBool>,
 }
 
 pub enum Event {
@@ -82,6 +97,7 @@ impl Session {
                             shared: None,
                             camera: None,
                             screen: None,
+                            feed: None,
                             playback: None,
                             speaker,
                             echo: EchoProcessor::default(),
@@ -180,6 +196,7 @@ struct Worker {
     shared: Option<AudioCapture>,
     camera: Option<CameraWorker>,
     screen: Option<ScreenCapture>,
+    feed: Option<Feed>,
     playback: Option<Playback>,
     speaker: Speaker,
     echo: EchoProcessor,
@@ -200,7 +217,7 @@ impl Worker {
         self.emit(Event::Tracks {
             microphone: self.microphone.is_some(),
             camera: self.camera.is_some(),
-            screen: self.screen.is_some(),
+            screen: self.screen.is_some() || self.feed.is_some(),
             shared_audio: self.shared.is_some(),
         })
     }
@@ -275,6 +292,14 @@ impl Worker {
                 self.tracks()?;
                 result?;
             }
+            Command::Feed(feed) => {
+                self.capture(Capture::StopScreen)?;
+                if let Some(feed) = feed.filter(|f| f.live.load(Ordering::Acquire)) {
+                    self.feed = Some(feed);
+                    self.sources.set_enabled(Source::Screen, true);
+                }
+                self.tracks()?;
+            }
             Command::Stop => {}
         }
         Ok(())
@@ -308,6 +333,7 @@ impl Worker {
                     return Err(MediaError("Select a screen from the device list".into()));
                 }
                 self.screen = None;
+                self.feed = None;
                 self.sources.set_enabled(Source::Screen, false);
                 self.screen = Some(ScreenCapture::start(id)?);
                 self.sources.set_enabled(Source::Screen, true);
@@ -338,6 +364,7 @@ impl Worker {
             }
             Capture::StopScreen => {
                 self.screen = None;
+                self.feed = None;
                 self.sources.set_enabled(Source::Screen, false);
                 self.videos
                     .lock()
@@ -421,6 +448,14 @@ impl Worker {
                 self.emit(Event::Error(message))?;
             } else if let Some(frame) = frame {
                 self.local_video(Source::Camera, frame)?;
+            }
+        }
+        if let Some(feed) = &self.feed {
+            if !feed.live.load(Ordering::Acquire) {
+                self.capture(Capture::StopScreen)?;
+                self.tracks()?;
+            } else if let Some(frame) = feed.frames.take() {
+                self.local_video(Source::Screen, frame)?;
             }
         }
         if self.last_screen.elapsed() >= Duration::from_millis(100) {

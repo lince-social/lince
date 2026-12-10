@@ -55,6 +55,7 @@ pub mod picker;
 pub mod refused;
 pub mod responding;
 pub mod scene;
+pub mod shared_windows;
 pub mod shortcuts;
 pub mod switcher;
 pub mod tabs;
@@ -188,6 +189,8 @@ struct Shared {
     tutorial: tutorial::TutorialState,
     /// The notice of programs not responding (EL-46).
     responding: Rc<responding::RespondingState>,
+    /// The notices of windows shared with a call's guests (stage 026).
+    shared_windows: Rc<shared_windows::SharedState>,
     /// The notice of a refused command's reason (EL-50).
     refused: Rc<refused::RefusedState>,
     /// The tab strips of compact groups (EL-55).
@@ -243,6 +246,7 @@ impl Workspace {
                 picker_key: Default::default(),
                 tutorial,
                 responding,
+                shared_windows: Rc::default(),
                 refused,
                 tabs,
                 switcher,
@@ -267,6 +271,8 @@ impl Workspace {
         );
         let (m, st) = (ws.shared.model.clone(), ws.shared.responding.clone());
         w.within(scope, |w| responding::follow(w, m, st));
+        let (m, st) = (ws.shared.model.clone(), ws.shared.shared_windows.clone());
+        w.within(scope, |w| shared_windows::follow(w, m, st));
         let opener = ws.clone();
         let key = w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| {
             opener.open_picker(w, ask)
@@ -416,6 +422,7 @@ impl Workspace {
             }
             ShellEvent::PopupDismissed { popup } => {
                 responding::dismissed(w, &ws.shared.responding, *popup);
+                shared_windows::dismissed(w, &ws.shared.shared_windows, *popup);
                 tabs::dismissed(w, &ws.shared.tabs, *popup);
             }
             ShellEvent::TileGroup {
@@ -537,6 +544,11 @@ impl Workspace {
     /// The notices of programs not responding (EL-46, EL-52).
     pub fn responding_state(&self) -> Rc<responding::RespondingState> {
         self.shared.responding.clone()
+    }
+
+    /// The notices of windows shared with a call's guests (stage 026).
+    pub fn shared_windows_state(&self) -> Rc<shared_windows::SharedState> {
+        self.shared.shared_windows.clone()
     }
 
     /// The notice of a refused command's reason (EL-50).

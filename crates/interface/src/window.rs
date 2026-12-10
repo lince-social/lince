@@ -1491,6 +1491,15 @@ pub fn run_on(
                             }
                         });
                     }));
+                    let poster = c.w.poster();
+                    list.connect_shared(Box::new(move |shared| {
+                        poster.post(move |w: &mut lince_content::world::World| {
+                            if let Some(placing) = w.ext::<crate::store::Placing>() {
+                                let m = placing.workspace.model();
+                                w.set(m.shared_windows, shared);
+                            }
+                        });
+                    }));
                 }
                 if start_shown {
                     for (n, id) in restored_items.iter().zip(&restored_ids) {

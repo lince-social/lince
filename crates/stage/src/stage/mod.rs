@@ -32,6 +32,7 @@ pub mod capture;
 pub(crate) mod cards;
 pub mod compose;
 pub(crate) mod gfx;
+pub mod guests;
 pub mod images;
 pub mod media;
 pub mod proto;
@@ -556,6 +557,8 @@ pub struct Stage<H: Host> {
     pub(crate) screen: crate::shell::screen::Screen,
     /// Content's one-shot frame callbacks (`ShellRequest::FrameRequest`, DS-34).
     pub(crate) frames: crate::shell::frames::FrameRequests,
+    /// Remote call guests' media and input grants on program windows (stage 026).
+    pub(crate) guests: guests::Guests,
     /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
     #[cfg(feature = "measure")]
     heartbeat: Arc<Heartbeat>,
@@ -939,6 +942,7 @@ impl<H: Host> Stage<H> {
             saved: Default::default(),
             screen: Default::default(),
             frames: Default::default(),
+            guests: Default::default(),
             #[cfg(feature = "measure")]
             hb: HbLabels::new(&heartbeat),
             #[cfg(feature = "measure")]
@@ -1614,6 +1618,7 @@ impl<H: Host> Stage<H> {
                 std::mem::swap(&mut program_input, &mut self.seat.program);
                 ext.program_input(self, &program_input);
             }
+            self.guest_capture_events();
             if !self.surfaces.captures.events.is_empty() {
                 let events = std::mem::take(&mut self.surfaces.captures.events);
                 ext.capture_events(self, &events);
@@ -2124,6 +2129,7 @@ impl<H: Host> Stage<H> {
                 StageCtl::Ime { ev, t_dev } => self.route_ime(ev, t_dev),
                 StageCtl::Resize { item, size } => self.resize_item(item, size),
                 StageCtl::Surface(op) => self.on_surface_ctl(op),
+                StageCtl::Guest(op) => self.on_guest_ctl(op),
                 StageCtl::Focus { item } => self.set_focus(input::Target::Native(item), false),
                 StageCtl::FocusFollow { item } => self.set_focus(input::Target::Native(item), true),
                 StageCtl::Pointer { output, pos, kind } => {

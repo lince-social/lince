@@ -7,6 +7,9 @@ Import "sources/MIT-The-Early-Universe.lingua"
 Import "sources/Planck-2018-cosmological-parameters.lingua"
 Import "sources/Riess-2022-local-Hubble-constant.lingua"
 Import "sources/Fixsen-2009-CMB-temperature.lingua"
+Import "sources/Hogg-1999-Distance-measures-in-cosmology.lingua"
+Import "sources/Eisenstein-2005-baryon-acoustic-peak.lingua"
+Import "sources/Lentes-gravitacionais-RBEF.lingua"
 
 Cosmology sources — open books, courses, papers, and Portuguese texts (@cos-sources: 0, is #chapter, #part-of @cosmology) { r_1DH4SM9MP4VFX46XS3WE4CH0KV
 OpenStax Astronomy 2e is the accessible reading spine, and the UFRGS pages and Waga's review are the Portuguese companions. Tong's Cambridge notes carry the mathematics, and Guth's MIT course gives a published lecture sequence from Newtonian cosmology to inflation. Three primary papers supply the measured numbers used in the worked examples: the Planck 2018 parameters, the SH0ES local Hubble constant, and Fixsen's CMB temperature. Source links do not add a Record to the subject's learning selection.
@@ -19,8 +22,13 @@ OpenStax Astronomy 2e is the accessible reading spine, and the UFRGS pages and W
 - [Planck 2018 results VI, Cosmological parameters — Planck Collaboration](sources/Planck-2018-cosmological-parameters.lingua#r_3EEK10ER735WCX44TF4X1VGD7W) — journal licence not seen; arXiv copy available.
 - [A comprehensive measurement of the local value of the Hubble constant — Riess and colleagues, SH0ES](sources/Riess-2022-local-Hubble-constant.lingua#r_3FPTWRAWHRJKJ820F0AT2KFD0R) — CC BY 4.0.
 - [The temperature of the cosmic microwave background — D. J. Fixsen](sources/Fixsen-2009-CMB-temperature.lingua#r_3JP17KJ8RVVXXJCWN5AVQGD5M6) — free to read, all rights reserved.
+- [Distance measures in cosmology — David W. Hogg](sources/Hogg-1999-Distance-measures-in-cosmology.lingua#r_5RNT9SZKZZCKZM0K3WDGE9HTF0) — arXiv, assumed arXiv licence; added in round 2.
+- [Detection of the baryon acoustic peak in SDSS luminous red galaxies — Eisenstein and colleagues](sources/Eisenstein-2005-baryon-acoustic-peak.lingua#r_66KHPNEQ8YMQPKV168YQ84KFJ8) — arXiv copy, assumed arXiv licence; added in round 2.
+- [Do Eclipse Solar de 1919 ao Espetáculo das Lentes Gravitacionais — José Ademir Sales Lima and Rose Clivia Santos](sources/Lentes-gravitacionais-RBEF.lingua#r_70EN9KJH5FXM0V4DJYQ6616ZYA) — Portuguese, CC BY 4.0; added in round 2.
 
 All eight were opened on 2026-12-10 through their official pages or, for the Planck paper, its arXiv record; each Record says what was and was not seen. Daniel Baumann's Cosmology was considered and left out because its 2022 book is paywalled and no official free notes were found. David Hogg's Distance measures in cosmology, arXiv:astro-ph/9905116, was seen and kept in reserve for round 2. Books, PDFs, and data stay external to this repository.
+
+*Round 2, 2026-12-10.* Hogg's paper, kept in reserve in round 1, is now the formula reference for distances; the Eisenstein BAO paper supplies the first acoustic-peak detection; and the Lima and Santos article adds Portuguese reading on gravitational lensing. The round-2 lessons on recombination, nucleosynthesis, perturbations, haloes, and lensing also cite the MIT 8.902 Record kept with astrophysics, [Astrophysics II — Paul Schechter, MIT 8.902](../astrophysics/sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY), rather than duplicating it here. The Tong, Planck, and Waga Records list the further sections and values read in round 2.
 
 **Return:** [Cosmology](Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
 } r_1DH4SM9MP4VFX46XS3WE4CH0KV

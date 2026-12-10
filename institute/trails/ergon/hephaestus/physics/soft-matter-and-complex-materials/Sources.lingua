@@ -1,0 +1,22 @@
+Import "Soft-matter-and-complex-materials.lingua"
+Import "sources/Soft-Matter-Lecture-Cichos-Seidel.lingua"
+Import "sources/Polymer-Physics-MIT-3-063.lingua"
+Import "sources/Chemistry-2e-Colloids-OpenStax.lingua"
+Import "sources/Brownian-Movement-and-Molecular-Reality-Perrin.lingua"
+Import "sources/Statistical-Thermodynamics-Entropic-Elasticity-Jeschke.lingua"
+Import "sources/Cristais-liquidos-Figueiredo-Neto-Revista-USP.lingua"
+
+Soft matter sources — lecture notes, polymer physics, colloids, a historical experiment and liquid crystals in Portuguese (@smc-sources: 0, is #chapter, #part-of @soft-matter-and-complex-materials) { r_4ATXM8RM78DNBTSR6TAWKSST6Y
+The Leipzig lecture notes are the reading spine across forces, Brownian motion, polymers, viscoelasticity and liquid crystals; MIT 3.063 supplies polymer-physics lectures and problem sets; OpenStax gives the chemical introduction to colloids; Perrin's account is the primary historical experiment; Jeschke's section gives the statistical mechanics of the ideal chain; Figueiredo Neto's article introduces liquid crystals in Portuguese. Rheology is sourced in the fluid-dynamics trail and linked rather than re-sourced. Source links and imports do not add a Record to this subject's learning selection.
+
+- [Soft Matter Physics lecture notes — Frank Cichos and Ralf Seidel, Leipzig University](sources/Soft-Matter-Lecture-Cichos-Seidel.lingua#r_4KK14WSKMTDZK6SGGKJN0PWEV6) — a complete course; free to read, no licence stated.
+- [Polymer Physics — Edwin Thomas, MIT 3.063](sources/Polymer-Physics-MIT-3-063.lingua#r_68FW6VRM0VV1XP95JPQ4T0JQBJ) — 23 lectures and problem sets; CC BY-NC-SA 4.0.
+- [Chemistry 2e, section 11.5 Colloids — Flowers, Theopold, Langley and Robinson, OpenStax](sources/Chemistry-2e-Colloids-OpenStax.lingua#r_694NW8MJPYFBKV9YQZTHKAH1Y4) — colloids, detergents, charge, gels; CC BY-NC-SA 4.0 as stated.
+- [Brownian Movement and Molecular Reality — Jean Perrin, translated by Frederick Soddy](sources/Brownian-Movement-and-Molecular-Reality-Perrin.lingua#r_7VQ1T3NR5G1Q3K4SY7BY6Y4AHG) — sections 1–6 of the 1910 translation; free to read.
+- [Statistical Thermodynamics, section 7.2 Entropic Elasticity — Gunnar Jeschke, LibreTexts](sources/Statistical-Thermodynamics-Entropic-Elasticity-Jeschke.lingua#r_5JV7H63XXCDSF4G0N4H2ZZ30JD) — ideal chain and its free energy; CC BY-NC 3.0.
+- [Existem mais estados entre o sólido e o líquido do que supõe a nossa vã filosofia: os cristais líquidos — Antônio Martins Figueiredo Neto, Revista USP](sources/Cristais-liquidos-Figueiredo-Neto-Revista-USP.lingua#r_4M3TM77KRASM2Q2T3QWKRDP87Z) — Portuguese introduction to liquid crystals; CC BY-NC-SA 4.0 with journal copyright notice.
+
+All six were inspected on 2026-12-10 at the level stated in each Record: tables of contents, section headings, lecture lists and bibliographic pages. Lecture PDFs, problem sets and the full Portuguese article were not audited. Every document stays external.
+
+**Return:** [Soft matter and complex materials](Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+} r_4ATXM8RM78DNBTSR6TAWKSST6Y

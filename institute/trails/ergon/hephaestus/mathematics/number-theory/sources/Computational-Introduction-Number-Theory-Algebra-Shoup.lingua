@@ -1,0 +1,13 @@
+Import "../Number-theory.lingua"
+
+A Computational Introduction to Number Theory and Algebra, second edition — Victor Shoup (@nt-shoup: 0, is #reference, #part-of @nt-sources) { r_09E08HK70RCPHWJS23XYF2KW9H
+Victor Shoup, New York University. **A Computational Introduction to Number Theory and Algebra**, second edition, Cambridge University Press (print); electronic version 2, dated 16 June 2008 on the book page and corresponding to the second print edition; 598-page PDF. English. [Book page](https://shoup.net/ntb/) · [PDF, version 2](https://shoup.net/ntb/ntb-v2.pdf) · [Errata for version 2, 28 March 2017](https://shoup.net/ntb/errata-v2.pdf).
+
+**Licence:** the PDF's copyright page states that the electronic version is distributed under Creative Commons Attribution-NonCommercial-NoDerivs 3.0: it may be copied and shared unchanged, with credit, for non-commercial purposes, and not adapted. The book page invites voluntary donations. This trail links it and writes its own explanations.
+
+**Inspected on 10 December 2026:** the book page (editions, downloads, errata dates), and the PDF's copyright page and table of contents, read as extracted text. Chapters used: 2 Congruences (2.8 Quadratic residues; 2.9 Summations over divisors); 4 Euclid's algorithm (4.5 An effective version of Fermat's two squares theorem; 4.6 Rational reconstruction and applications); 5 The distribution of primes (5.5 The prime number theorem . . . and beyond); 9 Probabilistic algorithms (9.4 Generating a random prime); 10 Probabilistic primality testing (10.1 Trial division; 10.2 The Miller–Rabin test; 10.3 Generating random primes using the Miller–Rabin test; 10.4 Factoring and computing Euler's phi function); 12 Quadratic reciprocity and computing modular square roots (12.1 The Legendre symbol; 12.2 The Jacobi symbol; 12.3 Computing the Jacobi symbol; 12.4 Testing quadratic residuosity; 12.5 Computing modular square roots). The chapter texts were not audited line by line.
+
+**How to use it:** the computational companion for round 2. It proves the Miller–Rabin error bound carefully (10.2), computes Jacobi symbols by a gcd-like algorithm (12.3) and turns Fermat's two-squares theorem into an algorithm with Euclid's algorithm (4.5), exactly the three places where this subject's lessons move from theorem to computation.
+
+**Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).
+} r_09E08HK70RCPHWJS23XYF2KW9H

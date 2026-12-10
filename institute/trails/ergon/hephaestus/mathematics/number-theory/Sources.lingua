@@ -6,6 +6,7 @@ Import "sources/MIT-18-781-Theory-of-Numbers.lingua"
 Import "sources/Euclid-Elements-Joyce.lingua"
 Import "sources/Iniciacao-a-Aritmetica-Hefez-OBMEP.lingua"
 Import "sources/Primos-de-Mersenne-Moreira-Saldanha.lingua"
+Import "sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua"
 
 Number theory sources — open textbooks, a course, Euclid, and Brazilian texts (@nt-sources: 0, is #chapter, #part-of @number-theory) { r_J868R65ANH905ZC23KPAJ8K1YP
 The sustained reading combines three free textbooks, an MIT course, Euclid's Elements in a scholarly online edition, and two Brazilian texts: an OBMEP arithmetic booklet and a research-level colloquium text on primes. The lessons give original explanations, worked examples with checked numbers, and exercises, and they assign exact chapters, sections and propositions. All books and notes stay external.
@@ -20,9 +21,13 @@ The following source Records belong to this subject:
 - [Iniciação à Aritmética — Abramo Hefez, OBMEP](sources/Iniciacao-a-Aritmetica-Hefez-OBMEP.lingua#r_KWQ50TFYG33R783468V5KEY2A7)
 - [Primos de Mersenne, e outros primos muito grandes — Carlos Gustavo T. de A. Moreira and Nicolau C. Saldanha](sources/Primos-de-Mersenne-Moreira-Saldanha.lingua#r_NFYZAN57M7V8QNGE72RFP9T6KP)
 
+Added in round 2:
+
+- [A Computational Introduction to Number Theory and Algebra, second edition — Victor Shoup](sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua#r_09E08HK70RCPHWJS23XYF2KW9H)
+
 Coutinho's OBMEP booklet on cryptography, recorded in [Criptografia — S. C. Coutinho, OBMEP](../mathematical-cryptography/sources/Criptografia-Coutinho-OBMEP.lingua#r_97BG426PRR8AQ0TB9J3FFA2HF9), is also a good Portuguese companion for the lessons on congruences, the Chinese remainder theorem and Fermat's theorem.
 
-Access differs: Raji's book is CC BY; Crisman's is CC BY-ND with some non-commercial images; MIT OpenCourseWare is CC BY-NC-SA; Stein's book is free to read by the publisher's permission with no licence named; Joyce's Euclid, Hefez's booklet and the Moreira–Saldanha text are free to read with all rights reserved or no licence stated. All entries were checked on 10 December 2026. Hefez's PROFMAT textbook "Aritmética" (SBM, 3rd edition 2022) was seen in its publisher's sample and is not free, so it was not added.
+Access differs: Raji's book is CC BY; Crisman's is CC BY-ND with some non-commercial images; MIT OpenCourseWare is CC BY-NC-SA; Stein's book is free to read by the publisher's permission with no licence named; Joyce's Euclid, Hefez's booklet and the Moreira–Saldanha text are free to read with all rights reserved or no licence stated. All entries were checked on 10 December 2026. Hefez's PROFMAT textbook "Aritmética" (SBM, 3rd edition 2022) was seen in its publisher's sample and is not free, so it was not added. Round 2 added Shoup's CC BY-NC-ND book for computational number theory and updated the Stein, Raji, Crisman, MIT 18.781 and Moreira–Saldanha Records with the sections read for round 2; Stein's printed contents and one 18.781 lecture-note PDF were opened, closing two round-1 gaps. No open Portuguese text on continued fractions or Pell's equation was found to add; the Portuguese reading for round 2 is Moreira–Saldanha, on the Möbius function, reciprocity and Mersenne primes.
 
 **Return:** [Number theory](Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
 } r_J868R65ANH905ZC23KPAJ8K1YP

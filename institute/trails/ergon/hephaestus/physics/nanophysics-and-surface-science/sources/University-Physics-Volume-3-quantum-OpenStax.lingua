@@ -1,0 +1,13 @@
+Import "../Nanophysics-and-surface-science.lingua"
+
+University Physics Volume 3, chapter 7 — OpenStax (@nano-openstax: 0, is #reference, #part-of @nano-sources) { r_4QD3K468V02FKQFRWSTQTBAV84
+Samuel J. Ling, Jeff Sanny and William Moebs. University Physics, Volume 3. OpenStax, Rice University, 2016 (web edition). English. [Publisher book](https://openstax.org/details/books/university-physics-volume-3) · [7.4 The Quantum Particle in a Box](https://openstax.org/books/university-physics-volume-3/pages/7-4-the-quantum-particle-in-a-box) · [7.6 The Quantum Tunneling of Particles through Potential Barriers](https://openstax.org/books/university-physics-volume-3/pages/7-6-the-quantum-tunneling-of-particles-through-potential-barriers).
+
+Section 7.4 derives the energies of a particle confined to a one-dimensional box, E_n = n²π²ħ²/(2mL²), with worked examples on a simple model of the nucleus and on a classical particle in a box. Section 7.6 treats tunneling through a barrier, gives the approximate transmission probability for a wide, high barrier, T ≈ 16(E/U₀)(1 − E/U₀)e^(−2βL) with β = √(2m(U₀ − E))/ħ, works an example (7.12), and discusses radioactive decay, field emission with the scanning tunneling microscope, and resonant tunneling.
+
+These two sections are the quantum entry point of nanophysics: confinement and tunneling are the two effects that most clearly separate nanoscale behaviour from bulk behaviour. Read sections 7.1–7.3 first if wavefunctions are new, alongside the physics core's quantum Records.
+
+The inspected pages show CC BY-NC-SA 4.0, with OpenStax trademarks excluded, and a notice that the book may not be used to train large language models or be ingested into generative AI offerings without OpenStax's permission. This trail only links to it and writes original explanations. Section headings, the two formulas and the topics of 7.6 were inspected on 2026-12-10; the problems were not audited.
+
+**Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
+} r_4QD3K468V02FKQFRWSTQTBAV84

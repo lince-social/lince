@@ -7,6 +7,8 @@ Laurent Demanet. **18.330 Introduction to Numerical Analysis**, Massachusetts In
 
 **Inspected on 10 December 2026:** the course page and the list of lecture-note PDFs: LEC 1–2 Series and Sequences; LEC 3–4 Integrals as Sums and Derivatives as Differences; LEC 5–8 Interpolation; LEC 9–10 Nonlinear Equations; LEC 11–15 Methods for Ordinary Differential Equations; LEC 16–20 Fourier Analysis; LEC 21–25 Spectral Interpolation, Differentiation, Quadrature. The PDFs themselves were not opened, so no internal section titles are given. The course has no lecture notes on linear systems.
 
+**Round 2 inspection, 10 December 2026:** three lecture-note PDFs were opened and their section headings read as extracted text, partly closing the round-1 gap. Chapter 5 "Methods for Ordinary Differential Equations" (20 pages): 5.1 Initial-value problems; 5.2 Numerical methods for Initial-Value Problems; 5.3 Boundary-value problems. Chapter 6 "Fourier Analysis" (19 pages): 6.1 The Fourier transform; 6.2 Sampling and restriction; 6.3 The DFT and its algorithm, the FFT; 6.4 Smoothness and truncation; 6.5 Chebyshev expansions. Chapter 7 "Spectral Interpolation, Differentiation, Quadrature" (18 pages): 7.1 Interpolation; 7.2 Differentiation; 7.3 Integration. Chapters 1–4 were not opened, and the texts of the opened chapters were not audited line by line.
+
 **How to use it:** a mathematically careful second explanation, strong on convergence and on the approximation-theory view of interpolation and quadrature; its later notes on Fourier and spectral methods belong to round 2.
 
 **Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).

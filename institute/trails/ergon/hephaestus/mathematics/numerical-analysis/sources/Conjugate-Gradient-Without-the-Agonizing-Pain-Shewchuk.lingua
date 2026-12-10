@@ -1,0 +1,13 @@
+Import "../Numerical-analysis.lingua"
+
+An Introduction to the Conjugate Gradient Method Without the Agonizing Pain — Jonathan Richard Shewchuk (@na-shewchuk: 0, is #reference, #part-of @na-sources) { r_0CHH453K8H778GB6V90RN1KB9B
+Jonathan Richard Shewchuk, School of Computer Science, Carnegie Mellon University. **An Introduction to the Conjugate Gradient Method Without the Agonizing Pain**, edition 1¼, dated 4 August 1994 on the title page; 64-page PDF. English. [PDF](https://www.cs.cmu.edu/~quake-papers/painless-conjugate-gradient.pdf) · [Abstract page](http://www.cs.cmu.edu/~quake-papers/painless-conjugate-gradient.abstract) · [Author's papers page](https://www.cs.cmu.edu/~jrs/jrspapers.html).
+
+**Terms:** the PDF carries the notice "© 1994 by Jonathan Richard Shewchuk", saying the article may be freely duplicated and distributed as long as no consideration is received in return and the copyright notice remains intact. It is free to read and share unchanged; no permission to adapt is given, so this trail links it and writes its own explanations.
+
+**Inspected on 10 December 2026:** the abstract page, the author's papers page entry, and the PDF's title page, abstract, copyright notice and table of contents, read as extracted text: 1 Introduction; 2 Notation; 3 The Quadratic Form; 4 The Method of Steepest Descent; 5 Thinking with Eigenvectors and Eigenvalues (5.2 Jacobi iterations; 5.3 A Concrete Example); 6 Convergence Analysis of Steepest Descent; 7 The Method of Conjugate Directions (7.1 Conjugacy; 7.2 Gram-Schmidt Conjugation; 7.3 Optimality of the Error Term); 8 The Method of Conjugate Gradients; 9 Convergence Analysis of Conjugate Gradients (9.1 Picking Perfect Polynomials; 9.2 Chebyshev Polynomials); 10 Complexity; 11 Starting and Stopping; 12 Preconditioning; 13 Conjugate Gradients on the Normal Equations; 14 The Nonlinear Conjugate Gradient Method. The body was not audited line by line.
+
+**How to use it:** the geometric companion to the iterative-solver lesson. Sections 3, 4, 7 and 8 build conjugate gradients from minimizing a quadratic form; section 5.2 analyses the Jacobi method with eigenvectors; section 9 explains why convergence depends on the condition number. It is written for intuition and is a good first reading before Driscoll and Braun's chapter 8.
+
+**Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).
+} r_0CHH453K8H778GB6V90RN1KB9B

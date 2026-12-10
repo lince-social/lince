@@ -5,6 +5,7 @@ Import "sources/MIT-18-330-Introduction-to-Numerical-Analysis.lingua"
 Import "sources/Holistic-Numerical-Methods-USF.lingua"
 Import "sources/Numerical-Methods-Chasnov.lingua"
 Import "sources/IEEE-754-2019-Floating-Point-Standard.lingua"
+Import "sources/Conjugate-Gradient-Without-the-Agonizing-Pain-Shewchuk.lingua"
 
 Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard (@na-sources: 0, is #chapter, #part-of @numerical-analysis) { r_TEZG8GB874YWEFZBX4GGKK2KSJ
 The sustained reading combines a modern textbook with a free online edition, an open Brazilian collaborative book, an MIT course, an open courseware site, a set of university lecture notes and the floating-point standard. The lessons give original explanations and worked examples whose numbers were recomputed independently, and they assign exact chapters and sections. All books, notes and code stay external.
@@ -18,9 +19,15 @@ The following source Records belong to this subject:
 - [Numerical Methods, lecture notes for Math 3311 — Jeffrey R. Chasnov](sources/Numerical-Methods-Chasnov.lingua#r_V5N04NM8CTV8VY2B9XDFXF02B4)
 - [IEEE 754-2019 Standard for Floating-Point Arithmetic — IEEE](sources/IEEE-754-2019-Floating-Point-Standard.lingua#r_V8HEPKZNC0QY3DVCVJKRP13TPW)
 
+Added in round 2:
+
+- [An Introduction to the Conjugate Gradient Method Without the Agonizing Pain — Jonathan Richard Shewchuk](sources/Conjugate-Gradient-Without-the-Agonizing-Pain-Shewchuk.lingua#r_0CHH453K8H778GB6V90RN1KB9B)
+
 Shared source used here, kept in its own Record: [What Every Computer Scientist Should Know About Floating-Point Arithmetic — Goldberg](../../inquiry/reproducible-computation/sources/Floating-Point-Goldberg.lingua#r_4FHXH9WWX5Q535CD32ESSVSEHH), already the floating-point reference of the reproducible-computation trail.
 
 Access differs: REAMAT's book is CC BY-SA 3.0; MIT OpenCourseWare is CC BY-NC-SA 4.0; the Holistic Numerical Methods site is CC BY-NC-ND 4.0; Driscoll and Braun's online edition is free of charge with SIAM's copyright and no licence stated; Chasnov's HKUST notes state no licence; the IEEE standard is paywalled. All entries were checked on 10 December 2026.
+
+Round 2 added Shewchuk's conjugate-gradient notes (free to duplicate unchanged, non-commercially) and extended the Driscoll–Braun, REAMAT and MIT 18.330 Records with the sections read for round 2; three 18.330 lecture-note PDFs were opened, partly closing a round-1 gap. For the FFT lesson the Portuguese reading is the number-theory subject's Moreira–Saldanha Record, whose chapter 4 treats FFT multiplication.
 
 **Return:** [Numerical analysis](Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
 } r_TEZG8GB874YWEFZBX4GGKK2KSJ

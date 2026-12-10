@@ -1,0 +1,11 @@
+Import "../Nanophysics-and-surface-science.lingua"
+
+von Klitzing constant — NIST Reference on Constants, Units and Uncertainty, CODATA 2022 (@nano-nist-rk: 0, is #reference, #part-of @nano-sources) { r_1K832VGFDTYKCM140AHKKHE2VX
+National Institute of Standards and Technology, Physical Measurement Laboratory. The NIST Reference on Constants, Units, and Uncertainty: von Klitzing constant R_K, CODATA 2022 recommended values. English. [Value page](https://physics.nist.gov/cgi-bin/cuu/Value?rk).
+
+The page gives R_K = 25 812.807 45... Ω and marks it exact: since the 2019 revision of the SI fixed h and e, R_K = h/e² has no uncertainty. The quantum Hall lesson uses it to show why a semiconductor device became the world's resistance standard.
+
+A US government reference page, free to use. The value, units, exactness and adjustment year were inspected on 2026-12-10.
+
+**Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
+} r_1K832VGFDTYKCM140AHKKHE2VX

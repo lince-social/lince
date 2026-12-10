@@ -1,0 +1,13 @@
+Import "../Nanophysics-and-surface-science.lingua"
+
+Funcionamento e utilização de um microscópio de força atômica — Laboratório de Nanoscopia, CBPF (@nano-cbpf-afm: 0, is #reference, #part-of @nano-sources) { r_0EF0T7MXA4NE4H3W0R0J7YBN8V
+Resumo do curso "Funcionamento e utilização de um microscópio de força atômica — Introdução à nanoscopia", Laboratório de Nanoscopia Jorge S. Helman, Centro Brasileiro de Pesquisas Físicas (CBPF), course notes of the CBPF school of July 2002 (file dated 8 July 2002; no author is named in the text). Português brasileiro. [PDF on the CBPF site](https://cbpf.br/e2002/cursos/NotasAula/AFM.pdf).
+
+Leia em português com as lições de sondas. The short notes open with the limits of optical microscopy and the family of scanning probe microscopes, then describe how an atomic force microscope works: a tip on a cantilever, attractive van der Waals forces at distances of nanometres and repulsive forces at a few ångströms, and the deflection sensor and feedback that turn forces into a three-dimensional image. They classify imaging modes as contact, intermittent contact and non-contact, discuss surface roughness, and end with electrostatic force microscopy (charges, ferroelectric domains) and magnetic force microscopy (tip–sample distances of 10 to 500 nm, force-gradient detection).
+
+It closes round 1's recorded gap of a Portuguese text on scanning probes and surfaces. It is introductory and twenty years old; use it for vocabulary (ponteira, varredura, modo de contato, contato intermitente, não-contato) and physical picture, and take quantitative methods from the lessons and from Nix.
+
+No licence statement was found: free to read, not openly licensed. The whole text was read on 2026-12-10 from the PDF, outside the repository.
+
+**Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
+} r_0EF0T7MXA4NE4H3W0R0J7YBN8V

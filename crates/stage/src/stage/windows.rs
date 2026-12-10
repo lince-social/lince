@@ -2966,18 +2966,43 @@ impl<H: Host> Stage<H> {
                 win.shown_in |= bit;
                 if !v.occluded {
                     win.views |= bit;
-                    let row = v.row as usize;
-                    let (_, x, y) = crate::shell::placements::frame_of(
-                        &self.shell.placements.resolved[row],
-                        self.shell.placements.half_ext[row],
-                    );
-                    if v.lod == Lod::Live && x[0] * y[1] > x[1] * y[0] {
-                        win.frame_views |= bit;
-                    }
                 }
             }
         }
+        self.note_window_facing(view, visible);
         self.tell_window_outputs();
+    }
+
+    /// Which of the windows view `view` draws uncovered at Live show it their front, so their
+    /// programs are asked to draw (`frame_views`, D07.9: a back-facing panel's program gets no
+    /// frame callbacks). Called with the view's list, and by a spatial view each frame its set
+    /// stays the same, since its camera turning round a panel changes no list. O(visible rows).
+    pub(crate) fn note_window_facing(&mut self, view: u32, visible: &[VisRow]) {
+        if view >= 64 || self.surfaces.windows.is_empty() {
+            return;
+        }
+        let bit = 1u64 << view;
+        let eye = self.spatial.view(view).map(|s| s.camera.pos);
+        for v in visible {
+            let ContentRef::Window(w) = self.shell.placements.content[v.row as usize] else {
+                continue;
+            };
+            let row = v.row as usize;
+            let faces = !v.occluded
+                && v.lod == Lod::Live
+                && faces_viewer(
+                    &self.shell.placements.resolved[row],
+                    self.shell.placements.half_ext[row],
+                    eye,
+                );
+            if let Some(win) = self.surfaces.windows.get_mut(w as usize) {
+                if faces && win.views & bit != 0 {
+                    win.frame_views |= bit;
+                } else {
+                    win.frame_views &= !bit;
+                }
+            }
+        }
     }
 
     /// `SurfaceEvent::WindowOutputs` for each mapped window whose outputs or preferred scale
@@ -3031,6 +3056,32 @@ impl<H: Host> Stage<H> {
         if let Some(j) = self.surfaces.upload_join.take() {
             j.thread().unpark();
             let _ = j.join();
+        }
+    }
+}
+
+/// Whether a panel posed at `pose` shows its front (its pose's +Z, the side its content is drawn
+/// for) to a viewer: a flat view looks down on the canvas from +Z, so the panel's normal must point
+/// up (the turn of its x and y axes as the view draws them is not mirrored); a spatial view's
+/// camera at `eye` must be on the side its normal points to (as `spatial::pick::face_hit` hits
+/// only that side).
+pub(crate) fn faces_viewer(
+    pose: &Pose,
+    half: [f32; 3],
+    eye: Option<lince_world::math::DVec3>,
+) -> bool {
+    match eye {
+        None => {
+            let (_, x, y) = crate::shell::placements::frame_of(pose, half);
+            x[0] * y[1] > x[1] * y[0]
+        }
+        Some(eye) => {
+            let n = lince_world::math::Quat::from_array(pose.rot)
+                .normalize()
+                .rotate(lince_world::math::Vec3::Z)
+                .as_dvec3();
+            let to_eye = eye - lince_world::math::DVec3::new(pose.pos[0], pose.pos[1], pose.pos[2]);
+            to_eye.dot(n) > 0.0
         }
     }
 }

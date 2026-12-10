@@ -133,7 +133,8 @@ fn held_commands_are_the_cameras_unless_a_field_has_the_keyboard_and_let_go_at_t
     key(&mut stage, KEY_W, false);
     let (input2, _) = take(&mut stage);
     assert_eq!(input2.held, RIGHT);
-    assert!(input2.since > input.since);
+    // Not strictly later: a frame may have taken at its present time, ahead of this take's now.
+    assert!(input2.since >= input.since);
     key(&mut stage, KEY_LEFTSHIFT, true);
     key(&mut stage, KEY_D, false);
     key(&mut stage, KEY_LEFTSHIFT, false);

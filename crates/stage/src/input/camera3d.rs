@@ -220,7 +220,9 @@ impl<H: Host> Stage<H> {
         };
         c.look = [0.0; 2];
         c.wheel = 0.0;
-        c.since = now;
+        // The frame takes at its present time, ahead of the clock, and `Camera3dCtl::Take` at the
+        // clock's now: never step back, or the next take would count that stretch twice.
+        c.since = c.since.max(now);
         taken
     }
 

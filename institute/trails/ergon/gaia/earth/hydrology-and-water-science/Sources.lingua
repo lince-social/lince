@@ -4,6 +4,10 @@ Import "sources/USGS-Water-Science-School.lingua"
 Import "sources/FAO-56-Crop-Evapotranspiration.lingua"
 Import "sources/Groundwater-in-Our-Water-Cycle.lingua"
 Import "sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua"
+Import "sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua"
+Import "sources/Bulletin-17C-Flood-Flow-Frequency-USGS.lingua"
+Import "sources/NRCS-National-Engineering-Handbook-Part-630.lingua"
+Import "sources/Hydraulic-Testing-in-Hydrogeology-Groundwater-Project.lingua"
 
 Hydrology sources — catchment readers, agency explainers, guidelines, groundwater, and Brazilian water reports (@hydro-sources: 0, is #chapter, #part-of @hydrology-and-water-science) { r_2GF4MZFMVFCXGQS4DVFN2AKZP3
 The TU Delft reader carries the university-level reading on catchments, water balance, precipitation, runoff and flow paths. The USGS Water Science School gives accessible, primary-agency explanations of global water stores and of streamgaging. FAO-56 is the international reference for evapotranspiration. The Groundwater Project book connects groundwater with the rest of the cycle. ANA's Conjuntura reports give the Brazilian, Portuguese-language national picture. Geology's [Groundwater — Freeze and Cherry, preserved authorized edition](../geology/sources/Groundwater-Freeze-Cherry.lingua#r_6P2FK74P9MC2672X94GE1S0NZB) remains the deeper groundwater text.
@@ -14,7 +18,16 @@ The TU Delft reader carries the university-level reading on catchments, water ba
 - [Groundwater in Our Water Cycle — Poeter, Fan, Cherry, Wood and Mackay, The Groundwater Project](sources/Groundwater-in-Our-Water-Cycle.lingua#r_2V0N67Y6AEWEKAB9M16NTBXN1K)
 - [Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico](sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_36SWJNDD0Y4J5DP05P9RER1NX6)
 
-All five were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: the TU Delft reader is CC BY-NC-SA 4.0, USGS material is U.S. government work, FAO-56 is all rights reserved but free to read, the Groundwater Project book page states no licence, and ANA's site content is CC BY-ND 3.0. The WMO Guide to Hydrological Practices was sought, but its library page needs interactive access and could not be inspected, so it is not assigned. Readers, reports and datasets stay external; download them into your own study storage, never into this repository.
+Added in round 2 for the major branches:
+
+- [Índices e Estatísticas Hidrometeorológicas, cartilha de uso — Agência Nacional de Águas e Saneamento Básico](sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P)
+- [Guidelines for determining flood flow frequency, Bulletin 17C — England and others, USGS Techniques and Methods 4-B5](sources/Bulletin-17C-Flood-Flow-Frequency-USGS.lingua#r_753DAN8ZYHPJ7D99VNJED88VS0)
+- [National Engineering Handbook, Part 630 Hydrology — USDA Natural Resources Conservation Service](sources/NRCS-National-Engineering-Handbook-Part-630.lingua#r_7BYNEJ4009RZ0GG0PF1WPY57TW)
+- [An Introduction to Hydraulic Testing in Hydrogeology — Woessner, Stringer and Poeter, The Groundwater Project](sources/Hydraulic-Testing-in-Hydrogeology-Groundwater-Project.lingua#r_7QJZ246283SDFEZG3X54C7BBTS)
+
+Round 2 also reads the Portuguese edition of Freeze and Cherry's [Groundwater — Freeze and Cherry, preserved authorized edition](../geology/sources/Groundwater-Freeze-Cherry.lingua#r_6P2FK74P9MC2672X94GE1S0NZB), a Geology source, for unsaturated flow, infiltration and well hydraulics.
+
+All nine were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Of the round-2 additions, ANA's cartilha was read in full, the Bulletin 17C record and table of contents and the NRCS chapter index were read, and only the book page of the Groundwater Project's hydraulic-testing book was inspected. Licences differ: the TU Delft reader is CC BY-NC-SA 4.0, USGS material is U.S. government work, FAO-56 is all rights reserved but free to read, the Groundwater Project book pages state no licence, ANA's site content is CC BY-ND 3.0 and its metadata record states that access to the statistics dataset is free, and Bulletin 17C and the NRCS handbook are U.S. government work. The WMO Guide to Hydrological Practices was sought, but its library page needs interactive access and could not be inspected, so it is not assigned. Readers, reports and datasets stay external; download them into your own study storage, never into this repository.
 
 **Return:** [Hydrology and water science](Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
 } r_2GF4MZFMVFCXGQS4DVFN2AKZP3

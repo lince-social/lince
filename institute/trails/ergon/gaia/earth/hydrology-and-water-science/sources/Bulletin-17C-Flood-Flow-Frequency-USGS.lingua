@@ -1,0 +1,11 @@
+Import "../Hydrology-and-water-science.lingua"
+
+Guidelines for determining flood flow frequency, Bulletin 17C — England and others, USGS Techniques and Methods 4-B5 (@hydro-bulletin-17c: 0, is #reference, #part-of @hydro-sources) { r_753DAN8ZYHPJ7D99VNJED88VS0
+John F. England Jr., Timothy A. Cohn, Beth A. Faber, Jery R. Stedinger, Wilbert O. Thomas Jr., Andrea G. Veilleux, Julie E. Kiang and Robert R. Mason Jr. Guidelines for determining flood flow frequency — Bulletin 17C, version 1.1, May 2019. U.S. Geological Survey Techniques and Methods, book 4, chapter B5, 148 pages; first posted 29 March 2018. English. [USGS Publications Warehouse record](https://pubs.usgs.gov/publication/tm4B5), DOI 10.3133/tm4B5.
+
+The United States federal guideline for flood frequency, used here as the worked reference for method rather than as a rule for Brazil. The abstract traces the line from Bulletin 15 (1967), which fitted the log-Pearson type III distribution to annual peaks by the method of moments, through 17 and 17B, to 17C's changes: a generalised representation of flood data that admits interval and censored values, the Expected Moments Algorithm, a generalised test for potentially influential low floods, and improved confidence intervals. Contents seen: Introduction; Flood Flow Frequency Information; Data Assumptions and Specific Concerns; Determination of the Flood Flow Frequency Curve; Estimating Regional Skew; Comparisons of Frequency Curves; Frequency Curve Extrapolation; Software and Examples; Future Studies; Applicability of These Guidelines; and appendices including Initial Data Analysis, Threshold-Exceedance Plotting Positions, Potentially Influential Low Floods, the Expected Moments Algorithm, Record Extension with Nearby Sites, and Examples.
+
+U.S. Government work, not subject to copyright. Record, abstract and table of contents checked on 2026-12-10; the 29.3 MB report was not opened, so lessons assign it by section title.
+
+**Return:** [Hydrology sources — catchment readers, agency explainers, guidelines, groundwater, and Brazilian water reports](../Sources.lingua#r_2GF4MZFMVFCXGQS4DVFN2AKZP3).
+} r_753DAN8ZYHPJ7D99VNJED88VS0

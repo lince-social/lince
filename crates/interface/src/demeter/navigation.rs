@@ -150,7 +150,7 @@ pub(super) fn sources(w: &mut World, item: ItemId) {
 }
 
 pub(super) fn rule(w: &mut World, item: ItemId, uid: &str) {
-    if !nucleus::valid_uid(uid, "rec") || w.cell_source(item).is_some() {
+    if !nucleus::valid_rule_uid(uid) || w.cell_source(item).is_some() {
         return;
     }
     let rule = nucleus::rows::key_of(uid).0;

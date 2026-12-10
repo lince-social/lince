@@ -5,6 +5,8 @@ Yury Polyanskiy (instructor) and Yihong Wu. *6.441 Information Theory*, Spring 2
 
 **Passages used.** Part I *Information Measures*: chapter 1 *Information measures: Entropy and divergence* and chapter 2 *Information measures: Mutual information*; Part II *Lossless Data Compression*: chapter 6 *Variable-length Lossless Compression*; Part IV *Channel Coding*: chapter 14 *Channel coding* and chapter 16 *Linear codes. Channel capacity.* The remaining chapters (hypothesis testing, achievability bounds, Gaussian channels, rate-distortion theory, multiple-access channels) are the rigorous spine for rounds 2 and 3. These notes are mathematically demanding; in round 1 read them after the corresponding accessible lesson, as a statement of the precise theorems.
 
+**Round 2 passages.** The OCW lecture-notes page, read again on 10 December 2026, gives the titles used in round 2: 5 *Single-letterization. Probability of error. Entropy rate.*; 7 *Fixed-length (almost lossless) compression. Slepian-Wolf problem.*; 8 *Compressing stationary ergodic sources*; 9 *Universal compression*; 15 *Channel coding: Achievability bounds*; 17 *Channels with input constraints. Gaussian channels.*; 19 *Energy-per-bit, continuous-time channels*. The authors' later book, *Information Theory: From Coding to Learning* (Cambridge University Press, 2025), grew from these notes; its contents were not displayed on the publisher's pages and it is not cited.
+
 **Licence.** The OCW course page links CC BY-NC-SA 4.0.
 
 **Inspection, 10 December 2026:** the course page (instructor, term, licence, materials) and the lecture-notes page (authors and all 28 chapter titles in six parts) were read. The chapter PDFs were not opened.

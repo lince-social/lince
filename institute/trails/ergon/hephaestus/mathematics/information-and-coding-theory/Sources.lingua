@@ -3,6 +3,8 @@ Import "sources/Information-Theory-Inference-Learning-MacKay.lingua"
 Import "sources/A-Mathematical-Theory-of-Communication-Shannon.lingua"
 Import "sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua"
 Import "sources/Bits-Signals-and-Packets-MIT-6-02.lingua"
+Import "sources/Principles-of-Digital-Communication-II-MIT-6-451.lingua"
+Import "sources/Elementos-da-Teoria-dos-Codigos-Corretores-de-Erros-Resende-UFU.lingua"
 
 Information and coding theory sources — Shannon, open course notes, and a classic textbook (@ict-sources: 0, is #chapter, #part-of @information-and-coding-theory) { r_CQ7TDR8X3DSWC2NQS4WNFZT69D
 The round-1 lessons read Shannon's founding paper beside an accessible engineering text, a classic textbook and rigorous graduate notes, so that each idea is met first plainly and then precisely. All worked examples are original and their numbers were recomputed.
@@ -11,8 +13,10 @@ The round-1 lessons read Shannon's founding paper beside an accessible engineeri
 - [A Mathematical Theory of Communication — Claude E. Shannon](sources/A-Mathematical-Theory-of-Communication-Shannon.lingua#r_78WBPPPJ1DTXYQAXGPVJF86HGE) — Bell System Technical Journal 1948, read in a hosted reprint with no stated licence; the founding theorems.
 - [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7) — CC BY-NC-SA 4.0; precise statements and proofs at graduate level.
 - [Bits, Signals, and Packets — Balakrishnan, Terman and Verghese, MIT 6.02 course notes](sources/Bits-Signals-and-Packets-MIT-6-02.lingua#r_CJFAM8V1WVZXV7DE9A1PSYCPSM) — free to read, marked "used with permission" on an OCW course page; entropy, Huffman and LZW, error-correcting and linear block codes.
+- [Principles of Digital Communication II — G. David Forney, MIT 6.451](sources/Principles-of-Digital-Communication-II-MIT-6-451.lingua#r_5QSY2JFFFTE2CGNTCH00YQPXC1) — CC BY-NC-SA 4.0; AWGN capacity, finite fields, Reed–Solomon and convolutional codes, trellises, codes on graphs. Round 2.
+- [Elementos da Teoria dos Códigos Corretores de Erros — Resende, UFU](sources/Elementos-da-Teoria-dos-Codigos-Corretores-de-Erros-Resende-UFU.lingua#r_6AVBW7BCND52JAA8ZDTSC5NQ3D) — CC BY-NC-ND 3.0 US, in Portuguese; finite fields, linear and cyclic codes. Round 2.
 
-**Gap recorded on 10 December 2026.** No Portuguese-language source is included yet. The session's web-search budget was exhausted before an open Brazilian text on information or coding theory could be located and inspected; finding and inspecting one is a round-2 task.
+**Gap recorded on 10 December 2026.** No Portuguese-language source is included yet. The session's web-search budget was exhausted before an open Brazilian text on information or coding theory could be located and inspected; finding and inspecting one is a round-2 task. *Round 2 update, same day:* the gap is closed for coding theory by Resende's UFU monograph (open access, CC BY-NC-ND 3.0 US). No open Portuguese text on information theory proper (entropy, capacity) was found and inspected; that half of the gap remains for round 3.
 
 All books, papers and notes remain external.
 

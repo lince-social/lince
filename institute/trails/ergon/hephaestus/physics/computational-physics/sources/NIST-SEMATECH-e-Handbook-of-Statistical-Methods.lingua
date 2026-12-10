@@ -1,0 +1,11 @@
+Import "../Computational-physics.lingua"
+
+NIST/SEMATECH e-Handbook of Statistical Methods — process modeling and least squares (@cph-nist-ehandbook: 0, is #reference, #part-of @cph-sources) { r_7JCMCCS9QJBV1SBFFF5JB3EATD
+National Institute of Standards and Technology, Information Technology Laboratory, with SEMATECH. NIST/SEMATECH e-Handbook of Statistical Methods. English. Online handbook. Pages used: [4.1.4.1 Linear Least Squares Regression](https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm) · [4.4.3.1 Least Squares](https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm).
+
+Both pages belong to chapter 4, Process Modeling. Section 4.1.4.1 describes linear least squares regression as the most widely used modelling method and relates it to nonlinear least squares, weighted least squares and LOESS, which the handbook treats in the following sections. Section 4.4.3.1, under 4.4 Data Analysis for Process Modeling, defines the least-squares criterion as the minimisation of the sum of squared deviations between the observed responses and the model function, with the parameters as the variables of the optimisation. The fitting lesson uses these pages as its practical statistical reference; their later sections on weighting, model validation and uncertainty are the continuation.
+
+The handbook's front page requires a frames-capable browser and its terms page redirected, so terms of use were not read in round 2; cite the handbook with attribution and link to it. Section titles, place in the handbook, and the content summarised above checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_7JCMCCS9QJBV1SBFFF5JB3EATD

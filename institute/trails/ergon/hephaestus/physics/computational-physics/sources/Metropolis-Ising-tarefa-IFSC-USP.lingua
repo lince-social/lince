@@ -1,0 +1,11 @@
+Import "../Computational-physics.lingua"
+
+Tarefa computacional: implementação do algoritmo de Metropolis para simular o modelo de Ising — Leonardo Paulo Maia, IFSC-USP (@cph-usp-metropolis: 0, is #reference, #part-of @cph-sources) { r_6ZCRSP9Y70K91G1406P81NMT0R
+Leonardo Paulo Maia, Instituto de Física de São Carlos, Universidade de São Paulo. Tarefa computacional — Implementação do algoritmo de Metropolis para simular o modelo de Ising. Exercise sheet for SFI 5704 Mecânica Estatística A, second semester of 2013, two pages; the file's metadata dates it 8 October 2013. Português brasileiro. [PDF on the instructor's university pages](https://www.ifsc.usp.br/~lpmaia/teaching/2020-1_sfi5704/listas/metropolis.pdf), in a folder of the course's 2020 offering.
+
+Read on 2026-12-10 through a text extraction of the PDF. The sheet introduces Markov-chain Monte Carlo as sampling by a chain whose stationary state is the Gibbs distribution, names the three sufficient conditions, Markovian dynamics, ergodicity and detailed balance, and sets a two-part task on the square-lattice Ising model with periodic boundaries, J = 1, k_B = 1 and no field. Part 1 follows the single-spin Metropolis algorithm step by step on an L = 100 lattice, starting from all spins up and recording magnetisation and energy per spin over about 10⁴ steps at a temperature between 2 and 3. Part 2 asks for the equilibrium mean absolute magnetisation as a function of temperature after a transient chosen from the time series. It is the Portuguese-language companion of the Metropolis lesson and the Ising investigation, and a task the learner can carry out alongside them.
+
+No licence is stated in the document or its folder listing; it is freely readable university course material. Link to it and do not redistribute it. Document, author, course, and contents checked on 2026-12-10.
+
+**Return:** [Computational physics sources — open books, notes, documentation, and articles](../Sources.lingua#r_HV4VM5N8GARDVS3TMTHJE49GZQ).
+} r_6ZCRSP9Y70K91G1406P81NMT0R

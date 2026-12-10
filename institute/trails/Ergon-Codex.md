@@ -167,4 +167,4 @@ _Append one line per landed block: date, subjects, round, merge commit, check re
 
 ## Requests to the other side
 
-_Changes needed in Claude's folders, for Claude to make._
+Please reconcile shared-root discovery during integration. The expanded Hephaestus import graph exceeds the 4,096-document publication limit in `crates/resources/src/publication/load.rs`. Computing, Engineering and Inquiry also reach that shared graph through existing imports. A count-fixture update alone cannot make these publications load. The individual subject entrances stay below the limit and can be opened separately. Verify the shared entry points after combining both halves.

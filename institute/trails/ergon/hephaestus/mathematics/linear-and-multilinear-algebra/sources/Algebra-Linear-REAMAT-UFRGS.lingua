@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Álgebra Linear — Um Livro Colaborativo — REAMAT, UFRGS (@lma-reamat: 0, is #reference, #part-of @lma-sources) { r_1B6RBZ6P219GESAEFTCVZHSY6R
+Organized by Diego Marcon Farias, Fabio Souto de Azevedo, Pedro Henrique de Almeida Konzen and Rafael Rigão Souza, Universidade Federal do Rio Grande do Sul (UFRGS), project REAMAT (Recursos Educacionais Abertos de Matemática). **Álgebra Linear — Um Livro Colaborativo**, version dated 19 August 2020. Português brasileiro. [Project page](https://www.ufrgs.br/reamat/AlgebraLinear/index.html) · [HTML book](https://www.ufrgs.br/reamat/AlgebraLinear/livro/main.html) · [Source repository](https://github.com/reamat/AlgebraLinear) · [Organizers](https://www.ufrgs.br/reamat/organizadores.html).
+
+**Licence:** Creative Commons Atribuição-CompartilhaIgual 3.0 Não Adaptada (CC BY-SA 3.0), as stated on the project page. Adaptation is allowed with attribution and the same licence.
+
+**Inspected on 10 December 2026:** the project and organizers pages, the licence statement and the HTML table of contents. The chapters are named by teaching week. Used here: 3.1 Dependência e independência linear; 3.3 Transformações lineares; 3.4 Matriz de uma transformação linear; 6.1 Espaços vetoriais; 6.2 Bases de espaços vetoriais; 6.3 Teorema do núcleo e da imagem; 6.4 Matriz de mudança de coordenadas; 7.1–7.3 Determinantes and their properties; 8.2 Autovalores, autovetores e autoespaços associados; 8.3 Diagonalização; 12.1 Matrizes simétricas; 12.3 Matrizes simétricas e prova do Teorema Espectral. No PDF link was offered on the landing page.
+
+**How to use it:** this is the Portuguese companion to the first six lessons. It is a first course: it has no singular value decomposition, dual spaces, bilinear forms or tensors, so later lessons rely on the English books.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_1B6RBZ6P219GESAEFTCVZHSY6R

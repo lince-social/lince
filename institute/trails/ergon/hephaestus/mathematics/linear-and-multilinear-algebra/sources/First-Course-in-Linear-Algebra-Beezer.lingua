@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+A First Course in Linear Algebra, version 3.50 — Robert A. Beezer (@lma-beezer: 0, is #reference, #part-of @lma-sources) { r_17T4F0PZ37EEC2GT31TNBWYFV6
+Robert A. Beezer, University of Puget Sound. **A First Course in Linear Algebra**, version 3.50, dated 30 December 2015, with a technical refresh of 14 April 2017. English. No publisher is named. [Home page](https://linear.pugetsound.edu/) · [Download page with PDFs and solution manual](https://linear.pugetsound.edu/download.html) · [Online HTML edition](https://linear.pugetsound.edu/html/fcla.html). The older address linear.ups.edu no longer resolves.
+
+**Licence:** GNU Free Documentation License, version 1.2 or any later version, with no Invariant Sections, no Front-Cover Texts and no Back-Cover Texts, as stated in the book. Adaptation is permitted under the GFDL's conditions.
+
+**Inspected on 10 December 2026:** the home and download pages, the licence notice and the HTML table of contents. The chapters are unnumbered and identified by Beezer's own acronyms. Used here: "Vector Spaces" (sections VS Vector Spaces, S Subspaces, LISS Linear Independence and Spanning Sets, B Bases, D Dimension, PD Properties of Dimension); "Determinants" (DM, PDM); "Eigenvalues" (EE, PEE, SD Similarity and Diagonalization); "Linear Transformations"; "Representations" (VR, MR Matrix Representations, CB Change of Basis, OD Orthonormal Diagonalization).
+
+**How to use it:** Beezer states every definition and theorem with a name and gives full proofs and many computational examples. Use it as a reference when a definition in another book feels too quick, and for extra exercises with solutions. It does not cover the singular value decomposition, duals or tensors.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_17T4F0PZ37EEC2GT31TNBWYFV6

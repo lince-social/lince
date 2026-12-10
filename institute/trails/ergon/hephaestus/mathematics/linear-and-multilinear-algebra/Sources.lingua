@@ -1,0 +1,26 @@
+Import "Linear-and-multilinear-algebra.lingua"
+Import "sources/Linear-Algebra-Hefferon.lingua"
+Import "sources/Linear-Algebra-Done-Wrong-Treil.lingua"
+Import "sources/First-Course-in-Linear-Algebra-Beezer.lingua"
+Import "sources/MIT-18-06-Linear-Algebra-Strang.lingua"
+Import "sources/Tensor-Products-Conrad.lingua"
+Import "sources/Algebra-Linear-REAMAT-UFRGS.lingua"
+
+Linear and multilinear algebra sources — open books, a course, and expository notes (@lma-sources: 0, is #chapter, #part-of @linear-and-multilinear-algebra) { r_01XGF2GR6H04WYX0GKCX4Q23J5
+The books below are the sustained reading for the foundation block. The lessons add original explanations, worked examples and exercises, and point to exact chapters and sections. Licences differ: some books allow adaptation, some only free reading, and one set of expository notes states no licence at all. Each Record says which. All books, notes and course media stay external; nothing is copied into this repository.
+
+The following new source Records belong to this subject:
+
+- [Linear Algebra, fourth edition — Jim Hefferon](sources/Linear-Algebra-Hefferon.lingua#r_06TR0924ENAH9Z1ADGK79DS0M2)
+- [Linear Algebra Done Wrong — Sergei Treil](sources/Linear-Algebra-Done-Wrong-Treil.lingua#r_0NP5NBX0RVER3EQY76CTQ3QXJV)
+- [A First Course in Linear Algebra, version 3.50 — Robert A. Beezer](sources/First-Course-in-Linear-Algebra-Beezer.lingua#r_17T4F0PZ37EEC2GT31TNBWYFV6)
+- [MIT OpenCourseWare 18.06 Linear Algebra — Gilbert Strang](sources/MIT-18-06-Linear-Algebra-Strang.lingua#r_18PS9J0RHK6N83Y96AGQGWYSGR)
+- [Tensor Products, parts I and II — Keith Conrad](sources/Tensor-Products-Conrad.lingua#r_1AS3RE76R85QHJHR69N8XN75KM)
+- [Álgebra Linear — Um Livro Colaborativo — REAMAT, UFRGS](sources/Algebra-Linear-REAMAT-UFRGS.lingua#r_1B6RBZ6P219GESAEFTCVZHSY6R)
+
+Shared mathematics source used here, kept in its own Record: [Linear Algebra Done Right by Sheldon Axler](../sources/Linear-Algebra-Done-Right-by-Sheldon-Axler.lingua#r_00F8D5FB7EBA74EA7A7E1AEA27). Its fourth edition is the main proof-based reading for this subject, especially chapters 2, 3, 5, 6, 7 and 9.
+
+All entries were checked on 10 December 2026 by opening the official landing pages and, where offered, the authorized PDF or HTML edition. Two candidate Portuguese books by Reginaldo J. Santos (UFMG) were not added: the author's official page could not be opened on that date, and copies found on other hosts are not an authorized distribution that could be checked.
+
+**Return:** [Linear and multilinear algebra](Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
+} r_01XGF2GR6H04WYX0GKCX4Q23J5

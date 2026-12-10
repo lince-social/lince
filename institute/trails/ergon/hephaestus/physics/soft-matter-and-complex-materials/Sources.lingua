@@ -5,6 +5,11 @@ Import "sources/Chemistry-2e-Colloids-OpenStax.lingua"
 Import "sources/Brownian-Movement-and-Molecular-Reality-Perrin.lingua"
 Import "sources/Statistical-Thermodynamics-Entropic-Elasticity-Jeschke.lingua"
 Import "sources/Cristais-liquidos-Figueiredo-Neto-Revista-USP.lingua"
+Import "sources/Influencia-do-pH-na-reologia-de-polpas-de-caulim-Cunha-Torem-DAbreu.lingua"
+Import "sources/Fluid-Lipid-Membranes-a-Primer-Deserno.lingua"
+Import "sources/Liquid-Crystals-DoITPoMS-Cambridge.lingua"
+Import "sources/Meios-granulares-e-experimentos-simples-Lopez-Vercik-Costa-RBEF.lingua"
+Import "sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua"
 
 Soft matter sources — lecture notes, polymer physics, colloids, a historical experiment and liquid crystals in Portuguese (@smc-sources: 0, is #chapter, #part-of @soft-matter-and-complex-materials) { r_4ATXM8RM78DNBTSR6TAWKSST6Y
 The Leipzig lecture notes are the reading spine across forces, Brownian motion, polymers, viscoelasticity and liquid crystals; MIT 3.063 supplies polymer-physics lectures and problem sets; OpenStax gives the chemical introduction to colloids; Perrin's account is the primary historical experiment; Jeschke's section gives the statistical mechanics of the ideal chain; Figueiredo Neto's article introduces liquid crystals in Portuguese. Rheology is sourced in the fluid-dynamics trail and linked rather than re-sourced. Source links and imports do not add a Record to this subject's learning selection.
@@ -17,6 +22,16 @@ The Leipzig lecture notes are the reading spine across forces, Brownian motion, 
 - [Existem mais estados entre o sólido e o líquido do que supõe a nossa vã filosofia: os cristais líquidos — Antônio Martins Figueiredo Neto, Revista USP](sources/Cristais-liquidos-Figueiredo-Neto-Revista-USP.lingua#r_4M3TM77KRASM2Q2T3QWKRDP87Z) — Portuguese introduction to liquid crystals; CC BY-NC-SA 4.0 with journal copyright notice.
 
 All six were inspected on 2026-12-10 at the level stated in each Record: tables of contents, section headings, lecture lists and bibliographic pages. Lecture PDFs, problem sets and the full Portuguese article were not audited. Every document stays external.
+
+**Round 2 sources — 2026-12-10.** Five Records serve the major branches: a Brazilian research article that applies zeta potentials and DLVO theory to kaolin slurries, a membrane primer, a Cambridge teaching package on liquid crystals, and two granular-matter sources, one a Brazilian teaching article. The Leipzig and MIT Records now list the further pages and lectures assigned in round 2.
+
+- [A influência do pH na reologia de polpas de caulim — Cunha, Torem e D'Abreu, REM](sources/Influencia-do-pH-na-reologia-de-polpas-de-caulim-Cunha-Torem-DAbreu.lingua#r_6J63EB1WXP0QJ47NMYYVGYFBFZ) — zeta potential, isoelectric point, DLVO and rheology of a Brazilian kaolin; full text read; open access, no licence statement seen.
+- [Fluid lipid membranes — a primer, Markus Deserno](sources/Fluid-Lipid-Membranes-a-Primer-Deserno.lingua#r_7H7MKAA6Q3Q8E26VBJKZ2QSF6Y) — membrane elasticity, curvature, Helfrich theory and fluctuations; contents read; no licence stated.
+- [Liquid Crystals, a DoITPoMS teaching and learning package — University of Cambridge](sources/Liquid-Crystals-DoITPoMS-Cambridge.lingua#r_79722EAVAJ3VWSNC7DDPQHCHVC) — defects and the twisted-nematic display; three pages read; CC BY-NC-SA 4.0.
+- [Meios granulares e experimentos simples para a sala de aula — López, Vercik e Costa, RBEF](sources/Meios-granulares-e-experimentos-simples-Lopez-Vercik-Costa-RBEF.lingua#r_6VXDKPAGHQFXPFE8SC6V9F1KHJ) — granular experiments in Portuguese; abstract and sections read; CC BY 4.0.
+- [Jamming during the discharge of granular matter from a silo — Zuriguel, Garcimartín, Maza, Pugnaloni and Pastor](sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua#r_71EQBD6NTH6FZDRNWC44MZ1SSV) — clogging statistics; abstract read; arXiv preprint free to read.
+
+Considered but not used: the IUPAC technical report on electrokinetic phenomena by Delgado and colleagues (2005), whose official pages refused automated reading, and a review article on the Janssen effect in PubMed Central, which presented a verification page.
 
 **Return:** [Soft matter and complex materials](Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
 } r_4ATXM8RM78DNBTSR6TAWKSST6Y

@@ -1,0 +1,20 @@
+Import "Experimental-physics-and-instrumentation.lingua"
+Import "sources/Junior-Lab-MIT-8-13-14.lingua"
+Import "sources/GUM-and-VIM-JCGM.lingua"
+Import "sources/GUM-VIM-and-SI-INMETRO.lingua"
+Import "sources/About-Lock-In-Amplifiers-SRS.lingua"
+Import "sources/University-Physics-Volume-2-kinetic-theory-OpenStax.lingua"
+
+Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory (@xp-sources: 0, is #chapter, #part-of @experimental-physics-and-instrumentation) { r_1FKNBDB1E8QR9SM28HNEKA1JPT
+The MIT Junior Lab course is the laboratory spine; the JCGM and Inmetro guides fix the vocabulary of measurement in English and Portuguese; the Stanford Research Systems note explains phase-sensitive detection; OpenStax supplies the kinetic theory behind vacuum. The Lince metrology trail is the shared, deeper treatment of uncertainty and calibration and is linked from the lessons rather than re-sourced here. Source links and imports do not add a Record to the subject's learning selection.
+
+- [Experimental Physics I and II, Junior Lab — MIT 8.13–8.14](sources/Junior-Lab-MIT-8-13-14.lingua#r_38S6CP0W383HAAJ10CNKRNB20S) — twenty classic experiments, safety, notebooks and reports; CC BY-NC-SA 4.0.
+- [Guide to the Expression of Uncertainty in Measurement and the VIM — JCGM](sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S) — the international guides; free to read, rights reserved.
+- [GUM, VIM e SI em português — Inmetro](sources/GUM-VIM-and-SI-INMETRO.lingua#r_DYNP8C6CCQ9AQC5P4Z252831WT) — official Brazilian editions; free to read.
+- [About Lock-In Amplifiers, Application Note 3 — Stanford Research Systems](sources/About-Lock-In-Amplifiers-SRS.lingua#r_FA83E4WNK0CKMCVSHX0S5J6XPM) — phase-sensitive detection; free manufacturer's note.
+- [University Physics Volume 2, chapter 2 — OpenStax](sources/University-Physics-Volume-2-kinetic-theory-OpenStax.lingua#r_FB9FJ368KRQNBFPEVNWTM69456) — kinetic theory and mean free path; CC BY-NC-SA 4.0.
+
+All five were inspected on 2026-12-10 at the level stated in each Record. Lab guides, the GUM text itself and complete problem sets were not audited. Every document stays external.
+
+**Return:** [Experimental physics and instrumentation](Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+} r_1FKNBDB1E8QR9SM28HNEKA1JPT

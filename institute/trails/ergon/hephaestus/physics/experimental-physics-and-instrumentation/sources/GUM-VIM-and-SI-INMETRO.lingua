@@ -1,0 +1,11 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+GUM, VIM e SI em português — Inmetro (@xp-inmetro: 0, is #reference, #part-of @xp-sources) { r_DYNP8C6CCQ9AQC5P4Z252831WT
+Instituto Nacional de Metrologia, Qualidade e Tecnologia (Inmetro). Guia para a Expressão de Incerteza de Medição — GUM — Avaliação de Dados de Medição (1ª edição brasileira, tradução de JCGM 100:2008); Introdução ao GUM (2009); Suplementos 1 (2020) e 2 (2025); Vocabulário Internacional de Metrologia — VIM (1ª edição luso-brasileira, 2012); Sistema Internacional de Unidades — SI (2ª edição da tradução luso-brasileira da 9ª edição do BIPM, 2025). Português. [Documentos técnicos em metrologia, Inmetro](https://www.gov.br/inmetro/pt-br/centrais-de-conteudo/publicacoes/documentos-tecnicos-em-metrologia).
+
+These are the Portuguese editions a Brazilian laboratory, course or calibration certificate uses. Read them in parallel with the English JCGM documents: the terms incerteza-padrão, incerteza expandida, avaliação do Tipo A e do Tipo B, mensurando, erro sistemático, calibração and rastreabilidade are the ones a reader will meet in Brazilian reports and standards. The SI translation gives the 2019 definitions of the units in terms of fixed constants, which matters for the noise lesson, where Boltzmann's constant and the elementary charge appear with exact values.
+
+Inmetro distributes the documents freely as an official public body; the translations carry the original JCGM/BIPM rights, so they are free to read but not open for adaptation. The listing page with titles, editions and years was inspected on 2026-12-10. The GUM PDF exceeded the fetch size limit and was not opened; its contents are taken to follow JCGM 100:2008, as its title states.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_DYNP8C6CCQ9AQC5P4Z252831WT

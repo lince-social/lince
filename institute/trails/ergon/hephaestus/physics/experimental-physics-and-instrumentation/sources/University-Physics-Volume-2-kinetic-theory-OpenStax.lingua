@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+University Physics Volume 2, chapter 2 — OpenStax (@xp-openstax-gases: 0, is #reference, #part-of @xp-sources) { r_FB9FJ368KRQNBFPEVNWTM69456
+Samuel J. Ling, Jeff Sanny and William Moebs. University Physics, Volume 2. OpenStax, Rice University, 2016 (web edition). English. [Publisher book](https://openstax.org/details/books/university-physics-volume-2) · [2.2 Pressure, Temperature, and RMS Speed](https://openstax.org/books/university-physics-volume-2/pages/2-2-pressure-temperature-and-rms-speed).
+
+Section 2.2 has parts on the average kinetic energy per molecule, the rms speed, vapour and partial pressure with Dalton's law, and mean free path and mean free time. It defines the mean free path as the average distance travelled between collisions and gives it for an ideal gas as k_B T divided by (4√2 π r² p), with r the molecular radius — the same as k_B T / (√2 π d² p) with diameter d. The vacuum lesson uses this result to decide when a gas behaves as a continuum and when molecules travel from wall to wall without colliding.
+
+Read section 2.2 in full; read 2.1 first if the ideal gas law is unfamiliar. The section is an accessible kinetic-theory account, not a vacuum-technology text; pumping, gauges and outgassing are left to a later round.
+
+The inspected page shows CC BY-NC-SA 4.0, with OpenStax trademarks and Rice University marks excluded. Section headings, the definition and the ideal-gas formula were inspected on 2026-12-10; problems were not audited.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_FB9FJ368KRQNBFPEVNWTM69456

@@ -2799,6 +2799,12 @@ impl<H: Host> Stage<H> {
                 .zip(&visible)
                 .any(|(a, b)| a.row != b.row || a.lod != b.lod);
         if !changed {
+            // The same faces at the same levels, but the camera may have gone round to the back
+            // of a program's panel (or come back to its front): no list to rebuild, so which
+            // windows face the camera is noted here.
+            let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
+            self.note_window_facing(vi, &visible);
+            self.shell.views[vi as usize].visible = visible;
             return;
         }
         for v in &visible {

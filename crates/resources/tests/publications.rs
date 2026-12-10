@@ -11,6 +11,14 @@ fn philosophy() -> PathBuf {
         .join("../../institute/trails/scholazein/philosophy/Philosophy.lingua")
 }
 
+/// The shared reading schemes live in `institute/trails/shared` since
+/// 51684cbe0 moved them out of `institute/trails/lince/shared`.
+fn shared(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../institute/trails/shared")
+        .join(name)
+}
+
 #[test]
 fn philosophy_books_offer_downloadable_public_editions_without_relabeling_local_hashes() {
     let temporary = tempfile::tempdir().unwrap();
@@ -91,13 +99,7 @@ fn philosophy_is_a_navigable_graph_of_separate_ordinary_documents() {
         ("Checklist-example.lingua", content_documents + 1),
         ("Assessment-example.lingua", 1),
     ] {
-        let path = philosophy()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("../lince/shared")
-            .join(name);
+        let path = shared(name);
         let scheme = Publication::load(&library, path.to_str().unwrap(), &[], false).unwrap();
         assert_eq!(scheme.documents.len(), expected_documents);
         assert!(!scheme.instances.is_empty());
@@ -201,12 +203,7 @@ fn offline_exports_pin_resources_that_did_not_declare_a_hash() {
 fn export_moves_without_losing_the_book_or_declared_dependencies() {
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
-    let source_path = philosophy()
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("../lince/shared/Development-example.lingua");
+    let source_path = shared("Development-example.lingua");
     let source = Publication::load(&library, source_path.to_str().unwrap(), &[], false).unwrap();
     let destination = temporary.path().join("export");
     let exported = source.export(&library, &destination, true).unwrap();

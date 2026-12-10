@@ -138,7 +138,9 @@ pub(crate) fn run() {
     assert!(!selected.contains(&records["clean-manufacturing"].uid));
     assert_eq!(publication.documents.len(), 3752);
     let identities: BTreeSet<_> = records.values().map(|record| record.uid.clone()).collect();
-    assert_eq!(identities.len(), 3752);
+    // 82f2ac814 added the eleven OSSU study-route Records to Computing.lingua,
+    // so the 3752 documents now carry 3763 Records.
+    assert_eq!(identities.len(), 3763);
     for document in publication.documents.iter().filter(|document| {
         document.project.records.iter().any(|record| {
             record.slug.as_deref().is_some_and(|slug| {

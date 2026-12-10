@@ -1,0 +1,101 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Investigate a levelling network adjusted by least squares and tested for blunders (@gds-levelling-network: 0, is #chapter, #part-of @geodesy-and-surveying, #source "../sources/Surveying-and-Mapping-TU-Delft.lingua#r_PWKANDM2CJQ1G80TETH7G2QS1Y", #source "../sources/Principles-of-GPS-MIT-12-540.lingua#r_PHZ7118783EBDNMAGSQA8CEQMP", #source "../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8", #geodesy-and-surveying "GNSS-carrier-phase-differencing-RTK-and-PPP.lingua#r_4KKFQ0XME12YGAQVJ4ZK8S0WQS") { r_484BPPGFYYSQBV8Y2T4HNN1AAG
+**Read:** [Surveying and Mapping — Tiberius, van der Marel, Reudink and van Leijen](../sources/Surveying-and-Mapping-TU-Delft.lingua#r_PWKANDM2CJQ1G80TETH7G2QS1Y), the chapters on data processing, least squares and quality control (assigned by topic; the book's authors teach mathematical geodesy, and its keywords list it); [Principles of the Global Positioning System — MIT OpenCourseWare 12.540](../sources/Principles-of-GPS-MIT-12-540.lingua#r_PHZ7118783EBDNMAGSQA8CEQMP), lectures 10–13 on estimation (introduction, statistical approach, correlations); [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8).
+
+This is the round's investigation. A levelling network measures height differences between benchmarks along several lines that form loops, so there are more observations than unknown heights. Least squares chooses the heights that make the weighted sum of squared residuals smallest, and, as round 1 explained, it also says how precise those heights are. The redundancy, the number of observations minus the number of unknowns, is what makes checking possible: with no redundancy every observation is used exactly and no error can be seen.
+
+Weights express what is known about precision before the adjustment. In levelling, random errors accumulate with the number of instrument set-ups, roughly in proportion to the line length, so the variance of a levelled height difference is taken as σ²L, with L in kilometres and σ the standard deviation for one kilometre of double-run levelling. The weight of each line is then proportional to 1/L. The adjustment solves the normal equations (AᵀPA)x = AᵀPb, where A links observations to unknowns, P holds the weights and b the observations corrected for fixed heights.
+
+After the adjustment come the tests. The global test compares the weighted sum of squared residuals with what the a priori σ predicts: divided by σ², it should follow a chi-square distribution with as many degrees of freedom as the redundancy, so a value far above the 95 % point signals either a blunder or a too-optimistic σ. Local tests examine each observation's standardised residual, its residual divided by that residual's own standard deviation, computed from the cofactor matrix Q_vv = Q_ll − A(AᵀPA)⁻¹Aᵀ. A standardised residual larger than about 3 in absolute value points to the suspect observation. Whether a blunder can be found depends on the network's geometry, its reliability: an observation that no other observation checks cannot be tested at all.
+
+The program below, original to this lesson, adjusts a network of one fixed benchmark A (100.000 m) and three new benchmarks B, C and D, observed along five lines, first with clean data and then with a 20 mm reading error deliberately introduced in line C–D.
+
+```python file=levelling_network.py
+import json
+import math
+
+FIXED = {"A": 100.000}                      # benchmark height, m
+UNKNOWN = ["B", "C", "D"]
+# (from, to, observed height difference m, line length km)
+OBS = [("A", "B", 5.012, 2.0), ("B", "C", 3.103, 1.5), ("C", "D", -5.633, 2.5),
+       ("D", "A", -2.481, 1.8), ("B", "D", -2.529, 1.2)]
+SIGMA_MM_PER_ROOT_KM = 2.0                   # a priori standard deviation of levelling
+
+def solve(matrix, vector):
+    n = len(vector)
+    m = [row[:] + [vector[i]] for i, row in enumerate(matrix)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[pivot] = m[pivot], m[col]
+        for r in range(n):
+            if r != col:
+                factor = m[r][col] / m[col][col]
+                m[r] = [a - factor * b for a, b in zip(m[r], m[col])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+def inverse(matrix):
+    n = len(matrix)
+    cols = [solve(matrix, [1.0 if i == j else 0.0 for i in range(n)]) for j in range(n)]
+    return [[cols[j][i] for j in range(n)] for i in range(n)]
+
+def adjust(obs):
+    rows, rhs, weights = [], [], []
+    for frm, to, dh, km in obs:
+        row = [0.0] * len(UNKNOWN)
+        const = 0.0
+        for name, sign in ((to, 1.0), (frm, -1.0)):
+            if name in FIXED:
+                const += sign * FIXED[name]
+            else:
+                row[UNKNOWN.index(name)] = sign
+        rows.append(row)
+        rhs.append(dh - const)
+        weights.append(1.0 / km)              # weight = 1 / variance factor, variance proportional to length
+    u = len(UNKNOWN)
+    normal = [[sum(w * r[i] * r[j] for r, w in zip(rows, weights)) for j in range(u)] for i in range(u)]
+    right = [sum(w * r[i] * b for r, w, b in zip(rows, weights, rhs)) for i in range(u)]
+    x = solve(normal, right)
+    q = inverse(normal)
+    residuals = [sum(r[i] * x[i] for i in range(u)) - b for r, b in zip(rows, rhs)]
+    dof = len(obs) - u
+    s0_sq = sum(w * v * v for w, v in zip(weights, residuals)) / dof      # in m^2 per km-weight
+    sigma_unit = SIGMA_MM_PER_ROOT_KM / 1000.0                              # m for a 1 km line
+    chi2 = s0_sq * dof / sigma_unit ** 2
+    std_res = []
+    for k, (r, w) in enumerate(zip(rows, weights)):
+        q_ll = 1.0 / w
+        q_hat = sum(r[i] * q[i][j] * r[j] for i in range(u) for j in range(u))
+        q_vv = q_ll - q_hat
+        std_res.append(residuals[k] / (sigma_unit * math.sqrt(q_vv)))
+    return {
+        "heights_m": {name: round(value, 4) for name, value in zip(UNKNOWN, x)},
+        "sigma_heights_mm": {name: round(1000 * sigma_unit * math.sqrt(q[i][i]), 2) for i, name in enumerate(UNKNOWN)},
+        "residuals_mm": [round(1000 * v, 2) for v in residuals],
+        "degrees_of_freedom": dof,
+        "chi_square": round(chi2, 3),
+        "chi_square_95_limit_dof2": round(-2.0 * math.log(0.05), 3),
+        "standardised_residuals": [round(w, 2) for w in std_res],
+    }
+
+if __name__ == "__main__":
+    clean = adjust(OBS)
+    blunder = list(OBS)
+    blunder[2] = ("C", "D", -5.613, 2.5)      # a 20 mm reading error in line C-D
+    print(json.dumps({"clean": clean, "with_blunder": adjust(blunder)}, indent=1))
+```
+
+The observations, lengths and the a priori σ = 2 mm √km⁻¹ are invented teaching values; residuals are computed minus observed.
+
+**Results, run on 2026-12-10 with Python 3.14.** Clean data: adjusted heights B = 105.0113, C = 108.1144 and D = 102.4817 m, with standard deviations of 2.15, 2.76 and 2.11 mm; residuals −0.75, +0.16, +0.26, −0.67 and −0.58 mm; two degrees of freedom; chi-square 0.21, well below the 95 % limit of 5.99; all standardised residuals below 0.5. With the blunder: the global test gives 19.5, so the network is rejected; the standardised residuals are −1.47, −4.39, −4.39, −1.47 and +2.32. The test detects that something is wrong, but it cannot say whether the error is in B–C or in C–D, because C is connected by those two lines only: they act as one line in series, and any error in either produces identical standardised residuals. That is the reliability lesson. A sixth line from C to A or D would make the blunder identifiable.
+
+**Independent check.** The clean adjustment was solved again in a separate `python3 -I` run with exact rational arithmetic (Python fractions and Cramer's rule): heights 105.011251, 108.114410 and 102.481674 m and residuals −0.749, +0.159, +0.265, −0.674 and −0.577 mm, matching the program; the chi-square recomputed from those residuals is 0.214. For two degrees of freedom the chi-square tail probability is exactly e^(−x/2), so the 95 % limit is −2 ln 0.05 = 5.991, as the program prints. These checks show the program solves the stated model; whether 2 mm √km⁻¹ is realistic for a given instrument and procedure is a question for field evidence.
+
+**Work:** run the program and reproduce both results. Add a sixth observation C→A (with a value consistent with the clean heights and a length of 3.0 km) and show that the blunder in C–D now produces a standardised residual that stands out. Halve and double the a priori σ and explain what the global test then says. Compute the redundancy number of each observation (the diagonal of Q_vv P) and relate it to how well each observation is checked. Finally, plan a real levelling network for a small site with at least two loops through every new benchmark.
+
+The linear algebra and statistics are developed in [Derive least squares from orthogonality and a squared norm](../../../../hephaestus/mathematics/core/Derive least squares from orthogonality and a squared norm.lingua#r_0014DEEF56C47EADBBE05BB395), [Propagate uncertainty with sensitivities and covariance](../../../../hephaestus/inquiry/metrology/uncertainty/Sensitivity-and-correlation.lingua#r_0EF35BB106S2F2ATJBXBR49DFR) and [Test observed counts against a model with chi-square](../../../../hephaestus/mathematics/statistics-and-inference/foundations/Test-observed-counts-against-a-model-with-chi-square.lingua#r_3H4QV70VDXB3V45B31BEXV8VSP). This lesson extends [Treat errors, misclosure, and least-squares adjustment honestly](../foundations/Errors-misclosure-and-least-squares-adjustment.lingua#r_WDDZ2ZF9SAYT7GZQMR147M35X6).
+
+**Continue:** [Position with GNSS carrier phase: differencing, RTK, and precise point positioning](GNSS-carrier-phase-differencing-RTK-and-PPP.lingua#r_4KKFQ0XME12YGAQVJ4ZK8S0WQS).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_484BPPGFYYSQBV8Y2T4HNN1AAG

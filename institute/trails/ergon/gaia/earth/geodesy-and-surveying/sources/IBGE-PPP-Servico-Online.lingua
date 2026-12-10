@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+IBGE-PPP, serviço online para pós-processamento de dados GNSS — IBGE (@gds-ibge-ppp: 0, is #reference, #part-of @gds-sources) { r_705CKERRN3P4474WQGQXAWJ547
+Instituto Brasileiro de Geografia e Estatística (IBGE). IBGE-PPP — Serviço online para pós-processamento de dados GNSS. Português brasileiro. [Service page](https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/servicos-para-posicionamento-geodesico/16334-servico-online-para-pos-processamento-de-dados-gnss-ibge-ppp.html).
+
+Read on 2026-12-10. IBGE-PPP (Posicionamento por Ponto Preciso) is a free online service that post-processes GPS and GLONASS observations, from single- or dual-frequency receivers in static or kinematic mode, with the CSRS-PPP program developed by Natural Resources Canada, and returns coordinates in SIRGAS2000 and in the ITRF. The user supplies a RINEX or Hatanaka observation file, the mode, the antenna model and height, and an e-mail address. The page states that its reports are accepted by INCRA in rural-property certification, following INCRA's 2013 technical positioning manual. Its notices record the frame changes of the precise orbits and the transformation parameters to SIRGAS2000: from 11 January 2026, orbits in IGc20/ITRF2020-u2024 with Tx = −0.540 cm, Ty = −0.170 cm, Tz = −0.710 cm and scale 0.750 ppb; from 2 February 2025, IGb20/ITRF2020-u2023 with Tx = −0.450 cm, Ty = −0.160 cm, Tz = −0.720 cm and scale 0.780 ppb; and, from 8 February 2024, the use of NRCan's ultra-rapid orbits at 5-minute intervals.
+
+IBGE's page on its continuous network (RBMC) refused the request in this round and is not recorded. Terms: no licence stated on the page; cite IBGE and the access date. Not copied beyond the facts cited.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_705CKERRN3P4474WQGQXAWJ547

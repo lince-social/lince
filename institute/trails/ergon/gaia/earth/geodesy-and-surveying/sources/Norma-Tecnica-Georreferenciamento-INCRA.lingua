@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Norma Técnica para Georreferenciamento de Imóveis Rurais, 3ª edição — INCRA (@gds-incra-norma: 0, is #reference, #part-of @gds-sources) { r_73PH86NKWWR0T7PMVX7PBZGM4R
+Instituto Nacional de Colonização e Reforma Agrária (INCRA). Norma Técnica para Georreferenciamento de Imóveis Rurais, 3ª edição; four pages. Português brasileiro. [PDF on INCRA's SIGEF site](https://sigef.incra.gov.br/static/documentos/norma_tecnica_georreferenciamento_imoveis_rurais_3ed.pdf).
+
+The Brazilian standard for rural-property boundary surveys. Read on 2026-12-10 from a copy kept outside the repository. Sumário: 1 Introdução; 2 Definições; 3 Identificação do imóvel rural; 4 Coordenadas dos vértices; 5 Credenciamento; 6 Gestão da certificação. The introduction ties the norm to articles 176 (paragraphs 3 and 4) and 225 (paragraph 3) of Lei 6.015/1973 as amended by Lei 10.267/2001, and makes INCRA's Manual Técnico de Limites e Confrontações and Manual Técnico de Posicionamento part of its requirements (neither manual was inspected). Section 4 requires vertex coordinates in the Brazilian Geodetic System in force, currently SIRGAS2000 under IBGE resolution 01/2005; defines the absolute positional precision as the horizontal resultant of the standard deviations of latitude and longitude in metres, ignoring height; sets precision standards of 0.50 m or better for vertices on artificial boundaries, 3.00 m on natural boundaries and 7.50 m on inaccessible boundaries; and requires the area to be computed in a local geodetic system (Sistema Geodésico Local), not on a map projection. Section 5 requires surveyors to be accredited by INCRA and qualified through their CREA.
+
+The page header names no publication date; secondary sources found by search in this round describe the third edition as from 2013 and still in force, which was not confirmed on an INCRA page. Terms: official technical norm; no licence statement. Not copied beyond the requirements cited.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_73PH86NKWWR0T7PMVX7PBZGM4R

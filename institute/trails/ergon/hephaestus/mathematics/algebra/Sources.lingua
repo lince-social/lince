@@ -5,6 +5,8 @@ Import "sources/Judson-Abstract-Algebra-2026.lingua"
 Import "sources/MIT-OCW-18-701-Algebra-I.lingua"
 Import "sources/Milne-Group-Theory.lingua"
 Import "sources/Maier-Algebra-I-UnB.lingua"
+Import "sources/MIT-OCW-18-702-Algebra-II.lingua"
+Import "sources/Conrad-Expository-Papers.lingua"
 
 Algebra sources — school algebra, groups, rings and fields (@alg-sources: 0, is #chapter, #part-of @algebra) { r_2N56FB0DMFDJAH9A10GNQ6RZ2G
 The books carry the sustained reading; the lessons give original connecting explanations, worked examples with checked numbers, and exercises. Open licences, free-to-read material without a reuse licence, and commercial texts referred to by open courses are identified separately in each Record. Source links do not add a Record to the `algebra` learning selection.
@@ -15,6 +17,8 @@ The books carry the sustained reading; the lessons give original connecting expl
 - [Algebra I, MIT 18.701, Fall 2010 — Michael Artin, MIT OpenCourseWare](sources/MIT-OCW-18-701-Algebra-I.lingua#r_4THVS2SDY547RFKHQAG6ZFZKX1): a more demanding course sequence over the same group material.
 - [Group Theory, version 4.01 — J. S. Milne](sources/Milne-Group-Theory.lingua#r_56WNJ7A5H375DMCG7P0Q9NE7FF): compact notes for comparison and for later rounds.
 - [Álgebra I, Álgebra Abstrata: texto de aula — Rudolf R. Maier, UnB](sources/Maier-Algebra-I-UnB.lingua#r_57J0FVM6EM0SCB0M3EMR7W74KR): Portuguese structural companion.
+- [Algebra II, MIT 18.702, Spring 2011 — Michael Artin, MIT OpenCourseWare](sources/MIT-OCW-18-702-Algebra-II.lingua#r_4ZJZYTRGEYQD7D7EZSF0YA5RP4): the course sequence for rings, factorization, field extensions and finite fields (round 2).
+- [Expository papers on groups, rings and fields — Keith Conrad](sources/Conrad-Expository-Papers.lingua#r_6N5E1B7G1935WGP87FYARV61JD): short complete explanations of quotient groups, actions, the Sylow theorems, ideals, splitting fields and finite fields (round 2).
 
 Shared Mathematics sources also used: [Abstract Algebra Theory and Applications Judson 2011](../sources/Abstract-Algebra-Theory-and-Applications-Judson-2011.lingua#r_0066E963AE44EE421A173499DF), the fixed edition behind the foundations branch, and [Book of Proof — Richard Hammack](../sources/Book-of-Proof-Hammack.lingua#r_027C6E588EEF719F2C13655FF8) for proof technique.
 

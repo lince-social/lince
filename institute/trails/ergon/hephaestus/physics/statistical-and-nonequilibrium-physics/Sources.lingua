@@ -4,6 +4,10 @@ Import "sources/Statistical-Physics-Tong.lingua"
 Import "sources/Kinetic-Theory-Tong.lingua"
 Import "sources/Statistical-Mechanics-I-MIT-8-333.lingua"
 Import "sources/Einstein-e-a-teoria-do-movimento-browniano-Salinas-RBEF.lingua"
+Import "sources/Thermophysical-Properties-of-Argon-NIST-WebBook.lingua"
+Import "sources/Statistical-Mechanics-II-MIT-8-334.lingua"
+Import "sources/Uma-interpretacao-simples-para-os-condensados-de-Bose-Einstein-RBEF.lingua"
+Import "sources/Excitacao-de-um-condensado-de-Bose-Einstein-Bagnato-RBEF.lingua"
 
 Statistical and nonequilibrium physics sources — lecture notes, a graduate course, kinetic theory and Brownian motion in Portuguese (@snp-sources: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics) { r_4BS9D758X9QMB6MMQV09VC901W
 OpenStax gives the accessible kinetic theory; Tong's Statistical Physics notes are the equilibrium reading spine and his Kinetic Theory notes the nonequilibrium one; Kardar's MIT 8.333 supplies graduate lectures and problem sets; Salinas' RBEF article treats Brownian motion and the Einstein and Langevin theories in Portuguese. The physics core's shared foundation and the heat-transfer trail's microscopic lessons carry their own sources and are linked, not re-sourced. Source links and imports do not add a Record to this subject's learning selection.
@@ -14,7 +18,14 @@ OpenStax gives the accessible kinetic theory; Tong's Statistical Physics notes a
 - [Statistical Mechanics I: Statistical Mechanics of Particles — Mehran Kardar, MIT 8.333](sources/Statistical-Mechanics-I-MIT-8-333.lingua#r_4EMYFW1T6K3XX337R7DRQZ4QN0) — graduate lectures and problem sets; CC BY-NC-SA 4.0 per the site footer.
 - [Einstein e a teoria do movimento browniano — Silvio R. A. Salinas, RBEF](sources/Einstein-e-a-teoria-do-movimento-browniano-Salinas-RBEF.lingua#r_6FVYP9CYNH0ZYS08V2B3KBR64W) — Portuguese review of Brownian motion; CC BY 4.0.
 
-All five were inspected on 2026-12-10 at the level stated in each Record: chapter and section lists, course descriptions and the article's abstract. The lecture-note PDFs, videos, problem sets and the full article were not audited. Every document stays external.
+Added in round 2 for the major branches — kinetic theory, equilibrium models and stochastic methods:
+
+- [Thermophysical Properties of Fluid Systems, argon — NIST Chemistry WebBook, SRD 69](sources/Thermophysical-Properties-of-Argon-NIST-WebBook.lingua#r_5R17T8DKS6QP9B0QZ915ENMJJ3) — evaluated viscosity, conductivity, heat capacity and isotherm data for argon, the measured side of the kinetic-theory and virial lessons; free to consult, copyright under the Standard Reference Data Act.
+- [Statistical Mechanics II: Statistical Physics of Fields — Mehran Kardar, MIT 8.334](sources/Statistical-Mechanics-II-MIT-8-334.lingua#r_5YFCZT0WXRY685WEBMDEC0KQK2) — Landau–Ginzburg theory, scaling, exact one- and two-dimensional Ising results, Brownian dynamics; CC BY-NC-SA 4.0.
+- [Uma interpretação simples para os condensados de Bose-Einstein — Rizzuti e Forgerini, RBEF](sources/Uma-interpretacao-simples-para-os-condensados-de-Bose-Einstein-RBEF.lingua#r_6F89XSWXRDSZEWS2BB4RQR23B5) — Portuguese derivation of condensation in a box and a harmonic trap; CC BY-NC 3.0 as stated on the article page.
+- [Excitação de um condensado de Bose-Einstein — Martins e colegas, RBEF](sources/Excitacao-de-um-condensado-de-Bose-Einstein-Bagnato-RBEF.lingua#r_7RD587X3498PZQ9VSFKCNTTVJY) — a rubidium condensate at the São Carlos institute, written for teaching; CC BY 4.0.
+
+All nine were inspected on 2026-12-10 at the level stated in each Record. Round 1 read chapter and section lists, course descriptions and the Salinas abstract; round 2 added the topic lists of Tong's Kinetic Theory, the lecture-note lists of both MIT courses, the NIST argon tables and the section lists of the two Brazilian condensate articles. The lecture-note PDFs, videos, problem sets and full article texts were not audited. Every document stays external.
 
 **Return:** [Statistical and nonequilibrium physics](Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
 } r_4BS9D758X9QMB6MMQV09VC901W

@@ -1,0 +1,15 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+
+Thermophysical Properties of Fluid Systems, argon — NIST Chemistry WebBook, SRD 69 (@snp-nist-argon: 0, is #reference, #part-of @snp-sources) { r_5R17T8DKS6QP9B0QZ915ENMJJ3
+US National Institute of Standards and Technology. Thermophysical Properties of Fluid Systems, in the NIST Chemistry WebBook, Standard Reference Database 69. English. [Fluid-properties entry page](https://webbook.nist.gov/chemistry/fluid/) · [Isobaric table for argon at 0.101325 MPa, 273.15–373.15 K](https://webbook.nist.gov/cgi/fluid.cgi?Action=Load&ID=C7440371&Type=IsoBar&Digits=5&P=0.101325&THigh=373.15&TLow=273.15&TInc=50&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=mol%2Fl&HUnit=kJ%2Fmol&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm) · [Isothermal table for argon at 273.15 K, 0.1–1.1 MPa](https://webbook.nist.gov/cgi/fluid.cgi?Action=Load&ID=C7440371&Type=IsoTherm&Digits=8&PLow=0.1&PHigh=1.1&PInc=0.5&T=273.15&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=mol%2Fl&HUnit=kJ%2Fmol&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm).
+
+Evaluated property data computed from reference equations, used in round 2 as the measured side of every kinetic-theory and interacting-gas comparison. The tables generated on 2026-12-10 cite, for argon, the equation of state of Tegeler, Span and Wagner (J. Phys. Chem. Ref. Data 28, 779–850, 1999) for density and heat capacities, and the viscosity and thermal-conductivity equations of Lemmon and Jacobsen (Int. J. Thermophys. 25, 21–69, 2004). Values read on that date and used in the lessons:
+
+- at 0.101325 MPa: 273.15 K — density 0.044657 mol/L, c_v 12.481 J mol⁻¹ K⁻¹, viscosity 21.017 μPa s, thermal conductivity 0.016483 W m⁻¹ K⁻¹; 323.15 K — 24.183 μPa s, 0.018969 W m⁻¹ K⁻¹; 373.15 K — 27.167 μPa s, 0.021311 W m⁻¹ K⁻¹;
+- at 273.15 K: density 0.044072445 mol/L at 0.1 MPa, 0.26566297 mol/L at 0.6 MPa, 0.48928613 mol/L at 1.1 MPa;
+- auxiliary data: critical temperature 150.687 K, critical pressure 4.8630 MPa, critical density 13.4074 mol/L.
+
+The entry page names no editors and gives no citation text; it states that copyright for NIST Standard Reference Data is governed by the Standard Reference Data Act, with all rights reserved. Consult the tables online and cite them; do not copy them wholesale. The generated tables and the entry page were inspected on 2026-12-10; the Credits page and the cited papers were not opened.
+
+**Return:** [Statistical and nonequilibrium physics sources — lecture notes, a graduate course, kinetic theory and Brownian motion in Portuguese](../Sources.lingua#r_4BS9D758X9QMB6MMQV09VC901W).
+} r_5R17T8DKS6QP9B0QZ915ENMJJ3

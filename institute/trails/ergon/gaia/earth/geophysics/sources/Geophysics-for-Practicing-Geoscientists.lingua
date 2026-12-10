@@ -1,0 +1,13 @@
+Import "../Geophysics.lingua"
+
+Geophysics for Practicing Geoscientists — Oldenburg, Jones, Heagy and the GeoSci developers (@gphys-gpg: 0, is #reference, #part-of @gphys-sources) { r_052AV3DFXGE4RTCHH3AWS04R7Z
+Doug Oldenburg, Francis Jones, Lindsey Heagy, Rowan Cockett, Thibaut Astic, Sarah Devriese, Seogi Kang and Joseph Capriotti, with the GeoSci developers at the University of British Columbia. Geophysics for Practicing Geoscientists, version 0.0.1, copyright 2017 GeoSci Developers. English. [Official open web book](https://gpg.geosci.xyz/).
+
+This is the applied reading spine of the foundation block. Top-level sections seen: Foundations, Physical Properties, Magnetics, Seismic, Ground Penetrating Radar, Electromagnetic Methods, DC Resistivity, Induced Polarization, Gravity, Apps and Lectures. Subsections seen: Foundations — Seeing Underground, A seven-step framework for applied geophysics, Survey methods, Mathematical representations of the Earth, Inversion Outline; Physical Properties — Density, Susceptibility, Seismic Velocity, Dielectric Permittivity, Electrical Conductivity, Chargeability, Tables of Physical Properties; Gravity — Introduction, Gravity measurements, Gravity data: acquisition and reduction, Gravity example, Gravity gradients, Other aspects of gravity surveying; Magnetics — Introduction, Susceptibility, Basic Principles, Survey, Data, Processing, Interpretation, Magnetic dipole applet; Seismic — Elastic Properties, Basic principles, Survey, Data, Processing, Interpretation, MASW, Seismic apps; DC Resistivity — Conductivity, Basic principles, Surveys, Data, Interpretation, DC resistivity instruments, Case Histories.
+
+Its organising idea, a framework that runs from a question through physical properties, survey design, data, processing and interpretation to synthesis, frames the first lesson. The interactive apps let a reader change a model and watch the predicted data change, which is the easiest way to feel non-uniqueness.
+
+Licence: Creative Commons Attribution 4.0 International, except where noted. Landing page, section lists and licence checked on 2026-12-10. The site is linked, not copied.
+
+**Return:** [Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction](../Sources.lingua#r_04G56K77HFA0VT2DWQC5NBA29E).
+} r_052AV3DFXGE4RTCHH3AWS04R7Z

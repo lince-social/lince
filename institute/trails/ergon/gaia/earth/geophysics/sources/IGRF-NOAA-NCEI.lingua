@@ -1,0 +1,11 @@
+Import "../Geophysics.lingua"
+
+International Geomagnetic Reference Field — IAGA, distributed by NOAA NCEI (@gphys-igrf: 0, is #reference, #part-of @gphys-sources) { r_0WVV7E92GMYKDWY215SKGEB6ZC
+International Association of Geomagnetism and Aeronomy, Division V working group on modelling. International Geomagnetic Reference Field, fourteenth generation, IGRF-14, coefficients finalised by an IAGA task force in November 2024. Distributed by the National Centers for Environmental Information, NOAA. English. [Official NCEI page](https://www.ncei.noaa.gov/products/international-geomagnetic-reference-field).
+
+The IGRF is the standard spherical-harmonic description of the main field and its secular variation, used for studies of the core, crust, ionosphere and magnetosphere and for removing the main field from magnetic surveys. The page offers coefficients in text and spreadsheet form, Geomag 7.0 software, a Python package, a Fortran program from the British Geological Survey, a GitHub repository and online calculators from NCEI and BGS for field values at a chosen date and place. The page lists validity ranges only for older generations; read the IGRF-14 documentation and the model health warning before using values.
+
+Geomag 7.0 is in the public domain; U.S. government material is not subject to copyright, and works that reuse it must identify it. Page checked on 2026-12-10; the coefficient files and calculators were not run for this block.
+
+**Return:** [Geophysics sources — open courses, survey methods, reference models, and a Brazilian introduction](../Sources.lingua#r_04G56K77HFA0VT2DWQC5NBA29E).
+} r_0WVV7E92GMYKDWY215SKGEB6ZC

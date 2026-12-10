@@ -1,0 +1,13 @@
+Import "../Numerical-analysis.lingua"
+
+Holistic Numerical Methods — Autar Kaw and collaborators, University of South Florida (@na-kaw: 0, is #reference, #part-of @na-sources) { r_TS6DJ53BQXRC3J77XFV6NECANW
+Autar Kaw and collaborators, University of South Florida, with support from the US National Science Foundation. **Holistic Numerical Methods**, an open courseware site with textbook chapters, videos, worksheets and quizzes. English. [Site](https://nm.mathforcollege.com/) · [Topics](https://nm.mathforcollege.com/topics-of-numerical-methods/). Individual authors are not named on these pages; the contact is the project lead.
+
+**Licence:** "Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", as stated on the site. Share unchanged, non-commercially, with attribution; do not adapt.
+
+**Inspected on 10 December 2026:** the home and topics pages. Topics used, with the numbers that appear in their web addresses: Measuring Errors (01.02); Sources of Error (01.03); Floating Pt Representation (01.05); Propagation of Errors (01.06); Taylor Theorem Revisit (01.07); Differentiation of Continuous Functions (02.02); Bisection Method (03.03); Newton-Raphson Method (03.04); Gaussian Elimination (04.06); LU Decomposition (04.07); Newton's Divided Difference Method (05.03); Lagrange Method (05.04); Trapezoidal Rule (07.02); Simpson's 1/3rd Rule; Euler's Method (08.02); Runge-Kutta 4th order (08.04). The site has no topic on fixed-point iteration, pivoting, condition numbers or stability of ODE methods.
+
+**How to use it:** an engineering-oriented companion with step-by-step worked problems and short videos for each method; good for a first encounter before the analysis in Driscoll and Braun.
+
+**Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).
+} r_TS6DJ53BQXRC3J77XFV6NECANW

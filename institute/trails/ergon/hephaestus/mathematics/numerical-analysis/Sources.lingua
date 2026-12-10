@@ -1,0 +1,26 @@
+Import "Numerical-analysis.lingua"
+Import "sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua"
+Import "sources/Calculo-Numerico-REAMAT-UFRGS.lingua"
+Import "sources/MIT-18-330-Introduction-to-Numerical-Analysis.lingua"
+Import "sources/Holistic-Numerical-Methods-USF.lingua"
+Import "sources/Numerical-Methods-Chasnov.lingua"
+Import "sources/IEEE-754-2019-Floating-Point-Standard.lingua"
+
+Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard (@na-sources: 0, is #chapter, #part-of @numerical-analysis) { r_TEZG8GB874YWEFZBX4GGKK2KSJ
+The sustained reading combines a modern textbook with a free online edition, an open Brazilian collaborative book, an MIT course, an open courseware site, a set of university lecture notes and the floating-point standard. The lessons give original explanations and worked examples whose numbers were recomputed independently, and they assign exact chapters and sections. All books, notes and code stay external.
+
+The following source Records belong to this subject:
+
+- [Fundamentals of Numerical Computation — Tobin A. Driscoll and Richard J. Braun](sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5)
+- [Cálculo Numérico — Um Livro Colaborativo, versão Python — REAMAT, UFRGS](sources/Calculo-Numerico-REAMAT-UFRGS.lingua#r_THD9SWQSG8Q14R8PBCRFGAGQJ5)
+- [MIT OpenCourseWare 18.330 Introduction to Numerical Analysis — Laurent Demanet](sources/MIT-18-330-Introduction-to-Numerical-Analysis.lingua#r_TRGRQ7BJPD8QJ107MQVH3978ZA)
+- [Holistic Numerical Methods — Autar Kaw and collaborators, University of South Florida](sources/Holistic-Numerical-Methods-USF.lingua#r_TS6DJ53BQXRC3J77XFV6NECANW)
+- [Numerical Methods, lecture notes for Math 3311 — Jeffrey R. Chasnov](sources/Numerical-Methods-Chasnov.lingua#r_V5N04NM8CTV8VY2B9XDFXF02B4)
+- [IEEE 754-2019 Standard for Floating-Point Arithmetic — IEEE](sources/IEEE-754-2019-Floating-Point-Standard.lingua#r_V8HEPKZNC0QY3DVCVJKRP13TPW)
+
+Shared source used here, kept in its own Record: [What Every Computer Scientist Should Know About Floating-Point Arithmetic — Goldberg](../../inquiry/reproducible-computation/sources/Floating-Point-Goldberg.lingua#r_4FHXH9WWX5Q535CD32ESSVSEHH), already the floating-point reference of the reproducible-computation trail.
+
+Access differs: REAMAT's book is CC BY-SA 3.0; MIT OpenCourseWare is CC BY-NC-SA 4.0; the Holistic Numerical Methods site is CC BY-NC-ND 4.0; Driscoll and Braun's online edition is free of charge with SIAM's copyright and no licence stated; Chasnov's HKUST notes state no licence; the IEEE standard is paywalled. All entries were checked on 10 December 2026.
+
+**Return:** [Numerical analysis](Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+} r_TEZG8GB874YWEFZBX4GGKK2KSJ

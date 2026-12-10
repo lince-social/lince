@@ -1,0 +1,13 @@
+Import "../Numerical-analysis.lingua"
+
+IEEE 754-2019 Standard for Floating-Point Arithmetic — IEEE (@na-ieee754: 0, is #reference, #part-of @na-sources) { r_V8HEPKZNC0QY3DVCVJKRP13TPW
+IEEE Computer Society, Microprocessor Standards Committee, working group 754. **IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic**. Board approval 13 June 2019; published 22 July 2019; supersedes IEEE 754-2008. Also adopted as ISO/IEC/IEEE 60559:2020. English. [IEEE standards page](https://standards.ieee.org/ieee/754/6210/).
+
+**Access:** paywalled: the standards page offers only purchase or subscription access. It was not read for this trail.
+
+**Inspected on 10 December 2026:** the standards page only (status active, dates, sponsoring committee, supersession, related ISO/IEC/IEEE 60559). No section of the standard itself was inspected.
+
+**How to use it:** the authoritative definition of binary and decimal floating-point formats, rounding and exceptions. The lessons rely on Goldberg's paper and the open textbooks for its content; cite the standard itself only after consulting it through a library.
+
+**Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).
+} r_V8HEPKZNC0QY3DVCVJKRP13TPW

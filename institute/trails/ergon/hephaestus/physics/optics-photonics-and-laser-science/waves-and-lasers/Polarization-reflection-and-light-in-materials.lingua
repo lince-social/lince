@@ -1,0 +1,21 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+
+Polarization, reflection, and light in materials (@opt-polarization: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0", #source "../sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua#r_0676G0ZQWP9G7CAA66A0VT139V", #optics-photonics-and-laser-science "Emission-gain-cavities-and-laser-beams.lingua#r_4SCYH5SMTAAEKN9HJWZTQKF9ZX") { r_4J732CN4FJB9XGJEM96NJ0676F
+**Read:** [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0), section 1.7 Polarization in full; [Physics of Light and Optics — Peatross and Ware, Brigham Young University](../sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua#r_0676G0ZQWP9G7CAA66A0VT139V), its treatment of polarization and of reflection at a boundary as the deeper account.
+
+The electric field of a light wave points across the direction of travel. Polarization describes how that direction behaves. If the field stays along one line, the light is linearly polarized; if its tip traces a circle or ellipse, it is circularly or elliptically polarized. Sunlight and lamp light are unpolarized: the direction changes randomly and rapidly. A polarizer passes the field component along its axis and blocks the perpendicular one.
+
+For linearly polarized light of intensity I₀ meeting a polarizer at angle θ to its axis, the transmitted intensity is I₀ cos² θ, Malus’s law. Unpolarized light loses half its intensity through an ideal polarizer. Reflection also polarizes. At Brewster’s angle, tan θB = n₂/n₁, light polarized in the plane of incidence is not reflected at all, so the reflected light is fully polarized perpendicular to that plane. Polarized sunglasses exploit this to cut glare from water and roads.
+
+Some materials have different indices for different polarizations. In such birefringent crystals the two components travel at different speeds and gain a relative phase; a quarter-wave plate turns linear polarization into circular. Liquid-crystal displays, stress analysis of transparent models and optical isolators all use polarization control.
+
+**Worked example.** Polarized light passing a polarizer at 30° keeps cos² 30° = 0.75 of its intensity. For air to glass of index 1.50, Brewster’s angle is arctan 1.50 ≈ 56.3°. At normal incidence, glass reflects ((1.50 − 1)/(1.50 + 1))² = 0.04, that is 4 %, of the light from each surface, which is why uncoated lenses lose light and why anti-reflection coatings help. Values checked with Python.
+
+**Work:** with two polarizing filters, or two pairs of polarized sunglasses, rotate one against the other and record what you see; predict the intensity at 0°, 45° and 90°. Then insert a third filter at 45° between two crossed filters and explain why light now passes. Compute Brewster’s angle for water, n = 1.333, and explain how to check a pair of sunglasses with it.
+
+The vector and Stokes description of polarization is developed in [Polarization, complex vectors and Stokes parameters](../../electromagnetism/waves/Polarization-complex-vectors-and-Stokes-parameters.lingua#r_35HQG1V7NGMHF15D31PM6T4P1P); the reflection coefficients for both polarizations in [Fresnel reflection, refraction and Brewster angle](../../electromagnetism/waves/Fresnel-reflection-refraction-and-Brewster-angle.lingua#r_5X8JFEWJNR27PDCQQX5CG9WWA9); the microscopic origin of the index in [Drude, Lorentz and relaxation models](../../electromagnetism/matter/Drude-Lorentz-relaxation-and-macroscopic-response.lingua#r_084K320NPDJ1J0AX7D3K207X50) and the meaning of phase and group velocity in [Dispersion, pulses and three meanings of velocity](../../electromagnetism/matter/Dispersion-pulses-phase-group-and-front-velocity.lingua#r_62MGEANY8E8CA374CPVJ5H203D).
+
+**Continue:** [Emission, gain, cavities, and laser beams](Emission-gain-cavities-and-laser-beams.lingua#r_4SCYH5SMTAAEKN9HJWZTQKF9ZX).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_4J732CN4FJB9XGJEM96NJ0676F

@@ -1,0 +1,19 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+
+The eye, cameras, microscopes, and telescopes (@opt-instruments: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0", #source "../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14", #optics-photonics-and-laser-science "../waves-and-lasers/Superposition-interference-and-coherence.lingua#r_3WEWW36YSD18SB8XHJ2AXZXMAS") { r_3J3PHJAYWCFN9S34CK0Y9D437E
+**Read:** [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0), sections 2.5 The Eye, 2.6 The Camera, 2.7 The Simple Magnifier and 2.8 Microscopes and Telescopes in full; [Optics, MIT 2.71 — Barbastathis, Sheppard, and Oh](../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14), the lectures on the eye, on apertures, stops, pupils and windows, and on mirrors, magnifiers, microscopes and telescopes.
+
+Optical instruments combine lenses and mirrors to deliver an image a detector can use. The eye is itself an instrument: the cornea and lens focus onto the retina, and the lens changes shape to accommodate objects at different distances. A typical relaxed adult eye sees clearly from far away down to a near point taken conventionally as 25 cm. Glasses correct a mismatch between the eye’s focusing power and its length; their strength is quoted in dioptres, the inverse of the focal length in metres.
+
+What we perceive as size is the angle an object subtends at the eye. Instruments therefore quote angular magnification, the ratio of the angle with the instrument to the angle without it. A simple magnifier of focal length f used with a relaxed eye gives about 25 cm / f. A telescope pairs a long-focus objective with a short-focus eyepiece, giving magnification fₒ/fₑ. A compound microscope makes a real, enlarged image with the objective and views it through an eyepiece; its total magnification is the product of the two stages.
+
+**Worked example.** A telescope with a 1000 mm objective and a 25 mm eyepiece magnifies 1000/25 = 40 times. A 25 mm focal-length magnifier gives about 250/25 = 10 times for a relaxed eye. A microscope whose objective forms an image 160 mm behind it with a 4 mm focal length, viewed through a 25 mm eyepiece, magnifies about (160/4) × (250/25) = 400 times, in the simple model of the reading. These products were checked by hand.
+
+Magnification is not resolution. Making an image larger does not reveal detail that the light never carried. Apertures limit how much light enters and, through diffraction, how fine a detail can be resolved; this is taken up after interference. A camera also has a detector with finite pixels and noise; the image quality is set by the weakest link among optics, detector and the light available.
+
+**Work:** measure or look up the focal length of a magnifier or a phone macro lens and predict its magnification. For a small telescope or binocular, read its specification (for example 10×50) and explain each number. Then explain why increasing a microscope’s eyepiece magnification beyond a point gives “empty magnification”, and name the quantity that actually limits detail.
+
+**Continue:** [Superposition, interference, and coherence](../waves-and-lasers/Superposition-interference-and-coherence.lingua#r_3WEWW36YSD18SB8XHJ2AXZXMAS).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_3J3PHJAYWCFN9S34CK0Y9D437E

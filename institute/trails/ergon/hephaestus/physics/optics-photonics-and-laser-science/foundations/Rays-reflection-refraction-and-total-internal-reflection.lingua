@@ -1,0 +1,19 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+
+Rays, reflection, refraction, and total internal reflection (@opt-rays: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0", #source "../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14", #optics-photonics-and-laser-science "Thin-lenses-images-and-the-paraxial-approximation.lingua#r_3F5KCCM5J1BGDRGCC4CJK8C8WR") { r_2VPPYA9AB1AGG1Y8D4VS9CP2EW
+**Read:** [University Physics Volume 3 — Ling, Sanny, and Moebs, OpenStax](../sources/University-Physics-Volume-3-OpenStax.lingua#r_05TPDBJ76HP9WFDZQSHB87VBG0), sections 1.2 The Law of Reflection, 1.3 Refraction, 1.4 Total Internal Reflection and 1.6 Huygens’s Principle, with their examples and problems; [Optics, MIT 2.71 — Barbastathis, Sheppard, and Oh](../sources/MIT-2-71-Optics.lingua#r_09W3M8879W01KGD8J54DZ9YE14), the lecture Reflection and Refraction; Prisms, Waveguides, and Dispersion.
+
+A ray is a line drawn along the direction in which light energy travels. It is a model, valid when the wavelength is small compared with the objects in the path. At a smooth surface, part of the light reflects and part may enter the second material. Angles are measured from the normal, the line perpendicular to the surface. Reflection keeps the angle: the reflected ray leaves at the angle of incidence, on the other side of the normal. Refraction obeys Snell’s law, n₁ sin θ₁ = n₂ sin θ₂. Light bends toward the normal when it slows down, entering a higher index, and away from it when it speeds up.
+
+Huygens’s principle gives one reason for Snell’s law. Treat every point of a wavefront as a source of small wavelets. In the slower medium the wavelets advance less in the same time, so the front turns. The same construction explains reflection. It is a geometric aid; the full justification comes from the boundary conditions on the electromagnetic field, developed in [Fresnel reflection, refraction and Brewster angle](../../electromagnetism/waves/Fresnel-reflection-refraction-and-Brewster-angle.lingua#r_5X8JFEWJNR27PDCQQX5CG9WWA9), which also gives how much light is reflected rather than only where it goes.
+
+Going from a higher index to a lower one, sin θ₂ = (n₁/n₂) sin θ₁ can exceed one. No refracted ray exists then, and all the light reflects: total internal reflection. It begins at the critical angle θc, where sin θc = n₂/n₁. Optical fibres, prism binoculars and the sparkle of cut gems rely on it. Even under total reflection a field reaches slightly into the second medium and decays within about a wavelength; [Total internal reflection, evanescent fields and tunnelling](../../electromagnetism/waves/Total-internal-reflection-evanescent-fields-and-tunnelling.lingua#r_3YG5N7Q50Y4JJ9J7AAHZYRJBCD) develops that evanescent field and the frustrated reflection it allows.
+
+**Worked example.** For glass of index 1.50 in air, the critical angle is arcsin(1/1.50) ≈ 41.8°; for water with n = 1.333 it is about 48.6°. A ray entering the glass from air at 30.0° refracts to arcsin(sin 30.0° / 1.50) ≈ 19.5°. These angles were checked with a short Python calculation.
+
+**Work:** draw a ray crossing a flat glass plate at 45° and show, using Snell’s law twice, that it leaves parallel to its original direction but displaced sideways. Compute the displacement for a 10 mm plate of index 1.50. Then explain why a diver looking up sees the whole sky compressed into a cone, and compute the cone’s half-angle. State which assumptions of the ray model each answer uses.
+
+**Continue:** [Thin lenses, images, and the paraxial approximation](Thin-lenses-images-and-the-paraxial-approximation.lingua#r_3F5KCCM5J1BGDRGCC4CJK8C8WR).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_2VPPYA9AB1AGG1Y8D4VS9CP2EW

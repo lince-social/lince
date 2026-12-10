@@ -1,0 +1,13 @@
+Import "../Botany-and-plant-science.lingua"
+
+Manual técnico da vegetação brasileira — IBGE, partially inspected (@bot-src-ibge: 0, is #reference, #part-of @bot-sources) { r_5SHA4N08QS9BZXXMHK5CJ0A4Q1
+Instituto Brasileiro de Geografia e Estatística. *Manual técnico da vegetação brasileira*, second revised and enlarged edition, Rio de Janeiro, 2012, série Manuais Técnicos em Geociências número 1. The volume presents the Brazilian phytogeographic system, an inventory of the forest and grassland formations, and techniques for botanical collections. Português brasileiro. [IBGE library PDF](https://biblioteca.ibge.gov.br/visualizacao/livros/liv63011.pdf) · [first edition of 1992](https://biblioteca.ibge.gov.br/visualizacao/livros/liv23267.pdf).
+
+**This source is only partially inspected, and the limit matters.** Round 1 recorded that the manual could not be inspected. On 2026-12-10 the IBGE library catalogue page and the IBGE Educa page on Brazilian vegetation types both refused automated access with HTTP 403, and the PDF above, although it downloads, stores its text in embedded font encodings that the inspection environment could not decode, so no chapter, section, or class name was read from it. The edition statement above comes from a citation in another document and from the cover reproduced in a university teaching page, not from the volume itself.
+
+Consequently the vegetation classes named in [Read Brazilian vegetation types and build a regional flora study](../diversity/Brazilian-vegetation-types-and-a-regional-flora.lingua#r_0PQ6YM3WZ9GH23SGSJMNAMTNQN) are the trail author's own summary of the widely used Brazilian system, not quotations from this manual, and the reader is asked to check every class name and definition against the volume itself. Doing so is part of that lesson's work.
+
+The manual is an official publication of a Brazilian public agency, distributed free on the IBGE library site; IBGE's own terms apply, and no licence statement was read during the check. Access attempts, URLs, and the edition citation checked on 2026-12-10. No PDF is stored in this repository.
+
+**Return:** [Botany sources — open textbooks, a Brazilian flora, and practical guides](../Sources.lingua#r_03SYF1BCM0WZCHZCQNDZQBFBZ1).
+} r_5SHA4N08QS9BZXXMHK5CJ0A4Q1

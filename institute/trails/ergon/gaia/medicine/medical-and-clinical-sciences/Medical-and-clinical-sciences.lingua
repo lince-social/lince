@@ -1,3 +1,8 @@
+Import "Relate-structure-and-function.lingua"
+Import "Locate-a-test-in-the-care-pathway.lingua"
+Import "Compare-outcomes-of-care.lingua"
+Import "Explore-a-threshold.lingua"
+Import "Critique-a-clinical-evidence-chain.lingua"
 Import "Frame-the-clinical-question.lingua"
 Import "Preserve-sample-identity.lingua"
 Import "Interpret-a-reference-interval.lingua"
@@ -6,7 +11,7 @@ Import "Understand-positive-predictions.lingua"
 Import "Prepare-a-clinical-evidence-summary.lingua"
 Import "Sources.lingua"
 
-Medical and clinical sciences (@medical-and-clinical-sciences: 0, is #chapter, #outline) { r_7HJ8WFCVHVKEB5PT4EWBB8D72E
+Medical and clinical sciences (@medical-and-clinical-sciences: 0, is #chapter) { r_7HJ8WFCVHVKEB5PT4EWBB8D72E
 Medical science investigates disease, injury, prevention, diagnosis, and treatment through biological and clinical evidence. The material connects pathology, immunology, infection, clinical investigation, and the organisation of care, explaining how research and professional practice depend on laboratories, equipment, supplies, and trained teams.
 
 **Reading now:** [Medicine](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65) introduces shared medical vocabulary, tissues, body systems, clinical questions, and evidence. Its developed regional sequence continues through musculoskeletal foundations and orthopedics to shoulder anatomy, function, possible problems, and sustained investigation, using English and Portuguese sources.
@@ -24,5 +29,18 @@ Medical science investigates disease, injury, prevention, diagnosis, and treatme
 | [Understand positive predictions](Understand-positive-predictions.lingua#r_1TMTXEMC46BW6CF8HSB60G4VD7) | How are lab results described? |
 | [Prepare a clinical evidence summary](Prepare-a-clinical-evidence-summary.lingua#r_0RHMG3QTAZE3ZDG72XHHBA31AE) | What is a laboratory test?, final paragraphs |
 
-[Sources for Medical and clinical sciences](Sources.lingua#r_3E7MWZMNEDW3947JMXXG6BJC5C). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Medical and clinical sciences](Sources.lingua#r_3E7MWZMNEDW3947JMXXG6BJC5C).
+
+**Methods and models**
+
+- [Relate structure and function](Relate-structure-and-function.lingua#r_2M8DXRWDXPFM8CH0NS9FSCMA0K)
+- [Locate a test in the care pathway](Locate-a-test-in-the-care-pathway.lingua#r_494AAA1RPEV9MD676AJAKSRKJP)
+- [Compare outcomes of care](Compare-outcomes-of-care.lingua#r_1X3ZMTRW0QRH5CEN023H995E3J)
+
+**Advanced investigation and revision**
+
+- [Explore a threshold](Explore-a-threshold.lingua#r_7J8S5F09MEBPQBHSPVVTGFY91G)
+- [Critique a clinical evidence chain](Critique-a-clinical-evidence-chain.lingua#r_58CWNQKX3WG3P6GQ14DSPFDZ2V)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [A map of body systems and medical specialties](../foundations/Body-systems.lingua#r_3NS6TR2CZKMK44CCKD13MDPMHA), [History, signs, symptoms, and clinical questions](../foundations/History-and-examination.lingua#r_7HPNE5X66CBS1BE9941J5DN17Y), [FIMPACT — ten-year placebo-surgery comparison](../sources/FIMPACT-ten-year.lingua#r_467SRCDKYQD418N93SZG3635D8), [Tests — uncertainty, reference ranges, and probability](../foundations/Tests-and-probability.lingua#r_160H6D6EXD4HH4D9DA4J5CT9N7). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_7HJ8WFCVHVKEB5PT4EWBB8D72E

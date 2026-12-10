@@ -1,0 +1,13 @@
+Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
+
+Audit a fishery estimate (@fisheries-aquaculture-and-aquatic-biology-audit-a-fishery-estimate: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_705QXQS9BXQPVQ8SDK7HKC1FJJ
+**Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567). Compare with [Aquaculture and wild aquatic foods](../Aquatic-foods.lingua#r_0YEX298P6W6YXAHDZK8WEYWG7H).
+
+Build an anonymised paper survey with two landing sites, one unseen market channel and two gear groups. Estimate landed mass, label the missing domain and compare the result with a direct market total. For farmed supply use a separate cohort ledger.
+
+**Work.** Let a reviewer change which trips were eligible at one site. Recalculate, retain both estimates and state which data would permit an assessment of ecosystem effects.
+
+**Continue.** [Fisheries, aquaculture, and aquatic biology](Fisheries-aquaculture-and-aquatic-biology.lingua#r_7Q1DAC2DFXNP55JEQXJG8CPC8X)
+
+**Return.** [Fisheries, aquaculture, and aquatic biology](Fisheries-aquaculture-and-aquatic-biology.lingua#r_7Q1DAC2DFXNP55JEQXJG8CPC8X)
+} r_705QXQS9BXQPVQ8SDK7HKC1FJJ

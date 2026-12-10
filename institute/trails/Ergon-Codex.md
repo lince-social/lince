@@ -120,14 +120,14 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 - [ ] [Machine tools and precision production infrastructure](ergon/hephaestus/materials/machine-tools-and-precision-production-infrastructure/Machine-tools-and-precision-production-infrastructure.lingua) `r_54AAZ2Y0HK952ZRH8YCYBHJDPA`
 - [ ] [Mineral resources, extraction, and refining systems](ergon/hephaestus/materials/mineral-resources-extraction-and-refining-systems/Mineral-resources-extraction-and-refining-systems.lingua) `r_1T654Z06ZJ9CA149M75XP0AF95`
 - [ ] [Polymers, rubber, composites, and coatings production](ergon/hephaestus/materials/polymers-rubber-composites-and-coatings-production/Polymers-rubber-composites-and-coatings-production.lingua) `r_5QG0QPP2K5BB78CKWK6YFEYF5P`
-- [ ] [Textiles, clothing, and technical fabrics](ergon/hephaestus/materials/textiles-clothing-and-technical-fabrics/Textiles-clothing-and-technical-fabrics.lingua) `r_7J4PQT2PP272F5D218AYG8W3YQ`
+- [x] [Textiles, clothing, and technical fabrics](ergon/hephaestus/materials/textiles-clothing-and-technical-fabrics/Textiles-clothing-and-technical-fabrics.lingua) `r_7J4PQT2PP272F5D218AYG8W3YQ` R3
 - [ ] [Timber, paper, and packaging systems](ergon/hephaestus/materials/timber-paper-and-packaging-systems/Timber-paper-and-packaging-systems.lingua) `r_1EK7CM15ZR70X480KKR4F150KT`
 
 ### Production and quality — 3 subjects
 
-- [ ] [Food production, preservation, and distribution systems](ergon/hephaestus/production/food-production-preservation-and-distribution-systems/Food-production-preservation-and-distribution-systems.lingua) `r_0PD1Z8HC1DYXAHK5BP6DKQJ853`
-- [ ] [Industrial ecology and lifecycle assessment](ergon/hephaestus/production/industrial-ecology-and-lifecycle-assessment/Industrial-ecology-and-lifecycle-assessment.lingua) `r_7E122P9GSWBT07N7KMFVT96P3B`
-- [ ] [Standards, interoperability, and quality infrastructure](ergon/hephaestus/production/standards-interoperability-and-quality-infrastructure/Standards-interoperability-and-quality-infrastructure.lingua) `r_3CEXJ97N97KJ5KW8SGQ2GMT6MM`
+- [x] [Food production, preservation, and distribution systems](ergon/hephaestus/production/food-production-preservation-and-distribution-systems/Food-production-preservation-and-distribution-systems.lingua) `r_0PD1Z8HC1DYXAHK5BP6DKQJ853` R3
+- [x] [Industrial ecology and lifecycle assessment](ergon/hephaestus/production/industrial-ecology-and-lifecycle-assessment/Industrial-ecology-and-lifecycle-assessment.lingua) `r_7E122P9GSWBT07N7KMFVT96P3B` R3
+- [x] [Standards, interoperability, and quality infrastructure](ergon/hephaestus/production/standards-interoperability-and-quality-infrastructure/Standards-interoperability-and-quality-infrastructure.lingua) `r_3CEXJ97N97KJ5KW8SGQ2GMT6MM` R3
 
 ### Energy and utilities — 2 subjects
 
@@ -136,30 +136,30 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 
 ### Inquiry — 10 subjects
 
-- [x] [Knowledge stewardship](ergon/hephaestus/inquiry/knowledge-stewardship/Knowledge-stewardship.lingua) `r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53` R1
-- [x] [Knowledge stewardship and open publication](ergon/hephaestus/inquiry/knowledge-stewardship/knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua) `r_1RJHMW0B674DTNETXVQXBGVFGH` R1
-- [x] [Learning and teaching](ergon/hephaestus/inquiry/learning-and-teaching/Learning-and-teaching.lingua) `r_1JERVDF9ND9GX4T1AGV0PE1HT3` R1
-- [x] [Teaching, apprenticeship, and assessment](ergon/hephaestus/inquiry/learning-and-teaching/teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua) `r_757VJ3M3MM162D3AEZ2TWFSSQM` R1
-- [x] [Measurement and research](ergon/hephaestus/inquiry/measurement-and-research/Measurement-and-research.lingua) `r_63SRHN81RMJ2MTA76HE11C5WR0` R1
-- [x] [Research design and experimentation](ergon/hephaestus/inquiry/measurement-and-research/research-design-and-experimentation/Research-design-and-experimentation.lingua) `r_46ZFQQBMNRDP7HA63J3B7AJR8H` R1
-- [x] [Quantitative and computational practice](ergon/hephaestus/inquiry/quantitative-and-computational-practice/Quantitative-and-computational-practice.lingua) `r_7JPGRRFCD72G9ZT8EMV0FEPH00` R1
-- [x] [Reasoning and communication](ergon/hephaestus/inquiry/reasoning-and-communication/Reasoning-and-communication.lingua) `r_4HHN23A6WFE0YZ8394FZ4A5DTB` R1
-- [x] [Scientific reasoning and method](ergon/hephaestus/inquiry/reasoning-and-communication/scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua) `r_1M32MPPA03R1H4RJ3M3SSG8TXT` R1
-- [x] [Technical reading, writing, and visual communication](ergon/hephaestus/inquiry/reasoning-and-communication/technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua) `r_25XMNVFPR8DZ9N117APVD4ZDJ7` R1
+- [x] [Knowledge stewardship](ergon/hephaestus/inquiry/knowledge-stewardship/Knowledge-stewardship.lingua) `r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53` R3
+- [x] [Knowledge stewardship and open publication](ergon/hephaestus/inquiry/knowledge-stewardship/knowledge-stewardship-and-open-publication/Knowledge-stewardship-and-open-publication.lingua) `r_1RJHMW0B674DTNETXVQXBGVFGH` R3
+- [x] [Learning and teaching](ergon/hephaestus/inquiry/learning-and-teaching/Learning-and-teaching.lingua) `r_1JERVDF9ND9GX4T1AGV0PE1HT3` R3
+- [x] [Teaching, apprenticeship, and assessment](ergon/hephaestus/inquiry/learning-and-teaching/teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua) `r_757VJ3M3MM162D3AEZ2TWFSSQM` R3
+- [x] [Measurement and research](ergon/hephaestus/inquiry/measurement-and-research/Measurement-and-research.lingua) `r_63SRHN81RMJ2MTA76HE11C5WR0` R3
+- [x] [Research design and experimentation](ergon/hephaestus/inquiry/measurement-and-research/research-design-and-experimentation/Research-design-and-experimentation.lingua) `r_46ZFQQBMNRDP7HA63J3B7AJR8H` R3
+- [x] [Quantitative and computational practice](ergon/hephaestus/inquiry/quantitative-and-computational-practice/Quantitative-and-computational-practice.lingua) `r_7JPGRRFCD72G9ZT8EMV0FEPH00` R3
+- [x] [Reasoning and communication](ergon/hephaestus/inquiry/reasoning-and-communication/Reasoning-and-communication.lingua) `r_4HHN23A6WFE0YZ8394FZ4A5DTB` R3
+- [x] [Scientific reasoning and method](ergon/hephaestus/inquiry/reasoning-and-communication/scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua) `r_1M32MPPA03R1H4RJ3M3SSG8TXT` R3
+- [x] [Technical reading, writing, and visual communication](ergon/hephaestus/inquiry/reasoning-and-communication/technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua) `r_25XMNVFPR8DZ9N117APVD4ZDJ7` R3
 
 ### Farming and food — 5 subjects
 
-- [x] [Agriculture and agronomy](ergon/gaia/farming/agriculture-and-agronomy/Agriculture-and-agronomy.lingua) `r_5WNCD0H2PEAHZRZKPQEM7JMC7P` R1
-- [x] [Animal science and veterinary science](ergon/gaia/farming/animal-science-and-veterinary-science/Animal-science-and-veterinary-science.lingua) `r_7P49MCRJJSZ1Y4DMF49E0GJQJV` R1
-- [x] [Fisheries, aquaculture, and aquatic biology](ergon/gaia/farming/fisheries-aquaculture-and-aquatic-biology/Fisheries-aquaculture-and-aquatic-biology.lingua) `r_7Q1DAC2DFXNP55JEQXJG8CPC8X` R1
-- [x] [Food science and human nutrition](ergon/gaia/farming/food-science-and-human-nutrition/Food-science-and-human-nutrition.lingua) `r_264041REESKFNAYEN2AHRH04YC` R1
-- [x] [Forestry and land stewardship](ergon/gaia/farming/forestry-and-land-stewardship/Forestry-and-land-stewardship.lingua) `r_2YCQFY7S7YR040JSVP7DNK6WTR` R1
+- [x] [Agriculture and agronomy](ergon/gaia/farming/agriculture-and-agronomy/Agriculture-and-agronomy.lingua) `r_5WNCD0H2PEAHZRZKPQEM7JMC7P` R3
+- [x] [Animal science and veterinary science](ergon/gaia/farming/animal-science-and-veterinary-science/Animal-science-and-veterinary-science.lingua) `r_7P49MCRJJSZ1Y4DMF49E0GJQJV` R3
+- [x] [Fisheries, aquaculture, and aquatic biology](ergon/gaia/farming/fisheries-aquaculture-and-aquatic-biology/Fisheries-aquaculture-and-aquatic-biology.lingua) `r_7Q1DAC2DFXNP55JEQXJG8CPC8X` R3
+- [x] [Food science and human nutrition](ergon/gaia/farming/food-science-and-human-nutrition/Food-science-and-human-nutrition.lingua) `r_264041REESKFNAYEN2AHRH04YC` R3
+- [x] [Forestry and land stewardship](ergon/gaia/farming/forestry-and-land-stewardship/Forestry-and-land-stewardship.lingua) `r_2YCQFY7S7YR040JSVP7DNK6WTR` R3
 
 ### Medicine and health — 3 subjects
 
-- [x] [Medical and clinical sciences](ergon/gaia/medicine/medical-and-clinical-sciences/Medical-and-clinical-sciences.lingua) `r_7HJ8WFCVHVKEB5PT4EWBB8D72E` R1
-- [x] [Pharmacology and toxicology](ergon/gaia/medicine/pharmacology-and-toxicology/Pharmacology-and-toxicology.lingua) `r_73GP5E4MJW4TSQ4GZXMKEJ6B7G` R1
-- [x] [Public health and epidemiology](ergon/gaia/medicine/public-health-and-epidemiology/Public-health-and-epidemiology.lingua) `r_3BSVZ18VDVSAAXGVRS9W9JZDZV` R1
+- [x] [Medical and clinical sciences](ergon/gaia/medicine/medical-and-clinical-sciences/Medical-and-clinical-sciences.lingua) `r_7HJ8WFCVHVKEB5PT4EWBB8D72E` R3
+- [x] [Pharmacology and toxicology](ergon/gaia/medicine/pharmacology-and-toxicology/Pharmacology-and-toxicology.lingua) `r_73GP5E4MJW4TSQ4GZXMKEJ6B7G` R3
+- [x] [Public health and epidemiology](ergon/gaia/medicine/public-health-and-epidemiology/Public-health-and-epidemiology.lingua) `r_3BSVZ18VDVSAAXGVRS9W9JZDZV` R3
 
 ## Progress log
 

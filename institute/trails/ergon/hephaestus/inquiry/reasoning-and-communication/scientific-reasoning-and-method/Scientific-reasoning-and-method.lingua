@@ -1,3 +1,8 @@
+Import "Specify-competing-explanations.lingua"
+Import "Analyse-observation-error.lingua"
+Import "Model-a-causal-alternative.lingua"
+Import "Demonstrate-nonidentifiability.lingua"
+Import "Revise-an-explanatory-model.lingua"
 Import "Specify-a-prediction.lingua"
 Import "Discriminate-explanations.lingua"
 Import "Locate-variation.lingua"
@@ -5,7 +10,7 @@ Import "Separate-fit-and-mechanism.lingua"
 Import "Hold-a-point-aside.lingua"
 Import "Repeat-with-new-evidence.lingua"
 Import "Sources.lingua"
-Scientific reasoning and method (@scientific-reasoning-and-method: 0, is #chapter, #outline) { r_1M32MPPA03R1H4RJ3M3SSG8TXT
+Scientific reasoning and method (@scientific-reasoning-and-method: 0, is #chapter) { r_1M32MPPA03R1H4RJ3M3SSG8TXT
 Scientific reasoning connects questions, observations, models, predictions, and evidence. The material examines how explanations are proposed, tested, criticised, and revised, including causality, uncertainty, competing hypotheses, and the difference between a useful model and the world it describes.
 
 **Common preparation developed:** [Intervention questions](../../core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua) begin the eighth inquiry block. Explicit identification assumptions, competing causal accounts with the same observed law, adjustment/selection counterexamples and sensitivity reasoning prepare branch entry. Full scientific-method, advanced causal and independent research formation remain pending.
@@ -25,15 +30,16 @@ Scientific reasoning connects questions, observations, models, predictions, and 
 
 **Source reading.** [Sources for Scientific reasoning and method](Sources.lingua#r_2QQPHRCWK3X57VT00V7JJVTT2R). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Specify competing explanations](Specify-competing-explanations.lingua#r_5DQA8A3ZJDNR8JCTPADYPNRFTB)
+- [Analyse observation error](Analyse-observation-error.lingua#r_3DC23B52W2S96AQWJ3AS2957GZ)
+- [Model a causal alternative](Model-a-causal-alternative.lingua#r_5252JR0X9GZ4RHFQ2DV6YMGN4Y)
 
-[Construct different causal models with the same observed distribution](../../core/Construct-different-causal-models-with-the-same-observed-distribution.lingua#r_00439239A656E00CF2A399CE63)
+**Advanced investigation and revision**
 
-[Investigate measurement comparisons sampling and rival explanations](../../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088)
+- [Demonstrate nonidentifiability](Demonstrate-nonidentifiability.lingua#r_7KEN8A46HHFBCKV17ZMWBE6PWH)
+- [Revise an explanatory model](Revise-an-explanatory-model.lingua#r_2XKJS9WDNA1WND2PPZ1TYF8S1D)
 
-[Review the chain from question to shared scientific claim](../../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate measurement comparisons sampling and rival explanations](../../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088), [Review the chain from question to shared scientific claim](../../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_1M32MPPA03R1H4RJ3M3SSG8TXT

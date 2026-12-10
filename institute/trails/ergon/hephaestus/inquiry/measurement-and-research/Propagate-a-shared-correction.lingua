@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Propagate a shared correction (@measurement-and-research-propagate-a-shared-correction: 0, is #chapter, #part-of @measurement-and-research) { r_6QDT2WVN3FJV44Y05H4XQDMDRA
+**Read.** [Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292). Follow the worked argument through its practice or review question.
+
+A common correction acts on every reading in a series. Dividing its uncertainty by the square root of the repeat count assumes independent correction errors and can understate uncertainty.
+
+**Work.** Use the shared-temperature investigation to derive a difference, a mean and their sensitivity to one common input.
+
+**Continue.** [Defend a measurement study](Defend-a-measurement-study.lingua#r_2T4ECZFTZP4K8DCQ96F8Z6BACF)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_6QDT2WVN3FJV44Y05H4XQDMDRA

@@ -1,0 +1,13 @@
+Import "Quantitative-and-computational-practice.lingua"
+
+Propagate uncertain inputs (@quantitative-and-computational-practice-propagate-uncertain-inputs: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_50WVEWPHGTCGXP5ZKRKFRH0K52
+**Read.** [Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292). Follow the worked argument through its practice or review question.
+
+For a nonlinear function the average output need not equal the output at the average input. Squaring equally likely minus one and one gives one in both cases while squaring their mean gives zero. Dependence changes the analogous multivariate calculation.
+
+**Work.** Build a joint finite model, perturb its dependence while retaining the marginal distributions and compare the propagated outputs.
+
+**Continue.** [Audit an executable result](Audit-an-executable-result.lingua#r_075YVN1CEZESC2VQNF2M6D32E9)
+
+**Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+} r_50WVEWPHGTCGXP5ZKRKFRH0K52

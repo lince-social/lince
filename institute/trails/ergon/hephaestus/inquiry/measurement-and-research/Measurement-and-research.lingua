@@ -1,3 +1,8 @@
+Import "Choose-a-measurement-chain.lingua"
+Import "Compare-systematic-and-random-effects.lingua"
+Import "Match-sampling-and-allocation.lingua"
+Import "Propagate-a-shared-correction.lingua"
+Import "Defend-a-measurement-study.lingua"
 Import "Choose-the-location.lingua"
 Import "Identify-a-correction.lingua"
 Import "Track-the-series.lingua"
@@ -8,7 +13,7 @@ Import "Sources.lingua"
 Import "research-design-and-experimentation/Research-design-and-experimentation.lingua"
 Import "../metrology/Metrology.lingua"
 
-Measurement and research (@measurement-and-research: 0, is #chapter, #outline, #contains "research-design-and-experimentation/Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H", #contains "../metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5") { r_63SRHN81RMJ2MTA76HE11C5WR0
+Measurement and research (@measurement-and-research: 0, is #chapter, #contains "research-design-and-experimentation/Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H", #contains "../metrology/Metrology.lingua#r_3G54ENPA974K19AB5XF0P641N5") { r_63SRHN81RMJ2MTA76HE11C5WR0
 Make and report a bounded measurement; design an informative comparison; follow an investigation from question to conclusion. Begin with quantities and observations; introduce uncertainty, sampling, and later statistical methods where the selected question needs them.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -31,15 +36,16 @@ Make and report a bounded measurement; design an informative comparison; follow 
 
 **Source reading.** [Sources for Measurement and research](Sources.lingua#r_739VPA25YZHC52QQN5EHFNVKWM). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Choose a measurement chain](Choose-a-measurement-chain.lingua#r_0QSWAK4HA6TJV39WZ26790KX18)
+- [Compare systematic and random effects](Compare-systematic-and-random-effects.lingua#r_1NZP58CCSSN2YXDHQ38R75VVKT)
+- [Match sampling and allocation](Match-sampling-and-allocation.lingua#r_495GZCX2V0J8X1VYXQCQZNX4D0)
 
-[Derive affine propagation and common source cancellation](../core/Derive-affine-propagation-and-common-source-cancellation.lingua#r_0048ADA9C3341D57921ECA3B7D)
+**Advanced investigation and revision**
 
-[Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292)
+- [Propagate a shared correction](Propagate-a-shared-correction.lingua#r_6QDT2WVN3FJV44Y05H4XQDMDRA)
+- [Defend a measurement study](Defend-a-measurement-study.lingua#r_2T4ECZFTZP4K8DCQ96F8Z6BACF)
 
-[Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292), [Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_63SRHN81RMJ2MTA76HE11C5WR0

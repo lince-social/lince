@@ -1,0 +1,13 @@
+Import "Scientific-reasoning-and-method.lingua"
+
+Model a causal alternative (@scientific-reasoning-and-method-model-a-causal-alternative: 0, is #chapter, #part-of @scientific-reasoning-and-method) { r_5252JR0X9GZ4RHFQ2DV6YMGN4Y
+**Read.** [Challenge a fitted model with evidence it did not fit](../../core/Challenge-a-fitted-model-with-evidence-it-did-not-fit.lingua#r_000F183C16A66438AC6F589418). Follow the worked argument through its practice or review question.
+
+If a third factor changes both the exposure and outcome, the observed association can arise without a direct effect. Draw both causal accounts and state what would happen under an intervention in each.
+
+**Work.** Design a benign thought experiment that distinguishes a controlled change from observing naturally different groups.
+
+**Continue.** [Demonstrate nonidentifiability](Demonstrate-nonidentifiability.lingua#r_7KEN8A46HHFBCKV17ZMWBE6PWH)
+
+**Return.** [Scientific reasoning and method](Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT)
+} r_5252JR0X9GZ4RHFQ2DV6YMGN4Y

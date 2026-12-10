@@ -1,0 +1,13 @@
+Import "Agriculture-and-agronomy.lingua"
+
+Trace usable yield (@agriculture-and-agronomy-trace-usable-yield: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_3Q8HFBF2GTBRJN14S0R08F13AJ
+**Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1). Compare with [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1).
+
+One plot yields 20 kg before sorting and 16 kg after. Another yields 18 and 17. Which has higher yield depends on the endpoint. Record harvest, handling losses, labour time and storage condition for both plots before changing cultivar.
+
+**Work.** Construct a mass ledger from field to delivery. Give one way grading rules alone could reverse the comparison.
+
+**Continue.** [Distinguish soil and canopy losses](Distinguish-soil-and-canopy-losses.lingua#r_55458ZW0WD5Z73CNKTADZDTV9H)
+
+**Return.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)
+} r_3Q8HFBF2GTBRJN14S0R08F13AJ

@@ -1,0 +1,13 @@
+Import "Food-production-preservation-and-distribution-systems.lingua"
+
+Preserve a batch history (0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_0TRKX8902DTY6ADBET5ZAR107R
+**Read.** [Food loss measurement](sources/Losses.lingua#r_37X8W033ST5FCV4XQXTTF4TAWH), the distinction between physical quantity and quality deterioration.
+
+Two stores deliver equal masses of apples, but storage histories and accepted grades differ. A lot number that survives packing and dispatch lets the receiver relate defects to a time interval. Combining arrivals into one daily total loses this link. A cooler air reading alone cannot certify a particular product condition.
+
+**Work.** Design batch records for a split shipment with receiving time, condition, storage observation and final disposition. Trace one rejected case upstream.
+
+**Continue.** [Size the distribution window](Size-the-distribution-window.lingua#r_1S8FPPFHHR2HRV7J024NWRYHPG)
+
+**Return.** [Food production preservation and distribution systems](Food-production-preservation-and-distribution-systems.lingua#r_0PD1Z8HC1DYXAHK5BP6DKQJ853)
+} r_0TRKX8902DTY6ADBET5ZAR107R

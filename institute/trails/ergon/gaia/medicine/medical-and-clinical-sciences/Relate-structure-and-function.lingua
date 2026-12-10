@@ -1,0 +1,13 @@
+Import "Medical-and-clinical-sciences.lingua"
+
+Relate structure and function (@medical-and-clinical-sciences-relate-structure-and-function: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_2M8DXRWDXPFM8CH0NS9FSCMA0K
+**Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8). Compare with [A map of body systems and medical specialties](../foundations/Body-systems.lingua#r_3NS6TR2CZKMK44CCKD13MDPMHA).
+
+A functional complaint can have several anatomical explanations. Begin the local Body systems and History and examination readings. Separate the patient's account, the observer's findings and the proposed anatomical mechanism.
+
+**Work.** Diagram a fictional sequence from symptom to professional evaluation and identify a finding consistent with two mechanisms.
+
+**Continue.** [Locate a test in the care pathway](Locate-a-test-in-the-care-pathway.lingua#r_494AAA1RPEV9MD676AJAKSRKJP)
+
+**Return.** [Medical and clinical sciences](Medical-and-clinical-sciences.lingua#r_7HJ8WFCVHVKEB5PT4EWBB8D72E)
+} r_2M8DXRWDXPFM8CH0NS9FSCMA0K

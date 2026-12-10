@@ -1,0 +1,13 @@
+Import "Food-science-and-human-nutrition.lingua"
+
+Assess a pooled assay (@food-science-and-human-nutrition-assess-a-pooled-assay: 0, is #chapter, #part-of @food-science-and-human-nutrition) { r_14N1SNNJXYHD0Q77195Q0Q8T6N
+**Read.** [Food composition and sampling](sources/Food-composition-and-sampling.lingua#r_5JAQJ7ZCY9CSZEYVHAA5PWCWQ9). Compare with [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1).
+
+When samples are pooled, the measured concentration is a mass-weighted mean under complete mixing and conservation. Equal numerical contributions from unequal masses misrepresent the mixture.
+
+**Work.** Construct a two-lot example and report the result under equal-lot and equal-mass questions.
+
+**Continue.** [Separate composition and intake](Separate-composition-and-intake.lingua#r_4ZGF90FDHYBGDPJPAQV0CCSZTY)
+
+**Return.** [Food science and human nutrition](Food-science-and-human-nutrition.lingua#r_264041REESKFNAYEN2AHRH04YC)
+} r_14N1SNNJXYHD0Q77195Q0Q8T6N

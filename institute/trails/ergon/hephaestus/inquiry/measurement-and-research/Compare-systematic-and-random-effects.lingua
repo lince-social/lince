@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Compare systematic and random effects (@measurement-and-research-compare-systematic-and-random-effects: 0, is #chapter, #part-of @measurement-and-research) { r_1NZP58CCSSN2YXDHQ38R75VVKT
+**Read.** [Separate observed variation from uncertainty about a result](../core/Separate-observed-variation-from-uncertainty-about-a-result.lingua#r_0A1A2CA3D01039474C1F5678C7). Follow the worked argument through its practice or review question.
+
+Two instruments with the same offset can agree closely. A shared bias cancels in a difference and persists in an absolute result. Agreement alone cannot establish closeness to a reference.
+
+**Work.** Construct a two-instrument model, derive its difference and identify what reference measurement would reveal the shared term.
+
+**Continue.** [Match sampling and allocation](Match-sampling-and-allocation.lingua#r_495GZCX2V0J8X1VYXQCQZNX4D0)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_1NZP58CCSSN2YXDHQ38R75VVKT

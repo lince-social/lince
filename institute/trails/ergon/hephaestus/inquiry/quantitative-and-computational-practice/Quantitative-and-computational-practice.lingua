@@ -1,3 +1,8 @@
+Import "Map-quantities-to-data-types.lingua"
+Import "Design-an-independent-numerical-check.lingua"
+Import "Reconstruct-computation-after-relocation.lingua"
+Import "Propagate-uncertain-inputs.lingua"
+Import "Audit-an-executable-result.lingua"
 Import "Assign-weights.lingua"
 Import "Match-means.lingua"
 Import "Update-the-sample-space.lingua"
@@ -8,7 +13,7 @@ Import "Sources.lingua"
 Import "../quantitative-literacy/Quantitative-literacy.lingua"
 Import "../reproducible-computation/Reproducible-computation.lingua"
 
-Quantitative and computational practice (@quantitative-and-computational-practice: 0, is #chapter, #outline, #contains "../quantitative-literacy/Quantitative-literacy.lingua#r_4XVN56PQC13JGNFPV0CSGXDCZ2", #contains "../reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ") { r_7JPGRRFCD72G9ZT8EMV0FEPH00
+Quantitative and computational practice (@quantitative-and-computational-practice: 0, is #chapter, #contains "../quantitative-literacy/Quantitative-literacy.lingua#r_4XVN56PQC13JGNFPV0CSGXDCZ2", #contains "../reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ") { r_7JPGRRFCD72G9ZT8EMV0FEPH00
 Shared quantitative and computational practice is available through the [Inquiry entrance](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
 
 **Pathways:** Interpret quantities, tables, and graphs; keep a balance; reproduce a small calculation. Start from the required arithmetic and introduce units, notation, or code when used; operating a table does not require completing programming.
@@ -39,15 +44,16 @@ Shared quantitative and computational practice is available through the [Inquiry
 
 **Source reading.** [Sources for Quantitative and computational practice](Sources.lingua#r_2AXSSM1357WAMJ0TK7EKMZXRYE). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Map quantities to data types](Map-quantities-to-data-types.lingua#r_5M7TZRS0YYRBBSQZ1AD798RC6F)
+- [Design an independent numerical check](Design-an-independent-numerical-check.lingua#r_6F3RNMW0N2BQA6R45ZDA8JVTYB)
+- [Reconstruct computation after relocation](Reconstruct-computation-after-relocation.lingua#r_6JG23BMRG8S68STWPKHM313DFW)
 
-[Propagate a finite distribution through a nonlinear measurement](../core/Propagate-a-finite-distribution-through-a-nonlinear-measurement.lingua#r_000B95CB68E29E07590E71513A)
+**Advanced investigation and revision**
 
-[Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292)
+- [Propagate uncertain inputs](Propagate-uncertain-inputs.lingua#r_50WVEWPHGTCGXP5ZKRKFRH0K52)
+- [Audit an executable result](Audit-an-executable-result.lingua#r_075YVN1CEZESC2VQNF2M6D32E9)
 
-[Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a conductance estimate from shared temperature evidence](../core/Investigate-a-conductance-estimate-from-shared-temperature-evidence.lingua#r_00C193D005D33F686AE905C292), [Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED), [Logistics and exchange](../../engineering/logistics-and-exchange/Logistics-and-exchange.lingua#r_40D59MXC3BX7K9FEVGCRY5S6F1). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_7JPGRRFCD72G9ZT8EMV0FEPH00

@@ -1,0 +1,13 @@
+Import "Food-production-preservation-and-distribution-systems.lingua"
+
+Separate yield from loss (0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_1RWAJ2TF8ZZK5G0WMRNHJ1YHT0
+**Read.** [Food loss measurement](sources/Losses.lingua#r_37X8W033ST5FCV4XQXTTF4TAWH), the distinction between quantity and quality losses.
+
+One tonne of fresh produce enters a packing line. If 850 kg are first grade, 100 kg second grade sold for food and 50 kg discarded, marketed mass is 950 kg. Treating every non-first-grade item as food loss would report 150 kg. Record destination as well as grade.
+
+**Work.** Prepare a disposition ledger including material still held, regraded, sold and discarded. Show which entries remain provisional.
+
+**Continue.** [Normalize moisture](Normalize-moisture.lingua#r_6EE505D18V18RPS58RRH30DEPV)
+
+**Return.** [Food production preservation and distribution systems](Food-production-preservation-and-distribution-systems.lingua#r_0PD1Z8HC1DYXAHK5BP6DKQJ853)
+} r_1RWAJ2TF8ZZK5G0WMRNHJ1YHT0

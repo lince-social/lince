@@ -1,0 +1,13 @@
+Import "Research-design-and-experimentation.lingua"
+
+Use the assignment distribution (@research-design-and-experimentation-use-the-assignment-distribution: 0, is #chapter, #part-of @research-design-and-experimentation) { r_1E31SR4WPEV0PKH4TSRFQM22K1
+**Read.** [Investigate complete and paired allocations with exact finite evidence](../../core/Investigate-complete-and-paired-allocations-with-exact-finite-evidence.lingua#r_025C0CC5AAE41742537448C79B). Follow the worked argument through its practice or review question.
+
+With paired assignment, the admissible label swaps are within pairs. Permuting labels freely over all sheets uses a different design and can change the tail probability. Derive the reference set from the protocol before considering the observed statistic.
+
+**Work.** Enumerate a small design twice, once by a tree and once by a table. Explain what null hypothesis makes the comparison interpretable.
+
+**Continue.** [Defend a feasible study](Defend-a-feasible-study.lingua#r_6WDPKXX5M3KT2WX6YZGV87QT1H)
+
+**Return.** [Research design and experimentation](Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H)
+} r_1E31SR4WPEV0PKH4TSRFQM22K1

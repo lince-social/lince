@@ -1,5 +1,44 @@
-Standards, interoperability, and quality infrastructure (@standards-interoperability-and-quality-infrastructure: 0, is #chapter, #outline) { r_3CEXJ97N97KJ5KW8SGQ2GMT6MM
+Import "Define-a-conformance-profile.lingua"
+Import "Plan-a-comparison-across-laboratories.lingua"
+Import "Review-an-accreditation-scope.lingua"
+Import "Study-asymmetric-compatibility.lingua"
+Import "Audit-an-interchange-claim.lingua"
+Import "State-a-testable-agreement.lingua"
+Import "Identify-the-conforming-party.lingua"
+Import "Test-the-handoff.lingua"
+Import "Trace-a-measured-result.lingua"
+Import "Combine-input-evidence.lingua"
+Import "Version-a-conformity-claim.lingua"
+Import "Sources.lingua"
+
+Standards, interoperability, and quality infrastructure (@standards-interoperability-and-quality-infrastructure: 0, is #chapter) { r_3CEXJ97N97KJ5KW8SGQ2GMT6MM
 Quality infrastructure helps independently produced materials, components, measurements, and services work together and meet defined requirements. This material connects standardisation, interfaces, metrology, reference systems, testing, inspection, accreditation, and conformity assessment with the institutions and agreements supporting comparability, interchangeability, and confidence across laboratories, suppliers, industries, and regions.
 
 **Parent:** [Production engineering — processes, flow, quality and continuing operation](../Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [State a testable agreement](State-a-testable-agreement.lingua#r_0D5YCVZXMF7KRR40VMPJQNGW74) | §2.1 on conformance criteria |
+| [Identify the conforming party](Identify-the-conforming-party.lingua#r_0NT9JGPHXT1897DVWQE8Z8C2JQ) | the conformance clause discussion |
+| [Test the handoff](Test-the-handoff.lingua#r_3HACMH5DQFAV1DSN9RKVFH34K6) | the discussion of interoperable implementations in the abstract and conformance section |
+| [Trace a measured result](Trace-a-measured-result.lingua#r_1817MSDFDA3D65XVX3VBWJAM1S) | entry 2.41 and notes 1–3 |
+| [Combine input evidence](Combine-input-evidence.lingua#r_2D3G3QKR6S7DMJDN8YV6CJ6785) | note 4 on branched measurement models |
+| [Version a conformity claim](Version-a-conformity-claim.lingua#r_2TX2GV7RCFP4TPEJ46S2W3PCT8) | the status statement and example implementation conformance statement |
+
+[Source editions and access](Sources.lingua#r_2MD8AP43P7NZ5K8AN9TRTVS111).
+
+**Methods and models**
+
+- [Define a conformance profile](Define-a-conformance-profile.lingua#r_1071EANNEJJ3SXZYA24JV5Y0MK)
+- [Plan a comparison across laboratories](Plan-a-comparison-across-laboratories.lingua#r_31SY59V7FHEPT9R3RY9V48G7F0)
+- [Review an accreditation scope](Review-an-accreditation-scope.lingua#r_3M0JBVNKZQY6Y2WQGTWVTGXC5F)
+
+**Advanced investigation and revision**
+
+- [Study asymmetric compatibility](Study-asymmetric-compatibility.lingua#r_6H96X444519YBN6RX9M4DSPR5Y)
+- [Audit an interchange claim](Audit-an-interchange-claim.lingua#r_530RTS9CBP4YW47ZEGE0B1MB71)
+
+The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
 } r_3CEXJ97N97KJ5KW8SGQ2GMT6MM

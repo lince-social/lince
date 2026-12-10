@@ -1,0 +1,13 @@
+Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
+
+Account for an aquatic cohort (@fisheries-aquaculture-and-aquatic-biology-account-for-an-aquatic-cohort: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_1NYADY1Z8TS4G30YCP1DZD1N35
+**Read.** [Designing a fishery survey](sources/Designing-a-fishery-survey.lingua#r_5F38V04ZP5Y8C8TM3H98SGX567). Compare with [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1).
+
+In a fictional pond register, opening stock plus entries must equal closing stock plus recorded removals and an unresolved difference. Beginning with 120 animals and recording 90 at close and 20 transferred leaves ten unaccounted for. A discrepancy does not identify its cause.
+
+**Work.** Construct alternative accounts involving counting error and losses. Specify which observation would distinguish them.
+
+**Continue.** [Separate size from abundance](Separate-size-from-abundance.lingua#r_4CQE2NPQE31CSRCV4JAV2VSXGZ)
+
+**Return.** [Fisheries, aquaculture, and aquatic biology](Fisheries-aquaculture-and-aquatic-biology.lingua#r_7Q1DAC2DFXNP55JEQXJG8CPC8X)
+} r_1NYADY1Z8TS4G30YCP1DZD1N35

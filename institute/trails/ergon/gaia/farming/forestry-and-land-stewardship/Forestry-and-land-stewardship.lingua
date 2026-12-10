@@ -1,3 +1,8 @@
+Import "Separate-cover-and-land-use.lingua"
+Import "Compare-equal-areas.lingua"
+Import "Distinguish-growth-and-recruitment.lingua"
+Import "Relate-diameter-to-basal-area.lingua"
+Import "Design-a-restoration-review.lingua"
 Import "Define-the-inventory-area.lingua"
 Import "Measure-area-and-density.lingua"
 Import "Define-an-eligible-stem.lingua"
@@ -6,7 +11,7 @@ Import "Reconcile-revisits.lingua"
 Import "Compare-land-use-claims.lingua"
 Import "Sources.lingua"
 
-Forestry and land stewardship (@forestry-and-land-stewardship: 0, is #chapter, #outline) { r_2YCQFY7S7YR040JSVP7DNK6WTR
+Forestry and land stewardship (@forestry-and-land-stewardship: 0, is #chapter) { r_2YCQFY7S7YR040JSVP7DNK6WTR
 Forestry studies trees, forests, and their management across long biological and economic timescales. The material connects forest ecology, regeneration, soils, water, disturbance, inventory, harvesting, and restoration, relating the production of timber and other services to continuing ecosystem function.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -22,5 +27,18 @@ Forestry studies trees, forests, and their management across long biological and
 | [Reconcile revisits](Reconcile-revisits.lingua#r_49EDQGDS6FNBCNDXJTKGJQQTZY) | Sections 4.4.3 and 4.4.4, permanent plot and data collection |
 | [Compare land-use claims](Compare-land-use-claims.lingua#r_041S3W6C26BF69Z2HD23DV0AW6) | Sections 5.5 and 5.6, land use and products and services |
 
-[Sources for Forestry and land stewardship](Sources.lingua#r_1765FYZWB1G1Y362X8SSK3GD6T). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Forestry and land stewardship](Sources.lingua#r_1765FYZWB1G1Y362X8SSK3GD6T).
+
+**Methods and models**
+
+- [Separate cover and land use](Separate-cover-and-land-use.lingua#r_4GYDRRKW1V32M64Y67VG4KVRMR)
+- [Compare equal areas](Compare-equal-areas.lingua#r_277V3G0AZWCVP0HTZMH80EACXA)
+- [Distinguish growth and recruitment](Distinguish-growth-and-recruitment.lingua#r_19B0JDHVPPNHCEC5Y4V8RBZM2T)
+
+**Advanced investigation and revision**
+
+- [Relate diameter to basal area](Relate-diameter-to-basal-area.lingua#r_6WG4HCN9KNA5WD4ZFYK962FT9Q)
+- [Design a restoration review](Design-a-restoration-review.lingua#r_572S7BAB12GWKD7M3RDFSNZKVN)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Fruit, nuts, palms, and perennial crops](../Orchards.lingua#r_4PGVMHY31EAJNXCSTDSSNB7VSD), [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_2YCQFY7S7YR040JSVP7DNK6WTR

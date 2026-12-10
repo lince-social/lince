@@ -1,5 +1,44 @@
-Industrial ecology and lifecycle assessment (@industrial-ecology-and-lifecycle-assessment: 0, is #chapter, #outline) { r_7E122P9GSWBT07N7KMFVT96P3B
+Import "Close-a-process-balance.lingua"
+Import "Solve-an-input-output-dependency.lingua"
+Import "Test-an-industrial-symbiosis-claim.lingua"
+Import "Propagate-uncertain-flows.lingua"
+Import "Defend-a-lifecycle-comparison.lingua"
+Import "Define-the-delivered-function.lingua"
+Import "Draw-the-product-system.lingua"
+Import "Scale-an-inventory.lingua"
+Import "Handle-shared-production.lingua"
+Import "Interpret-a-modeled-impact.lingua"
+Import "Find-a-reversal-point.lingua"
+Import "Sources.lingua"
+
+Industrial ecology and lifecycle assessment (@industrial-ecology-and-lifecycle-assessment: 0, is #chapter) { r_7E122P9GSWBT07N7KMFVT96P3B
 Industrial ecology studies production systems through their exchanges of materials, energy, water, products, and wastes. This material connects material-flow accounting, input–output relationships, lifecycle assessment, industrial symbiosis, and environmental effects with supply-chain evidence, identifying dependencies, displaced impacts, recovery opportunities, and the assumptions behind comparisons between ways of meeting a need.
 
 **Parent:** [Production engineering — processes, flow, quality and continuing operation](../Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Define the delivered function](Define-the-delivered-function.lingua#r_0X01A514V3SD11R0ZMC9WRK7MH) | the goal and scoping phase |
+| [Draw the product system](Draw-the-product-system.lingua#r_6T2DAWTFXGMNE47EN992DEB9A7) | the statement on the assessment boundary |
+| [Scale an inventory](Scale-an-inventory.lingua#r_5DC47N0KVWER274RHNTF0DXD62) | the inventory-analysis phase |
+| [Handle shared production](Handle-shared-production.lingua#r_43WDGTXG0TP00X32R8V37TGKQ1) | the allocation procedure, steps 1 and 2 |
+| [Interpret a modeled impact](Interpret-a-modeled-impact.lingua#r_4Y6KBK24P9MQJGAFVF65R2QVXB) | the distinction between inventory and impact assessment |
+| [Find a reversal point](Find-a-reversal-point.lingua#r_7Y07WFGV4DH46SZJ3FY3A4ZV17) | the interpretation phase |
+
+[Source editions and access](Sources.lingua#r_0STBTG55ZPFHXRBN33PGBSQ8BC).
+
+**Methods and models**
+
+- [Close a process balance](Close-a-process-balance.lingua#r_4VMBYT5Z60CE0PYTV5HPCHC2BB)
+- [Solve an input-output dependency](Solve-an-input-output-dependency.lingua#r_7SC7RGX75Y0P99ZV4SPQY9S67A)
+- [Test an industrial symbiosis claim](Test-an-industrial-symbiosis-claim.lingua#r_4619E2HTSYCSW41XX6V4YZJM8G)
+
+**Advanced investigation and revision**
+
+- [Propagate uncertain flows](Propagate-uncertain-flows.lingua#r_644DJN8NADHGJANEVB1JD1X2J1)
+- [Defend a lifecycle comparison](Defend-a-lifecycle-comparison.lingua#r_4GJR4F0KSYM7H1TMKTCZWX2NS6)
+
+The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
 } r_7E122P9GSWBT07N7KMFVT96P3B

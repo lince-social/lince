@@ -1,0 +1,13 @@
+Import "Standards-interoperability-and-quality-infrastructure.lingua"
+
+Audit an interchange claim (@standards-interoperability-and-quality-infrastructure-audit-an-interchange-claim: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_530RTS9CBP4YW47ZEGE0B1MB71
+**Read.** [Implementation experience](sources/Implementation-experience.lingua#r_02RQ5C3RXBVWQGFD6NJN8K9AA7). Read alongside the relevant passage in [Readings for standards interoperability and quality infrastructure](Sources.lingua#r_2MD8AP43P7NZ5K8AN9TRTVS111).
+
+Create a fictional specification for measurement records, an independent encoder and decoder design, and a table of testable requirements. Include missing units, a boundary value, an older edition and one permitted extension. Separate interoperability evidence, traceability and institutional scope.
+
+**Work.** Ask another reader to dispute one expected result. Revise the clause or test, retain both editions and explain which untested combinations remain outside the claim.
+
+**Continue.** [Standards, interoperability, and quality infrastructure](Standards-interoperability-and-quality-infrastructure.lingua#r_3CEXJ97N97KJ5KW8SGQ2GMT6MM)
+
+**Return.** [Standards, interoperability, and quality infrastructure](Standards-interoperability-and-quality-infrastructure.lingua#r_3CEXJ97N97KJ5KW8SGQ2GMT6MM)
+} r_530RTS9CBP4YW47ZEGE0B1MB71

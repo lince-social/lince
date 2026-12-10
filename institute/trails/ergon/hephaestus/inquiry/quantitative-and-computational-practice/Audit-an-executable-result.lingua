@@ -1,0 +1,13 @@
+Import "Quantitative-and-computational-practice.lingua"
+
+Audit an executable result (@quantitative-and-computational-practice-audit-an-executable-result: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_075YVN1CEZESC2VQNF2M6D32E9
+**Read.** [Review sensitivity dependence and the scope of an uncertain claim](../core/Review-sensitivity-dependence-and-the-scope-of-an-uncertain-claim.lingua#r_000B35720D754EE82413312EED). Follow the worked argument through its practice or review question.
+
+Produce an executable study with a measured quantity, a synthetic uncertainty model, a prediction, exact checks for a small case and a comparison with another method. Declare the range of inputs and handle missing values explicitly.
+
+**Work.** Invite a reviewer to test an edge case and restore the package elsewhere. Preserve the failure and the revision and distinguish numerical validation from an empirical test of the model.
+
+**Continue.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+
+**Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+} r_075YVN1CEZESC2VQNF2M6D32E9

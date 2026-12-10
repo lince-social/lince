@@ -1,0 +1,13 @@
+Import "Standards-interoperability-and-quality-infrastructure.lingua"
+
+Study asymmetric compatibility (@standards-interoperability-and-quality-infrastructure-study-asymmetric-compatibility: 0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_6H96X444519YBN6RX9M4DSPR5Y
+**Read.** [Implementation experience](sources/Implementation-experience.lingua#r_02RQ5C3RXBVWQGFD6NJN8K9AA7). Read alongside the relevant passage in [Readings for standards interoperability and quality infrastructure](Sources.lingua#r_2MD8AP43P7NZ5K8AN9TRTVS111).
+
+A new reader may open old files while an old reader silently discards a new field. Successful parsing in both directions therefore does not establish preservation of meaning. A round trip that includes a nondefault value makes loss observable.
+
+**Work.** Build a writer-reader matrix for two versions, add a third producer and distinguish disputed expectations from failed requirements.
+
+**Continue.** [Audit an interchange claim](Audit-an-interchange-claim.lingua#r_530RTS9CBP4YW47ZEGE0B1MB71)
+
+**Return.** [Standards, interoperability, and quality infrastructure](Standards-interoperability-and-quality-infrastructure.lingua#r_3CEXJ97N97KJ5KW8SGQ2GMT6MM)
+} r_6H96X444519YBN6RX9M4DSPR5Y

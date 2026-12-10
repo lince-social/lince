@@ -1,0 +1,13 @@
+Import "Medical-and-clinical-sciences.lingua"
+
+Locate a test in the care pathway (@medical-and-clinical-sciences-locate-a-test-in-the-care-pathway: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_494AAA1RPEV9MD676AJAKSRKJP
+**Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8). Compare with [History, signs, symptoms, and clinical questions](../foundations/History-and-examination.lingua#r_7HPNE5X66CBS1BE9941J5DN17Y).
+
+Two clinics use the same assay in different populations. Positive findings have different predictive meanings when background probabilities differ. Recording why a test was ordered makes the comparison more interpretable.
+
+**Work.** Use the foundation two-by-two table and revise only the population mix. Explain why comparing positive fractions alone cannot compare clinic quality.
+
+**Continue.** [Compare outcomes of care](Compare-outcomes-of-care.lingua#r_1X3ZMTRW0QRH5CEN023H995E3J)
+
+**Return.** [Medical and clinical sciences](Medical-and-clinical-sciences.lingua#r_7HJ8WFCVHVKEB5PT4EWBB8D72E)
+} r_494AAA1RPEV9MD676AJAKSRKJP

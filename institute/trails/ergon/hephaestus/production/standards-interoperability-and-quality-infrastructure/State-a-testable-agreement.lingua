@@ -1,0 +1,13 @@
+Import "Standards-interoperability-and-quality-infrastructure.lingua"
+
+State a testable agreement (0, is #chapter, #part-of @standards-interoperability-and-quality-infrastructure) { r_0D5YCVZXMF7KRR40VMPJQNGW74
+**Read.** [QA Framework — Specification Guidelines](sources/Conformance.lingua#r_6XVXNM125EV9EMXYFYFDGAVPC5), §2.1 on conformance criteria.
+
+A fictional exchange rule requires length in millimetres. Without a field name, numeric representation and valid range, two implementers can satisfy that phrase while sending incompatible records. Specify a concrete example and an invalid example beside each requirement.
+
+**Work.** Write an exchange rule for a package dimension. Test missing units, negative values and an extreme but valid value on paper.
+
+**Continue.** [Identify the conforming party](Identify-the-conforming-party.lingua#r_0NT9JGPHXT1897DVWQE8Z8C2JQ)
+
+**Return.** [Standards interoperability and quality infrastructure](Standards-interoperability-and-quality-infrastructure.lingua#r_3CEXJ97N97KJ5KW8SGQ2GMT6MM)
+} r_0D5YCVZXMF7KRR40VMPJQNGW74

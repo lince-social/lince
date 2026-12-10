@@ -1,3 +1,8 @@
+Import "Separate-action-and-disposition.lingua"
+Import "Analyse-a-fictional-time-course.lingua"
+Import "Distinguish-hazard-and-exposure.lingua"
+Import "Test-an-association-against-reporting-bias.lingua"
+Import "Review-a-safety-signal-on-paper.lingua"
 Import "Distinguish-exposure-from-outcome.lingua"
 Import "Read-a-report-as-one-unit.lingua"
 Import "Track-revisions.lingua"
@@ -6,7 +11,7 @@ Import "Locate-the-denominator.lingua"
 Import "Plan-corroboration.lingua"
 Import "Sources.lingua"
 
-Pharmacology and toxicology (@pharmacology-and-toxicology: 0, is #chapter, #outline) { r_73GP5E4MJW4TSQ4GZXMKEJ6B7G
+Pharmacology and toxicology (@pharmacology-and-toxicology: 0, is #chapter) { r_73GP5E4MJW4TSQ4GZXMKEJ6B7G
 Pharmacology studies how substances affect living systems; toxicology investigates harmful effects and their conditions. The material connects mechanisms, exposure, dose–response relationships, metabolism, experimental methods, and evidence evaluation with the development and assessment of substances encountered in medicine, industry, food, and environments.
 
 **Parent:** [Medicine — understanding the body and its care](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65).
@@ -22,5 +27,18 @@ Pharmacology studies how substances affect living systems; toxicology investigat
 | [Locate the denominator](Locate-the-denominator.lingua#r_675TXMEESM2Y0CTNTS54WV0AT2) | Key facts and About FAERS data |
 | [Plan corroboration](Plan-corroboration.lingua#r_1DETK4K983T61MG8E628KBC316) | Overview and simplified report schematic |
 
-[Sources for Pharmacology and toxicology](Sources.lingua#r_7CCMFTYC7CQKQBSX345C41NC2Y). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Pharmacology and toxicology](Sources.lingua#r_7CCMFTYC7CQKQBSX345C41NC2Y).
+
+**Methods and models**
+
+- [Separate action and disposition](Separate-action-and-disposition.lingua#r_1FW5XHMYGT8YS6CBM06D3VEXKB)
+- [Analyse a fictional time course](Analyse-a-fictional-time-course.lingua#r_6GK55K54WC2EJABZ23ZHV0YD5X)
+- [Distinguish hazard and exposure](Distinguish-hazard-and-exposure.lingua#r_0MFWFVBM7593GJ8KSSEEEPC8DM)
+
+**Advanced investigation and revision**
+
+- [Test an association against reporting bias](Test-an-association-against-reporting-bias.lingua#r_5005EAMD6G3F4YHH8JJXJ4H9M3)
+- [Review a safety signal on paper](Review-a-safety-signal-on-paper.lingua#r_6CBN5TD7AT46R352H81VS4QSCY)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Medicines, procedures, benefits, and harms](../foundations/Medicines-and-decisions.lingua#r_58YGVDEPBKQN0P5BG517VNZSDK), [Read medical evidence and recognize its limits](../foundations/Evidence-and-uncertainty.lingua#r_23DWDDM1D9GY3JG0GCSS2G5B4W), [Prevention, rehabilitation, and the organization of care](../foundations/Prevention-and-care.lingua#r_2MCG1WJ8QC0JC9VEDQHR1XB81E). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_73GP5E4MJW4TSQ4GZXMKEJ6B7G

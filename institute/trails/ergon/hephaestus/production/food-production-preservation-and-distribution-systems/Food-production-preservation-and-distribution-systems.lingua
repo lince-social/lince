@@ -1,5 +1,44 @@
-Food production, preservation, and distribution systems (@food-production-preservation-and-distribution-systems: 0, is #chapter, #outline) { r_0PD1Z8HC1DYXAHK5BP6DKQJ853
+Import "Model-the-cooling-load.lingua"
+Import "Separate-preservation-and-quality.lingua"
+Import "Trace-a-distribution-failure.lingua"
+Import "Compare-preservation-strategies.lingua"
+Import "Investigate-a-disrupted-food-route.lingua"
+Import "Locate-the-loss-boundary.lingua"
+Import "Separate-yield-from-loss.lingua"
+Import "Normalize-moisture.lingua"
+Import "Preserve-a-batch-history.lingua"
+Import "Size-the-distribution-window.lingua"
+Import "Compare-a-preservation-change.lingua"
+Import "Sources.lingua"
+
+Food production, preservation, and distribution systems (@food-production-preservation-and-distribution-systems: 0, is #chapter) { r_0PD1Z8HC1DYXAHK5BP6DKQJ853
 This material follows food from biological production through handling, processing, storage, and distribution. It connects farms, fisheries, mills, processing facilities, refrigeration, packaging, testing, transport, and waste recovery with the recurring work required to feed people and sustain technical communities.
 
 **Parent:** [Production engineering — processes, flow, quality and continuing operation](../Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4).
+
+**Foundation reading order**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Locate the loss boundary](Locate-the-loss-boundary.lingua#r_5X1BRKRZH190KQC65ABFD9JR5K) | the scope of indicator 12.3.1a |
+| [Separate yield from loss](Separate-yield-from-loss.lingua#r_1RWAJ2TF8ZZK5G0WMRNHJ1YHT0) | the distinction between quantity and quality losses |
+| [Normalize moisture](Normalize-moisture.lingua#r_6EE505D18V18RPS58RRH30DEPV) | the section discussing quantities lost along the chain |
+| [Preserve a batch history](Preserve-a-batch-history.lingua#r_0TRKX8902DTY6ADBET5ZAR107R) | the distinction between physical quantity and quality deterioration |
+| [Size the distribution window](Size-the-distribution-window.lingua#r_1S8FPPFHHR2HRV7J024NWRYHPG) | the description of intermediaries and processors along the value chain |
+| [Compare a preservation change](Compare-a-preservation-change.lingua#r_629D43BEGFTHZXB78RK25TD4SB) | the discussion of monitoring trends and directing interventions |
+
+[Source editions and access](Sources.lingua#r_12KYFCDA9VWGWZQD72Q119GY14).
+
+**Methods and models**
+
+- [Model the cooling load](Model-the-cooling-load.lingua#r_15HDPZK5SZQ1YJ1EGRGG7YWK46)
+- [Separate preservation and quality](Separate-preservation-and-quality.lingua#r_6EPT33WY1EJ0082PXDXTXF5YRP)
+- [Trace a distribution failure](Trace-a-distribution-failure.lingua#r_58J38N93DGVKJQMZ2408BRSJ87)
+
+**Advanced investigation and revision**
+
+- [Compare preservation strategies](Compare-preservation-strategies.lingua#r_6Z6XH2EXRDZXTWZZ96VA2PX2Q6)
+- [Investigate a disrupted food route](Investigate-a-disrupted-food-route.lingua#r_7Z6B0AW94BMPJMJHR737M4D2R9)
+
+The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
 } r_0PD1Z8HC1DYXAHK5BP6DKQJ853

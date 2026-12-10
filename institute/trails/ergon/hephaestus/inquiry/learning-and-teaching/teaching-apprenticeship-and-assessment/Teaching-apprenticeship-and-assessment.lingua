@@ -1,3 +1,8 @@
+Import "Distinguish-coaching-and-assessment.lingua"
+Import "Model-the-skill-dependency.lingua"
+Import "Design-a-transfer-test.lingua"
+Import "Evaluate-a-scoring-rule.lingua"
+Import "Prepare-a-second-instructor.lingua"
 Import "A-blank-workbench.lingua"
 Import "Locate-the-obstacle.lingua"
 Import "Document-the-cue.lingua"
@@ -5,7 +10,7 @@ Import "A-changed-task.lingua"
 Import "Score-the-reason.lingua"
 Import "Prepare-a-handover.lingua"
 Import "Sources.lingua"
-Teaching, apprenticeship, and assessment (@teaching-apprenticeship-and-assessment: 0, is #chapter, #outline) { r_757VJ3M3MM162D3AEZ2TWFSSQM
+Teaching, apprenticeship, and assessment (@teaching-apprenticeship-and-assessment: 0, is #chapter) { r_757VJ3M3MM162D3AEZ2TWFSSQM
 Teaching reproduces a society's ability to understand and perform skilled work. This material covers prerequisites, explanations, practice, feedback, demonstrations, supervised experience, and assessment, including transferring tacit expertise and training the next teachers, researchers, technicians, and operators.
 
 **Common foundation developed:** [Learning capabilities and evidence](../../core/Define-what-someone-should-be-able-to-understand-and-do.lingua) begins nine connected lessons through assessment, transfer and practical handover. This is a shared foundation; full teaching, apprenticeship, tacit expertise and observed supervised practice remain pending.
@@ -29,15 +34,16 @@ This route investigates how a community reproduces its capacity to investigate, 
 
 **Source reading.** [Sources for Teaching, apprenticeship, and assessment](Sources.lingua#r_4YGSPXVKZ0Z367VNKW3GN0JS9M). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Distinguish coaching and assessment](Distinguish-coaching-and-assessment.lingua#r_3E8QCZASMNNWPGQCD1PTCXBP1G)
+- [Model the skill dependency](Model-the-skill-dependency.lingua#r_2R1GJ3ZSF5ZWWMRCRM01HANJKB)
+- [Design a transfer test](Design-a-transfer-test.lingua#r_7H7CJ73R4CF8DGHAN5SGZ2PRCN)
 
-[Compare learning arrangements without confusing practice with evidence of an effect](../../core/Compare-learning-arrangements-without-confusing-practice-with-evidence-of-an-effect.lingua#r_0045A77E6ECD510BD893851188)
+**Advanced investigation and revision**
 
-[Investigate a lesson through contrasting responses and independent transfer](../../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551)
+- [Evaluate a scoring rule](Evaluate-a-scoring-rule.lingua#r_6QEXTSHDH1R8T71WDWBJKQGTXE)
+- [Prepare a second instructor](Prepare-a-second-instructor.lingua#r_64P19PNDB5VHX50PFXEN37DW20)
 
-[Review learning assessment and the evidence for independent capability](../../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a lesson through contrasting responses and independent transfer](../../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551), [Review learning assessment and the evidence for independent capability](../../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_757VJ3M3MM162D3AEZ2TWFSSQM

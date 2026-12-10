@@ -1,0 +1,13 @@
+Import "Industrial-ecology-and-lifecycle-assessment.lingua"
+
+Solve an input-output dependency (@industrial-ecology-and-lifecycle-assessment-solve-an-input-output-dependency: 0, is #chapter, #part-of @industrial-ecology-and-lifecycle-assessment) { r_7SC7RGX75Y0P99ZV4SPQY9S67A
+**Read.** [Inventory and interpretation](sources/Inventory-and-interpretation.lingua#r_1D0C2YBD8D1WC2RKVQQ6AY6VGS). Read alongside the relevant passage in [Readings for industrial ecology and lifecycle assessment](Sources.lingua#r_0STBTG55ZPFHXRBN33PGBSQ8BC).
+
+A process uses 0.2 units of its own product for each unit of gross output. To supply 8 units to final demand, gross output x must satisfy x = 8 + 0.2x, giving 10 units. Gross and delivered outputs differ because the system has an internal demand.
+
+**Work.** Compare solving the equation directly with successive substitution. Explain why a self-input fraction approaching one makes the estimate sensitive.
+
+**Continue.** [Test an industrial symbiosis claim](Test-an-industrial-symbiosis-claim.lingua#r_4619E2HTSYCSW41XX6V4YZJM8G)
+
+**Return.** [Industrial ecology and lifecycle assessment](Industrial-ecology-and-lifecycle-assessment.lingua#r_7E122P9GSWBT07N7KMFVT96P3B)
+} r_7SC7RGX75Y0P99ZV4SPQY9S67A

@@ -1,0 +1,13 @@
+Import "Public-health-and-epidemiology.lingua"
+
+Audit a population programme (@public-health-and-epidemiology-audit-a-population-programme: 0, is #chapter, #part-of @public-health-and-epidemiology) { r_128MM6SKEEZ3K2XG2YRKGM42JH
+**Read.** [Measures of population health](sources/Measures-of-population-health.lingua#r_5S0DDF8SDBH3X9PS9HDCCWEQ49). Compare with [Derive standardization with a common target population](../../../hephaestus/inquiry/core/Derive-standardization-with-a-common-target-population.lingua#r_004DE1AAF43D50B02CD6B18F9A).
+
+Design a synthetic evaluation spanning entry into a programme, eligibility, follow-up, changes in access and losses. Choose two indicators that can move in different directions and specify who needs each for a decision. Retain data definitions and analysis steps for another reviewer.
+
+**Work.** Ask a reader to change the eligibility date and challenge one causal assumption. Recalculate both indicators, revise the decision memo and identify which question needs a new study.
+
+**Continue.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+
+**Return.** [Public health and epidemiology](Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV)
+} r_128MM6SKEEZ3K2XG2YRKGM42JH

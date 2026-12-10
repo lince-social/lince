@@ -1,3 +1,8 @@
+Import "Distinguish-survey-and-cohort.lingua"
+Import "Specify-an-intervention-contrast.lingua"
+Import "Standardize-a-comparison.lingua"
+Import "Bound-unobserved-outcomes.lingua"
+Import "Audit-a-population-programme.lingua"
 Import "Define-a-case-and-its-population.lingua"
 Import "Measure-point-prevalence.lingua"
 Import "Measure-incidence-proportion.lingua"
@@ -6,7 +11,7 @@ Import "Compare-service-areas.lingua"
 Import "Audit-a-surveillance-change.lingua"
 Import "Sources.lingua"
 
-Public health and epidemiology (@public-health-and-epidemiology: 0, is #chapter, #outline) { r_3BSVZ18VDVSAAXGVRS9W9JZDZV
+Public health and epidemiology (@public-health-and-epidemiology: 0, is #chapter) { r_3BSVZ18VDVSAAXGVRS9W9JZDZV
 Public health studies and supports health at population scale, while epidemiology investigates the distribution and causes of health-related outcomes. This material connects surveillance, study design, prevention, environmental conditions, interventions, and health systems with the interpretation of population evidence.
 
 **Parent:** [Medicine — understanding the body and its care](../Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65).
@@ -22,5 +27,18 @@ Public health studies and supports health at population scale, while epidemiolog
 | [Compare service areas](Compare-service-areas.lingua#r_34A6RZTXAD11DDBT9RC1MHAMAX) | Table 3.3, denominators |
 | [Audit a surveillance change](Audit-a-surveillance-change.lingua#r_7Y90HRNYCHQV80M9Z914M45T88) | Prevalence and incidence, worked examples |
 
-[Sources for Public health and epidemiology](Sources.lingua#r_3C9H2HRJCN0B5DGCQFNXHM4V5T). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Public health and epidemiology](Sources.lingua#r_3C9H2HRJCN0B5DGCQFNXHM4V5T).
+
+**Methods and models**
+
+- [Distinguish survey and cohort](Distinguish-survey-and-cohort.lingua#r_5H5H7FV7P2ZX3YN8Z8S529MRFT)
+- [Specify an intervention contrast](Specify-an-intervention-contrast.lingua#r_47Q82RA04FSB465MMF9P6YYAW3)
+- [Standardize a comparison](Standardize-a-comparison.lingua#r_3FQ4SGWWEWSWNYKAQW9RT059TZ)
+
+**Advanced investigation and revision**
+
+- [Bound unobserved outcomes](Bound-unobserved-outcomes.lingua#r_4D3KVQ1HXZRRPX5KV9EYMNWN2R)
+- [Audit a population programme](Audit-a-population-programme.lingua#r_128MM6SKEEZ3K2XG2YRKGM42JH)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Define the intervention and the outcome before interpreting a comparison](../../../hephaestus/inquiry/core/Define-the-intervention-and-the-outcome-before-interpreting-a-comparison.lingua#r_00FA563341E5F9066E5628AADE), [Derive standardization with a common target population](../../../hephaestus/inquiry/core/Derive-standardization-with-a-common-target-population.lingua#r_004DE1AAF43D50B02CD6B18F9A), [Bound incomplete outcomes without inventing the missing evidence](../../../hephaestus/inquiry/core/Bound-incomplete-outcomes-without-inventing-the-missing-evidence.lingua#r_0033E9B1A78704DD440C7DB719). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_3BSVZ18VDVSAAXGVRS9W9JZDZV

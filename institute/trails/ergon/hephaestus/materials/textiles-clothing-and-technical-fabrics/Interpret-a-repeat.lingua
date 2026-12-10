@@ -1,0 +1,13 @@
+Import "Textiles-clothing-and-technical-fabrics.lingua"
+
+Interpret a repeat (@textiles-clothing-and-technical-fabrics-interpret-a-repeat: 0, is #chapter, #part-of @textiles-clothing-and-technical-fabrics) { r_5VRST0N46R8J4CWAACWMNCFF92
+**Read.** [Weaving from yarn to cloth](sources/Weaving-from-yarn-to-cloth.lingua#r_5VNEE6YMPEPCFKF1HRSHNSE374), Woven structure diagrams.
+
+A weave diagram is a grid of crossings viewed from one face. Shifting a two-by-two checkerboard by one square interchanges the visible top yarns, while shifting it by two reproduces the pattern.
+
+**Work.** Draw a four-by-four grid of a plain weave. Mark the smallest repeating rectangle and predict what the reverse face shows.
+
+**Continue.** [Account for crimp](Account-for-crimp.lingua#r_7NBRB3AQAHVAVT52Z5GB9VMEDC)
+
+**Return.** [Textiles, clothing, and technical fabrics](Textiles-clothing-and-technical-fabrics.lingua#r_7J4PQT2PP272F5D218AYG8W3YQ)
+} r_5VRST0N46R8J4CWAACWMNCFF92

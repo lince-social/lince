@@ -1,3 +1,8 @@
+Import "Catalogue-a-multilingual-collection.lingua"
+Import "Map-rights-and-custody.lingua"
+Import "Preserve-an-offline-edition.lingua"
+Import "Trace-competing-editions.lingua"
+Import "Publish-and-restore-a-revised-selection.lingua"
 Import "The-vanished-table.lingua"
 Import "A-derived-table.lingua"
 Import "Relative-paths.lingua"
@@ -5,7 +10,7 @@ Import "Equivalent-values.lingua"
 Import "Two-editions.lingua"
 Import "Permission-to-reuse.lingua"
 Import "Sources.lingua"
-Knowledge stewardship and open publication (@knowledge-stewardship-and-open-publication: 0, is #chapter, #outline) { r_1RJHMW0B674DTNETXVQXBGVFGH
+Knowledge stewardship and open publication (@knowledge-stewardship-and-open-publication: 0, is #chapter) { r_1RJHMW0B674DTNETXVQXBGVFGH
 Knowledge stewardship keeps sources, explanations, data, software, and records discoverable and usable over time. The material joins classification, bibliography, provenance, attribution, publication terms, translation, revision, digital preservation, and offline libraries, supporting continuity between contributors and generations.
 
 **Parent:** [Knowledge stewardship](../Knowledge-stewardship.lingua#r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53).
@@ -23,15 +28,16 @@ Knowledge stewardship keeps sources, explanations, data, software, and records d
 
 **Source reading.** [Sources for Knowledge stewardship and open publication](Sources.lingua#r_5C0SBCZ2M7VJHFCBGTZDCHZN4B). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Catalogue a multilingual collection](Catalogue-a-multilingual-collection.lingua#r_1EH0X8X8TZYMGFHDS55QP666JT)
+- [Map rights and custody](Map-rights-and-custody.lingua#r_2AJ3Z630W0G4R87SWMN5JCP8TD)
+- [Preserve an offline edition](Preserve-an-offline-edition.lingua#r_2NXG1SAZRJQ2EMDMAD49ECGWWA)
 
-[Present fitted results without changing their meaning](../../core/Present-fitted-results-without-changing-their-meaning.lingua#r_007FB1C73A1E7E95BA1ABE68C8)
+**Advanced investigation and revision**
 
-[Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6)
+- [Trace competing editions](Trace-competing-editions.lingua#r_1YAJ6B9PFZZHR6F1BGXS9BMP7M)
+- [Publish and restore a revised selection](Publish-and-restore-a-revised-selection.lingua#r_10SR9DTP5QYDAZ9R3N2VSTQQAB)
 
-[Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6), [Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_1RJHMW0B674DTNETXVQXBGVFGH

@@ -1,0 +1,13 @@
+Import "Forestry-and-land-stewardship.lingua"
+
+Compare equal areas (@forestry-and-land-stewardship-compare-equal-areas: 0, is #chapter, #part-of @forestry-and-land-stewardship) { r_277V3G0AZWCVP0HTZMH80EACXA
+**Read.** [A national forest inventory](sources/A-national-forest-inventory.lingua#r_63MEH9YK75Z1DZWEPEP0AJM12Q). Compare with [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5).
+
+A plot with twelve eligible stems over 0.04 ha and one with thirty over 0.10 ha both yield 300 stems per hectare. Their raw counts differ. The estimates have different sample supports even after unit conversion.
+
+**Work.** Compare a pooled area ratio with a simple mean when one additional tree is found in the smaller plot. Defend the target of each.
+
+**Continue.** [Distinguish growth and recruitment](Distinguish-growth-and-recruitment.lingua#r_19B0JDHVPPNHCEC5Y4V8RBZM2T)
+
+**Return.** [Forestry and land stewardship](Forestry-and-land-stewardship.lingua#r_2YCQFY7S7YR040JSVP7DNK6WTR)
+} r_277V3G0AZWCVP0HTZMH80EACXA

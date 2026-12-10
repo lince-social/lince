@@ -1,0 +1,13 @@
+Import "Fisheries-aquaculture-and-aquatic-biology.lingua"
+
+Reconcile modes of observation (@fisheries-aquaculture-and-aquatic-biology-reconcile-modes-of-observation: 0, is #chapter, #part-of @fisheries-aquaculture-and-aquatic-biology) { r_2GDT0K3W87A53MP4FTARJZXRSB
+**Read.** [FAO Technical Paper 382, chapter 6, field methods](https://www.fao.org/4/x2465e/x2465e09.htm). Reconstruct the worked relationship with the inputs below.
+
+Read chapter 6 of the FAO guidelines on registers, interviews and direct measurements. A port receipt can verify landed weight but a fisher’s trip diary can identify time spent away. Joining on vessel alone confuses consecutive trips.
+
+**Work.** Propose a trip identifier, a missing-match category and one cross-check that can reveal a wrongly joined trip.
+
+**Continue.** [Account for an aquatic cohort](Account-for-an-aquatic-cohort.lingua#r_1NYADY1Z8TS4G30YCP1DZD1N35)
+
+**Return.** [Fisheries, aquaculture, and aquatic biology](Fisheries-aquaculture-and-aquatic-biology.lingua#r_7Q1DAC2DFXNP55JEQXJG8CPC8X)
+} r_2GDT0K3W87A53MP4FTARJZXRSB

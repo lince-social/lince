@@ -1,5 +1,44 @@
-Textiles, clothing, and technical fabrics (@textiles-clothing-and-technical-fabrics: 0, is #chapter, #outline) { r_7J4PQT2PP272F5D218AYG8W3YQ
+Import "Choose-a-construction-for-movement.lingua"
+Import "Distinguish-fabric-from-finish.lingua"
+Import "Plan-maintenance-and-repair.lingua"
+Import "Test-technical-fabric-performance.lingua"
+Import "Investigate-a-textile-through-its-service-life.lingua"
+Import "Trace-a-yarn-through-cloth.lingua"
+Import "Measure-ends-and-picks.lingua"
+Import "Interpret-a-repeat.lingua"
+Import "Account-for-crimp.lingua"
+Import "Follow-the-production-sequence.lingua"
+Import "Estimate-cutting-yield.lingua"
+Import "Sources.lingua"
+
+Textiles, clothing, and technical fabrics (@textiles-clothing-and-technical-fabrics: 0, is #chapter) { r_7J4PQT2PP272F5D218AYG8W3YQ
 Textile production turns fibres into materials serving everyday and specialised needs. The material connects natural and synthetic fibres, spinning, weaving, knitting, finishing, dyeing, garment manufacture, testing, and repair with applications including protective clothing, filters, composites, and industrial products.
 
 **Parent:** [Resources and materials — feedstocks, useful properties, production, and recovery](../Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
+
+**Foundation reading order**
+
+| Lesson | Source passage |
+|---|---|
+| [Trace a yarn through cloth](Trace-a-yarn-through-cloth.lingua#r_10JJ91N1TZCVM79T7TPYEM423W) | Interlacing, opening diagrams |
+| [Measure ends and picks](Measure-ends-and-picks.lingua#r_7QD7HZ7S3PG6QNPXZSCBB9116N) | Warp and filling yarns |
+| [Interpret a repeat](Interpret-a-repeat.lingua#r_5VRST0N46R8J4CWAACWMNCFF92) | Woven structure diagrams |
+| [Account for crimp](Account-for-crimp.lingua#r_7NBRB3AQAHVAVT52Z5GB9VMEDC) | Weaving, yarn paths |
+| [Follow the production sequence](Follow-the-production-sequence.lingua#r_140QDNK5NN3R9EHQB20Y52HX32) | Loom functions, shedding through take-up |
+| [Estimate cutting yield](Estimate-cutting-yield.lingua#r_162N342B75AZ3531AK7JSA9FWM) | Woven fabric and selvages |
+
+[Sources for Textiles, clothing, and technical fabrics](Sources.lingua#r_6ST3MAD3TJKJRRBAF05CF5PKWH).
+
+**Methods and models**
+
+- [Choose a construction for movement](Choose-a-construction-for-movement.lingua#r_6QKRYZCXZJYX55GZ1J1A9RCDTB)
+- [Distinguish fabric from finish](Distinguish-fabric-from-finish.lingua#r_32CSVESKPMXZ0RYE8KWQNN9Z17)
+- [Plan maintenance and repair](Plan-maintenance-and-repair.lingua#r_7SCNQE4PETT20K20CNJSYNGW3W)
+
+**Advanced investigation and revision**
+
+- [Test technical fabric performance](Test-technical-fabric-performance.lingua#r_5ED6AFHJ70P9F5CDX0B1T5YRMY)
+- [Investigate a textile through its service life](Investigate-a-textile-through-its-service-life.lingua#r_14YC6B9B08E1XWDS7HR8HGQQZ5)
+
+The foundation, methods and investigations develop a complete reading route through the worked cases. The final project requires an independent comparison, criticism and revision. Continue with a second system and evidence from a different supplier or institution. Syntax, references and example arithmetic were checked locally. Publication and independent learner demonstration remain unverified.
 } r_7J4PQT2PP272F5D218AYG8W3YQ

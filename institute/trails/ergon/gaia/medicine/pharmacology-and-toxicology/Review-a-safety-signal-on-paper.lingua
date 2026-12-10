@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Review a safety signal on paper (@pharmacology-and-toxicology-review-a-safety-signal-on-paper: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_6CBN5TD7AT46R352H81VS4QSCY
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8). Compare with [Read medical evidence and recognize its limits](../foundations/Evidence-and-uncertainty.lingua#r_23DWDDM1D9GY3JG0GCSS2G5B4W).
+
+Prepare a fictional evidence review combining reporting data, a comparison study, an abstract time course and one plausible alternative mechanism. Keep endpoints, co-exposures and missing denominators visible. Separate a question for investigation from a causal finding.
+
+**Work.** Ask a reader to introduce a duplicate follow-up and a change in reporting practice. Repeat the analysis, revise the claim and explain which uncertainties remain after deduplication.
+
+**Continue.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_6CBN5TD7AT46R352H81VS4QSCY

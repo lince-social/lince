@@ -1,0 +1,13 @@
+Import "Medical-and-clinical-sciences.lingua"
+
+Compare outcomes of care (@medical-and-clinical-sciences-compare-outcomes-of-care: 0, is #chapter, #part-of @medical-and-clinical-sciences) { r_1X3ZMTRW0QRH5CEN023H995E3J
+**Read.** [Reading a laboratory report](sources/Reading-a-laboratory-report.lingua#r_6HK92MX22MT6SQ0Z998DW0TFR8). Compare with [FIMPACT — ten-year placebo-surgery comparison](../sources/FIMPACT-ten-year.lingua#r_467SRCDKYQD418N93SZG3635D8).
+
+A study records pain, participation and later procedures. A short-term symptom change need not imply improved longer-term function. The follow-up duration, comparison care and missing outcomes belong beside the result.
+
+**Work.** Read the existing FIMPACT follow-up source and identify the assigned comparison, outcome time and limits to generalisation.
+
+**Continue.** [Explore a threshold](Explore-a-threshold.lingua#r_7J8S5F09MEBPQBHSPVVTGFY91G)
+
+**Return.** [Medical and clinical sciences](Medical-and-clinical-sciences.lingua#r_7HJ8WFCVHVKEB5PT4EWBB8D72E)
+} r_1X3ZMTRW0QRH5CEN023H995E3J

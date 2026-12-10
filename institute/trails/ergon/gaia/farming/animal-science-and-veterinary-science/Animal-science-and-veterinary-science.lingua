@@ -1,3 +1,8 @@
+Import "Build-a-welfare-profile.lingua"
+Import "Trace-feed-and-water-access.lingua"
+Import "Compare-stages-of-care.lingua"
+Import "Analyse-missing-observations.lingua"
+Import "Review-a-stewardship-dossier.lingua"
 Import "Describe-an-animal-and-its-surroundings.lingua"
 Import "Observe-behaviour.lingua"
 Import "Compare-time-windows.lingua"
@@ -6,7 +11,7 @@ Import "Measure-observer-agreement.lingua"
 Import "Hand-over-an-observation.lingua"
 Import "Sources.lingua"
 
-Animal science and veterinary science (@animal-science-and-veterinary-science: 0, is #chapter, #outline) { r_7P49MCRJJSZ1Y4DMF49E0GJQJV
+Animal science and veterinary science (@animal-science-and-veterinary-science: 0, is #chapter) { r_7P49MCRJJSZ1Y4DMF49E0GJQJV
 This material studies the health, nutrition, reproduction, welfare, and management of animals in human care. It connects biology, husbandry, disease investigation, veterinary knowledge, and production systems with the people, facilities, records, and resources required for responsible ongoing care.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -22,5 +27,18 @@ This material studies the health, nutrition, reproduction, welfare, and manageme
 | [Measure observer agreement](Measure-observer-agreement.lingua#r_4CHC3Z460VM553G46007BNQTZM) | Article 7.1.3 on indicators |
 | [Hand over an observation](Hand-over-an-observation.lingua#r_6CYWA2R2ZCACR58108J97T4H7C) | Articles 7.1.1 and 7.1.2 |
 
-[Sources for Animal science and veterinary science](Sources.lingua#r_00Z7QB45JTZSFGGPW18NYXD4RQ). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Animal science and veterinary science](Sources.lingua#r_00Z7QB45JTZSFGGPW18NYXD4RQ).
+
+**Methods and models**
+
+- [Build a welfare profile](Build-a-welfare-profile.lingua#r_17WZEE17SCKZHS7KCVBD3P2541)
+- [Trace feed and water access](Trace-feed-and-water-access.lingua#r_2HY6EETGVY3QE3BBBEYRXZCE9C)
+- [Compare stages of care](Compare-stages-of-care.lingua#r_24XZX838HE1CXWNJ28STXG1XX8)
+
+**Advanced investigation and revision**
+
+- [Analyse missing observations](Analyse-missing-observations.lingua#r_4YF06BDV9QVDMJ95B3FA1VXNTF)
+- [Review a stewardship dossier](Review-a-stewardship-dossier.lingua#r_3H2R40NMZDRA60877Z89H5W0G0)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Livestock, eggs, milk, and honey](../Livestock.lingua#r_7JQED5KAHXM0SXKETE4G4WN7B3), [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_7P49MCRJJSZ1Y4DMF49E0GJQJV

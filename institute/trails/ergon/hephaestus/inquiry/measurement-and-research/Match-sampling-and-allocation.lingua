@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Match sampling and allocation (@measurement-and-research-match-sampling-and-allocation: 0, is #chapter, #part-of @measurement-and-research) { r_495GZCX2V0J8X1VYXQCQZNX4D0
+**Read.** [Design comparisons that can distinguish competing explanations](../core/Design-comparisons-that-can-distinguish-competing-explanations.lingua#r_0A7E63167B1C0C05400C73A84E). Follow the worked argument through its practice or review question.
+
+Sampling rooms determines where a result might generalise. Assigning sensors within those rooms determines which comparisons have experimental support. One well-designed step cannot repair the omission of the other.
+
+**Work.** Design a small room study with limited visits and two sensors and specify both decisions separately.
+
+**Continue.** [Propagate a shared correction](Propagate-a-shared-correction.lingua#r_6QDT2WVN3FJV44Y05H4XQDMDRA)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_495GZCX2V0J8X1VYXQCQZNX4D0

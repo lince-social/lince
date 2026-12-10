@@ -1,0 +1,13 @@
+Import "Agriculture-and-agronomy.lingua"
+
+Root-zone storage (@agriculture-and-agronomy-root-zone-storage: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_5KTXRJSW90M7VSYVXVHB2HEPFX
+**Read.** [FAO 56, chapter 8, root-zone storage and equations 80–82](https://www.fao.org/4/x0490e/x0490e0e.htm). Reconstruct the worked relationship with the inputs below.
+
+In FAO 56 chapter 8, equation 82 converts available water fraction and rooting depth to a water depth. The same soil above a shallow root system can supply less extractable water than above a deep root system. At a fraction difference of 0.10 and 0.5 m depth the model gives 50 mm.
+
+**Work.** Recompute for half the rooting depth. Identify separate evidence for soil texture and rooting depth.
+
+**Continue.** [Trace usable yield](Trace-usable-yield.lingua#r_3Q8HFBF2GTBRJN14S0R08F13AJ)
+
+**Return.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)
+} r_5KTXRJSW90M7VSYVXVHB2HEPFX

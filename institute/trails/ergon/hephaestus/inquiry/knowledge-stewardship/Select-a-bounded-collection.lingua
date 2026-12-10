@@ -1,0 +1,13 @@
+Import "Knowledge-stewardship.lingua"
+
+Select a bounded collection (@knowledge-stewardship-select-a-bounded-collection: 0, is #chapter, #part-of @knowledge-stewardship) { r_3M5TDW6RFYKT3E60P97CRNSA8H
+**Read.** [Cite the particular work and version that supports the method](../reproducible-computation/publication/Citations-editions-and-provenance.lingua#r_5A3TFYE7G3XCFYY4MJNK2VKB2R). Follow the worked argument through its practice or review question.
+
+A preservation project needs a reason to include a work and an intended reader. A complete directory listing does not identify which edition or passage supported the decision. Include exclusions so a later reader knows the boundary.
+
+**Work.** Select two openly available works to answer a question. Name one tempting source that falls outside your selection.
+
+**Continue.** [Describe provenance across custodians](Describe-provenance-across-custodians.lingua#r_4979CNFAJ2X90H13T76JYTGPNH)
+
+**Return.** [Knowledge stewardship](Knowledge-stewardship.lingua#r_7T9WCQ0Q5TA1Q0VXQJ74Y25F53)
+} r_3M5TDW6RFYKT3E60P97CRNSA8H

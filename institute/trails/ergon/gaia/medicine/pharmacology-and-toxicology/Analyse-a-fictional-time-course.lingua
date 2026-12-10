@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Analyse a fictional time course (@pharmacology-and-toxicology-analyse-a-fictional-time-course: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_6GK55K54WC2EJABZ23ZHV0YD5X
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8). Compare with [Read medical evidence and recognize its limits](../foundations/Evidence-and-uncertainty.lingua#r_23DWDDM1D9GY3JG0GCSS2G5B4W).
+
+Suppose an abstract quantity halves in each equal interval with no further input. From a starting value of eight arbitrary units it reaches four and then two. A constant fractional change gives unequal absolute changes.
+
+**Work.** Graph the values for four intervals. Compare with a constant absolute decrement and identify an observation capable of discriminating them.
+
+**Continue.** [Distinguish hazard and exposure](Distinguish-hazard-and-exposure.lingua#r_0MFWFVBM7593GJ8KSSEEEPC8DM)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_6GK55K54WC2EJABZ23ZHV0YD5X

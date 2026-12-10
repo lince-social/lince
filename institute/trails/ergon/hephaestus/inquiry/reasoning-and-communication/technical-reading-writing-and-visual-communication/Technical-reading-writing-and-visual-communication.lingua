@@ -1,3 +1,8 @@
+Import "Translate-a-specification-into-a-diagram.lingua"
+Import "Present-quantities-accessibly.lingua"
+Import "Edit-an-argument-across-disciplines.lingua"
+Import "Trace-a-change-across-representations.lingua"
+Import "Defend-an-illustrated-report.lingua"
 Import "Choose-a-reader.lingua"
 Import "Follow-one-numeral.lingua"
 Import "Encode-the-comparison.lingua"
@@ -5,7 +10,7 @@ Import "Declare-agreement.lingua"
 Import "Resolve-an-objection.lingua"
 Import "Correct-the-source.lingua"
 Import "Sources.lingua"
-Technical reading, writing, and visual communication (@technical-reading-writing-and-visual-communication: 0, is #chapter, #outline) { r_25XMNVFPR8DZ9N117APVD4ZDJ7
+Technical reading, writing, and visual communication (@technical-reading-writing-and-visual-communication: 0, is #chapter) { r_25XMNVFPR8DZ9N117APVD4ZDJ7
 Technical communication explains complex ideas and procedures while preserving their assumptions and limits. The material covers scientific papers, mathematical exposition, specifications, drawings, diagrams, reports, and communication across disciplines, including the connecting explanations that make a joined library useful.
 
 **Parent:** [Reasoning and communication](../Reasoning-and-communication.lingua#r_4HHN23A6WFE0YZ8394FZ4A5DTB).
@@ -23,15 +28,16 @@ Technical communication explains complex ideas and procedures while preserving t
 
 **Source reading.** [Sources for Technical reading, writing, and visual communication](Sources.lingua#r_17MB34WHV0QZ6FRM1PXDJMKYKT). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Translate a specification into a diagram](Translate-a-specification-into-a-diagram.lingua#r_2N77B28MRCZZP1A9AWAB7Y15XR)
+- [Present quantities accessibly](Present-quantities-accessibly.lingua#r_78VRPX8P90B994W5SW4QNJZNV9)
+- [Edit an argument across disciplines](Edit-an-argument-across-disciplines.lingua#r_0Z6ZPMSV6TN1X34EKV5MJT8ZEH)
 
-[Make an argument understandable challengeable and preservable](../../core/Make-an-argument-understandable-challengeable-and-preservable.lingua#r_094622380644F206A98B67A516)
+**Advanced investigation and revision**
 
-[Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6)
+- [Trace a change across representations](Trace-a-change-across-representations.lingua#r_1ZQ8J5R3MMWCBVG2AWTJ9BC9BT)
+- [Defend an illustrated report](Defend-an-illustrated-report.lingua#r_7RRBREVSKCVJEAGWZSG0QGENYZ)
 
-[Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a traceable report correction and fresh restoration](../../core/Investigate-a-traceable-report-correction-and-fresh-restoration.lingua#r_00E2E70343DD382577BCA102F6), [Review reporting criticism and the limits of reproduced evidence](../../core/Review-reporting-criticism-and-the-limits-of-reproduced-evidence.lingua#r_00938E8A05E83C0B28227241FA). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_25XMNVFPR8DZ9N117APVD4ZDJ7

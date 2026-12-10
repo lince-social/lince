@@ -1,3 +1,8 @@
+Import "Reconcile-modes-of-observation.lingua"
+Import "Account-for-an-aquatic-cohort.lingua"
+Import "Separate-size-from-abundance.lingua"
+Import "Test-catchability-assumptions.lingua"
+Import "Audit-a-fishery-estimate.lingua"
 Import "Define-the-landing-frame.lingua"
 Import "Choose-the-sampling-unit.lingua"
 Import "Keep-effort-beside-catch.lingua"
@@ -6,7 +11,7 @@ Import "Stratify-by-landing-site.lingua"
 Import "Bring-the-account-back-to-users.lingua"
 Import "Sources.lingua"
 
-Fisheries, aquaculture, and aquatic biology (@fisheries-aquaculture-and-aquatic-biology: 0, is #chapter, #outline) { r_7Q1DAC2DFXNP55JEQXJG8CPC8X
+Fisheries, aquaculture, and aquatic biology (@fisheries-aquaculture-and-aquatic-biology: 0, is #chapter) { r_7Q1DAC2DFXNP55JEQXJG8CPC8X
 This material investigates aquatic organisms and systems used to obtain or cultivate them. It connects ecology, reproduction, nutrition, water conditions, population assessment, production methods, and monitoring with food systems, resource stewardship, and the recurring work of aquatic facilities.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -22,5 +27,18 @@ This material investigates aquatic organisms and systems used to obtain or culti
 | [Stratify by landing site](Stratify-by-landing-site.lingua#r_567VTNB5BM5VK6ZDPZSQ03HK4S) | 5.6 Sample-based approaches |
 | [Bring the account back to users](Bring-the-account-back-to-users.lingua#r_4Y4SEABVDHNQ19HFMEZPXEG3KQ) | 5.3 Co-management and system design |
 
-[Sources for Fisheries, aquaculture, and aquatic biology](Sources.lingua#r_2ZGSMYZSHPP94P24YG2PWM2XCJ). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Fisheries, aquaculture, and aquatic biology](Sources.lingua#r_2ZGSMYZSHPP94P24YG2PWM2XCJ).
+
+**Methods and models**
+
+- [Reconcile modes of observation](Reconcile-modes-of-observation.lingua#r_2GDT0K3W87A53MP4FTARJZXRSB)
+- [Account for an aquatic cohort](Account-for-an-aquatic-cohort.lingua#r_1NYADY1Z8TS4G30YCP1DZD1N35)
+- [Separate size from abundance](Separate-size-from-abundance.lingua#r_4CQE2NPQE31CSRCV4JAV2VSXGZ)
+
+**Advanced investigation and revision**
+
+- [Test catchability assumptions](Test-catchability-assumptions.lingua#r_0MTTJF5D46E2KQWKSNXS1A3TQM)
+- [Audit a fishery estimate](Audit-a-fishery-estimate.lingua#r_705QXQS9BXQPVQ8SDK7HKC1FJJ)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Aquaculture and wild aquatic foods](../Aquatic-foods.lingua#r_0YEX298P6W6YXAHDZK8WEYWG7H), [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_7Q1DAC2DFXNP55JEQXJG8CPC8X

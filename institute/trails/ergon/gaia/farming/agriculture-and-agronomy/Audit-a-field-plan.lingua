@@ -1,0 +1,13 @@
+Import "Agriculture-and-agronomy.lingua"
+
+Audit a field plan (@agriculture-and-agronomy-audit-a-field-plan: 0, is #chapter, #part-of @agriculture-and-agronomy) { r_03FPRQ3ZPPE9209V3EF9YX4JZV
+**Read.** [Estimating crop water use](sources/Estimating-crop-water-use.lingua#r_2Y6Y3RX94YMMR0HD6JH661APB1). Compare with [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5).
+
+Design a benign paper trial comparing two crop calendars on paper plots with unequal water storage. Before simulating a season, specify plot allocation, rainfall series, rooting depths, labour slots and a measure of usable harvest. Keep simulated growth and observations distinct.
+
+**Work.** Have another reader remove the assumption that labour is available on harvest day. Recalculate the limiting step, revise the plan and identify a measurement needed before applying it locally.
+
+**Continue.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)
+
+**Return.** [Agriculture and agronomy](Agriculture-and-agronomy.lingua#r_5WNCD0H2PEAHZRZKPQEM7JMC7P)
+} r_03FPRQ3ZPPE9209V3EF9YX4JZV

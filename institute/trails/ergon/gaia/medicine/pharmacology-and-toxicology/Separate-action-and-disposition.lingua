@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Separate action and disposition (@pharmacology-and-toxicology-separate-action-and-disposition: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_1FW5XHMYGT8YS6CBM06D3VEXKB
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8). Compare with [Medicines, procedures, benefits, and harms](../foundations/Medicines-and-decisions.lingua#r_58YGVDEPBKQN0P5BG517VNZSDK).
+
+A model can describe what a substance changes in a system or how the system changes the amount present. An observed response alone cannot distinguish a change in sensitivity from a change in exposure. Use abstract units and fictional substances.
+
+**Work.** Draw an exposure-to-response diagram with absorption, distribution and removal. Mark which observations could separate two rival explanations.
+
+**Continue.** [Analyse a fictional time course](Analyse-a-fictional-time-course.lingua#r_6GK55K54WC2EJABZ23ZHV0YD5X)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_1FW5XHMYGT8YS6CBM06D3VEXKB

@@ -1,0 +1,13 @@
+Import "Food-production-preservation-and-distribution-systems.lingua"
+
+Locate the loss boundary (0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_5X1BRKRZH190KQC65ABFD9JR5K
+**Read.** [Food loss measurement](sources/Losses.lingua#r_37X8W033ST5FCV4XQXTTF4TAWH), the scope of indicator 12.3.1a.
+
+Follow a lot of apples from harvest to packing, storage, transit, retail and home. A bruise found at packing and a discard at retail occur at different stages. A method ending before retail cannot estimate the whole chain by itself. Assign a lot ID and an event time rather than summing reports from every custodian.
+
+**Work.** Draw two study boundaries. Give an example counted in each and one counted only in the wider boundary.
+
+**Continue.** [Separate yield from loss](Separate-yield-from-loss.lingua#r_1RWAJ2TF8ZZK5G0WMRNHJ1YHT0)
+
+**Return.** [Food production preservation and distribution systems](Food-production-preservation-and-distribution-systems.lingua#r_0PD1Z8HC1DYXAHK5BP6DKQJ853)
+} r_5X1BRKRZH190KQC65ABFD9JR5K

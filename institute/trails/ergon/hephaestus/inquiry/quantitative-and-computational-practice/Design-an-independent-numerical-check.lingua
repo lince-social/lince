@@ -1,0 +1,13 @@
+Import "Quantitative-and-computational-practice.lingua"
+
+Design an independent numerical check (@quantitative-and-computational-practice-design-an-independent-numerical-check: 0, is #chapter, #part-of @quantitative-and-computational-practice) { r_6F3RNMW0N2BQA6R45ZDA8JVTYB
+**Read.** [Condition on information without assuming independence](../core/Condition-on-information-without-assuming-independence.lingua#r_07DA2E41CFC98507FD5297EA72). Follow the worked argument through its practice or review question.
+
+A second implementation that repeats the same derivation can share the same error. For a weighted average, compare a direct fraction computation with enumerating equally weighted micro-outcomes when the weights are rational.
+
+**Work.** Construct both checks and explain their shared premises.
+
+**Continue.** [Reconstruct computation after relocation](Reconstruct-computation-after-relocation.lingua#r_6JG23BMRG8S68STWPKHM313DFW)
+
+**Return.** [Quantitative and computational practice](Quantitative-and-computational-practice.lingua#r_7JPGRRFCD72G9ZT8EMV0FEPH00)
+} r_6F3RNMW0N2BQA6R45ZDA8JVTYB

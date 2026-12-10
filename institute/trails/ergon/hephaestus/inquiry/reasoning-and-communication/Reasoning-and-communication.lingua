@@ -1,3 +1,8 @@
+Import "Choose-the-kind-of-argument.lingua"
+Import "Make-premises-inspectable.lingua"
+Import "Translate-a-quantitative-claim.lingua"
+Import "Analyse-underdetermination.lingua"
+Import "Present-and-revise-a-public-argument.lingua"
 Import "Define-service-time.lingua"
 Import "Surface-a-premise.lingua"
 Import "Recover-a-row.lingua"
@@ -8,7 +13,7 @@ Import "Sources.lingua"
 Import "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua"
 Import "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua"
 
-Reasoning and communication (@reasoning-and-communication: 0, is #chapter, #outline, #contains "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT", #contains "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua#r_25XMNVFPR8DZ9N117APVD4ZDJ7") { r_4HHN23A6WFE0YZ8394FZ4A5DTB
+Reasoning and communication (@reasoning-and-communication: 0, is #chapter, #contains "scientific-reasoning-and-method/Scientific-reasoning-and-method.lingua#r_1M32MPPA03R1H4RJ3M3SSG8TXT", #contains "technical-reading-writing-and-visual-communication/Technical-reading-writing-and-visual-communication.lingua#r_25XMNVFPR8DZ9N117APVD4ZDJ7") { r_4HHN23A6WFE0YZ8394FZ4A5DTB
 Reconstruct and question an argument; compare explanation with evidence; read and explain a technical passage. Introduce terminology and argument structure within the route; specialist notation gets its own linked preparation.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -33,15 +38,16 @@ Reconstruct and question an argument; compare explanation with evidence; read an
 
 **Source reading.** [Sources for Reasoning and communication](Sources.lingua#r_1FFX3V68CSPFHRZ6VMETPGRPWA). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Choose the kind of argument](Choose-the-kind-of-argument.lingua#r_70CQ1NF0R6VCQGP34YSNQ2JZE9)
+- [Make premises inspectable](Make-premises-inspectable.lingua#r_72NG8K2RY7QFT1Q5C7V2VQ2WFX)
+- [Translate a quantitative claim](Translate-a-quantitative-claim.lingua#r_5HM4RHBG7ZZWPPPSJ35SVRY7R0)
 
-[Propagate an input correction through results and claims](../core/Propagate-an-input-correction-through-results-and-claims.lingua#r_00C74BD12910BF5B4A3ACDBD21)
+**Advanced investigation and revision**
 
-[Investigate measurement comparisons sampling and rival explanations](../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088)
+- [Analyse underdetermination](Analyse-underdetermination.lingua#r_3CWZR883JX8X02V37JZ55G13M7)
+- [Present and revise a public argument](Present-and-revise-a-public-argument.lingua#r_2FBHPHNE75486GA6BEQ2RARHGC)
 
-[Review the chain from question to shared scientific claim](../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate measurement comparisons sampling and rival explanations](../core/Investigate-measurement-comparisons-sampling-and-rival-explanations.lingua#r_01E750DF8466C4FE1C5F3C0088), [Review the chain from question to shared scientific claim](../core/Review-the-chain-from-question-to-shared-scientific-claim.lingua#r_0093C5B9C7363BE10B1DFAD7E5). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_4HHN23A6WFE0YZ8394FZ4A5DTB

@@ -1,3 +1,8 @@
+Import "A-site-calendar.lingua"
+Import "Root-zone-storage.lingua"
+Import "Trace-usable-yield.lingua"
+Import "Distinguish-soil-and-canopy-losses.lingua"
+Import "Audit-a-field-plan.lingua"
 Import "From-depth-to-volume.lingua"
 Import "Separate-weather-and-canopy.lingua"
 Import "Recognise-growth-stages.lingua"
@@ -6,7 +11,7 @@ Import "Account-for-stored-water.lingua"
 Import "Design-a-field-comparison.lingua"
 Import "Sources.lingua"
 
-Agriculture and agronomy (@agriculture-and-agronomy: 0, is #chapter, #outline) { r_5WNCD0H2PEAHZRZKPQEM7JMC7P
+Agriculture and agronomy (@agriculture-and-agronomy: 0, is #chapter) { r_5WNCD0H2PEAHZRZKPQEM7JMC7P
 Agronomy studies crops and the systems that sustain their production. The material connects soil, water, climate, plant development, breeding, pests, management, field experimentation, and harvesting, showing how scientific understanding and recurring work become dependable food, fibre, and other agricultural outputs.
 
 **Parent:** [Farming](../Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
@@ -22,5 +27,18 @@ Agronomy studies crops and the systems that sustain their production. The materi
 | [Account for stored water](Account-for-stored-water.lingua#r_2JCS9TFDYYGRSA1J8WWJJK160G) | Chapter opening, standard conditions |
 | [Design a field comparison](Design-a-field-comparison.lingua#r_7K1K6H11S4365SWBRB0Q37SQGN) | Transferability of previous Kc values |
 
-[Sources for Agriculture and agronomy](Sources.lingua#r_02WFXEDNNM08D124QG9G3N2XEJ). The six lessons develop the worked examples and practices above. Continue breadth first across the area. The major branches in the entrance description and independent investigations remain open. Lingua syntax, import paths, Record targets and worked arithmetic were checked locally. The examples are authored teaching cases. Learner performance and publication remain unverified.
+[Sources for Agriculture and agronomy](Sources.lingua#r_02WFXEDNNM08D124QG9G3N2XEJ).
+
+**Methods and models**
+
+- [A site calendar](A-site-calendar.lingua#r_0D6WKMA2FH1RQP85110F1A8JEE)
+- [Root-zone storage](Root-zone-storage.lingua#r_5KTXRJSW90M7VSYVXVHB2HEPFX)
+- [Trace usable yield](Trace-usable-yield.lingua#r_3Q8HFBF2GTBRJN14S0R08F13AJ)
+
+**Advanced investigation and revision**
+
+- [Distinguish soil and canopy losses](Distinguish-soil-and-canopy-losses.lingua#r_55458ZW0WD5Z73CNKTADZDTV9H)
+- [Audit a field plan](Audit-a-field-plan.lingua#r_03FPRQ3ZPPE9209V3EF9YX4JZV)
+
+The authored route connects the six foundations, practice with models, and a final investigation requiring criticism and revision. Continue into [Farming foundations](../Foundations.lingua#r_1B0889C6NVH20P61QDGAHT7HD5), [Vegetables, grains, pulses, and herbs](../Crops.lingua#r_7N1XGTB65EQAAN25KSZPAZMG91), [Production templates](../Production.lingua#r_65PXZHNA5DW8ZZRCQKG3ZX8ME1), [Compost and nutrient cycling](../Compost.lingua#r_65Y9FF8CM0H3HY7V9DMFXFF22Z). Local checks cover syntax, IDs, target resolution and worked arithmetic. Independent learner work, professional practice and publication remain unverified.
 } r_5WNCD0H2PEAHZRZKPQEM7JMC7P

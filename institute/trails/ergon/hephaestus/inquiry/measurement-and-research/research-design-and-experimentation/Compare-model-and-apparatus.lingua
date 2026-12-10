@@ -1,0 +1,13 @@
+Import "Research-design-and-experimentation.lingua"
+
+Compare model and apparatus (@research-design-and-experimentation-compare-model-and-apparatus: 0, is #chapter, #part-of @research-design-and-experimentation) { r_4FX6F5SDW5DF8GP0KZMD9CKV09
+**Read.** [State the null model and limits of an exact probability comparison](../../core/State-the-null-model-and-limits-of-an-exact-probability-comparison.lingua#r_0ACF4290939593619C55D72DC9). Follow the worked argument through its practice or review question.
+
+A simulation can generate outcomes under an assumed force law without establishing that a physical apparatus follows it. Pair a code-level check with a measurement-level check that could disagree even if the implementation is exact.
+
+**Work.** Change one apparatus assumption and show which output should move. Identify a comparison condition where the two models coincide.
+
+**Continue.** [Use the assignment distribution](Use-the-assignment-distribution.lingua#r_1E31SR4WPEV0PKH4TSRFQM22K1)
+
+**Return.** [Research design and experimentation](Research-design-and-experimentation.lingua#r_46ZFQQBMNRDP7HA63J3B7AJR8H)
+} r_4FX6F5SDW5DF8GP0KZMD9CKV09

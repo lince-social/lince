@@ -1,0 +1,13 @@
+Import "Food-production-preservation-and-distribution-systems.lingua"
+
+Compare preservation strategies (@food-production-preservation-and-distribution-systems-compare-preservation-strategies: 0, is #chapter, #part-of @food-production-preservation-and-distribution-systems) { r_6Z6XH2EXRDZXTWZZ96VA2PX2Q6
+**Read.** [Food chain hygiene](sources/Food-chain-hygiene.lingua#r_7EDS90CKH089T3EMD81X0NG61C). Read alongside the relevant passage in [Readings for food production preservation and distribution systems](Sources.lingua#r_12KYFCDA9VWGWZQD72Q119GY14).
+
+Suppose a reusable crate consumes a fixed 12 resource units to make and 2 per trip to wash. A single-use crate costs 5 units per trip on the same indicator. At four trips both use 20 units. Loss, return transport and different spoilage can reverse the ranking.
+
+**Work.** Derive the break-even trip count, then add an uncertain return burden. Distinguish packaging service from the delivered amount of edible food.
+
+**Continue.** [Investigate a disrupted food route](Investigate-a-disrupted-food-route.lingua#r_7Z6B0AW94BMPJMJHR737M4D2R9)
+
+**Return.** [Food production, preservation, and distribution systems](Food-production-preservation-and-distribution-systems.lingua#r_0PD1Z8HC1DYXAHK5BP6DKQJ853)
+} r_6Z6XH2EXRDZXTWZZ96VA2PX2Q6

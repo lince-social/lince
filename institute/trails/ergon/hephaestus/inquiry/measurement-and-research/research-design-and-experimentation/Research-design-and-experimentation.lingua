@@ -1,3 +1,8 @@
+Import "Design-the-allocation.lingua"
+Import "Analyse-a-field-sample.lingua"
+Import "Compare-model-and-apparatus.lingua"
+Import "Use-the-assignment-distribution.lingua"
+Import "Defend-a-feasible-study.lingua"
 Import "Choose-the-response.lingua"
 Import "Identify-independent-units.lingua"
 Import "Hold-a-cause-steady.lingua"
@@ -5,7 +10,7 @@ Import "Randomize-within-a-pair.lingua"
 Import "Choose-the-statistic.lingua"
 Import "Keep-losses-visible.lingua"
 Import "Sources.lingua"
-Research design and experimentation (@research-design-and-experimentation: 0, is #chapter, #outline) { r_46ZFQQBMNRDP7HA63J3B7AJR8H
+Research design and experimentation (@research-design-and-experimentation: 0, is #chapter) { r_46ZFQQBMNRDP7HA63J3B7AJR8H
 Research design turns a question into a study capable of providing useful evidence. The material joins experimental controls, sampling, field observation, laboratory methods, simulation studies, and analysis planning, including reproducibility and the organisation of research with limited resources.
 
 **Common preparation developed:** [Identification and selection investigation](../../core/Investigate-identification-selection-and-competing-causal-accounts.lingua) joins general conditional derivations with exact model comparisons, enumerated assignment laws, incomplete-outcome bounds and a bounded published reconstruction. Existing design/probability programs are reused unchanged. These checks do not establish causal validity for an actual study or observed learner competence; full research-design formation remains pending.
@@ -25,15 +30,16 @@ Research design turns a question into a study capable of providing useful eviden
 
 **Source reading.** [Sources for Research design and experimentation](Sources.lingua#r_22MW5ZCAA38M4TFWQ5XGBHMBWN). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Design the allocation](Design-the-allocation.lingua#r_3G9Z4P9F9ZZJ430ZA902M21HSC)
+- [Analyse a field sample](Analyse-a-field-sample.lingua#r_5H87RBRCNHJGPYAYRV8V2RM335)
+- [Compare model and apparatus](Compare-model-and-apparatus.lingua#r_4FX6F5SDW5DF8GP0KZMD9CKV09)
 
-[State the assumptions that turn observed means into intervention means](../../core/State-the-assumptions-that-turn-observed-means-into-intervention-means.lingua#r_0035AEB6229B495C55A10B6651)
+**Advanced investigation and revision**
 
-[Investigate complete and paired allocations with exact finite evidence](../../core/Investigate-complete-and-paired-allocations-with-exact-finite-evidence.lingua#r_025C0CC5AAE41742537448C79B)
+- [Use the assignment distribution](Use-the-assignment-distribution.lingua#r_1E31SR4WPEV0PKH4TSRFQM22K1)
+- [Defend a feasible study](Defend-a-feasible-study.lingua#r_6WDPKXX5M3KT2WX6YZGV87QT1H)
 
-[Review design dependence and the scope of finite evidence](../../core/Review-design-dependence-and-the-scope-of-finite-evidence.lingua#r_0B79BA988B7379FFA3C6499DD5)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate complete and paired allocations with exact finite evidence](../../core/Investigate-complete-and-paired-allocations-with-exact-finite-evidence.lingua#r_025C0CC5AAE41742537448C79B), [Review design dependence and the scope of finite evidence](../../core/Review-design-dependence-and-the-scope-of-finite-evidence.lingua#r_0B79BA988B7379FFA3C6499DD5). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_46ZFQQBMNRDP7HA63J3B7AJR8H

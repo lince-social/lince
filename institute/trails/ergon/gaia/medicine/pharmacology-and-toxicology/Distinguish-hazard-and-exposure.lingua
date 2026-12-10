@@ -1,0 +1,13 @@
+Import "Pharmacology-and-toxicology.lingua"
+
+Distinguish hazard and exposure (@pharmacology-and-toxicology-distinguish-hazard-and-exposure: 0, is #chapter, #part-of @pharmacology-and-toxicology) { r_0MFWFVBM7593GJ8KSSEEEPC8DM
+**Read.** [Interpreting adverse event reports](sources/Interpreting-adverse-event-reports.lingua#r_048070W0TWNNKDJ3AAFGG6AKB8). Compare with [Prevention, rehabilitation, and the organization of care](../foundations/Prevention-and-care.lingua#r_2MCG1WJ8QC0JC9VEDQHR1XB81E).
+
+An inherent capacity for harm and the circumstances of contact answer different questions. A report that omits duration, route or population cannot by itself characterise the risks of a different setting.
+
+**Work.** Construct two paper exposure histories with equal labels but differing durations and uncertain measurements. State what comparison remains unsupported.
+
+**Continue.** [Test an association against reporting bias](Test-an-association-against-reporting-bias.lingua#r_5005EAMD6G3F4YHH8JJXJ4H9M3)
+
+**Return.** [Pharmacology and toxicology](Pharmacology-and-toxicology.lingua#r_73GP5E4MJW4TSQ4GZXMKEJ6B7G)
+} r_0MFWFVBM7593GJ8KSSEEEPC8DM

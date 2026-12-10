@@ -1,0 +1,13 @@
+Import "Measurement-and-research.lingua"
+
+Choose a measurement chain (@measurement-and-research-choose-a-measurement-chain: 0, is #chapter, #part-of @measurement-and-research) { r_0QSWAK4HA6TJV39WZ26790KX18
+**Read.** [Derive affine propagation and common source cancellation](../core/Derive-affine-propagation-and-common-source-cancellation.lingua#r_0048ADA9C3341D57921ECA3B7D). Follow the worked argument through its practice or review question.
+
+The point of a sensor, its calibration and the averaging rule jointly define an observation. Replacing one component without documenting it can break a long series.
+
+**Work.** Draw a chain from physical quantity to displayed value and label every transformation.
+
+**Continue.** [Compare systematic and random effects](Compare-systematic-and-random-effects.lingua#r_1NZP58CCSSN2YXDHQ38R75VVKT)
+
+**Return.** [Measurement and research](Measurement-and-research.lingua#r_63SRHN81RMJ2MTA76HE11C5WR0)
+} r_0QSWAK4HA6TJV39WZ26790KX18

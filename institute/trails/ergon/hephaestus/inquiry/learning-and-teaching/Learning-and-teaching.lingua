@@ -1,3 +1,8 @@
+Import "Plan-a-sequence-of-practice.lingua"
+Import "Select-representation-and-feedback.lingua"
+Import "Compare-learning-conditions.lingua"
+Import "Interpret-transfer-and-retention.lingua"
+Import "Teach-and-revise-one-idea.lingua"
 Import "Learn-a-distinction.lingua"
 Import "Read-the-diagram.lingua"
 Import "Elicit-a-prediction.lingua"
@@ -7,7 +12,7 @@ Import "Review-the-reasoning.lingua"
 Import "Sources.lingua"
 Import "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua"
 
-Learning and teaching (@learning-and-teaching: 0, is #chapter, #outline, #contains "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM") { r_1JERVDF9ND9GX4T1AGV0PE1HT3
+Learning and teaching (@learning-and-teaching: 0, is #chapter, #contains "teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM") { r_1JERVDF9ND9GX4T1AGV0PE1HT3
 Organise one's learning; teach a selected idea; hand over a practical method. The required subject knowledge depends on what is being taught; general pedagogy does not require completing a Hephaestus curriculum.
 
 **Parent:** [Scientific inquiry and practice — questions, evidence and shared knowledge](../Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
@@ -29,15 +34,16 @@ Organise one's learning; teach a selected idea; hand over a practical method. Th
 
 **Source reading.** [Sources for Learning and teaching](Sources.lingua#r_4FA67QPFD04EAE68MSPPD2Y1YK). Use the named passages to identify one premise in your work that a reader can check independently.
 
-**Next breadth-first step.** Complete the other Inquiry foundations. The methods and investigations below extend this route.
+**Methods and models**
 
-**Further methods and independent investigation.**
+- [Plan a sequence of practice](Plan-a-sequence-of-practice.lingua#r_09SFVA26CEJV63SAKHW5AX7WGS)
+- [Select representation and feedback](Select-representation-and-feedback.lingua#r_0AP6ZZ2Q0793WJHHM0HX5X3787)
+- [Compare learning conditions](Compare-learning-conditions.lingua#r_6TSZ3JBHVF54Y0QGG1S70Y6RW8)
 
-[Hand over a practical method and make its limits observable](../core/Hand-over-a-practical-method-and-make-its-limits-observable.lingua#r_003F2F980FE4FCF88BC8DFD75D)
+**Advanced investigation and revision**
 
-[Investigate a lesson through contrasting responses and independent transfer](../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551)
+- [Interpret transfer and retention](Interpret-transfer-and-retention.lingua#r_1646M7KRE0TRG5EB133EQ799YR)
+- [Teach and revise one idea](Teach-and-revise-one-idea.lingua#r_6E9M4KXVR0Z9KN29GG4QWSDPBG)
 
-[Review learning assessment and the evidence for independent capability](../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061)
-
-Lingua syntax, import paths and Record targets were checked locally. The linked lessons and investigations are available for study. Independent learner performance and publication remain unverified.
+The six foundations lead into method selection, an advanced argument and an independent project with criticism and revision. Continue with [Investigate a lesson through contrasting responses and independent transfer](../core/Investigate-a-lesson-through-contrasting-responses-and-independent-transfer.lingua#r_0027293C2A3873361E52F78551), [Review learning assessment and the evidence for independent capability](../core/Review-learning-assessment-and-the-evidence-for-independent-capability.lingua#r_0058A1F15E8B0BEFF0B7737061). Local checks cover syntax, imports and Record targets. Publication and learner demonstration remain unverified.
 } r_1JERVDF9ND9GX4T1AGV0PE1HT3

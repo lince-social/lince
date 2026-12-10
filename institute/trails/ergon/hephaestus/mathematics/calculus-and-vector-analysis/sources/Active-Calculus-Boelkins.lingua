@@ -1,0 +1,11 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Active Calculus, second edition — Matthew Boelkins and contributors (@cva-src-active: 0, is #reference, #part-of @cva-sources) { r_G0Q4PP44R5W4ZMJAZRTRCPK40S
+Matthew Boelkins (Grand Valley State University), with contributing authors David Austin, Christina Safranski and Steven Schlicker. *Active Calculus*, second edition (copyright 2012–2025; the HTML edition seen is dated 13 August 2026). English. Companion: Nicholas Long and Mitchel T. Keller, with Schlicker, Austin and Boelkins, *Active Calculus — Multivariable*, second edition (HTML dated 22 October 2026). [Project home](https://activecalculus.org/) · [Single-variable edition](https://activecalculus.org/single2e/frontmatter.html) · [Multivariable edition](https://activecalculus.org/multi/frontmatter.html).
+
+Single-variable chapters: 1 Understanding the Derivative; 2 Computing Derivatives; 3 Using Derivatives; 4 The Definite Integral; 5 Evaluating Integrals; 6 Using Definite Integrals; 7 Differential Equations; 8 Taylor Polynomials and Taylor Series. Multivariable chapters: 9 Precalculus of Multivariable Functions; 10 Vector-Valued Functions of One Variable; 11 Derivatives of Multivariable Functions; 12 Multiple Integrals; 13 Vector Calculus. Built around preview activities and in-class activities, it is the best open source in this list for working problems rather than reading exposition; use its activities as the practice companion to the OpenStax chapters.
+
+The single-variable colophon grants copying, redistribution and adaptation, even commercially, under Creative Commons Attribution-ShareAlike 4.0 International. The multivariable book's own licence statement was not seen; the project home page states that each text carries a Creative Commons BY-SA licence. A 2025 print ISBN appears in search results but was not confirmed on the official site. Inspected on 2026-12-10: the project home page, the single-variable front matter and colophon, and the multivariable front matter.
+
+**Return:** [Calculus and vector analysis sources — open textbooks, courses and a Brazilian collaborative book](../Sources.lingua#r_ES0VKWCRAWDS7F23D0AJHM7QC1).
+} r_G0Q4PP44R5W4ZMJAZRTRCPK40S

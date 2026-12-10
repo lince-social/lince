@@ -1,0 +1,13 @@
+Import "../Solar-and-space-environment-science.lingua"
+
+NOAA Space Weather Scales — NOAA Space Weather Prediction Center (@sse-noaa-scales: 0, is #reference, #part-of @sse-sources) { r_3K7FF296RDCFFRQ32WM9SW6CBB
+National Oceanic and Atmospheric Administration, Space Weather Prediction Center. NOAA Space Weather Scales. English. [Scales page](https://www.spaceweather.gov/noaa-scales-explanation), reached by redirect from the former swpc.noaa.gov address.
+
+The page defines three scales, for geomagnetic storms, solar radiation storms, and radio blackouts, each with five levels and with frequencies per eleven-year cycle. The geomagnetic scale runs from G1, minor, at Kp = 5, about 1700 times per cycle, through G2 at Kp = 6, G3 at Kp = 7, and G4 at Kp = 8 including 9−, to G5, extreme, at Kp = 9, about four times per cycle. The radiation-storm scale uses the flux of protons above 10 MeV, from 10 for S1 to 10⁵ for S5. The radio-blackout scale uses the peak X-ray flare class, from M1 for R1 to X20 for R5.
+
+The reference for the space-weather lesson's scales. The scales PDF and its footnotes on units were not opened, so units are taken from the lessons' own definitions.
+
+The page links the National Weather Service disclaimer, which says its information is in the public domain unless noted otherwise and asks that it not be presented as endorsed or modified official content. Scales and terms checked on 2026-12-10.
+
+**Return:** [Solar and space-environment sources — open books, reviews, agency references, and Portuguese articles](../Sources.lingua#r_092FAQ8H7N91C86NZ8BDPCR88T).
+} r_3K7FF296RDCFFRQ32WM9SW6CBB

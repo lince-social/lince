@@ -34,6 +34,11 @@ base64 = { workspace = true }
 loro = { workspace = true }
 chrono = { workspace = true }
 
+# winit needs a platform backend to compile on Linux; the desktop tests and checks build this
+# crate alone (`cargo test -p lince-mobile`), where nothing else would turn one on.
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = ["wayland"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = ["android-native-activity"] }
 jni = "=0.22.4"

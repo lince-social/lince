@@ -1,0 +1,11 @@
+Import "../Climate-science.lingua"
+
+GISS Surface Temperature Analysis, version 4 — NASA Goddard Institute for Space Studies (@clim-gistemp: 0, is #reference, #part-of @clim-sources) { r_7D1Z1N4X3VARHRQH44NDKZGX9P
+GISTEMP Team. GISS Surface Temperature Analysis (GISTEMP), version 4. NASA Goddard Institute for Space Studies, New York. Methods paper named on the page: N. Lenssen, G. A. Schmidt, M. Hendrickson, P. Jacobs, M. Menne and R. Ruedy, 2024, Journal of Geophysical Research: Atmospheres 129(17), e2023JD040179, DOI 10.1029/2023JD040179 (the paper itself was not inspected). English. [Analysis page](https://data.giss.nasa.gov/gistemp/) and [FAQ](https://data.giss.nasa.gov/gistemp/faq/).
+
+The gridded-data reading. The analysis combines NOAA's GHCN version 4 station records over land with ERSST version 5 over the ocean. The FAQ, read on 2026-12-10, states that anomalies are taken against the 1951–1980 mean for each location and time of year; that anomalies are used because trends do not depend on the base period while accurate absolute regional means are hard to obtain; that station data come already adjusted by NOAA/NCEI for non-climatic jumps such as station moves, instrument changes and merged records; that semi-automatic quality control flags unrealistic values for manual inspection; and that urban stations take the long-term trend of nearby rural stations.
+
+Terms: the page asks that the analysis be cited as "GISTEMP Team, 2026" with version and access date, together with the Lenssen and others paper; graphics follow NASA image and media guidance and may be reused with acknowledgement of NASA GISS. Data are linked, never copied into this repository.
+
+**Return:** [Climate science sources — assessments, open textbooks, courses, and records](../Sources.lingua#r_0BA90X5MXZJ7M2CTSE64YN2D14).
+} r_7D1Z1N4X3VARHRQH44NDKZGX9P

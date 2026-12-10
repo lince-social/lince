@@ -1,0 +1,71 @@
+Import "../Climate-science.lingua"
+
+Investigate transient and equilibrium warming with a two-box energy balance model (@clim-two-box: 0, is #chapter, #part-of @climate-science, #source "../sources/Climate-Laboratory-Rose.lingua#r_6272TY0N9R8NY892E8QNK6Y7WA", #source "../sources/Climate-Dynamics-and-Modelling-Goosse.lingua#r_17S4YG779D8RNSFKRFQGZ3PHR1", #source "../sources/IPCC-AR6-WGI-Physical-Science-Basis.lingua#r_15WGC6Y096PD1QE27TAEXGQSWQ", #source "../sources/Global-Warming-Science-MIT-12-340.lingua#r_2400TSKXKD5JN2X2T6STK4FM43") { r_5E1YSW0C3BN3KTRMF6W6W2G5PA
+**Read:** [The Climate Laboratory — Brian E. J. Rose](../sources/Climate-Laboratory-Rose.lingua#r_6272TY0N9R8NY892E8QNK6Y7WA), "Toy models of transient warming" (the 1 %/year scenario to doubling, transient versus equilibrium warming, fast and slow components) and "Climate sensitivity and feedback" section 2; [Introduction to climate dynamics and climate modelling — Goosse and colleagues](../sources/Climate-Dynamics-and-Modelling-Goosse.lingua#r_17S4YG779D8RNSFKRFQGZ3PHR1), sections 3.2, A hierarchy of models, and 3.5, Testing the validity of models; [Climate Change 2021: The Physical Science Basis — IPCC Working Group I](../sources/IPCC-AR6-WGI-Physical-Science-Basis.lingua#r_15WGC6Y096PD1QE27TAEXGQSWQ), chapter 7, section 7.5 on ECS and TCR, and Annex II, Models; [Global Warming Science — MIT OpenCourseWare 12.340](../sources/Global-Warming-Science-MIT-12-340.lingua#r_2400TSKXKD5JN2X2T6STK4FM43), the lectures Climate Models I–III.
+
+This is the round's investigation. The one-box model of round 1 has a single response time, but the real climate responds on at least two: a fast adjustment of the surface and upper ocean over a few years, and a slow adjustment of the deep ocean over centuries. A two-box model captures this with the smallest possible change. Box one is the atmosphere, land and ocean mixed layer, with heat capacity C and temperature anomaly T; box two is the deep ocean, with heat capacity C_d and anomaly T_d. The equations are C dT/dt = F − λT − γ(T − T_d) and C_d dT_d/dt = γ(T − T_d), where γ is a heat-exchange coefficient in W m⁻² K⁻¹.
+
+Read the equations before solving them. At equilibrium both boxes have the same anomaly and the exchange term vanishes, so T = F/λ, exactly as in the one-box model: the deep ocean changes how fast warming arrives, not how much there eventually is. While the deep ocean is still cold, however, the exchange term acts like an extra feedback, and for a gradual forcing the surface warms roughly as if λ were replaced by λ + γ. That is why the transient climate response (TCR), the warming around the time CO₂ doubles under a 1 % per year increase, is well below the equilibrium climate sensitivity (ECS).
+
+The model is linear with constant coefficients, so its response to an abrupt forcing is a sum of two exponentials whose time constants come from the eigenvalues of the system. Comparing the numerical solution with that exact solution is the verification step; comparing the parameters and outputs with the assessed ranges in chapter 7, and with Rose's results from a column model, is the validation step. Both are needed and they are different: verification asks whether the program solves the equations, validation asks whether the equations describe the climate well enough for the stated purpose.
+
+The program below is original to this lesson. It integrates the two boxes with a forward-Euler step of 0.01 year, evaluating the forcing at the middle of each step, and reports annual values.
+
+```python file=two_box_climate.py
+import json
+import math
+
+def forcing_1pct(year, f2x=5.35 * math.log(2)):
+    return f2x * year * math.log(1.01) / math.log(2)
+
+def run(forcing, years, c=8.0, c_deep=100.0, lam=1.2, gamma=0.7, steps_per_year=100):
+    dt = 1.0 / steps_per_year
+    t_mix = t_deep = 0.0
+    out = [(0.0, 0.0, 0.0)]
+    for step in range(1, years * steps_per_year + 1):
+        time = (step - 0.5) * dt
+        f = forcing(time)
+        flux_down = gamma * (t_mix - t_deep)
+        d_mix = (f - lam * t_mix - flux_down) / c
+        d_deep = flux_down / c_deep
+        t_mix += dt * d_mix
+        t_deep += dt * d_deep
+        if step % steps_per_year == 0:
+            out.append((step * dt, t_mix, t_deep))
+    return out
+
+def mean_years(series, first, last):
+    values = [t for year, t, _ in series if first <= year <= last]
+    return math.fsum(values) / len(values)
+
+if __name__ == "__main__":
+    f2x = 5.35 * math.log(2)
+    ramp = run(forcing_1pct, 140)
+    abrupt = run(lambda t: 2 * f2x, 300)
+    result = {
+        "f2x_W_m2": f2x,
+        "ecs_K": f2x / 1.2,
+        "tcr_K_years_60_80": mean_years(ramp, 60, 80),
+        "warming_year_70_K": ramp[70][1],
+        "warming_year_140_K": ramp[140][1],
+        "abrupt4x_year_1_K": abrupt[1][1],
+        "abrupt4x_year_10_K": abrupt[10][1],
+        "abrupt4x_year_300_K": abrupt[300][1],
+    }
+    print(json.dumps(result, indent=1, sort_keys=True))
+```
+
+Units: heat capacities in W yr m⁻² K⁻¹ (C = 8 corresponds to a mixed layer of roughly 60 m of water; C_d = 100 to a much thicker layer), λ and γ in W m⁻² K⁻¹, time in years. All parameter values are teaching values of plausible size, not fitted to any model or observation. The doubling forcing is the logarithmic teaching fit, F₂ₓ = 5.35 ln 2 = 3.708 W m⁻², so a 1 % per year increase gives a forcing that rises linearly and reaches F₂ₓ at year ln 2/ln 1.01 ≈ 69.7.
+
+**Results, run on 2026-12-10 with Python 3.14.** ECS = F₂ₓ/λ = 3.09 K. TCR, taken as the mean warming over years 60–80 of the ramp, is 1.97 K (1.97 K at year 70 itself), so TCR/ECS = 0.64; by year 140, at quadrupled CO₂, the surface has warmed 4.32 K. Under an abrupt quadrupling (forcing 7.42 W m⁻²) the surface warms 0.83 K in the first year, 3.57 K by year 10 and 5.54 K by year 300, still short of the 6.18 K equilibrium. The rough estimate F₂ₓ/(λ + γ) = 1.95 K is close to the computed TCR, confirming the reasoning above.
+
+**Independent check.** The abrupt case was solved again exactly, in a separate `python3 -I` run, from the eigenvalues of the 2 × 2 system matrix. The two time constants are 4.16 years and 228.7 years; the fast mode carries 62 % of the equilibrium warming and the slow mode 38 %. The exact solution gives 0.825 K at year 1, 3.573 K at year 10 and 5.544 K at year 300, matching the Euler run to within 0.001 K; halving the step changes the Euler result in the fourth decimal place. So the program solves its equations; whether the equations represent the climate is the validation question left to the Work.
+
+**Work:** run the program in your own environment. Then carry out a short parameter study: vary λ from 0.8 to 1.6 and γ from 0.4 to 1.0, tabulate ECS, TCR and TCR/ECS, and explain which parameter controls which. Compare your ranges with the assessed ECS and TCR ranges in IPCC section 7.5 and say which parameter choices are therefore implausible. Add a second forcing series with a volcanic pulse like the one in the aerosol lesson and show how the deep ocean changes the recovery. Finally, write a one-page criticism of the model as a tool: what it can be used for (explaining why TCR < ECS, emulating global-mean responses), what it cannot represent (regional patterns, feedbacks that change with the warming pattern, carbon-cycle responses), and which test from Goosse's section 3.5 it would fail first.
+
+Numerical methods are in [Read slope fields and approximate solutions with Euler's method](../../../../hephaestus/mathematics/differential-equations-and-dynamical-systems/foundations/Slope-fields-and-Euler-method.lingua#r_J2JRR57BPF4WTTABKCMWGJAMM9) and [Time steps, CFL stability and temporal accuracy](../../../../hephaestus/physics/fluid-dynamics/computation/Time-steps-CFL-stability-and-temporal-accuracy.lingua#r_60M0VT0DEYA3P6E9DC371K6PQT); verification and validation in [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8). The model builds on [Separate radiative forcing, feedback, and climate sensitivity](../foundations/Forcing-feedback-and-climate-sensitivity.lingua#r_5DD111EB3SBVKT1P5G5GK9SAW6) and [Use paleoclimate evidence and climate models without confusing them](../foundations/Paleoclimate-evidence-models-and-projections.lingua#r_7D7FG4P3HWVERWGMVBK6AWD62J).
+
+**Continue:** this is the last round-2 lesson. Return to [Climate science](../Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35) for the advanced and independent work of round 3.
+
+**Return:** [Climate science](../Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+} r_5E1YSW0C3BN3KTRMF6W6W2G5PA

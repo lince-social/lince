@@ -7,6 +7,10 @@ Import "sources/Climate-and-Earths-Energy-Budget-NASA.lingua"
 Import "sources/Global-Warming-Science-MIT-12-340.lingua"
 Import "sources/Normais-Climatologicas-INMET.lingua"
 Import "sources/Mudanca-do-Clima-2021-SPM-Portugues.lingua"
+Import "sources/Climate-Laboratory-Rose.lingua"
+Import "sources/GISTEMP-NASA-GISS.lingua"
+Import "sources/Oceanic-Nino-Index-NOAA-CPC.lingua"
+Import "sources/El-Nino-Oscilacao-Sul-Berlato-Cunha-Fontana.lingua"
 
 Climate science sources — assessments, open textbooks, courses, and records (@clim-sources: 0, is #chapter, #part-of @climate-science) { r_0BA90X5MXZJ7M2CTSE64YN2D14
 Two open textbooks carry the sustained reading: Schmittner for a first pass through observations, theory, carbon and models, and Goosse and colleagues for a more physical treatment. The IPCC assessment checks every claim against the assessed evidence. A NASA feature gives an accessible entry to the energy budget, an MIT course orders the physical topics, the NOAA record supplies real data, INMET's normals give a Brazilian, Portuguese-language dataset for the first lesson, and the Brazilian government's translation of the IPCC Summary for Policymakers gives the assessment in Portuguese.
@@ -20,7 +24,14 @@ Two open textbooks carry the sustained reading: Schmittner for a first pass thro
 - [Normais Climatológicas do Brasil — Instituto Nacional de Meteorologia](sources/Normais-Climatologicas-INMET.lingua#r_2K9MCMB191Q1BFR6JCK3ZERCRX)
 - [Mudança do Clima 2021: A Base Científica, Sumário para Formuladores de Políticas — Brazilian government translation](sources/Mudanca-do-Clima-2021-SPM-Portugues.lingua#r_Z1K30JZT1BTXYRAPCQHV9A6XE7)
 
-All eight were opened on their official pages on 2026-12-10; each Record states what was seen and what was not. Licences differ: IPCC material allows no derivatives, Schmittner, Goosse and MIT OCW are non-commercial, NOAA data are free with citation, the NASA and INMET pages state no licence, and the Portuguese translation keeps the IPCC copyright. Books, reports, course media and datasets stay external; download them into your own study storage, never into this repository.
+Round 2 adds four sources for the major branches: Rose's open, runnable Climate Laboratory for radiation, convection, heat transport and transient models; NASA's GISTEMP for how a gridded temperature record is built; NOAA's Oceanic Niño Index for variability; and, in Portuguese, Berlato, Cunha and Fontana's open book on ENSO in Brazil.
+
+- [The Climate Laboratory — Brian E. J. Rose](sources/Climate-Laboratory-Rose.lingua#r_6272TY0N9R8NY892E8QNK6Y7WA)
+- [GISS Surface Temperature Analysis, version 4 — NASA Goddard Institute for Space Studies](sources/GISTEMP-NASA-GISS.lingua#r_7D1Z1N4X3VARHRQH44NDKZGX9P)
+- [Oceanic Niño Index — NOAA Climate Prediction Center](sources/Oceanic-Nino-Index-NOAA-CPC.lingua#r_636MAVPQMVTE4K196AQ2KJZJ1B)
+- [El Niño Oscilação Sul: clima, vegetação e agricultura — Berlato, Cunha and Fontana](sources/El-Nino-Oscilacao-Sul-Berlato-Cunha-Fontana.lingua#r_7EP1NB8YDG8C52JSFX6QHYRSJV)
+
+All twelve were opened on their official pages or repositories on 2026-12-10; each Record states what was seen and what was not. Rose's book was read through its repository because its rendered lecture pages did not load for an automated fetch, and the Brazilian ENSO book through its catalogue record only. Licences differ: IPCC material allows no derivatives, Schmittner, Goosse and MIT OCW are non-commercial, NOAA data are free with citation, the NASA and INMET pages state no licence, and the Portuguese translation keeps the IPCC copyright. Rose's book is CC BY 4.0, GISTEMP asks for citation and acknowledgement, the NOAA CPC table states no licence, and the ENSO book is CC BY-NC-ND 4.0. Books, reports, course media and datasets stay external; download them into your own study storage, never into this repository.
 
 **Return:** [Climate science](Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
 } r_0BA90X5MXZJ7M2CTSE64YN2D14

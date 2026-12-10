@@ -1,0 +1,84 @@
+Import "../Organic-chemistry.lingua"
+
+Investigate a structure with multinuclear and two-dimensional NMR (@orc-nmr-investigation: 0, is #chapter, #part-of @organic-chemistry, #source "../sources/Lapachol-RMN-Quimica-Nova.lingua#r_7EQ2S4DNV3T9J1F1CHCG37ZCTP", #source "../sources/Organic-Chemistry-Biological-Emphasis-Soderberg.lingua#r_06JQX793RVZ3WSG5Z8J1A7QY8B", #source "../../general-chemistry/sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP") { r_741YKPYFAWNYD8NYBX5J6HJ4W8
+**Read:** [Lapachol como modelo para o ensino de RMN: modificação estrutural e caracterização](../sources/Lapachol-RMN-Quimica-Nova.lingua#r_7EQ2S4DNV3T9J1F1CHCG37ZCTP), in full, with its section on structural characterisation by one- and two-dimensional nuclear magnetic resonance; [Organic Chemistry with a Biological Emphasis, version 2.0 — Tim Soderberg](../sources/Organic-Chemistry-Biological-Emphasis-Soderberg.lingua#r_06JQX793RVZ3WSG5Z8J1A7QY8B), chapter 5, Structure Determination II, in full; spectra of your own chosen compounds in the [NIST Chemistry WebBook — evaluated properties and their sources](../../general-chemistry/sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP).
+
+This is the round's investigation. Round 1 identified a small molecule from a mass spectrum, an infrared spectrum and a one-dimensional proton spectrum. Here you will carry out the full argument a chemist actually makes: narrow the molecular formula from an accurate mass, count rings and double bonds, decide whether the coupling patterns may be read by the simple rules at all, and then use carbon, multiplicity-edited and two-dimensional experiments to connect the fragments. The Brazilian article read here supplies a complete worked case — a natural product and two derivatives, with proton, carbon, DEPT-135, HSQC and HMBC data — and it is the model for the analysis you will repeat on a compound of your own.
+
+Four ideas carry most of the work. First, **the formula comes before the structure**: an accurate mass with an uncertainty of a few parts per million usually leaves one plausible formula, and the ring-plus-double-bond count that follows from it, already used in round 1, bounds what the skeleton can be. Second, **chemical shift is a field-independent quantity but splitting is not**: a separation in parts per million becomes a separation in hertz only once the spectrometer frequency is fixed, and the simple multiplet rules hold only when the coupling constant is small against that separation, conventionally when the ratio is below about a tenth. Third, **carbon spectra count carbons and multiplicity-edited experiments classify them**: a DEPT-135 experiment distinguishes carbons bearing one, two or three hydrogens from those bearing none, which the article uses to prove that a side chain has become saturated. Fourth, **two-dimensional experiments give connectivity rather than inventory**: a one-bond proton–carbon correlation assigns each proton to its own carbon, and a long-range correlation reaches two or three bonds, which is what establishes how fragments are joined and is the evidence the article uses for ring closure.
+
+The programme below does the quantitative part of this reasoning, which is the part that is easy to get wrong by hand: enumerating the formulas compatible with an accurate mass, computing the ring-and-double-bond count, converting shifts to hertz at a stated field, and deciding whether a multiplet is in the first-order regime.
+
+```python file=nmr_structure.py
+import json, math
+
+MONO = {"C": 12.0, "H": 1.0078250319, "N": 14.0030740052, "O": 15.9949146221, "S": 31.97207069}
+AVG = {"C": 12.011, "H": 1.008, "N": 14.007, "O": 15.999, "S": 32.06}
+
+def mass(formula, table):
+    return sum(table[el] * n for el, n in formula.items())
+
+def dbe(f):
+    """Rings plus double bonds for C, H, N; O and S do not enter."""
+    return f.get("C", 0) - f.get("H", 0) / 2 + f.get("N", 0) / 2 + 1
+
+def candidates(target, tol_ppm=5.0, max_c=20, max_o=8, max_n=2):
+    """Every CHNO formula whose monoisotopic mass matches, with a non-negative integer DBE."""
+    found = []
+    tol = target * tol_ppm * 1e-6
+    for c in range(1, max_c + 1):
+        for n in range(max_n + 1):
+            for o in range(max_o + 1):
+                rest = target - c * MONO["C"] - n * MONO["N"] - o * MONO["O"]
+                h = round(rest / MONO["H"])
+                if h < 0:
+                    continue
+                f = {"C": c, "H": h, "N": n, "O": o}
+                if abs(mass(f, MONO) - target) <= tol and dbe(f) >= 0 and float(dbe(f)).is_integer():
+                    found.append({"formula": f, "mono": round(mass(f, MONO), 5),
+                                  "error_ppm": round(1e6 * (mass(f, MONO) - target) / target, 2),
+                                  "DBE": dbe(f), "average_mass": round(mass(f, AVG), 3)})
+    return found
+
+def hz(delta_ppm, spectrometer_mhz):
+    return delta_ppm * spectrometer_mhz
+
+def coupling_regime(j_hz, delta_ppm, spectrometer_mhz):
+    dnu = hz(delta_ppm, spectrometer_mhz)
+    ratio = j_hz / dnu if dnu else float("inf")
+    return {"delta_nu_Hz": round(dnu, 1), "J_over_delta_nu": round(ratio, 3),
+            "first_order_ok": ratio < 0.1}
+
+if __name__ == "__main__":
+    out = {
+        "candidates_5ppm": candidates(242.09429, 5.0),
+        "candidate_count_at_50ppm": len(candidates(242.09429, 50.0)),
+        "candidate_count_at_200ppm": len(candidates(242.09429, 200.0)),
+        "lapachol": {"mono": round(mass({"C": 15, "H": 14, "O": 3}, MONO), 5),
+                     "average": round(mass({"C": 15, "H": 14, "O": 3}, AVG), 3),
+                     "DBE": dbe({"C": 15, "H": 14, "O": 3})},
+        "sulfonic_derivative": {"average": round(mass({"C": 15, "H": 14, "O": 6, "S": 1}, AVG), 3),
+                                "DBE": dbe({"C": 15, "H": 14, "O": 6})},
+        "two_methyl_singlets": {"separation_ppm": round(1.77 - 1.43, 2),
+                                "at_400_MHz_Hz": hz(1.77 - 1.43, 400),
+                                "at_90_MHz_Hz": round(hz(1.77 - 1.43, 90), 1)},
+        "ch2_triplets": coupling_regime(7.0, 2.38 - 1.81, 400),
+        "ch2_triplets_at_90MHz": coupling_regime(7.0, 2.38 - 1.81, 90),
+        "close_pair_at_400MHz": coupling_regime(7.0, 0.05, 400),
+        "carbonyl_shift_change": {"para_quinone": [184.7, 181.8], "difference_ppm": round(184.7 - 181.8, 1)},
+    }
+    print(json.dumps(out, indent=1, sort_keys=True))
+```
+
+**Results, run on 2026-12-10 with Python 3.** For a measured monoisotopic mass of 242.09429, searched over carbon, hydrogen, nitrogen and oxygen with up to twenty carbons, eight oxygens and two nitrogens, a tolerance of 5 ppm leaves exactly one candidate, C15H14O3, with an error of 0.02 ppm, nine rings plus double bonds and an average molar mass of 242.274 g/mol. Loosening the tolerance to 50 ppm admits five candidates and 200 ppm admits eighteen, which is the whole case for accurate mass measurement in one line: the instrument's resolution, not the arithmetic, decides how much the formula is worth. The article's three compounds illustrate the next step: lapachol and the cyclisation product it is converted into are isomers, both C15H14O3 with nine rings plus double bonds, so no formula and no ring count can distinguish them and the distinction must come from the spectra; the sulfonic-acid derivative, C15H14O6S, has an average molar mass of 322.331 g/mol and the same ring-and-double-bond count, since sulfur and oxygen do not enter it.
+
+The coupling arithmetic then shows which spectra can be read simply. The two methyl singlets reported for the sulfonated derivative at 1.43 and 1.77 ppm are separated by 0.34 ppm, which is 136 Hz at 400 MHz but only 30.6 Hz at 90 MHz. The two methylene triplets of the cyclised compound at 2.38 and 1.81 ppm are 228 Hz apart at 400 MHz, so with a coupling constant of about 7 Hz the ratio is 0.031 and the first-order triplet pattern is justified; at 90 MHz the same pair is 51 Hz apart, the ratio rises to 0.136, and the pattern begins to distort. For a pair separated by only 0.05 ppm the ratio at 400 MHz is already 0.35, and no counting rule applies. The carbonyl region makes the structural point of the article: the two carbonyl carbons of the starting material at 184.7 and 181.8 ppm, separated by 2.9 ppm, move to the values characteristic of the adjacent-carbonyl isomer after cyclisation, and the hydroxyl proton near 7.34 ppm disappears — two independent observations of the same event.
+
+**Checks.** Three independent checks were run on 2026-12-10. A limiting case: the enumeration applied to the mass of benzene recovers C6H6 with four rings plus double bonds, and applied to methane recovers CH4 with zero, so the counting formula behaves at both ends. An internal consistency check: for every candidate returned, the monoisotopic mass recomputed from the formula reproduces the search mass within the stated tolerance, and the ring-and-double-bond count is a non-negative integer, which is what rejects formulas such as C15H15O3 that the mass alone would allow within a loose window. A unit check: the hertz conversion was verified by hand at two fields, 0.10 ppm giving 40 Hz at 400 MHz and 9 Hz at 90 MHz, and the ratios were recomputed independently. These checks establish that the programme implements the stated model; they do not establish that any particular assignment is right, which is what the two-dimensional data are for.
+
+**Work:** run the programme and reproduce the results. Then carry out the full analysis on a compound of your own: obtain an accurate mass if you can, or a nominal mass with an isotope pattern, enumerate the candidate formulas, and state how many survive at the resolution you actually have. Convert every reported shift difference in its proton spectrum into hertz at the field used and mark which multiplets are safe to count and which are not. Then assign each proton to a carbon through a one-bond correlation and justify two skeletal connections through long-range correlations, writing down for each assignment the alternative you rejected and the datum that rejected it. Finally, read the article's own caution — it reports that the proton integration of its sulfonated derivative is inconsistent with the structure and attributes this to interactions with the deuterated solvent — and write a paragraph on how you would decide whether such a discrepancy is an artefact or evidence against a proposed structure.
+
+**Continue:** this is the last round-2 lesson; round 3 continues the subject with biomolecules as organic structures, physical organic chemistry, retrosynthesis and the critical reading of a paper's structural evidence. Return to the entrance for the unfinished scope.
+
+**Return:** [Organic chemistry](../Organic-chemistry.lingua#r_6HKENEEN1T52PB3XZ1H3FZNTW8).
+} r_741YKPYFAWNYD8NYBX5J6HJ4W8

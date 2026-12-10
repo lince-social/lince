@@ -4,6 +4,8 @@ Import "sources/Organic-Chemistry-Biological-Emphasis-Soderberg.lingua"
 Import "sources/MIT-Organic-Chemistry-I-5-12.lingua"
 Import "sources/IUPAC-Brief-Guide-Organic-Nomenclature.lingua"
 Import "sources/Quimica-Organica-Teorica-UFPA.lingua"
+Import "sources/MIT-Organic-Chemistry-II-5-13.lingua"
+Import "sources/Lapachol-RMN-Quimica-Nova.lingua"
 
 Organic chemistry sources — open textbooks, a course, nomenclature, and a Brazilian text (@orc-sources: 0, is #chapter, #part-of @organic-chemistry) { r_2ZHDMMSVHNSTDG2B0906MZAFBD
 McMurry's OpenStax textbook is the reading spine, and Soderberg's book teaches the same mechanisms through enzyme-catalysed reactions. MIT 5.12 supplies independent problems and exams, the IUPAC brief guide is the authority for names, and the UFPA book is the Portuguese-language companion for the whole foundation. Spectra for the last lesson come from the shared [NIST Chemistry WebBook — evaluated properties and their sources](../general-chemistry/sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP). Source links do not add a Record to the subject's learning selection.
@@ -13,6 +15,8 @@ McMurry's OpenStax textbook is the reading spine, and Soderberg's book teaches t
 - [Organic Chemistry I — MIT 5.12, Spring 2003](sources/MIT-Organic-Chemistry-I-5-12.lingua#r_0BZHVNTYH8G34G5ASTB1VZFTJ4) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
 - [Brief Guide to the Nomenclature of Organic Chemistry — IUPAC Technical Report](sources/IUPAC-Brief-Guide-Organic-Nomenclature.lingua#r_0JY5Z0EA6GRMRG5T3216E6HGBR) — free web version, copyright IUPAC.
 - [Química orgânica teórica — Ana Julia de Aquino Silveira, UFPA](sources/Quimica-Organica-Teorica-UFPA.lingua#r_2F3FSSG0CQ42Y0FBG8ZZ7C06EG) — Portuguese, CC BY-NC-ND 4.0.
+- [Organic Chemistry II — MIT 5.13, Fall 2006, Berkowski and Jamison](sources/MIT-Organic-Chemistry-II-5-13.lingua#r_7A02KXAPVCHJS4V34R947MVYFT) — MIT OpenCourseWare, CC BY-NC-SA 4.0. Added in round 2 for pericyclic chemistry, advanced stereochemistry and the second-semester functional groups.
+- [Lapachol como modelo para o ensino de RMN: modificação estrutural e caracterização](sources/Lapachol-RMN-Quimica-Nova.lingua#r_7EQ2S4DNV3T9J1F1CHCG37ZCTP) — Portuguese, Química Nova, CC BY 4.0. Added in round 2 as the published one- and two-dimensional data set behind the investigation.
 
 All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The UFPA PDF, Soderberg's PDF volumes and the MIT handouts were not opened. Books, PDFs, spectra and course media stay external to this repository.
 

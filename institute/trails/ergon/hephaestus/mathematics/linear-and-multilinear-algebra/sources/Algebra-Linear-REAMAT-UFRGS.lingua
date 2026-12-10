@@ -7,6 +7,8 @@ Organized by Diego Marcon Farias, Fabio Souto de Azevedo, Pedro Henrique de Alme
 
 **Inspected on 10 December 2026:** the project and organizers pages, the licence statement and the HTML table of contents. The chapters are named by teaching week. Used here: 3.1 Dependência e independência linear; 3.3 Transformações lineares; 3.4 Matriz de uma transformação linear; 6.1 Espaços vetoriais; 6.2 Bases de espaços vetoriais; 6.3 Teorema do núcleo e da imagem; 6.4 Matriz de mudança de coordenadas; 7.1–7.3 Determinantes and their properties; 8.2 Autovalores, autovetores e autoespaços associados; 8.3 Diagonalização; 12.1 Matrizes simétricas; 12.3 Matrizes simétricas e prova do Teorema Espectral. No PDF link was offered on the landing page.
 
+**Round 2 inspection, 10 December 2026:** the HTML table of contents again. Added for round 2: 10.1 Projeção ortogonais sobre subespaços; 10.4 Fatoração QR e matrizes ortogonais; 10.5 Matrizes Ortogonais preservam comprimento e ângulo; 12.2 Problemas de otimização restritos à esfera. The book still has no Jordan form, exterior powers or polar decomposition, so the round-2 operator lessons have no Portuguese reading; this gap is recorded in the entrance.
+
 **How to use it:** this is the Portuguese companion to the first six lessons. It is a first course: it has no singular value decomposition, dual spaces, bilinear forms or tensors, so later lessons rely on the English books.
 
 **Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).

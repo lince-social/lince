@@ -5,15 +5,14 @@ name: Stage checks
 # test feedback before it is merged. Main's release build stays in build.yml.
 #
 # Each crate is tested with the features the whole workspace's build gives it (what
-# `cargo test --workspace` and the nightly run give it), not only its defaults: cargo unifies
+# `cargo test --workspace` gives it), not only its defaults: cargo unifies
 # features only across the packages one command selects, so lince-resources tested alone used to
 # compile its `publication`-gated tests (tests/ergon.rs, tests/publications.rs, tests/medicine.rs)
-# out, and they rotted unseen until the nightly run.
+# out, and they rotted unseen until a whole-workspace run found them.
 #
-# Nightly only: lince-resources' tests/ergon.rs runs 78 to 107 minutes (4695 s in nightly run
-# 48460025999, 6411 s here in run 48471908950, whose job took 112 of its 120 minutes), too long
-# for this job next to any other crate, so a push does not run it; the nightly run does, every
-# night. A dispatch with `nightly_only` and `packages: lince-resources` alone runs it here too.
+# Long tests: lince-resources' tests/ergon.rs runs 78 to 107 minutes (6411 s in run 48471908950,
+# whose job took 112 of its 120 minutes), too long for this job next to any other crate, so a push
+# does not run it. A dispatch with `long_tests` and `packages: lince-resources` alone runs it.
 on:
   push:
     branches:
@@ -24,8 +23,8 @@ on:
         description: Space-separated package names to check (empty = the crates changed against main)
         type: string
         default: ''
-      nightly_only:
-        description: Also run the nightly-only test targets (lince-resources tests/ergon.rs, up to 107 minutes; dispatch it with lince-resources alone)
+      long_tests:
+        description: Also run the long test targets (lince-resources tests/ergon.rs, up to 107 minutes; dispatch it with lince-resources alone)
         type: boolean
         default: false
 
@@ -92,13 +91,13 @@ jobs:
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "Checking: ${packages:-nothing}"
       # The cargo runs that test the selected crates, each with the features the workspace-wide
-      # resolve gives it (its dependents' and dev-dependents' requests included, as nightly does).
+      # resolve gives it (its dependents' and dev-dependents' requests included).
       - name: Plan the test runs
         id: plan
         if: steps.crates.outputs.packages != ''
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
-          NIGHTLY_ONLY: ${{ inputs.nightly_only || false }}
+          LONG_TESTS: ${{ inputs.long_tests || false }}
         run: |
           set -euo pipefail
           cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu > "$RUNNER_TEMP/metadata.json"
@@ -107,19 +106,19 @@ jobs:
           import os
           from pathlib import Path
 
-          # Test targets that run only in the nightly run (see the top of this file), unless the
-          # dispatch asks for them.
-          NIGHTLY_ONLY = {
+          # Test targets a push leaves out (see the top of this file), unless the dispatch asks for
+          # them.
+          LONG = {
               "lince-resources": ["ergon"],  # 78 to 107 minutes
           }
           # Crates tested with their own features in a cargo run of their own: lince-compositor's
           # integration tests hang one after another when its dependencies carry the workspace's
-          # features (capture, dmabuf, dnd: nightly runs 48405736226, 48426853717, 48444477943),
+          # features (capture, dmabuf, dnd: runs 48405736226, 48426853717, 48444477943),
           # which would hold this job to its time limit.
           OWN_FEATURES = {"lince-compositor"}
 
           packages = os.environ["PACKAGES"].split()
-          long = os.environ["NIGHTLY_ONLY"] == "true"
+          long = os.environ["LONG_TESTS"] == "true"
           meta = json.loads(Path(os.environ["RUNNER_TEMP"], "metadata.json").read_text())
           members = {p["name"]: p for p in meta["packages"] if p["id"] in set(meta["workspace_members"])}
           resolved = {node["id"]: node["features"] for node in meta["resolve"]["nodes"]}
@@ -133,12 +132,12 @@ jobs:
               return {"packages": " ".join(names), "targets": targets,
                       "features": ",".join(f for n in names for f in features(n))}
 
-          skipped = {n: NIGHTLY_ONLY[n] for n in packages if n in NIGHTLY_ONLY and n in members and not long}
+          skipped = {n: LONG[n] for n in packages if n in LONG and n in members and not long}
           together = [n for n in packages if n not in OWN_FEATURES and n not in skipped]
           runs = [run(together)] if together else []
           runs += [run([n]) for n in packages if n in OWN_FEATURES]
           for name, excluded in skipped.items():
-              # The crate's targets as `cargo test` would pick them, less the nightly-only tests;
+              # The crate's targets as `cargo test` would pick them, less the long tests;
               # cargo runs its doc-tests only on their own.
               targets = members[name]["targets"]
               kinds = lambda t: set(t["kind"])
@@ -150,7 +149,7 @@ jobs:
               runs.append(run([name], " ".join(selection)))
               if any(t.get("doctest", True) for t in library):
                   runs.append(run([name], "--doc"))
-              print(f"::notice::Nightly only, not run here: {name} " + ", ".join(f"tests/{t}.rs" for t in excluded))
+              print(f"::notice::Long tests, not run on a push: {name} " + ", ".join(f"tests/{t}.rs" for t in excluded))
 
           all_features = ",".join(f for n in packages for f in features(n))
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:

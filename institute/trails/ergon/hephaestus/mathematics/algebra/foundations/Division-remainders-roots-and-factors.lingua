@@ -1,0 +1,19 @@
+Import "../Algebra.lingua"
+
+Divide polynomials and connect remainders, roots and factors (@alg-division: 0, is #chapter, #part-of @algebra, #source "../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD", #source "../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9", #algebra "Quadratic-equations-and-the-discriminant.lingua#r_16RH2P5XEWJ7S5PH94ZFWFFBM6") { r_0TS83P5C0PVFSVJ7TAVFY41NK8
+**Read:** [College Algebra 2e — Abramson and contributors, OpenStax](../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD), 5.4 Dividing Polynomials and 5.5 Zeros of Polynomial Functions, in full with exercises; [Abstract Algebra: Theory and Applications, 2026 edition — Thomas W. Judson](../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9), chapter 2 The Integers, for the analogous division of whole numbers.
+
+Whole numbers can be divided with remainder: 17 = 5·3 + 2, with remainder smaller than the divisor. Polynomials obey the same pattern. If f and g are polynomials with real coefficients and g is not zero, there are unique polynomials q (the quotient) and r (the remainder) with f = g·q + r, where r is zero or has degree smaller than that of g. Long division constructs q one term at a time: each step removes the current leading term of what remains, so the degree strictly decreases and the process must stop.
+
+Dividing by a degree-1 polynomial x − c leaves a remainder that is a constant. Substituting x = c into f = (x − c)q + r makes the first term vanish, so the remainder equals f(c). This is the remainder theorem. Its immediate consequence, the factor theorem, says that c is a root of f (f(c) = 0) exactly when x − c divides f. Roots and linear factors are the same information in two languages, which is why finding one root of a cubic reduces the problem to a quadratic.
+
+**Worked example.** Let f(x) = 2x³ − 3x² − 11x + 6. Trying small divisors of the constant term, f(3) = 54 − 27 − 33 + 6 = 0, so x − 3 is a factor. Long division gives f(x) = (x − 3)(2x² + 3x − 2) with remainder 0, and the quadratic factors as (2x − 1)(x + 2). The roots are 3, 1/2 and −2. Independently, the product of the roots of a cubic with leading coefficient 2 and constant 6 must be −6/2 = −3, and indeed 3·(1/2)·(−2) = −3. The division and all three roots were checked with exact rational arithmetic in Python on 2026-12-10.
+
+The rational-root test explains why trying divisors of the constant term was sensible: for a polynomial with integer coefficients, any rational root p/q in lowest terms has p dividing the constant term and q dividing the leading coefficient. It gives a finite list of candidates, not a guarantee that any of them is a root. Proving the uniqueness of quotient and remainder is a good exercise in the style of [Build a proof from definitions and preserved assumptions](../../core/Proof-from-definitions-and-preserved-assumptions.lingua#r_0616F35DE35A48DA7F91EC9D6A): suppose two pairs work, subtract, and compare degrees.
+
+**Work:** divide x⁴ − 1 by x² + 1 and by x − 1, then write x⁴ − 1 as a product of three factors. Use the remainder theorem to find the remainder of x¹⁰⁰ + x + 1 on division by x + 1 without dividing. Prove the uniqueness of quotient and remainder, stating exactly where you use that the leading coefficient of g is nonzero.
+
+**Continue:** [Solve quadratic equations by completing the square and read what the discriminant decides](Quadratic-equations-and-the-discriminant.lingua#r_16RH2P5XEWJ7S5PH94ZFWFFBM6).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_0TS83P5C0PVFSVJ7TAVFY41NK8

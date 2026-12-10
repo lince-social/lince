@@ -1,0 +1,24 @@
+Import "Algebra.lingua"
+Import "sources/College-Algebra-2e-OpenStax.lingua"
+Import "sources/REAMAT-Pre-calculo.lingua"
+Import "sources/Judson-Abstract-Algebra-2026.lingua"
+Import "sources/MIT-OCW-18-701-Algebra-I.lingua"
+Import "sources/Milne-Group-Theory.lingua"
+Import "sources/Maier-Algebra-I-UnB.lingua"
+
+Algebra sources — school algebra, groups, rings and fields (@alg-sources: 0, is #chapter, #part-of @algebra) { r_2N56FB0DMFDJAH9A10GNQ6RZ2G
+The books carry the sustained reading; the lessons give original connecting explanations, worked examples with checked numbers, and exercises. Open licences, free-to-read material without a reuse licence, and commercial texts referred to by open courses are identified separately in each Record. Source links do not add a Record to the `algebra` learning selection.
+
+- [College Algebra 2e — Abramson and contributors, OpenStax](sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD): the elementary spine (expressions, polynomials, equations, division, zeros).
+- [Pré-cálculo: Um Livro Colaborativo — REAMAT, UFRGS](sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX): Brazilian Portuguese review of algebraic expressions, polynomials and equations.
+- [Abstract Algebra: Theory and Applications, 2026 edition — Thomas W. Judson](sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9): the structural spine (groups, cosets, rings, polynomials, fields).
+- [Algebra I, MIT 18.701, Fall 2010 — Michael Artin, MIT OpenCourseWare](sources/MIT-OCW-18-701-Algebra-I.lingua#r_4THVS2SDY547RFKHQAG6ZFZKX1): a more demanding course sequence over the same group material.
+- [Group Theory, version 4.01 — J. S. Milne](sources/Milne-Group-Theory.lingua#r_56WNJ7A5H375DMCG7P0Q9NE7FF): compact notes for comparison and for later rounds.
+- [Álgebra I, Álgebra Abstrata: texto de aula — Rudolf R. Maier, UnB](sources/Maier-Algebra-I-UnB.lingua#r_57J0FVM6EM0SCB0M3EMR7W74KR): Portuguese structural companion.
+
+Shared Mathematics sources also used: [Abstract Algebra Theory and Applications Judson 2011](../sources/Abstract-Algebra-Theory-and-Applications-Judson-2011.lingua#r_0066E963AE44EE421A173499DF), the fixed edition behind the foundations branch, and [Book of Proof — Richard Hammack](../sources/Book-of-Proof-Hammack.lingua#r_027C6E588EEF719F2C13655FF8) for proof technique.
+
+Access, licences and chapter lists were checked on 2026-12-10 where hosts permitted. Books, PDFs and course media stay external; download authorized copies to your own study storage when useful, never into this repository.
+
+**Return:** [Algebra](Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_2N56FB0DMFDJAH9A10GNQ6RZ2G

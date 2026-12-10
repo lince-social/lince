@@ -1,0 +1,19 @@
+Import "../Algebra.lingua"
+
+Describe symmetries as invertible operations that compose (@alg-symmetry: 0, is #chapter, #part-of @algebra, #source "../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9", #source "../sources/MIT-OCW-18-701-Algebra-I.lingua#r_4THVS2SDY547RFKHQAG6ZFZKX1", #algebra "Cyclic-groups-and-the-order-of-an-element.lingua#r_19KJ22NA87DZJHHZW5HT4848VJ") { r_17XTBWM9E4Y1PAHK9BBXB5SB1V
+**Read:** [Abstract Algebra: Theory and Applications, 2026 edition — Thomas W. Judson](../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9), chapter 3 Groups (its opening on symmetries) and chapter 5 Permutation Groups, in full; [Algebra I, MIT 18.701, Fall 2010 — Michael Artin, MIT OpenCourseWare](../sources/MIT-OCW-18-701-Algebra-I.lingua#r_4THVS2SDY547RFKHQAG6ZFZKX1), the session SES 2 The symmetric group Sn, subgroups.
+
+Take a cardboard equilateral triangle with its corners labelled 0, 1 and 2, lying in a triangular hole. A symmetry is a way of picking it up and putting it back so that it fills the hole again. There are exactly six: leave it alone (call this e), rotate by 120° or 240° (r and r²), or flip it over one of its three axes. Each symmetry is recorded by where it sends the corner labels, so it is a permutation — a bijection from {0, 1, 2} to itself. The shared lesson [Use functions and fibers to justify a counting argument](../../core/Use-functions-and-fibers-to-justify-a-counting-argument.lingua#r_007F005168981CB5DB6A4D8B3A) explains bijections and why they have inverses.
+
+Doing one symmetry and then another is again a symmetry. Write st for "first t, then s", as for composed functions. Composition is associative because function composition is; e does nothing; each symmetry can be undone by another. These three facts — associativity, an identity and inverses — are exactly the group axioms that the foundations branch states in [Build modular operations and distinguish algebraic axioms](../../foundations-and-structures/Build-modular-operations-and-distinguish-algebraic-axioms.lingua#r_00A4387C8D4F6566D2B3E39253). Here they appear with a group whose operation is not commutative.
+
+**Worked example.** Let r send 0→1, 1→2, 2→0 and let s be the flip fixing corner 0 and exchanging 1 and 2. Compute sr: r sends 0 to 1, and s sends 1 to 2, so sr sends 0 to 2; similarly 1→0 and 2→1. Now rs: s fixes 0 and r sends it to 1, so rs sends 0 to 1. Since sr and rs disagree at corner 0, rs ≠ sr. One also finds sr = r²s, so every product of r's and s's can be rewritten as one of e, r, r², s, rs, r²s. In cycle notation r = (0 1 2) and s = (1 2). All six compositions were checked by computer on 2026-12-10 by composing the label lists directly.
+
+Permutations of n labels form the symmetric group Sₙ, with n! elements; the triangle's group is all of S₃, since every permutation of three corners is realized by some motion. A square has eight symmetries, but S₄ has 24 permutations, so most rearrangements of a square's corners cannot be performed rigidly. Cycle notation makes products quick to compute: follow each label through the factors from right to left.
+
+**Work:** write the full 6×6 composition table of the triangle's symmetries and identify each element's inverse. List the eight symmetries of a square as permutations of its corners and find two that do not commute. Compute (1 2 3)(2 3 4) in S₄ and write the result in cycle notation.
+
+**Continue:** [Generate cyclic subgroups and measure the order of an element](Cyclic-groups-and-the-order-of-an-element.lingua#r_19KJ22NA87DZJHHZW5HT4848VJ).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_17XTBWM9E4Y1PAHK9BBXB5SB1V

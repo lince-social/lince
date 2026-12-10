@@ -1,0 +1,20 @@
+Import "Optimisation-and-operations-research.lingua"
+Import "sources/Convex-Optimization-Boyd-Vandenberghe.lingua"
+Import "sources/Algorithms-for-Optimization-Kochenderfer-Wheeler.lingua"
+Import "sources/First-Course-in-Linear-Optimization-Lee.lingua"
+Import "sources/MIT-15-053-Optimization-Methods.lingua"
+Import "sources/Programacao-linear-Lanzer-Ipea.lingua"
+
+Optimisation and operations research sources — open books, a course and a Brazilian text (@opt-sources: 0, is #chapter, #part-of @optimisation-and-operations-research) { r_0S0S3SD5J2QD684FR6D0Z0D88B
+Two books carry the round-1 reading: Jon Lee's openly licensed linear-optimization book for formulations, the simplex method, duality and integer models, and Boyd and Vandenberghe for convexity, duality and descent methods. Kochenderfer and Wheeler supply runnable algorithms, MIT 15.053 supplies operations-research formulations and problem sets, and Lanzer's Ipea book is the Portuguese companion for linear programming and its economic reading.
+
+- [A First Course in Linear Optimization — Jon Lee](sources/First-Course-in-Linear-Optimization-Lee.lingua#r_0SG86TKXJB8KWD249NGF8N5YGA) — CC BY 3.0 (version 3.00).
+- [Convex Optimization — Stephen Boyd and Lieven Vandenberghe](sources/Convex-Optimization-Boyd-Vandenberghe.lingua#r_0X4ZVN8X8CJKDHM51YMR74JSBV) — free web PDF, publisher's copyright.
+- [Algorithms for Optimization — Mykel J. Kochenderfer and Tim A. Wheeler](sources/Algorithms-for-Optimization-Kochenderfer-Wheeler.lingua#r_0ZD3ATEWQ2Y661N7WKKTC593VE) — free PDF, CC BY-NC-ND.
+- [Optimization Methods in Management Science — MIT OpenCourseWare 15.053](sources/MIT-15-053-Optimization-Methods.lingua#r_10MSP6XFCQMNY1QNNM9MCCR0P2) — CC BY-NC-SA 4.0.
+- [Programação linear: conceitos e aplicações — Edgar Augusto Lanzer](sources/Programacao-linear-Lanzer-Ipea.lingua#r_11JWAQYN4BF1K5B4GPG5XRBABK) — Ipea open access, reproduction with citation, non-commercial.
+
+All five were checked on 2026-12-10. Each Record says exactly what was opened: title and copyright pages and tables of contents for Boyd–Vandenberghe and Lee; landing pages only for Kochenderfer–Wheeler, MIT 15.053 and Lanzer, whose PDFs were not read. No source text, figure or PDF is stored in Lince. Queueing, inventory, scheduling, stochastic and robust optimisation, and optimal control will need further sources in round 2.
+
+**Return:** [Optimisation and operations research](Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+} r_0S0S3SD5J2QD684FR6D0Z0D88B

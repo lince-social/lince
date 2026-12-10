@@ -1,0 +1,13 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+
+Solid Mechanics lecture notes — Piaras Kelly (@csm-kelly: 0, is #reference, #part-of @csm-sources) { r_AMBMZDEW57HRN483DCDFAYJQ16
+Piaras Kelly. Solid Mechanics lecture notes: Part I, An Introduction to Solid Mechanics; Part II, Engineering Solid Mechanics — small strain; Part III, Foundations of Continuum Mechanics; Part IV, Material Models in Continuum Solid Mechanics (under reconstruction). Department of Engineering Science, University of Auckland, sections dated 2015–2024. English. [Index of the four parts](https://pkel015.connect.amazon.auckland.ac.nz/SolidMechanicsBooks/index.html) · [Part I contents](https://pkel015.connect.amazon.auckland.ac.nz/SolidMechanicsBooks/Part_I/index.html) · [Part III contents](https://pkel015.connect.amazon.auckland.ac.nz/SolidMechanicsBooks/Part_III/index.html).
+
+Part I is the main spine of the round-1 foundation. Its inspected contents run: 1 Introduction; 2 Statics of Rigid Bodies; 3 Stress (3.1 Surface and Contact Stress, 3.2 Body Forces, 3.3 Internal Stress, 3.4 Equilibrium of Stress, 3.5 Plane Stress); 4 Strain (4.1 Strain, 4.2 Plane Strain, 4.3 Volumetric Strain); 5 Material Behaviour and Mathematical Modelling (including 5.4 The Continuum); 6 Linear Elasticity; 7 Applications of Elasticity (axial deformation, torsion, 7.3 Pressure Vessels, beams, buckling); 8 Energy and Virtual Work; 9 Failure; 10 Viscoelasticity; 11 Plasticity; 12 Viscoplasticity. Sections marked with an asterisk are advanced and may be left for a later round.
+
+Part III is for the later, tensor-based branch: 1 Vectors and Tensors, 2 Kinematics (motion, deformation and strain, material time derivatives, small strain theory, objectivity), 3 Stress and the Balance Principles, 4 Thermomechanics, 5 Constitutive Theory. It is aimed at graduate students and advanced undergraduates; do not start there.
+
+The Part I contents page states a Creative Commons Attribution-NonCommercial-NoDerivs 3.0 Unported licence and that the notes are a teaching resource anyone may use. The NoDerivs term means the notes can be linked and read but not adapted; this trail writes its own explanations. Contents of Parts I and III, section dates and the licence were inspected on 2026-12-10; individual section texts and answers were not audited.
+
+**Return:** [Continuum and solid mechanics sources — open books, course notes and a Brazilian apostila](../Sources.lingua#r_0PXHS2QBTEX4TC8AY79ZSTGFMC).
+} r_AMBMZDEW57HRN483DCDFAYJQ16

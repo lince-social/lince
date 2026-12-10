@@ -1,0 +1,11 @@
+Import "../Climate-science.lingua"
+
+Trends in Atmospheric Carbon Dioxide — NOAA Global Monitoring Laboratory (@clim-noaa-co2: 0, is #reference, #part-of @clim-sources) { r_1B13PFHBV7JHK45K9JC5DAWS16
+NOAA Global Monitoring Laboratory, with Scripps Institution of Oceanography. Trends in Atmospheric Carbon Dioxide, Mauna Loa record. Data contact Dr. Xin Lan (NOAA/GML); suggested credit "Dr. Xin Lan, NOAA/GML (gml.noaa.gov/ccgg/trends/) and Dr. Ralph Keeling, Scripps Institution of Oceanography (scrippsco2.ucsd.edu/)". English. [Trends page](https://gml.noaa.gov/ccgg/trends/), [data page](https://gml.noaa.gov/ccgg/trends/data.html) and [annual mean file](https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_mlo.txt).
+
+The annual file lists year, annual mean mole fraction in dry air (ppm) and an uncertainty, defined as the standard deviation of differences between annual means determined independently by NOAA and Scripps. Values read on 2026-12-10 from the file created 19 November 2026: 1959 315.98, 1960 316.91, 1990 354.45, 2000 369.71, 2010 390.10, 2020 414.21, 2023 421.08, 2024 424.61 and 2025 427.35 ppm, each with uncertainty 0.12 ppm. The header says that 1958–1974 data come from C. David Keeling (Scripps), that the latest year may still change, and that Mauna Loa measurements stopped on 29 November 2022 after the eruption and resumed in July 2023, with Maunakea data filling the gap. The trends page then showed 426.69 ppm for October 2026.
+
+Terms: the file states the data are freely available to the public and the scientific community and asks for citation; it suggests co-authorship when the data are central to a publication. Re-read the file when you use it; values used in lessons are dated to this check. The dataset is linked, never copied into this repository.
+
+**Return:** [Climate science sources — assessments, open textbooks, courses, and records](../Sources.lingua#r_0BA90X5MXZJ7M2CTSE64YN2D14).
+} r_1B13PFHBV7JHK45K9JC5DAWS16

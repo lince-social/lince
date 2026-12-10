@@ -4,6 +4,9 @@ Import "sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua"
 Import "sources/Introduction-to-Dynamical-Systems-and-Chaos-Feldman.lingua"
 Import "sources/ChaosBook-Cvitanovic.lingua"
 Import "sources/Mecanica-Classica-Lesche-UFJF.lingua"
+Import "sources/Modeling-and-Analysis-of-Complex-Systems-Sayama.lingua"
+Import "sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua"
+Import "sources/Deterministic-Chaos-Theory-Cattani-RBEF.lingua"
 
 Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes (@nlp-sources: 0, is #chapter, #part-of @nonlinear-physics-and-complex-systems) { r_1MD6780PK3PBS0XD9V67W5NP6E
 OpenStax provides the linear reference; Rothman's MIT 12.006J notes are the main text; Feldman's Complexity Explorer course is the accessible companion; Lesche's UFJF notes give the exact pendulum in Portuguese; ChaosBook is the advanced spine for later rounds. Source links and imports do not add a Record to the subject's learning selection.
@@ -14,7 +17,13 @@ OpenStax provides the linear reference; Rothman's MIT 12.006J notes are the main
 - [ChaosBook — Predrag Cvitanović and co-authors](sources/ChaosBook-Cvitanovic.lingua#r_AV5AX1F9YAX8MNXFE04151CMWV) — advanced web book for round 3; partially inspected.
 - [Notas de aula de Mecânica Clássica — Bernhard J. Lesche, UFJF](sources/Mecanica-Classica-Lesche-UFJF.lingua#r_BNT88ZABYRG3SR8ER3X7TRT7SG) — Portuguese energy method and exact pendulum period; free to read.
 
-All five were inspected on 2026-12-10 at the level stated in each Record; ChaosBook's title page, edition and licence could not be seen. Pattern formation and networks have no dedicated source yet; that is a round-2 task. Every document stays external.
+Round 2 adds three sources:
+
+- [Introduction to the Modeling and Analysis of Complex Systems — Hiroki Sayama](sources/Modeling-and-Analysis-of-Complex-Systems-Sayama.lingua#r_0768B1K288MVYR75C830XZS5P5) — open textbook on dynamical systems, bifurcations, reaction–diffusion patterns and networks; CC BY-NC-SA 3.0.
+- [Networks, Crowds, and Markets — David Easley and Jon Kleinberg](sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_0JN0QBYZXDBQ24M14EEAZC21GE) — small worlds, power laws, cascades and epidemics; free draft.
+- [Deterministic Chaos Theory: Basic Concepts — Cattani, Caldas, de Souza and Iarosz, Revista Brasileira de Ensino de Física](sources/Deterministic-Chaos-Theory-Cattani-RBEF.lingua#r_14YYC3GB4E0M087WKQZDT2PCF4) — tutorial on Duffing, pendulum, logistic and Hénon chaos in a Brazilian journal; CC BY 4.0.
+
+All eight were inspected on 2026-12-10 at the level stated in each Record; ChaosBook's title page, edition and licence could not be seen. Sayama and Easley–Kleinberg close round 1's gap of a source for pattern formation and networks. Every document stays external.
 
 **Return:** [Nonlinear physics and complex systems](Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
 } r_1MD6780PK3PBS0XD9V67W5NP6E

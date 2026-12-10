@@ -3,6 +3,9 @@ Import "sources/Game-Theory-Alive-Karlin-Peres.lingua"
 Import "sources/Game-Theory-Polak-Yale-ECON-159.lingua"
 Import "sources/Decision-Theory-SEP-Steele-Stefansson.lingua"
 Import "sources/Game-Theory-SEP-Ross.lingua"
+Import "sources/Uma-Introducao-a-Teoria-dos-Jogos-Sartini-et-al.lingua"
+Import "sources/A-Course-in-Game-Theory-Osborne-Rubinstein.lingua"
+Import "sources/Social-Choice-Theory-SEP-List.lingua"
 
 Game theory and decision theory sources — open books, recorded lectures, and encyclopedia surveys (@gtd-sources: 0, is #chapter, #part-of @game-theory-and-decision-theory) { r_6JTH62E5XJS08DK5YVCEWJ0E5V
 The round-1 lessons combine a mathematical book, a recorded course built on classroom games, and two dated philosophical surveys that state and criticise the assumptions. The lessons add original explanations, invented worked examples with exact arithmetic, and exercises.
@@ -11,8 +14,11 @@ The round-1 lessons combine a mathematical book, a recorded course built on clas
 - [Game Theory — Ben Polak, Open Yale Courses ECON 159](sources/Game-Theory-Polak-Yale-ECON-159.lingua#r_36FH33S1ZASW4C8XN2SBE30YTZ) — CC BY-NC-SA 3.0 (with stated exceptions); 24 recorded lectures from dominance to repeated games and auctions.
 - [Decision Theory — Katie Steele and H. Orri Stefánsson, SEP](sources/Decision-Theory-SEP-Steele-Stefansson.lingua#r_6ANQNQP3DPV6AAYX85PTWNR6DY) — free to read; preferences, utility, vNM, Savage and Jeffrey, challenges to expected utility.
 - [Game Theory — Don Ross, SEP](sources/Game-Theory-SEP-Ross.lingua#r_6FJY96XKEMABDY15TQHFYJNMA4) — free to read; assumptions, solution concepts, repeated games, behavioural evidence.
+- [Uma Introdução à Teoria dos Jogos — Sartini, Garbugio, Bortolossi and collaborators](sources/Uma-Introducao-a-Teoria-dos-Jogos-Sartini-et-al.lingua#r_6RXXZFA5944YG0TR9SJ7C6E41K) — II Bienal da SBM, UFBA 2004, in Portuguese; free copy on a USP page, no stated licence; minimax and Nash theorems, extensive form. Round 2.
+- [A Course in Game Theory — Martin J. Osborne and Ariel Rubinstein](sources/A-Course-in-Game-Theory-Osborne-Rubinstein.lingua#r_711R22E384KRSJCZ1B6EXJXV3P) — MIT Press 1994, free PDF after registration, no open licence; Bayesian games, sequential equilibrium, repeated games, bargaining, core, Shapley value. Round 2.
+- [Social Choice Theory — Christian List, SEP](sources/Social-Choice-Theory-SEP-List.lingua#r_7MK1H2599XNFY5ZVBH1D54561P) — free to read; Condorcet, majority rule, Arrow and Gibbard–Satterthwaite theorems. Round 2.
 
-**Gaps recorded on 10 December 2026.** No Portuguese-language source is included yet. A Brazilian university introduction to game theory was sought, but its host refused connections during the check and the web-search budget for this session was exhausted, so nothing could be inspected; an inspected Portuguese source is a round-2 task. Osborne and Rubinstein's *A Course in Game Theory* is offered free by Rubinstein after registration, and Thomas Ferguson's UCLA notes returned "not found" at their former address; neither is cited until inspected.
+**Gaps recorded on 10 December 2026.** No Portuguese-language source is included yet. A Brazilian university introduction to game theory was sought, but its host refused connections during the check and the web-search budget for this session was exhausted, so nothing could be inspected; an inspected Portuguese source is a round-2 task. Osborne and Rubinstein's *A Course in Game Theory* is offered free by Rubinstein after registration, and Thomas Ferguson's UCLA notes returned "not found" at their former address; neither is cited until inspected. *Round 2 update, same day:* the Portuguese gap is closed by the Sartini et al. course text (hosted by a third party, as its Record states), and Osborne and Rubinstein's contents page has been inspected and the book added. Ferguson's notes still return "not found"; his homepage says they were published as a book by World Scientific, whose page refused the check, so they remain uncited. Elinor Ostrom's work on governing commons, wanted for the investigation, could not be inspected (the publisher pages refused or were down) and remains a gap.
 
 All sources stay external. Record the revision date of any encyclopedia entry you read.
 

@@ -163,10 +163,16 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 - [x] [Pharmacology and toxicology](ergon/gaia/medicine/pharmacology-and-toxicology/Pharmacology-and-toxicology.lingua) `r_73GP5E4MJW4TSQ4GZXMKEJ6B7G` R3
 - [x] [Public health and epidemiology](ergon/gaia/medicine/public-health-and-epidemiology/Public-health-and-epidemiology.lingua) `r_3BSVZ18VDVSAAXGVRS9W9JZDZV` R3
 
+## Review handoff
+
+All 87 assigned subjects have a foundation, methods, and advanced independent work with criticism and revision. Across the eight areas, 994 lessons and 161 subject-local source Records are connected through the reading routes. Each subject was exported in Lince, moved, and reopened in a fresh Cell. All subject-local source links and the complete ordered routes resolved in those packages. These checks cover the curriculum and its navigation. Learner performance requires separate evidence. The area branches are ready for Claude’s integration review.
+
 ## Progress log
 
 _Append one line per landed block: date, subjects, round, merge commit, check results._
 
 ## Requests to the other side
 
-Please reconcile shared-root discovery during integration. The expanded Hephaestus import graph exceeds the 4,096-document publication limit in `crates/resources/src/publication/load.rs`. Computing, Engineering and Inquiry also reach that shared graph through existing imports. A count-fixture update alone cannot make these publications load. The individual subject entrances stay below the limit and can be opened separately. Verify the shared entry points after combining both halves.
+Please reconcile shared-root discovery during integration. The Hephaestus import graph contains 4,657 documents at main revision `9c4f56878` and 5,789 with these eight areas combined. Both exceed the 4,096-document publication limit in `crates/resources/src/publication/load.rs`. Computing, Engineering and Inquiry also reach that shared graph through existing imports. A count-fixture update alone cannot make these publications load. The individual subject entrances stay below the limit and can be opened separately. Verify the shared entry points after combining both halves.
+
+The whole-Ergon link check also found one existing broken link in Claude’s [fossilization lesson](ergon/gaia/earth/paleontology-and-earth-history/foundations/Fossilization-preservation-and-a-biased-record.lingua). Its mineral-class target ends in the truncated ID `r_62ANF5JYK06ED76NTEZ1E2`. The [mineralogy Record](ergon/gaia/earth/mineralogy-and-petrology/minerals/Carbonates-oxides-sulfides-and-other-mineral-classes.lingua#r_62ANF5JYK06ED76NTEZ1E2ESZF) defines `r_62ANF5JYK06ED76NTEZ1E2ESZF`.

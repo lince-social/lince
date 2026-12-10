@@ -51,7 +51,9 @@ Agricultural engineering designs machinery, structures, energy, water, and proce
 
 **Completion and continuation.** Continue with locally calibrated soil-machine models, controlled-environment balances or postharvest storage design.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#agricultural-engineering` predicate selects the lessons in reading order.
 } r_3A4G0ZX7KFBE78766XRXZ8Q7AN

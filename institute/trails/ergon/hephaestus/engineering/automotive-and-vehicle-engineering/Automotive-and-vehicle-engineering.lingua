@@ -51,7 +51,9 @@ Vehicle engineering integrates propulsion, structures, suspension, steering, bra
 
 **Completion and continuation.** Continue with vehicle dynamics, occupant systems and manufacturing qualification using published test data and traceable component specifications.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#automotive-and-vehicle-engineering` predicate selects the lessons in reading order.
 } r_35TWD4NN42RDSCVRJ1YP0C47YQ

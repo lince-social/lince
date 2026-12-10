@@ -47,5 +47,7 @@ Microelectronics designs interconnected devices into compact functional circuits
 
 **Connected subject.** [Semiconductor devices and fabrication](../semiconductor-devices-and-fabrication/Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#integrated-circuit-design-and-microelectronics` predicate selects the lessons in reading order.
 } r_6ZNC59Y0KP5NAK9PNFHF6WQPW6

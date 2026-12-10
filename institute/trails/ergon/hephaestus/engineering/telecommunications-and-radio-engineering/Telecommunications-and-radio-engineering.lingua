@@ -29,9 +29,9 @@ Telecommunications engineering designs systems for exchanging information across
 
 [Source editions and access](Sources.lingua#r_67GYEY3XY28ZGDYPM8N1T3NC5X).
 
-The foundation covers information layers, carriers, timing, link accounting, diversity and service evidence. Continue across sensing and electrical foundations. Modulation, coding, propagation models, optical links and independent service evaluation were identified in the foundation plan.
+The foundation covers information layers, carriers, timing, link accounting, diversity and service evidence. Continue across sensing and electrical foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Infer delay from phase with ambiguity](Infer-delay-from-phase-with-ambiguity.lingua#r_4GW76EEN1KRBRWPW6S5FYPAYZ5) | Reflections input impedance standing waves and pulses |
 | [Assess delivered timing and data service](Assess-delivered-timing-and-data-service.lingua#r_4XRBR25KRAX2VY0MS1EEEFQDQ2) | Advanced circuit to field and probe study |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Represent a binary symbol by two carrier phases in a toy receiver. Protect each bit with three identical copies and decide by majority. At independent bit error probability p, the majority error is 3p²(1−p)+p³. Correlated fading breaks this result. Compare this threefold bandwidth or time cost with retransmission and carry the timing requirements through a complete link.
+
+[Wave impedance, energy and power normalization](../../physics/electromagnetism/waves/Wave-impedance-energy-and-power-normalization.lingua#r_3TRN08JNAE4ZS68AHEMQDXR661). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#telecommunications-and-radio-engineering` predicate selects the lessons in reading order.
 } r_3YMDWQVN875TK5TB6JFFV243D6

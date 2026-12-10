@@ -47,5 +47,7 @@ Instrumentation converts physical phenomena into usable observations. The materi
 
 **Connected subject.** [Scientific computing and high-performance computing](../scientific-computing-and-high-performance-computing/Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#signals-sensing-and-instrumentation-technology` predicate selects the lessons in reading order.
 } r_19JV4PDAHEP4S7V7HT6393KJQ0

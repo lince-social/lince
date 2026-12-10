@@ -47,5 +47,7 @@ Computer networking connects devices and services through layered communication 
 
 **Connected subject.** [Distributed systems and cloud computing](../distributed-systems-and-cloud-computing/Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#computer-networks-and-internet-systems` predicate selects the lessons in reading order.
 } r_2K6ZF7JJMGP7WY3X5M0D2CGW3C

@@ -47,5 +47,7 @@ Machine learning develops models whose behaviour is fitted from data or experien
 
 **Connected subject.** [Scientific computing and high-performance computing](../scientific-computing-and-high-performance-computing/Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#machine-learning-and-predictive-modelling` predicate selects the lessons in reading order.
 } r_6CRA0TSQ7ADSRC37M7MW5RFGPQ

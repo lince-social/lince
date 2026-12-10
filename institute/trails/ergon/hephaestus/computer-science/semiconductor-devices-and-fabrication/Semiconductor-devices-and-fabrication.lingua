@@ -51,5 +51,7 @@ This route follows semiconductor production from feedstocks and purified materia
 
 **Connected subject.** [Integrated-circuit design and microelectronics](../integrated-circuit-design-and-microelectronics/Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#semiconductor-devices-and-fabrication` predicate selects the lessons in reading order.
 } r_5Z0MECR6DMSTA757AAH0V2WQSE

@@ -46,5 +46,7 @@ Local verification covers syntax, references and the example traces. Publication
 
 **Connected subject.** [Foundations of computer science](../foundations-of-computer-science/Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#algorithms-and-data-structures` predicate selects the lessons in reading order.
 } r_28TSMEZQJCBACYC5VRD4G8T2Q5

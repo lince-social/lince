@@ -29,9 +29,9 @@ Thermal engineering designs systems that transfer heat, convert energy, or contr
 
 [Source editions and access](Sources.lingua#r_4DEGEQDHE5XPP8Q6EDVQ13VC9A).
 
-The route covers service requirements, first-law accounting, material response, heat transfer, recovery and metering. Continue across the cooling and utility foundations. Exergy, cycles, exchanger networks, optimization and independent thermal design were identified in the foundation plan.
+The route covers service requirements, first-law accounting, material response, heat transfer, recovery and metering. Continue across the cooling and utility foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Separate storage from conductance](Separate-storage-from-conductance.lingua#r_5M16H7V94SGK9GYQ1MVAHBHPVA) | Conductivity diffusivity capacity and the experiment that distinguishes them |
 | [Defend an integrated thermal service](Defend-an-integrated-thermal-service.lingua#r_0YP53WEREWAHQ1528CD514W3HX) | Independent thermal research with a reproducible question |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Extend the exchanger study to the effectiveness method and a fouled surface. Test the zero-flow, equal-capacity-rate and vanishing-temperature-difference limits. A plant-specific retrofit still needs instrumented duty, materials and operability evidence.
+
+[LMTD, effectiveness–NTU and their domain](../../physics/thermodynamics-and-heat-transfer/heat-exchangers/LMTD-effectiveness-NTU-and-their-domain.lingua#r_3251QEQQX1R6BSNHQAXZ9WHYNQ). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#thermal-and-energy-engineering` predicate selects the lessons in reading order.
 } r_4NAAQXAJG8KPDKW1PH8696DQ6V

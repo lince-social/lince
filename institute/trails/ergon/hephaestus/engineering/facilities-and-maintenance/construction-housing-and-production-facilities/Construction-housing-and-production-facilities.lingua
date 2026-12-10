@@ -49,7 +49,9 @@ This material follows the creation and upkeep of places where people live, learn
 
 **Completion and continuation.** Continue with adaptive reuse, settlement infrastructure, housing programmes or industrial facility planning.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#construction-housing-and-production-facilities` predicate selects the lessons in reading order.
 } r_50DH2REJNVWRJWE6TAVKG4G9VY

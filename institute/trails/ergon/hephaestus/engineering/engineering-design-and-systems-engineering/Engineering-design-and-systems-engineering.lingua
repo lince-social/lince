@@ -53,7 +53,9 @@ Engineering design translates needs into systems that can be built, operated, an
 
 **Completion and continuation.** Continue with model-based architecture, reliability engineering or lifecycle decision analysis in a chosen domain.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#engineering-design-and-systems-engineering` predicate selects the lessons in reading order.
 } r_5D5DKFNT3H92YSKQDMK57J8C5R

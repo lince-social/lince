@@ -29,9 +29,9 @@ Mechatronics combines mechanisms, electronics, sensing, and computation; robotic
 
 [Source editions and access](Sources.lingua#r_5NNERPG35SG7Z1K80RKCGKQBZ7).
 
-Foundation work connects task, mechanism, workspace, sensing, differential motion and feedback. Continue across mechanical and controls foundations. Dynamics, estimation, planning, constrained control and independent integration were identified in the foundation plan.
+Foundation work connects task, mechanism, workspace, sensing, differential motion and feedback. Continue across mechanical and controls foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Bound inverse kinematics near a singularity](Bound-inverse-kinematics-near-a-singularity.lingua#r_59KC0E6RGKSBKDCXYYF9V2C6W5) | Advanced study of a precision mechanism and its errors |
 | [Defend a pen-plotter integration](Defend-a-pen-plotter-integration.lingua#r_3CVFTG743NV1B40Z2HYH72G27R) | Compare feedback predictions with published and independent evidence |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Use the slider-crank study to connect force and velocity transmission to actuator sizing. A simulated tracking result needs physical validation before any claim about the assembled robot or operation around people.
+
+[Slider–crank position, speed and force transmission](../mechanical-engineering-and-machine-design/mechanisms/Slider-crank-position-speed-and-force-transmission.lingua#r_0HMYSBA2FQQ6875308FSR0GT9D). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#mechatronics-and-robotics` predicate selects the lessons in reading order.
 } r_6T9Y025RB9J1ASSBA96CA43ZVA

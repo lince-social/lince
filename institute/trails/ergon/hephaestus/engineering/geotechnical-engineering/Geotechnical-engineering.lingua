@@ -29,9 +29,9 @@ Geotechnical engineering studies how soil, rock, and groundwater interact with c
 
 [Source editions and access](Sources.lingua#r_00CDRSHVYFR84JRWZ6M9CBXQHS).
 
-The foundation covers site logs, classification, pore volumes, drainage, effective stress and investigation uncertainty. Continue with the related ground and water foundations. Settlement, shear tests, foundations, slope behavior and independent investigation were identified in the foundation plan.
+The foundation covers site logs, classification, pore volumes, drainage, effective stress and investigation uncertainty. Continue with the related ground and water foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Test identifiability of subsurface layers](Test-identifiability-of-subsurface-layers.lingua#r_4HCN9049PRQ908219KH4X0F045) | Advanced ground model design and observational study |
 | [Review a public ground investigation](Review-a-public-ground-investigation.lingua#r_2YQB20BEZRJ0C0PA1338CZXQWA) | Sampling design support and material heterogeneity |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Apply the interpretation exercise to two rival sections through a slope. Tie drainage and geological structure to the observations that could change the prediction. A site-specific foundation, excavation or stability decision needs its own investigation.
+
+[Evaluate slope systems through geometry, structures, material behavior, and water](../mining-and-mineral-engineering/ground/Pit-slopes-dumps-water-and-observational-evidence.lingua#r_16M6WNFSJ46K3B04RDAQCJ8D9V). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#geotechnical-engineering` predicate selects the lessons in reading order.
 } r_46GGRBHN61GRGGJGPG6Z0NJC2W

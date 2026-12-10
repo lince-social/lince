@@ -29,9 +29,9 @@ Nuclear engineering applies nuclear processes and radiation to energy, research,
 
 [Source editions and access](Sources.lingua#r_163KHV06VFXDV1E67ACQ1BEAAR).
 
-Foundation work covers energy conversion, system boundaries, performance metrics, stewardship and assurance. Continue breadth first through the other energy subjects. Institutional oversight, materials degradation, published heat-transfer studies and independent lifecycle comparisons were identified in the foundation plan. TODO — sensitive data: reactor manipulation, sensitive fuel-cycle operations and weapons-relevant design calculations are outside this learning route. Public energy accounts and stewardship evidence remain available.
+Foundation work covers energy conversion, system boundaries, performance metrics, stewardship and assurance. Continue breadth first through the other energy subjects. TODO — sensitive data: reactor manipulation, sensitive fuel-cycle operations and weapons-relevant design calculations are outside this learning route. Public energy accounts and stewardship evidence remain available.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Bound heat-cycle performance](Bound-heat-cycle-performance.lingua#r_1MRGF2D64X32EG97BFZDDZQ9QT) | Carnot limits and thermodynamic temperature |
 | [Audit public lifecycle evidence](Audit-public-lifecycle-evidence.lingua#r_0GKK03B620QZZF6NSMQD05SQ64) | Advanced power quality and metering study |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Apply the exergy method only to public thermal-cycle data. For stewardship, compare the material and component records to independently published inspection findings. Use aggregate historical evidence for judgments about oversight.
+
+[Exergy, the environment and available work](../../physics/thermodynamics-and-heat-transfer/entropy/Exergy-environment-and-available-work.lingua#r_6R6JQK4K8HBTMWSMMWT5MVMF67). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#nuclear-engineering` predicate selects the lessons in reading order.
 } r_0MMHP26ZDCD0XRTXNF17H4G20Q

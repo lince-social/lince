@@ -29,9 +29,9 @@ Electrical infrastructure connects energy resources to dependable power at the p
 
 [Source editions and access](Sources.lingua#r_3VH5B6ZEEJ9MVDB0EXP54B29YF).
 
-The worked route covers delivery, interval balance, power and energy limits, losses and shared planning. Continue with the thermal supply foundation. Network models, reliability studies, market rules and independent investigations were identified in the foundation plan.
+The worked route covers delivery, interval balance, power and energy limits, losses and shared planning. Continue with the thermal supply foundation.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Demonstrate a dispatch feasibility certificate](Demonstrate-a-dispatch-feasibility-certificate.lingua#r_7WK6677C2MMQHX357RJC014KDV) | Advanced chronological dispatch storage and reserve study |
 | [Review a storage investment](Review-a-storage-investment.lingua#r_6GSMB2NQERG8KAR8ZCR5TX03ZQ) | Advanced adequacy common cause and restoration study |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Extend the chronological dispatch comparison to prices, reserve duties and storage losses. A difference in hourly prices alone does not establish arbitrage revenue unless energy, power, service and network constraints all permit the cycle.
+
+[Economic dispatch, constraints and service cost](../../engineering/electrical-power-engineering/optimization/Economic-dispatch-constraints-and-service-cost.lingua#r_667YJCFT9K4GYNNBY0Y8Z30X6W). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#electricity-infrastructure-and-energy-storage` predicate selects the lessons in reading order.
 } r_5WDHZ2EBHAKP6Y0H4DABH0MC5H

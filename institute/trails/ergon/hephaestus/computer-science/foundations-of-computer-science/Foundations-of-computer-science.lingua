@@ -47,5 +47,7 @@ Computer science studies computation, representation, algorithms, and the limits
 
 **Connected subject.** [Programming languages and implementation](../programming-languages-and-implementation/Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#foundations-of-computer-science` predicate selects the lessons in reading order.
 } r_611M1VR3BXR6Y7XBC4J4HZ71SE

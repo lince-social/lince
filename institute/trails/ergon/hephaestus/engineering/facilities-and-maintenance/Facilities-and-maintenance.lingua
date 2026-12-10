@@ -62,7 +62,9 @@ Maintain a selected tool, room, facility, or digital service; document a fault a
 
 **Completion and continuation.** Continue in the chosen laboratory, construction, digital or recovery branch with a documented asset-specific investigation.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#facilities-and-maintenance` predicate selects the lessons in reading order.
 } r_6QB4YPHCAEQ6YT4X71ZT7SYD28

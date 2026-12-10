@@ -29,9 +29,9 @@ Optical engineering turns properties of light into useful instruments and system
 
 [Source editions and access](Sources.lingua#r_2YQTKG6ABS4TGX75BJZ82HRXVY).
 
-The route covers imaging requirements, conjugates, field, diffraction, illumination and qualification. Continue across the sensing and materials foundations. Fibre devices, coatings, detectors, tolerancing and independent optical design were identified in the foundation plan.
+The route covers imaging requirements, conjugates, field, diffraction, illumination and qualification. Continue across the sensing and materials foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Compare spectral and spatial resolution limits](Compare-spectral-and-spatial-resolution-limits.lingua#r_4Y5S2VYHS59TWRR8ZGD5B1VKD1) | Layered dielectrics interference and transfer matrices |
 | [Review an optical instrument claim](Review-an-optical-instrument-claim.lingua#r_2WNA1PPR18W9MA1T3SRVJTF485) | Uncertainty model discrepancy and an electromagnetic claim |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Apply total internal reflection to a model fibre with a declared core and cladding index. Follow attenuation and coupling through the complete link. Materials choice, manufacturing scatter and maintenance history matter even when a ray meets the critical-angle condition.
+
+[Total internal reflection, evanescent fields and tunnelling](../../physics/electromagnetism/waves/Total-internal-reflection-evanescent-fields-and-tunnelling.lingua#r_3YG5N7Q50Y4JJ9J7AAHZYRJBCD). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#optical-and-photonic-engineering` predicate selects the lessons in reading order.
 } r_6JMHG14EQCFZYY1C4HTZS0BM99

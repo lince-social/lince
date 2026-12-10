@@ -47,5 +47,7 @@ This material examines computing approaches that depart from conventional digita
 
 **Connected subject.** [Integrated-circuit design and microelectronics](../integrated-circuit-design-and-microelectronics/Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#quantum-and-emerging-computing-technologies` predicate selects the lessons in reading order.
 } r_5Y4E9K079P2KGYT8D1731EZ10B

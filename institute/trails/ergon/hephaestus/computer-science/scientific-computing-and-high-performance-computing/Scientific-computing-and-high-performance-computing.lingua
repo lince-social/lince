@@ -47,5 +47,7 @@ Scientific computing applies numerical and data methods to research problems, wh
 
 **Connected subject.** [Algorithms and data structures](../algorithms-and-data-structures/Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#scientific-computing-and-high-performance-computing` predicate selects the lessons in reading order.
 } r_78QX0AN6QCZWYCSY0TTM8KW9JR

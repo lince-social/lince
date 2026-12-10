@@ -49,7 +49,9 @@ Electronic engineering designs circuits and systems that control energy and proc
 
 **Completion and continuation.** Continue with RF network analysis, converter characterisation, power electronics or board-level signal integrity.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#electronic-engineering` predicate selects the lessons in reading order.
 } r_3XDE57GNM183YEXKY3KJ9FDYAM

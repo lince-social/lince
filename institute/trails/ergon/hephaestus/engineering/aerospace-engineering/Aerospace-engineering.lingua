@@ -51,7 +51,9 @@ Aerospace engineering designs systems that operate in the atmosphere or space. T
 
 **Completion and continuation.** Continue through spacecraft subsystem design or experimental aerodynamics using documented civilian mission and test records.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#aerospace-engineering` predicate selects the lessons in reading order.
 } r_45KE700NMRT9R44R7ZDWQXE6G7

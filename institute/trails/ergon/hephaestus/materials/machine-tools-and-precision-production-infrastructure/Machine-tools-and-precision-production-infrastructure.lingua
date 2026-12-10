@@ -33,9 +33,9 @@ This route follows the dependencies connecting geological resources to machines 
 
 [Source editions and access](Sources.lingua#r_1TZB3KT5F6A2MA418YFBDH693D).
 
-The foundation establishes geometry, paired measurements, repeatability, drift, fixturing and acceptance studies. Next compare manufacturing and measurement foundations. Machine kinematics, stiffness, thermal compensation and independent process qualification were identified in the foundation plan.
+The foundation establishes geometry, paired measurements, repeatability, drift, fixturing and acceptance studies. Next compare manufacturing and measurement foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -54,7 +54,11 @@ The advanced investigations below follow these methods.
 | [Separate geometric and thermal error](Separate-geometric-and-thermal-error.lingua#r_55ZH5QXDSFJ010XCVDDCDSPKS7) | Advanced study of thermal structural and measurement loops |
 | [Defend an acceptance envelope](Defend-an-acceptance-envelope.lingua#r_5VFV2634BNHPG8RBRBKW2ZQBR4) | Advanced study of a precision mechanism and its errors |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Connect metrology to the cutting process by comparing a geometrically acceptable part with poor surface integrity or chatter marks. Characterize machine, tool, fixture and method jointly. A specification applies within tested loads and thermal conditions.
+
+[Cutting forces, power, tool life and chatter](../../engineering/mechanical-engineering-and-machine-design/manufacturing/Cutting-forces-power-tool-life-and-chatter.lingua#r_7TSJ2BAC8N00177EEJVXCZ93MQ). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#machine-tools-and-precision-production-infrastructure` predicate selects the lessons in reading order.
 } r_54AAZ2Y0HK952ZRH8YCYBHJDPA

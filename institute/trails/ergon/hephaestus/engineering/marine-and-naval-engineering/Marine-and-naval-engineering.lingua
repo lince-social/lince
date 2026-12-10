@@ -29,9 +29,9 @@ Marine engineering studies vessels, offshore systems, and the machinery and stru
 
 [Source editions and access](Sources.lingua#r_2YR73VYQES8BPJN3ZFEMENJZF0).
 
-The foundation covers displacement, load placement, resistance, auxiliary systems and inspection. Continue breadth first across the engineering foundations. Seakeeping, hull structures, propulsion models, port operations and independent civilian design were identified in the foundation plan.
+The foundation covers displacement, load placement, resistance, auxiliary systems and inspection. Continue breadth first across the engineering foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Compare force scaling models](Compare-force-scaling-models.lingua#r_2S2MMC8HA3F34MCHREF7J0DG6X) | Advanced free surface wave and hydraulic transition study |
 | [Defend a civilian vessel service study](Defend-a-civilian-vessel-service-study.lingua#r_21RNH7N8ZDEDRJG65MXQQHQFV5) | Advanced fluid network and machine operating study |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Extend the tow study to wave excitation by comparing a measured response at several frequencies with a damped small-motion model. A calm-water balance establishes neither fatigue life nor seakeeping performance.
+
+[Harmonic forcing, amplitude, phase and resonance](../mechanical-engineering-and-machine-design/vibration/Harmonic-forcing-amplitude-phase-and-resonance.lingua#r_58DVFP03HYVJCJ55C1VZ9DNY3N). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#marine-and-naval-engineering` predicate selects the lessons in reading order.
 } r_4XE2TBQD7WFJH2NZEVDVHH59H9

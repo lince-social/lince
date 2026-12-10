@@ -49,5 +49,7 @@ Artificial intelligence studies computational approaches to reasoning, search, p
 
 **Connected subject.** [Machine learning and predictive modelling](../machine-learning-and-predictive-modelling/Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 12 lessons retained their reading order and the subject-local source links resolved.
+
 The `#artificial-intelligence` predicate selects the lessons in reading order.
 } r_035ZN8G6THPK3Y7DSGDKX5D9MB

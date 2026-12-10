@@ -47,5 +47,7 @@ Computer vision extracts information about scenes and objects from images and re
 
 **Connected subject.** [Signals, sensing, and instrumentation technology](../signals-sensing-and-instrumentation-technology/Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#computer-vision-and-image-analysis` predicate selects the lessons in reading order.
 } r_44M89FHXSVFM13CRPP8A5WV5D6

@@ -51,5 +51,7 @@ Security engineering investigates how systems preserve intended properties despi
 
 **Connected subject.** [Data storage and archival technology](../data-storage-and-archival-technology/Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#cybersecurity-and-privacy-engineering` predicate selects the lessons in reading order.
 } r_0G3AP7Y3TXS1JVAS5TVMB5PBZS

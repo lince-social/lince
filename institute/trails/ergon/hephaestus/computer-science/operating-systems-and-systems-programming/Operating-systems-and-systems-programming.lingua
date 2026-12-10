@@ -47,5 +47,7 @@ Operating systems manage computation, memory, devices, storage, and isolation on
 
 **Connected subject.** [Embedded and real-time systems](../embedded-and-real-time-systems/Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#operating-systems-and-systems-programming` predicate selects the lessons in reading order.
 } r_3P147C4AXPCMBSYEXYR6NWPE65

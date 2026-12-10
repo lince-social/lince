@@ -47,5 +47,7 @@ Distributed systems coordinate computation and state across independently failin
 
 **Connected subject.** [Computer networks and Internet systems](../computer-networks-and-internet-systems/Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#distributed-systems-and-cloud-computing` predicate selects the lessons in reading order.
 } r_6KXN2YDFKMTV3CW8F54913HBBX

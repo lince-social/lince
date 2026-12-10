@@ -49,7 +49,9 @@ Biomedical engineering applies engineering methods to biological investigation a
 
 **Completion and continuation.** Continue with device verification, imaging reconstruction or rehabilitation biomechanics using appropriate phantom or published data.
 
-**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Native publication export and learner demonstrations remain unverified.
+**Verification.** Local checks covered Lingua syntax, unique identities, imports, assertion targets and all thirteen successive lessons in a relocated copy. The numerical cases are original model calculations. Learner demonstrations remain unverified.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 13 lessons retained their reading order and the subject-local source links resolved.
 
 The `#biomedical-engineering` predicate selects the lessons in reading order.
 } r_0F36JJFT9DZWQ836TZ7SVR8SDK

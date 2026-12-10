@@ -29,9 +29,9 @@ Manufacturing engineering designs the processes and systems that turn designs in
 
 [Source editions and access](Sources.lingua#r_2JJBETE1H2X1K7RBCM98PW4Z61).
 
-Foundation work connects specification, routing, yield, inspection and process variation. Continue across the machine-tool and production-system foundations. Forming, joining, process selection, automation and independent design were identified in the foundation plan.
+Foundation work connects specification, routing, yield, inspection and process variation. Continue across the machine-tool and production-system foundations.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Investigate an interacting process window](Investigate-an-interacting-process-window.lingua#r_6QFPBCC72YJ741DRP9GQS8AA18) | Advanced study of process variation and assembly function |
 | [Qualify a process change](Qualify-a-process-change.lingua#r_5NW7CRNRDY0D7FCG277BSQA5ZG) | Advanced process change failure and corrective evidence study |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Use the forming study and [joining study](../materials-engineering/processing/Joining-materials-with-different-histories.lingua#r_7F6416KYG4G5V19BPTR470D986) to compare a bent one-piece bracket with a joined assembly. Evaluate tolerance, joint inspection, quantity, yield and repair. Qualification for a production material and process requires evidence across its operating range.
+
+[Casting and forming link shape to material history](../mechanical-engineering-and-machine-design/manufacturing/Casting-and-forming-link-shape-to-material-history.lingua#r_19YHXYKPTRQRZ54W0Q1ERJBW0S). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#manufacturing-engineering` predicate selects the lessons in reading order.
 } r_2TZNXHZF699S1XABAMCZHHWSS4

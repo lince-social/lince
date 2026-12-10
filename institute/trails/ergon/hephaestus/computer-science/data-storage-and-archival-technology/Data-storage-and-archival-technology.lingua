@@ -47,5 +47,7 @@ Storage technology preserves information across media, devices, filesystems, and
 
 **Connected subject.** [Databases and data engineering](../databases-and-data-engineering/Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#data-storage-and-archival-technology` predicate selects the lessons in reading order.
 } r_0PNYTKZKVPHJJ2SGK7D1C3PD39

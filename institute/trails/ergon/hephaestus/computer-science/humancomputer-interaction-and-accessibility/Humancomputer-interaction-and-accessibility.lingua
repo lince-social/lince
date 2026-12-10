@@ -49,5 +49,7 @@ Human–computer interaction studies how people understand and use digital syste
 
 **Connected subject.** [Software engineering, architecture, and lifecycle](../software-engineering-architecture-and-lifecycle/Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#humancomputer-interaction-and-accessibility` predicate selects the lessons in reading order.
 } r_2R0W9QE27GX3A4YV9KMETSAE7S

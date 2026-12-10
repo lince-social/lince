@@ -47,5 +47,7 @@ Computer graphics represents and renders geometric and visual worlds; interactiv
 
 **Connected subject.** [Computer vision and image analysis](../computer-vision-and-image-analysis/Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
 
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
+
 The `#computer-graphics-and-interactive-simulation` predicate selects the lessons in reading order.
 } r_2Y8AVZN5JWXF5Z35T4T8GE95RS

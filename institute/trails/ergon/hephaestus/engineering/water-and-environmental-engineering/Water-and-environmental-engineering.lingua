@@ -29,9 +29,9 @@ Water and environmental engineering design systems that manage water, wastes, po
 
 [Source editions and access](Sources.lingua#r_1MCAYPVVRZQNMN3MCZDGKEAJB7).
 
-Foundation lessons cover gauging, calibration, volume and constituent balances, and monitoring. Continue into the neighboring water and sanitation route. Treatment processes, catchment design, risk and independent environmental assessment were identified in the foundation plan.
+Foundation lessons cover gauging, calibration, volume and constituent balances, and monitoring. Continue into the neighboring water and sanitation route.
 
-The foundation examples are desk studies. The local syntax, identities and reading links were checked. Publication, export and relocated reopening are pending.
+The foundation examples are desk studies. The local syntax, identities and reading links were checked. Independent learner work remains open.
 
 **Methods and practice**
 
@@ -50,7 +50,11 @@ The advanced investigations below follow these methods.
 | [Investigate nonlinear load estimates](Investigate-nonlinear-load-estimates.lingua#r_57EF4AKY78G7NRV2EYAYQ5HE8Q) | From the water to the measurement used in a decision |
 | [Defend a catchment-to-service claim](Defend-a-catchment-to-service-claim.lingua#r_305DRE55ARYVTHRB5PNJS6MWXB) | A versioned network study with independent checks |
 
-The authored route now runs from foundation work through methods, advanced investigation, criticism and revision. A learner can continue by repeating the final study with an independently sourced case. Field qualification and learner demonstrations require separate evidence.
+**Continuation.** Connect source assessment to a treatment train by identifying each barrier, the inlet it assumes and the evidence measured after it. Model results, environmental compliance and suitability for consumption have separate verification requirements.
+
+[Treatment barriers and the evidence for their performance](../../utilities/water-and-sanitation/foundations/Treatment-barriers-and-the-evidence-for-their-performance.lingua#r_4KN934MCH4BZF0JMKMYN0VYRRB). The final study includes independent investigation, criticism and revision. Learner work and external publication have separate evidence.
+
+The CI-built Lince exported this subject and reopened the moved package in a fresh Cell. All 11 lessons retained their reading order and the subject-local source links resolved.
 
 The `#water-and-environmental-engineering` predicate selects the lessons in reading order.
 } r_0BZ54TBQY0HJWKEA0WPBZH512Z

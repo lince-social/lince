@@ -7,6 +7,10 @@ Import "sources/Digital-Signatures-and-Public-Key-Cryptosystems-RSA.lingua"
 Import "sources/Secure-Hash-Standard-FIPS-180-4.lingua"
 Import "sources/Digital-Signature-Standard-FIPS-186-5.lingua"
 Import "sources/Criptografia-Coutinho-OBMEP.lingua"
+Import "sources/Block-Cipher-Modes-SP-800-38A.lingua"
+Import "sources/Key-Management-SP-800-57-Part-1.lingua"
+Import "sources/Advanced-Encryption-Standard-FIPS-197.lingua"
+Import "sources/Curvas-Elipticas-e-Criptografia-Lana-PROFMAT.lingua"
 
 Mathematical cryptography sources — textbooks, founding papers, and standards (@mcr-sources: 0, is #chapter, #part-of @mathematical-cryptography) { r_6ERB1PVWY2A8PNFYZ1859B24JF
 The sustained reading combines one free graduate textbook, one standard undergraduate textbook with restricted access, three founding papers, two free federal standards and one Brazilian Portuguese booklet. The lessons give original explanations, toy-sized worked examples and exercises; they assign exact chapters and sections. Founding papers are read for their ideas and history, not as current engineering guidance. All books, papers and standards stay external.
@@ -22,9 +26,16 @@ The following source Records belong to this subject:
 - [FIPS 186-5 Digital Signature Standard — NIST, 2023](sources/Digital-Signature-Standard-FIPS-186-5.lingua#r_95DPBX2TT1TYRRG2HPNJE88HP4)
 - [Criptografia — S. C. Coutinho, OBMEP](sources/Criptografia-Coutinho-OBMEP.lingua#r_97BG426PRR8AQ0TB9J3FFA2HF9)
 
+Added in round 2:
+
+- [NIST SP 800-38A Recommendation for Block Cipher Modes of Operation — Morris Dworkin, 2001](sources/Block-Cipher-Modes-SP-800-38A.lingua#r_04NT6PJD755FGZ4D2W8N9M1PF6)
+- [NIST SP 800-57 Part 1 Rev. 5 Recommendation for Key Management — Elaine Barker, 2020](sources/Key-Management-SP-800-57-Part-1.lingua#r_0F5Z8TQNJ6BBMVE6NSQGXQKQAB)
+- [FIPS 197 Advanced Encryption Standard — NIST, 2001, updated 2023](sources/Advanced-Encryption-Standard-FIPS-197.lingua#r_1BJF62Y2YJX1QGG4DJHVJJB9C2)
+- [Curvas elípticas e criptografia — Maria Cristina Antunes Lana, PROFMAT UFJF, 2016](sources/Curvas-Elipticas-e-Criptografia-Lana-PROFMAT.lingua#r_1HZRX4VHF2VFG8ZBSBK7HV2D7G)
+
 Access differs: Boneh and Shoup is a free download with no licence stated; Hoffstein, Pipher and Silverman is paywalled apart from sample material on the authors' page; the NIST standards are free of charge; the founding papers are author-hosted scans or archive copies without a stated licence; Coutinho's booklet is free from OBMEP with no licence stated. Each Record gives the details.
 
-All entries were checked on 10 December 2026. The Nokia Bell Labs and IEEE Xplore pages for Shannon's paper could not be opened, so the Internet Archive copy is cited; the Diffie–Hellman author copy is an image scan whose headings could not be read and were taken from a retyped copy, as its Record explains.
+All entries were checked on 10 December 2026. The round-2 additions are two free NIST special publications, one free federal standard inspected only on its publication page, and a Brazilian open-access PROFMAT dissertation on elliptic curves; the Boneh–Shoup and FIPS 186-5 Records record the sections added in round 2. The Nokia Bell Labs and IEEE Xplore pages for Shannon's paper could not be opened, so the Internet Archive copy is cited; the Diffie–Hellman author copy is an image scan whose headings could not be read and were taken from a retyped copy, as its Record explains.
 
 **Return:** [Mathematical cryptography](Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
 } r_6ERB1PVWY2A8PNFYZ1859B24JF

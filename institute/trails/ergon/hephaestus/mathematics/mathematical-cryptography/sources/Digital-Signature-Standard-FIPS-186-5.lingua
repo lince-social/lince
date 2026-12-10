@@ -7,6 +7,8 @@ National Institute of Standards and Technology. **FIPS PUB 186-5: Digital Signat
 
 **Inspected on 10 December 2026:** the publication page and the PDF's section structure: 1 Introduction; 2 Glossary of Terms, Acronyms, and Mathematical Symbols; 3 General Discussion; 4 The Digital Signature Algorithm (DSA), which the text says is no longer specified for generating new signatures; 5 The RSA Digital Signature Algorithm (5.1 RSA Key Pair Generation; 5.4 PKCS #1); 6 The Elliptic Curve Digital Signature Algorithm (ECDSA); 7 The Edwards-Curve Digital Signature Algorithm (EdDSA); appendices on key-pair generation and probabilistic primality tests.
 
+**Round 2 inspection, 10 December 2026:** the PDF read as extracted text for Appendix A.1.1 "Criteria for IFC Key Pairs" (random primes, method A, or primes with conditions on auxiliary primes of p ± 1 and q ± 1, method B), the |p − q| check in the generation procedures of A.1.2 and A.1.3, A.3 "ECDSA Per-Message Secret Number Generation" (A.3.1–A.3.3, the last for deterministic ECDSA), and Appendix B.3 "Probabilistic Primality Tests" with B.3.1 Miller-Rabin, B.3.2 Enhanced Miller-Rabin, B.3.3 Lucas, and Table B.1, which requires 4, 3 and 2 Miller-Rabin rounds for 1024-, 1536- and 2048-bit p and q at error probability 2⁻¹⁰⁰.
+
 **How to use it:** read section 3 with the signature lesson to see what a standard requires around the mathematics: key generation, hashing, assurance of key possession and parameter sizes. Compare section 5 with the textbook RSA signature to list everything the toy version leaves out.
 
 **Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).

@@ -13,7 +13,7 @@ The protocol protects only against a passive eavesdropper. An active adversary i
 
 **Work:** with p = 23 and g = 5, carry out an exchange with a = 4 and b = 9 and check that both sides agree. List the powers of 2 mod 23 and decide whether 2 is a generator. Solve 5ˣ ≡ 18 (mod 23) by exhaustive search and estimate how long the same search would take for a 2048-bit prime at 10⁹ trials per second. Draw the messages of a man-in-the-middle attack and say which messages a signature would protect.
 
-**Shared foundations:** [Build modular operations and distinguish algebraic axioms](../../foundations-and-structures/Build-modular-operations-and-distinguish-algebraic-axioms.lingua#r_00A4387C8D4F6566D2B3E39253) for groups and residue arithmetic; [Algebra](../../algebra/Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ) for groups in general. Cyclic groups and primitive roots are developed with proofs in [Number theory](../../number-theory/Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+**Shared foundations:** [Build modular operations and distinguish algebraic axioms](../../foundations-and-structures/Build-modular-operations-and-distinguish-algebraic-axioms.lingua#r_00A4387C8D4F6566D2B3E39253) for groups and residue arithmetic; [Algebra](../../algebra/Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ) for groups in general. Cyclic groups and primitive roots are developed with proofs in [Find the order of a residue and the primitive roots of a prime](../../number-theory/foundations/Orders-and-primitive-roots.lingua#r_SMRPS7Z8GHYFYK2YKZHFCJQCYH).
 
 **Continue:** [Build textbook RSA, prove that decryption inverts encryption, and see why it is not enough](Textbook-RSA-and-why-decryption-works.lingua#r_AZ1PKW1VTMRRGCEXPYDKXZCFV0).
 

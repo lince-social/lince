@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Bound a fixed-priority response (@embedded-and-real-time-systems-bound-a-fixed-priority-response: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Preserve-an-event-across-reset.lingua#r_06HJZGZQE0KWQP7XC1AT94TP0Z") { r_6KAK11QH989M1FH80F2EGH6ZWR
+**Read.** Read Zephyr Scheduling and Kernel Timing, identifying the preemption model. [Source catalogue](../Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E).
+
+A fast task needs 1 ms every 4 ms and a slower task needs 3 ms every 10 ms. Released together on one ideal CPU, the fast one ends at 1 and the slower at 4 before the next fast release. If the slower job needs 4 ms instead, it suffers one extra fast execution and finishes at 6. A low average load alone misses deadline interference.
+
+**Work.** Draw both schedules up to time 12 including idle intervals. Add a nonpreemptible half-millisecond region and state the assumptions needed for a safe worst-case bound.
+
+**Continue.** [Preserve an event across reset](Preserve-an-event-across-reset.lingua#r_06HJZGZQE0KWQP7XC1AT94TP0Z)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_6KAK11QH989M1FH80F2EGH6ZWR

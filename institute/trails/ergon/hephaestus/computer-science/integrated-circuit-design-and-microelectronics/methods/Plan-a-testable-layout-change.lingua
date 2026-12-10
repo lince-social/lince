@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Plan a testable layout change (@integrated-circuit-design-and-microelectronics-plan-a-testable-layout-change: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "../research/Test-a-worst-corner-argument.lingua#r_33EKDGT9JG0HX4MZKWN3C1VP5R") { r_7DJJ25V695Z2J52NXFJNS57MVN
+**Read.** Read the design-rule, LVS and extraction references in sequence. [Source catalogue](../Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ).
+
+Moving a cell can keep its logical neighbours and improve one route while lengthening another. A connectivity-equivalent layout can therefore fail timing. A scan or probe observes specific internal states only when the test pattern sensitises their paths to an observation point. Verification stages answer different failure questions.
+
+**Work.** Create a matrix with rule checks, connectivity, timing and functional vectors as rows and four invented design faults as columns. Give one pair of faults that a single check cannot distinguish.
+
+**Continue.** [Test a worst-corner argument](../research/Test-a-worst-corner-argument.lingua#r_33EKDGT9JG0HX4MZKWN3C1VP5R)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_7DJJ25V695Z2J52NXFJNS57MVN

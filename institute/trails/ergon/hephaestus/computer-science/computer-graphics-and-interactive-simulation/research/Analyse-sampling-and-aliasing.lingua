@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Analyse sampling and aliasing (@computer-graphics-and-interactive-simulation-analyse-sampling-and-aliasing: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Investigate-an-interactive-diagram.lingua#r_49PB91FCXCZ0D2VG89GAY6ZN9B") { r_61FR78XW5GCNYDN9Z102KBAJ2B
+**Read.** Revisit SVG rendering on finite device resolution and approximated curves. [Source catalogue](../Sources.lingua#r_51KQCTVVBYC46BDACHR8SBMTAD).
+
+Sample a moving stripe pattern once per frame. If stripes repeat every 10 world units, a shift of 12 units between frames produces the same sample phase as a shift of 2. Apparent motion can be slower or reversed depending on sampling rate. More geometric precision alone does not recover information lost between samples.
+
+**Work.** Construct two motions with identical sampled frames but opposite directions. Explain what an extra intermediate sample can distinguish and whether it resolves arbitrary frequencies.
+
+**Continue.** [Investigate an interactive diagram](Investigate-an-interactive-diagram.lingua#r_49PB91FCXCZ0D2VG89GAY6ZN9B)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_61FR78XW5GCNYDN9Z102KBAJ2B

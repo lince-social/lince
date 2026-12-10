@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Compare optical and event-driven models (@quantum-and-emerging-computing-technologies-compare-optical-and-event-driven-models: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Model-repeated-noisy-observations.lingua#r_5VNEEY4VJY9BVSWEZQ565B047B") { r_660MQP1CCC00M5V6AF4RN2RRBD
+**Read.** Read the abstract and experiment summary of [Shen and colleagues](https://arxiv.org/abs/1610.02365) and the architecture description of [Davies and colleagues](https://ieeexplore.ieee.org/document/8259423). [Source catalogue](../Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q).
+
+A photonic linear transform can encode a vector in optical signals and mix them in an interferometer. A spiking system can update state on discrete events. One exposes analogue precision, calibration and conversion costs, the other event rate, state memory and routing costs. A multiply count alone fails to compare them on a sequence of sparse sensor events.
+
+**Work.** Define the same simple classification task for both models. Specify input encoding, output tolerance, total latency and peripheral energy. Separate a projected device advantage from an end-to-end measured result.
+
+**Continue.** [Model repeated noisy observations](Model-repeated-noisy-observations.lingua#r_5VNEEY4VJY9BVSWEZQ565B047B)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_660MQP1CCC00M5V6AF4RN2RRBD

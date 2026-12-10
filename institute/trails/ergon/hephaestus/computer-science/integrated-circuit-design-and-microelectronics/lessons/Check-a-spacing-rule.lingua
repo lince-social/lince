@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Check a spacing rule (@integrated-circuit-design-and-microelectronics-check-a-spacing-rule: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Compare-layout-with-a-schematic.lingua#r_3CPXV0K5628G48EVZ4G69WNPX3") { r_0M30QS9T9BE04ZA6BCP84JJN6S
+**Read.** [Criteria and Assumptions — minimum critical dimensions](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/assumptions.rst). [Source and edition](../sources/SKY130-design-and-verification-references.lingua#r_7TKAWNVTPY61042AE6BDW3CZ14).
+
+In a teaching process the minimum gap between two rectangles is 3 grid units. If one ends at x=8 and the other starts at x=10 their gap is 2. Moving the second to x=11 clears this one rule, without proving electrical connectivity or correctness of the circuit.
+
+**Work.** Give one rule-clean drawing with an open circuit and one correctly connected drawing with a spacing violation.
+
+**Continue.** [Compare layout with a schematic](Compare-layout-with-a-schematic.lingua#r_3CPXV0K5628G48EVZ4G69WNPX3)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_0M30QS9T9BE04ZA6BCP84JJN6S

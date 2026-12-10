@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Track an interference effect (@quantum-and-emerging-computing-technologies-track-an-interference-effect: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Read-a-two-bit-distribution.lingua#r_2Q5X1DZNCGAMYC0NF7W3BFHKSJ") { r_2YV4XD849NHH86T2K3JBC5WHBM
+**Read.** [Single systems — quantum operations](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/single-systems/quantum-information.ipynb). [Source and edition](../sources/Basics-of-Quantum-Information.lingua#r_3CX3SCP593R78K2RGQTBG0Q3MK).
+
+A Hadamard gate maps zero to equal positive amplitudes. Applied again, the amplitudes for the output one cancel and the output zero has amplitude one. Replacing the intermediate state by a fair classical coin would discard the relative phase and lose this prediction.
+
+**Work.** Compute both amplitudes after two Hadamards using the sum and difference divided by the square root of two. Explain why a measurement inserted between gates changes the experiment.
+
+**Continue.** [Read a two-bit distribution](Read-a-two-bit-distribution.lingua#r_2Q5X1DZNCGAMYC0NF7W3BFHKSJ)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_2YV4XD849NHH86T2K3JBC5WHBM

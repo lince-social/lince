@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Choose a tokenisation policy (@language-and-speech-technology-choose-a-tokenisation-policy: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Separate-sentences-from-punctuation.lingua#r_1YENX8B2A9TYQW3E82S1FX0468") { r_6VC71B2FT0W5YWK6HH5KSPJKYG
+**Read.** [UAX 29 — Word Boundaries](https://www.unicode.org/reports/tr29/tr29-47.html#Word_Boundaries). [Source and edition](../sources/Unicode-segmentation-and-W3C-speech-synthesis.lingua#r_7ZYJ7DVH5B5HF0AFSX91MX1WVK).
+
+A search index may want a hyphenated compound as one term, while a spelling exercise needs its two components. A default boundary algorithm offers repeatable segmentation and permits specified tailoring. A space split also fails when a writing system does not mark words with spaces.
+
+**Work.** Make a miniature bilingual test set and document the intended task for each segmentation. Identify one case requiring a language-informed judgement.
+
+**Continue.** [Separate sentences from punctuation](Separate-sentences-from-punctuation.lingua#r_1YENX8B2A9TYQW3E82S1FX0468)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_6VC71B2FT0W5YWK6HH5KSPJKYG

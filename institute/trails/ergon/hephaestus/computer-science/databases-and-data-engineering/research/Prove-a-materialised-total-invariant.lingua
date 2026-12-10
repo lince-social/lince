@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Prove a materialised total invariant (@databases-and-data-engineering-prove-a-materialised-total-invariant: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Investigate-an-archive-rebuild.lingua#r_1NMB18TGH348QAYPCDJZ7AEJ26") { r_798G43ZS5TDJM0EDA4NVST3N5J
+**Read.** Read SELECT on aggregate queries and Transaction on the atomic update boundary. [Source catalogue](../Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW).
+
+For a branch let total equal the sum of the signed movements committed for that branch. Initially both are zero. A transaction inserting a new receipt of +3 and adding 3 to total preserves equality if it commits both effects or neither. A retry that adds to total after observing a duplicate receipt breaks the induction step.
+
+**Work.** State the invariant for every branch. Include reversed transactions, duplicate IDs, and transfers with two signed movements. Supply one minimal violating history for a broken implementation.
+
+**Continue.** [Investigate an archive rebuild](Investigate-an-archive-rebuild.lingua#r_1NMB18TGH348QAYPCDJZ7AEJ26)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_798G43ZS5TDJM0EDA4NVST3N5J

@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Order observations by revision (@distributed-systems-and-cloud-computing-order-observations-by-revision: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Compare-before-writing.lingua#r_12GWET4R2WB3AK2AVPHXR1TKN4") { r_04FBT9CKBBDMRSPKRHY60WDWX1
+**Read.** [etcd API — revisions](https://etcd.io/docs/v3.5/learning/api/). [Source and edition](../sources/etcd-version-three-client-guarantees.lingua#r_27QTFFRM6A96WR1SJAV2VNEN5F).
+
+A key takes values green, amber and green again across three writes. A reader that stores only the current colour cannot detect the intermediate state. A modification revision supplies additional order information. A revision need not correspond to a wall-clock duration.
+
+**Work.** Make a table of values and revisions. Identify a pair of reads equal by value that still demonstrate a change.
+
+**Continue.** [Compare before writing](Compare-before-writing.lingua#r_12GWET4R2WB3AK2AVPHXR1TKN4)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_04FBT9CKBBDMRSPKRHY60WDWX1

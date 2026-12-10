@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Map output pixels back to input (@computer-vision-and-image-analysis-map-output-pixels-back-to-input: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "../methods/Calibrate-a-depth-model.lingua#r_66DX3F7SNG4ZEW8M7G6PPJYGD3") { r_1SPA0174M1F8DAH0S861370BG6
+**Read.** [affine_transform — inverse coordinate mapping](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.affine_transform.html). [Source and edition](../sources/SciPy-multidimensional-image-processing.lingua#r_3K5H8HCRXDZTNREBWZ19EGM167).
+
+A feature is to appear two pixels farther right in the result. To fill output column 5, read input column 3. This reverse lookup visits every destination location once. A noninteger lookup needs an interpolation rule, and out-of-range coordinates need a background rule.
+
+**Work.** Draw a one-row translation with three input marks. Repeat for half a pixel and compare nearest-neighbour and linear interpolation on a sharp boundary.
+
+**Continue.** [Calibrate a depth model](../methods/Calibrate-a-depth-model.lingua#r_66DX3F7SNG4ZEW8M7G6PPJYGD3)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_1SPA0174M1F8DAH0S861370BG6

@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Prove a compiler invariant by structure (@programming-languages-and-implementation-prove-a-compiler-invariant-by-structure: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Investigate-a-compiler-transformation.lingua#r_2JZKAZF5GMY0VRV0SXVMSMB3QA") { r_0RP3HH4Q9ZRKSJK87GM4WNTNSG
+**Read.** Read ast on recursive expression trees and the disassembler reference on stack effects. [Source catalogue](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF).
+
+For the pure arithmetic subset, claim that running compiled expression e on any initial stack S leaves S followed by the evaluator’s value of e. A literal pushes itself. For addition, apply the induction hypothesis first to the left child and then to the right on the extended stack. The add operation replaces exactly those two values. The arbitrary initial stack makes the second use of the hypothesis possible.
+
+**Work.** Complete the proof for subtraction, preserving operand order. Explain why the weaker claim for an initially empty stack is awkward to compose. State how exceptions or effects change the theorem.
+
+**Continue.** [Investigate a compiler transformation](Investigate-a-compiler-transformation.lingua#r_2JZKAZF5GMY0VRV0SXVMSMB3QA)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_0RP3HH4Q9ZRKSJK87GM4WNTNSG

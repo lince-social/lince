@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Prove a recovery usable (@cybersecurity-and-privacy-engineering-prove-a-recovery-usable: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "../methods/Model-authority-over-an-object.lingua#r_2MWZABGM4M6ZSBWY7B03ZB549F") { r_756P4T87ENCH77NJBSY75RNH6Y
+**Read.** [Appendix A — RC.RP recovery plan execution](https://doi.org/10.6028/NIST.CSWP.29). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
+
+A restored catalogue starts but links no longer locate scans. A successful process launch therefore fails the user’s recovery task. Use a small known collection, restore into a clean scratch location, and check retrieval and permissions for a public item and a restricted item.
+
+**Work.** Specify four expected observations and which role should make each. Explain what a failed restricted-item check means for reopening service.
+
+**Continue.** [Model authority over an object](../methods/Model-authority-over-an-object.lingua#r_2MWZABGM4M6ZSBWY7B03ZB549F)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_756P4T87ENCH77NJBSY75RNH6Y

@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Explain a symbolic conclusion (@artificial-intelligence-explain-a-symbolic-conclusion: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Update-a-belief-before-acting.lingua#r_7P6E1KVWX24WWX8PNQGBZ739W0") { r_2F6J579SXJF2AVZH5RKKTSEG2P
+**Read.** Poole and Mackworth [§5.3 Propositional Definite Clauses](https://artint.info/3e/html/ArtInt3e.Ch5.S3.html), facts and rule bodies. [Source catalogue](../Sources.lingua#r_0Q7JEB62XNPA3QYMEX5EWQA5HP).
+
+Suppose available follows from returned and checked. Returned holds, but checked has no supporting fact. The rule cannot derive available. Once checked is added, one inference suffices. A missing derivation is not a positive derivation of unavailable. Preserve a proof trace to explain which premises supported the recommendation.
+
+**Work.** Add a second route to available via an inspected replacement. Remove checked and show whether the conclusion still has support.
+
+**Continue.** [Update a belief before acting](Update-a-belief-before-acting.lingua#r_7P6E1KVWX24WWX8PNQGBZ739W0)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_2F6J579SXJF2AVZH5RKKTSEG2P

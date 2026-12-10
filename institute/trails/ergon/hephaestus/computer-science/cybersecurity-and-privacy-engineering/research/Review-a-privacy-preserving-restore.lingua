@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Review a privacy-preserving restore (@cybersecurity-and-privacy-engineering-review-a-privacy-preserving-restore: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering) { r_0916TQ3T0VV547BVBEBFHR1KBP
+**Read.** Read GV.OC, ID.AM, PR.AA, DE.CM and RC.RP as one service lifecycle. [Source catalogue](../Sources.lingua#r_140YNN8S9JK09F954R57E9RMWE).
+
+Use a fictional small archive to trace one public record and one restricted record through creation, use, retention, backup and restoration. Include a role change and an expired retention period. Define evidence needed for availability, confidentiality and correction without collecting real account data.
+
+**Work.** Deliver an access matrix, state timeline, restore test and an evidence-minimisation plan. Challenge it with a stale backup and an unavailable reviewer. Revise the procedure, repeat the paper verification and record which people must judge residual privacy risk.
+
+**Continue.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_0916TQ3T0VV547BVBEBFHR1KBP

@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Derive a word-error alignment (@language-and-speech-technology-derive-a-word-error-alignment: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Investigate-access-to-a-multilingual-announcement.lingua#r_41AZY9C31FVMJVWNEB7CDYH7JW") { r_3R6PWVSXATTZ6H8PZZ1Z9HT9RT
+**Read.** Read UAX 29 word boundaries before fixing the scoring units. [Source catalogue](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7).
+
+In a reference of four words, a hypothesis with one substitution and one insertion has word error rate (1+1)/4 = 0.5 if that is the minimum edit path. Dynamic programming compares the cheapest insertion, deletion and match or substitution at each pair of prefix lengths. An empty reference makes the usual ratio undefined. Multiple minimum paths may attribute errors differently.
+
+**Work.** Fill a small edit-distance grid for “bay four opens soon” against “bay five opens very soon”. Report both minimum cost and one optimal alignment. Recompute after changing the tokenisation policy and document the interpretation.
+
+**Continue.** [Investigate access to a multilingual announcement](Investigate-access-to-a-multilingual-announcement.lingua#r_41AZY9C31FVMJVWNEB7CDYH7JW)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_3R6PWVSXATTZ6H8PZZ1Z9HT9RT

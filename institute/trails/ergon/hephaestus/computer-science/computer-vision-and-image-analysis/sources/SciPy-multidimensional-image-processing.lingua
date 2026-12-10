@@ -1,0 +1,16 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+SciPy multidimensional image processing (@computer-vision-and-image-analysis-scipy-multidimensional-image-processing: 0, is #chapter, #part-of @computer-vision-and-image-analysis) { r_3K5H8HCRXDZTNREBWZ19EGM167
+SciPy community, SciPy 1.18.0 manual, English public HTML. SciPy uses the three-clause BSD licence. The function descriptions, parameter definitions and linked examples are the inspected passages. The numerical arrays in the lessons are original.
+
+**Inspected passages**
+
+- [median_filter — size and footprint](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.median_filter.html)
+- [gaussian_filter — sigma and mode](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.gaussian_filter.html)
+- [sobel — axis and mode](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.sobel.html)
+- [label — structure and features](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.label.html)
+- [center_of_mass — mass and coordinates](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.center_of_mass.html)
+- [affine_transform — inverse coordinate mapping](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.affine_transform.html)
+
+**Return.** [Sources](../Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3)
+} r_3K5H8HCRXDZTNREBWZ19EGM167

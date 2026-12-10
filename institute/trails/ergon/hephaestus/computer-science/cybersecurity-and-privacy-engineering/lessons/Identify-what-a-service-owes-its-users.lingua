@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Identify what a service owes its users (@cybersecurity-and-privacy-engineering-identify-what-a-service-owes-its-users: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Inventory-data-before-retaining-it.lingua#r_66ZS6TSP8AP4H7FENG2CT9RNS7") { r_36QTWQZ40N8RC5V2221PD7RVG4
+**Read.** [Appendix A — GV.OC organisational context](https://doi.org/10.6028/NIST.CSWP.29). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
+
+A library catalogue can be publicly searchable while its loan history remains private. Availability of catalogue search and confidentiality of reader history therefore need separate statements. Define the affected people and a measurable failure for each objective.
+
+**Work.** Write two objectives for a fictional library and identify who can judge whether each has been met. Name one tension between them.
+
+**Continue.** [Inventory data before retaining it](Inventory-data-before-retaining-it.lingua#r_66ZS6TSP8AP4H7FENG2CT9RNS7)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_36QTWQZ40N8RC5V2221PD7RVG4

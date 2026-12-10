@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Reassemble a byte stream (@computer-networks-and-internet-systems-reassemble-a-byte-stream: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Identify-a-representation.lingua#r_49XG7FAB4NFXF4TNBNAV241089") { r_3K8KN30887VQGA26NT0F2XWRYK
+**Read.** [RFC 9293 §2.2 Key TCP Concepts](https://www.rfc-editor.org/rfc/rfc9293#section-2.2). [Source and edition](../sources/Internet-protocol-specifications.lingua#r_6BCWFQ5K4VZPE1Z2KMC88KRVA4).
+
+An application sends ASCII letters MAP and then ROOM. A receiver may read MA then PROOM from the same stream. TCP preserves byte order and supplies no record boundary between those writes. A length or an agreed delimiter belongs to the application protocol.
+
+**Work.** Design a format for these two words. Split the encoded stream at every possible byte and show how a reader can wait for a complete message.
+
+**Continue.** [Identify a representation](Identify-a-representation.lingua#r_49XG7FAB4NFXF4TNBNAV241089)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_3K8KN30887VQGA26NT0F2XWRYK

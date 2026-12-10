@@ -1,0 +1,13 @@
+Import "../Algorithms-and-data-structures.lingua"
+
+Count graph traversal work (@algorithms-and-data-structures-count-graph-traversal-work: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Derive-the-cost-of-building-an-index.lingua#r_308AJQSYBJ7NWTJ55KNWRSQP8Q") { r_3M0HT8T7ENR0JQSHYR42CE3SMM
+**Read.** Read the deque source on append and popleft and the heap source on pop. [Source catalogue](../Sources.lingua#r_7TP90DAEP96SVT102VMBMJBYCF).
+
+A directed shelf map has arcs A→B, A→C, B→D and C→D. Start with A in a queue. Mark each vertex on enqueue. A discovers B and C, B discovers D, and C finds D marked. The queue yields layers of increasing edge count because new neighbours enter behind the entire current layer. In an adjacency list every reachable vertex is queued once and each outgoing edge inspected once.
+
+**Work.** Show the queues if marking is delayed until removal. Add a positive edge weight that makes the first-discovered D path more expensive and choose a different frontier ordering.
+
+**Continue.** [Derive the cost of building an index](Derive-the-cost-of-building-an-index.lingua#r_308AJQSYBJ7NWTJ55KNWRSQP8Q)
+
+**Return.** [Algorithms and data structures](../Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5)
+} r_3M0HT8T7ENR0JQSHYR42CE3SMM

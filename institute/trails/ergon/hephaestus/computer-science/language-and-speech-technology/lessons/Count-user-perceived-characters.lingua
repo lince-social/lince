@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Count user-perceived characters (@language-and-speech-technology-count-user-perceived-characters: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Choose-a-tokenisation-policy.lingua#r_6VC71B2FT0W5YWK6HH5KSPJKYG") { r_2TAV3K5WJQ7VKXP6NT2XQ04G46
+**Read.** [UAX 29 — Grapheme Cluster Boundaries](https://www.unicode.org/reports/tr29/tr29-47.html#Grapheme_Cluster_Boundaries). [Source and edition](../sources/Unicode-segmentation-and-W3C-speech-synthesis.lingua#r_7ZYJ7DVH5B5HF0AFSX91MX1WVK).
+
+A letter e followed by a combining acute accent occupies two code points but normally forms one extended grapheme cluster. A cursor stepping through code points may leave the accent stranded. User-visible editing and byte indexing therefore need different units.
+
+**Work.** Construct a test case with a combining mark beside an ordinary letter. Give the expected count in code points and in grapheme clusters and describe one backspace action.
+
+**Continue.** [Choose a tokenisation policy](Choose-a-tokenisation-policy.lingua#r_6VC71B2FT0W5YWK6HH5KSPJKYG)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_2TAV3K5WJQ7VKXP6NT2XQ04G46

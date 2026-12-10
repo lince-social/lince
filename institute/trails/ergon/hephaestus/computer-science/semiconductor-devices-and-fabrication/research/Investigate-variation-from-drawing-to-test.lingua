@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Investigate variation from drawing to test (@semiconductor-devices-and-fabrication-investigate-variation-from-drawing-to-test: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication) { r_09E8175PB976VVB04YD5CGCA8J
+**Read.** Read the mask reference, device test table, assumptions and public kit status. [Source catalogue](../Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC).
+
+Create a synthetic dataset for multiple positions on two wafers, including intended geometry, measured geometry, threshold proxy and final pass result. Write down a mechanism before examining correlations. Keep wafer-level common effects separate from repeated measurements of one die and include calibration uncertainty.
+
+**Work.** Deliver a cross-section, yield table and competing explanations for a spatial trend. Hold one wafer out, revise an inference that fails there and explain which process steps require professional facility data to distinguish. State what the open design kit contributes and what it cannot certify.
+
+**Continue.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_09E8175PB976VVB04YD5CGCA8J

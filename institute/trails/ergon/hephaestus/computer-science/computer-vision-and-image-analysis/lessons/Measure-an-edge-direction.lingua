@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Measure an edge direction (@computer-vision-and-image-analysis-measure-an-edge-direction: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Count-connected-regions.lingua#r_45GTBH92CCM3N5TMBQ2PX8R4XJ") { r_5WDPKZK1ER0317KSGG2XWP1VWH
+**Read.** [sobel — axis and mode](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.sobel.html). [Source and edition](../sources/SciPy-multidimensional-image-processing.lingua#r_3K5H8HCRXDZTNREBWZ19EGM167).
+
+An image whose rows all read [2,2,8,8] changes across columns and stays constant down rows. A horizontal intensity derivative can locate the change. The visible edge itself runs vertically. Naming the derivative direction and the edge orientation separately makes the result interpretable.
+
+**Work.** Sketch a horizontal edge, then a diagonal one. Predict which derivative components can be nonzero away from the border.
+
+**Continue.** [Count connected regions](Count-connected-regions.lingua#r_45GTBH92CCM3N5TMBQ2PX8R4XJ)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_5WDPKZK1ER0317KSGG2XWP1VWH

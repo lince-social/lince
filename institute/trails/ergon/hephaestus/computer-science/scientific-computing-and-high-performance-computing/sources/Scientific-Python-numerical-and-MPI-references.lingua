@@ -1,0 +1,16 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Scientific Python numerical and MPI references (@scientific-computing-and-high-performance-computing-scientific-python-numerical-and-mpi-references: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing) { r_3QQ8J14X2S4RH1TM2F65DQ23C8
+SciPy community, SciPy 1.18.0 linear algebra reference, English, three-clause BSD. Lisandro Dalcin and mpi4py contributors, mpi4py 4.0.3 tutorial, English source distributed under the project BSD licence. Both manuals are public. The original examples use paper workloads and report no hardware benchmark.
+
+**Inspected passages**
+
+- [SciPy solve — square systems and right-hand sides](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.solve.html)
+- [SciPy lstsq — least-squares objective](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.lstsq.html)
+- [mpi4py tutorial — scattering Python objects](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst)
+- [mpi4py tutorial — buffer-provider objects](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst)
+- [mpi4py tutorial — gather and reduction](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst)
+- [mpi4py tutorial — point-to-point and collectives](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst)
+
+**Return.** [Sources](../Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB)
+} r_3QQ8J14X2S4RH1TM2F65DQ23C8

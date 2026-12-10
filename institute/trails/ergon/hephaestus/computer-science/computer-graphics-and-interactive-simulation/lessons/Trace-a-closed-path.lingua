@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Trace a closed path (@computer-graphics-and-interactive-simulation-trace-a-closed-path: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Distinguish-fill-and-stroke.lingua#r_2X42ZQ9CJF071BV824CJWWWD9J") { r_4ECD2EZJGXD02CY9R7JC1J4RCQ
+**Read.** [Paths — moveto, lineto and closepath](https://www.w3.org/TR/SVG2/paths.html). [Source and edition](../sources/Scalable-Vector-Graphics-2.lingua#r_1MQSPG31HNXV13Z4CQ58NRS2E8).
+
+A path through (0,0), (4,0) and (4,3) draws two sides before closure. Closing it adds the diagonal back to the start. Its length is 4+3+5 = 12 model units. A later translation moves every vertex but leaves pairwise distances unchanged.
+
+**Work.** List the vertices after a translation by (2,1). Double both coordinates and compare perimeter and enclosed area.
+
+**Continue.** [Distinguish fill and stroke](Distinguish-fill-and-stroke.lingua#r_2X42ZQ9CJF071BV824CJWWWD9J)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_4ECD2EZJGXD02CY9R7JC1J4RCQ

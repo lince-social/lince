@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Size a finite queue (@embedded-and-real-time-systems-size-a-finite-queue: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Update-shared-counters.lingua#r_4F41458YH3WJFMFZ7TRKMP23P2") { r_21P9C9W4YNA3F19MJCTFDQYFT7
+**Read.** [Message Queues — ring buffer capacity](https://docs.zephyrproject.org/latest/kernel/services/data_passing/message_queues.html). [Source and edition](../sources/Zephyr-kernel-services.lingua#r_510D575D7S5NC9A4S5V01QNH8E).
+
+Four fixed-size events arrive before the worker next runs. With capacity three and an initially empty queue, one event must be refused, blocked or discarded according to the producer policy. At eight bytes per event, the queue payload occupies 24 bytes before overhead. Capacity hides a burst but cannot fix a sustained arrival rate above the service rate.
+
+**Work.** Trace arrivals every millisecond and departures every two. State a full-queue policy appropriate for a latest-temperature display and one appropriate for counting button presses.
+
+**Continue.** [Update shared counters](Update-shared-counters.lingua#r_4F41458YH3WJFMFZ7TRKMP23P2)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_21P9C9W4YNA3F19MJCTFDQYFT7

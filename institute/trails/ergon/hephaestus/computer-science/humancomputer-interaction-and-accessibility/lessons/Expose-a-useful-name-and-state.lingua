@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Expose a useful name and state (@humancomputer-interaction-and-accessibility-expose-a-useful-name-and-state: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Make-an-error-repairable.lingua#r_64P2BJQAE26PHZ8JEREXVA9V06") { r_24VZZF4EP9RQ1CMFAFX2V1D873
+**Read.** [4.1.2 Name, Role, Value](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#name-role-value). [Source and edition](../sources/Web-Content-Accessibility-Guidelines-2-2.lingua#r_66GGV8W0AYK5NXZQ3NJXVPR7Y8).
+
+A custom disclosure labeled Delivery details changes its triangle from right to down. A visual cue conveys expansion. A programmatic name and role identify the control, while an expanded state communicates what changed. A static accessible label that always says closed can contradict the screen.
+
+**Work.** Write an observation table for collapsed and expanded states. Include what a keyboard user can activate and what assistive technology can determine programmatically.
+
+**Continue.** [Make an error repairable](Make-an-error-repairable.lingua#r_64P2BJQAE26PHZ8JEREXVA9V06)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_24VZZF4EP9RQ1CMFAFX2V1D873

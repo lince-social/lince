@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Follow devices through packaging and test (@semiconductor-devices-and-fabrication-follow-devices-through-packaging-and-test: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "../research/Distinguish-random-from-correlated-defects.lingua#r_1EACYYTZGWW5RG47WY379YKQZG") { r_4JNWA8R885FN7GYFNY64C5N403
+**Read.** Read Device Details on electrical test evidence and project status on qualification scope. [Source catalogue](../Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC).
+
+A wafer probe can screen individual dies before packaging. Assembly adds interconnects and thermal paths, creating new failure modes. Of 100 dies, 90 pass wafer screening and 81 pass final test after those 90 are assembled. Conditional assembly pass fraction is 81/90 and finished pass fraction is 81/100. These populations differ.
+
+**Work.** Construct a fault tree separating die, package and test-fixture explanations. Show which additional measurement could distinguish an open package connection from a dead die.
+
+**Continue.** [Distinguish random from correlated defects](../research/Distinguish-random-from-correlated-defects.lingua#r_1EACYYTZGWW5RG47WY379YKQZG)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_4JNWA8R885FN7GYFNY64C5N403

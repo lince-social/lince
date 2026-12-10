@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Trace a keyboard task (@humancomputer-interaction-and-accessibility-trace-a-keyboard-task: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Preserve-the-focus-sequence.lingua#r_3DP548PRP3F9JNWVX3QJ24VPYX") { r_3R7SY1HCQRK83CQJTDP05Q8M3W
+**Read.** [2.1.1 Keyboard](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#keyboard). [Source and edition](../sources/Web-Content-Accessibility-Guidelines-2-2.lingua#r_66GGV8W0AYK5NXZQ3NJXVPR7Y8).
+
+A mouse user opens a delivery calendar, chooses a date and closes it. A keyboard user reaches the launcher but every day is a click-only painted cell. Reaching the control has accomplished only the first part of the task. Follow the whole sequence, including correction and cancellation.
+
+**Work.** Write a keyboard-only acceptance task with a start, an observable result and a recovery path. Run it on a paper state diagram.
+
+**Continue.** [Preserve the focus sequence](Preserve-the-focus-sequence.lingua#r_3DP548PRP3F9JNWVX3QJ24VPYX)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_3R7SY1HCQRK83CQJTDP05Q8M3W

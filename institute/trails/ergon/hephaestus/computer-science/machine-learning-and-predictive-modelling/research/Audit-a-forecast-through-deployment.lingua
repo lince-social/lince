@@ -1,0 +1,13 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Audit a forecast through deployment (@machine-learning-and-predictive-modelling-audit-a-forecast-through-deployment: 0, is #chapter, #part-of @machine-learning-and-predictive-modelling) { r_297KQECZ89MAR064YTV7CC5W2P
+**Read.** Read §7.4 Overfitting and §7.7 Social Impact alongside the baseline exercise. [Source catalogue](../Sources.lingua#r_7H0PHQYV92B05SD1JPHGP44T5Z).
+
+Construct a time-ordered synthetic dataset with a known change in demand and a feature that becomes available only after the forecast. Pre-register an availability cutoff, a constant baseline and a candidate model. Separately measure calibration, absolute error and performance across sites; one aggregate score can conceal a local failure.
+
+**Work.** Deliver partitions, features, predictions and a hand-checked five-row subset. Challenge the model on a delayed input and a shifted population. Revise the training window or feature set, then evaluate once on an untouched final period. Explain which conclusions remain unsupported.
+
+**Continue.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+
+**Return.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+} r_297KQECZ89MAR064YTV7CC5W2P

@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Qualify a display controller on paper (@embedded-and-real-time-systems-qualify-a-display-controller-on-paper: 0, is #chapter, #part-of @embedded-and-real-time-systems) { r_7R0W3T6RKE2TH1C1T40N7BZKJ8
+**Read.** Read the clock, scheduler, interrupt and queue references together. [Source catalogue](../Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E).
+
+Specify a synthetic display with a periodic sampler and asynchronous button inputs. Publish deadlines, queue limits, event-loss policy, power assumptions and reset behaviour. Compare polling and interrupt capture under the same burst schedule. Track both CPU execution and the time until the user sees a new frame.
+
+**Work.** Deliver an independently checked schedule, energy estimate, overflow trace and reset recovery trace. Challenge the design with one missed sensor event and one long redraw. Revise the resource budget and document how an actual board test would validate timing and power.
+
+**Continue.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_7R0W3T6RKE2TH1C1T40N7BZKJ8

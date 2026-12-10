@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Separate receiver capacity from congestion (@computer-networks-and-internet-systems-separate-receiver-capacity-from-congestion: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "../research/Reason-about-retry-semantics.lingua#r_1TD6CR5DYA768R2CXNTM7ZCH9Z") { r_4AN0YM7FE73X0RFSBTDPHEQXCY
+**Read.** Read RFC 9293 §§3.1 and 3.8.6 on window advertisement and reliable transmission. [Source catalogue](../Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794).
+
+A receiver advertises room for 4000 bytes. If the sender already has 3000 unacknowledged bytes in that window, just 1000 additional bytes fit. A congestion limit of 3500 would reduce the allowance to 500. The limits represent different constraints even when the smaller one hides the other.
+
+**Work.** Draw the send boundary before and after acknowledgement of the first 1000 bytes, assuming fixed advertised and congestion windows. Explain how a stalled receiver differs from a slow path.
+
+**Continue.** [Reason about retry semantics](../research/Reason-about-retry-semantics.lingua#r_1TD6CR5DYA768R2CXNTM7ZCH9Z)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_4AN0YM7FE73X0RFSBTDPHEQXCY

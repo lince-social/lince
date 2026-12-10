@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Communicate an array (@scientific-computing-and-high-performance-computing-communicate-an-array: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Collect-partial-results.lingua#r_39FMAH6R9WHKWQG7KW2XZ6FXWD") { r_0GYZWK279PYGZ6HQXR7QX83CTE
+**Read.** [mpi4py tutorial — buffer-provider objects](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst). [Source and edition](../sources/Scientific-Python-numerical-and-MPI-references.lingua#r_3QQ8J14X2S4RH1TM2F65DQ23C8).
+
+A grid tile holds 100 by 100 values of eight bytes each. Transferring the whole tile requires 80,000 payload bytes. Exchanging one edge requires only 800. The receiving buffer must agree on element type and count. Startup time can still dominate many small transfers.
+
+**Work.** Compare four separate edges with one packed message carrying four complete edges. Account separately for duplicated corners, payload bytes and message count.
+
+**Continue.** [Collect partial results](Collect-partial-results.lingua#r_39FMAH6R9WHKWQG7KW2XZ6FXWD)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_0GYZWK279PYGZ6HQXR7QX83CTE

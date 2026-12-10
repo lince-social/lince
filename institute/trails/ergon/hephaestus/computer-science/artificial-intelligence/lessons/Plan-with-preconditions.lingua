@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Plan with preconditions (@artificial-intelligence-plan-with-preconditions: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Evaluate-a-learned-travel-time.lingua#r_64CT3Q2YTNRAWGB22SK4VMZX76") { r_3D17M33S4R8N991E61AZR514BZ
+**Read.** [6.1 Representing States, Actions, and Goals](https://artint.info/3e/html/ArtInt3e.Ch6.S1.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+Use three facts: cart position, book position and whether the tray is empty. Loading requires an empty tray and matching cart and book positions. Loading changes the book position to on-tray. A move changes the cart position while the on-tray marker remains valid. Unloading at the bay restores the empty tray. Recording only position would let a planner deliver a book it never picked up.
+
+**Work.** Trace load, move and unload from the desk. Swap the first two steps and locate the first unmet precondition. Specify how the model must change for two books.
+
+**Continue.** [Evaluate a learned travel time](Evaluate-a-learned-travel-time.lingua#r_64CT3Q2YTNRAWGB22SK4VMZX76)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_3D17M33S4R8N991E61AZR514BZ

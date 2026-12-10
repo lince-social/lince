@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Detect a failed control (@cybersecurity-and-privacy-engineering-detect-a-failed-control: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Communicate-an-incident-with-limited-data.lingua#r_5CDS1MHG71FH2Q43MQPE0M89VY") { r_3GC33ZQFRC4374DBB4T7MBWNSY
+**Read.** [Appendix A — DE.CM continuous monitoring](https://doi.org/10.6028/NIST.CSWP.29). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
+
+A backup schedule claims daily success. A synthetic restore check reports that the newest recoverable file is five days old. Counting successful job starts measured activity, while the restore measured an outcome. Alerting can use the age of recoverable data without recording reader identities.
+
+**Work.** Invent a seven-day run log and mark the first day a two-day recovery objective fails. Identify the minimum fields required for that alert.
+
+**Continue.** [Communicate an incident with limited data](Communicate-an-incident-with-limited-data.lingua#r_5CDS1MHG71FH2Q43MQPE0M89VY)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_3GC33ZQFRC4374DBB4T7MBWNSY

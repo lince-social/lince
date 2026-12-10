@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Investigate replicated booking under disruption (@distributed-systems-and-cloud-computing-investigate-replicated-booking-under-disruption: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing) { r_11H47QMKMARTR3PVJCGRAH8D3K
+**Read.** Read API guarantees for key-value, watch and lease services. [Source catalogue](../Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T).
+
+Create a short history with two competing writers, a delayed watch and a client losing its reply. Provide a serial specification of booking ownership. For every completed request record invocation, response, revision and visible effect. Keep pending results explicitly unknown.
+
+**Work.** Deliver two admissible histories and one impossible one, with an independent checker or manual enumeration. Disable one replica in the paper topology and revise the availability claim. Include restart, watch catch-up and criterion for declaring the dashboard current.
+
+**Continue.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_11H47QMKMARTR3PVJCGRAH8D3K

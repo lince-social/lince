@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Distinguish finite memory by continuations (@foundations-of-computer-science-distinguish-finite-memory-by-continuations: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Derive-strings-with-a-grammar.lingua#r_10D3JZH5ZDWW0WCJNXMZFT12RE") { r_3SXVH48FKC5XECDYG4CV5BFA28
+**Read.** Read Sipser lecture 1 on states and regular languages. [Source catalogue](../Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG).
+
+Suppose two prefixes lead to the same state in a deterministic finite automaton. Every common suffix then leads from that state through identical transitions. To show that two prefixes must be distinguished, find a suffix accepted after one and rejected after the other. For binary strings ending in 01, prefixes 0 and 1 are distinguished by suffix 1.
+
+**Work.** Find three pairwise distinguishable prefixes for this language. Draw a machine with three states, then argue that a smaller one would identify two prefixes your suffixes separate.
+
+**Continue.** [Derive strings with a grammar](Derive-strings-with-a-grammar.lingua#r_10D3JZH5ZDWW0WCJNXMZFT12RE)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_3SXVH48FKC5XECDYG4CV5BFA28

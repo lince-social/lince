@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Distinguish random from correlated defects (@semiconductor-devices-and-fabrication-distinguish-random-from-correlated-defects: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Investigate-variation-from-drawing-to-test.lingua#r_09E8175PB976VVB04YD5CGCA8J") { r_1EACYYTZGWW5RG47WY379YKQZG
+**Read.** Read project status and the process stack description. [Source catalogue](../Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC).
+
+If two independently failing steps each pass with probability 0.9, the predicted joint pass rate is 0.81. If both fail exactly on the same 10 percent of dies, each marginal rate is still 0.9 but the joint pass rate is 0.9. A product-of-yields model embeds an independence assumption that a shared process excursion can violate.
+
+**Work.** Construct two joint tables with identical per-step margins. Derive the minimum and maximum joint pass fractions possible with these margins and design a sampling plan that preserves wafer-level grouping.
+
+**Continue.** [Investigate variation from drawing to test](Investigate-variation-from-drawing-to-test.lingua#r_09E8175PB976VVB04YD5CGCA8J)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_1EACYYTZGWW5RG47WY379YKQZG

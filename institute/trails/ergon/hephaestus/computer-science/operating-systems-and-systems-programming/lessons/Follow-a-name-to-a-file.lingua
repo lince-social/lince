@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Follow a name to a file (@operating-systems-and-systems-programming-follow-a-name-to-a-file: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "../methods/Compare-allocation-and-paging.lingua#r_7HZX94TAD91Y8KESH5QAK9H681") { r_682HYGX8FBAD2Y3525CM5SMCKG
+**Read.** [39 Files and Directories — links and open files](https://pages.cs.wisc.edu/~remzi/OSTEP/file-intro.pdf). [Source and edition](../sources/Operating-Systems-Three-Easy-Pieces.lingua#r_1853PQSA270GGRMY53J2YSKFGW).
+
+A directory entry associates a name with a filesystem object. Two hard links can name the same object. Removing one name leaves the other name usable, so counting directory entries alone overstates the number of distinct objects. An open handle can also extend an object’s lifetime.
+
+**Work.** Sketch an object with two names and an open handle. Cross out each reference in turn and explain when the object becomes eligible for reclamation.
+
+**Continue.** [Compare allocation and paging](../methods/Compare-allocation-and-paging.lingua#r_7HZX94TAD91Y8KESH5QAK9H681)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_682HYGX8FBAD2Y3525CM5SMCKG

@@ -1,0 +1,16 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+SKY130 process and device references (@semiconductor-devices-and-fabrication-sky130-process-and-device-references: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication) { r_6KCXSCDVCJD86VDM4NZ0TCBJJ2
+Google, SkyWater Technology and SKY130 PDK contributors. English process-design-kit documentation, snapshot 7198cf6. Public source repository, Apache License 2.0. Read the named tables and the project status statement. All numbers in the exercises are hypothetical teaching values unless attributed.
+
+**Inspected passages**
+
+- [Criteria and Assumptions — process stack diagram](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/assumptions.rst)
+- [Masks — names, acronyms and usage](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/masks.rst)
+- [Device Details — NMOS symbol and cross-section](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details.rst)
+- [Device Details — model outputs and e-test specifications](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details.rst)
+- [Background — technology stack](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/background.rst)
+- [Project status — experimental preview](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/status.rst)
+
+**Return.** [Sources](../Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC)
+} r_6KCXSCDVCJD86VDM4NZ0TCBJJ2

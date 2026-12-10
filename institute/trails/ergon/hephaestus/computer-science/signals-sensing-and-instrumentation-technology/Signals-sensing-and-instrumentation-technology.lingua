@@ -1,5 +1,51 @@
-Signals, sensing, and instrumentation technology (@signals-sensing-and-instrumentation-technology: 0, is #chapter, #outline) { r_19JV4PDAHEP4S7V7HT6393KJQ0
+Import "methods/Calibrate-gain-and-offset.lingua"
+Import "methods/Budget-quantisation-and-clipping.lingua"
+Import "methods/Estimate-a-signal-in-noise.lingua"
+Import "research/Propagate-reference-uncertainty.lingua"
+Import "research/Investigate-a-calibrated-acquisition-chain.lingua"
+Import "lessons/Attach-a-sampling-clock.lingua"
+Import "lessons/Reduce-the-sample-rate.lingua"
+Import "lessons/Inspect-a-filter-response.lingua"
+Import "lessons/Define-a-peak.lingua"
+Import "lessons/Estimate-a-time-shift.lingua"
+Import "lessons/Choose-a-spectral-averaging-interval.lingua"
+Import "Sources.lingua"
+
+Signals, sensing, and instrumentation technology (@signals-sensing-and-instrumentation-technology: 0, is #chapter, #contains "methods/Calibrate-gain-and-offset.lingua#r_1SGP94KWV9Z9PPYS5707S3KM9G", #contains "methods/Budget-quantisation-and-clipping.lingua#r_1BJCSB4JYNSS0QPXZ3TEEFJ6WW", #contains "methods/Estimate-a-signal-in-noise.lingua#r_0HRD0K1ZCAAGVVK1VQ878CP57Y", #contains "research/Propagate-reference-uncertainty.lingua#r_36C9PRWWRKEWJ4VPQNEXWC9D38", #contains "research/Investigate-a-calibrated-acquisition-chain.lingua#r_7ZNZ7CTAA9R7TEDSRP5SSP8TVK", #contains "lessons/Attach-a-sampling-clock.lingua#r_0BZSZT7CGRFVD4YFWE7EQGC9KR", #contains "lessons/Reduce-the-sample-rate.lingua#r_37TRMFC1178MWQNBARNECBS28R", #contains "lessons/Inspect-a-filter-response.lingua#r_2VSVAA1N4RC76H5PKFQG73M4KJ", #contains "lessons/Define-a-peak.lingua#r_49TNG77W66AP7XH8YWF1D84XFB", #contains "lessons/Estimate-a-time-shift.lingua#r_50AAMHDDTWW31R48MQJVVJE2N1", #contains "lessons/Choose-a-spectral-averaging-interval.lingua#r_05VH4VBNCAKZTE3R003JZK1F23", #signals-sensing-and-instrumentation-technology "lessons/Attach-a-sampling-clock.lingua#r_0BZSZT7CGRFVD4YFWE7EQGC9KR") { r_19JV4PDAHEP4S7V7HT6393KJQ0
 Instrumentation converts physical phenomena into usable observations. The material connects sensing principles, transducers, conditioning, sampling, digital signal processing, estimation, calibration, and data acquisition, showing how complete measurement systems relate their outputs to the quantities being investigated.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Attach a sampling clock](lessons/Attach-a-sampling-clock.lingua#r_0BZSZT7CGRFVD4YFWE7EQGC9KR) | periodogram — fs and scaling |
+| [Reduce the sample rate](lessons/Reduce-the-sample-rate.lingua#r_37TRMFC1178MWQNBARNECBS28R) | decimate — filtering before downsampling |
+| [Inspect a filter response](lessons/Inspect-a-filter-response.lingua#r_2VSVAA1N4RC76H5PKFQG73M4KJ) | freqz — numerator and denominator coefficients |
+| [Define a peak](lessons/Define-a-peak.lingua#r_49TNG77W66AP7XH8YWF1D84XFB) | find_peaks — height, distance and prominence |
+| [Estimate a time shift](lessons/Estimate-a-time-shift.lingua#r_50AAMHDDTWW31R48MQJVVJE2N1) | correlate — definition and output modes |
+| [Choose a spectral averaging interval](lessons/Choose-a-spectral-averaging-interval.lingua#r_05VH4VBNCAKZTE3R003JZK1F23) | welch — segments, overlap and averaging |
+
+[Sources](Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Calibrate gain and offset](methods/Calibrate-gain-and-offset.lingua#r_1SGP94KWV9Z9PPYS5707S3KM9G)
+- [Budget quantisation and clipping](methods/Budget-quantisation-and-clipping.lingua#r_1BJCSB4JYNSS0QPXZ3TEEFJ6WW)
+- [Estimate a signal in noise](methods/Estimate-a-signal-in-noise.lingua#r_0HRD0K1ZCAAGVVK1VQ878CP57Y)
+
+**Advanced work and independent investigation**
+
+- [Propagate reference uncertainty](research/Propagate-reference-uncertainty.lingua#r_36C9PRWWRKEWJ4VPQNEXWC9D38)
+- [Investigate a calibrated acquisition chain](research/Investigate-a-calibrated-acquisition-chain.lingua#r_7ZNZ7CTAA9R7TEDSRP5SSP8TVK)
+
+**Continuation.** Continue into transducer design, uncertainty budgets, sampling hardware, spectral estimation or long-term calibration.
+
+**Connected subject.** [Scientific computing and high-performance computing](../scientific-computing-and-high-performance-computing/Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#signals-sensing-and-instrumentation-technology` predicate selects the lessons in reading order.
 } r_19JV4PDAHEP4S7V7HT6393KJQ0

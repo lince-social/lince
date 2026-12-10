@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Compare the right states (@software-engineering-architecture-and-lifecycle-compare-the-right-states: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Integrate-changes-across-an-interface.lingua#r_2QVEW8FS41TJ7CNMTB16GZFJH7") { r_5FXQY2M4W22NHBP719Y1T3T9DB
+**Read.** [git-diff — forms of comparison](https://github.com/git/git/blob/v2.50.0/Documentation/git-diff.adoc). [Source and edition](../sources/Git-manual-for-change-history.lingua#r_1BP6FP3XTAVJPRNCNF3V5EQFES).
+
+A developer staged the repaired total, then changed its rounding again. Comparing the working tree to the index shows the later edit. Comparing the index to the parent shows the candidate commit. Reviewing only the former can miss what a collaborator will receive.
+
+**Work.** Draw parent, index and working tree with three different totals. Predict both differences and choose one that establishes the contents of a proposed release.
+
+**Continue.** [Integrate changes across an interface](Integrate-changes-across-an-interface.lingua#r_2QVEW8FS41TJ7CNMTB16GZFJH7)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_5FXQY2M4W22NHBP719Y1T3T9DB

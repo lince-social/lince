@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Plan a cross-system migration (@data-storage-and-archival-technology-plan-a-cross-system-migration: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "../methods/Select-a-redundancy-layout.lingua#r_1KMD42BMANGJ2ANCX8DHRFGPD9") { r_6RSATT1T54HVYCVAFGPPG8993D
+**Read.** [§6.1.1 Filename normalization](https://www.rfc-editor.org/rfc/rfc8493#section-6.1.1). [Source and edition](../sources/BagIt-file-packaging-format.lingua#r_457ZM276BN7CN1PWH9GPE1WAAM).
+
+An older filesystem distinguishes Plate.tif from plate.tif. A destination that folds case may expose only one name. A lossless byte copy of either survivor cannot reconstitute the other. Inventory names under destination comparison rules before copying, and preserve a reversible mapping if a rename is required.
+
+**Work.** Design a migration rehearsal with these two names. Specify the evidence for discovering, reading and restoring both originals after relocation.
+
+**Continue.** [Select a redundancy layout](../methods/Select-a-redundancy-layout.lingua#r_1KMD42BMANGJ2ANCX8DHRFGPD9)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_6RSATT1T54HVYCVAFGPPG8993D

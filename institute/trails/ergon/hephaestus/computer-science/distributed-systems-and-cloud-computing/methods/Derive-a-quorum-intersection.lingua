@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Derive a quorum intersection (@distributed-systems-and-cloud-computing-derive-a-quorum-intersection: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Place-replicas-across-fault-domains.lingua#r_01BHK7X2B7VX2TPJW7H7X0DNEM") { r_20728VMGABGH07PCNQ1VW1VTRF
+**Read.** Read etcd’s comparison with other stores on split-brain operation. [Source catalogue](../Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T).
+
+Any two majorities in a group of five share at least one member because two disjoint groups of three would need six distinct members. This counting fact is necessary in many consensus protocols. It alone does not prevent the shared member from voting inconsistently across terms. Retained state and protocol rules supply that reasoning.
+
+**Work.** List two different majorities with exactly one shared member. Erase the shared member’s memory in a paper history and identify the extra assumption the proof requires.
+
+**Continue.** [Place replicas across fault domains](Place-replicas-across-fault-domains.lingua#r_01BHK7X2B7VX2TPJW7H7X0DNEM)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_20728VMGABGH07PCNQ1VW1VTRF

@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Read a two-bit distribution (@quantum-and-emerging-computing-technologies-read-a-two-bit-distribution: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Distinguish-preparation-and-observation.lingua#r_2Q0A56FCVPN3YM4SJE1QS0GC60") { r_2Q5X1DZNCGAMYC0NF7W3BFHKSJ
+**Read.** [Multiple systems — classical information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/multiple-systems/classical-information.ipynb). [Source and edition](../sources/Basics-of-Quantum-Information.lingua#r_3CX3SCP593R78K2RGQTBG0Q3MK).
+
+A source emits 00 and 11 with equal probability. Each individual bit is fair, but every pair agrees. Two independent fair bits have the same individual distributions and agree only half the time. Marginal measurements alone cannot establish independence.
+
+**Work.** Construct both four-entry joint tables. Calculate the probability of agreement and specify a sampling protocol that preserves pair identity.
+
+**Continue.** [Distinguish preparation and observation](Distinguish-preparation-and-observation.lingua#r_2Q0A56FCVPN3YM4SJE1QS0GC60)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_2Q5X1DZNCGAMYC0NF7W3BFHKSJ

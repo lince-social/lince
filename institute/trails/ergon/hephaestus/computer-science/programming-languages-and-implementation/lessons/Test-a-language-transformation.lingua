@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Test a language transformation (@programming-languages-and-implementation-test-a-language-transformation: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "../methods/Give-a-small-language-types.lingua#r_4YT8H9YKBAQB05N0DA56W2X7A2") { r_2PHNQ0DP2N81W5B2V5RX7A5B81
+**Read.** [ast — NodeTransformer and location information](https://docs.python.org/3.11/library/ast.html). [Source and edition](../sources/Python-language-and-implementation-references.lingua#r_2A9GGJF08RJ067CBS83SG059ZG).
+
+Replacing x+x with 2*x preserves mathematical integer results for a bound integer x. In a language with overloaded operators, addition and multiplication may implement different operations. Applying the same rewrite to f()+f() also changes how many calls occur. Write down the permitted inputs before claiming equivalence.
+
+**Work.** Construct an observable call-count counterexample. Then state a small, precise language subset in which your rewrite is sound, and test boundary values.
+
+**Continue.** [Give a small language types](../methods/Give-a-small-language-types.lingua#r_4YT8H9YKBAQB05N0DA56W2X7A2)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_2PHNQ0DP2N81W5B2V5RX7A5B81

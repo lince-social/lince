@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Calibrate gain and offset (@signals-sensing-and-instrumentation-technology-calibrate-gain-and-offset: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Budget-quantisation-and-clipping.lingua#r_1BJCSB4JYNSS0QPXZ3TEEFJ6WW") { r_1SGP94KWV9Z9PPYS5707S3KM9G
+**Read.** Read the periodogram reference on physical scaling, then trace the instrument upstream of its samples. [Source catalogue](../Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B).
+
+A sensor chain gives 100 counts at a reference quantity of 0 units and 300 counts at 10 units. Under a linear model its gain is 20 counts per unit. A reading of 220 corresponds to 6 units. Two endpoints determine a straight line but cannot detect curvature or hysteresis. A middle reference and repeated increasing and decreasing sweeps probe those assumptions.
+
+**Work.** Compute residuals if 5 units gives 210 counts. Explain how drift in the reference itself could imitate sensor drift.
+
+**Continue.** [Budget quantisation and clipping](Budget-quantisation-and-clipping.lingua#r_1BJCSB4JYNSS0QPXZ3TEEFJ6WW)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_1SGP94KWV9Z9PPYS5707S3KM9G

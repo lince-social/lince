@@ -1,7 +1,53 @@
-Software engineering, architecture, and lifecycle (@software-engineering-architecture-and-lifecycle: 0, is #chapter, #outline) { r_516ZNCKQAQ6HCTPD77HDPJB1F0
+Import "methods/Choose-a-module-boundary-by-contract.lingua"
+Import "methods/Trace-a-concurrent-state-transition.lingua"
+Import "methods/Design-observability-around-a-requirement.lingua"
+Import "research/Establish-refinement-between-implementations.lingua"
+Import "research/Run-a-compatible-migration-rehearsal.lingua"
+Import "lessons/Choose-what-a-change-records.lingua"
+Import "lessons/Compare-the-right-states.lingua"
+Import "lessons/Integrate-changes-across-an-interface.lingua"
+Import "lessons/Locate-a-regression.lingua"
+Import "lessons/Identify-a-release.lingua"
+Import "lessons/Reverse-an-effect-in-shared-history.lingua"
+Import "Sources.lingua"
+
+Software engineering, architecture, and lifecycle (@software-engineering-architecture-and-lifecycle: 0, is #chapter, #contains "methods/Choose-a-module-boundary-by-contract.lingua#r_1QC8VMQ3T7XEWWTPN48PSC9Z27", #contains "methods/Trace-a-concurrent-state-transition.lingua#r_7BNC639SVR8VMS4TCAPHKT4GYW", #contains "methods/Design-observability-around-a-requirement.lingua#r_61H2REQKV2YE22Q7SM2JBSGCGS", #contains "research/Establish-refinement-between-implementations.lingua#r_6PFX6YPH51B3JPN1TTEAHP5GMR", #contains "research/Run-a-compatible-migration-rehearsal.lingua#r_2J3TNQSZWBPPYN1YYCK1C7GZST", #contains "lessons/Choose-what-a-change-records.lingua#r_4ZP2B1NK2MAQA6EGRPSCFZ0Z9W", #contains "lessons/Compare-the-right-states.lingua#r_5FXQY2M4W22NHBP719Y1T3T9DB", #contains "lessons/Integrate-changes-across-an-interface.lingua#r_2QVEW8FS41TJ7CNMTB16GZFJH7", #contains "lessons/Locate-a-regression.lingua#r_60BK8Y03HFR1YY2VXJ5KGF5T9R", #contains "lessons/Identify-a-release.lingua#r_4GRG4SM1ST357K2HHAS1QYKEK1", #contains "lessons/Reverse-an-effect-in-shared-history.lingua#r_4ZQGKNV7W3HFSM2R078T9H5K25", #software-engineering-architecture-and-lifecycle "lessons/Choose-what-a-change-records.lingua#r_4ZP2B1NK2MAQA6EGRPSCFZ0Z9W") { r_516ZNCKQAQ6HCTPD77HDPJB1F0
 Software engineering creates, evaluates, delivers, and maintains organised executable systems. This material connects requirements, decomposition, interfaces, data modelling, state, concurrency, error handling, architecture, and collaboration with testing, formal verification, release processes, observability, incident response, and long-term change, relating local code decisions to the dependable behaviour and continued usefulness of complete applications.
 
 **Common preparation developed:** the eighth computing block reuses the existing module-boundary lesson and develops [composed batch behavior from interface guarantees](../core/Derive-a-batch-operation-from-interface-guarantees.lingua). Original alternative representations, preservation proofs, independent checks and changed-requirement work support entry to larger software construction. Full architecture, delivery, operations and lifecycle formation remain pending.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Choose what a change records](lessons/Choose-what-a-change-records.lingua#r_4ZP2B1NK2MAQA6EGRPSCFZ0Z9W) | git-commit — DESCRIPTION |
+| [Compare the right states](lessons/Compare-the-right-states.lingua#r_5FXQY2M4W22NHBP719Y1T3T9DB) | git-diff — forms of comparison |
+| [Integrate changes across an interface](lessons/Integrate-changes-across-an-interface.lingua#r_2QVEW8FS41TJ7CNMTB16GZFJH7) | git-merge — DESCRIPTION and examples |
+| [Locate a regression](lessons/Locate-a-regression.lingua#r_60BK8Y03HFR1YY2VXJ5KGF5T9R) | git-bisect — basic bisect commands |
+| [Identify a release](lessons/Identify-a-release.lingua#r_4GRG4SM1ST357K2HHAS1QYKEK1) | git-tag — annotated tags |
+| [Reverse an effect in shared history](lessons/Reverse-an-effect-in-shared-history.lingua#r_4ZQGKNV7W3HFSM2R078T9H5K25) | git-revert — DESCRIPTION |
+
+[Sources](Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Choose a module boundary by contract](methods/Choose-a-module-boundary-by-contract.lingua#r_1QC8VMQ3T7XEWWTPN48PSC9Z27)
+- [Trace a concurrent state transition](methods/Trace-a-concurrent-state-transition.lingua#r_7BNC639SVR8VMS4TCAPHKT4GYW)
+- [Design observability around a requirement](methods/Design-observability-around-a-requirement.lingua#r_61H2REQKV2YE22Q7SM2JBSGCGS)
+
+**Advanced work and independent investigation**
+
+- [Establish refinement between implementations](research/Establish-refinement-between-implementations.lingua#r_6PFX6YPH51B3JPN1TTEAHP5GMR)
+- [Run a compatible migration rehearsal](research/Run-a-compatible-migration-rehearsal.lingua#r_2J3TNQSZWBPPYN1YYCK1C7GZST)
+
+**Continuation.** Continue into distributed architecture, formal verification, release engineering and long-lived software stewardship.
+
+**Connected subject.** [Programming languages and implementation](../programming-languages-and-implementation/Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#software-engineering-architecture-and-lifecycle` predicate selects the lessons in reading order.
 } r_516ZNCKQAQ6HCTPD77HDPJB1F0

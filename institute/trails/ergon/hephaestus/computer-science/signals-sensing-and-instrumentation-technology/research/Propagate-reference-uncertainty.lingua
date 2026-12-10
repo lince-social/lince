@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Propagate reference uncertainty (@signals-sensing-and-instrumentation-technology-propagate-reference-uncertainty: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Investigate-a-calibrated-acquisition-chain.lingua#r_7ZNZ7CTAA9R7TEDSRP5SSP8TVK") { r_36C9PRWWRKEWJ4VPQNEXWC9D38
+**Read.** Read the sampling-clock and physical-scaling assignments before combining uncertainties. [Source catalogue](../Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B).
+
+For q=(c−b)/g, an uncertain offset b and gain g both affect a converted value. With c=220, b=100 and g=20, q=6. Allow offset from 98 to 102 and gain from 19 to 21, with independent admissible intervals. The smallest result is 118/21 and the largest is 122/19. A single “± one count” label ignores gain uncertainty and correlations.
+
+**Work.** Derive the extrema for this positive numerator and gain. Construct a coupled calibration constraint that makes the independent-interval bound conservative. Explain when an interval and a statistical confidence statement answer different questions.
+
+**Continue.** [Investigate a calibrated acquisition chain](Investigate-a-calibrated-acquisition-chain.lingua#r_7ZNZ7CTAA9R7TEDSRP5SSP8TVK)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_36C9PRWWRKEWJ4VPQNEXWC9D38

@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Group with a defined grain (@databases-and-data-engineering-group-with-a-defined-grain: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Make-paired-updates-atomic.lingua#r_7ZNPH1K323N38ZFTGMTHECNJWQ") { r_25KPMQ7SA7TPXMFC9ZJBWN76W0
+**Read.** [SELECT — aggregate queries](https://sqlite.org/lang_select.html). [Source and edition](../sources/SQLite-language-and-planner-documentation.lingua#r_77DR7SP9E19MTSSYQC1BNMFGVK).
+
+A desk log contains three visits by two readers: Ada twice and Bo once. Counting rows gives visit volume of three. Grouping by reader first yields two readers. Grouping by day and summing daily unique readers can count Ada twice if she visited on two days. Grain determines which counts add across periods.
+
+**Work.** Build a two-day counterexample. Write a query for total visits and another for distinct readers across the entire period. Explain which can be combined from daily counts alone.
+
+**Continue.** [Make paired updates atomic](Make-paired-updates-atomic.lingua#r_7ZNPH1K323N38ZFTGMTHECNJWQ)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_25KPMQ7SA7TPXMFC9ZJBWN76W0

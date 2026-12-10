@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Specify a cart’s task (@artificial-intelligence-specify-a-cart-s-task: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Distinguish-sensing-from-state.lingua#r_4E93JA5ZY94CJFBDKHC2TKMGHE") { r_0FBK04MJKSFAD28VJAC7KGPKF2
+**Read.** [1.1 What is Artificial Intelligence?](https://artint.info/3e/html/ArtInt3e.Ch1.S1.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+A library cart must move returned books from the desk to shelving bays. Counting trips rewards a cart that circles with an empty tray. Counting correctly delivered books before closing ties the score to the librarian’s need. A score still omits facts: a cart might crowd readers while earning points. Define an admissible action set before choosing among actions.
+
+**Work.** Compare parked, circling and delivering carts under both scores. Write one condition that disqualifies an otherwise high-scoring trip.
+
+**Continue.** [Distinguish sensing from state](Distinguish-sensing-from-state.lingua#r_4E93JA5ZY94CJFBDKHC2TKMGHE)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_0FBK04MJKSFAD28VJAC7KGPKF2

@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Order a durable publication (@operating-systems-and-systems-programming-order-a-durable-publication: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "../research/Separate-safety-from-liveness-in-a-scheduler.lingua#r_08Y5JEMZFQEH2X04TH7T5NB8QN") { r_6KBHEBSX69RS61AF17M0ZKH1G7
+**Read.** Read OSTEP chapter 39 on files, interfaces and durability. [Source catalogue](../Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z).
+
+A writer creates a new index naming data that is still only in memory. If the index becomes persistent first, a crash can leave references to missing contents. Place the durable data before the durable publication marker and preserve the old version until recovery can choose a complete one. Explicit guarantees depend on the filesystem and device.
+
+**Work.** Enumerate crash cuts before data persistence, between data and marker, and after both. Identify which states are recoverable and what must be checked at reopen.
+
+**Continue.** [Separate safety from liveness in a scheduler](../research/Separate-safety-from-liveness-in-a-scheduler.lingua#r_08Y5JEMZFQEH2X04TH7T5NB8QN)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_6KBHEBSX69RS61AF17M0ZKH1G7

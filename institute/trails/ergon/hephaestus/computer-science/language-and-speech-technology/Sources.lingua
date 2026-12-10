@@ -1,0 +1,10 @@
+Import "sources/Kaldi-feature-and-decoder-references.lingua"
+Import "sources/Unicode-segmentation-and-W3C-speech-synthesis.lingua"
+
+Language and speech technology — sources (@language-and-speech-technology-language-and-speech-technology-sources: 0, is #chapter, #part-of @language-and-speech-technology) { r_27BP8BYFRYEZF7BC8J9FNRP9M7
+[Unicode segmentation and W3C speech synthesis](sources/Unicode-segmentation-and-W3C-speech-synthesis.lingua#r_7ZYJ7DVH5B5HF0AFSX91MX1WVK)
+
+**Return.** [Language and speech technology](Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+
+[Kaldi feature and decoder references](sources/Kaldi-feature-and-decoder-references.lingua#r_057VVRY74XPVSJ7H23AHXF9T57)
+} r_27BP8BYFRYEZF7BC8J9FNRP9M7

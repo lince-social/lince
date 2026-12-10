@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Rotate trust material with a recovery path (@cybersecurity-and-privacy-engineering-rotate-trust-material-with-a-recovery-path: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "../research/Analyse-a-confidentiality-invariant.lingua#r_0E9W9A877HN3EGK702901NXDPS") { r_6YPSFP56S1JHCDFHEJXMFNCMDE
+**Read.** Read PR.AA, PR.DS and RC.RP on identity, data protection and restoration. [Source catalogue](../Sources.lingua#r_140YNN8S9JK09F954R57E9RMWE).
+
+An archive retains encrypted backups for a year. Replacing its current key without retaining a controlled way to open older backups can preserve confidentiality while destroying recoverability. A key identifier, authorised recovery path and restore rehearsal connect the two properties. Record metadata about trials without publishing key material.
+
+**Work.** Design a paper key lifecycle from creation through rotation and retirement. Include a backup that predates rotation and evidence that only authorised recovery staff can restore it.
+
+**Continue.** [Analyse a confidentiality invariant](../research/Analyse-a-confidentiality-invariant.lingua#r_0E9W9A877HN3EGK702901NXDPS)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_6YPSFP56S1JHCDFHEJXMFNCMDE

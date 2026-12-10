@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Give a task private execution state (@embedded-and-real-time-systems-give-a-task-private-execution-state: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Trace-a-preemption.lingua#r_69YYW2731MY0EWBG3PW9GB897S") { r_3HYPFM38DBKEKXYZATHS6FYYGT
+**Read.** [Threads — stack area and priority](https://docs.zephyrproject.org/latest/kernel/services/threads/index.html). [Source and edition](../sources/Zephyr-kernel-services.lingua#r_510D575D7S5NC9A4S5V01QNH8E).
+
+A renderer and a logger share a processor. Each needs its own saved instruction position and local call state to resume after a switch. If their reserved stacks consume 640 and 384 bytes, the stack reservation alone is 1024 bytes. Queue buffers and kernel objects require additional memory.
+
+**Work.** Draw a RAM budget including a 256-byte queue and 128 bytes of persistent settings. Distinguish allocated capacity from a measured high-water mark.
+
+**Continue.** [Trace a preemption](Trace-a-preemption.lingua#r_69YYW2731MY0EWBG3PW9GB897S)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_3HYPFM38DBKEKXYZATHS6FYYGT

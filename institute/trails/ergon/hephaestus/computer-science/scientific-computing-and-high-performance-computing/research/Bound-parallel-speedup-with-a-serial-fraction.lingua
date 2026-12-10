@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Bound parallel speedup with a serial fraction (@scientific-computing-and-high-performance-computing-bound-parallel-speedup-with-a-serial-fraction: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Reproduce-a-numerical-scaling-result.lingua#r_2BRZJKVVN7P2RVFX1FTRRHG877") { r_78KA640WDR5DHMCSH7X3ZJ6ZND
+**Read.** Revisit the MPI collective examples and the definition of fixed-workload speedup. [Source catalogue](../Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB).
+
+If one fifth of the serial elapsed time cannot be parallelised and the rest divides perfectly among p workers, normalised runtime is 0.2+0.8/p before overhead. At four workers it is 0.4, giving speedup 2.5. Even infinitely many workers cannot beat 5 under these assumptions. Communication and changed problem size can invalidate the model in different directions.
+
+**Work.** Derive the limit and add a communication term growing with p. Show a range where adding workers increases elapsed time, then specify measurements that would falsify the assumed serial fraction.
+
+**Continue.** [Reproduce a numerical scaling result](Reproduce-a-numerical-scaling-result.lingua#r_2BRZJKVVN7P2RVFX1FTRRHG877)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_78KA640WDR5DHMCSH7X3ZJ6ZND

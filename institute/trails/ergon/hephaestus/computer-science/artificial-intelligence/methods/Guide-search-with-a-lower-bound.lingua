@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Guide search with a lower bound (@artificial-intelligence-guide-search-with-a-lower-bound: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Explain-a-symbolic-conclusion.lingua#r_2F6J579SXJF2AVZH5RKKTSEG2P") { r_3CM9DDKQ8S6B8KQMVYTZQD2JY4
+**Read.** Poole and Mackworth [§3.6 Informed Search](https://artint.info/3e/html/ArtInt3e.Ch3.S6.html), definition of admissible h. [Source catalogue](../Sources.lingua#r_0Q7JEB62XNPA3QYMEX5EWQA5HP).
+
+A route prefix costs 4. A lower bound of 3 on the remaining journey makes every completion cost at least 7. If another completed route costs 6, this prefix cannot improve it. A guessed remaining cost of 5 loses that guarantee if the true remainder can be 1. The same number can be a useful ranking heuristic without serving as a valid pruning proof.
+
+**Work.** Draw a four-node graph illustrating both cases. Verify each lower bound by enumerating complete paths from that node.
+
+**Continue.** [Explain a symbolic conclusion](Explain-a-symbolic-conclusion.lingua#r_2F6J579SXJF2AVZH5RKKTSEG2P)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_3CM9DDKQ8S6B8KQMVYTZQD2JY4

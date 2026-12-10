@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Interpret a residual (@scientific-computing-and-high-performance-computing-interpret-a-residual: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Partition-a-workload.lingua#r_2CXRV08CDMXWYPVCSHFFHF5A3J") { r_6YZ4ZAZDPTE3H723MNJD5A9CPH
+**Read.** [SciPy lstsq — least-squares objective](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.lstsq.html). [Source and edition](../sources/Scientific-Python-numerical-and-MPI-references.lingua#r_3QQ8J14X2S4RH1TM2F65DQ23C8).
+
+Three repeated readings 2, 3 and 4 are fit by a constant 3. Residuals measured as observed minus fitted are −1, 0 and 1. Their sum vanishes while their squared sum is 2. A small signed sum alone can hide sizeable error of opposite signs.
+
+**Work.** Evaluate the squared residual sum for fitted constants 2 and 4. Explain which claim about model error requires independent data.
+
+**Continue.** [Partition a workload](Partition-a-workload.lingua#r_2CXRV08CDMXWYPVCSHFFHF5A3J)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_6YZ4ZAZDPTE3H723MNJD5A9CPH

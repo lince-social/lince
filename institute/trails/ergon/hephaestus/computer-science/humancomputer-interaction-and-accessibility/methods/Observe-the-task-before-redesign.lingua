@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Observe the task before redesign (@humancomputer-interaction-and-accessibility-observe-the-task-before-redesign: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Prototype-a-recoverable-interaction.lingua#r_7JKHG1X9CQDDG7S37SNGCJV322") { r_2YX99XG8N47GV95KTZZVH9CRZE
+**Read.** Read WCAG 2.2 introduction on scope and the task-specific meaning of 1.1.1. [Source catalogue](../Sources.lingua#r_14R4FJP9NJXCP2XWGQ8BFQ28C8).
+
+A scheduling tool calls a booking “submitted” when it reaches a review queue. Staff understand that word as provisional; visitors may read it as confirmed. A conformance check can pass while both groups expect different outcomes. Observe the handoff and ask each person to predict the next state.
+
+**Work.** Design a consent-based observation with invented appointments. Record action, expected result and actual result separately, and describe a language change supported by those observations.
+
+**Continue.** [Prototype a recoverable interaction](Prototype-a-recoverable-interaction.lingua#r_7JKHG1X9CQDDG7S37SNGCJV322)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_2YX99XG8N47GV95KTZZVH9CRZE

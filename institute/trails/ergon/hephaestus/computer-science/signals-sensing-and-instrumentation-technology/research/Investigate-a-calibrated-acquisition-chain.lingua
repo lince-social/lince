@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Investigate a calibrated acquisition chain (@signals-sensing-and-instrumentation-technology-investigate-a-calibrated-acquisition-chain: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology) { r_7ZNZ7CTAA9R7TEDSRP5SSP8TVK
+**Read.** Read the calibration, decimation, correlation and spectral estimation material together. [Source catalogue](../Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B).
+
+Design a synthetic periodic measurement with known gain, offset, additive noise and one clipped segment. Specify the transducer model, analogue bandwidth, sample clock, converter range, digital filtering and reported physical quantity. Preserve the raw input separately from each derived representation.
+
+**Work.** Deliver a calibration table, independent frequency prediction and error budget. Downsample with and without adequate filtering and identify an apparent signal created by sampling. Revise the acquisition settings after changing the amplitude range, and report unverified physical assumptions.
+
+**Continue.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_7ZNZ7CTAA9R7TEDSRP5SSP8TVK

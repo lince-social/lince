@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Analyse a confidentiality invariant (@cybersecurity-and-privacy-engineering-analyse-a-confidentiality-invariant: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Review-a-privacy-preserving-restore.lingua#r_0916TQ3T0VV547BVBEBFHR1KBP") { r_0E9W9A877HN3EGK702901NXDPS
+**Read.** Read PR.AA on permissions and authorisations and ID.AM on data inventories. [Source catalogue](../Sources.lingua#r_140YNN8S9JK09F954R57E9RMWE).
+
+Define the invariant that a public view is a function only of approved public fields. Two synthetic records differing only in a private note should produce identical public views. A visible icon whose colour depends on that note violates the property even when no text is displayed. Timing and aggregates require separately defined observation models.
+
+**Work.** Specify the permitted observer, allowed fields and visible outputs. Build paired test records and show what this test establishes and what classes of observable difference remain outside it.
+
+**Continue.** [Review a privacy-preserving restore](Review-a-privacy-preserving-restore.lingua#r_0916TQ3T0VV547BVBEBFHR1KBP)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_0E9W9A877HN3EGK702901NXDPS

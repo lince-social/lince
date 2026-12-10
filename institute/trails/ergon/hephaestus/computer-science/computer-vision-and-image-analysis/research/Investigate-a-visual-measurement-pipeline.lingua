@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Investigate a visual measurement pipeline (@computer-vision-and-image-analysis-investigate-a-visual-measurement-pipeline: 0, is #chapter, #part-of @computer-vision-and-image-analysis) { r_2AXMT500NTWTDH6Z8FBASRKHJP
+**Read.** Use the six image-processing reference entries and the stereo model. [Source catalogue](../Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3).
+
+Design synthetic images with known marker positions, one shape near an edge, uneven background and one crossing trajectory. Compare a raw threshold with a denoised threshold, then track detected regions. Use ground truth stored separately from the processing code or paper trace.
+
+**Work.** Deliver masks, links across frames and uncertainty in position or depth. Measure the effect of changing one condition at a time. Show a case where denoising helps recognition but harms localisation, then revise the rule and validate against held-out shapes.
+
+**Continue.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_2AXMT500NTWTDH6Z8FBASRKHJP

@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Follow the hop limit (@computer-networks-and-internet-systems-follow-the-hop-limit: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Reassemble-a-byte-stream.lingua#r_3K8KN30887VQGA26NT0F2XWRYK") { r_17X9KTDSMEX42B1DA00VQQRVEF
+**Read.** [RFC 8200 §3 Hop Limit](https://www.rfc-editor.org/rfc/rfc8200#section-3). [Source and edition](../sources/Internet-protocol-specifications.lingua#r_6BCWFQ5K4VZPE1Z2KMC88KRVA4).
+
+A packet arrives at router A with hop limit 3. A forwards it with 2 and router B with 1. If a third router must forward it, decrementing to zero discards it. If the node reached after B is the destination, delivery needs no third forwarding step. The budget is measured in forwarding events.
+
+**Work.** Draw both paths. Explain why two routers with different processing speeds consume the same hop budget but different elapsed time.
+
+**Continue.** [Reassemble a byte stream](Reassemble-a-byte-stream.lingua#r_3K8KN30887VQGA26NT0F2XWRYK)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_17X9KTDSMEX42B1DA00VQQRVEF

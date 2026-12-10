@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Investigate an interactive diagram (@computer-graphics-and-interactive-simulation-investigate-an-interactive-diagram: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation) { r_49PB91FCXCZ0D2VG89GAY6ZN9B
+**Read.** Read the SVG coordinates, paths, painting and rendering chapters as a connected pipeline. [Source catalogue](../Sources.lingua#r_51KQCTVVBYC46BDACHR8SBMTAD).
+
+Design a draggable model whose moving marker may pass behind a stationary shape. Specify model units, camera, clipping, draw order and input-to-world mapping. Compare a direct geometry oracle with the rendered selection at boundary points. An attractive frame can still select the wrong object after resizing.
+
+**Work.** Deliver trajectories at two frame rates and two viewport shapes, predicted hit-test outcomes and one occlusion case. Alter a numerical step or coordinate mapping, document the discrepancy and revise the model. Include a reader task measuring whether the intended motion is understandable.
+
+**Continue.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_49PB91FCXCZ0D2VG89GAY6ZN9B

@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Choose stable keys (@databases-and-data-engineering-choose-stable-keys: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Preserve-missing-measurements.lingua#r_77J4QBN3KV0EGXEGTN4PGY6N4B") { r_4TAD8KVFNGDG20Q78RJTVBRKXE
+**Read.** [CREATE TABLE — primary key and unique constraints](https://sqlite.org/lang_createtable.html). [Source and edition](../sources/SQLite-language-and-planner-documentation.lingua#r_77DR7SP9E19MTSSYQC1BNMFGVK).
+
+A library can own two copies with the same title. A table keyed by title would reject the second or silently collapse two physical histories in a later import. Give each copy an integer identifier and store title separately. A loan references the copy identifier. A replacement must receive an explicit identity decision if an old label is reused.
+
+**Work.** Make three sample copy rows, two sharing a title. List an update that ought to preserve identity and one that ought to create a new copy.
+
+**Continue.** [Preserve missing measurements](Preserve-missing-measurements.lingua#r_77J4QBN3KV0EGXEGTN4PGY6N4B)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_4TAD8KVFNGDG20Q78RJTVBRKXE

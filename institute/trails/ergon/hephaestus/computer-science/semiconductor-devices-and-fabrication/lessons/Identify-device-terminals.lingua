@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Identify device terminals (@semiconductor-devices-and-fabrication-identify-device-terminals: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Read-characteristic-evidence.lingua#r_4P4ASSVQ3RC01TM667KJ283CDV") { r_1QVR4XRF3NFDMVXKQJHS13X2HK
+**Read.** [Device Details — NMOS symbol and cross-section](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details.rst). [Source and edition](../sources/SKY130-process-and-device-references.lingua#r_6KCXSCDVCJD86VDM4NZ0TCBJJ2).
+
+The gate of a field-effect transistor influences conduction between source and drain. A compact model also distinguishes the body terminal. A three-terminal drawing may hide a body connection that is shared across devices. Label terminal and reference potentials before comparing model values.
+
+**Work.** Sketch a four-terminal symbol and identify the two potentials needed for gate-to-source voltage. Explain why an absolute gate voltage alone is insufficient.
+
+**Continue.** [Read characteristic evidence](Read-characteristic-evidence.lingua#r_4P4ASSVQ3RC01TM667KJ283CDV)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_1QVR4XRF3NFDMVXKQJHS13X2HK

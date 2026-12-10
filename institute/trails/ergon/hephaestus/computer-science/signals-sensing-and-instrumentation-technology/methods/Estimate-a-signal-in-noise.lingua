@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Estimate a signal in noise (@signals-sensing-and-instrumentation-technology-estimate-a-signal-in-noise: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "../research/Propagate-reference-uncertainty.lingua#r_36C9PRWWRKEWJ4VPQNEXWC9D38") { r_0HRD0K1ZCAAGVVK1VQ878CP57Y
+**Read.** Read Welch on segment length and overlap and correlate on matched shapes. [Source catalogue](../Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B).
+
+A pulse shape known in advance can be compared with consecutive signal windows by a dot product. For template [1,−1] and readings [2,1,−2], the two scores are 1 and 3. A larger score favours that local contrast but does not identify its physical cause. Noise that resembles the template can produce false detections.
+
+**Work.** Construct a baseline trend and an impulsive disturbance, score each and select a threshold from an independent quiet interval. State which error rate the quiet interval cannot estimate.
+
+**Continue.** [Propagate reference uncertainty](../research/Propagate-reference-uncertainty.lingua#r_36C9PRWWRKEWJ4VPQNEXWC9D38)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_0HRD0K1ZCAAGVVK1VQ878CP57Y

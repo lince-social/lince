@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Design a replayable pipeline (@databases-and-data-engineering-design-a-replayable-pipeline: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Examine-a-snapshot-across-readers.lingua#r_6G57RYYH10ZAWBXNF1DXS4S9H0") { r_2R3RDE44ZEQ0BHFHGPT60HVZHV
+**Read.** Read CREATE TABLE on uniqueness and Transaction on commit and rollback. [Source catalogue](../Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW).
+
+An import receives events e1,e2,e2. If each adds a row to a stock tally, replay can inflate the result. Store the source identity and payload with a uniqueness rule. The check for an already processed identity and the update to the derived total must share one transaction. The same ID with different content requires diagnosis.
+
+**Work.** Write a state table for crashes before and after each durable boundary. Show how a correction with a new event identity differs from a duplicate delivery.
+
+**Continue.** [Examine a snapshot across readers](Examine-a-snapshot-across-readers.lingua#r_6G57RYYH10ZAWBXNF1DXS4S9H0)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_2R3RDE44ZEQ0BHFHGPT60HVZHV

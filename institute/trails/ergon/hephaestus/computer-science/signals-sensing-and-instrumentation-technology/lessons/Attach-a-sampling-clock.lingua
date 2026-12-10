@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Attach a sampling clock (@signals-sensing-and-instrumentation-technology-attach-a-sampling-clock: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Reduce-the-sample-rate.lingua#r_37TRMFC1178MWQNBARNECBS28R") { r_0BZSZT7CGRFVD4YFWE7EQGC9KR
+**Read.** [periodogram — fs and scaling](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.periodogram.html). [Source and edition](../sources/SciPy-signal-measurement-reference.lingua#r_4V506HCJX4BKJNNKJFDYZ2Z7NN).
+
+A logger takes 100 evenly spaced samples each second. A repeat every 20 samples corresponds to five cycles per second. The stored array alone gives cycles per sample; calibration of the clock supplies seconds. If the real clock runs at half the nominal rate the same array implies half the frequency.
+
+**Work.** Compute the period and frequency under both clocks. List the timestamp metadata required to reanalyse a recording.
+
+**Continue.** [Reduce the sample rate](Reduce-the-sample-rate.lingua#r_37TRMFC1178MWQNBARNECBS28R)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_0BZSZT7CGRFVD4YFWE7EQGC9KR

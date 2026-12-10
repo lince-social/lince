@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Use a stack for nesting (@foundations-of-computer-science-use-a-stack-for-nesting: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Distinguish-recognition-from-decision.lingua#r_6KVRRK55JTS668DVE3G0CMETB4") { r_2P6CJWC8HV5AXYWRF10BR03W4B
+**Read.** [Lecture 4 — pushdown automata](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec4-1/). [Source and edition](../sources/Theory-of-Computation-lecture-notes.lingua#r_6BM14H0AK3X0KQV2BFK7HD5RHA).
+
+For one type of parenthesis, push a mark for each opening symbol and pop for a closing symbol. Reject if asked to pop an empty stack. Accept at the end only if the stack is empty. Matching the total counts alone incorrectly accepts a closing symbol followed by an opening symbol.
+
+**Work.** Trace (()()) and )(. Mark the stack height after every symbol. Describe the extra information needed for two bracket types.
+
+**Continue.** [Distinguish recognition from decision](Distinguish-recognition-from-decision.lingua#r_6KVRRK55JTS668DVE3G0CMETB4)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_2P6CJWC8HV5AXYWRF10BR03W4B

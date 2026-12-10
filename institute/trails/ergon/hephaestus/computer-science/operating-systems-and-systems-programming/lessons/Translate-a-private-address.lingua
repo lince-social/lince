@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Translate a private address (@operating-systems-and-systems-programming-translate-a-private-address: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Enumerate-a-lost-update.lingua#r_2T39T7MCQNDGPR2X4GQ8J1ZK29") { r_385WY1PD12FPHNAWEPEZPHW48Q
+**Read.** [13 The Abstraction: Address Spaces](https://pages.cs.wisc.edu/~remzi/OSTEP/vm-intro.pdf). [Source and edition](../sources/Operating-Systems-Three-Easy-Pieces.lingua#r_1853PQSA270GGRMY53J2YSKFGW).
+
+Process A and process B may each refer to virtual address 20. In a toy base-plus-offset machine their bases are 100 and 300, yielding physical addresses 120 and 320. Bounds on each region prevent a valid-looking offset from reaching the next region. Real address translation may use pages instead.
+
+**Work.** Draw two 64-byte regions. Translate offsets 0 and 63 and identify what the machine must do with offset 64.
+
+**Continue.** [Enumerate a lost update](Enumerate-a-lost-update.lingua#r_2T39T7MCQNDGPR2X4GQ8J1ZK29)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_385WY1PD12FPHNAWEPEZPHW48Q

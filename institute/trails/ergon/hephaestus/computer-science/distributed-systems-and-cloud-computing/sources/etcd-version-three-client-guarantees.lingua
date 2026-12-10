@@ -1,0 +1,16 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+etcd version three client guarantees (@distributed-systems-and-cloud-computing-etcd-version-three-client-guarantees: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing) { r_27QTFFRM6A96WR1SJAV2VNEN5F
+etcd project contributors, v3.5 documentation, English public HTML. Documentation is available under CC BY 4.0. Read the linked API overview and guarantees for key-value, watch and lease operations.
+
+**Inspected passages**
+
+- [etcd API — requests and responses](https://etcd.io/docs/v3.5/learning/api/)
+- [etcd API — revisions](https://etcd.io/docs/v3.5/learning/api/)
+- [etcd API — transactions](https://etcd.io/docs/v3.5/learning/api/)
+- [etcd API guarantees — linearizability](https://etcd.io/docs/v3.5/learning/api_guarantees/)
+- [etcd API guarantees — watch APIs](https://etcd.io/docs/v3.5/learning/api_guarantees/)
+- [etcd API — leases](https://etcd.io/docs/v3.5/learning/api/)
+
+**Return.** [Sources](../Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T)
+} r_27QTFFRM6A96WR1SJAV2VNEN5F

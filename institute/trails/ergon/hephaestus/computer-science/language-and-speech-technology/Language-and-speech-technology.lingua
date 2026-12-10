@@ -1,5 +1,51 @@
-Language and speech technology (@language-and-speech-technology: 0, is #chapter, #outline) { r_6YNQ5TN631XA39WZZJXHT7Y9DZ
+Import "methods/Represent-a-speech-frame.lingua"
+Import "methods/Decode-a-sequence-under-competing-models.lingua"
+Import "methods/Evaluate-translation-beyond-token-overlap.lingua"
+Import "research/Derive-a-word-error-alignment.lingua"
+Import "research/Investigate-access-to-a-multilingual-announcement.lingua"
+Import "lessons/Count-user-perceived-characters.lingua"
+Import "lessons/Choose-a-tokenisation-policy.lingua"
+Import "lessons/Separate-sentences-from-punctuation.lingua"
+Import "lessons/Choose-how-to-read-a-symbol.lingua"
+Import "lessons/Specify-a-pronunciation.lingua"
+Import "lessons/Evaluate-pacing-and-intelligibility.lingua"
+Import "Sources.lingua"
+
+Language and speech technology (@language-and-speech-technology: 0, is #chapter, #contains "methods/Represent-a-speech-frame.lingua#r_32DNR8PYG6RE9WQ1FQTKFZ4WE2", #contains "methods/Decode-a-sequence-under-competing-models.lingua#r_58C62B9R4M0DBAWFGQT0GBQ2FZ", #contains "methods/Evaluate-translation-beyond-token-overlap.lingua#r_3BADEVJP9STYQCAAWNEDDF5PHB", #contains "research/Derive-a-word-error-alignment.lingua#r_3R6PWVSXATTZ6H8PZZ1Z9HT9RT", #contains "research/Investigate-access-to-a-multilingual-announcement.lingua#r_41AZY9C31FVMJVWNEB7CDYH7JW", #contains "lessons/Count-user-perceived-characters.lingua#r_2TAV3K5WJQ7VKXP6NT2XQ04G46", #contains "lessons/Choose-a-tokenisation-policy.lingua#r_6VC71B2FT0W5YWK6HH5KSPJKYG", #contains "lessons/Separate-sentences-from-punctuation.lingua#r_1YENX8B2A9TYQW3E82S1FX0468", #contains "lessons/Choose-how-to-read-a-symbol.lingua#r_7KNYHCENDQSZ8MVE8MAVBWKBPE", #contains "lessons/Specify-a-pronunciation.lingua#r_6GKRZF83SCB0TV5FEENKYHVDVP", #contains "lessons/Evaluate-pacing-and-intelligibility.lingua#r_6FFHRJZ8M4REMJWTCZT9013DH8", #language-and-speech-technology "lessons/Count-user-perceived-characters.lingua#r_2TAV3K5WJQ7VKXP6NT2XQ04G46") { r_6YNQ5TN631XA39WZZJXHT7Y9DZ
 This field studies computational systems that process, generate, recognise, or translate language and speech. The material connects linguistics, representations, acoustic modelling, statistical and neural methods, datasets, evaluation, and accessibility with applications in communication, information access, and technical translation.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Count user-perceived characters](lessons/Count-user-perceived-characters.lingua#r_2TAV3K5WJQ7VKXP6NT2XQ04G46) | UAX 29 — Grapheme Cluster Boundaries |
+| [Choose a tokenisation policy](lessons/Choose-a-tokenisation-policy.lingua#r_6VC71B2FT0W5YWK6HH5KSPJKYG) | UAX 29 — Word Boundaries |
+| [Separate sentences from punctuation](lessons/Separate-sentences-from-punctuation.lingua#r_1YENX8B2A9TYQW3E82S1FX0468) | UAX 29 — Sentence Boundaries |
+| [Choose how to read a symbol](lessons/Choose-how-to-read-a-symbol.lingua#r_7KNYHCENDQSZ8MVE8MAVBWKBPE) | SSML 1.1 — say-as |
+| [Specify a pronunciation](lessons/Specify-a-pronunciation.lingua#r_6GKRZF83SCB0TV5FEENKYHVDVP) | SSML 1.1 — phoneme |
+| [Evaluate pacing and intelligibility](lessons/Evaluate-pacing-and-intelligibility.lingua#r_6FFHRJZ8M4REMJWTCZT9013DH8) | SSML 1.1 — break and prosody |
+
+[Sources](Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Represent a speech frame](methods/Represent-a-speech-frame.lingua#r_32DNR8PYG6RE9WQ1FQTKFZ4WE2)
+- [Decode a sequence under competing models](methods/Decode-a-sequence-under-competing-models.lingua#r_58C62B9R4M0DBAWFGQT0GBQ2FZ)
+- [Evaluate translation beyond token overlap](methods/Evaluate-translation-beyond-token-overlap.lingua#r_3BADEVJP9STYQCAAWNEDDF5PHB)
+
+**Advanced work and independent investigation**
+
+- [Derive a word-error alignment](research/Derive-a-word-error-alignment.lingua#r_3R6PWVSXATTZ6H8PZZ1Z9HT9RT)
+- [Investigate access to a multilingual announcement](research/Investigate-access-to-a-multilingual-announcement.lingua#r_41AZY9C31FVMJVWNEB7CDYH7JW)
+
+**Continuation.** Continue into multilingual language models, low-resource evaluation, acoustic adaptation and assistive communication.
+
+**Connected subject.** [Human–computer interaction and accessibility](../humancomputer-interaction-and-accessibility/Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#language-and-speech-technology` predicate selects the lessons in reading order.
 } r_6YNQ5TN631XA39WZZJXHT7Y9DZ

@@ -1,5 +1,51 @@
-Computer vision and image analysis (@computer-vision-and-image-analysis: 0, is #chapter, #outline) { r_44M89FHXSVFM13CRPP8A5WV5D6
+Import "methods/Calibrate-a-depth-model.lingua"
+Import "methods/Associate-detections-across-time.lingua"
+Import "methods/Evaluate-recognition-by-object.lingua"
+Import "research/Test-whether-an-observation-identifies-its-cause.lingua"
+Import "research/Investigate-a-visual-measurement-pipeline.lingua"
+Import "lessons/Choose-a-pixel-neighbourhood.lingua"
+Import "lessons/Set-the-image-boundary.lingua"
+Import "lessons/Measure-an-edge-direction.lingua"
+Import "lessons/Count-connected-regions.lingua"
+Import "lessons/Locate-a-brightness-centre.lingua"
+Import "lessons/Map-output-pixels-back-to-input.lingua"
+Import "Sources.lingua"
+
+Computer vision and image analysis (@computer-vision-and-image-analysis: 0, is #chapter, #contains "methods/Calibrate-a-depth-model.lingua#r_66DX3F7SNG4ZEW8M7G6PPJYGD3", #contains "methods/Associate-detections-across-time.lingua#r_4M4M07RDS7X5YT49A941C3KEQ4", #contains "methods/Evaluate-recognition-by-object.lingua#r_42ZTK41Z4PWDRBQE1M6A5VD6CZ", #contains "research/Test-whether-an-observation-identifies-its-cause.lingua#r_3KGS12KR59YNS6NC561385D8DB", #contains "research/Investigate-a-visual-measurement-pipeline.lingua#r_2AXMT500NTWTDH6Z8FBASRKHJP", #contains "lessons/Choose-a-pixel-neighbourhood.lingua#r_1Z2N4WPHKVZR5EXGSE463MS678", #contains "lessons/Set-the-image-boundary.lingua#r_65AMF7NYW0927KCZDX6CKD24NZ", #contains "lessons/Measure-an-edge-direction.lingua#r_5WDPKZK1ER0317KSGG2XWP1VWH", #contains "lessons/Count-connected-regions.lingua#r_45GTBH92CCM3N5TMBQ2PX8R4XJ", #contains "lessons/Locate-a-brightness-centre.lingua#r_09Q05AAVSBBQ532M1AFKX7RCWK", #contains "lessons/Map-output-pixels-back-to-input.lingua#r_1SPA0174M1F8DAH0S861370BG6", #computer-vision-and-image-analysis "lessons/Choose-a-pixel-neighbourhood.lingua#r_1Z2N4WPHKVZR5EXGSE463MS678") { r_44M89FHXSVFM13CRPP8A5WV5D6
 Computer vision extracts information about scenes and objects from images and related measurements. This material connects image formation, geometry, recognition, reconstruction, tracking, learning, and evaluation with cameras, illumination, datasets, and applications in research, manufacturing, medicine, and robotics.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Choose a pixel neighbourhood](lessons/Choose-a-pixel-neighbourhood.lingua#r_1Z2N4WPHKVZR5EXGSE463MS678) | median_filter — size and footprint |
+| [Set the image boundary](lessons/Set-the-image-boundary.lingua#r_65AMF7NYW0927KCZDX6CKD24NZ) | gaussian_filter — sigma and mode |
+| [Measure an edge direction](lessons/Measure-an-edge-direction.lingua#r_5WDPKZK1ER0317KSGG2XWP1VWH) | sobel — axis and mode |
+| [Count connected regions](lessons/Count-connected-regions.lingua#r_45GTBH92CCM3N5TMBQ2PX8R4XJ) | label — structure and features |
+| [Locate a brightness centre](lessons/Locate-a-brightness-centre.lingua#r_09Q05AAVSBBQ532M1AFKX7RCWK) | center_of_mass — mass and coordinates |
+| [Map output pixels back to input](lessons/Map-output-pixels-back-to-input.lingua#r_1SPA0174M1F8DAH0S861370BG6) | affine_transform — inverse coordinate mapping |
+
+[Sources](Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Calibrate a depth model](methods/Calibrate-a-depth-model.lingua#r_66DX3F7SNG4ZEW8M7G6PPJYGD3)
+- [Associate detections across time](methods/Associate-detections-across-time.lingua#r_4M4M07RDS7X5YT49A941C3KEQ4)
+- [Evaluate recognition by object](methods/Evaluate-recognition-by-object.lingua#r_42ZTK41Z4PWDRBQE1M6A5VD6CZ)
+
+**Advanced work and independent investigation**
+
+- [Test whether an observation identifies its cause](research/Test-whether-an-observation-identifies-its-cause.lingua#r_3KGS12KR59YNS6NC561385D8DB)
+- [Investigate a visual measurement pipeline](research/Investigate-a-visual-measurement-pipeline.lingua#r_2AXMT500NTWTDH6Z8FBASRKHJP)
+
+**Continuation.** Continue into multiview reconstruction, learned features, uncertainty-calibrated tracking or domain shift.
+
+**Connected subject.** [Signals, sensing, and instrumentation technology](../signals-sensing-and-instrumentation-technology/Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#computer-vision-and-image-analysis` predicate selects the lessons in reading order.
 } r_44M89FHXSVFM13CRPP8A5WV5D6

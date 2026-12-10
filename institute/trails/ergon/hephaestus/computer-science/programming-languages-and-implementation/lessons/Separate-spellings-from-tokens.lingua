@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Separate spellings from tokens (@programming-languages-and-implementation-separate-spellings-from-tokens: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Recover-an-expression-tree.lingua#r_19Q54NPAB3E1D6TB7DTJ20WEWR") { r_52FH2WWREQTZT4DGJMPW7T3B8B
+**Read.** [tokenize — lexical scanner](https://docs.python.org/3.11/library/tokenize.html). [Source and edition](../sources/Python-language-and-implementation-references.lingua#r_2A9GGJF08RJ067CBS83SG059ZG).
+
+In a line containing total = count + 1, the scanner recognises names, an assignment symbol, an addition symbol and a number. Changing the spelling of count changes a name token. Inserting spaces around the plus need not change the syntactic structure. At the start of a suite, indentation can be significant.
+
+**Work.** Tokenise two assignments differing only in spacing around the operator. Identify a context where deleting leading whitespace changes structure.
+
+**Continue.** [Recover an expression tree](Recover-an-expression-tree.lingua#r_19Q54NPAB3E1D6TB7DTJ20WEWR)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_52FH2WWREQTZT4DGJMPW7T3B8B

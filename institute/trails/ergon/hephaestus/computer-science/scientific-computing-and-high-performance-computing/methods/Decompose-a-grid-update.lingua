@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Decompose a grid update (@scientific-computing-and-high-performance-computing-decompose-a-grid-update: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Test-an-accelerator-claim.lingua#r_5GK37H9JR3A8MWP6KW0DDXWH1D") { r_6NNBSJ6GH1CZ3DT7PH3D3CWFPW
+**Read.** Read mpi4py tutorial on buffer communication and collective calls. [Source catalogue](../Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB).
+
+Four workers each own a contiguous strip of a grid. An update using neighbouring values needs a boundary row from the neighbouring strip. The halo is input from the previous time level. Overwriting boundary rows in place before sending them can mix time levels. Keep separate old and new states or prove an equivalent ordering.
+
+**Work.** Draw one update for four strips, including outer boundary conditions. Compare halo volume to owned cells as strips become narrower.
+
+**Continue.** [Test an accelerator claim](Test-an-accelerator-claim.lingua#r_5GK37H9JR3A8MWP6KW0DDXWH1D)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_6NNBSJ6GH1CZ3DT7PH3D3CWFPW

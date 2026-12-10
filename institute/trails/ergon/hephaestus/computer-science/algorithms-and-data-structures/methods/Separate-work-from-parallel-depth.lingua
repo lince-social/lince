@@ -1,0 +1,13 @@
+Import "../Algorithms-and-data-structures.lingua"
+
+Separate work from parallel depth (@algorithms-and-data-structures-separate-work-from-parallel-depth: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "../research/Bound-a-deliberately-approximate-answer.lingua#r_3X35MNHBFWXQ0291KMQEAF0CSP") { r_76VEQ5HG60338Z2Z11ACB234PA
+**Read.** Read heapq.merge and the foundation merge trace. [Source catalogue](../Sources.lingua#r_7TP90DAEP96SVT102VMBMJBYCF).
+
+Eight sorted runs of equal length can be merged pairwise in three stages. Every value appears in one merge per stage. Total linear merge work is proportional to three times the number of elements. The last pairwise merge still reads the entire collection; three stages do not imply three time units. Work, longest dependency chain and memory traffic constrain speed independently.
+
+**Work.** Draw the merge tree and compute the largest sequential merge at each stage. Propose a way to partition the final output and state how ties crossing a partition are handled.
+
+**Continue.** [Bound a deliberately approximate answer](../research/Bound-a-deliberately-approximate-answer.lingua#r_3X35MNHBFWXQ0291KMQEAF0CSP)
+
+**Return.** [Algorithms and data structures](../Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5)
+} r_76VEQ5HG60338Z2Z11ACB234PA

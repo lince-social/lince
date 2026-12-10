@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Select a forwarding prefix (@computer-networks-and-internet-systems-select-a-forwarding-prefix: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Budget-a-shared-link.lingua#r_04A0HAFVJNKGH6E5MT9E1Q4RJ5") { r_0Q72W3M45075P122AB7F8Z038H
+**Read.** Read RFC 8200 §3 on destination addresses. Draw the forwarding table separately from the packet. [Source catalogue](../Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794).
+
+Use binary addresses of four bits for a paper router. Prefix 1 sends traffic east, prefix 101 sends it north, and the default sends it west. With longest-prefix selection, 1011 goes north and 1100 east. One table lookup chooses a next hop; it does not reveal the complete end-to-end path.
+
+**Work.** Enumerate all sixteen destinations and compare the entries after adding prefix 1011. Give a second router table that produces a loop for one destination.
+
+**Continue.** [Budget a shared link](Budget-a-shared-link.lingua#r_04A0HAFVJNKGH6E5MT9E1Q4RJ5)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_0Q72W3M45075P122AB7F8Z038H

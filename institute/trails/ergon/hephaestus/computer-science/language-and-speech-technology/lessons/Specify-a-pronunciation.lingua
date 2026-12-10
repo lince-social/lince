@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Specify a pronunciation (@language-and-speech-technology-specify-a-pronunciation: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Evaluate-pacing-and-intelligibility.lingua#r_6FFHRJZ8M4REMJWTCZT9013DH8") { r_6GKRZF83SCB0TV5FEENKYHVDVP
+**Read.** [SSML 1.1 — phoneme](https://www.w3.org/TR/speech-synthesis11/#edef_phoneme). [Source and edition](../sources/Unicode-segmentation-and-W3C-speech-synthesis.lingua#r_7ZYJ7DVH5B5HF0AFSX91MX1WVK).
+
+The word “read” can sound different in present and past tense. A synthesis front end must infer or receive the intended pronunciation. A phoneme annotation can encode that decision, but its alphabet and language need to match the consuming system. A spelling correction would change the written text unnecessarily.
+
+**Work.** Write two sentences that disambiguate the word. Specify what should remain visible and what the speech layer needs to decide separately.
+
+**Continue.** [Evaluate pacing and intelligibility](Evaluate-pacing-and-intelligibility.lingua#r_6FFHRJZ8M4REMJWTCZT9013DH8)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_6GKRZF83SCB0TV5FEENKYHVDVP

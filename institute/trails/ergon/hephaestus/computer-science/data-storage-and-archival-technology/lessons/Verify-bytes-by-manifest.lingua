@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Verify bytes by manifest (@data-storage-and-archival-technology-verify-bytes-by-manifest: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Protect-the-accompanying-description.lingua#r_7Y7N6E9Q4NH4MS4XW5M9NY74A5") { r_7WG8JPQZBTTHP33RHT0S17S48B
+**Read.** [§2.1.3 Payload manifest](https://www.rfc-editor.org/rfc/rfc8493#section-2.1.3). [Source and edition](../sources/BagIt-file-packaging-format.lingua#r_457ZM276BN7CN1PWH9GPE1WAAM).
+
+A manifest associates each payload path with a checksum. An altered file of identical length can still disagree with its recorded digest. The verifier must read the actual bytes under the named path and use the indicated algorithm. Merely counting files misses substitutions.
+
+**Work.** Write a decision table for an absent file, an extra file and a present file with a wrong digest. Distinguish completeness from byte verification.
+
+**Continue.** [Protect the accompanying description](Protect-the-accompanying-description.lingua#r_7Y7N6E9Q4NH4MS4XW5M9NY74A5)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_7WG8JPQZBTTHP33RHT0S17S48B

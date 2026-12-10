@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Evaluate a learned travel time (@artificial-intelligence-evaluate-a-learned-travel-time: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Act-under-uncertainty.lingua#r_300YZD6SPS1HPK0BCKTCBNR79J") { r_64CT3Q2YTNRAWGB22SK4VMZX76
+**Read.** [7.1 Learning Issues](https://artint.info/3e/html/ArtInt3e.Ch7.S1.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+Fit a constant predictor to three past ramp trips lasting 4, 5 and 6 minutes. The mean is 5. A later pair takes 6 and 8 minutes. The mean absolute prediction error on those later trips is (1 + 3)/2 = 2 minutes. Fitting again before scoring would mix later information into the test. Distinguish the task, the experience and the score when reporting improvement.
+
+**Work.** Compare a constant prediction of 6 on both groups of trips. Explain why choosing between the two predictors using the later pair consumes that pair as an independent evaluation.
+
+**Continue.** [Act under uncertainty](Act-under-uncertainty.lingua#r_300YZD6SPS1HPK0BCKTCBNR79J)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_64CT3Q2YTNRAWGB22SK4VMZX76

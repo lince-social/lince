@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Derive a limit on copying an unknown state (@quantum-and-emerging-computing-technologies-derive-a-limit-on-copying-an-unknown-state: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Audit-an-emerging-computing-performance-claim.lingua#r_5H5E83GYVF4XQFWBQK42ANBCHA") { r_64DBGRQ0CZCTEQ7DSS7DYN8SHE
+**Read.** Read the IBM notebook Limitations on quantum information and its inner-product discussion. [Source catalogue](../Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q).
+
+A unitary operation preserves inner products. If it copied two pure states with overlap c onto a blank target, the input overlap would be c and the output overlap c². For real c strictly between zero and one these cannot agree, so one such copier cannot clone both states perfectly. Orthogonal basis states evade this contradiction and can carry copyable classical information.
+
+**Work.** Apply the argument to zero and the equal positive superposition. Identify where the proof uses exact copying, an unknown choice of input and preservation of inner products. Distinguish copying a classical preparation recipe from copying a supplied state.
+
+**Continue.** [Audit an emerging-computing performance claim](Audit-an-emerging-computing-performance-claim.lingua#r_5H5E83GYVF4XQFWBQK42ANBCHA)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_64DBGRQ0CZCTEQ7DSS7DYN8SHE

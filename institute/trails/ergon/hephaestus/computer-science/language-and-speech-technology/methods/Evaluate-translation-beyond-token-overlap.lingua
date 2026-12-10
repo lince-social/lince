@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Evaluate translation beyond token overlap (@language-and-speech-technology-evaluate-translation-beyond-token-overlap: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "../research/Derive-a-word-error-alignment.lingua#r_3R6PWVSXATTZ6H8PZZ1Z9HT9RT") { r_3BADEVJP9STYQCAAWNEDDF5PHB
+**Read.** Read UAX 29 on word boundaries and SSML on semantic interpretation of numerals. [Source catalogue](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7).
+
+A station notice says service resumes after 14:00. A candidate translation says before 14:00 while preserving most words and the time. Surface overlap can be high despite reversing the practical instruction. A useful evaluation separates meaning preservation, terminology, fluency, number handling and the user’s action.
+
+**Work.** Construct two equivalent translations and one misleading translation of a short invented notice. Document a tokenisation choice that changes overlap scores while leaving human judgement unchanged.
+
+**Continue.** [Derive a word-error alignment](../research/Derive-a-word-error-alignment.lingua#r_3R6PWVSXATTZ6H8PZZ1Z9HT9RT)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_3BADEVJP9STYQCAAWNEDDF5PHB

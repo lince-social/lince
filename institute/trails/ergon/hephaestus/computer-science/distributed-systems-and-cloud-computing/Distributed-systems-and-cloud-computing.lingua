@@ -1,5 +1,51 @@
-Distributed systems and cloud computing (@distributed-systems-and-cloud-computing: 0, is #chapter, #outline) { r_6KXN2YDFKMTV3CW8F54913HBBX
+Import "methods/Derive-a-quorum-intersection.lingua"
+Import "methods/Place-replicas-across-fault-domains.lingua"
+Import "methods/Budget-a-cloud-service-end-to-end.lingua"
+Import "research/Prove-or-refute-a-linearisation.lingua"
+Import "research/Investigate-replicated-booking-under-disruption.lingua"
+Import "lessons/Separate-a-request-from-its-response.lingua"
+Import "lessons/Order-observations-by-revision.lingua"
+Import "lessons/Compare-before-writing.lingua"
+Import "lessons/Define-a-fresh-read.lingua"
+Import "lessons/Catch-a-delayed-observer-up.lingua"
+Import "lessons/Expire-abandoned-ownership.lingua"
+Import "Sources.lingua"
+
+Distributed systems and cloud computing (@distributed-systems-and-cloud-computing: 0, is #chapter, #contains "methods/Derive-a-quorum-intersection.lingua#r_20728VMGABGH07PCNQ1VW1VTRF", #contains "methods/Place-replicas-across-fault-domains.lingua#r_01BHK7X2B7VX2TPJW7H7X0DNEM", #contains "methods/Budget-a-cloud-service-end-to-end.lingua#r_2423HB0F93DYXYHRQ3K58E1962", #contains "research/Prove-or-refute-a-linearisation.lingua#r_26JD118NQ7VK4A55FHRM3MHBSM", #contains "research/Investigate-replicated-booking-under-disruption.lingua#r_11H47QMKMARTR3PVJCGRAH8D3K", #contains "lessons/Separate-a-request-from-its-response.lingua#r_7E4TFC8KJY44ZR6D4J1Z29R4QP", #contains "lessons/Order-observations-by-revision.lingua#r_04FBT9CKBBDMRSPKRHY60WDWX1", #contains "lessons/Compare-before-writing.lingua#r_12GWET4R2WB3AK2AVPHXR1TKN4", #contains "lessons/Define-a-fresh-read.lingua#r_58DSYNKMS4C6QGVFANSDT53GZ5", #contains "lessons/Catch-a-delayed-observer-up.lingua#r_6YS80MB9QNHWAAVQNFHJZN7A51", #contains "lessons/Expire-abandoned-ownership.lingua#r_62PGTWB2WJ10NAXYDWYS91KH8R", #distributed-systems-and-cloud-computing "lessons/Separate-a-request-from-its-response.lingua#r_7E4TFC8KJY44ZR6D4J1Z29R4QP") { r_6KXN2YDFKMTV3CW8F54913HBBX
 Distributed systems coordinate computation and state across independently failing machines and communication links. The material covers replication, consistency, consensus, scheduling, distributed storage, services, and deployment, connecting system design to networks, physical facilities, operational work, and resource constraints.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Separate a request from its response](lessons/Separate-a-request-from-its-response.lingua#r_7E4TFC8KJY44ZR6D4J1Z29R4QP) | etcd API — requests and responses |
+| [Order observations by revision](lessons/Order-observations-by-revision.lingua#r_04FBT9CKBBDMRSPKRHY60WDWX1) | etcd API — revisions |
+| [Compare before writing](lessons/Compare-before-writing.lingua#r_12GWET4R2WB3AK2AVPHXR1TKN4) | etcd API — transactions |
+| [Define a fresh read](lessons/Define-a-fresh-read.lingua#r_58DSYNKMS4C6QGVFANSDT53GZ5) | etcd API guarantees — linearizability |
+| [Catch a delayed observer up](lessons/Catch-a-delayed-observer-up.lingua#r_6YS80MB9QNHWAAVQNFHJZN7A51) | etcd API guarantees — watch APIs |
+| [Expire abandoned ownership](lessons/Expire-abandoned-ownership.lingua#r_62PGTWB2WJ10NAXYDWYS91KH8R) | etcd API — leases |
+
+[Sources](Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Derive a quorum intersection](methods/Derive-a-quorum-intersection.lingua#r_20728VMGABGH07PCNQ1VW1VTRF)
+- [Place replicas across fault domains](methods/Place-replicas-across-fault-domains.lingua#r_01BHK7X2B7VX2TPJW7H7X0DNEM)
+- [Budget a cloud service end to end](methods/Budget-a-cloud-service-end-to-end.lingua#r_2423HB0F93DYXYHRQ3K58E1962)
+
+**Advanced work and independent investigation**
+
+- [Prove or refute a linearisation](research/Prove-or-refute-a-linearisation.lingua#r_26JD118NQ7VK4A55FHRM3MHBSM)
+- [Investigate replicated booking under disruption](research/Investigate-replicated-booking-under-disruption.lingua#r_11H47QMKMARTR3PVJCGRAH8D3K)
+
+**Continuation.** Continue with formal consensus proofs, storage reconfiguration and cost-aware service placement.
+
+**Connected subject.** [Computer networks and Internet systems](../computer-networks-and-internet-systems/Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#distributed-systems-and-cloud-computing` predicate selects the lessons in reading order.
 } r_6KXN2YDFKMTV3CW8F54913HBBX

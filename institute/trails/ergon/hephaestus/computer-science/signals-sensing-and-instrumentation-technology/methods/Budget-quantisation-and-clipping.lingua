@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Budget quantisation and clipping (@signals-sensing-and-instrumentation-technology-budget-quantisation-and-clipping: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Estimate-a-signal-in-noise.lingua#r_0HRD0K1ZCAAGVVK1VQ878CP57Y") { r_1BJCSB4JYNSS0QPXZ3TEEFJ6WW
+**Read.** Read SciPy freqz on gain and connect it to sampling and conversion. [Source catalogue](../Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B).
+
+An ideal converter with 256 equal bins over a 2.56 V span has bin width 0.01 V. Rounding to bin centres limits quantisation error to half a bin within range. Saturation violates that bound because many larger inputs give the same terminal code. Amplifying a weak signal can reduce input-referred step size while increasing clipping risk.
+
+**Work.** Choose gains for two invented input ranges and show which measurements would saturate. Keep resolution, accuracy and repeatability as separate claims.
+
+**Continue.** [Estimate a signal in noise](Estimate-a-signal-in-noise.lingua#r_0HRD0K1ZCAAGVVK1VQ878CP57Y)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_1BJCSB4JYNSS0QPXZ3TEEFJ6WW

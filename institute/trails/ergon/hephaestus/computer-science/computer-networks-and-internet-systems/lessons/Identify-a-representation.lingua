@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Identify a representation (@computer-networks-and-internet-systems-identify-a-representation: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Locate-a-delay.lingua#r_2VSXBF5X13ZKXVXHGC8XPXAFWJ") { r_49XG7FAB4NFXF4TNBNAV241089
+**Read.** [RFC 9110 §§3.1–3.2 Resources and representations](https://www.rfc-editor.org/rfc/rfc9110#section-3.2). [Source and edition](../sources/Internet-protocol-specifications.lingua#r_6BCWFQ5K4VZPE1Z2KMC88KRVA4).
+
+A station URI can identify a changing temperature report. One representation is an HTML table, another is a JSON observation. Keeping the address stable does not require a stable byte sequence. A recorded response needs its media type and observation time to remain interpretable.
+
+**Work.** Describe two responses from one station that differ in bytes but agree in meaning. Then describe two with the same units that genuinely disagree about temperature.
+
+**Continue.** [Locate a delay](Locate-a-delay.lingua#r_2VSXBF5X13ZKXVXHGC8XPXAFWJ)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_49XG7FAB4NFXF4TNBNAV241089

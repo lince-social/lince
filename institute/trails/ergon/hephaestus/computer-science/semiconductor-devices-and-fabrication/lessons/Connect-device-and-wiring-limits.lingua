@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Connect device and wiring limits (@semiconductor-devices-and-fabrication-connect-device-and-wiring-limits: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Interpret-a-yield-claim.lingua#r_6VPVCFPBRGR7B2P3CNJM5DBV25") { r_28T0VWGFNTHG0Y814S345HYS7Q
+**Read.** [Background — technology stack](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/background.rst). [Source and edition](../sources/SKY130-process-and-device-references.lingua#r_6KCXSCDVCJD86VDM4NZ0TCBJJ2).
+
+A transistor can switch locally while metal routes distribute a signal across a die. More routing layers provide additional paths but still require space for contacts and power distribution. In a toy chip with ten identical cells, failure of one shared supply connection can affect every cell at once.
+
+**Work.** Draw ten cells fed by two alternative supply layouts. Count how many lose power after one specified break in each layout.
+
+**Continue.** [Interpret a yield claim](Interpret-a-yield-claim.lingua#r_6VPVCFPBRGR7B2P3CNJM5DBV25)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_28T0VWGFNTHG0Y814S345HYS7Q

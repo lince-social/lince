@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Resolve a service name (@computer-networks-and-internet-systems-resolve-a-service-name: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Count-an-IPv6-payload.lingua#r_2W4CC5WXXGFCRWT3719EV6ZMV3") { r_2DJ2WNM8SVGDEZYQ41CZBABENG
+**Read.** [RFC 1034 §2.4 Elements of the DNS](https://www.rfc-editor.org/rfc/rfc1034#section-2.4). [Source and edition](../sources/Internet-protocol-specifications.lingua#r_6BCWFQ5K4VZPE1Z2KMC88KRVA4).
+
+An atlas reader remembers a service name. A resolver obtains a record associating it with a network address. A later query may reuse a cached answer until its lifetime expires. A machine replacement can therefore cause two readers to receive different answers for a while.
+
+**Work.** Draw separate timelines for a reader with a cached response and a reader starting with an empty cache. Specify what a move between addresses requires the service operator to coordinate.
+
+**Continue.** [Count an IPv6 payload](Count-an-IPv6-payload.lingua#r_2W4CC5WXXGFCRWT3719EV6ZMV3)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_2DJ2WNM8SVGDEZYQ41CZBABENG

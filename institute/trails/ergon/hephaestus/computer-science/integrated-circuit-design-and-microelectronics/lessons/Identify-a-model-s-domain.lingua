@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Identify a model’s domain (@integrated-circuit-design-and-microelectronics-identify-a-model-s-domain: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Read-layered-geometry.lingua#r_375FHW2RHFV1NR9KQQ844V7WW1") { r_0GWB6GH46FQ85HNVA7J7R8G0ST
+**Read.** [Device Details — 1.8V NMOS FET model validity](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details.rst). [Source and edition](../sources/SKY130-design-and-verification-references.lingua#r_7TKAWNVTPY61042AE6BDW3CZ14).
+
+A transistor model predicts behaviour only over the conditions for which it was characterised. A simulator returning a number outside that range has evaluated equations but has supplied no new evidence that the number describes silicon. Mark voltage, temperature and geometry when recording results.
+
+**Work.** Build a three-row table for a proposed simulation. Distinguish a stated validity range, a chosen test point and an unknown parameter.
+
+**Continue.** [Read layered geometry](Read-layered-geometry.lingua#r_375FHW2RHFV1NR9KQQ844V7WW1)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_0GWB6GH46FQ85HNVA7J7R8G0ST

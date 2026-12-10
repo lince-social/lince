@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Prototype a recoverable interaction (@humancomputer-interaction-and-accessibility-prototype-a-recoverable-interaction: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Evaluate-complementary-access-paths.lingua#r_0XK9MZWMZ63X0XET9MJZQ2BS4V") { r_7JKHG1X9CQDDG7S37SNGCJV322
+**Read.** Read 3.3.1 Error Identification and 2.4.3 Focus Order. [Source catalogue](../Sources.lingua#r_14R4FJP9NJXCP2XWGQ8BFQ28C8).
+
+An interrupted booking should distinguish editable draft, pending request and confirmed reservation. A second press while pending may duplicate the request. Preserving the input and exposing status supports recovery, but a visible label alone cannot establish whether the remote service committed the action.
+
+**Work.** Draw a state machine including timeout, retry and late acknowledgement. Specify the accessible status announcement and allowed next action for every state.
+
+**Continue.** [Evaluate complementary access paths](Evaluate-complementary-access-paths.lingua#r_0XK9MZWMZ63X0XET9MJZQ2BS4V)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_7JKHG1X9CQDDG7S37SNGCJV322

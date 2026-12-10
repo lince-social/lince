@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Investigate access to a multilingual announcement (@language-and-speech-technology-investigate-access-to-a-multilingual-announcement: 0, is #chapter, #part-of @language-and-speech-technology) { r_41AZY9C31FVMJVWNEB7CDYH7JW
+**Read.** Read UAX 29, SSML and the Kaldi feature and decoding references as a recognition-to-synthesis path. [Source catalogue](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7).
+
+Prepare invented announcements with ambiguous abbreviations, numbers, accents and alternative correct phrasing. Evaluate transcription, translation and spoken rendering separately. A listening study needs consent; a deterministic paper comparison establishes only the specified model behaviour.
+
+**Work.** Deliver source texts, two acceptable references, annotated uncertainty and an error analysis by field and language. Preserve one case where a better token score worsens the announced action. Revise the pipeline and repeat on a reserved set of notices.
+
+**Continue.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_41AZY9C31FVMJVWNEB7CDYH7JW

@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Use a reduction in the right direction (@foundations-of-computer-science-use-a-reduction-in-the-right-direction: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "../methods/Distinguish-finite-memory-by-continuations.lingua#r_3SXVH48FKC5XECDYG4CV5BFA28") { r_5MW96TMP4A9ZA8KYT9TJWRBQ0G
+**Read.** [Lecture 15 — polynomial-time reductions and NP-completeness](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec15-1/). [Source and edition](../sources/Theory-of-Computation-lecture-notes.lingua#r_6BM14H0AK3X0KQV2BFK7HD5RHA).
+
+Suppose a transformation carries every instance of problem A to an instance of B with the same yes/no answer. A solver for B can now decide A by preprocessing and then invoking that solver. If preprocessing and B both run in polynomial time in their inputs and the output length is polynomially bounded, the composition is polynomial.
+
+**Work.** Draw the data flow. Explain why an easy solver for A alone gives no corresponding solver for B. Give a case where dropping the answer-preservation condition ruins the argument.
+
+**Continue.** [Distinguish finite memory by continuations](../methods/Distinguish-finite-memory-by-continuations.lingua#r_3SXVH48FKC5XECDYG4CV5BFA28)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_5MW96TMP4A9ZA8KYT9TJWRBQ0G

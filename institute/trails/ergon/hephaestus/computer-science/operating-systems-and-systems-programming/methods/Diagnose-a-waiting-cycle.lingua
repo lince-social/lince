@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Diagnose a waiting cycle (@operating-systems-and-systems-programming-diagnose-a-waiting-cycle: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Order-a-durable-publication.lingua#r_6KBHEBSX69RS61AF17M0ZKH1G7") { r_2J2XXRMH01C3P0SW2ANYKNW46G
+**Read.** Read OSTEP chapter 28 on critical sections and lock properties. [Source catalogue](../Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z).
+
+Thread A holds a catalogue lock while requesting a shelf lock. Thread B holds the shelf lock and requests the catalogue lock. The wait-for graph has a cycle. A global acquisition order removes this specific cycle, though scheduling can still postpone a ready thread. Safety of an update and progress of waiting clients require different arguments.
+
+**Work.** Draw the graph and rewrite both paths with one lock order. Show a workload that can still starve a thread under an unfair lock implementation.
+
+**Continue.** [Order a durable publication](Order-a-durable-publication.lingua#r_6KBHEBSX69RS61AF17M0ZKH1G7)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_2J2XXRMH01C3P0SW2ANYKNW46G

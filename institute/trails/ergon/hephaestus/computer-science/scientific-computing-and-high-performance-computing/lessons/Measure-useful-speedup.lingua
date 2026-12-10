@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Measure useful speedup (@scientific-computing-and-high-performance-computing-measure-useful-speedup: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "../methods/Diagnose-an-ill-conditioned-solve.lingua#r_1E6XMGGMJWE3ZCK001F8A78XXB") { r_21HRVEJ0GK747GCJGYJSBKH8KQ
+**Read.** [mpi4py tutorial — point-to-point and collectives](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst). [Source and edition](../sources/Scientific-Python-numerical-and-MPI-references.lingua#r_3QQ8J14X2S4RH1TM2F65DQ23C8).
+
+A fixed workload takes 40 seconds serially and 15 on four workers including communication. Speedup is 40/15, about 2.67; efficiency is about 0.67. A test that doubles grid size while adding workers answers a different scaling question. Hardware, problem size, numerical tolerance and timing boundary all belong in the report.
+
+**Work.** Design one fixed-size and one fixed-work-per-worker comparison. Record numerical agreement as well as time and explain how a faster incorrect run would be detected.
+
+**Continue.** [Diagnose an ill-conditioned solve](../methods/Diagnose-an-ill-conditioned-solve.lingua#r_1E6XMGGMJWE3ZCK001F8A78XXB)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_21HRVEJ0GK747GCJGYJSBKH8KQ

@@ -1,5 +1,51 @@
-Machine learning and predictive modelling (@machine-learning-and-predictive-modelling: 0, is #chapter, #outline) { r_6CRA0TSQ7ADSRC37M7MW5RFGPQ
+Import "methods/Trace-one-optimisation-update.lingua"
+Import "methods/Cluster-unlabelled-observations.lingua"
+Import "methods/Evaluate-delayed-feedback.lingua"
+Import "research/Test-identifiability-outside-the-sample.lingua"
+Import "research/Audit-a-forecast-through-deployment.lingua"
+Import "lessons/Define-a-prediction-time.lingua"
+Import "lessons/Fit-a-constant-baseline.lingua"
+Import "lessons/Read-a-decision-tree.lingua"
+Import "lessons/Detect-a-memorised-calendar.lingua"
+Import "lessons/Represent-an-interaction.lingua"
+Import "lessons/Monitor-who-receives-the-service.lingua"
+Import "Sources.lingua"
+
+Machine learning and predictive modelling (@machine-learning-and-predictive-modelling: 0, is #chapter, #contains "methods/Trace-one-optimisation-update.lingua#r_6K4M4J0RDASSTPSQHN60NBN548", #contains "methods/Cluster-unlabelled-observations.lingua#r_4G9X950E9WRN23VHR4QRESMSXB", #contains "methods/Evaluate-delayed-feedback.lingua#r_78A64HV4PSQ0AK1JWQG7Y2R9BT", #contains "research/Test-identifiability-outside-the-sample.lingua#r_7NWERS9N0HQCRVC4QNE261VS55", #contains "research/Audit-a-forecast-through-deployment.lingua#r_297KQECZ89MAR064YTV7CC5W2P", #contains "lessons/Define-a-prediction-time.lingua#r_28YZY1TZNDPREXGZCFZCC3YZSG", #contains "lessons/Fit-a-constant-baseline.lingua#r_5FQ4AWXNEGXSR44QCJ5CR2H9Q9", #contains "lessons/Read-a-decision-tree.lingua#r_5REZEDDQ646E0T395CKQ2MP4KY", #contains "lessons/Detect-a-memorised-calendar.lingua#r_6S1CANR99D28JSHC7FJ8KPG6HX", #contains "lessons/Represent-an-interaction.lingua#r_3J41A5HZ4CG0JSZ92M4FJRTK6D", #contains "lessons/Monitor-who-receives-the-service.lingua#r_5KTWBKGAJJCXBEFW9D3QP6F1M9", #machine-learning-and-predictive-modelling "lessons/Define-a-prediction-time.lingua#r_28YZY1TZNDPREXGZCFZCC3YZSG") { r_6CRA0TSQ7ADSRC37M7MW5RFGPQ
 Machine learning develops models whose behaviour is fitted from data or experience. This material connects supervised, unsupervised, and reinforcement methods with representation, optimisation, generalisation, uncertainty, and evaluation, following models into deployment, monitoring, and the evidence needed to assess their usefulness.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Define a prediction time](lessons/Define-a-prediction-time.lingua#r_28YZY1TZNDPREXGZCFZCC3YZSG) | 7.2 Supervised Learning Foundations |
+| [Fit a constant baseline](lessons/Fit-a-constant-baseline.lingua#r_5FQ4AWXNEGXSR44QCJ5CR2H9Q9) | 7.1 Learning Issues |
+| [Read a decision tree](lessons/Read-a-decision-tree.lingua#r_5REZEDDQ646E0T395CKQ2MP4KY) | 7.3 Basic Models |
+| [Detect a memorised calendar](lessons/Detect-a-memorised-calendar.lingua#r_6S1CANR99D28JSHC7FJ8KPG6HX) | 7.4 Overfitting |
+| [Represent an interaction](lessons/Represent-an-interaction.lingua#r_3J41A5HZ4CG0JSZ92M4FJRTK6D) | 7.5 Composite Models |
+| [Monitor who receives the service](lessons/Monitor-who-receives-the-service.lingua#r_5KTWBKGAJJCXBEFW9D3QP6F1M9) | 7.7 Social Impact |
+
+[Sources](Sources.lingua#r_7H0PHQYV92B05SD1JPHGP44T5Z). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Trace one optimisation update](methods/Trace-one-optimisation-update.lingua#r_6K4M4J0RDASSTPSQHN60NBN548)
+- [Cluster unlabelled observations](methods/Cluster-unlabelled-observations.lingua#r_4G9X950E9WRN23VHR4QRESMSXB)
+- [Evaluate delayed feedback](methods/Evaluate-delayed-feedback.lingua#r_78A64HV4PSQ0AK1JWQG7Y2R9BT)
+
+**Advanced work and independent investigation**
+
+- [Test identifiability outside the sample](research/Test-identifiability-outside-the-sample.lingua#r_7NWERS9N0HQCRVC4QNE261VS55)
+- [Audit a forecast through deployment](research/Audit-a-forecast-through-deployment.lingua#r_297KQECZ89MAR064YTV7CC5W2P)
+
+**Continuation.** Continue with probabilistic prediction, representation learning, causal evaluation or sequential decision-making.
+
+**Connected subject.** [Scientific computing and high-performance computing](../scientific-computing-and-high-performance-computing/Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#machine-learning-and-predictive-modelling` predicate selects the lessons in reading order.
 } r_6CRA0TSQ7ADSRC37M7MW5RFGPQ

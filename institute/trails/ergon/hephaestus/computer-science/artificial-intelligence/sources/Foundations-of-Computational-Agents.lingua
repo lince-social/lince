@@ -1,0 +1,20 @@
+Import "../Artificial-intelligence.lingua"
+
+Foundations of Computational Agents (@artificial-intelligence-foundations-of-computational-agents: 0, is #chapter, #part-of @artificial-intelligence) { r_7M0SJ0B66JTSA7HWWNFGPF7245
+David L. Poole and Alan K. Mackworth, Artificial Intelligence: Foundations of Computational Agents, third edition. Cambridge University Press, 2023. English. Full HTML is publicly readable on the authors’ site under CC BY-NC-ND 4.0. The links identify the inspected selections in that edition. Exercises use an independently designed library cart.
+
+**Inspected passages**
+
+- [1.1 What is Artificial Intelligence?](https://artint.info/3e/html/ArtInt3e.Ch1.S1.html)
+- [2.1 Agents and Environments](https://artint.info/3e/html/ArtInt3e.Ch2.S1.html)
+- [3.3 Graph Searching](https://artint.info/3e/html/ArtInt3e.Ch3.S3.html)
+- [4.1 Variables and Constraints](https://artint.info/3e/html/ArtInt3e.Ch4.S1.html)
+- [6.1 Representing States, Actions, and Goals](https://artint.info/3e/html/ArtInt3e.Ch6.S1.html)
+- [7.1 Learning Issues](https://artint.info/3e/html/ArtInt3e.Ch7.S1.html)
+- [9.1 Probability](https://artint.info/3e/html/ArtInt3e.Ch9.S1.html)
+- [12.1 Preferences and Utility](https://artint.info/3e/html/ArtInt3e.Ch12.S1.html)
+
+Additional inspected method selections from the same edition include [§3.6 on heuristic search](https://artint.info/3e/html/ArtInt3e.Ch3.S6.html), [§5.3 on propositional definite clauses](https://artint.info/3e/html/ArtInt3e.Ch5.S3.html) and [§9.3 on belief networks](https://artint.info/3e/html/ArtInt3e.Ch9.S3.html).
+
+**Return.** [Sources](../Sources.lingua#r_0Q7JEB62XNPA3QYMEX5EWQA5HP)
+} r_7M0SJ0B66JTSA7HWWNFGPF7245

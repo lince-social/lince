@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Give each role sufficient access (@cybersecurity-and-privacy-engineering-give-each-role-sufficient-access: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Detect-a-failed-control.lingua#r_3GC33ZQFRC4374DBB4T7MBWNSY") { r_7RZ6GS00P3G8E35MCVJ3Z3WE14
+**Read.** [Appendix A — PR.AA access control](https://doi.org/10.6028/NIST.CSWP.29). [Source and edition](../sources/NIST-Cybersecurity-Framework-2-0.lingua#r_1V6826AF63MTV3BZQ37JHVTT8G).
+
+A volunteer must see whether a return was processed but has no task requiring a reader’s address. Define roles by actions and necessary fields. An access matrix makes an accidental grant to a broad role visible before deployment. Review temporary grants when assignments end.
+
+**Work.** Build a matrix for volunteer, librarian and reader using four synthetic operations. Test one allowed and one denied request per role.
+
+**Continue.** [Detect a failed control](Detect-a-failed-control.lingua#r_3GC33ZQFRC4374DBB4T7MBWNSY)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_7RZ6GS00P3G8E35MCVJ3Z3WE14

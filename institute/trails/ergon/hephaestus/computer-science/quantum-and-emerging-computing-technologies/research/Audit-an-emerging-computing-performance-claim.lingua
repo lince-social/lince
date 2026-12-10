@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Audit an emerging-computing performance claim (@quantum-and-emerging-computing-technologies-audit-an-emerging-computing-performance-claim: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies) { r_5H5E83GYVF4XQFWBQK42ANBCHA
+**Read.** Read the IBM measurement and circuit notebooks and the two architecture papers in the methods route. [Source catalogue](../Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q).
+
+Choose one toy workload and a digital baseline. For each proposed platform separate state preparation, kernel, conversion, readout, cooling or control requirements and output error. Record whether each number is measured, simulated, extrapolated or unknown. Use a paper circuit with known output as a check on the comparison.
+
+**Work.** Deliver a resource table and sensitivity analysis. Find a crossover where extra repetitions or data movement reverse the ranking. Revise a claim after changing accuracy tolerance and state what independent hardware evidence would be required before procurement.
+
+**Continue.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_5H5E83GYVF4XQFWBQK42ANBCHA

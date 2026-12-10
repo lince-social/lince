@@ -1,0 +1,16 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Scalable Vector Graphics 2 (@computer-graphics-and-interactive-simulation-scalable-vector-graphics-2: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation) { r_1MQSPG31HNXV13Z4CQ58NRS2E8
+W3C SVG Working Group, SVG 2, Candidate Recommendation snapshot 6 October 2026. English, public HTML under the W3C permissive document licence. Sections concern the 2D model. The coordinate examples are original.
+
+**Inspected passages**
+
+- [Coordinate Systems — initial coordinate system](https://www.w3.org/TR/SVG2/coords.html)
+- [Basic Shapes — circle and rect](https://www.w3.org/TR/SVG2/shapes.html)
+- [Paths — moveto, lineto and closepath](https://www.w3.org/TR/SVG2/paths.html)
+- [Painting — filling and stroking](https://www.w3.org/TR/SVG2/painting.html)
+- [Rendering Model — painting order](https://www.w3.org/TR/SVG2/render.html)
+- [Coordinate Systems — viewBox transform](https://www.w3.org/TR/SVG2/coords.html)
+
+**Return.** [Sources](../Sources.lingua#r_51KQCTVVBYC46BDACHR8SBMTAD)
+} r_1MQSPG31HNXV13Z4CQ58NRS2E8

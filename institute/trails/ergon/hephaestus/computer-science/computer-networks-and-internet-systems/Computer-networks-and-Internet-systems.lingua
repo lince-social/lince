@@ -1,5 +1,51 @@
-Computer networks and Internet systems (@computer-networks-and-internet-systems: 0, is #chapter, #outline) { r_2K6ZF7JJMGP7WY3X5M0D2CGW3C
+Import "methods/Select-a-forwarding-prefix.lingua"
+Import "methods/Budget-a-shared-link.lingua"
+Import "methods/Separate-receiver-capacity-from-congestion.lingua"
+Import "research/Reason-about-retry-semantics.lingua"
+Import "research/Investigate-slow-catalogue-retrieval.lingua"
+Import "lessons/Resolve-a-service-name.lingua"
+Import "lessons/Count-an-IPv6-payload.lingua"
+Import "lessons/Follow-the-hop-limit.lingua"
+Import "lessons/Reassemble-a-byte-stream.lingua"
+Import "lessons/Identify-a-representation.lingua"
+Import "lessons/Locate-a-delay.lingua"
+Import "Sources.lingua"
+
+Computer networks and Internet systems (@computer-networks-and-internet-systems: 0, is #chapter, #contains "methods/Select-a-forwarding-prefix.lingua#r_0Q72W3M45075P122AB7F8Z038H", #contains "methods/Budget-a-shared-link.lingua#r_04A0HAFVJNKGH6E5MT9E1Q4RJ5", #contains "methods/Separate-receiver-capacity-from-congestion.lingua#r_4AN0YM7FE73X0RFSBTDPHEQXCY", #contains "research/Reason-about-retry-semantics.lingua#r_1TD6CR5DYA768R2CXNTM7ZCH9Z", #contains "research/Investigate-slow-catalogue-retrieval.lingua#r_24GT0GJRX21HD9PY1PQ854TGMB", #contains "lessons/Resolve-a-service-name.lingua#r_2DJ2WNM8SVGDEZYQ41CZBABENG", #contains "lessons/Count-an-IPv6-payload.lingua#r_2W4CC5WXXGFCRWT3719EV6ZMV3", #contains "lessons/Follow-the-hop-limit.lingua#r_17X9KTDSMEX42B1DA00VQQRVEF", #contains "lessons/Reassemble-a-byte-stream.lingua#r_3K8KN30887VQGA26NT0F2XWRYK", #contains "lessons/Identify-a-representation.lingua#r_49XG7FAB4NFXF4TNBNAV241089", #contains "lessons/Locate-a-delay.lingua#r_2VSXBF5X13ZKXVXHGC8XPXAFWJ", #computer-networks-and-internet-systems "lessons/Resolve-a-service-name.lingua#r_2DJ2WNM8SVGDEZYQ41CZBABENG") { r_2K6ZF7JJMGP7WY3X5M0D2CGW3C
 Computer networking connects devices and services through layered communication systems. This material covers links, addressing, routing, transport, naming, application protocols, network management, and measurement, connecting software abstractions to cables, radios, exchange points, facilities, and the institutions operating them.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Resolve a service name](lessons/Resolve-a-service-name.lingua#r_2DJ2WNM8SVGDEZYQ41CZBABENG) | RFC 1034 §2.4 Elements of the DNS |
+| [Count an IPv6 payload](lessons/Count-an-IPv6-payload.lingua#r_2W4CC5WXXGFCRWT3719EV6ZMV3) | RFC 8200 §3 IPv6 Header Format |
+| [Follow the hop limit](lessons/Follow-the-hop-limit.lingua#r_17X9KTDSMEX42B1DA00VQQRVEF) | RFC 8200 §3 Hop Limit |
+| [Reassemble a byte stream](lessons/Reassemble-a-byte-stream.lingua#r_3K8KN30887VQGA26NT0F2XWRYK) | RFC 9293 §2.2 Key TCP Concepts |
+| [Identify a representation](lessons/Identify-a-representation.lingua#r_49XG7FAB4NFXF4TNBNAV241089) | RFC 9110 §§3.1–3.2 Resources and representations |
+| [Locate a delay](lessons/Locate-a-delay.lingua#r_2VSXBF5X13ZKXVXHGC8XPXAFWJ) | RFC 9110 §3.3 Connections, clients and servers |
+
+[Sources](Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Select a forwarding prefix](methods/Select-a-forwarding-prefix.lingua#r_0Q72W3M45075P122AB7F8Z038H)
+- [Budget a shared link](methods/Budget-a-shared-link.lingua#r_04A0HAFVJNKGH6E5MT9E1Q4RJ5)
+- [Separate receiver capacity from congestion](methods/Separate-receiver-capacity-from-congestion.lingua#r_4AN0YM7FE73X0RFSBTDPHEQXCY)
+
+**Advanced work and independent investigation**
+
+- [Reason about retry semantics](research/Reason-about-retry-semantics.lingua#r_1TD6CR5DYA768R2CXNTM7ZCH9Z)
+- [Investigate slow catalogue retrieval](research/Investigate-slow-catalogue-retrieval.lingua#r_24GT0GJRX21HD9PY1PQ854TGMB)
+
+**Continuation.** Investigate routing convergence, network measurement or end-to-end service contracts across independently operated networks.
+
+**Connected subject.** [Distributed systems and cloud computing](../distributed-systems-and-cloud-computing/Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#computer-networks-and-internet-systems` predicate selects the lessons in reading order.
 } r_2K6ZF7JJMGP7WY3X5M0D2CGW3C

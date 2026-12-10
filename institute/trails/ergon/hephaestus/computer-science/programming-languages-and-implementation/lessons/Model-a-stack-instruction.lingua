@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Model a stack instruction (@programming-languages-and-implementation-model-a-stack-instruction: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Test-a-language-transformation.lingua#r_2PHNQ0DP2N81W5B2V5RX7A5B81") { r_6BP2QZTARRVKZ99ZZS7BBJ6GE5
+**Read.** [dis — bytecode analysis](https://docs.python.org/3.11/library/dis.html). [Source and edition](../sources/Python-language-and-implementation-references.lingua#r_2A9GGJF08RJ067CBS83SG059ZG).
+
+Use an invented stack machine to compute (2+3)*4. Push 2 and 3, replace the top pair by 5, push 4 and replace the pair by 20. The maximum depth is two. This is one lowering of an expression tree; concrete CPython instructions are an implementation choice.
+
+**Work.** Translate 2+(3*4) while preserving left-to-right evaluation. Record the depth after each step and identify the largest temporary storage requirement.
+
+**Continue.** [Test a language transformation](Test-a-language-transformation.lingua#r_2PHNQ0DP2N81W5B2V5RX7A5B81)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_6BP2QZTARRVKZ99ZZS7BBJ6GE5

@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Test whether an observation identifies its cause (@computer-vision-and-image-analysis-test-whether-an-observation-identifies-its-cause: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Investigate-a-visual-measurement-pipeline.lingua#r_2AXMT500NTWTDH6Z8FBASRKHJP") { r_3KGS12KR59YNS6NC561385D8DB
+**Read.** Revisit the affine transformation and weighted-centre readings. [Source catalogue](../Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3).
+
+In an ideal camera a small bright object farther away and a larger dimmer object closer to the camera can produce similar projected footprints and brightness. Estimating physical size from one image therefore needs a scale reference or a prior. More training examples can encode a prior without removing the ambiguity of the geometry.
+
+**Work.** Construct two world configurations that give identical projected width. Design a second observation that distinguishes them and identify the calibration quantity whose uncertainty then limits the estimate.
+
+**Continue.** [Investigate a visual measurement pipeline](Investigate-a-visual-measurement-pipeline.lingua#r_2AXMT500NTWTDH6Z8FBASRKHJP)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_3KGS12KR59YNS6NC561385D8DB

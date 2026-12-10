@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Model charge control qualitatively (@semiconductor-devices-and-fabrication-model-charge-control-qualitatively: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Account-for-pattern-transfer-variation.lingua#r_320CMDWF6607G49CA5Y8FM9YRH") { r_33HYR7WM04KY5SGPJRJQSPZYCC
+**Read.** Read the SKY130 NMOS symbol, cross-section and model validity table. [Source catalogue](../Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC).
+
+A junction separates regions with different carrier populations. Its depletion region responds to applied bias. A MOS gate controls a channel electrostatically, so voltage differences between terminals matter. A measured rise in drain current at fixed drain bias can be compared across gate biases, but a current shift may also reflect temperature or device geometry.
+
+**Work.** Sketch a family of labelled current-versus-voltage curves without assigning process numbers. Specify which terminal potentials, dimensions and temperature must be held fixed for a fair comparison.
+
+**Continue.** [Account for pattern transfer variation](Account-for-pattern-transfer-variation.lingua#r_320CMDWF6607G49CA5Y8FM9YRH)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_33HYR7WM04KY5SGPJRJQSPZYCC

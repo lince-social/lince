@@ -1,0 +1,16 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Web Content Accessibility Guidelines 2.2 (@humancomputer-interaction-and-accessibility-web-content-accessibility-guidelines-2-2: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility) { r_66GGV8W0AYK5NXZQ3NJXVPR7Y8
+W3C Accessibility Guidelines Working Group, WCAG 2.2. English W3C Recommendation, 12 December 2024 edition. Public HTML under the W3C document use rules linked from the standard. Read each listed success criterion including its exceptions.
+
+**Inspected passages**
+
+- [1.1.1 Non-text Content](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#non-text-content)
+- [1.4.1 Use of Color](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#use-of-color)
+- [2.1.1 Keyboard](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#keyboard)
+- [2.4.3 Focus Order](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#focus-order)
+- [4.1.2 Name, Role, Value](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#name-role-value)
+- [3.3.1 Error Identification](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#error-identification)
+
+**Return.** [Sources](../Sources.lingua#r_14R4FJP9NJXCP2XWGQ8BFQ28C8)
+} r_66GGV8W0AYK5NXZQ3NJXVPR7Y8

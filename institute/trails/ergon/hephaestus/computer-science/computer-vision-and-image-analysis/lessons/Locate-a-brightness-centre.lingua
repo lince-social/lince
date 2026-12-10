@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Locate a brightness centre (@computer-vision-and-image-analysis-locate-a-brightness-centre: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Map-output-pixels-back-to-input.lingua#r_1SPA0174M1F8DAH0S861370BG6") { r_09Q05AAVSBBQ532M1AFKX7RCWK
+**Read.** [center_of_mass — mass and coordinates](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.center_of_mass.html). [Source and edition](../sources/SciPy-multidimensional-image-processing.lingua#r_3K5H8HCRXDZTNREBWZ19EGM167).
+
+At horizontal coordinates 0, 1 and 2, intensities 0, 1 and 3 have weighted centre (0+1+6)/4 = 1.75. An unweighted mean of the occupied coordinates would be 1.5. The two locate different properties. A background offset also pulls the weighted centre toward the image centre.
+
+**Work.** Double every intensity and recompute. Then add one to each original intensity and explain which change moves the estimate and why.
+
+**Continue.** [Map output pixels back to input](Map-output-pixels-back-to-input.lingua#r_1SPA0174M1F8DAH0S861370BG6)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_09Q05AAVSBBQ532M1AFKX7RCWK

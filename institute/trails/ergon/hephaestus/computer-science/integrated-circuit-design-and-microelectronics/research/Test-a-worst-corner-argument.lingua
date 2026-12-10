@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Test a worst-corner argument (@integrated-circuit-design-and-microelectronics-test-a-worst-corner-argument: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Review-a-cell-to-layout-evidence-package.lingua#r_03A2KSZAEMAP8RBDWPBB1F2VHJ") { r_33EKDGT9JG0HX4MZKWN3C1VP5R
+**Read.** Read SKY130 model limits alongside the extraction notes. [Source catalogue](../Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ).
+
+If path delay grows with each of two parameters throughout a rectangular domain, its maximum lies at their upper bounds. Evaluating only a nominal point proves nothing about that worst case. Conversely if a model includes a nonmonotone term, checking only corner points may miss an interior maximum. For d(x)=1−(x−0.5)² on [0,1], both endpoints give 0.75 and the centre gives 1.
+
+**Work.** Specify the monotonicity assumptions that justify a corner sweep and exhibit one model where they fail. Separate coverage of the mathematical model from coverage of physical variability.
+
+**Continue.** [Review a cell-to-layout evidence package](Review-a-cell-to-layout-evidence-package.lingua#r_03A2KSZAEMAP8RBDWPBB1F2VHJ)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_33EKDGT9JG0HX4MZKWN3C1VP5R

@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Represent reversible computation (@quantum-and-emerging-computing-technologies-represent-reversible-computation: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Compare-optical-and-event-driven-models.lingua#r_660MQP1CCC00M5V6AF4RN2RRBD") { r_5BCXCYKMJZE1AJZ4D05HPK3XWB
+**Read.** Read the IBM course circuit and limitations notebooks on reversible gates. [Source catalogue](../Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q).
+
+A classical AND maps three input pairs to output zero, so that single output cannot reconstruct the input. A reversible extension preserves both inputs and toggles an auxiliary bit when both are one. Applying that toggle twice restores the starting state. Extra retained information changes the resource accounting.
+
+**Work.** Enumerate the eight input triples and verify that all outputs differ. Compare the number of wires and cleanup operations with an irreversible truth-table description.
+
+**Continue.** [Compare optical and event-driven models](Compare-optical-and-event-driven-models.lingua#r_660MQP1CCC00M5V6AF4RN2RRBD)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_5BCXCYKMJZE1AJZ4D05HPK3XWB

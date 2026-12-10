@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Make an error repairable (@humancomputer-interaction-and-accessibility-make-an-error-repairable: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "../methods/Observe-the-task-before-redesign.lingua#r_2YX99XG8N47GV95KTZZVH9CRZE") { r_64P2BJQAE26PHZ8JEREXVA9V06
+**Read.** [3.3.1 Error Identification](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#error-identification). [Source and edition](../sources/Web-Content-Accessibility-Guidelines-2-2.lingua#r_66GGV8W0AYK5NXZQ3NJXVPR7Y8).
+
+A booking form paints an empty address field red and displays “failed”. The person knows the submission stopped but cannot locate the cause from that text. Naming the affected field and describing its error supports correction. Preserving earlier entries reduces repeated effort when the user returns to the field.
+
+**Work.** Draft the error for a missing town and a malformed postal code. Test whether the description alone identifies the field and the problem in each case.
+
+**Continue.** [Observe the task before redesign](../methods/Observe-the-task-before-redesign.lingua#r_2YX99XG8N47GV95KTZZVH9CRZE)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_64P2BJQAE26PHZ8JEREXVA9V06

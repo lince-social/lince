@@ -1,0 +1,16 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Basics of Quantum Information (@quantum-and-emerging-computing-technologies-basics-of-quantum-information: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies) { r_3CX3SCP593R78K2RGQTBG0Q3MK
+John Watrous and IBM Quantum Learning contributors, Basics of Quantum Information, English course notebooks, Qiskit documentation snapshot 299f4d3. Notebook text distributed under CC BY-SA 4.0 per LICENSE-DOCS. These are paper calculations without claims about a hardware run.
+
+**Inspected passages**
+
+- [Single systems — classical information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/single-systems/classical-information.ipynb)
+- [Single systems — quantum information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/single-systems/quantum-information.ipynb)
+- [Single systems — quantum operations](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/single-systems/quantum-information.ipynb)
+- [Multiple systems — classical information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/multiple-systems/classical-information.ipynb)
+- [Multiple systems — quantum information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/multiple-systems/quantum-information.ipynb)
+- [Quantum circuits — Circuits](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/quantum-circuits/circuits.ipynb)
+
+**Return.** [Sources](../Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q)
+} r_3CX3SCP593R78K2RGQTBG0Q3MK

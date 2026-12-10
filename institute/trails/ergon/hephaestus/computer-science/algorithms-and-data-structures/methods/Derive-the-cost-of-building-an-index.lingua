@@ -1,0 +1,13 @@
+Import "../Algorithms-and-data-structures.lingua"
+
+Derive the cost of building an index (@algorithms-and-data-structures-derive-the-cost-of-building-an-index: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Separate-work-from-parallel-depth.lingua#r_76VEQ5HG60338Z2Z11ACB234PA") { r_308AJQSYBJ7NWTJ55KNWRSQP8Q
+**Read.** Read bisect performance notes and the two insertion functions. [Source catalogue](../Sources.lingua#r_7TP90DAEP96SVT102VMBMJBYCF).
+
+A catalogue answers Q exact queries over n rows. A scan may inspect n rows per query. Sorting once costs roughly n log₂ n comparisons and binary search roughly log₂ n per query. With n=1024 and an idealised 10 comparisons per lookup, ten worst-case scans cost 10,240 comparisons while setup alone costs about 10,240. Duplicates increase the output cost whichever route is used.
+
+**Work.** Write a symbolic break-even inequality including returned rows. Use repeated small input fixtures to check both methods produce identical occurrence order.
+
+**Continue.** [Separate work from parallel depth](Separate-work-from-parallel-depth.lingua#r_76VEQ5HG60338Z2Z11ACB234PA)
+
+**Return.** [Algorithms and data structures](../Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5)
+} r_308AJQSYBJ7NWTJ55KNWRSQP8Q

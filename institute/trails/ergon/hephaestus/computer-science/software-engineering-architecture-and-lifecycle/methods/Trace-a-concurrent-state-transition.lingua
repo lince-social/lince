@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Trace a concurrent state transition (@software-engineering-architecture-and-lifecycle-trace-a-concurrent-state-transition: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Design-observability-around-a-requirement.lingua#r_61H2REQKV2YE22Q7SM2JBSGCGS") { r_7BNC639SVR8VMS4TCAPHKT4GYW
+**Read.** Read the git-commit description as an example of recording a coherent snapshot. [Source catalogue](../Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A).
+
+Two editors both open version 5. Editor A saves changes and advances the version to 6; editor B still edits version 5. Unconditional replacement can lose A’s work. Compare an optimistic version precondition with an explicit merge workflow. Separate a rejected stale update from failed storage.
+
+**Work.** Draw the event sequence, name observable outcomes, and write an invariant covering both the stored document and the acknowledgement shown to the editor.
+
+**Continue.** [Design observability around a requirement](Design-observability-around-a-requirement.lingua#r_61H2REQKV2YE22Q7SM2JBSGCGS)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_7BNC639SVR8VMS4TCAPHKT4GYW

@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Distinguish verification from exhaustive search (@foundations-of-computer-science-distinguish-verification-from-exhaustive-search: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "../research/Work-through-diagonal-disagreement.lingua#r_6C90YYZ1CCQ90AC69GNE0X0WTZ") { r_2JF9DXTPX192X6NJ6GVZ097AYV
+**Read.** Read lecture 15 on polynomial reductions and NP-completeness. [Source catalogue](../Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG).
+
+Given a proposed path visiting every vertex once, a verifier can check its length, each edge and uniqueness of vertices using a finite number of scans. Enumerating all orderings may take factorially many candidates. An efficient verifier gives no constructive proof that finding a witness requires that many attempts.
+
+**Work.** Write a verifier for a five-vertex graph and supply a bad certificate accepted by an incomplete verifier. State the encoding and count worst-case checks in terms of its size.
+
+**Continue.** [Work through diagonal disagreement](../research/Work-through-diagonal-disagreement.lingua#r_6C90YYZ1CCQ90AC69GNE0X0WTZ)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_2JF9DXTPX192X6NJ6GVZ097AYV

@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Calibrate a depth model (@computer-vision-and-image-analysis-calibrate-a-depth-model: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Associate-detections-across-time.lingua#r_4M4M07RDS7X5YT49A941C3KEQ4") { r_66DX3F7SNG4ZEW8M7G6PPJYGD3
+**Read.** Read affine_transform about coordinate mappings; write down the camera geometry before transforming an image. [Source catalogue](../Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3).
+
+For rectified stereo images use z=fB/d, where f is focal length in pixels, B separation and d disparity in pixels. With f=100, B=0.2 metres and d=10, depth is 2 metres. At disparity 2 the same one-pixel error has much larger depth impact. Correspondence errors can dominate even a calibrated lens model.
+
+**Work.** Calculate the depth range for disparities 9 to 11, then 1 to 3. Identify an occluded region where the model lacks a valid corresponding point.
+
+**Continue.** [Associate detections across time](Associate-detections-across-time.lingua#r_4M4M07RDS7X5YT49A941C3KEQ4)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_66DX3F7SNG4ZEW8M7G6PPJYGD3

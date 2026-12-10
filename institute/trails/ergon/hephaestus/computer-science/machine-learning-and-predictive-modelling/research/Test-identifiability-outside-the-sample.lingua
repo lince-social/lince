@@ -1,0 +1,13 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Test identifiability outside the sample (@machine-learning-and-predictive-modelling-test-identifiability-outside-the-sample: 0, is #chapter, #part-of @machine-learning-and-predictive-modelling, #machine-learning-and-predictive-modelling "Audit-a-forecast-through-deployment.lingua#r_297KQECZ89MAR064YTV7CC5W2P") { r_7NWERS9N0HQCRVC4QNE261VS55
+**Read.** Read §7.6 Limitations, especially its comparison of predictors consistent with observations. [Source catalogue](../Sources.lingua#r_7H0PHQYV92B05SD1JPHGP44T5Z).
+
+At inputs 0 and 1, the target values 0 and 1 agree with both f(x)=x and g(x)=x². At 2 their predictions are 2 and 4. Perfect fit on observed pairs cannot choose between extrapolations. A prior preference for smoothness, linearity or a specific mechanism adds assumptions that can be tested only against informative evidence.
+
+**Work.** Design one additional measurement that distinguishes these two candidates. Then construct a third predictor agreeing on all three observed points but differing elsewhere.
+
+**Continue.** [Audit a forecast through deployment](Audit-a-forecast-through-deployment.lingua#r_297KQECZ89MAR064YTV7CC5W2P)
+
+**Return.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+} r_7NWERS9N0HQCRVC4QNE261VS55

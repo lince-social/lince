@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Estimate a time shift (@signals-sensing-and-instrumentation-technology-estimate-a-time-shift: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Choose-a-spectral-averaging-interval.lingua#r_05VH4VBNCAKZTE3R003JZK1F23") { r_50AAMHDDTWW31R48MQJVVJE2N1
+**Read.** [correlate — definition and output modes](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.correlate.html). [Source and edition](../sources/SciPy-signal-measurement-reference.lingua#r_4V506HCJX4BKJNNKJFDYZ2Z7NN).
+
+A lamp pulse appears in one channel at sample 2 and in another at sample 5. Aligning the matching pulses requires a displacement of three samples. At 1000 samples per second that is three milliseconds. A periodic pulse train has other plausible matches, so a peak in a correlation plot needs an ambiguity check.
+
+**Work.** Draw two pulse trains with two equally plausible shifts. Describe how a timestamp or a nonperiodic calibration pulse would resolve them.
+
+**Continue.** [Choose a spectral averaging interval](Choose-a-spectral-averaging-interval.lingua#r_05VH4VBNCAKZTE3R003JZK1F23)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_50AAMHDDTWW31R48MQJVVJE2N1

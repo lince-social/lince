@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Preserve missing measurements (@databases-and-data-engineering-preserve-missing-measurements: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Predict-the-size-of-a-join.lingua#r_5PJZ6XJJFBPYXPFM3DMP3HDG52") { r_77J4QBN3KV0EGXEGTN4PGY6N4B
+**Read.** [SELECT — simple select processing](https://sqlite.org/lang_select.html). [Source and edition](../sources/SQLite-language-and-planner-documentation.lingua#r_77DR7SP9E19MTSSYQC1BNMFGVK).
+
+A reading table contains (A,4), (B,NULL) and (C,0). The second row records an attempted observation with no result. Treating missing as zero makes the average of the three numeric slots appear to be 4/3. Among the observed values alone the average is 2. Each describes a different claim about what was measured.
+
+**Work.** Calculate count of rows and count of observed values. Construct a pair of tables with equal averages but different rates of missing data.
+
+**Continue.** [Predict the size of a join](Predict-the-size-of-a-join.lingua#r_5PJZ6XJJFBPYXPFM3DMP3HDG52)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_77J4QBN3KV0EGXEGTN4PGY6N4B

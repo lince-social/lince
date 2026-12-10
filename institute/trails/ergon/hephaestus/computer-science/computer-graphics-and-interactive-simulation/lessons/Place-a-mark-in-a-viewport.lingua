@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Place a mark in a viewport (@computer-graphics-and-interactive-simulation-place-a-mark-in-a-viewport: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Model-a-shape-in-local-units.lingua#r_3MWR58Q5TFCDJPR6N689XFC1E0") { r_7JMGY4X7ZW7XPEWSKW4MQK4RM6
+**Read.** [Coordinate Systems — initial coordinate system](https://www.w3.org/TR/SVG2/coords.html). [Source and edition](../sources/Scalable-Vector-Graphics-2.lingua#r_1MQSPG31HNXV13Z4CQ58NRS2E8).
+
+In the initial SVG viewport the origin is at the upper left and positive y goes down. A mark at (20,30) moved by (0,10) ends at (20,40), lower on the screen. If the data quantity is altitude increasing upward, a mapping must invert one axis.
+
+**Work.** Map altitudes 0, 25 and 100 to the bottom, an intermediate point and top of a 200-unit chart. Write your formula and mark the origin.
+
+**Continue.** [Model a shape in local units](Model-a-shape-in-local-units.lingua#r_3MWR58Q5TFCDJPR6N689XFC1E0)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_7JMGY4X7ZW7XPEWSKW4MQK4RM6

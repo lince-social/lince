@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Choose a module boundary by contract (@software-engineering-architecture-and-lifecycle-choose-a-module-boundary-by-contract: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Trace-a-concurrent-state-transition.lingua#r_7BNC639SVR8VMS4TCAPHKT4GYW") { r_1QC8VMQ3T7XEWWTPN48PSC9Z27
+**Read.** Read git-diff and git-merge with the unit-change example. [Source catalogue](../Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A).
+
+A pricing module receives integer cents and produces integer cents. Moving formatting into that module may couple every caller to a display locale. Separating pure arithmetic from presentation allows independent review, but rounding is part of the arithmetic contract and must have one owner. Document precision, ownership and error handling at the boundary.
+
+**Work.** Design two callers for different locales and one historical data format. Specify tests for a half-unit boundary and a missing value across a compatible migration.
+
+**Continue.** [Trace a concurrent state transition](Trace-a-concurrent-state-transition.lingua#r_7BNC639SVR8VMS4TCAPHKT4GYW)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_1QC8VMQ3T7XEWWTPN48PSC9Z27

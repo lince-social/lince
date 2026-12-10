@@ -1,0 +1,7 @@
+Import "../Language-and-speech-technology.lingua"
+
+Kaldi feature and decoder references (@language-and-speech-technology-additional-reading: 0, is #reference, #part-of @language-and-speech-technology) { r_057VVRY74XPVSJ7H23AHXF9T57
+Kaldi project contributors, English online toolkit documentation, rolling edition consulted December 2026. The [feature extraction overview](https://kaldi-asr.org/doc/feat.html) describes signal input, MFCC and PLP features and configurable analysis options. The [decoders overview](https://kaldi-asr.org/doc/decoders.html) distinguishes simple, faster and lattice-producing decoder implementations. Public HTML. The project distributes its source under Apache License 2.0 with per-file notices. No recordings or models accompany the lessons.
+
+**Return.** [Source catalogue](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7).
+} r_057VVRY74XPVSJ7H23AHXF9T57

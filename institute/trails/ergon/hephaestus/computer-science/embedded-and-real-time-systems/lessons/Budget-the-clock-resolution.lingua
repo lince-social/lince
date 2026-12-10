@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Budget the clock resolution (@embedded-and-real-time-systems-budget-the-clock-resolution: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Give-a-task-private-execution-state.lingua#r_3HYPFM38DBKEKXYZATHS6FYYGT") { r_4QQKTTBXZKTQNDVCDRBXQF5JKH
+**Read.** [Kernel Timing — time units](https://docs.zephyrproject.org/latest/kernel/services/timing/clocks.html). [Source and edition](../sources/Zephyr-kernel-services.lingua#r_510D575D7S5NC9A4S5V01QNH8E).
+
+A display controller checks a timer every 4 milliseconds. An event one millisecond after a check can wait nearly three milliseconds for the next check, even with no other work. A requirement expressed in milliseconds does not imply that every duration can be represented exactly by a whole number of ticks.
+
+**Work.** Convert a 10-millisecond delay to ticks using floor and ceiling. Describe which rounding choice can fire early.
+
+**Continue.** [Give a task private execution state](Give-a-task-private-execution-state.lingua#r_3HYPFM38DBKEKXYZATHS6FYYGT)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_4QQKTTBXZKTQNDVCDRBXQF5JKH

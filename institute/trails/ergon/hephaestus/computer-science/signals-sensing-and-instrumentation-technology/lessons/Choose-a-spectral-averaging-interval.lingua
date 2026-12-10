@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Choose a spectral averaging interval (@signals-sensing-and-instrumentation-technology-choose-a-spectral-averaging-interval: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "../methods/Calibrate-gain-and-offset.lingua#r_1SGP94KWV9Z9PPYS5707S3KM9G") { r_05VH4VBNCAKZTE3R003JZK1F23
+**Read.** [welch — segments, overlap and averaging](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.welch.html). [Source and edition](../sources/SciPy-signal-measurement-reference.lingua#r_4V506HCJX4BKJNNKJFDYZ2Z7NN).
+
+A 1000-sample trace split into windows of 200 with no overlap supplies five windows. A step of 100 gives nine complete windows, beginning at 0 through 800. Reuse of samples means nine estimates are not nine independent experiments. Short windows also broaden the spacing of spectral bins.
+
+**Work.** At 1000 samples per second compute the frequency spacing of a 200-point transform. Double the window length and explain what happens to the number of complete nonoverlapping windows.
+
+**Continue.** [Calibrate gain and offset](../methods/Calibrate-gain-and-offset.lingua#r_1SGP94KWV9Z9PPYS5707S3KM9G)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_05VH4VBNCAKZTE3R003JZK1F23

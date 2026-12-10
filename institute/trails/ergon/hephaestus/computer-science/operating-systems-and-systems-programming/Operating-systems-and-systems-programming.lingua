@@ -1,5 +1,51 @@
-Operating systems and systems programming (@operating-systems-and-systems-programming: 0, is #chapter, #outline) { r_3P147C4AXPCMBSYEXYR6NWPE65
+Import "methods/Compare-allocation-and-paging.lingua"
+Import "methods/Diagnose-a-waiting-cycle.lingua"
+Import "methods/Order-a-durable-publication.lingua"
+Import "research/Separate-safety-from-liveness-in-a-scheduler.lingua"
+Import "research/Investigate-an-interrupted-update.lingua"
+Import "lessons/Give-a-program-a-running-instance.lingua"
+Import "lessons/Compare-two-schedules.lingua"
+Import "lessons/Translate-a-private-address.lingua"
+Import "lessons/Enumerate-a-lost-update.lingua"
+Import "lessons/Protect-a-compound-operation.lingua"
+Import "lessons/Follow-a-name-to-a-file.lingua"
+Import "Sources.lingua"
+
+Operating systems and systems programming (@operating-systems-and-systems-programming: 0, is #chapter, #contains "methods/Compare-allocation-and-paging.lingua#r_7HZX94TAD91Y8KESH5QAK9H681", #contains "methods/Diagnose-a-waiting-cycle.lingua#r_2J2XXRMH01C3P0SW2ANYKNW46G", #contains "methods/Order-a-durable-publication.lingua#r_6KBHEBSX69RS61AF17M0ZKH1G7", #contains "research/Separate-safety-from-liveness-in-a-scheduler.lingua#r_08Y5JEMZFQEH2X04TH7T5NB8QN", #contains "research/Investigate-an-interrupted-update.lingua#r_76006NRQEQBM8Y0Q48CQ8PCHDB", #contains "lessons/Give-a-program-a-running-instance.lingua#r_58V0Q10GSPFRJJBFB02J0VVP9W", #contains "lessons/Compare-two-schedules.lingua#r_6K967NY7H2VHEJHDN739R29BF3", #contains "lessons/Translate-a-private-address.lingua#r_385WY1PD12FPHNAWEPEZPHW48Q", #contains "lessons/Enumerate-a-lost-update.lingua#r_2T39T7MCQNDGPR2X4GQ8J1ZK29", #contains "lessons/Protect-a-compound-operation.lingua#r_23N17K7MTTBABC12R32PPV1XS9", #contains "lessons/Follow-a-name-to-a-file.lingua#r_682HYGX8FBAD2Y3525CM5SMCKG", #operating-systems-and-systems-programming "lessons/Give-a-program-a-running-instance.lingua#r_58V0Q10GSPFRJJBFB02J0VVP9W") { r_3P147C4AXPCMBSYEXYR6NWPE65
 Operating systems manage computation, memory, devices, storage, and isolation on shared hardware. This material connects processes, scheduling, virtual memory, filesystems, drivers, concurrency, and resource management with low-level programming, performance, fault handling, and the foundations supporting higher-level software.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Give a program a running instance](lessons/Give-a-program-a-running-instance.lingua#r_58V0Q10GSPFRJJBFB02J0VVP9W) | 4 The Abstraction: The Process |
+| [Compare two schedules](lessons/Compare-two-schedules.lingua#r_6K967NY7H2VHEJHDN739R29BF3) | 7 Scheduling: Introduction — FIFO and shortest job first |
+| [Translate a private address](lessons/Translate-a-private-address.lingua#r_385WY1PD12FPHNAWEPEZPHW48Q) | 13 The Abstraction: Address Spaces |
+| [Enumerate a lost update](lessons/Enumerate-a-lost-update.lingua#r_2T39T7MCQNDGPR2X4GQ8J1ZK29) | 26 Concurrency: An Introduction |
+| [Protect a compound operation](lessons/Protect-a-compound-operation.lingua#r_23N17K7MTTBABC12R32PPV1XS9) | 28 Locks — basic idea |
+| [Follow a name to a file](lessons/Follow-a-name-to-a-file.lingua#r_682HYGX8FBAD2Y3525CM5SMCKG) | 39 Files and Directories — links and open files |
+
+[Sources](Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Compare allocation and paging](methods/Compare-allocation-and-paging.lingua#r_7HZX94TAD91Y8KESH5QAK9H681)
+- [Diagnose a waiting cycle](methods/Diagnose-a-waiting-cycle.lingua#r_2J2XXRMH01C3P0SW2ANYKNW46G)
+- [Order a durable publication](methods/Order-a-durable-publication.lingua#r_6KBHEBSX69RS61AF17M0ZKH1G7)
+
+**Advanced work and independent investigation**
+
+- [Separate safety from liveness in a scheduler](research/Separate-safety-from-liveness-in-a-scheduler.lingua#r_08Y5JEMZFQEH2X04TH7T5NB8QN)
+- [Investigate an interrupted update](research/Investigate-an-interrupted-update.lingua#r_76006NRQEQBM8Y0Q48CQ8PCHDB)
+
+**Continuation.** Continue into kernel I/O paths, virtual memory policy, filesystem consistency and controlled performance diagnosis.
+
+**Connected subject.** [Embedded and real-time systems](../embedded-and-real-time-systems/Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#operating-systems-and-systems-programming` predicate selects the lessons in reading order.
 } r_3P147C4AXPCMBSYEXYR6NWPE65

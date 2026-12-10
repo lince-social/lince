@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Update a belief before acting (@artificial-intelligence-update-a-belief-before-acting: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "../research/Price-information-under-uncertainty.lingua#r_6T524GZ9P24GVNB40QWHHVG728") { r_7P6E1KVWX24WWX8PNQGBZ739W0
+**Read.** Poole and Mackworth [§9.3 Belief Networks](https://artint.info/3e/html/ArtInt3e.Ch9.S3.html), conditional distributions. [Source catalogue](../Sources.lingua#r_0Q7JEB62XNPA3QYMEX5EWQA5HP).
+
+A stalled cart produces an alarm with probability 0.8; a healthy cart alarms with probability 0.1. Among 100 comparable trips expect 10 stalls. Expected alarm counts are 8 stalled and 9 healthy trips, so a randomly selected alarm corresponds to a stall with probability 8/17 under this model. The alarm likelihood alone did not determine the answer.
+
+**Work.** Change the assumed stall rate to one half and recalculate. Name the dependence assumption that would fail if several alarm sensors share a power fault.
+
+**Continue.** [Price information under uncertainty](../research/Price-information-under-uncertainty.lingua#r_6T524GZ9P24GVNB40QWHHVG728)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_7P6E1KVWX24WWX8PNQGBZ739W0

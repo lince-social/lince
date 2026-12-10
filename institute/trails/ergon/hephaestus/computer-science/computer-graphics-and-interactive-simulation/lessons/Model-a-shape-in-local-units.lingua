@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Model a shape in local units (@computer-graphics-and-interactive-simulation-model-a-shape-in-local-units: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Trace-a-closed-path.lingua#r_4ECD2EZJGXD02CY9R7JC1J4RCQ") { r_3MWR58Q5TFCDJPR6N689XFC1E0
+**Read.** [Basic Shapes — circle and rect](https://www.w3.org/TR/SVG2/shapes.html). [Source and edition](../sources/Scalable-Vector-Graphics-2.lingua#r_1MQSPG31HNXV13Z4CQ58NRS2E8).
+
+A circle centered at (5,5) with radius 3 spans x and y from 2 through 8. A rectangle from (2,2) of width 6 and height 6 has the same bounding box. Box intersection is a quick candidate test but it accepts the corner (2,2) for the circle even though its distance from the centre exceeds 3.
+
+**Work.** Give a point inside both shapes and another inside only the rectangle. Devise an exact circle hit test using squared distances.
+
+**Continue.** [Trace a closed path](Trace-a-closed-path.lingua#r_4ECD2EZJGXD02CY9R7JC1J4RCQ)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_3MWR58Q5TFCDJPR6N689XFC1E0

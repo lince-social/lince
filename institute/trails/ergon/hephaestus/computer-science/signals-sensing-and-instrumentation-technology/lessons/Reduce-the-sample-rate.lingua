@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Reduce the sample rate (@signals-sensing-and-instrumentation-technology-reduce-the-sample-rate: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Inspect-a-filter-response.lingua#r_2VSVAA1N4RC76H5PKFQG73M4KJ") { r_37TRMFC1178MWQNBARNECBS28R
+**Read.** [decimate — filtering before downsampling](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.decimate.html). [Source and edition](../sources/SciPy-signal-measurement-reference.lingua#r_4V506HCJX4BKJNNKJFDYZ2Z7NN).
+
+An alternating sequence +1,−1 at 100 samples per second becomes constant +1 if every second sample is kept starting at the first. Beginning one sample later gives constant −1. A rapidly alternating signal has acquired a misleading low-frequency appearance. Remove out-of-band variation before discarding samples.
+
+**Work.** Apply a two-point average to the alternating sequence, then retain every second result away from the edges. Explain what information has been deliberately lost.
+
+**Continue.** [Inspect a filter response](Inspect-a-filter-response.lingua#r_2VSVAA1N4RC76H5PKFQG73M4KJ)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_37TRMFC1178MWQNBARNECBS28R

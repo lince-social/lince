@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Give a program a running instance (@operating-systems-and-systems-programming-give-a-program-a-running-instance: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Compare-two-schedules.lingua#r_6K967NY7H2VHEJHDN739R29BF3") { r_58V0Q10GSPFRJJBFB02J0VVP9W
+**Read.** [4 The Abstraction: The Process](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf). [Source and edition](../sources/Operating-Systems-Three-Easy-Pieces.lingua#r_1853PQSA270GGRMY53J2YSKFGW).
+
+Two editors opened from the same executable can have different cursor positions and different open files. Instructions on disk are shared evidence about the program, while registers, mappings and handles describe one running instance. A scheduler needs enough saved state to resume each instance where it paused.
+
+**Work.** Draw two running instances of a score editor. Sort each of the executable, cursor position, instruction pointer and open score into the corresponding parts of your diagram.
+
+**Continue.** [Compare two schedules](Compare-two-schedules.lingua#r_6K967NY7H2VHEJHDN739R29BF3)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_58V0Q10GSPFRJJBFB02J0VVP9W

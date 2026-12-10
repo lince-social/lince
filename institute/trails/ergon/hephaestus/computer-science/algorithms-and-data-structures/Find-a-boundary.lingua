@@ -1,6 +1,6 @@
 Import "Algorithms-and-data-structures.lingua"
 
-Find a boundary (@ads-find-a-boundary: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_4XE2Z2PXMNRT6YAVQEQQZJQYPZ
+Find a boundary (@ads-find-a-boundary: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Prove-a-search-terminates.lingua#r_52GDT5ZWZ1H3WMYWQT06DWG59Z") { r_4XE2Z2PXMNRT6YAVQEQQZJQYPZ
 **Read.** In [bisect](sources/bisect.lingua#r_2A9PJF0VWBS9HK1Q7AYE25F6BW), read bisect_left, especially the two slice conditions.
 
 A shelf holds labels 2, 5, 5, 9 in ascending order. Number the spaces before, between and after the labels from 0 through 4. Where could a new 5 go? The first legal space is 1 and the last is 3. A request for “the position of 5” leaves this choice open. A request for the first space with every smaller label on its left has a unique answer, even when the shelf is empty. This input assumption and promised result form a contract.

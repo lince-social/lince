@@ -1,5 +1,51 @@
-Scientific computing and high-performance computing (@scientific-computing-and-high-performance-computing: 0, is #chapter, #outline) { r_78QX0AN6QCZWYCSY0TTM8KW9JR
+Import "methods/Diagnose-an-ill-conditioned-solve.lingua"
+Import "methods/Decompose-a-grid-update.lingua"
+Import "methods/Test-an-accelerator-claim.lingua"
+Import "research/Bound-parallel-speedup-with-a-serial-fraction.lingua"
+Import "research/Reproduce-a-numerical-scaling-result.lingua"
+Import "lessons/Write-the-model-as-equations.lingua"
+Import "lessons/Interpret-a-residual.lingua"
+Import "lessons/Partition-a-workload.lingua"
+Import "lessons/Communicate-an-array.lingua"
+Import "lessons/Collect-partial-results.lingua"
+Import "lessons/Measure-useful-speedup.lingua"
+Import "Sources.lingua"
+
+Scientific computing and high-performance computing (@scientific-computing-and-high-performance-computing: 0, is #chapter, #contains "methods/Diagnose-an-ill-conditioned-solve.lingua#r_1E6XMGGMJWE3ZCK001F8A78XXB", #contains "methods/Decompose-a-grid-update.lingua#r_6NNBSJ6GH1CZ3DT7PH3D3CWFPW", #contains "methods/Test-an-accelerator-claim.lingua#r_5GK37H9JR3A8MWP6KW0DDXWH1D", #contains "research/Bound-parallel-speedup-with-a-serial-fraction.lingua#r_78KA640WDR5DHMCSH7X3ZJ6ZND", #contains "research/Reproduce-a-numerical-scaling-result.lingua#r_2BRZJKVVN7P2RVFX1FTRRHG877", #contains "lessons/Write-the-model-as-equations.lingua#r_6Q1FSK1RNQCN9NEFCM3JGDTJCG", #contains "lessons/Interpret-a-residual.lingua#r_6YZ4ZAZDPTE3H723MNJD5A9CPH", #contains "lessons/Partition-a-workload.lingua#r_2CXRV08CDMXWYPVCSHFFHF5A3J", #contains "lessons/Communicate-an-array.lingua#r_0GYZWK279PYGZ6HQXR7QX83CTE", #contains "lessons/Collect-partial-results.lingua#r_39FMAH6R9WHKWQG7KW2XZ6FXWD", #contains "lessons/Measure-useful-speedup.lingua#r_21HRVEJ0GK747GCJGYJSBKH8KQ", #scientific-computing-and-high-performance-computing "lessons/Write-the-model-as-equations.lingua#r_6Q1FSK1RNQCN9NEFCM3JGDTJCG") { r_78QX0AN6QCZWYCSY0TTM8KW9JR
 Scientific computing applies numerical and data methods to research problems, while high-performance computing organises large computational resources. The material connects simulation, parallelism, accelerators, workflows, verification, and performance with the hardware, networks, storage, cooling, and expertise sustaining computational science.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Write the model as equations](lessons/Write-the-model-as-equations.lingua#r_6Q1FSK1RNQCN9NEFCM3JGDTJCG) | SciPy solve — square systems and right-hand sides |
+| [Interpret a residual](lessons/Interpret-a-residual.lingua#r_6YZ4ZAZDPTE3H723MNJD5A9CPH) | SciPy lstsq — least-squares objective |
+| [Partition a workload](lessons/Partition-a-workload.lingua#r_2CXRV08CDMXWYPVCSHFFHF5A3J) | mpi4py tutorial — scattering Python objects |
+| [Communicate an array](lessons/Communicate-an-array.lingua#r_0GYZWK279PYGZ6HQXR7QX83CTE) | mpi4py tutorial — buffer-provider objects |
+| [Collect partial results](lessons/Collect-partial-results.lingua#r_39FMAH6R9WHKWQG7KW2XZ6FXWD) | mpi4py tutorial — gather and reduction |
+| [Measure useful speedup](lessons/Measure-useful-speedup.lingua#r_21HRVEJ0GK747GCJGYJSBKH8KQ) | mpi4py tutorial — point-to-point and collectives |
+
+[Sources](Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Diagnose an ill-conditioned solve](methods/Diagnose-an-ill-conditioned-solve.lingua#r_1E6XMGGMJWE3ZCK001F8A78XXB)
+- [Decompose a grid update](methods/Decompose-a-grid-update.lingua#r_6NNBSJ6GH1CZ3DT7PH3D3CWFPW)
+- [Test an accelerator claim](methods/Test-an-accelerator-claim.lingua#r_5GK37H9JR3A8MWP6KW0DDXWH1D)
+
+**Advanced work and independent investigation**
+
+- [Bound parallel speedup with a serial fraction](research/Bound-parallel-speedup-with-a-serial-fraction.lingua#r_78KA640WDR5DHMCSH7X3ZJ6ZND)
+- [Reproduce a numerical scaling result](research/Reproduce-a-numerical-scaling-result.lingua#r_2BRZJKVVN7P2RVFX1FTRRHG877)
+
+**Continuation.** Continue into iterative solvers, numerical stability, accelerator kernels, parallel I/O and energy-to-solution studies.
+
+**Connected subject.** [Algorithms and data structures](../algorithms-and-data-structures/Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#scientific-computing-and-high-performance-computing` predicate selects the lessons in reading order.
 } r_78QX0AN6QCZWYCSY0TTM8KW9JR

@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Choose a pixel neighbourhood (@computer-vision-and-image-analysis-choose-a-pixel-neighbourhood: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Set-the-image-boundary.lingua#r_65AMF7NYW0927KCZDX6CKD24NZ") { r_1Z2N4WPHKVZR5EXGSE463MS678
+**Read.** [median_filter — size and footprint](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.median_filter.html). [Source and edition](../sources/SciPy-multidimensional-image-processing.lingua#r_3K5H8HCRXDZTNREBWZ19EGM167).
+
+Three adjacent grayscale pixels measure 10, 90 and 12. Replacing the centre by their median gives 12. This suppresses an isolated bright reading but can erase a genuinely narrow bright mark. Spatial filtering assumes neighbours carry useful evidence about one another.
+
+**Work.** Repeat with 10, 90, 92. Which centre values survive? Draw a feature that the first operation would erase despite perfect sensing.
+
+**Continue.** [Set the image boundary](Set-the-image-boundary.lingua#r_65AMF7NYW0927KCZDX6CKD24NZ)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_1Z2N4WPHKVZR5EXGSE463MS678

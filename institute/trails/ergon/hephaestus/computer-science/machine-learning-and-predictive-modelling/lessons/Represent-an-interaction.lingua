@@ -1,0 +1,13 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Represent an interaction (@machine-learning-and-predictive-modelling-represent-an-interaction: 0, is #chapter, #part-of @machine-learning-and-predictive-modelling, #machine-learning-and-predictive-modelling "Monitor-who-receives-the-service.lingua#r_5KTWBKGAJJCXBEFW9D3QP6F1M9") { r_3J41A5HZ4CG0JSZ92M4FJRTK6D
+**Read.** [7.5 Composite Models](https://artint.info/3e/html/ArtInt3e.Ch7.S5.html). [Source and edition](../sources/Learning-from-labelled-examples.lingua#r_0Y43P18DQYQ3Y9H3RDZ693X02M).
+
+A room needs a desk attendant when exactly one of its two volunteer shifts is empty. Let x and y indicate the empty shifts. The target is one at (1,0) and (0,1), zero at (0,0) and (1,1). A combined feature x+y−2xy takes the desired values. Choosing a representation can turn an awkward boundary into a simple threshold.
+
+**Work.** Fill in all four outputs. Construct an equivalent two-level decision tree and explain which representation makes the rule easiest for a coordinator to audit.
+
+**Continue.** [Monitor who receives the service](Monitor-who-receives-the-service.lingua#r_5KTWBKGAJJCXBEFW9D3QP6F1M9)
+
+**Return.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+} r_3J41A5HZ4CG0JSZ92M4FJRTK6D

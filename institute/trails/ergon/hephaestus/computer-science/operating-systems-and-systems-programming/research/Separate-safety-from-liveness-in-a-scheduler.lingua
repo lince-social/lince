@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Separate safety from liveness in a scheduler (@operating-systems-and-systems-programming-separate-safety-from-liveness-in-a-scheduler: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Investigate-an-interrupted-update.lingua#r_76006NRQEQBM8Y0Q48CQ8PCHDB") { r_08Y5JEMZFQEH2X04TH7T5NB8QN
+**Read.** Read chapter 7 on scheduling metrics and chapter 28 on fairness. [Source catalogue](../Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z).
+
+For two ready jobs and a preemptive one-tick quantum, round-robin gives each one tick within two dispatches if no other jobs arrive and context switching terminates. The claim changes if one job blocks or higher-priority arrivals can interrupt indefinitely. Mutual exclusion imposes no finite wait bound by itself.
+
+**Work.** State a liveness property with explicit fairness assumptions. Construct an infinite dispatch sequence that preserves memory safety and violates that liveness property when one assumption is removed.
+
+**Continue.** [Investigate an interrupted update](Investigate-an-interrupted-update.lingua#r_76006NRQEQBM8Y0Q48CQ8PCHDB)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_08Y5JEMZFQEH2X04TH7T5NB8QN

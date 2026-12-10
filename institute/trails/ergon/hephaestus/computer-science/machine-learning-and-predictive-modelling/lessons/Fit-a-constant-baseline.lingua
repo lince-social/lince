@@ -1,0 +1,13 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Fit a constant baseline (@machine-learning-and-predictive-modelling-fit-a-constant-baseline: 0, is #chapter, #part-of @machine-learning-and-predictive-modelling, #machine-learning-and-predictive-modelling "Read-a-decision-tree.lingua#r_5REZEDDQ646E0T395CKQ2MP4KY") { r_5FQ4AWXNEGXSR44QCJ5CR2H9Q9
+**Read.** [7.1 Learning Issues](https://artint.info/3e/html/ArtInt3e.Ch7.S1.html). [Source and edition](../sources/Learning-from-labelled-examples.lingua#r_0Y43P18DQYQ3Y9H3RDZ693X02M).
+
+On three comparable days the closing totals are 6, 8 and 16. The constant 10 has squared errors 16, 4 and 36. The constant 8 has absolute errors 2, 0 and 8. A penalty that squares a miss gives the busiest day more influence. A target and a dataset alone do not specify the best predictor.
+
+**Work.** Compute both losses for both constants. Describe a staffing decision where underpredicting by eight books matters more than overpredicting by eight.
+
+**Continue.** [Read a decision tree](Read-a-decision-tree.lingua#r_5REZEDDQ646E0T395CKQ2MP4KY)
+
+**Return.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+} r_5FQ4AWXNEGXSR44QCJ5CR2H9Q9

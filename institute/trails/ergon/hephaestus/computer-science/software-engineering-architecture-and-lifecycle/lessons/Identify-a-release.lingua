@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Identify a release (@software-engineering-architecture-and-lifecycle-identify-a-release: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Reverse-an-effect-in-shared-history.lingua#r_4ZQGKNV7W3HFSM2R078T9H5K25") { r_4GRG4SM1ST357K2HHAS1QYKEK1
+**Read.** [git-tag — annotated tags](https://github.com/git/git/blob/v2.50.0/Documentation/git-tag.adoc). [Source and edition](../sources/Git-manual-for-change-history.lingua#r_1BP6FP3XTAVJPRNCNF3V5EQFES).
+
+A version label gives maintainers a human-readable name for a source revision. An annotated tag can carry release information. The same source revision may still produce different artifacts under different dependency or toolchain versions. Record the build inputs and the artifact digest alongside the source identity.
+
+**Work.** Draft a minimal release record for a library and a binary. Explain what a digest comparison establishes and which runtime behaviour requires a separate test.
+
+**Continue.** [Reverse an effect in shared history](Reverse-an-effect-in-shared-history.lingua#r_4ZQGKNV7W3HFSM2R078T9H5K25)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_4GRG4SM1ST357K2HHAS1QYKEK1

@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Examine a snapshot across readers (@databases-and-data-engineering-examine-a-snapshot-across-readers: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "../research/Prove-a-materialised-total-invariant.lingua#r_798G43ZS5TDJM0EDA4NVST3N5J") { r_6G57RYYH10ZAWBXNF1DXS4S9H0
+**Read.** Read SQLite Transaction on read and write transactions. [Source catalogue](../Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW).
+
+A report reads copies and loans in separate statements. Between them another transaction adds both a copy and a loan. Two independently timed reads can mix an old copy total with a new loan total. A single read transaction binds the report to a consistent view under the documented engine rules.
+
+**Work.** Draw reader and writer timelines. Name the journal mode and transaction boundaries before predicting blocking or visibility in an actual experiment.
+
+**Continue.** [Prove a materialised total invariant](../research/Prove-a-materialised-total-invariant.lingua#r_798G43ZS5TDJM0EDA4NVST3N5J)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_6G57RYYH10ZAWBXNF1DXS4S9H0

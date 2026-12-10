@@ -1,0 +1,16 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Git manual for change history (@software-engineering-architecture-and-lifecycle-git-manual-for-change-history: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle) { r_1BP6FP3XTAVJPRNCNF3V5EQFES
+Git project contributors, English Git 2.50.0 manual sources. Public AsciiDoc in the project repository, released with Git under GPL version 2. Each selection is the DESCRIPTION section unless otherwise specified.
+
+**Inspected passages**
+
+- [git-commit — DESCRIPTION](https://github.com/git/git/blob/v2.50.0/Documentation/git-commit.adoc)
+- [git-diff — forms of comparison](https://github.com/git/git/blob/v2.50.0/Documentation/git-diff.adoc)
+- [git-merge — DESCRIPTION and examples](https://github.com/git/git/blob/v2.50.0/Documentation/git-merge.adoc)
+- [git-bisect — basic bisect commands](https://github.com/git/git/blob/v2.50.0/Documentation/git-bisect.adoc)
+- [git-tag — annotated tags](https://github.com/git/git/blob/v2.50.0/Documentation/git-tag.adoc)
+- [git-revert — DESCRIPTION](https://github.com/git/git/blob/v2.50.0/Documentation/git-revert.adoc)
+
+**Return.** [Sources](../Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A)
+} r_1BP6FP3XTAVJPRNCNF3V5EQFES

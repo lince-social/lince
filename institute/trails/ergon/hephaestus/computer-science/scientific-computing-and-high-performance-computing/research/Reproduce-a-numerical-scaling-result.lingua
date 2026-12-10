@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Reproduce a numerical scaling result (@scientific-computing-and-high-performance-computing-reproduce-a-numerical-scaling-result: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing) { r_2BRZJKVVN7P2RVFX1FTRRHG877
+**Read.** Read SciPy’s solver references and the MPI tutorial for the chosen decomposition. [Source catalogue](../Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB).
+
+Select a small grid or least-squares problem with an analytic or independently calculated solution. Separate discretisation error, numerical error and timing noise. Compare serial and partitioned results under a documented tolerance. Measure or model setup, data movement, compute, storage and output separately.
+
+**Work.** Deliver a reproducible workload, reference answer and raw timing or explicitly labelled paper trace. Alter the partition and precision, challenge a claimed speedup with the full timing boundary and revise the conclusion. Document what an independent lab needs to rerun it.
+
+**Continue.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_2BRZJKVVN7P2RVFX1FTRRHG877

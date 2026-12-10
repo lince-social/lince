@@ -1,5 +1,51 @@
-Quantum and emerging computing technologies (@quantum-and-emerging-computing-technologies: 0, is #chapter, #outline) { r_5Y4E9K079P2KGYT8D1731EZ10B
+Import "methods/Represent-reversible-computation.lingua"
+Import "methods/Compare-optical-and-event-driven-models.lingua"
+Import "methods/Model-repeated-noisy-observations.lingua"
+Import "research/Derive-a-limit-on-copying-an-unknown-state.lingua"
+Import "research/Audit-an-emerging-computing-performance-claim.lingua"
+Import "lessons/Represent-uncertainty-about-a-bit.lingua"
+Import "lessons/Measure-a-qubit.lingua"
+Import "lessons/Track-an-interference-effect.lingua"
+Import "lessons/Read-a-two-bit-distribution.lingua"
+Import "lessons/Distinguish-preparation-and-observation.lingua"
+Import "lessons/Read-a-circuit-as-a-resource-claim.lingua"
+Import "Sources.lingua"
+
+Quantum and emerging computing technologies (@quantum-and-emerging-computing-technologies: 0, is #chapter, #contains "methods/Represent-reversible-computation.lingua#r_5BCXCYKMJZE1AJZ4D05HPK3XWB", #contains "methods/Compare-optical-and-event-driven-models.lingua#r_660MQP1CCC00M5V6AF4RN2RRBD", #contains "methods/Model-repeated-noisy-observations.lingua#r_5VNEEY4VJY9BVSWEZQ565B047B", #contains "research/Derive-a-limit-on-copying-an-unknown-state.lingua#r_64DBGRQ0CZCTEQ7DSS7DYN8SHE", #contains "research/Audit-an-emerging-computing-performance-claim.lingua#r_5H5E83GYVF4XQFWBQK42ANBCHA", #contains "lessons/Represent-uncertainty-about-a-bit.lingua#r_0AV09D3MTNBH912SP377XXKZ7T", #contains "lessons/Measure-a-qubit.lingua#r_501K13SAP05VAYK5W19MG6XSG9", #contains "lessons/Track-an-interference-effect.lingua#r_2YV4XD849NHH86T2K3JBC5WHBM", #contains "lessons/Read-a-two-bit-distribution.lingua#r_2Q5X1DZNCGAMYC0NF7W3BFHKSJ", #contains "lessons/Distinguish-preparation-and-observation.lingua#r_2Q0A56FCVPN3YM4SJE1QS0GC60", #contains "lessons/Read-a-circuit-as-a-resource-claim.lingua#r_3FKV9YH356Q31FTATW1BVTPK24", #quantum-and-emerging-computing-technologies "lessons/Represent-uncertainty-about-a-bit.lingua#r_0AV09D3MTNBH912SP377XXKZ7T") { r_5Y4E9K079P2KGYT8D1731EZ10B
 This material examines computing approaches that depart from conventional digital architectures, including quantum, photonic, neuromorphic, analogue, and reversible systems. It connects physical principles, computational models, devices, fabrication, control, and evaluation, distinguishing research possibilities from demonstrated practical capabilities.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Represent uncertainty about a bit](lessons/Represent-uncertainty-about-a-bit.lingua#r_0AV09D3MTNBH912SP377XXKZ7T) | Single systems — classical information |
+| [Measure a qubit](lessons/Measure-a-qubit.lingua#r_501K13SAP05VAYK5W19MG6XSG9) | Single systems — quantum information |
+| [Track an interference effect](lessons/Track-an-interference-effect.lingua#r_2YV4XD849NHH86T2K3JBC5WHBM) | Single systems — quantum operations |
+| [Read a two-bit distribution](lessons/Read-a-two-bit-distribution.lingua#r_2Q5X1DZNCGAMYC0NF7W3BFHKSJ) | Multiple systems — classical information |
+| [Distinguish preparation and observation](lessons/Distinguish-preparation-and-observation.lingua#r_2Q0A56FCVPN3YM4SJE1QS0GC60) | Multiple systems — quantum information |
+| [Read a circuit as a resource claim](lessons/Read-a-circuit-as-a-resource-claim.lingua#r_3FKV9YH356Q31FTATW1BVTPK24) | Quantum circuits — Circuits |
+
+[Sources](Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Represent reversible computation](methods/Represent-reversible-computation.lingua#r_5BCXCYKMJZE1AJZ4D05HPK3XWB)
+- [Compare optical and event-driven models](methods/Compare-optical-and-event-driven-models.lingua#r_660MQP1CCC00M5V6AF4RN2RRBD)
+- [Model repeated noisy observations](methods/Model-repeated-noisy-observations.lingua#r_5VNEEY4VJY9BVSWEZQ565B047B)
+
+**Advanced work and independent investigation**
+
+- [Derive a limit on copying an unknown state](research/Derive-a-limit-on-copying-an-unknown-state.lingua#r_64DBGRQ0CZCTEQ7DSS7DYN8SHE)
+- [Audit an emerging-computing performance claim](research/Audit-an-emerging-computing-performance-claim.lingua#r_5H5E83GYVF4XQFWBQK42ANBCHA)
+
+**Continuation.** Investigate fault tolerance, analogue precision, photonic calibration or neuromorphic workload mapping under a common evidence standard.
+
+**Connected subject.** [Integrated-circuit design and microelectronics](../integrated-circuit-design-and-microelectronics/Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#quantum-and-emerging-computing-technologies` predicate selects the lessons in reading order.
 } r_5Y4E9K079P2KGYT8D1731EZ10B

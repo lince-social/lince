@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Budget a cloud service end to end (@distributed-systems-and-cloud-computing-budget-a-cloud-service-end-to-end: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "../research/Prove-or-refute-a-linearisation.lingua#r_26JD118NQ7VK4A55FHRM3MHBSM") { r_2423HB0F93DYXYHRQ3K58E1962
+**Read.** Read the API overview on remote procedure calls and watch delivery. [Source catalogue](../Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T).
+
+A service accepts 120 changes per second. A worker persists 100 per second, so after ten seconds the backlog grows by 200 in a simple steady model. Adding front ends increases intake capacity while leaving the bottleneck intact. Scheduling, storage bandwidth, queue residence and operator labour all enter the service contract.
+
+**Work.** Compare a burst lasting two seconds with sustained overload. Design a backpressure signal and a measurement that distinguishes slow persistence from too few ready workers.
+
+**Continue.** [Prove or refute a linearisation](../research/Prove-or-refute-a-linearisation.lingua#r_26JD118NQ7VK4A55FHRM3MHBSM)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_2423HB0F93DYXYHRQ3K58E1962

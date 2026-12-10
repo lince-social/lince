@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Read layered geometry (@integrated-circuit-design-and-microelectronics-read-layered-geometry: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Check-a-spacing-rule.lingua#r_0M30QS9T9BE04ZA6BCP84JJN6S") { r_375FHW2RHFV1NR9KQQ844V7WW1
+**Read.** [Layers Reference — definitions and auxiliary layers](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/layers.rst). [Source and edition](../sources/SKY130-design-and-verification-references.lingua#r_7TKAWNVTPY61042AE6BDW3CZ14).
+
+Two traces crossing in a flat drawing might be shorted if they share a conducting layer. They may be electrically separate when one passes on another layer and no connecting via is present. A layer-purpose pair tells a layout tool how to interpret the polygon.
+
+**Work.** Draw two crossing traces on transparent sheets. Add a contact and label exactly which connectivity relation changes.
+
+**Continue.** [Check a spacing rule](Check-a-spacing-rule.lingua#r_0M30QS9T9BE04ZA6BCP84JJN6S)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_375FHW2RHFV1NR9KQQ844V7WW1

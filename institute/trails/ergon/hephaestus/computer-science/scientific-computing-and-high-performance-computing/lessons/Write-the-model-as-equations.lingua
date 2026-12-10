@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Write the model as equations (@scientific-computing-and-high-performance-computing-write-the-model-as-equations: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Interpret-a-residual.lingua#r_6YZ4ZAZDPTE3H723MNJD5A9CPH") { r_6Q1FSK1RNQCN9NEFCM3JGDTJCG
+**Read.** [SciPy solve — square systems and right-hand sides](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.solve.html). [Source and edition](../sources/Scientific-Python-numerical-and-MPI-references.lingua#r_3QQ8J14X2S4RH1TM2F65DQ23C8).
+
+Two unknown calibration coefficients a and b satisfy a+b=4 and a−b=2. Adding equations gives 2a=6; subtracting gives 2b=2. The pair (3,1) reproduces both observations. A solver needs the coefficient matrix, the right-hand side and a representation precise enough for the calculation.
+
+**Work.** Write the matrix and vector. Swap two rows in both and verify that the solution stays the same; then swap in only one and explain the discrepancy.
+
+**Continue.** [Interpret a residual](Interpret-a-residual.lingua#r_6YZ4ZAZDPTE3H723MNJD5A9CPH)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_6Q1FSK1RNQCN9NEFCM3JGDTJCG

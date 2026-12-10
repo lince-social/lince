@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Lower control flow to jumps (@programming-languages-and-implementation-lower-control-flow-to-jumps: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "../research/Prove-a-compiler-invariant-by-structure.lingua#r_0RP3HH4Q9ZRKSJK87GM4WNTNSG") { r_1JTF7AC4GT45TTBBVV54HK84ND
+**Read.** Read ast on If and BoolOp and dis on jump instructions. [Source catalogue](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF).
+
+To translate a conditional, evaluate the test, branch to the else block when false and jump past the else block after the then branch. Forgetting the final jump executes both branches on true input. A stack interpreter must also arrange that both branches leave compatible stack shapes at the join.
+
+**Work.** Compile a conditional choosing between two arithmetic expressions for the paper stack machine. Trace both paths, recording program counter and stack at the join.
+
+**Continue.** [Prove a compiler invariant by structure](../research/Prove-a-compiler-invariant-by-structure.lingua#r_0RP3HH4Q9ZRKSJK87GM4WNTNSG)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_1JTF7AC4GT45TTBBVV54HK84ND

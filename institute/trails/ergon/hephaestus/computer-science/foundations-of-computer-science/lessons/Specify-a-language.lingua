@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Specify a language (@foundations-of-computer-science-specify-a-language: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Construct-finite-memory.lingua#r_65GS15BPT3JCV5P2RD0Q7GE5VE") { r_41TY5Q1QNH1VKPPAJJCEVVB52E
+**Read.** [Lecture 1 — finite automata and regular languages](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/lecture-1-introduction-finite-automata-regular-expressions/). [Source and edition](../sources/Theory-of-Computation-lecture-notes.lingua#r_6BM14H0AK3X0KQV2BFK7HD5RHA).
+
+Take alphabet {a,b}. A language is a set of finite strings over it. “Ends in b” includes b and aab, excludes ba, and excludes the empty string. A recogniser must distinguish those cases for inputs of any finite length, including zero. Examples alone do not specify how all other strings should behave.
+
+**Work.** Give three positive and three negative examples for “contains exactly one b”. Define the empty string’s membership and explain it from the rule.
+
+**Continue.** [Construct finite memory](Construct-finite-memory.lingua#r_65GS15BPT3JCV5P2RD0Q7GE5VE)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_41TY5Q1QNH1VKPPAJJCEVVB52E

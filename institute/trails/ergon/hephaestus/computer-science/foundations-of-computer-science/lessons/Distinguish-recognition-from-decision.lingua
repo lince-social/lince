@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Distinguish recognition from decision (@foundations-of-computer-science-distinguish-recognition-from-decision: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Use-a-reduction-in-the-right-direction.lingua#r_5MW96TMP4A9ZA8KYT9TJWRBQ0G") { r_6KVRRK55JTS668DVE3G0CMETB4
+**Read.** [Lecture 5 — recognisable and decidable languages](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec5-1/). [Source and edition](../sources/Theory-of-Computation-lecture-notes.lingua#r_6BM14H0AK3X0KQV2BFK7HD5RHA).
+
+A procedure enumerates finite proofs and stops when it finds a proof of the input claim. If no proof exists, exhaustive enumeration may continue forever. A timeout gives an elapsed-time observation, not evidence that no proof can ever appear. A decider must terminate on negative inputs too.
+
+**Work.** Write three possible outcomes for a bounded run. State what additional finite bound or independent argument would make a negative answer conclusive.
+
+**Continue.** [Use a reduction in the right direction](Use-a-reduction-in-the-right-direction.lingua#r_5MW96TMP4A9ZA8KYT9TJWRBQ0G)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_6KVRRK55JTS668DVE3G0CMETB4

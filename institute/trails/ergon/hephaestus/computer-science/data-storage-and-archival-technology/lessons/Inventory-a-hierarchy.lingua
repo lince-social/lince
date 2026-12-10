@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Inventory a hierarchy (@data-storage-and-archival-technology-inventory-a-hierarchy: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Verify-bytes-by-manifest.lingua#r_7WG8JPQZBTTHP33RHT0S17S48B") { r_4NZBW2VAF006YB50R0JR7D4XB5
+**Read.** [§2.1.2 Payload directory](https://www.rfc-editor.org/rfc/rfc8493#section-2.1.2). [Source and edition](../sources/BagIt-file-packaging-format.lingua#r_457ZM276BN7CN1PWH9GPE1WAAM).
+
+A collection has east/map.tif and west/map.tif beneath its payload directory. Keeping just the basename map.tif conflates distinct objects. A relative path preserves both names and can survive moving the whole bag to a different disk.
+
+**Work.** Draw the hierarchy before and after relocation. Label the path that changes outside the bag and the two payload paths that must be preserved.
+
+**Continue.** [Verify bytes by manifest](Verify-bytes-by-manifest.lingua#r_7WG8JPQZBTTHP33RHT0S17S48B)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_4NZBW2VAF006YB50R0JR7D4XB5

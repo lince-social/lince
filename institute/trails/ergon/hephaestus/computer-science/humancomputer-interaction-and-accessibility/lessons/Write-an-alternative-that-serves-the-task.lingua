@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Write an alternative that serves the task (@humancomputer-interaction-and-accessibility-write-an-alternative-that-serves-the-task: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Make-meaning-survive-loss-of-colour.lingua#r_1J376VJZHH5YF9DKA1PB9RSQMC") { r_0HEHFFV11JFKXHDKZEA3E3M6E4
+**Read.** [1.1.1 Non-text Content](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#non-text-content). [Source and edition](../sources/Web-Content-Accessibility-Guidelines-2-2.lingua#r_66GGV8W0AYK5NXZQ3NJXVPR7Y8).
+
+On a seed order page a photograph identifies the cultivar. On a delivery status page the same picture is decorative beside the full order description. Repeating a filename in both places makes a screen-reader user decode the interface author’s filing system. Ask what action or information the image supports in each context.
+
+**Work.** Draft alternatives for each use and explain what a reader can do with them. Consider an image used as a link whose destination differs from its subject.
+
+**Continue.** [Make meaning survive loss of colour](Make-meaning-survive-loss-of-colour.lingua#r_1J376VJZHH5YF9DKA1PB9RSQMC)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_0HEHFFV11JFKXHDKZEA3E3M6E4

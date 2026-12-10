@@ -1,0 +1,16 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Operating Systems Three Easy Pieces (@operating-systems-and-systems-programming-operating-systems-three-easy-pieces: 0, is #chapter, #part-of @operating-systems-and-systems-programming) { r_1853PQSA270GGRMY53J2YSKFGW
+Remzi H. Arpaci-Dusseau and Andrea C. Arpaci-Dusseau, Operating Systems: Three Easy Pieces, English online book version 1.10. Chapters are freely readable as PDFs from the authors. Copyright remains with the authors. Read the opening explanation and named sections.
+
+**Inspected passages**
+
+- [4 The Abstraction: The Process](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf)
+- [7 Scheduling: Introduction — FIFO and shortest job first](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf)
+- [13 The Abstraction: Address Spaces](https://pages.cs.wisc.edu/~remzi/OSTEP/vm-intro.pdf)
+- [26 Concurrency: An Introduction](https://pages.cs.wisc.edu/~remzi/OSTEP/threads-intro.pdf)
+- [28 Locks — basic idea](https://pages.cs.wisc.edu/~remzi/OSTEP/threads-locks.pdf)
+- [39 Files and Directories — links and open files](https://pages.cs.wisc.edu/~remzi/OSTEP/file-intro.pdf)
+
+**Return.** [Sources](../Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z)
+} r_1853PQSA270GGRMY53J2YSKFGW

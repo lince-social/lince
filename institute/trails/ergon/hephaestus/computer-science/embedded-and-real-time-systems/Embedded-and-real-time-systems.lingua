@@ -1,5 +1,51 @@
-Embedded and real-time systems (@embedded-and-real-time-systems: 0, is #chapter, #outline) { r_686WH7Q179XZ0P3NBEJ40YZX6N
+Import "methods/Bound-a-fixed-priority-response.lingua"
+Import "methods/Preserve-an-event-across-reset.lingua"
+Import "methods/Calculate-an-energy-envelope.lingua"
+Import "research/Prove-a-queue-bound-from-arrival-and-service-envelopes.lingua"
+Import "research/Qualify-a-display-controller-on-paper.lingua"
+Import "lessons/Budget-the-clock-resolution.lingua"
+Import "lessons/Give-a-task-private-execution-state.lingua"
+Import "lessons/Trace-a-preemption.lingua"
+Import "lessons/Keep-interrupt-work-bounded.lingua"
+Import "lessons/Size-a-finite-queue.lingua"
+Import "lessons/Update-shared-counters.lingua"
+Import "Sources.lingua"
+
+Embedded and real-time systems (@embedded-and-real-time-systems: 0, is #chapter, #contains "methods/Bound-a-fixed-priority-response.lingua#r_6KAK11QH989M1FH80F2EGH6ZWR", #contains "methods/Preserve-an-event-across-reset.lingua#r_06HJZGZQE0KWQP7XC1AT94TP0Z", #contains "methods/Calculate-an-energy-envelope.lingua#r_2HM73N0SK2XC37M70JPK61748M", #contains "research/Prove-a-queue-bound-from-arrival-and-service-envelopes.lingua#r_0VJKA7WRVKZVGM6C6P2J42DWRJ", #contains "research/Qualify-a-display-controller-on-paper.lingua#r_7R0W3T6RKE2TH1C1T40N7BZKJ8", #contains "lessons/Budget-the-clock-resolution.lingua#r_4QQKTTBXZKTQNDVCDRBXQF5JKH", #contains "lessons/Give-a-task-private-execution-state.lingua#r_3HYPFM38DBKEKXYZATHS6FYYGT", #contains "lessons/Trace-a-preemption.lingua#r_69YYW2731MY0EWBG3PW9GB897S", #contains "lessons/Keep-interrupt-work-bounded.lingua#r_6HXM99BSXQ5QWA0QAKFMZZ74PD", #contains "lessons/Size-a-finite-queue.lingua#r_21P9C9W4YNA3F19MJCTFDQYFT7", #contains "lessons/Update-shared-counters.lingua#r_4F41458YH3WJFMFZ7TRKMP23P2", #embedded-and-real-time-systems "lessons/Budget-the-clock-resolution.lingua#r_4QQKTTBXZKTQNDVCDRBXQF5JKH") { r_686WH7Q179XZ0P3NBEJ40YZX6N
 Embedded systems place computation inside equipment whose physical task and timing matter. This material connects microcontrollers, firmware, sensors, actuators, scheduling, communication, power, and real-time constraints with testing, fault handling, interfaces, and the maintenance of installed devices.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Budget the clock resolution](lessons/Budget-the-clock-resolution.lingua#r_4QQKTTBXZKTQNDVCDRBXQF5JKH) | Kernel Timing — time units |
+| [Give a task private execution state](lessons/Give-a-task-private-execution-state.lingua#r_3HYPFM38DBKEKXYZATHS6FYYGT) | Threads — stack area and priority |
+| [Trace a preemption](lessons/Trace-a-preemption.lingua#r_69YYW2731MY0EWBG3PW9GB897S) | Scheduling — reschedule points |
+| [Keep interrupt work bounded](lessons/Keep-interrupt-work-bounded.lingua#r_6HXM99BSXQ5QWA0QAKFMZZ74PD) | Interrupts — ISR execution |
+| [Size a finite queue](lessons/Size-a-finite-queue.lingua#r_21P9C9W4YNA3F19MJCTFDQYFT7) | Message Queues — ring buffer capacity |
+| [Update shared counters](lessons/Update-shared-counters.lingua#r_4F41458YH3WJFMFZ7TRKMP23P2) | Atomic Services — atomic variables |
+
+[Sources](Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Bound a fixed-priority response](methods/Bound-a-fixed-priority-response.lingua#r_6KAK11QH989M1FH80F2EGH6ZWR)
+- [Preserve an event across reset](methods/Preserve-an-event-across-reset.lingua#r_06HJZGZQE0KWQP7XC1AT94TP0Z)
+- [Calculate an energy envelope](methods/Calculate-an-energy-envelope.lingua#r_2HM73N0SK2XC37M70JPK61748M)
+
+**Advanced work and independent investigation**
+
+- [Prove a queue bound from arrival and service envelopes](research/Prove-a-queue-bound-from-arrival-and-service-envelopes.lingua#r_0VJKA7WRVKZVGM6C6P2J42DWRJ)
+- [Qualify a display controller on paper](research/Qualify-a-display-controller-on-paper.lingua#r_7R0W3T6RKE2TH1C1T40N7BZKJ8)
+
+**Continuation.** Continue into peripheral interfaces, mixed-criticality scheduling, energy characterisation and field update verification.
+
+**Connected subject.** [Signals, sensing, and instrumentation technology](../signals-sensing-and-instrumentation-technology/Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#embedded-and-real-time-systems` predicate selects the lessons in reading order.
 } r_686WH7Q179XZ0P3NBEJ40YZX6N

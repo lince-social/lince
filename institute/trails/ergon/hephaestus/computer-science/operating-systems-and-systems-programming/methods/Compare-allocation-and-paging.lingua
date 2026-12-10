@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Compare allocation and paging (@operating-systems-and-systems-programming-compare-allocation-and-paging: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Diagnose-a-waiting-cycle.lingua#r_2J2XXRMH01C3P0SW2ANYKNW46G") { r_7HZX94TAD91Y8KESH5QAK9H681
+**Read.** Read OSTEP chapter 13 on isolation and address spaces. [Source catalogue](../Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z).
+
+With 16-byte pages, virtual address 37 splits into page number 2 and offset 5. If the page table maps page 2 to frame 7, physical address is 117. An absent mapping must be handled before using that calculation; page permissions may still reject a present mapping. A fixed page size trades internal waste against table size.
+
+**Work.** Translate 31 and 32 with a table of your own. Compare the table size and worst unused tail space when page size doubles.
+
+**Continue.** [Diagnose a waiting cycle](Diagnose-a-waiting-cycle.lingua#r_2J2XXRMH01C3P0SW2ANYKNW46G)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_7HZX94TAD91Y8KESH5QAK9H681

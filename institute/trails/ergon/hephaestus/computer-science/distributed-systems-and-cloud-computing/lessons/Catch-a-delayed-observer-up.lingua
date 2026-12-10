@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Catch a delayed observer up (@distributed-systems-and-cloud-computing-catch-a-delayed-observer-up: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Expire-abandoned-ownership.lingua#r_62PGTWB2WJ10NAXYDWYS91KH8R") { r_6YS80MB9QNHWAAVQNFHJZN7A51
+**Read.** [etcd API guarantees — watch APIs](https://etcd.io/docs/v3.5/learning/api_guarantees/). [Source and edition](../sources/etcd-version-three-client-guarantees.lingua#r_27QTFFRM6A96WR1SJAV2VNEN5F).
+
+A dashboard displays revision 12 while the store already holds revision 15. A watch can deliver updates after the corresponding writes commit. Keeping the last applied revision lets a dashboard recognise stale state. If its required history was compacted, it must rebuild from a fresh snapshot and resume from a compatible revision.
+
+**Work.** Outline a reconnect timeline that would lose an event if the dashboard started watching only after an unversioned snapshot. Give a version-aware alternative.
+
+**Continue.** [Expire abandoned ownership](Expire-abandoned-ownership.lingua#r_62PGTWB2WJ10NAXYDWYS91KH8R)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_6YS80MB9QNHWAAVQNFHJZN7A51

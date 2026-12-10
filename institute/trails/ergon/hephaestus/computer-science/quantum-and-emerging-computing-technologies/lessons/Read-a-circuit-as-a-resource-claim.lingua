@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Read a circuit as a resource claim (@quantum-and-emerging-computing-technologies-read-a-circuit-as-a-resource-claim: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "../methods/Represent-reversible-computation.lingua#r_5BCXCYKMJZE1AJZ4D05HPK3XWB") { r_3FKV9YH356Q31FTATW1BVTPK24
+**Read.** [Quantum circuits — Circuits](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/quantum-circuits/circuits.ipynb). [Source and edition](../sources/Basics-of-Quantum-Information.lingua#r_3CX3SCP593R78K2RGQTBG0Q3MK).
+
+Two one-qubit gates on disjoint wires can occupy one logical layer. A later two-qubit gate using both must wait for both. This toy circuit contains three gates but has ideal depth two. Physical connectivity, error rates, preparation and repeated measurements add costs beyond this abstract depth.
+
+**Work.** Draw the dependency graph. Compare two machines where the two-qubit gate is native on only one, and list the evidence needed before attributing a speed advantage to either.
+
+**Continue.** [Represent reversible computation](../methods/Represent-reversible-computation.lingua#r_5BCXCYKMJZE1AJZ4D05HPK3XWB)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_3FKV9YH356Q31FTATW1BVTPK24

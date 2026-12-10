@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Count connected regions (@computer-vision-and-image-analysis-count-connected-regions: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Locate-a-brightness-centre.lingua#r_09Q05AAVSBBQ532M1AFKX7RCWK") { r_45GTBH92CCM3N5TMBQ2PX8R4XJ
+**Read.** [label — structure and features](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.label.html). [Source and edition](../sources/SciPy-multidimensional-image-processing.lingua#r_3K5H8HCRXDZTNREBWZ19EGM167).
+
+In a two-by-two mask only the top-left and bottom-right pixels are foreground. Sharing a side connects neither, giving two components. Allowing corner neighbours connects them into one. A count of detected particles therefore depends on a connectivity definition as well as the threshold.
+
+**Work.** Add one foreground pixel that makes both conventions agree. Give an example in which that extra pixel would be a false bridge.
+
+**Continue.** [Locate a brightness centre](Locate-a-brightness-centre.lingua#r_09Q05AAVSBBQ532M1AFKX7RCWK)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_45GTBH92CCM3N5TMBQ2PX8R4XJ

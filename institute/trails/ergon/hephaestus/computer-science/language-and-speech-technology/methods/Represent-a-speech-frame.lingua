@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Represent a speech frame (@language-and-speech-technology-represent-a-speech-frame: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Decode-a-sequence-under-competing-models.lingua#r_58C62B9R4M0DBAWFGQT0GBQ2FZ") { r_32DNR8PYG6RE9WQ1FQTKFZ4WE2
+**Read.** Read the Kaldi contributors’ [feature extraction discussion](https://kaldi-asr.org/doc/feat.html), including frame and filter-bank choices. [Source catalogue](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7).
+
+A 25 ms window at 16,000 samples per second contains 400 samples. Advancing by 10 ms starts the next frame 160 samples later. Overlap gives smoother time coverage while successive feature vectors share observations. A compact spectral representation discards details; later models cannot recover them merely by adding parameters.
+
+**Work.** Mark the sample ranges of the first three full windows. Explain how splitting adjacent frames randomly across train and test sets can exaggerate independence.
+
+**Continue.** [Decode a sequence under competing models](Decode-a-sequence-under-competing-models.lingua#r_58C62B9R4M0DBAWFGQT0GBQ2FZ)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_32DNR8PYG6RE9WQ1FQTKFZ4WE2

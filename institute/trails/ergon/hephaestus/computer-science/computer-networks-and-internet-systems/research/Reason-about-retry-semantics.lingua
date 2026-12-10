@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Reason about retry semantics (@computer-networks-and-internet-systems-reason-about-retry-semantics: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Investigate-slow-catalogue-retrieval.lingua#r_24GT0GJRX21HD9PY1PQ854TGMB") { r_1TD6CR5DYA768R2CXNTM7ZCH9Z
+**Read.** Read RFC 9110 §9.2.2, Idempotent Methods. [Source catalogue](../Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794).
+
+A client receives no response after an update. Sending the same “set label to oak” operation twice yields the same final label when no other writer intervenes. Sending “append oak” twice can add two labels. A reliable byte stream on a new connection cannot infer which earlier application effect occurred. Operation identity can tie a retry to a retained result.
+
+**Work.** Draw histories with and without a lost acknowledgement. Specify the retention period and concurrent-writer assumptions under which a replay rule stays correct.
+
+**Continue.** [Investigate slow catalogue retrieval](Investigate-slow-catalogue-retrieval.lingua#r_24GT0GJRX21HD9PY1PQ854TGMB)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_1TD6CR5DYA768R2CXNTM7ZCH9Z

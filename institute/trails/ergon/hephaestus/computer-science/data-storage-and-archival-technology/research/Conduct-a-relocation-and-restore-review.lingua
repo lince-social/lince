@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Conduct a relocation and restore review (@data-storage-and-archival-technology-conduct-a-relocation-and-restore-review: 0, is #chapter, #part-of @data-storage-and-archival-technology) { r_6VPG2NR5AJD06S65HBT45ANX3R
+**Read.** Read §§2.1.3, 3 and 6.1.1 on payload checks, validation and names. [Source catalogue](../Sources.lingua#r_61RGEWY87ZFN8YMMAPJTJZS644).
+
+Prepare a tiny invented collection containing two similar names, a zero-length item and one descriptive note. Record the original paths, digests and intended uses. Rebuild into a new directory with a different root. Compare counts and digests, then open each file through the intended retrieval path.
+
+**Work.** Deliver a manifest, a restore log and an independently recomputed inventory. Deliberately rename one test item and alter another while preserving its size. Revise the acceptance procedure until it distinguishes both cases and retains the reconstruction evidence.
+
+**Continue.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_6VPG2NR5AJD06S65HBT45ANX3R

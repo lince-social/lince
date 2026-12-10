@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Test an accelerator claim (@scientific-computing-and-high-performance-computing-test-an-accelerator-claim: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "../research/Bound-parallel-speedup-with-a-serial-fraction.lingua#r_78KA640WDR5DHMCSH7X3ZJ6ZND") { r_5GK37H9JR3A8MWP6KW0DDXWH1D
+**Read.** Read the mpi4py tutorial on direct buffer communication and GPU-aware MPI. [Source catalogue](../Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB).
+
+A kernel takes 2 ms on a device versus 8 ms on a CPU. Moving inputs and outputs costs 5 ms in total, so the one-step end-to-end gain is only 8/7. If ten steps reuse resident data with transfers paid once, model costs are 25 ms versus 80 ms. A faster kernel does not establish either memory capacity or numerical agreement.
+
+**Work.** Estimate the break-even number of steps with a 12 ms transfer cost. Identify an assumption about data reuse and a verification measurement required at both precisions.
+
+**Continue.** [Bound parallel speedup with a serial fraction](../research/Bound-parallel-speedup-with-a-serial-fraction.lingua#r_78KA640WDR5DHMCSH7X3ZJ6ZND)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_5GK37H9JR3A8MWP6KW0DDXWH1D

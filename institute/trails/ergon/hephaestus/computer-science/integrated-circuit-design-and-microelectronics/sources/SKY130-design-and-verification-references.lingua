@@ -1,0 +1,16 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+SKY130 design and verification references (@integrated-circuit-design-and-microelectronics-sky130-design-and-verification-references: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics) { r_7TKAWNVTPY61042AE6BDW3CZ14
+Google, SkyWater Technology and SKY130 PDK contributors. English process-design-kit documentation, snapshot 7198cf6. Public source repository, Apache License 2.0. Read the named tables and the project status statement. All numbers in the exercises are hypothetical teaching values unless attributed.
+
+**Inspected passages**
+
+- [File Types — technology and cell representations](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/contents/file_types.rst)
+- [Device Details — 1.8V NMOS FET model validity](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details.rst)
+- [Layers Reference — definitions and auxiliary layers](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/layers.rst)
+- [Criteria and Assumptions — minimum critical dimensions](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/assumptions.rst)
+- [Layout versus Schematic verification](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/verification/lvs.rst)
+- [Parasitic Layout Extraction — modeled and CAD columns](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/rcx.rst)
+
+**Return.** [Sources](../Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ)
+} r_7TKAWNVTPY61042AE6BDW3CZ14

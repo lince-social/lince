@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Explain a lookup plan (@databases-and-data-engineering-explain-a-lookup-plan: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "../methods/Assess-index-selectivity.lingua#r_10N4E725GZT4R3XQA10SBVRCXN") { r_1Z132KV3GTW9JMEK6P59E53GZR
+**Read.** [Query Planning — lookup by index and covering indexes](https://sqlite.org/queryplanner.html). [Source and edition](../sources/SQLite-language-and-planner-documentation.lingua#r_77DR7SP9E19MTSSYQC1BNMFGVK).
+
+An index organised by branch then copy lets a query seek to one branch and scan its adjacent entries. A query on copy alone may lack that convenient starting point. Maintaining the index adds storage and writes when a copy moves. An index choice therefore depends on which questions repeat and which fields change.
+
+**Work.** Compare plans for a one-branch listing and a global sort by title. Name the access pattern, the cost you expect to change and the measurement that could overturn your choice.
+
+**Continue.** [Assess index selectivity](../methods/Assess-index-selectivity.lingua#r_10N4E725GZT4R3XQA10SBVRCXN)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_1Z132KV3GTW9JMEK6P59E53GZR

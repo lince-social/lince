@@ -1,0 +1,16 @@
+Import "../Language-and-speech-technology.lingua"
+
+Unicode segmentation and W3C speech synthesis (@language-and-speech-technology-unicode-segmentation-and-w3c-speech-synthesis: 0, is #chapter, #part-of @language-and-speech-technology) { r_7ZYJ7DVH5B5HF0AFSX91MX1WVK
+Unicode Consortium, Unicode Standard Annex #29, revision 47, English HTML under Unicode terms of use. W3C Voice Browser Working Group, Speech Synthesis Markup Language version 1.1, Recommendation of 7 September 2010, English HTML under W3C document use rules. Material is linked; examples are original.
+
+**Inspected passages**
+
+- [UAX 29 — Grapheme Cluster Boundaries](https://www.unicode.org/reports/tr29/tr29-47.html#Grapheme_Cluster_Boundaries)
+- [UAX 29 — Word Boundaries](https://www.unicode.org/reports/tr29/tr29-47.html#Word_Boundaries)
+- [UAX 29 — Sentence Boundaries](https://www.unicode.org/reports/tr29/tr29-47.html#Sentence_Boundaries)
+- [SSML 1.1 — say-as](https://www.w3.org/TR/speech-synthesis11/#edef_say-as)
+- [SSML 1.1 — phoneme](https://www.w3.org/TR/speech-synthesis11/#edef_phoneme)
+- [SSML 1.1 — break and prosody](https://www.w3.org/TR/speech-synthesis11/#edef_break)
+
+**Return.** [Sources](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7)
+} r_7ZYJ7DVH5B5HF0AFSX91MX1WVK

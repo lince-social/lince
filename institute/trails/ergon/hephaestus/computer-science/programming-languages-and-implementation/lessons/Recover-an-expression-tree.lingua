@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Recover an expression tree (@programming-languages-and-implementation-recover-an-expression-tree: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Resolve-a-name.lingua#r_10D5B4Y1Q9A8Q7F7XFRJQ7E62W") { r_19Q54NPAB3E1D6TB7DTJ20WEWR
+**Read.** [ast — abstract grammar](https://docs.python.org/3.11/library/ast.html). [Source and edition](../sources/Python-language-and-implementation-references.lingua#r_2A9GGJF08RJ067CBS83SG059ZG).
+
+For a + b * c the multiplication node has children b and c. Addition joins a to that whole product. Parenthesising a + b instead changes the tree even if the same names and operator tokens occur. A tree exposes grouping after punctuation is consumed.
+
+**Work.** Draw both trees. Substitute 2, 3 and 4 in order, evaluate from the leaves, and record the first operation where the two traces differ.
+
+**Continue.** [Resolve a name](Resolve-a-name.lingua#r_10D5B4Y1Q9A8Q7F7XFRJQ7E62W)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_19Q54NPAB3E1D6TB7DTJ20WEWR

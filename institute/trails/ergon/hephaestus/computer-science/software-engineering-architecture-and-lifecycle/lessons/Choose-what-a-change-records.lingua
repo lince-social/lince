@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Choose what a change records (@software-engineering-architecture-and-lifecycle-choose-what-a-change-records: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Compare-the-right-states.lingua#r_5FXQY2M4W22NHBP719Y1T3T9DB") { r_4ZP2B1NK2MAQA6EGRPSCFZ0Z9W
+**Read.** [git-commit — DESCRIPTION](https://github.com/git/git/blob/v2.50.0/Documentation/git-commit.adoc). [Source and edition](../sources/Git-manual-for-change-history.lingua#r_1BP6FP3XTAVJPRNCNF3V5EQFES).
+
+A checkout contains a corrected total and an unrelated unfinished display change. The index can describe the corrected total alone. A commit records that snapshot and its parent, so reviewers can examine one intention and reproduce the exact state it claims. That snapshot still needs a behavioural requirement and evidence.
+
+**Work.** Write a requirement for the total and a failing example before the fix. Identify what should appear in the snapshot and what observation would count as successful verification.
+
+**Continue.** [Compare the right states](Compare-the-right-states.lingua#r_5FXQY2M4W22NHBP719Y1T3T9DB)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_4ZP2B1NK2MAQA6EGRPSCFZ0Z9W

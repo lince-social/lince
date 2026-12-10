@@ -1,5 +1,51 @@
-Data storage and archival technology (@data-storage-and-archival-technology: 0, is #chapter, #outline) { r_0PNYTKZKVPHJJ2SGK7D1C3PD39
+Import "methods/Select-a-redundancy-layout.lingua"
+Import "methods/Budget-a-media-refresh.lingua"
+Import "methods/Distinguish-logical-and-physical-errors.lingua"
+Import "research/Bound-the-time-a-silent-error-can-persist.lingua"
+Import "research/Conduct-a-relocation-and-restore-review.lingua"
+Import "lessons/Identify-the-preservation-object.lingua"
+Import "lessons/Inventory-a-hierarchy.lingua"
+Import "lessons/Verify-bytes-by-manifest.lingua"
+Import "lessons/Protect-the-accompanying-description.lingua"
+Import "lessons/Estimate-verification-work.lingua"
+Import "lessons/Plan-a-cross-system-migration.lingua"
+Import "Sources.lingua"
+
+Data storage and archival technology (@data-storage-and-archival-technology: 0, is #chapter, #contains "methods/Select-a-redundancy-layout.lingua#r_1KMD42BMANGJ2ANCX8DHRFGPD9", #contains "methods/Budget-a-media-refresh.lingua#r_52Q9JHRCYRH0ZKGEADF1SRK7D4", #contains "methods/Distinguish-logical-and-physical-errors.lingua#r_6X3ANCWVS41XDX0FFC6D5BHBZN", #contains "research/Bound-the-time-a-silent-error-can-persist.lingua#r_2Q8R1JHXN2Z6BMD72XRFN47PS3", #contains "research/Conduct-a-relocation-and-restore-review.lingua#r_6VPG2NR5AJD06S65HBT45ANX3R", #contains "lessons/Identify-the-preservation-object.lingua#r_6MB7G4CY4PD9P6ZEKC609BA7N4", #contains "lessons/Inventory-a-hierarchy.lingua#r_4NZBW2VAF006YB50R0JR7D4XB5", #contains "lessons/Verify-bytes-by-manifest.lingua#r_7WG8JPQZBTTHP33RHT0S17S48B", #contains "lessons/Protect-the-accompanying-description.lingua#r_7Y7N6E9Q4NH4MS4XW5M9NY74A5", #contains "lessons/Estimate-verification-work.lingua#r_3NZZVBZJP77NPBZYQHFX3VTXFA", #contains "lessons/Plan-a-cross-system-migration.lingua#r_6RSATT1T54HVYCVAFGPPG8993D", #data-storage-and-archival-technology "lessons/Identify-the-preservation-object.lingua#r_6MB7G4CY4PD9P6ZEKC609BA7N4") { r_0PNYTKZKVPHJJ2SGK7D1C3PD39
 Storage technology preserves information across media, devices, filesystems, and managed collections. This material connects magnetic, optical, and solid-state media with controllers, error correction, redundancy, migration, retrieval, and preservation, exposing the materials and recurring operational work behind durable digital knowledge.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Identify the preservation object](lessons/Identify-the-preservation-object.lingua#r_6MB7G4CY4PD9P6ZEKC609BA7N4) | §1.1 Purpose |
+| [Inventory a hierarchy](lessons/Inventory-a-hierarchy.lingua#r_4NZBW2VAF006YB50R0JR7D4XB5) | §2.1.2 Payload directory |
+| [Verify bytes by manifest](lessons/Verify-bytes-by-manifest.lingua#r_7WG8JPQZBTTHP33RHT0S17S48B) | §2.1.3 Payload manifest |
+| [Protect the accompanying description](lessons/Protect-the-accompanying-description.lingua#r_7Y7N6E9Q4NH4MS4XW5M9NY74A5) | §2.2.1 Tag manifest |
+| [Estimate verification work](lessons/Estimate-verification-work.lingua#r_3NZZVBZJP77NPBZYQHFX3VTXFA) | §2.2.2 Bag metadata — Payload-Oxum |
+| [Plan a cross-system migration](lessons/Plan-a-cross-system-migration.lingua#r_6RSATT1T54HVYCVAFGPPG8993D) | §6.1.1 Filename normalization |
+
+[Sources](Sources.lingua#r_61RGEWY87ZFN8YMMAPJTJZS644). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Select a redundancy layout](methods/Select-a-redundancy-layout.lingua#r_1KMD42BMANGJ2ANCX8DHRFGPD9)
+- [Budget a media refresh](methods/Budget-a-media-refresh.lingua#r_52Q9JHRCYRH0ZKGEADF1SRK7D4)
+- [Distinguish logical and physical errors](methods/Distinguish-logical-and-physical-errors.lingua#r_6X3ANCWVS41XDX0FFC6D5BHBZN)
+
+**Advanced work and independent investigation**
+
+- [Bound the time a silent error can persist](research/Bound-the-time-a-silent-error-can-persist.lingua#r_2Q8R1JHXN2Z6BMD72XRFN47PS3)
+- [Conduct a relocation and restore review](research/Conduct-a-relocation-and-restore-review.lingua#r_6VPG2NR5AJD06S65HBT45ANX3R)
+
+**Continuation.** Continue with error-correcting codes, media ageing, preservation planning and independently audited recovery.
+
+**Connected subject.** [Databases and data engineering](../databases-and-data-engineering/Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#data-storage-and-archival-technology` predicate selects the lessons in reading order.
 } r_0PNYTKZKVPHJJ2SGK7D1C3PD39

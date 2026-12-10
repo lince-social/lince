@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Compose overlapping layers (@computer-graphics-and-interactive-simulation-compose-overlapping-layers: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Map-a-moving-object-into-the-view.lingua#r_44EDHN140J14B4XJP49MJNGBP5") { r_4VK2G0DA03FW4E9QZZZBAFQQH4
+**Read.** [Rendering Model — painting order](https://www.w3.org/TR/SVG2/render.html). [Source and edition](../sources/Scalable-Vector-Graphics-2.lingua#r_1MQSPG31HNXV13Z4CQ58NRS2E8).
+
+Draw an opaque red rectangle and then a smaller blue rectangle fully inside it. A point common to both appears blue. Reversing their order hides the smaller shape completely. Geometry alone cannot predict the final pixel without paint order and opacity.
+
+**Work.** Give coordinates for one point visible in each colour. Reverse the order and predict both colours before drawing.
+
+**Continue.** [Map a moving object into the view](Map-a-moving-object-into-the-view.lingua#r_44EDHN140J14B4XJP49MJNGBP5)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_4VK2G0DA03FW4E9QZZZBAFQQH4

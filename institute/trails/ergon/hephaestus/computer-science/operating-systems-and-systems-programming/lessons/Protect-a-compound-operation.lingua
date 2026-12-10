@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Protect a compound operation (@operating-systems-and-systems-programming-protect-a-compound-operation: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Follow-a-name-to-a-file.lingua#r_682HYGX8FBAD2Y3525CM5SMCKG") { r_23N17K7MTTBABC12R32PPV1XS9
+**Read.** [28 Locks — basic idea](https://pages.cs.wisc.edu/~remzi/OSTEP/threads-locks.pdf). [Source and edition](../sources/Operating-Systems-Three-Easy-Pieces.lingua#r_1853PQSA270GGRMY53J2YSKFGW).
+
+A lending clerk checks remaining stock, reserves a copy and updates its count. Protecting only the decrement leaves two clerks able to observe the same last copy. Protect the check and the change together, and require every participant to follow the same discipline.
+
+**Work.** Trace the two clerks with one copy under both lock boundaries. Identify work such as printing a receipt that may be moved outside the lock.
+
+**Continue.** [Follow a name to a file](Follow-a-name-to-a-file.lingua#r_682HYGX8FBAD2Y3525CM5SMCKG)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_23N17K7MTTBABC12R32PPV1XS9

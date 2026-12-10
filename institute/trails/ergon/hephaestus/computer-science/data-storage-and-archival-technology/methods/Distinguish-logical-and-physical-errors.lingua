@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Distinguish logical and physical errors (@data-storage-and-archival-technology-distinguish-logical-and-physical-errors: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "../research/Bound-the-time-a-silent-error-can-persist.lingua#r_2Q8R1JHXN2Z6BMD72XRFN47PS3") { r_6X3ANCWVS41XDX0FFC6D5BHBZN
+**Read.** Read BagIt §3 on complete and valid bags. [Source catalogue](../Sources.lingua#r_61RGEWY87ZFN8YMMAPJTJZS644).
+
+A storage controller may correct a local read error before the application receives data. A manifest mismatch can arise even when every underlying read succeeds, for example if a migration assigned the wrong file to a path. Instrument both levels and retain the source until the target’s logical mapping has been checked.
+
+**Work.** Describe one invisible corrected error and one visible logical mismatch. Specify a repair source and the evidence to capture before replacing a damaged copy.
+
+**Continue.** [Bound the time a silent error can persist](../research/Bound-the-time-a-silent-error-can-persist.lingua#r_2Q8R1JHXN2Z6BMD72XRFN47PS3)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_6X3ANCWVS41XDX0FFC6D5BHBZN

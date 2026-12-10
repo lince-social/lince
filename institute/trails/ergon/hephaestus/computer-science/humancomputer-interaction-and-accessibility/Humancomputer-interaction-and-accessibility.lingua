@@ -1,7 +1,53 @@
-Human–computer interaction and accessibility (@humancomputer-interaction-and-accessibility: 0, is #chapter, #outline) { r_2R0W9QE27GX3A4YV9KMETSAE7S
+Import "methods/Observe-the-task-before-redesign.lingua"
+Import "methods/Prototype-a-recoverable-interaction.lingua"
+Import "methods/Evaluate-complementary-access-paths.lingua"
+Import "research/Distinguish-causal-effect-from-a-practice-effect.lingua"
+Import "research/Conduct-a-small-usability-investigation.lingua"
+Import "lessons/Write-an-alternative-that-serves-the-task.lingua"
+Import "lessons/Make-meaning-survive-loss-of-colour.lingua"
+Import "lessons/Trace-a-keyboard-task.lingua"
+Import "lessons/Preserve-the-focus-sequence.lingua"
+Import "lessons/Expose-a-useful-name-and-state.lingua"
+Import "lessons/Make-an-error-repairable.lingua"
+Import "Sources.lingua"
+
+Human–computer interaction and accessibility (@humancomputer-interaction-and-accessibility: 0, is #chapter, #contains "methods/Observe-the-task-before-redesign.lingua#r_2YX99XG8N47GV95KTZZVH9CRZE", #contains "methods/Prototype-a-recoverable-interaction.lingua#r_7JKHG1X9CQDDG7S37SNGCJV322", #contains "methods/Evaluate-complementary-access-paths.lingua#r_0XK9MZWMZ63X0XET9MJZQ2BS4V", #contains "research/Distinguish-causal-effect-from-a-practice-effect.lingua#r_1N9H55KHKA71YHF0HNNRMFBVQC", #contains "research/Conduct-a-small-usability-investigation.lingua#r_06HRSP6KXPHN1TFSMQJ265N4J6", #contains "lessons/Write-an-alternative-that-serves-the-task.lingua#r_0HEHFFV11JFKXHDKZEA3E3M6E4", #contains "lessons/Make-meaning-survive-loss-of-colour.lingua#r_1J376VJZHH5YF9DKA1PB9RSQMC", #contains "lessons/Trace-a-keyboard-task.lingua#r_3R7SY1HCQRK83CQJTDP05Q8M3W", #contains "lessons/Preserve-the-focus-sequence.lingua#r_3DP548PRP3F9JNWVX3QJ24VPYX", #contains "lessons/Expose-a-useful-name-and-state.lingua#r_24VZZF4EP9RQ1CMFAFX2V1D873", #contains "lessons/Make-an-error-repairable.lingua#r_64P2BJQAE26PHZ8JEREXVA9V06", #humancomputer-interaction-and-accessibility "lessons/Write-an-alternative-that-serves-the-task.lingua#r_0HEHFFV11JFKXHDKZEA3E3M6E4") { r_2R0W9QE27GX3A4YV9KMETSAE7S
 Human–computer interaction studies how people understand and use digital systems. This material connects perception, interaction design, usability, accessibility, assistive technologies, user research, and evaluation, helping scientific and technical tools accommodate diverse bodies, abilities, practices, and contexts of work.
 
 **Common preparation developed:** the [human-use and trust review](../core/Review-human-intent-authority-accessible-evidence-and-recovery.lingua) connects tasks, pending/unknown/confirmed evidence, accessible interaction contracts, error/recovery and an explicit evaluation plan. Finite model checks are distinguished from actual participant evidence and platform accessibility. Full user research, interaction design and accessibility implementation/evaluation remain pending.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Write an alternative that serves the task](lessons/Write-an-alternative-that-serves-the-task.lingua#r_0HEHFFV11JFKXHDKZEA3E3M6E4) | 1.1.1 Non-text Content |
+| [Make meaning survive loss of colour](lessons/Make-meaning-survive-loss-of-colour.lingua#r_1J376VJZHH5YF9DKA1PB9RSQMC) | 1.4.1 Use of Color |
+| [Trace a keyboard task](lessons/Trace-a-keyboard-task.lingua#r_3R7SY1HCQRK83CQJTDP05Q8M3W) | 2.1.1 Keyboard |
+| [Preserve the focus sequence](lessons/Preserve-the-focus-sequence.lingua#r_3DP548PRP3F9JNWVX3QJ24VPYX) | 2.4.3 Focus Order |
+| [Expose a useful name and state](lessons/Expose-a-useful-name-and-state.lingua#r_24VZZF4EP9RQ1CMFAFX2V1D873) | 4.1.2 Name, Role, Value |
+| [Make an error repairable](lessons/Make-an-error-repairable.lingua#r_64P2BJQAE26PHZ8JEREXVA9V06) | 3.3.1 Error Identification |
+
+[Sources](Sources.lingua#r_14R4FJP9NJXCP2XWGQ8BFQ28C8). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Observe the task before redesign](methods/Observe-the-task-before-redesign.lingua#r_2YX99XG8N47GV95KTZZVH9CRZE)
+- [Prototype a recoverable interaction](methods/Prototype-a-recoverable-interaction.lingua#r_7JKHG1X9CQDDG7S37SNGCJV322)
+- [Evaluate complementary access paths](methods/Evaluate-complementary-access-paths.lingua#r_0XK9MZWMZ63X0XET9MJZQ2BS4V)
+
+**Advanced work and independent investigation**
+
+- [Distinguish causal effect from a practice effect](research/Distinguish-causal-effect-from-a-practice-effect.lingua#r_1N9H55KHKA71YHF0HNNRMFBVQC)
+- [Conduct a small usability investigation](research/Conduct-a-small-usability-investigation.lingua#r_06HRSP6KXPHN1TFSMQJ265N4J6)
+
+**Continuation.** Continue into participatory design, assistive technology interoperability and longitudinal field studies.
+
+**Connected subject.** [Software engineering, architecture, and lifecycle](../software-engineering-architecture-and-lifecycle/Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#humancomputer-interaction-and-accessibility` predicate selects the lessons in reading order.
 } r_2R0W9QE27GX3A4YV9KMETSAE7S

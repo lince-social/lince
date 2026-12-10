@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Run a compatible migration rehearsal (@software-engineering-architecture-and-lifecycle-run-a-compatible-migration-rehearsal: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle) { r_2J3TNQSZWBPPYN1YYCK1C7GZST
+**Read.** Read git-tag, git-merge and git-revert, and revisit the interface unit example. [Source catalogue](../Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A).
+
+Design an upgrade that changes the storage representation of a quantity while old and new readers coexist. Write the requirement, boundary contract, migration steps and rollback condition before implementing a toy version or detailed state trace. Preserve a released fixture and an independently calculated expected observation.
+
+**Work.** Deliver a history or sequence of candidate snapshots, tests across both reader versions and one interrupted migration. Revise the migration after a colleague introduces a new writer. Report remaining support costs, ownership and a measurable criterion for retiring the old representation.
+
+**Continue.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_2J3TNQSZWBPPYN1YYCK1C7GZST

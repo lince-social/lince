@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Set the image boundary (@computer-vision-and-image-analysis-set-the-image-boundary: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Measure-an-edge-direction.lingua#r_5WDPKZK1ER0317KSGG2XWP1VWH") { r_65AMF7NYW0927KCZDX6CKD24NZ
+**Read.** [gaussian_filter — sigma and mode](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.gaussian_filter.html). [Source and edition](../sources/SciPy-multidimensional-image-processing.lingua#r_3K5H8HCRXDZTNREBWZ19EGM167).
+
+A smoothing kernel can reach outside the array. For a simple equal-weight three-pixel average at the left edge of [6,9,12], repeating the nearest pixel gives (6+6+9)/3 = 7. Filling the missing value with zero gives 5. Even a perfectly constant image can acquire a dark rim from zero padding.
+
+**Work.** Compare both boundary rules on [6,6,6]. State when a zero outside the image would be a defensible physical assumption.
+
+**Continue.** [Measure an edge direction](Measure-an-edge-direction.lingua#r_5WDPKZK1ER0317KSGG2XWP1VWH)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_65AMF7NYW0927KCZDX6CKD24NZ

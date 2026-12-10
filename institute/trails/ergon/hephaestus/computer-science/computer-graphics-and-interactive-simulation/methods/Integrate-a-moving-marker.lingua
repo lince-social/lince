@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Integrate a moving marker (@computer-graphics-and-interactive-simulation-integrate-a-moving-marker: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Shade-and-composite-a-surface.lingua#r_2HTW985PVSM9PXB7BHGPGQNKFY") { r_1R5ZV0S22YDYVAC70XDYH1Y6FH
+**Read.** Read SVG rendering and viewport coordinates; interpret each drawing as a sample from an evolving state. [Source catalogue](../Sources.lingua#r_51KQCTVVBYC46BDACHR8SBMTAD).
+
+A particle starts at rest with constant acceleration 2. In one second an explicit Euler step advances position by old velocity, producing position 0 and velocity 2. Two half-second steps give position 0.5, velocity 2. The exact position is 1. Compare like physical durations when studying time-step error.
+
+**Work.** Compute four quarter-second steps, then derive the position error for n equal steps. Explain how variable frame time could create a misleading speed comparison.
+
+**Continue.** [Shade and composite a surface](Shade-and-composite-a-surface.lingua#r_2HTW985PVSM9PXB7BHGPGQNKFY)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_1R5ZV0S22YDYVAC70XDYH1Y6FH

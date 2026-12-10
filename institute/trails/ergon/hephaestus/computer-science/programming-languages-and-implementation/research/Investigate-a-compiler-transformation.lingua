@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Investigate a compiler transformation (@programming-languages-and-implementation-investigate-a-compiler-transformation: 0, is #chapter, #part-of @programming-languages-and-implementation) { r_2JZKAZF5GMY0VRV0SXVMSMB3QA
+**Read.** Read the Python AST, execution model, bytecode and data model selections. [Source catalogue](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF).
+
+Define a tiny typed expression language with integers, Booleans, lexical variables and one visible effect. Write an evaluator and a stack interpreter or provide executable-quality transition tables. Translate expressions and compare results, error behaviour and event traces, including short-circuiting.
+
+**Work.** Deliver grammar, typing rules, semantics and independently enumerated small inputs. Propose one optimisation, find a case where it changes effects or termination, restrict its preconditions and retest. State exactly which observations the corrected transformation preserves.
+
+**Continue.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_2JZKAZF5GMY0VRV0SXVMSMB3QA

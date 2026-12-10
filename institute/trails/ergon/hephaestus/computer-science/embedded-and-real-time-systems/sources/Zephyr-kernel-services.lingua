@@ -1,0 +1,16 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Zephyr kernel services (@embedded-and-real-time-systems-zephyr-kernel-services: 0, is #chapter, #part-of @embedded-and-real-time-systems) { r_510D575D7S5NC9A4S5V01QNH8E
+Zephyr Project contributors, Zephyr Project Documentation, online development edition consulted in December 2026. English public HTML. Project documentation is licensed under CC BY 4.0 unless otherwise noted. The examples describe paper schedules for a display device.
+
+**Inspected passages**
+
+- [Kernel Timing — time units](https://docs.zephyrproject.org/latest/kernel/services/timing/clocks.html)
+- [Threads — stack area and priority](https://docs.zephyrproject.org/latest/kernel/services/threads/index.html)
+- [Scheduling — reschedule points](https://docs.zephyrproject.org/latest/kernel/services/scheduling/index.html)
+- [Interrupts — ISR execution](https://docs.zephyrproject.org/latest/kernel/services/interrupts.html)
+- [Message Queues — ring buffer capacity](https://docs.zephyrproject.org/latest/kernel/services/data_passing/message_queues.html)
+- [Atomic Services — atomic variables](https://docs.zephyrproject.org/latest/kernel/services/other/atomic.html)
+
+**Return.** [Sources](../Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E)
+} r_510D575D7S5NC9A4S5V01QNH8E

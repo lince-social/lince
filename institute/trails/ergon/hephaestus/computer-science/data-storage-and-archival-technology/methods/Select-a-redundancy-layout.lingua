@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Select a redundancy layout (@data-storage-and-archival-technology-select-a-redundancy-layout: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Budget-a-media-refresh.lingua#r_52Q9JHRCYRH0ZKGEADF1SRK7D4") { r_1KMD42BMANGJ2ANCX8DHRFGPD9
+**Read.** Read BagIt §§1.1 and 2.1.3, distinguishing transfer verification from recovery. [Source catalogue](../Sources.lingua#r_61RGEWY87ZFN8YMMAPJTJZS644).
+
+Three full copies of an 80 GB collection consume 240 GB before metadata. If all three live in one room, a common power or water event can remove access to all three. A checksum identifies disagreement but cannot produce the missing bytes. Define failure domains separately from copy count.
+
+**Work.** Compare three copies on one shelf with two sites and an offline copy. Mark which single faults each arrangement survives and who can authorise restoration.
+
+**Continue.** [Budget a media refresh](Budget-a-media-refresh.lingua#r_52Q9JHRCYRH0ZKGEADF1SRK7D4)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_1KMD42BMANGJ2ANCX8DHRFGPD9

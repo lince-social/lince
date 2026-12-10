@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Investigate an interrupted update (@operating-systems-and-systems-programming-investigate-an-interrupted-update: 0, is #chapter, #part-of @operating-systems-and-systems-programming) { r_76006NRQEQBM8Y0Q48CQ8PCHDB
+**Read.** Read OSTEP chapters 4, 26, 28 and 39 as a single execution-to-storage path. [Source catalogue](../Sources.lingua#r_2PTMP6VFRXXRPW2ZP5GEGGX59Z).
+
+Model two cooperating processes updating a toy directory index. Specify permitted sharing, lock ownership, durable-write guarantees and recovery rule. Compare an implementation that writes an index in place with one that publishes a validated new generation. Simulate interruptions at every durable boundary using invented records.
+
+**Work.** Deliver the model, reachable states and a separate oracle for the invariant that each visible index points to complete data. Include contention and a fault after successful publication but before acknowledgement. Revise one assumption and report how it changes recovery and latency.
+
+**Continue.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_76006NRQEQBM8Y0Q48CQ8PCHDB

@@ -1,0 +1,13 @@
+Import "../Cybersecurity-and-privacy-engineering.lingua"
+
+Model authority over an object (@cybersecurity-and-privacy-engineering-model-authority-over-an-object: 0, is #chapter, #part-of @cybersecurity-and-privacy-engineering, #cybersecurity-and-privacy-engineering "Bound-data-linkage.lingua#r_41S7EAZCPCTD1XFH0M8H5H1X9Q") { r_2MWZABGM4M6ZSBWY7B03ZB549F
+**Read.** Read PR.AA and GV.OC in the NIST framework. [Source catalogue](../Sources.lingua#r_140YNN8S9JK09F954R57E9RMWE).
+
+A catalogue editor can revise descriptions, while a registrar authorises export of member-linked records. A generic “staff” capability merges two independent decisions. State the actor, object, intended effect and time of authorisation. Review how stale permissions are withdrawn after a role change.
+
+**Work.** Build a role-change timeline using synthetic records. Show one action that must become unavailable immediately and identify the component that has current authority to decide.
+
+**Continue.** [Bound data linkage](Bound-data-linkage.lingua#r_41S7EAZCPCTD1XFH0M8H5H1X9Q)
+
+**Return.** [Cybersecurity and privacy engineering](../Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS)
+} r_2MWZABGM4M6ZSBWY7B03ZB549F

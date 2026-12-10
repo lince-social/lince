@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Budget a shared link (@computer-networks-and-internet-systems-budget-a-shared-link: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Separate-receiver-capacity-from-congestion.lingua#r_4AN0YM7FE73X0RFSBTDPHEQXCY") { r_04A0HAFVJNKGH6E5MT9E1Q4RJ5
+**Read.** Read RFC 9293 §2.2 on streams, segments and IP datagrams. [Source catalogue](../Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794).
+
+A link carries 1,000,000 bits per second. An ideal 1000-byte packet takes 8 milliseconds to serialise. Five equal packets already queued add 40 milliseconds before the next begins. Propagation adds a separate delay even when the link is idle. Radio retransmissions and scheduling can lower usable throughput.
+
+**Work.** Calculate the earliest completion on an empty link and on the queue above with 2 milliseconds of propagation. Name the unmodelled costs needed for an actual deployment estimate.
+
+**Continue.** [Separate receiver capacity from congestion](Separate-receiver-capacity-from-congestion.lingua#r_4AN0YM7FE73X0RFSBTDPHEQXCY)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_04A0HAFVJNKGH6E5MT9E1Q4RJ5

@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Capture an environment (@programming-languages-and-implementation-capture-an-environment: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Lower-control-flow-to-jumps.lingua#r_1JTF7AC4GT45TTBBVV54HK84ND") { r_150JTMXY6JEPV2TGBYR042MYGF
+**Read.** Read the Python execution model on resolution of names and enclosing scopes. [Source catalogue](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF).
+
+A function maker takes x and returns a function that adds x to its argument. Calling the maker with 3 and then with 8 must produce two functions with different captured environments. Reusing one mutable slot for every activation would change the first function after creating the second.
+
+**Work.** Draw the environment graph after both calls. Trace each returned function on input 2 and identify which bindings must outlive the maker call.
+
+**Continue.** [Lower control flow to jumps](Lower-control-flow-to-jumps.lingua#r_1JTF7AC4GT45TTBBVV54HK84ND)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_150JTMXY6JEPV2TGBYR042MYGF

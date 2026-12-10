@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Assess index selectivity (@databases-and-data-engineering-assess-index-selectivity: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Design-a-replayable-pipeline.lingua#r_2R3RDE44ZEQ0BHFHGPT60HVZHV") { r_10N4E725GZT4R3XQA10SBVRCXN
+**Read.** Read SQLite Query Planning on multicolumn and covering indexes. [Source catalogue](../Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW).
+
+An archive has 1000 rows, 990 from branch A and 10 from B. Looking up one branch via an index can produce either 990 row fetches or 10. When the query asks only columns already in the index, extra table fetches may disappear. A planner needs cardinality estimates and a cost model to choose well.
+
+**Work.** Construct a skewed synthetic table. Compare query plans and returned rows for both branches before and after statistics collection, recording the SQLite version.
+
+**Continue.** [Design a replayable pipeline](Design-a-replayable-pipeline.lingua#r_2R3RDE44ZEQ0BHFHGPT60HVZHV)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_10N4E725GZT4R3XQA10SBVRCXN

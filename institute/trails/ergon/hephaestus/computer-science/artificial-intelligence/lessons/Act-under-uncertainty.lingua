@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Act under uncertainty (@artificial-intelligence-act-under-uncertainty: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "../methods/Guide-search-with-a-lower-bound.lingua#r_3CM9DDKQ8S6B8KQMVYTZQD2JY4") { r_300YZD6SPS1HPK0BCKTCBNR79J
+**Read.** [12.1 Preferences and Utility](https://artint.info/3e/html/ArtInt3e.Ch12.S1.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+Suppose a ramp trip takes 6 minutes. A lift trip takes 3 minutes with probability three quarters and 15 with probability one quarter. Expected lift time is 6 minutes, a tie. If the cart must arrive within 8 minutes the ramp always succeeds in this model and the lift succeeds three quarters of the time. Equal expected duration leaves important preferences unspecified.
+
+**Work.** Construct a probability table of arrival time for each route. Count missed deadlines per 100 trips under the stated probabilities. Explain what observations would justify revising the model.
+
+**Continue.** [Guide search with a lower bound](../methods/Guide-search-with-a-lower-bound.lingua#r_3CM9DDKQ8S6B8KQMVYTZQD2JY4)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_300YZD6SPS1HPK0BCKTCBNR79J

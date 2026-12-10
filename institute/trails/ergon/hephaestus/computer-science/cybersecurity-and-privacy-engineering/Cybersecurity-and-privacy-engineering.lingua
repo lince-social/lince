@@ -1,7 +1,55 @@
-Cybersecurity and privacy engineering (@cybersecurity-and-privacy-engineering: 0, is #chapter, #outline) { r_0G3AP7Y3TXS1JVAS5TVMB5PBZS
+Import "methods/Model-authority-over-an-object.lingua"
+Import "methods/Bound-data-linkage.lingua"
+Import "methods/Rotate-trust-material-with-a-recovery-path.lingua"
+Import "research/Analyse-a-confidentiality-invariant.lingua"
+Import "research/Review-a-privacy-preserving-restore.lingua"
+Import "lessons/Identify-what-a-service-owes-its-users.lingua"
+Import "lessons/Inventory-data-before-retaining-it.lingua"
+Import "lessons/Give-each-role-sufficient-access.lingua"
+Import "lessons/Detect-a-failed-control.lingua"
+Import "lessons/Communicate-an-incident-with-limited-data.lingua"
+Import "lessons/Prove-a-recovery-usable.lingua"
+Import "Sources.lingua"
+
+Cybersecurity and privacy engineering (@cybersecurity-and-privacy-engineering: 0, is #chapter, #contains "methods/Model-authority-over-an-object.lingua#r_2MWZABGM4M6ZSBWY7B03ZB549F", #contains "methods/Bound-data-linkage.lingua#r_41S7EAZCPCTD1XFH0M8H5H1X9Q", #contains "methods/Rotate-trust-material-with-a-recovery-path.lingua#r_6YPSFP56S1JHCDFHEJXMFNCMDE", #contains "research/Analyse-a-confidentiality-invariant.lingua#r_0E9W9A877HN3EGK702901NXDPS", #contains "research/Review-a-privacy-preserving-restore.lingua#r_0916TQ3T0VV547BVBEBFHR1KBP", #contains "lessons/Identify-what-a-service-owes-its-users.lingua#r_36QTWQZ40N8RC5V2221PD7RVG4", #contains "lessons/Inventory-data-before-retaining-it.lingua#r_66ZS6TSP8AP4H7FENG2CT9RNS7", #contains "lessons/Give-each-role-sufficient-access.lingua#r_7RZ6GS00P3G8E35MCVJ3Z3WE14", #contains "lessons/Detect-a-failed-control.lingua#r_3GC33ZQFRC4374DBB4T7MBWNSY", #contains "lessons/Communicate-an-incident-with-limited-data.lingua#r_5CDS1MHG71FH2Q43MQPE0M89VY", #contains "lessons/Prove-a-recovery-usable.lingua#r_756P4T87ENCH77NJBSY75RNH6Y", #cybersecurity-and-privacy-engineering "lessons/Identify-what-a-service-owes-its-users.lingua#r_36QTWQZ40N8RC5V2221PD7RVG4") { r_0G3AP7Y3TXS1JVAS5TVMB5PBZS
 Security engineering investigates how systems preserve intended properties despite faults, misuse, and adversarial behaviour. The material connects threat modelling, authentication, access control, cryptography, isolation, secure development, monitoring, and recovery with privacy requirements and the practical management of digital infrastructure.
 
 **Common preparation developed:** the [common authority lesson](../core/Check-authority-for-the-particular-object-and-effect-when-it-is-used.lingua) connects authenticated-actor assumptions, current object/effect grants, revocation, retained request identity and recovery. The connected privacy lesson treats purpose, exposure and retention without a compliance claim. This prepares branch entry; full cryptography, security engineering, privacy methods and real deployment remain pending.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Identify what a service owes its users](lessons/Identify-what-a-service-owes-its-users.lingua#r_36QTWQZ40N8RC5V2221PD7RVG4) | Appendix A — GV.OC organisational context |
+| [Inventory data before retaining it](lessons/Inventory-data-before-retaining-it.lingua#r_66ZS6TSP8AP4H7FENG2CT9RNS7) | Appendix A — ID.AM asset management |
+| [Give each role sufficient access](lessons/Give-each-role-sufficient-access.lingua#r_7RZ6GS00P3G8E35MCVJ3Z3WE14) | Appendix A — PR.AA access control |
+| [Detect a failed control](lessons/Detect-a-failed-control.lingua#r_3GC33ZQFRC4374DBB4T7MBWNSY) | Appendix A — DE.CM continuous monitoring |
+| [Communicate an incident with limited data](lessons/Communicate-an-incident-with-limited-data.lingua#r_5CDS1MHG71FH2Q43MQPE0M89VY) | Appendix A — RS.CO incident communication |
+| [Prove a recovery usable](lessons/Prove-a-recovery-usable.lingua#r_756P4T87ENCH77NJBSY75RNH6Y) | Appendix A — RC.RP recovery plan execution |
+
+[Sources](Sources.lingua#r_140YNN8S9JK09F954R57E9RMWE). The lessons and investigations are authored. Examples are original worked models.
+
+
+**TODO — sensitive data.** Exploit reproduction and intrusion workflows would enable unauthorised access. Defensive verification uses role matrices, synthetic records and recovery evidence.
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Model authority over an object](methods/Model-authority-over-an-object.lingua#r_2MWZABGM4M6ZSBWY7B03ZB549F)
+- [Bound data linkage](methods/Bound-data-linkage.lingua#r_41S7EAZCPCTD1XFH0M8H5H1X9Q)
+- [Rotate trust material with a recovery path](methods/Rotate-trust-material-with-a-recovery-path.lingua#r_6YPSFP56S1JHCDFHEJXMFNCMDE)
+
+**Advanced work and independent investigation**
+
+- [Analyse a confidentiality invariant](research/Analyse-a-confidentiality-invariant.lingua#r_0E9W9A877HN3EGK702901NXDPS)
+- [Review a privacy-preserving restore](research/Review-a-privacy-preserving-restore.lingua#r_0916TQ3T0VV547BVBEBFHR1KBP)
+
+**Continuation.** Extend defensive verification through information-flow models, recovery exercises and participatory privacy impact assessment.
+
+**Connected subject.** [Data storage and archival technology](../data-storage-and-archival-technology/Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#cybersecurity-and-privacy-engineering` predicate selects the lessons in reading order.
 } r_0G3AP7Y3TXS1JVAS5TVMB5PBZS

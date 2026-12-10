@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Protect the accompanying description (@data-storage-and-archival-technology-protect-the-accompanying-description: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Estimate-verification-work.lingua#r_3NZZVBZJP77NPBZYQHFX3VTXFA") { r_7Y7N6E9Q4NH4MS4XW5M9NY74A5
+**Read.** [§2.2.1 Tag manifest](https://www.rfc-editor.org/rfc/rfc8493#section-2.2.1). [Source and edition](../sources/BagIt-file-packaging-format.lingua#r_457ZM276BN7CN1PWH9GPE1WAAM).
+
+A payload checksum can stay valid after someone changes the descriptive title. A tag manifest can cover metadata such as the payload manifest and descriptive record. A separately trusted copy of the expected evidence is needed when the question is provenance rather than accidental corruption.
+
+**Work.** Sketch a dependency diagram connecting payload, payload manifest and tag manifest. Find one change visible at each layer.
+
+**Continue.** [Estimate verification work](Estimate-verification-work.lingua#r_3NZZVBZJP77NPBZYQHFX3VTXFA)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_7Y7N6E9Q4NH4MS4XW5M9NY74A5

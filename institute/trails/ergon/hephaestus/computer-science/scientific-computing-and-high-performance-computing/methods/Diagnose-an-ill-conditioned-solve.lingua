@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Diagnose an ill-conditioned solve (@scientific-computing-and-high-performance-computing-diagnose-an-ill-conditioned-solve: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Decompose-a-grid-update.lingua#r_6NNBSJ6GH1CZ3DT7PH3D3CWFPW") { r_1E6XMGGMJWE3ZCK001F8A78XXB
+**Read.** Read SciPy solve and lstsq on square systems and effective rank. [Source catalogue](../Sources.lingua#r_6MX8BBPTDHH9KB2JEQH53J88NB).
+
+The equations x+y=2 and x+1.001y=2.001 give x=y=1. Changing the second right-hand side to 2.002 gives y=2 and x=0. A tiny data change can yield a large solution change because the two constraints are nearly parallel. A small computed residual does not guarantee accurate inferred parameters.
+
+**Work.** Solve both systems by subtracting the first equation from the second. Compare perturbations in the data and solution and suggest a more informative independent measurement.
+
+**Continue.** [Decompose a grid update](Decompose-a-grid-update.lingua#r_6NNBSJ6GH1CZ3DT7PH3D3CWFPW)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_1E6XMGGMJWE3ZCK001F8A78XXB

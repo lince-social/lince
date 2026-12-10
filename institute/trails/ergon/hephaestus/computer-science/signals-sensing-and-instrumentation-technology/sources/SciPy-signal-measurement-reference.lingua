@@ -1,0 +1,16 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+SciPy signal measurement reference (@signals-sensing-and-instrumentation-technology-scipy-signal-measurement-reference: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology) { r_4V506HCJX4BKJNNKJFDYZ2Z7NN
+SciPy community, SciPy 1.18.0 manual, English public HTML. SciPy uses the three-clause BSD licence. The function descriptions, parameter definitions and linked examples are the inspected passages. The numerical arrays in the lessons are original.
+
+**Inspected passages**
+
+- [periodogram — fs and scaling](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.periodogram.html)
+- [decimate — filtering before downsampling](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.decimate.html)
+- [freqz — numerator and denominator coefficients](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.freqz.html)
+- [find_peaks — height, distance and prominence](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html)
+- [correlate — definition and output modes](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.correlate.html)
+- [welch — segments, overlap and averaging](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.welch.html)
+
+**Return.** [Sources](../Sources.lingua#r_5Z98JK7D3SXJ0GEXXTYSQTF02B)
+} r_4V506HCJX4BKJNNKJFDYZ2Z7NN

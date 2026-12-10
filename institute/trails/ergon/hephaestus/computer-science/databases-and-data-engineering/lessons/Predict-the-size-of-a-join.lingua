@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Predict the size of a join (@databases-and-data-engineering-predict-the-size-of-a-join: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Group-with-a-defined-grain.lingua#r_25KPMQ7SA7TPXMFC9ZJBWN76W0") { r_5PJZ6XJJFBPYXPFM3DMP3HDG52
+**Read.** [SELECT — determining the input data](https://sqlite.org/lang_select.html). [Source and edition](../sources/SQLite-language-and-planner-documentation.lingua#r_77DR7SP9E19MTSSYQC1BNMFGVK).
+
+Two copies have title Moss. A catalogue contains two notes under that title. Joining by title produces four copy-note pairs. If one note describes only a repaired copy, a later DISTINCT may obscure the incorrect relationship. Record the intended many-to-one or many-to-many relationship before choosing join columns.
+
+**Work.** Draw all four pairs. Add a copy identifier to the notes and predict the result when both refer to the same copy and an outer join keeps unannotated copies.
+
+**Continue.** [Group with a defined grain](Group-with-a-defined-grain.lingua#r_25KPMQ7SA7TPXMFC9ZJBWN76W0)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_5PJZ6XJJFBPYXPFM3DMP3HDG52

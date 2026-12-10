@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Trace a preemption (@embedded-and-real-time-systems-trace-a-preemption: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Keep-interrupt-work-bounded.lingua#r_6HXM99BSXQ5QWA0QAKFMZZ74PD") { r_69YYW2731MY0EWBG3PW9GB897S
+**Read.** [Scheduling — reschedule points](https://docs.zephyrproject.org/latest/kernel/services/scheduling/index.html). [Source and edition](../sources/Zephyr-kernel-services.lingua#r_510D575D7S5NC9A4S5V01QNH8E).
+
+On a single preemptive CPU a background task begins at time 0 and needs 5 milliseconds. A higher-priority input handler arrives at time 2 and runs for 1 millisecond. With zero switch overhead, the handler ends at 3 and the background completes at 6. CPU demand and elapsed response time differ.
+
+**Work.** Repeat with another 1-millisecond handler at time 4. Show each ready and running interval and check a deadline at time 6.
+
+**Continue.** [Keep interrupt work bounded](Keep-interrupt-work-bounded.lingua#r_6HXM99BSXQ5QWA0QAKFMZZ74PD)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_69YYW2731MY0EWBG3PW9GB897S

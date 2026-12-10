@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Integrate changes across an interface (@software-engineering-architecture-and-lifecycle-integrate-changes-across-an-interface: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Locate-a-regression.lingua#r_60BK8Y03HFR1YY2VXJ5KGF5T9R") { r_2QVEW8FS41TJ7CNMTB16GZFJH7
+**Read.** [git-merge — DESCRIPTION and examples](https://github.com/git/git/blob/v2.50.0/Documentation/git-merge.adoc). [Source and edition](../sources/Git-manual-for-change-history.lingua#r_1BP6FP3XTAVJPRNCNF3V5EQFES).
+
+One branch changes a function’s default unit from metres to centimetres. Another branch adds a caller relying on the old unit. A line-based merge may be clean because the files differ. A contract test converting a known distance exposes the disagreement across the interface.
+
+**Work.** Draw the branch history and propose a compatibility strategy. Write one observation from an old caller and one from a new caller that must still hold.
+
+**Continue.** [Locate a regression](Locate-a-regression.lingua#r_60BK8Y03HFR1YY2VXJ5KGF5T9R)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_2QVEW8FS41TJ7CNMTB16GZFJH7

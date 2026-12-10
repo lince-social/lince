@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Partition a workload (@scientific-computing-and-high-performance-computing-partition-a-workload: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Communicate-an-array.lingua#r_0GYZWK279PYGZ6HQXR7QX83CTE") { r_2CXRV08CDMXWYPVCSHFFHF5A3J
+**Read.** [mpi4py tutorial — scattering Python objects](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst). [Source and edition](../sources/Scientific-Python-numerical-and-MPI-references.lingua#r_3QQ8J14X2S4RH1TM2F65DQ23C8).
+
+Twelve equal-cost tasks divided among three workers give four per worker. If task costs are 1,1,1,9 in one worker’s assigned group and all others cost 1, completion waits for that group’s 12 cost units. Equal task counts can disguise a severe load imbalance.
+
+**Work.** Draw a different assignment with the same total work. Give a lower bound on elapsed compute time from both the largest individual task and total work per worker.
+
+**Continue.** [Communicate an array](Communicate-an-array.lingua#r_0GYZWK279PYGZ6HQXR7QX83CTE)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_2CXRV08CDMXWYPVCSHFFHF5A3J

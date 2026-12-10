@@ -1,5 +1,51 @@
-Databases and data engineering (@databases-and-data-engineering: 0, is #chapter, #outline) { r_428TBJA2PFXPKDN9XK3XWVYQKY
+Import "methods/Assess-index-selectivity.lingua"
+Import "methods/Design-a-replayable-pipeline.lingua"
+Import "methods/Examine-a-snapshot-across-readers.lingua"
+Import "research/Prove-a-materialised-total-invariant.lingua"
+Import "research/Investigate-an-archive-rebuild.lingua"
+Import "lessons/Choose-stable-keys.lingua"
+Import "lessons/Preserve-missing-measurements.lingua"
+Import "lessons/Predict-the-size-of-a-join.lingua"
+Import "lessons/Group-with-a-defined-grain.lingua"
+Import "lessons/Make-paired-updates-atomic.lingua"
+Import "lessons/Explain-a-lookup-plan.lingua"
+Import "Sources.lingua"
+
+Databases and data engineering (@databases-and-data-engineering: 0, is #chapter, #contains "methods/Assess-index-selectivity.lingua#r_10N4E725GZT4R3XQA10SBVRCXN", #contains "methods/Design-a-replayable-pipeline.lingua#r_2R3RDE44ZEQ0BHFHGPT60HVZHV", #contains "methods/Examine-a-snapshot-across-readers.lingua#r_6G57RYYH10ZAWBXNF1DXS4S9H0", #contains "research/Prove-a-materialised-total-invariant.lingua#r_798G43ZS5TDJM0EDA4NVST3N5J", #contains "research/Investigate-an-archive-rebuild.lingua#r_1NMB18TGH348QAYPCDJZ7AEJ26", #contains "lessons/Choose-stable-keys.lingua#r_4TAD8KVFNGDG20Q78RJTVBRKXE", #contains "lessons/Preserve-missing-measurements.lingua#r_77J4QBN3KV0EGXEGTN4PGY6N4B", #contains "lessons/Predict-the-size-of-a-join.lingua#r_5PJZ6XJJFBPYXPFM3DMP3HDG52", #contains "lessons/Group-with-a-defined-grain.lingua#r_25KPMQ7SA7TPXMFC9ZJBWN76W0", #contains "lessons/Make-paired-updates-atomic.lingua#r_7ZNPH1K323N38ZFTGMTHECNJWQ", #contains "lessons/Explain-a-lookup-plan.lingua#r_1Z132KV3GTW9JMEK6P59E53GZR", #databases-and-data-engineering "lessons/Choose-stable-keys.lingua#r_4TAD8KVFNGDG20Q78RJTVBRKXE") { r_428TBJA2PFXPKDN9XK3XWVYQKY
 Database systems organise persistent information and support dependable queries and updates. The material connects data models, transactions, indexing, query execution, storage, replication, pipelines, and data quality, following information from collection through maintained datasets and useful applications.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Choose stable keys](lessons/Choose-stable-keys.lingua#r_4TAD8KVFNGDG20Q78RJTVBRKXE) | CREATE TABLE — primary key and unique constraints |
+| [Preserve missing measurements](lessons/Preserve-missing-measurements.lingua#r_77J4QBN3KV0EGXEGTN4PGY6N4B) | SELECT — simple select processing |
+| [Predict the size of a join](lessons/Predict-the-size-of-a-join.lingua#r_5PJZ6XJJFBPYXPFM3DMP3HDG52) | SELECT — determining the input data |
+| [Group with a defined grain](lessons/Group-with-a-defined-grain.lingua#r_25KPMQ7SA7TPXMFC9ZJBWN76W0) | SELECT — aggregate queries |
+| [Make paired updates atomic](lessons/Make-paired-updates-atomic.lingua#r_7ZNPH1K323N38ZFTGMTHECNJWQ) | Transaction — BEGIN, COMMIT and ROLLBACK |
+| [Explain a lookup plan](lessons/Explain-a-lookup-plan.lingua#r_1Z132KV3GTW9JMEK6P59E53GZR) | Query Planning — lookup by index and covering indexes |
+
+[Sources](Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Assess index selectivity](methods/Assess-index-selectivity.lingua#r_10N4E725GZT4R3XQA10SBVRCXN)
+- [Design a replayable pipeline](methods/Design-a-replayable-pipeline.lingua#r_2R3RDE44ZEQ0BHFHGPT60HVZHV)
+- [Examine a snapshot across readers](methods/Examine-a-snapshot-across-readers.lingua#r_6G57RYYH10ZAWBXNF1DXS4S9H0)
+
+**Advanced work and independent investigation**
+
+- [Prove a materialised total invariant](research/Prove-a-materialised-total-invariant.lingua#r_798G43ZS5TDJM0EDA4NVST3N5J)
+- [Investigate an archive rebuild](research/Investigate-an-archive-rebuild.lingua#r_1NMB18TGH348QAYPCDJZ7AEJ26)
+
+**Continuation.** Continue with distributed replication, isolation models, physical query operators or warehouse design.
+
+**Connected subject.** [Distributed systems and cloud computing](../distributed-systems-and-cloud-computing/Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#databases-and-data-engineering` predicate selects the lessons in reading order.
 } r_428TBJA2PFXPKDN9XK3XWVYQKY

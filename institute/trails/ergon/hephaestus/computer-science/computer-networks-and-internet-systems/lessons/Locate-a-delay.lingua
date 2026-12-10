@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Locate a delay (@computer-networks-and-internet-systems-locate-a-delay: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "../methods/Select-a-forwarding-prefix.lingua#r_0Q72W3M45075P122AB7F8Z038H") { r_2VSXBF5X13ZKXVXHGC8XPXAFWJ
+**Read.** [RFC 9110 §3.3 Connections, clients and servers](https://www.rfc-editor.org/rfc/rfc9110#section-3.3). [Source and edition](../sources/Internet-protocol-specifications.lingua#r_6BCWFQ5K4VZPE1Z2KMC88KRVA4).
+
+A paper trace records lookup from 0 to 20 milliseconds, connection establishment from 20 to 50 and a response completing at 140. With these sequential intervals the last phase took 90 milliseconds. It includes server and transfer time. Assigning all 90 to a slow server outruns the trace.
+
+**Work.** Propose two different server and network time splits that fit the same trace. Name the additional timestamp that could distinguish them.
+
+**Continue.** [Select a forwarding prefix](../methods/Select-a-forwarding-prefix.lingua#r_0Q72W3M45075P122AB7F8Z038H)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_2VSXBF5X13ZKXVXHGC8XPXAFWJ

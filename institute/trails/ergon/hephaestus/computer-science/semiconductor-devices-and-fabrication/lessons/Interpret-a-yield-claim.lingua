@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Interpret a yield claim (@semiconductor-devices-and-fabrication-interpret-a-yield-claim: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "../methods/Model-charge-control-qualitatively.lingua#r_33HYR7WM04KY5SGPJRJQSPZYCC") { r_6VPVCFPBRGR7B2P3CNJM5DBV25
+**Read.** [Project status — experimental preview](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/status.rst). [Source and edition](../sources/SKY130-process-and-device-references.lingua#r_6KCXSCDVCJD86VDM4NZ0TCBJJ2).
+
+Of 100 test dies, 92 pass a chosen electrical screen. The observed screen pass fraction is 0.92. It omits latent failures and any untested conditions. A mature manufacturing process, a public design kit and a qualified product each require different evidence.
+
+**Work.** Separate process history, kit validation and device qualification into three evidence columns. Identify what a failed field unit could reveal that the simple screen misses.
+
+**Continue.** [Model charge control qualitatively](../methods/Model-charge-control-qualitatively.lingua#r_33HYR7WM04KY5SGPJRJQSPZYCC)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_6VPVCFPBRGR7B2P3CNJM5DBV25

@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Distinguish a mask from a device (@semiconductor-devices-and-fabrication-distinguish-a-mask-from-a-device: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Identify-device-terminals.lingua#r_1QVR4XRF3NFDMVXKQJHS13X2HK") { r_5T4YGT6HZMHHD1CSCZJ030YSS1
+**Read.** [Masks — names, acronyms and usage](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/masks.rst). [Source and edition](../sources/SKY130-process-and-device-references.lingua#r_6KCXSCDVCJD86VDM4NZ0TCBJJ2).
+
+A mask identifies locations for one patterned step. A working device depends on relationships among several patterns and material regions. Counting masks therefore does not count transistors. A repeated device pattern can serve many cells on one wafer.
+
+**Work.** Draw two idealised masks whose overlap defines a region. Shift one slightly and shade the part of the intended region that is lost.
+
+**Continue.** [Identify device terminals](Identify-device-terminals.lingua#r_1QVR4XRF3NFDMVXKQJHS13X2HK)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_5T4YGT6HZMHHD1CSCZJ030YSS1

@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Evaluate recognition by object (@computer-vision-and-image-analysis-evaluate-recognition-by-object: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "../research/Test-whether-an-observation-identifies-its-cause.lingua#r_3KGS12KR59YNS6NC561385D8DB") { r_42ZTK41Z4PWDRBQE1M6A5VD6CZ
+**Read.** Read label on connectivity and median_filter on local support. [Source catalogue](../Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3).
+
+A detector finds eight of ten true objects and two extra regions. Precision is 8/10 and recall is 8/10. A pixel-level score can be high when background dominates, even if all objects are missed. Define the matching rule for split or merged regions before reporting object counts.
+
+**Work.** Construct two masks with identical foreground pixel counts but different object matches. Report both pixel and object errors and justify the matching rule.
+
+**Continue.** [Test whether an observation identifies its cause](../research/Test-whether-an-observation-identifies-its-cause.lingua#r_3KGS12KR59YNS6NC561385D8DB)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_42ZTK41Z4PWDRBQE1M6A5VD6CZ

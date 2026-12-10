@@ -1,0 +1,13 @@
+Import "../Signals-sensing-and-instrumentation-technology.lingua"
+
+Define a peak (@signals-sensing-and-instrumentation-technology-define-a-peak: 0, is #chapter, #part-of @signals-sensing-and-instrumentation-technology, #signals-sensing-and-instrumentation-technology "Estimate-a-time-shift.lingua#r_50AAMHDDTWW31R48MQJVVJE2N1") { r_49TNG77W66AP7XH8YWF1D84XFB
+**Read.** [find_peaks — height, distance and prominence](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html). [Source and edition](../sources/SciPy-signal-measurement-reference.lingua#r_4V506HCJX4BKJNNKJFDYZ2Z7NN).
+
+The trace [0,3,1,2,0] has two strict local maxima. A minimum height of 3 keeps one. If two real events occur close together, imposing a large minimum separation can merge the count even when both are visible. Set the criterion in physical units before converting to samples.
+
+**Work.** Label both peaks and their heights. Specify how many samples correspond to 20 milliseconds at 1000 samples per second.
+
+**Continue.** [Estimate a time shift](Estimate-a-time-shift.lingua#r_50AAMHDDTWW31R48MQJVVJE2N1)
+
+**Return.** [Signals, sensing, and instrumentation technology](../Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0)
+} r_49TNG77W66AP7XH8YWF1D84XFB

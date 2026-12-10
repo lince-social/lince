@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Compare views of one cell (@integrated-circuit-design-and-microelectronics-compare-views-of-one-cell: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Identify-a-model-s-domain.lingua#r_0GWB6GH46FQ85HNVA7J7R8G0ST") { r_5BPG025PTJ1QDSY3RYBYQ2GVBJ
+**Read.** [File Types — technology and cell representations](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/contents/file_types.rst). [Source and edition](../sources/SKY130-design-and-verification-references.lingua#r_7TKAWNVTPY61042AE6BDW3CZ14).
+
+A two-input gate has a Boolean function, an electrical model and a physical footprint. A logic simulator can tell whether the output should be high on a given pair of inputs. A placer also needs width and pin locations. Passing a truth-table test gives no evidence about whether adjoining cells fit together.
+
+**Work.** Draw the truth table for NAND. List the extra fields a tool would need to connect two such cells physically.
+
+**Continue.** [Identify a model’s domain](Identify-a-model-s-domain.lingua#r_0GWB6GH46FQ85HNVA7J7R8G0ST)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_5BPG025PTJ1QDSY3RYBYQ2GVBJ

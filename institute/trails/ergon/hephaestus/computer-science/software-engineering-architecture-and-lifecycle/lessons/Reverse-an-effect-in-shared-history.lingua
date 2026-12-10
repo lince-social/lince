@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Reverse an effect in shared history (@software-engineering-architecture-and-lifecycle-reverse-an-effect-in-shared-history: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "../methods/Choose-a-module-boundary-by-contract.lingua#r_1QC8VMQ3T7XEWWTPN48PSC9Z27") { r_4ZQGKNV7W3HFSM2R078T9H5K25
+**Read.** [git-revert — DESCRIPTION](https://github.com/git/git/blob/v2.50.0/Documentation/git-revert.adoc). [Source and edition](../sources/Git-manual-for-change-history.lingua#r_1BP6FP3XTAVJPRNCNF3V5EQFES).
+
+A release introduced a bad default, and a later change improved documentation. A new reversal can restore the old default while preserving a visible history of both events. A configuration migration performed by the earlier release may persist outside the source tree. Recovery therefore needs an operational check too.
+
+**Work.** Design a rollback exercise using two synthetic settings files, one created by each release. State the observable state that establishes successful recovery.
+
+**Continue.** [Choose a module boundary by contract](../methods/Choose-a-module-boundary-by-contract.lingua#r_1QC8VMQ3T7XEWWTPN48PSC9Z27)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_4ZQGKNV7W3HFSM2R078T9H5K25

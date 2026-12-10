@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Investigate an archive rebuild (@databases-and-data-engineering-investigate-an-archive-rebuild: 0, is #chapter, #part-of @databases-and-data-engineering) { r_1NMB18TGH348QAYPCDJZ7AEJ26
+**Read.** Use CREATE TABLE, SELECT, Transactions and Query Planning as a joint reference. [Source catalogue](../Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW).
+
+Design an ingestion job for copies, corrections and movements. Derive the inventory through both an event fold and an independently written aggregate query. Compare results on repeated IDs, missing values, late arrivals and snapshots taken during updates. Store raw evidence so a revised rule can be replayed.
+
+**Work.** Deliver schema, fixtures, expected tables and a controlled interruption trace. Identify a workload where the first index is a poor choice. Revise the index or schema, demonstrate that the logical results agree and report resource costs separately.
+
+**Continue.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_1NMB18TGH348QAYPCDJZ7AEJ26

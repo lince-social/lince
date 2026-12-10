@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Place replicas across fault domains (@distributed-systems-and-cloud-computing-place-replicas-across-fault-domains: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Budget-a-cloud-service-end-to-end.lingua#r_2423HB0F93DYXYHRQ3K58E1962") { r_01BHK7X2B7VX2TPJW7H7X0DNEM
+**Read.** Read the etcd API guarantees, distinguishing durability claims from assumptions about the cluster. [Source catalogue](../Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T).
+
+A three-member store requires two available members to form a majority. Putting two members on one host means losing one host can remove that majority. Putting them on three hosts inside one site protects against a host failure but still leaves a common site dependency. Replication count alone hides these dependencies.
+
+**Work.** Draw placements across two sites and three sites. State which single failures permit progress, which preserve bytes only and which require a restore procedure.
+
+**Continue.** [Budget a cloud service end to end](Budget-a-cloud-service-end-to-end.lingua#r_2423HB0F93DYXYHRQ3K58E1962)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_01BHK7X2B7VX2TPJW7H7X0DNEM

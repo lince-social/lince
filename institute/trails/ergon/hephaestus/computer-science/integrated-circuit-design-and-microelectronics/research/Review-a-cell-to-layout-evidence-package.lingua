@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Review a cell-to-layout evidence package (@integrated-circuit-design-and-microelectronics-review-a-cell-to-layout-evidence-package: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics) { r_03A2KSZAEMAP8RBDWPBB1F2VHJ
+**Read.** Read the process status, device constraints, file-type and extraction passages. [Source catalogue](../Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ).
+
+Design a paper two-stage logic path with a truth table, schematic graph, approximate floorplan and timing budget under two assumed operating corners. Include one alternate routing and one deliberately incorrect connection. Record which view generated each prediction and keep assumed parameters distinct from process characterisation.
+
+**Work.** Deliver traceable checks for function, spacing, connectivity and timing. Independently recompute the slow path. Revise after a reviewer changes fan-out, preserving both the change in delay and any verification result that should remain invariant.
+
+**Continue.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_03A2KSZAEMAP8RBDWPBB1F2VHJ

@@ -1,0 +1,16 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Python language and implementation references (@programming-languages-and-implementation-python-language-and-implementation-references: 0, is #chapter, #part-of @programming-languages-and-implementation) { r_2A9GGJF08RJ067CBS83SG059ZG
+Python documentation contributors and Python Software Foundation, Python 3.11 English reference and library documentation. Public HTML and downloadable documentation, PSF License Version 2. CPython bytecode details vary by implementation and version.
+
+**Inspected passages**
+
+- [tokenize — lexical scanner](https://docs.python.org/3.11/library/tokenize.html)
+- [ast — abstract grammar](https://docs.python.org/3.11/library/ast.html)
+- [Execution model — resolution of names](https://docs.python.org/3.11/reference/executionmodel.html)
+- [Expressions — Boolean operations](https://docs.python.org/3.11/reference/expressions.html#boolean-operations)
+- [dis — bytecode analysis](https://docs.python.org/3.11/library/dis.html)
+- [ast — NodeTransformer and location information](https://docs.python.org/3.11/library/ast.html)
+
+**Return.** [Sources](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF)
+} r_2A9GGJF08RJ067CBS83SG059ZG

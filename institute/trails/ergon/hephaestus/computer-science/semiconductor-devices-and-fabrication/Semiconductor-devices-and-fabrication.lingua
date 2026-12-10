@@ -1,4 +1,17 @@
-Semiconductor devices and fabrication (@semiconductor-devices-and-fabrication: 0, is #chapter, #outline) { r_5Z0MECR6DMSTA757AAH0V2WQSE
+Import "methods/Model-charge-control-qualitatively.lingua"
+Import "methods/Account-for-pattern-transfer-variation.lingua"
+Import "methods/Follow-devices-through-packaging-and-test.lingua"
+Import "research/Distinguish-random-from-correlated-defects.lingua"
+Import "research/Investigate-variation-from-drawing-to-test.lingua"
+Import "lessons/Read-a-process-cross-section.lingua"
+Import "lessons/Distinguish-a-mask-from-a-device.lingua"
+Import "lessons/Identify-device-terminals.lingua"
+Import "lessons/Read-characteristic-evidence.lingua"
+Import "lessons/Connect-device-and-wiring-limits.lingua"
+Import "lessons/Interpret-a-yield-claim.lingua"
+Import "Sources.lingua"
+
+Semiconductor devices and fabrication (@semiconductor-devices-and-fabrication: 0, is #chapter, #contains "methods/Model-charge-control-qualitatively.lingua#r_33HYR7WM04KY5SGPJRJQSPZYCC", #contains "methods/Account-for-pattern-transfer-variation.lingua#r_320CMDWF6607G49CA5Y8FM9YRH", #contains "methods/Follow-devices-through-packaging-and-test.lingua#r_4JNWA8R885FN7GYFNY64C5N403", #contains "research/Distinguish-random-from-correlated-defects.lingua#r_1EACYYTZGWW5RG47WY379YKQZG", #contains "research/Investigate-variation-from-drawing-to-test.lingua#r_09E8175PB976VVB04YD5CGCA8J", #contains "lessons/Read-a-process-cross-section.lingua#r_3Y95SJV2C5YZ3KTN97E6Z23Z7Q", #contains "lessons/Distinguish-a-mask-from-a-device.lingua#r_5T4YGT6HZMHHD1CSCZJ030YSS1", #contains "lessons/Identify-device-terminals.lingua#r_1QVR4XRF3NFDMVXKQJHS13X2HK", #contains "lessons/Read-characteristic-evidence.lingua#r_4P4ASSVQ3RC01TM667KJ283CDV", #contains "lessons/Connect-device-and-wiring-limits.lingua#r_28T0VWGFNTHG0Y814S345HYS7Q", #contains "lessons/Interpret-a-yield-claim.lingua#r_6VPVCFPBRGR7B2P3CNJM5DBV25", #semiconductor-devices-and-fabrication "lessons/Read-a-process-cross-section.lingua#r_3Y95SJV2C5YZ3KTN97E6Z23Z7Q") { r_5Z0MECR6DMSTA757AAH0V2WQSE
 Semiconductor technology turns material properties and controlled processing into electronic and optoelectronic devices. This material connects junctions, transistors, device structures, wafers, patterning, deposition, etching, doping, packaging, and testing with process control and the specialised infrastructure behind chip manufacture.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
@@ -6,4 +19,37 @@ Semiconductor technology turns material properties and controlled processing int
 **Development scope — From minerals to microchips.**
 
 This route follows semiconductor production from feedstocks and purified materials to designed, fabricated, packaged, and tested chips. It connects chemistry, crystals, devices, lithography, optics, vacuum, gases, water, design software, equipment suppliers, facilities, and specialist labour, keeping unavailable methods and external dependencies visible.
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Read a process cross-section](lessons/Read-a-process-cross-section.lingua#r_3Y95SJV2C5YZ3KTN97E6Z23Z7Q) | Criteria and Assumptions — process stack diagram |
+| [Distinguish a mask from a device](lessons/Distinguish-a-mask-from-a-device.lingua#r_5T4YGT6HZMHHD1CSCZJ030YSS1) | Masks — names, acronyms and usage |
+| [Identify device terminals](lessons/Identify-device-terminals.lingua#r_1QVR4XRF3NFDMVXKQJHS13X2HK) | Device Details — NMOS symbol and cross-section |
+| [Read characteristic evidence](lessons/Read-characteristic-evidence.lingua#r_4P4ASSVQ3RC01TM667KJ283CDV) | Device Details — model outputs and e-test specifications |
+| [Connect device and wiring limits](lessons/Connect-device-and-wiring-limits.lingua#r_28T0VWGFNTHG0Y814S345HYS7Q) | Background — technology stack |
+| [Interpret a yield claim](lessons/Interpret-a-yield-claim.lingua#r_6VPVCFPBRGR7B2P3CNJM5DBV25) | Project status — experimental preview |
+
+[Sources](Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Model charge control qualitatively](methods/Model-charge-control-qualitatively.lingua#r_33HYR7WM04KY5SGPJRJQSPZYCC)
+- [Account for pattern transfer variation](methods/Account-for-pattern-transfer-variation.lingua#r_320CMDWF6607G49CA5Y8FM9YRH)
+- [Follow devices through packaging and test](methods/Follow-devices-through-packaging-and-test.lingua#r_4JNWA8R885FN7GYFNY64C5N403)
+
+**Advanced work and independent investigation**
+
+- [Distinguish random from correlated defects](research/Distinguish-random-from-correlated-defects.lingua#r_1EACYYTZGWW5RG47WY379YKQZG)
+- [Investigate variation from drawing to test](research/Investigate-variation-from-drawing-to-test.lingua#r_09E8175PB976VVB04YD5CGCA8J)
+
+**Continuation.** Continue into device physics, statistical process control, packaging reliability and metrology with facility-supervised observations.
+
+**Connected subject.** [Integrated-circuit design and microelectronics](../integrated-circuit-design-and-microelectronics/Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#semiconductor-devices-and-fabrication` predicate selects the lessons in reading order.
 } r_5Z0MECR6DMSTA757AAH0V2WQSE

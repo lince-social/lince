@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Decode a sequence under competing models (@language-and-speech-technology-decode-a-sequence-under-competing-models: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Evaluate-translation-beyond-token-overlap.lingua#r_3BADEVJP9STYQCAAWNEDDF5PHB") { r_58C62B9R4M0DBAWFGQT0GBQ2FZ
+**Read.** Read Kaldi’s [decoder overview](https://kaldi-asr.org/doc/decoders.html) and its explanation of pruning. [Source catalogue](../Sources.lingua#r_27BP8BYFRYEZF7BC8J9FNRP9M7).
+
+Suppose two word hypotheses have acoustic costs 2 and 4, where lower is better. Their language costs are 5 and 1. Equal weighting gives totals 7 and 5, favouring the second. Doubling acoustic weight gives 9 and 9. A decoder balances evidence sources and may prune a path before late context arrives.
+
+**Work.** Trace two partial hypotheses over three frames. Give a prefix where a narrow beam discards the eventual best path and show how widening the beam changes computation.
+
+**Continue.** [Evaluate translation beyond token overlap](Evaluate-translation-beyond-token-overlap.lingua#r_3BADEVJP9STYQCAAWNEDDF5PHB)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_58C62B9R4M0DBAWFGQT0GBQ2FZ

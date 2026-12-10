@@ -1,0 +1,7 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Python objects and their operations (@programming-languages-and-implementation-additional-reading: 0, is #reference, #part-of @programming-languages-and-implementation) { r_69F443VVAG720Z1NNVSFTER1W4
+Python Software Foundation and Python documentation contributors, Python 3.11 language reference, English. [Data model, §3.1 Objects, values and types](https://docs.python.org/3.11/reference/datamodel.html#objects-values-and-types). The opening paragraphs distinguish identity, value and type and explain the role of type in supported operations. Public HTML and downloadable documentation under PSF License Version 2. The typed teaching language has its own rules.
+
+**Return.** [Source catalogue](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF).
+} r_69F443VVAG720Z1NNVSFTER1W4

@@ -1,5 +1,51 @@
-Integrated-circuit design and microelectronics (@integrated-circuit-design-and-microelectronics: 0, is #chapter, #outline) { r_6ZNC59Y0KP5NAK9PNFHF6WQPW6
+Import "methods/Close-a-synchronous-timing-budget.lingua"
+Import "methods/Evaluate-analogue-loading.lingua"
+Import "methods/Plan-a-testable-layout-change.lingua"
+Import "research/Test-a-worst-corner-argument.lingua"
+Import "research/Review-a-cell-to-layout-evidence-package.lingua"
+Import "lessons/Compare-views-of-one-cell.lingua"
+Import "lessons/Identify-a-model-s-domain.lingua"
+Import "lessons/Read-layered-geometry.lingua"
+Import "lessons/Check-a-spacing-rule.lingua"
+Import "lessons/Compare-layout-with-a-schematic.lingua"
+Import "lessons/Budget-a-parasitic-delay.lingua"
+Import "Sources.lingua"
+
+Integrated-circuit design and microelectronics (@integrated-circuit-design-and-microelectronics: 0, is #chapter, #contains "methods/Close-a-synchronous-timing-budget.lingua#r_6QRB0JT6EYHCVXXP9BCCD1TE8X", #contains "methods/Evaluate-analogue-loading.lingua#r_1QHN1MG6PN45GB740ABP7PPX2Q", #contains "methods/Plan-a-testable-layout-change.lingua#r_7DJJ25V695Z2J52NXFJNS57MVN", #contains "research/Test-a-worst-corner-argument.lingua#r_33EKDGT9JG0HX4MZKWN3C1VP5R", #contains "research/Review-a-cell-to-layout-evidence-package.lingua#r_03A2KSZAEMAP8RBDWPBB1F2VHJ", #contains "lessons/Compare-views-of-one-cell.lingua#r_5BPG025PTJ1QDSY3RYBYQ2GVBJ", #contains "lessons/Identify-a-model-s-domain.lingua#r_0GWB6GH46FQ85HNVA7J7R8G0ST", #contains "lessons/Read-layered-geometry.lingua#r_375FHW2RHFV1NR9KQQ844V7WW1", #contains "lessons/Check-a-spacing-rule.lingua#r_0M30QS9T9BE04ZA6BCP84JJN6S", #contains "lessons/Compare-layout-with-a-schematic.lingua#r_3CPXV0K5628G48EVZ4G69WNPX3", #contains "lessons/Budget-a-parasitic-delay.lingua#r_686DRD581S7AT2D49MA9E8SY25", #integrated-circuit-design-and-microelectronics "lessons/Compare-views-of-one-cell.lingua#r_5BPG025PTJ1QDSY3RYBYQ2GVBJ") { r_6ZNC59Y0KP5NAK9PNFHF6WQPW6
 Microelectronics designs interconnected devices into compact functional circuits. The material connects analogue and digital design, hardware description, verification, physical layout, design tools, process constraints, power, timing, and test, following a circuit concept into designs that a fabrication process can realise.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Compare views of one cell](lessons/Compare-views-of-one-cell.lingua#r_5BPG025PTJ1QDSY3RYBYQ2GVBJ) | File Types — technology and cell representations |
+| [Identify a model’s domain](lessons/Identify-a-model-s-domain.lingua#r_0GWB6GH46FQ85HNVA7J7R8G0ST) | Device Details — 1.8V NMOS FET model validity |
+| [Read layered geometry](lessons/Read-layered-geometry.lingua#r_375FHW2RHFV1NR9KQQ844V7WW1) | Layers Reference — definitions and auxiliary layers |
+| [Check a spacing rule](lessons/Check-a-spacing-rule.lingua#r_0M30QS9T9BE04ZA6BCP84JJN6S) | Criteria and Assumptions — minimum critical dimensions |
+| [Compare layout with a schematic](lessons/Compare-layout-with-a-schematic.lingua#r_3CPXV0K5628G48EVZ4G69WNPX3) | Layout versus Schematic verification |
+| [Budget a parasitic delay](lessons/Budget-a-parasitic-delay.lingua#r_686DRD581S7AT2D49MA9E8SY25) | Parasitic Layout Extraction — modeled and CAD columns |
+
+[Sources](Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Close a synchronous timing budget](methods/Close-a-synchronous-timing-budget.lingua#r_6QRB0JT6EYHCVXXP9BCCD1TE8X)
+- [Evaluate analogue loading](methods/Evaluate-analogue-loading.lingua#r_1QHN1MG6PN45GB740ABP7PPX2Q)
+- [Plan a testable layout change](methods/Plan-a-testable-layout-change.lingua#r_7DJJ25V695Z2J52NXFJNS57MVN)
+
+**Advanced work and independent investigation**
+
+- [Test a worst-corner argument](research/Test-a-worst-corner-argument.lingua#r_33EKDGT9JG0HX4MZKWN3C1VP5R)
+- [Review a cell-to-layout evidence package](research/Review-a-cell-to-layout-evidence-package.lingua#r_03A2KSZAEMAP8RBDWPBB1F2VHJ)
+
+**Continuation.** Continue into analogue layout matching, timing closure, low-power architecture or design-for-test practice.
+
+**Connected subject.** [Semiconductor devices and fabrication](../semiconductor-devices-and-fabrication/Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#integrated-circuit-design-and-microelectronics` predicate selects the lessons in reading order.
 } r_6ZNC59Y0KP5NAK9PNFHF6WQPW6

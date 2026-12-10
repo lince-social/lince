@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Evaluate complementary access paths (@humancomputer-interaction-and-accessibility-evaluate-complementary-access-paths: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "../research/Distinguish-causal-effect-from-a-practice-effect.lingua#r_1N9H55KHKA71YHF0HNNRMFBVQC") { r_0XK9MZWMZ63X0XET9MJZQ2BS4V
+**Read.** Read 2.1.1 Keyboard and 4.1.2 Name, Role, Value. [Source catalogue](../Sources.lingua#r_14R4FJP9NJXCP2XWGQ8BFQ28C8).
+
+A keyboard trace can show all controls reachable while a screen reader reports three unnamed buttons. An accessible-tree inspection can show correct roles while the real focus order loops. Treat structural evidence and observed task performance as complementary, and record the platform and assistive technology version.
+
+**Work.** Define two paired checks on a disclosure and a date chooser. Predict an implementation that passes one check and fails the other.
+
+**Continue.** [Distinguish causal effect from a practice effect](../research/Distinguish-causal-effect-from-a-practice-effect.lingua#r_1N9H55KHKA71YHF0HNNRMFBVQC)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_0XK9MZWMZ63X0XET9MJZQ2BS4V

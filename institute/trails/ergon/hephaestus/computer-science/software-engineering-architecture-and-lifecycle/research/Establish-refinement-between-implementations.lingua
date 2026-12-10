@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Establish refinement between implementations (@software-engineering-architecture-and-lifecycle-establish-refinement-between-implementations: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Run-a-compatible-migration-rehearsal.lingua#r_2J3TNQSZWBPPYN1YYCK1C7GZST") { r_6PFX6YPH51B3JPN1TTEAHP5GMR
+**Read.** Read git-diff on differences between trees; compare behavioural claims separately from textual change. [Source catalogue](../Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A).
+
+An old service stores a set of labels in a sorted list; a new one uses a map. Membership queries can agree while iteration order changes. A replacement refines the contract only for the observations the interface permits. If clients persist the first listed label, unspecified iteration can still become a migration dependency.
+
+**Work.** Define an abstraction function from each representation to the promised value. Prove insert and remove preserve it, construct an order-sensitive client and decide how its behaviour enters compatibility testing.
+
+**Continue.** [Run a compatible migration rehearsal](Run-a-compatible-migration-rehearsal.lingua#r_2J3TNQSZWBPPYN1YYCK1C7GZST)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_6PFX6YPH51B3JPN1TTEAHP5GMR

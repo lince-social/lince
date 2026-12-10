@@ -1,0 +1,16 @@
+Import "../Databases-and-data-engineering.lingua"
+
+SQLite language and planner documentation (@databases-and-data-engineering-sqlite-language-and-planner-documentation: 0, is #chapter, #part-of @databases-and-data-engineering) { r_77DR7SP9E19MTSSYQC1BNMFGVK
+SQLite project, official English web documentation, rolling edition. Public HTML. The authors dedicate the deliverable code and documentation to the public domain in the [SQLite copyright statement](https://sqlite.org/copyright.html). These lessons link the documentation and supply original examples.
+
+**Inspected passages**
+
+- [CREATE TABLE — primary key and unique constraints](https://sqlite.org/lang_createtable.html)
+- [SELECT — simple select processing](https://sqlite.org/lang_select.html)
+- [SELECT — determining the input data](https://sqlite.org/lang_select.html)
+- [SELECT — aggregate queries](https://sqlite.org/lang_select.html)
+- [Transaction — BEGIN, COMMIT and ROLLBACK](https://sqlite.org/lang_transaction.html)
+- [Query Planning — lookup by index and covering indexes](https://sqlite.org/queryplanner.html)
+
+**Return.** [Sources](../Sources.lingua#r_7B2Z6ZHRZQT0ETZB1NE6EEQPEW)
+} r_77DR7SP9E19MTSSYQC1BNMFGVK

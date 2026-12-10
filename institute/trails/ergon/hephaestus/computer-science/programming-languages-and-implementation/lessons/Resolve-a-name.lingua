@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Resolve a name (@programming-languages-and-implementation-resolve-a-name: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Specify-evaluation-order.lingua#r_5D3VT9J3TFVANHYX446C475NPE") { r_10D5B4Y1Q9A8Q7F7XFRJQ7E62W
+**Read.** [Execution model — resolution of names](https://docs.python.org/3.11/reference/executionmodel.html). [Source and edition](../sources/Python-language-and-implementation-references.lingua#r_2A9GGJF08RJ067CBS83SG059ZG).
+
+A module binds x to 4. A function taking a parameter x returns x + 1. Calling it with 8 returns 9 because the local parameter supplies the binding. Leaving the function restores the caller’s context. A name occurrence requires a scope as well as a spelling.
+
+**Work.** Draw two frames and label the binding read by each occurrence. Predict the result after renaming the parameter and changing its use consistently.
+
+**Continue.** [Specify evaluation order](Specify-evaluation-order.lingua#r_5D3VT9J3TFVANHYX446C475NPE)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_10D5B4Y1Q9A8Q7F7XFRJQ7E62W

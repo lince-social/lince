@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Shade and composite a surface (@computer-graphics-and-interactive-simulation-shade-and-composite-a-surface: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "../research/Analyse-sampling-and-aliasing.lingua#r_61FR78XW5GCNYDN9Z102KBAJ2B") { r_2HTW985PVSM9PXB7BHGPGQNKFY
+**Read.** Read SVG rendering model on compositing and painting on shapes. [Source catalogue](../Sources.lingua#r_51KQCTVVBYC46BDACHR8SBMTAD).
+
+A diffuse patch with normal pointed toward a unit directional light receives maximum illumination in the elementary cosine model. Tilting the normal by 60 degrees halves the diffuse term. In a linear-light single-channel model, compositing source intensity 1 at opacity 0.25 onto opaque 0.2 gives 0.4. Lighting the surface and combining it with its background are distinct operations.
+
+**Work.** Change the order of two translucent layers and predict the output. State the colour-space assumption and why repeating this arithmetic directly on encoded display values may differ.
+
+**Continue.** [Analyse sampling and aliasing](../research/Analyse-sampling-and-aliasing.lingua#r_61FR78XW5GCNYDN9Z102KBAJ2B)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_2HTW985PVSM9PXB7BHGPGQNKFY

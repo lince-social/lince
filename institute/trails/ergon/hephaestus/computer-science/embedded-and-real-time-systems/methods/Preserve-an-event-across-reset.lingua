@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Preserve an event across reset (@embedded-and-real-time-systems-preserve-an-event-across-reset: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Calculate-an-energy-envelope.lingua#r_2HM73N0SK2XC37M70JPK61748M") { r_06HJZGZQE0KWQP7XC1AT94TP0Z
+**Read.** Read Message Queues and Atomic Services with the distinction between volatile and durable state. [Source catalogue](../Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E).
+
+A data logger acknowledges a sample while it exists only in a volatile queue. Reset then loses an acknowledged sample. Persisting a sequence number and sample before acknowledgement permits recovery, but a retry may deliver the sample twice. Use sample identity and define which duplicates can be collapsed.
+
+**Work.** Trace resets before and after persistence and before and after acknowledgement. State the cost in writes and RAM for a bounded set of pending samples.
+
+**Continue.** [Calculate an energy envelope](Calculate-an-energy-envelope.lingua#r_2HM73N0SK2XC37M70JPK61748M)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_06HJZGZQE0KWQP7XC1AT94TP0Z

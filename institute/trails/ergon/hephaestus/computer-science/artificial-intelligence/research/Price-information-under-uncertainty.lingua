@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Price information under uncertainty (@artificial-intelligence-price-information-under-uncertainty: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Investigate-a-decision-with-incomplete-evidence.lingua#r_49Q3Q54EGP5T2R4KM7RM5PWVR2") { r_6T524GZ9P24GVNB40QWHHVG728
+**Read.** Revisit §12.1 Preferences and Utility and §9.1 Probability. [Source catalogue](../Sources.lingua#r_0Q7JEB62XNPA3QYMEX5EWQA5HP).
+
+Normal routing costs 2 when the corridor is clear and 10 when blocked. A detour costs 5 either way. With equally likely states, always detouring costs 5 against 6 for always using the corridor. Perfect information before departure allows costs 2 and 5 respectively, averaging 3.5. In these units, paying more than 1.5 for the observation cannot improve expected cost.
+
+**Work.** Introduce a one-minute observation delay and errors in one state. Recompute the optimal action for each observed report, recording when abandoning the sensor is preferable.
+
+**Continue.** [Investigate a decision with incomplete evidence](Investigate-a-decision-with-incomplete-evidence.lingua#r_49Q3Q54EGP5T2R4KM7RM5PWVR2)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_6T524GZ9P24GVNB40QWHHVG728

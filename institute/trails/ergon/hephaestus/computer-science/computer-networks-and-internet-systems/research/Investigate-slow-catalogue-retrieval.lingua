@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Investigate slow catalogue retrieval (@computer-networks-and-internet-systems-investigate-slow-catalogue-retrieval: 0, is #chapter, #part-of @computer-networks-and-internet-systems) { r_24GT0GJRX21HD9PY1PQ854TGMB
+**Read.** Use the RFCs for DNS, IPv6, TCP and HTTP and the timestamp exercise. [Source catalogue](../Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794).
+
+A library mirror reports long page loads despite modest response bodies. Build two hypothetical traces with the same total load time but different delay sources. Include a cache hit, cache miss, reused connection and fresh connection. Define which clock records each event and how the client identifies a complete response.
+
+**Work.** Deliver a layered timeline, byte budget and uncertainty interval. Request the smallest additional observation distinguishing your two models. Revise the proposed fix when a second trace contradicts it and document what still depends on the operator.
+
+**Continue.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_24GT0GJRX21HD9PY1PQ854TGMB

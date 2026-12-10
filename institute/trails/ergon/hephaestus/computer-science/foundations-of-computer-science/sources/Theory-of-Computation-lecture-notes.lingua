@@ -1,0 +1,16 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Theory of Computation lecture notes (@foundations-of-computer-science-theory-of-computation-lecture-notes: 0, is #chapter, #part-of @foundations-of-computer-science) { r_6BM14H0AK3X0KQV2BFK7HD5RHA
+Michael Sipser, MIT OpenCourseWare 18.404J / 6.840, fall 2020. English publicly downloadable lecture slides. MIT OCW material is CC BY-NC-SA unless otherwise noted. The linked pages provide the PDF and its attribution.
+
+**Inspected passages**
+
+- [Lecture 1 — finite automata and regular languages](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/lecture-1-introduction-finite-automata-regular-expressions/)
+- [Lecture 1 — state diagrams](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/lecture-1-introduction-finite-automata-regular-expressions/)
+- [Lecture 2 — nondeterminism and closure](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec2-1/)
+- [Lecture 4 — pushdown automata](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec4-1/)
+- [Lecture 5 — recognisable and decidable languages](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec5-1/)
+- [Lecture 15 — polynomial-time reductions and NP-completeness](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/mit18_404f20_lec15-1/)
+
+**Return.** [Sources](../Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG)
+} r_6BM14H0AK3X0KQV2BFK7HD5RHA

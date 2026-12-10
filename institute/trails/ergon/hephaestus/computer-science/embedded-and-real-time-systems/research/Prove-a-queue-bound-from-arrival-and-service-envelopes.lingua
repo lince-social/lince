@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Prove a queue bound from arrival and service envelopes (@embedded-and-real-time-systems-prove-a-queue-bound-from-arrival-and-service-envelopes: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Qualify-a-display-controller-on-paper.lingua#r_7R0W3T6RKE2TH1C1T40N7BZKJ8") { r_0VJKA7WRVKZVGM6C6P2J42DWRJ
+**Read.** Read Message Queues on capacity and Scheduling on eligibility. [Source catalogue](../Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E).
+
+With a queue initially empty, cumulative accepted arrivals A(t) minus cumulative removals D(t) equals occupancy. A service guarantee must apply while work is waiting; counting idle time before a burst as available capacity understates backlog. Four simultaneous arrivals require room for four if no removal can occur first.
+
+**Work.** Construct a burst model and a service curve on a common time axis. Enumerate the largest gap over all prefixes, then change the tie rule at equal timestamps and show when the required capacity changes.
+
+**Continue.** [Qualify a display controller on paper](Qualify-a-display-controller-on-paper.lingua#r_7R0W3T6RKE2TH1C1T40N7BZKJ8)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_0VJKA7WRVKZVGM6C6P2J42DWRJ

@@ -1,0 +1,13 @@
+Import "../Computer-vision-and-image-analysis.lingua"
+
+Associate detections across time (@computer-vision-and-image-analysis-associate-detections-across-time: 0, is #chapter, #part-of @computer-vision-and-image-analysis, #computer-vision-and-image-analysis "Evaluate-recognition-by-object.lingua#r_42ZTK41Z4PWDRBQE1M6A5VD6CZ") { r_4M4M07RDS7X5YT49A941C3KEQ4
+**Read.** Read label and center_of_mass for candidate positions. [Source catalogue](../Sources.lingua#r_0E89PY9GQP678DE3C108FYW7X3).
+
+Two marks appear at positions 2 and 8 in one frame, then at 4 and 6. Nearest-neighbour matching yields short motions. At a crossing, indistinguishable detections can support multiple identity histories. A motion prior limits candidate matches but cannot turn symmetric observations into proof of identity.
+
+**Work.** Draw two possible histories over a third frame with positions 4 and 6 again. Specify an additional observable feature that could distinguish the histories.
+
+**Continue.** [Evaluate recognition by object](Evaluate-recognition-by-object.lingua#r_42ZTK41Z4PWDRBQE1M6A5VD6CZ)
+
+**Return.** [Computer vision and image analysis](../Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6)
+} r_4M4M07RDS7X5YT49A941C3KEQ4

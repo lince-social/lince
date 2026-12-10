@@ -1,0 +1,16 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Internet protocol specifications (@computer-networks-and-internet-systems-internet-protocol-specifications: 0, is #chapter, #part-of @computer-networks-and-internet-systems) { r_6BCWFQ5K4VZPE1Z2KMC88KRVA4
+RFC Editor, English public text editions. Paul Mockapetris, RFC 1034 (1987); Stephen Deering and Robert Hinden, RFC 8200 (2017); Wesley Eddy, ed., RFC 9293 (2022); Roy Fielding, Mark Nottingham and Julian Reschke, RFC 9110 (2022). Each RFC carries its own rights notice. Modern RFCs use IETF Trust terms. Links and original examples are provided.
+
+**Inspected passages**
+
+- [RFC 1034 §2.4 Elements of the DNS](https://www.rfc-editor.org/rfc/rfc1034#section-2.4)
+- [RFC 8200 §3 IPv6 Header Format](https://www.rfc-editor.org/rfc/rfc8200#section-3)
+- [RFC 8200 §3 Hop Limit](https://www.rfc-editor.org/rfc/rfc8200#section-3)
+- [RFC 9293 §2.2 Key TCP Concepts](https://www.rfc-editor.org/rfc/rfc9293#section-2.2)
+- [RFC 9110 §§3.1–3.2 Resources and representations](https://www.rfc-editor.org/rfc/rfc9110#section-3.2)
+- [RFC 9110 §3.3 Connections, clients and servers](https://www.rfc-editor.org/rfc/rfc9110#section-3.3)
+
+**Return.** [Sources](../Sources.lingua#r_1TTS0B8C3PGG4B3RCTN7NVX794)
+} r_6BCWFQ5K4VZPE1Z2KMC88KRVA4

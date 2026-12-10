@@ -1,0 +1,7 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Clustering and sequential decision references (@machine-learning-and-predictive-modelling-additional-reading: 0, is #reference, #part-of @machine-learning-and-predictive-modelling) { r_27T7QVKZ1B1SJ7Y05Y7DMKDWQC
+SciPy community, v1.18.0 English reference. The [kmeans2 parameters and notes](https://docs.scipy.org/doc/scipy/reference/generated/scipy.cluster.vq.kmeans2.html) define observations, initial centres, updating and empty clusters. Public HTML, BSD three-clause project licence. Poole and Mackworth, third edition, [§13.1 Reinforcement Learning](https://artint.info/3e/html/ArtInt3e.Ch13.S1.html), opening interaction model and discounted reward. Public English HTML, CC BY-NC-ND 4.0. The shelf temperatures and two-action example are original.
+
+**Return.** [Source catalogue](../Sources.lingua#r_7H0PHQYV92B05SD1JPHGP44T5Z).
+} r_27T7QVKZ1B1SJ7Y05Y7DMKDWQC

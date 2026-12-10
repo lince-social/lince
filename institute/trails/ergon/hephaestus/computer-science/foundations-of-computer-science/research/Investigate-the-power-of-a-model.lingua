@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Investigate the power of a model (@foundations-of-computer-science-investigate-the-power-of-a-model: 0, is #chapter, #part-of @foundations-of-computer-science) { r_1XDTNX0BVV6V5MKQ621TFH2ENK
+**Read.** Use lectures 1, 4, 5, 8 and 15 on finite state, stacks, machines and reductions. [Source catalogue](../Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG).
+
+Choose one precisely defined language and two models, such as a fixed-state recogniser and a stack machine. Produce an accepting construction for one, an explicit family of distinguishing cases for the other and a verifier for small instances. Finite testing helps find mistakes; the general claim requires proof.
+
+**Work.** Deliver definitions, worked traces, both directions of correctness and one counterexample to a tempting simplification. Ask a reader to change one assumption, such as bounded input length. Revise the theorem and show which part of the old proof ceases to apply.
+
+**Continue.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_1XDTNX0BVV6V5MKQ621TFH2ENK

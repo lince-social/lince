@@ -1,6 +1,6 @@
 Import "Algorithms-and-data-structures.lingua"
 
-Choose the end of a queue (@ads-choose-the-end-of-a-queue: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_16ZYR2JBF9XWKKR29EFB79VVP4
+Choose the end of a queue (@ads-choose-the-end-of-a-queue: 0, is #chapter, #part-of @algorithms-and-data-structures, #algorithms-and-data-structures "Maintain-a-priority-queue.lingua#r_2X0AFD0AP5DDP0GS4FXZ6FNVS0") { r_16ZYR2JBF9XWKKR29EFB79VVP4
 **Read.** In [collections](sources/collections.lingua#r_67Q20DSVYKHFHBW4GJHPXJA0AK), read the container summary entry for deque and the deque methods append, pop and popleft.
 
 Three requests A, B and C arrive in that order. Append them at the right end. Taking from the left serves A first and leaves B,C. Taking from the right serves C first and leaves A,B. The same container implements a waiting line or a stack according to which end the worker uses. The order is observable even if every request eventually finishes. Under continuous arrivals a stack can leave its oldest request waiting indefinitely.

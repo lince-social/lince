@@ -1,0 +1,13 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Read a decision tree (@machine-learning-and-predictive-modelling-read-a-decision-tree: 0, is #chapter, #part-of @machine-learning-and-predictive-modelling, #machine-learning-and-predictive-modelling "Detect-a-memorised-calendar.lingua#r_6S1CANR99D28JSHC7FJ8KPG6HX") { r_5REZEDDQ646E0T395CKQ2MP4KY
+**Read.** [7.3 Basic Models](https://artint.info/3e/html/ArtInt3e.Ch7.S3.html). [Source and edition](../sources/Learning-from-labelled-examples.lingua#r_0Y43P18DQYQ3Y9H3RDZ693X02M).
+
+A tree asks first whether it is a weekend, then, on weekdays only, whether rain is forecast. Suppose the leaves predict 12 on weekends, 9 on rainy weekdays and 6 otherwise. A dry Saturday follows one question. A dry Tuesday follows two. The weekend prediction cannot respond to rain until that branch is split.
+
+**Work.** Draw the tree. Make a four-row table for all combinations and add a weekend rain effect without changing either weekday prediction.
+
+**Continue.** [Detect a memorised calendar](Detect-a-memorised-calendar.lingua#r_6S1CANR99D28JSHC7FJ8KPG6HX)
+
+**Return.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+} r_5REZEDDQ646E0T395CKQ2MP4KY

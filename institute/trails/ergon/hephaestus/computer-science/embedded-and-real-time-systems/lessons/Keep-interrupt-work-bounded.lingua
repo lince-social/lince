@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Keep interrupt work bounded (@embedded-and-real-time-systems-keep-interrupt-work-bounded: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "Size-a-finite-queue.lingua#r_21P9C9W4YNA3F19MJCTFDQYFT7") { r_6HXM99BSXQ5QWA0QAKFMZZ74PD
+**Read.** [Interrupts — ISR execution](https://docs.zephyrproject.org/latest/kernel/services/interrupts.html). [Source and edition](../sources/Zephyr-kernel-services.lingua#r_510D575D7S5NC9A4S5V01QNH8E).
+
+A button edge occurs while text is being laid out. The interrupt routine timestamps the edge and posts a fixed-size message. The thread later redraws the text. This separates response to the electrical event from the variable cost of drawing, although a full queue can still lose events.
+
+**Work.** Make a timeline for three edges during one slow redraw. Identify what latency a timestamp measures and which delay the user actually sees.
+
+**Continue.** [Size a finite queue](Size-a-finite-queue.lingua#r_21P9C9W4YNA3F19MJCTFDQYFT7)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_6HXM99BSXQ5QWA0QAKFMZZ74PD

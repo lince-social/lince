@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Search alternative routes (@artificial-intelligence-search-alternative-routes: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Coordinate-two-carts.lingua#r_340P8DSR92KFGSWFTVSHZ5F5C4") { r_6ZP7EATDEY93DERYF0GBTS186J
+**Read.** [3.3 Graph Searching](https://artint.info/3e/html/ArtInt3e.Ch3.S3.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+Name the desk D, the lift L, the ramp R and the bay B. Walking times are D–L 1, L–B 8, D–R 4 and R–B 2 minutes in the stated directions. Both paths take two moves. Keeping the fewest moves leaves a tie, whereas adding times selects the ramp with 6 minutes against 9. The units of the edge cost determine what the search solves.
+
+**Work.** Add a one-move route that costs 10 minutes. List the paths in order of time and then number of moves. Explain how waiting for the lift changes the state description.
+
+**Continue.** [Coordinate two carts](Coordinate-two-carts.lingua#r_340P8DSR92KFGSWFTVSHZ5F5C4)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_6ZP7EATDEY93DERYF0GBTS186J

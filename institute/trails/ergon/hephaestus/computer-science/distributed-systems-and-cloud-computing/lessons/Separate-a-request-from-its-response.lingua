@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Separate a request from its response (@distributed-systems-and-cloud-computing-separate-a-request-from-its-response: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Order-observations-by-revision.lingua#r_04FBT9CKBBDMRSPKRHY60WDWX1") { r_7E4TFC8KJY44ZR6D4J1Z29R4QP
+**Read.** [etcd API — requests and responses](https://etcd.io/docs/v3.5/learning/api/). [Source and edition](../sources/etcd-version-three-client-guarantees.lingua#r_27QTFFRM6A96WR1SJAV2VNEN5F).
+
+A coordinator stores the current exhibition name. A client sends a write and then its connection closes before it sees a reply. The request may never have arrived, or it may have committed and lost its reply. A timeout alone cannot distinguish these histories.
+
+**Work.** Draw both histories. Compare retrying a write of the same value with retrying an increment, and specify a request identifier that could resolve uncertainty.
+
+**Continue.** [Order observations by revision](Order-observations-by-revision.lingua#r_04FBT9CKBBDMRSPKRHY60WDWX1)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_7E4TFC8KJY44ZR6D4J1Z29R4QP

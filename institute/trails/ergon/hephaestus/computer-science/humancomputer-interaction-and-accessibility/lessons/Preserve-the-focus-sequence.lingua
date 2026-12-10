@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Preserve the focus sequence (@humancomputer-interaction-and-accessibility-preserve-the-focus-sequence: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Expose-a-useful-name-and-state.lingua#r_24VZZF4EP9RQ1CMFAFX2V1D873") { r_3DP548PRP3F9JNWVX3QJ24VPYX
+**Read.** [2.4.3 Focus Order](https://www.w3.org/TR/2024/REC-WCAG22-20241212/#focus-order). [Source and edition](../sources/Web-Content-Accessibility-Guidelines-2-2.lingua#r_66GGV8W0AYK5NXZQ3NJXVPR7Y8).
+
+A form asks for city, date and confirmation. If date opens a chooser, moving focus to an unrelated address field can make a keyboard user lose the unfinished decision. The meaningful sequence follows dependencies between actions. Multiple orders can work when the task imposes no dependency.
+
+**Work.** Draw the focus order before, during and after choosing a date. Include a cancellation path and explain where the user should resume.
+
+**Continue.** [Expose a useful name and state](Expose-a-useful-name-and-state.lingua#r_24VZZF4EP9RQ1CMFAFX2V1D873)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_3DP548PRP3F9JNWVX3QJ24VPYX

@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Expire abandoned ownership (@distributed-systems-and-cloud-computing-expire-abandoned-ownership: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "../methods/Derive-a-quorum-intersection.lingua#r_20728VMGABGH07PCNQ1VW1VTRF") { r_62PGTWB2WJ10NAXYDWYS91KH8R
+**Read.** [etcd API — leases](https://etcd.io/docs/v3.5/learning/api/). [Source and edition](../sources/etcd-version-three-client-guarantees.lingua#r_27QTFFRM6A96WR1SJAV2VNEN5F).
+
+A display agent keeps a lease alive for its presence key. If renewals stop, eventual lease expiry can remove that key. A missing renewal can reflect network delay as well as a crashed agent, so absence of the key is evidence about coordination state, not an observation of the physical machine.
+
+**Work.** Compare a powered-off display with an isolated but running display. Specify how a new worker should avoid relying on the old worker having physically stopped.
+
+**Continue.** [Derive a quorum intersection](../methods/Derive-a-quorum-intersection.lingua#r_20728VMGABGH07PCNQ1VW1VTRF)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_62PGTWB2WJ10NAXYDWYS91KH8R

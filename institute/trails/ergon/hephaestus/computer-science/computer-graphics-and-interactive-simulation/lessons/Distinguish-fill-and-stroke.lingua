@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Distinguish fill and stroke (@computer-graphics-and-interactive-simulation-distinguish-fill-and-stroke: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Compose-overlapping-layers.lingua#r_4VK2G0DA03FW4E9QZZZBAFQQH4") { r_2X42ZQ9CJF071BV824CJWWWD9J
+**Read.** [Painting — filling and stroking](https://www.w3.org/TR/SVG2/painting.html). [Source and edition](../sources/Scalable-Vector-Graphics-2.lingua#r_1MQSPG31HNXV13Z4CQ58NRS2E8).
+
+A thick stroke follows the boundary of a shape. A filled region covers its interior. For a circle of radius 8 with a centered stroke width 2, the outer radius is 9 and the inner boundary of the stroke is 7. A legend symbol and its clickable area may therefore need different geometric tests.
+
+**Work.** Draw a cross-section of the circle. Compare the appearance of fill only, stroke only and both.
+
+**Continue.** [Compose overlapping layers](Compose-overlapping-layers.lingua#r_4VK2G0DA03FW4E9QZZZBAFQQH4)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_2X42ZQ9CJF071BV824CJWWWD9J

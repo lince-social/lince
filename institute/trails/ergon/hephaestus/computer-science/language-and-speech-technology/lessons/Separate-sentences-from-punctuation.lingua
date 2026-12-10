@@ -1,0 +1,13 @@
+Import "../Language-and-speech-technology.lingua"
+
+Separate sentences from punctuation (@language-and-speech-technology-separate-sentences-from-punctuation: 0, is #chapter, #part-of @language-and-speech-technology, #language-and-speech-technology "Choose-how-to-read-a-symbol.lingua#r_7KNYHCENDQSZ8MVE8MAVBWKBPE") { r_1YENX8B2A9TYQW3E82S1FX0468
+**Read.** [UAX 29 — Sentence Boundaries](https://www.unicode.org/reports/tr29/tr29-47.html#Sentence_Boundaries). [Source and edition](../sources/Unicode-segmentation-and-W3C-speech-synthesis.lingua#r_7ZYJ7DVH5B5HF0AFSX91MX1WVK).
+
+A period can end a sentence, mark an abbreviation or appear in a number. In “Room 2.5 opens. Wait here.” treating each period as a sentence ending would split the room identifier. A recogniser needs surrounding characters and sometimes linguistic context.
+
+**Work.** Mark the intended breaks in a timetable containing an abbreviation, a decimal and a final stop. Describe how you would count a missed break and an extra break separately.
+
+**Continue.** [Choose how to read a symbol](Choose-how-to-read-a-symbol.lingua#r_7KNYHCENDQSZ8MVE8MAVBWKBPE)
+
+**Return.** [Language and speech technology](../Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ)
+} r_1YENX8B2A9TYQW3E82S1FX0468

@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Identify the preservation object (@data-storage-and-archival-technology-identify-the-preservation-object: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Inventory-a-hierarchy.lingua#r_4NZBW2VAF006YB50R0JR7D4XB5") { r_6MB7G4CY4PD9P6ZEKC609BA7N4
+**Read.** [§1.1 Purpose](https://www.rfc-editor.org/rfc/rfc8493#section-1.1). [Source and edition](../sources/BagIt-file-packaging-format.lingua#r_457ZM276BN7CN1PWH9GPE1WAAM).
+
+A photograph and a transcription may use unrelated formats and still belong to one deposit. The payload is the deposited content. The package also needs enough information to check transfer and identify the expected files. Copying only the picture loses the transcription despite preserving a viewable image.
+
+**Work.** Describe the payload for a sound recording with a transcript and an index. Decide which item would remain meaningful if opened alone.
+
+**Continue.** [Inventory a hierarchy](Inventory-a-hierarchy.lingua#r_4NZBW2VAF006YB50R0JR7D4XB5)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_6MB7G4CY4PD9P6ZEKC609BA7N4

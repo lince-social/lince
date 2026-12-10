@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Represent uncertainty about a bit (@quantum-and-emerging-computing-technologies-represent-uncertainty-about-a-bit: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Measure-a-qubit.lingua#r_501K13SAP05VAYK5W19MG6XSG9") { r_0AV09D3MTNBH912SP377XXKZ7T
+**Read.** [Single systems — classical information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/single-systems/classical-information.ipynb). [Source and edition](../sources/Basics-of-Quantum-Information.lingua#r_3CX3SCP593R78K2RGQTBG0Q3MK).
+
+A source gives zero three quarters of the time and one one quarter. The pair (0.75,0.25) sums to one. A bit flip exchanges the entries, preserving normalisation. One observed zero does not recover the distribution, so record how the source was prepared and how many observations were made.
+
+**Work.** Compute the distribution after two flips. For 20 independent initial observations, give expected counts and explain why exact agreement is unnecessary.
+
+**Continue.** [Measure a qubit](Measure-a-qubit.lingua#r_501K13SAP05VAYK5W19MG6XSG9)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_0AV09D3MTNBH912SP377XXKZ7T

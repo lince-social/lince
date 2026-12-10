@@ -1,0 +1,13 @@
+Import "../Algorithms-and-data-structures.lingua"
+
+Investigate a search service under changing load (@algorithms-and-data-structures-investigate-a-search-service-under-changing-load: 0, is #chapter, #part-of @algorithms-and-data-structures) { r_2B9PXBA07FSB3BQWVC0ARKJMAN
+**Read.** Review bisect, heapq and the ordered merge examples. [Source catalogue](../Sources.lingua#r_7TP90DAEP96SVT102VMBMJBYCF).
+
+Prepare two independent implementations for a synthetic archive: scan raw arrivals and query a maintained sorted index. Choose input sizes, duplicate rates, update batches and query counts before comparing them. A workload with only successful lookups hides the cost of failed searches; a workload with no updates hides the maintenance cost.
+
+**Work.** Deliver the input generator or written fixtures, exact expected rows, neighbourhood cases at both boundaries, operation counts and a memory budget. Have another reader change a workload assumption. Rerun, revise the recommended representation and preserve the case where the original choice loses.
+
+**Continue.** [Algorithms and data structures](../Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5)
+
+**Return.** [Algorithms and data structures](../Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5)
+} r_2B9PXBA07FSB3BQWVC0ARKJMAN

@@ -1,5 +1,51 @@
-Foundations of computer science (@foundations-of-computer-science: 0, is #chapter, #outline) { r_611M1VR3BXR6Y7XBC4J4HZ71SE
+Import "methods/Distinguish-finite-memory-by-continuations.lingua"
+Import "methods/Derive-strings-with-a-grammar.lingua"
+Import "methods/Distinguish-verification-from-exhaustive-search.lingua"
+Import "research/Work-through-diagonal-disagreement.lingua"
+Import "research/Investigate-the-power-of-a-model.lingua"
+Import "lessons/Specify-a-language.lingua"
+Import "lessons/Construct-finite-memory.lingua"
+Import "lessons/Combine-two-recognisers.lingua"
+Import "lessons/Use-a-stack-for-nesting.lingua"
+Import "lessons/Distinguish-recognition-from-decision.lingua"
+Import "lessons/Use-a-reduction-in-the-right-direction.lingua"
+Import "Sources.lingua"
+
+Foundations of computer science (@foundations-of-computer-science: 0, is #chapter, #contains "methods/Distinguish-finite-memory-by-continuations.lingua#r_3SXVH48FKC5XECDYG4CV5BFA28", #contains "methods/Derive-strings-with-a-grammar.lingua#r_10D3JZH5ZDWW0WCJNXMZFT12RE", #contains "methods/Distinguish-verification-from-exhaustive-search.lingua#r_2JF9DXTPX192X6NJ6GVZ097AYV", #contains "research/Work-through-diagonal-disagreement.lingua#r_6C90YYZ1CCQ90AC69GNE0X0WTZ", #contains "research/Investigate-the-power-of-a-model.lingua#r_1XDTNX0BVV6V5MKQ621TFH2ENK", #contains "lessons/Specify-a-language.lingua#r_41TY5Q1QNH1VKPPAJJCEVVB52E", #contains "lessons/Construct-finite-memory.lingua#r_65GS15BPT3JCV5P2RD0Q7GE5VE", #contains "lessons/Combine-two-recognisers.lingua#r_3EEFDJC67AJ183KRPTJ1780NN5", #contains "lessons/Use-a-stack-for-nesting.lingua#r_2P6CJWC8HV5AXYWRF10BR03W4B", #contains "lessons/Distinguish-recognition-from-decision.lingua#r_6KVRRK55JTS668DVE3G0CMETB4", #contains "lessons/Use-a-reduction-in-the-right-direction.lingua#r_5MW96TMP4A9ZA8KYT9TJWRBQ0G", #foundations-of-computer-science "lessons/Specify-a-language.lingua#r_41TY5Q1QNH1VKPPAJJCEVVB52E") { r_611M1VR3BXR6Y7XBC4J4HZ71SE
 Computer science studies computation, representation, algorithms, and the limits of effective procedures. This material connects formal languages, automata, computability, complexity, abstraction, and mathematical reasoning, explaining what computers can do and how computational questions differ from particular implementations.
 
 **Parent:** [Computing — representation, algorithms and working systems](../Computing.lingua#r_02FE84C805C79A9D396F478641).
+
+**Foundation route**
+
+| Lesson | Assigned passage |
+|---|---|
+| [Specify a language](lessons/Specify-a-language.lingua#r_41TY5Q1QNH1VKPPAJJCEVVB52E) | Lecture 1 — finite automata and regular languages |
+| [Construct finite memory](lessons/Construct-finite-memory.lingua#r_65GS15BPT3JCV5P2RD0Q7GE5VE) | Lecture 1 — state diagrams |
+| [Combine two recognisers](lessons/Combine-two-recognisers.lingua#r_3EEFDJC67AJ183KRPTJ1780NN5) | Lecture 2 — nondeterminism and closure |
+| [Use a stack for nesting](lessons/Use-a-stack-for-nesting.lingua#r_2P6CJWC8HV5AXYWRF10BR03W4B) | Lecture 4 — pushdown automata |
+| [Distinguish recognition from decision](lessons/Distinguish-recognition-from-decision.lingua#r_6KVRRK55JTS668DVE3G0CMETB4) | Lecture 5 — recognisable and decidable languages |
+| [Use a reduction in the right direction](lessons/Use-a-reduction-in-the-right-direction.lingua#r_5MW96TMP4A9ZA8KYT9TJWRBQ0G) | Lecture 15 — polynomial-time reductions and NP-completeness |
+
+[Sources](Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG). The lessons and investigations are authored. Examples are original worked models.
+
+
+**Verification.** The installed Lingua checker accepted the subject. Record identities, discovery imports, local links and calculation examples were checked independently. Publication and learner performance remain separate from these checks.
+
+**Methods and major branches**
+
+- [Distinguish finite memory by continuations](methods/Distinguish-finite-memory-by-continuations.lingua#r_3SXVH48FKC5XECDYG4CV5BFA28)
+- [Derive strings with a grammar](methods/Derive-strings-with-a-grammar.lingua#r_10D3JZH5ZDWW0WCJNXMZFT12RE)
+- [Distinguish verification from exhaustive search](methods/Distinguish-verification-from-exhaustive-search.lingua#r_2JF9DXTPX192X6NJ6GVZ097AYV)
+
+**Advanced work and independent investigation**
+
+- [Work through diagonal disagreement](research/Work-through-diagonal-disagreement.lingua#r_6C90YYZ1CCQ90AC69GNE0X0WTZ)
+- [Investigate the power of a model](research/Investigate-the-power-of-a-model.lingua#r_1XDTNX0BVV6V5MKQ621TFH2ENK)
+
+**Continuation.** Extend the proof to other models, space-bounded computation or reductions preserving a chosen resource.
+
+**Connected subject.** [Programming languages and implementation](../programming-languages-and-implementation/Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT). The contains assertions select the lessons in this subject. The reading tables and Continue links give their learning order.
+
+The `#foundations-of-computer-science` predicate selects the lessons in reading order.
 } r_611M1VR3BXR6Y7XBC4J4HZ71SE

@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Measure a qubit (@quantum-and-emerging-computing-technologies-measure-a-qubit: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Track-an-interference-effect.lingua#r_2YV4XD849NHH86T2K3JBC5WHBM") { r_501K13SAP05VAYK5W19MG6XSG9
+**Read.** [Single systems — quantum information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/single-systems/quantum-information.ipynb). [Source and edition](../sources/Basics-of-Quantum-Information.lingua#r_3CX3SCP593R78K2RGQTBG0Q3MK).
+
+A real two-entry state with amplitudes 3/5 and 4/5 has squared magnitudes 9/25 and 16/25. These sum to one and give probabilities in the named measurement basis. The amplitudes themselves are not frequencies. A sign change on only the second amplitude leaves these two probabilities unchanged in this basis.
+
+**Work.** Compare the two sign choices. State a quantity you can predict from either and an inference about the sign that these observations cannot support.
+
+**Continue.** [Track an interference effect](Track-an-interference-effect.lingua#r_2YV4XD849NHH86T2K3JBC5WHBM)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_501K13SAP05VAYK5W19MG6XSG9

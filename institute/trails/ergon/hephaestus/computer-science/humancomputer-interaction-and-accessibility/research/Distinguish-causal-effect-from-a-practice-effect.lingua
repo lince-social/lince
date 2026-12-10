@@ -1,0 +1,13 @@
+Import "../Humancomputer-interaction-and-accessibility.lingua"
+
+Distinguish causal effect from a practice effect (@humancomputer-interaction-and-accessibility-distinguish-causal-effect-from-a-practice-effect: 0, is #chapter, #part-of @humancomputer-interaction-and-accessibility, #humancomputer-interaction-and-accessibility "Conduct-a-small-usability-investigation.lingua#r_06HRSP6KXPHN1TFSMQJ265N4J6") { r_1N9H55KHKA71YHF0HNNRMFBVQC
+**Read.** Read the WCAG introduction on diverse users and limits of conformance. [Source catalogue](../Sources.lingua#r_14R4FJP9NJXCP2XWGQ8BFQ28C8).
+
+If every participant tries prototype A first and B second, better performance on B may result from familiarity with the task. Split order across participants and use comparable but different appointment examples. A small sample can reveal a barrier yet cannot establish its prevalence across the population.
+
+**Work.** Construct two hypothetical data tables with the same overall time difference but opposite order effects. Explain how recruitment and assistive technology mix limit the conclusion.
+
+**Continue.** [Conduct a small usability investigation](Conduct-a-small-usability-investigation.lingua#r_06HRSP6KXPHN1TFSMQJ265N4J6)
+
+**Return.** [Human–computer interaction and accessibility](../Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S)
+} r_1N9H55KHKA71YHF0HNNRMFBVQC

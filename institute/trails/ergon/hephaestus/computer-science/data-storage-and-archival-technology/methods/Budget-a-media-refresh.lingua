@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Budget a media refresh (@data-storage-and-archival-technology-budget-a-media-refresh: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Distinguish-logical-and-physical-errors.lingua#r_6X3ANCWVS41XDX0FFC6D5BHBZN") { r_52Q9JHRCYRH0ZKGEADF1SRK7D4
+**Read.** Read BagIt §2.2.2 and §6.1 on interoperability. [Source catalogue](../Sources.lingua#r_61RGEWY87ZFN8YMMAPJTJZS644).
+
+A repository must read 12 TB and write a successor copy. With an effective end-to-end transfer rate of 100 MB/s and decimal units the copy alone takes 120,000 seconds, about 33.3 hours. A full target reread for independent verification adds another read pass and operational time. Supply replacement capacity before retiring the last known readable copy.
+
+**Work.** Budget time under a six-hour nightly window. Separate assumptions about overlap, throttling, retries, staff and access to a compatible reader.
+
+**Continue.** [Distinguish logical and physical errors](Distinguish-logical-and-physical-errors.lingua#r_6X3ANCWVS41XDX0FFC6D5BHBZN)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_52Q9JHRCYRH0ZKGEADF1SRK7D4

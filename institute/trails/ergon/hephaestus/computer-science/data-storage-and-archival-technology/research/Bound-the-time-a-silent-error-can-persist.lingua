@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Bound the time a silent error can persist (@data-storage-and-archival-technology-bound-the-time-a-silent-error-can-persist: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Conduct-a-relocation-and-restore-review.lingua#r_6VPG2NR5AJD06S65HBT45ANX3R") { r_2Q8R1JHXN2Z6BMD72XRFN47PS3
+**Read.** Read RFC 8493 §2.1.3 on verifying every payload file. [Source catalogue](../Sources.lingua#r_61RGEWY87ZFN8YMMAPJTJZS644).
+
+A complete fixity sweep begins every 30 days and visits an object once per sweep in fixed order. A silent change just after that visit may survive nearly 30 days before detection, even if every sweep succeeds. A random spot check can discover it early but gives no deterministic bound for that object. Detection and repair times require separate budgets.
+
+**Work.** Derive the corresponding bound after one missed sweep. Compare two check orders under a priority policy and state whether a low-priority object can starve indefinitely.
+
+**Continue.** [Conduct a relocation and restore review](Conduct-a-relocation-and-restore-review.lingua#r_6VPG2NR5AJD06S65HBT45ANX3R)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_2Q8R1JHXN2Z6BMD72XRFN47PS3

@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Project a three-dimensional point (@computer-graphics-and-interactive-simulation-project-a-three-dimensional-point: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "Integrate-a-moving-marker.lingua#r_1R5ZV0S22YDYVAC70XDYH1Y6FH") { r_78Q42X3HDTM52KZ0W5DX11AHA5
+**Read.** Read SVG coordinate systems on transformations and strict distinction between user and viewport coordinates. [Source catalogue](../Sources.lingua#r_51KQCTVVBYC46BDACHR8SBMTAD).
+
+For a camera looking along positive z, a simplified pinhole maps (x,y,z) to (f x/z, f y/z). With f=2 the points (2,1,4) and (4,2,8) map to (1,0.5). Projection loses depth. To draw opaque surfaces, compare depths among fragments covering the same image sample.
+
+**Work.** Construct another point on the same viewing ray. Identify a near-plane rule needed before applying the formula to z near zero.
+
+**Continue.** [Integrate a moving marker](Integrate-a-moving-marker.lingua#r_1R5ZV0S22YDYVAC70XDYH1Y6FH)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_78Q42X3HDTM52KZ0W5DX11AHA5

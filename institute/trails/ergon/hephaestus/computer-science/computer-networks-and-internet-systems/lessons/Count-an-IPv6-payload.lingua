@@ -1,0 +1,13 @@
+Import "../Computer-networks-and-Internet-systems.lingua"
+
+Count an IPv6 payload (@computer-networks-and-internet-systems-count-an-ipv6-payload: 0, is #chapter, #part-of @computer-networks-and-internet-systems, #computer-networks-and-internet-systems "Follow-the-hop-limit.lingua#r_17X9KTDSMEX42B1DA00VQQRVEF") { r_2W4CC5WXXGFCRWT3719EV6ZMV3
+**Read.** [RFC 8200 §3 IPv6 Header Format](https://www.rfc-editor.org/rfc/rfc8200#section-3). [Source and edition](../sources/Internet-protocol-specifications.lingua#r_6BCWFQ5K4VZPE1Z2KMC88KRVA4).
+
+A packet with a 40-octet base header carries 24 octets of extension header and 100 octets following that. The payload length field is 124 and the complete packet length is 164 octets. Link framing would add further bytes on the wire.
+
+**Work.** Repeat the calculation without the extension header. Identify two different ratios someone could mean by overhead.
+
+**Continue.** [Follow the hop limit](Follow-the-hop-limit.lingua#r_17X9KTDSMEX42B1DA00VQQRVEF)
+
+**Return.** [Computer networks and Internet systems](../Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C)
+} r_2W4CC5WXXGFCRWT3719EV6ZMV3

@@ -1,0 +1,13 @@
+Import "../Scientific-computing-and-high-performance-computing.lingua"
+
+Collect partial results (@scientific-computing-and-high-performance-computing-collect-partial-results: 0, is #chapter, #part-of @scientific-computing-and-high-performance-computing, #scientific-computing-and-high-performance-computing "Measure-useful-speedup.lingua#r_21HRVEJ0GK747GCJGYJSBKH8KQ") { r_39FMAH6R9WHKWQG7KW2XZ6FXWD
+**Read.** [mpi4py tutorial — gather and reduction](https://github.com/mpi4py/mpi4py/blob/4.0.3/docs/source/tutorial.rst). [Source and edition](../sources/Scientific-Python-numerical-and-MPI-references.lingua#r_3QQ8J14X2S4RH1TM2F65DQ23C8).
+
+Two workers process readings [1,3] and [10]. Their local means are 2 and 10. Averaging those means equally gives 6, whereas combining local sums and counts gives 14/3. Parallel aggregation must preserve enough information to reconstruct the intended statistic.
+
+**Work.** Repeat with a worker assigned zero observations. Specify its local contribution and when a global mean is undefined.
+
+**Continue.** [Measure useful speedup](Measure-useful-speedup.lingua#r_21HRVEJ0GK747GCJGYJSBKH8KQ)
+
+**Return.** [Scientific computing and high-performance computing](../Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR)
+} r_39FMAH6R9WHKWQG7KW2XZ6FXWD

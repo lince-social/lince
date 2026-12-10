@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Give a small language types (@programming-languages-and-implementation-give-a-small-language-types: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Capture-an-environment.lingua#r_150JTMXY6JEPV2TGBYR042MYGF") { r_4YT8H9YKBAQB05N0DA56W2X7A2
+**Read.** Read Python’s [data model](https://docs.python.org/3.11/reference/datamodel.html) on object types and operations; compare a deliberately smaller model. [Source catalogue](../Sources.lingua#r_5GR055B4JC2CZ05CP5SQM73FBF).
+
+Define a language with integer addition, Boolean negation and conditionals whose two branches share a type. From integer inputs the expression 2+3 has integer type. Negating that result violates the rule requiring a Boolean. A type checker can reject this term before execution. The rules are properties of the defined toy language, not claims about every Python operator.
+
+**Work.** Write a typing derivation for a conditional and one rejected expression. Extend the language with equality and specify which pairs of operands it accepts.
+
+**Continue.** [Capture an environment](Capture-an-environment.lingua#r_150JTMXY6JEPV2TGBYR042MYGF)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_4YT8H9YKBAQB05N0DA56W2X7A2

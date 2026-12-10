@@ -1,0 +1,13 @@
+Import "../Data-storage-and-archival-technology.lingua"
+
+Estimate verification work (@data-storage-and-archival-technology-estimate-verification-work: 0, is #chapter, #part-of @data-storage-and-archival-technology, #data-storage-and-archival-technology "Plan-a-cross-system-migration.lingua#r_6RSATT1T54HVYCVAFGPPG8993D") { r_3NZZVBZJP77NPBZYQHFX3VTXFA
+**Read.** [§2.2.2 Bag metadata — Payload-Oxum](https://www.rfc-editor.org/rfc/rfc8493#section-2.2.2). [Source and edition](../sources/BagIt-file-packaging-format.lingua#r_457ZM276BN7CN1PWH9GPE1WAAM).
+
+Three payload files of 100, 200 and 300 octets give 600 octets and three files. Replacing the first with a different 100-octet file preserves both counts. These two observations support a quick transfer check; only reading the files supplies evidence of content agreement.
+
+**Work.** Construct another three-file set with the same total but different individual sizes. Estimate a lower bound for reading 600 octets at 200 octets per second.
+
+**Continue.** [Plan a cross-system migration](Plan-a-cross-system-migration.lingua#r_6RSATT1T54HVYCVAFGPPG8993D)
+
+**Return.** [Data storage and archival technology](../Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39)
+} r_3NZZVBZJP77NPBZYQHFX3VTXFA

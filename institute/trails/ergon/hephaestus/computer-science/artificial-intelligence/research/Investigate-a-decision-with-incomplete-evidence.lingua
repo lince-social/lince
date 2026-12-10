@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Investigate a decision with incomplete evidence (@artificial-intelligence-investigate-a-decision-with-incomplete-evidence: 0, is #chapter, #part-of @artificial-intelligence) { r_49Q3Q54EGP5T2R4KM7RM5PWVR2
+**Read.** Use the search, constraint and probability readings together. [Source catalogue](../Sources.lingua#r_0Q7JEB62XNPA3QYMEX5EWQA5HP).
+
+Design a synthetic service with two carts, an uncertain observation and deadlines. Compare an unconditional route policy to one using a delayed observation. Specify state, observation, action cost, capacity constraint and what is held fixed between policies. A plausible plan can still violate an aisle constraint once the carts act together.
+
+**Work.** Publish the transition table and an independently enumerated miniature instance. Report outcomes under two base rates, show a failure trajectory, and revise either the state representation or the decision rule. Keep both versions so another reader can challenge the revised preference.
+
+**Continue.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_49Q3Q54EGP5T2R4KM7RM5PWVR2

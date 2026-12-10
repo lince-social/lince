@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Prove or refute a linearisation (@distributed-systems-and-cloud-computing-prove-or-refute-a-linearisation: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Investigate-replicated-booking-under-disruption.lingua#r_11H47QMKMARTR3PVJCGRAH8D3K") { r_26JD118NQ7VK4A55FHRM3MHBSM
+**Read.** Read the distinction between linearizable key-value operations and watch delay. [Source catalogue](../Sources.lingua#r_3ACNEZYVS71BVSCMVNRPHCFP2T).
+
+Suppose write A finishes before write B starts, and B finishes before read C starts. With no other writes, C returning A contradicts a linearizable register. If A and B overlap, either order may be allowed, depending on the rest of the history. A timestamp on the displayed page cannot by itself prove operation order across unsynchronised machines.
+
+**Work.** Build the partial-order graph from invocation and completion events. Enumerate serial extensions and check each against the read values. Add a pending write and document how the allowed histories change.
+
+**Continue.** [Investigate replicated booking under disruption](Investigate-replicated-booking-under-disruption.lingua#r_11H47QMKMARTR3PVJCGRAH8D3K)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_26JD118NQ7VK4A55FHRM3MHBSM

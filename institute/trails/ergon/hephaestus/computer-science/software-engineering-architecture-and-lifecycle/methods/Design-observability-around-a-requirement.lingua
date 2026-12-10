@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Design observability around a requirement (@software-engineering-architecture-and-lifecycle-design-observability-around-a-requirement: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "../research/Establish-refinement-between-implementations.lingua#r_6PFX6YPH51B3JPN1TTEAHP5GMR") { r_61H2REQKV2YE22Q7SM2JBSGCGS
+**Read.** Read git-bisect on classifying tested revisions and repeatability. [Source catalogue](../Sources.lingua#r_5KJD04HHMHK6BRRK9PWMSA6F2A).
+
+A service promises newly imported records will be discoverable within ten minutes. Counting successful imports monitors only an intermediate step. A synthetic read through the discovery interface measures the claim directly. A release decision also needs to know whether a missing result is delay, indexing error or unavailable evidence.
+
+**Work.** Specify timestamps, a synthetic fixture and a threshold. Give one false alarm and one missed failure for an import-count-only monitor, then design a diagnosis that avoids logging document contents.
+
+**Continue.** [Establish refinement between implementations](../research/Establish-refinement-between-implementations.lingua#r_6PFX6YPH51B3JPN1TTEAHP5GMR)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_61H2REQKV2YE22Q7SM2JBSGCGS

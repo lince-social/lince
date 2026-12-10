@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Model repeated noisy observations (@quantum-and-emerging-computing-technologies-model-repeated-noisy-observations: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "../research/Derive-a-limit-on-copying-an-unknown-state.lingua#r_64DBGRQ0CZCTEQ7DSS7DYN8SHE") { r_5VNEEY4VJY9BVSWEZQ565B047B
+**Read.** Read the IBM course circuits notebook on measurements. [Source catalogue](../Sources.lingua#r_52TRNAX933HBRJ7THSNQE3RW3Q).
+
+An ideal circuit outputs one on every run. Under a toy independent readout-flip probability 0.1, three reads and majority vote fail when exactly two or three flip. That probability is 3×0.1²×0.9 + 0.1³ = 0.028. A shared calibration error can flip all three together and remove the gain. Independent repeats on a classical output do not protect an arbitrary coherent state during computation.
+
+**Work.** Derive the failure probability for a general flip rate p. Propose a correlated error experiment and explain what a syndrome-based quantum code addresses that repeated final reads cannot.
+
+**Continue.** [Derive a limit on copying an unknown state](../research/Derive-a-limit-on-copying-an-unknown-state.lingua#r_64DBGRQ0CZCTEQ7DSS7DYN8SHE)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_5VNEEY4VJY9BVSWEZQ565B047B

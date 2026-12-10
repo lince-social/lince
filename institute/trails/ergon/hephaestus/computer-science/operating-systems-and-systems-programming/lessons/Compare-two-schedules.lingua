@@ -1,0 +1,13 @@
+Import "../Operating-systems-and-systems-programming.lingua"
+
+Compare two schedules (@operating-systems-and-systems-programming-compare-two-schedules: 0, is #chapter, #part-of @operating-systems-and-systems-programming, #operating-systems-and-systems-programming "Translate-a-private-address.lingua#r_385WY1PD12FPHNAWEPEZPHW48Q") { r_6K967NY7H2VHEJHDN739R29BF3
+**Read.** [7 Scheduling: Introduction — FIFO and shortest job first](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf). [Source and edition](../sources/Operating-Systems-Three-Easy-Pieces.lingua#r_1853PQSA270GGRMY53J2YSKFGW).
+
+Jobs A and B arrive together and require 6 and 2 ticks on one CPU. Running A first gives completion times 6 and 8. B first gives 2 and 8. The mean falls from 7 to 5 ticks, though total CPU work stays 8. The shorter-first choice assumes the lengths are available or predictable.
+
+**Work.** Add C with demand 1 arriving at time 3. Compare two nonpreemptive schedules and distinguish waiting from turnaround time.
+
+**Continue.** [Translate a private address](Translate-a-private-address.lingua#r_385WY1PD12FPHNAWEPEZPHW48Q)
+
+**Return.** [Operating systems and systems programming](../Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65)
+} r_6K967NY7H2VHEJHDN739R29BF3

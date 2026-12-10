@@ -1,0 +1,13 @@
+Import "../Distributed-systems-and-cloud-computing.lingua"
+
+Compare before writing (@distributed-systems-and-cloud-computing-compare-before-writing: 0, is #chapter, #part-of @distributed-systems-and-cloud-computing, #distributed-systems-and-cloud-computing "Define-a-fresh-read.lingua#r_58DSYNKMS4C6QGVFANSDT53GZ5") { r_12GWET4R2WB3AK2AVPHXR1TKN4
+**Read.** [etcd API — transactions](https://etcd.io/docs/v3.5/learning/api/). [Source and edition](../sources/etcd-version-three-client-guarantees.lingua#r_27QTFFRM6A96WR1SJAV2VNEN5F).
+
+Two curators read an empty booking at revision 4. Both want the same slot. Each transaction tests that the key still has the observed revision before writing its name. Once the first succeeds, the second comparison fails and its caller must decide what to do next.
+
+**Work.** Trace both possible winners. Explain what invariant this transaction enforces and why it does not promise fairness between clients.
+
+**Continue.** [Define a fresh read](Define-a-fresh-read.lingua#r_58DSYNKMS4C6QGVFANSDT53GZ5)
+
+**Return.** [Distributed systems and cloud computing](../Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX)
+} r_12GWET4R2WB3AK2AVPHXR1TKN4

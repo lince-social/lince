@@ -1,0 +1,13 @@
+Import "../Machine-learning-and-predictive-modelling.lingua"
+
+Evaluate delayed feedback (@machine-learning-and-predictive-modelling-evaluate-delayed-feedback: 0, is #chapter, #part-of @machine-learning-and-predictive-modelling, #machine-learning-and-predictive-modelling "../research/Test-identifiability-outside-the-sample.lingua#r_7NWERS9N0HQCRVC4QNE261VS55") { r_78A64HV4PSQ0AK1JWQG7Y2R9BT
+**Read.** Poole and Mackworth [§13.1 Reinforcement Learning](https://artint.info/3e/html/ArtInt3e.Ch13.S1.html), agent experience and rewards. [Source catalogue](../Sources.lingua#r_7H0PHQYV92B05SD1JPHGP44T5Z).
+
+An action pays 3 immediately and ends a task. Another pays zero now and 5 one step later. Discounting each future step by a factor of one half values these returns at 3 and 2.5, reversing the undiscounted preference. Rewards observed under one policy may omit an action another policy would choose.
+
+**Work.** Find the discount at which preferences tie. Draw a log with no examples of the second action and identify the claim it cannot support without an additional assumption.
+
+**Continue.** [Test identifiability outside the sample](../research/Test-identifiability-outside-the-sample.lingua#r_7NWERS9N0HQCRVC4QNE261VS55)
+
+**Return.** [Machine learning and predictive modelling](../Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ)
+} r_78A64HV4PSQ0AK1JWQG7Y2R9BT

@@ -1,0 +1,13 @@
+Import "../Computer-graphics-and-interactive-simulation.lingua"
+
+Map a moving object into the view (@computer-graphics-and-interactive-simulation-map-a-moving-object-into-the-view: 0, is #chapter, #part-of @computer-graphics-and-interactive-simulation, #computer-graphics-and-interactive-simulation "../methods/Project-a-three-dimensional-point.lingua#r_78Q42X3HDTM52KZ0W5DX11AHA5") { r_44EDHN140J14B4XJP49MJNGBP5
+**Read.** [Coordinate Systems — viewBox transform](https://www.w3.org/TR/SVG2/coords.html). [Source and edition](../sources/Scalable-Vector-Graphics-2.lingua#r_1MQSPG31HNXV13Z4CQ58NRS2E8).
+
+An unpadded 100-by-100 world maps uniformly into a 200-by-200 viewport. A marker moving at 5 world units per second travels 10 viewport units each second. Stepping by a fixed displacement per frame would instead make speed depend on the frame rate. Keep elapsed time in the simulation state.
+
+**Work.** At 20 frames per second compute the displacement per frame in both unit systems. Then skip two frame updates while advancing elapsed time and distinguish the sampled image from the underlying trajectory.
+
+**Continue.** [Project a three-dimensional point](../methods/Project-a-three-dimensional-point.lingua#r_78Q42X3HDTM52KZ0W5DX11AHA5)
+
+**Return.** [Computer graphics and interactive simulation](../Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS)
+} r_44EDHN140J14B4XJP49MJNGBP5

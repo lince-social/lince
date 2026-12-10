@@ -1,0 +1,13 @@
+Import "../Programming-languages-and-implementation.lingua"
+
+Specify evaluation order (@programming-languages-and-implementation-specify-evaluation-order: 0, is #chapter, #part-of @programming-languages-and-implementation, #programming-languages-and-implementation "Model-a-stack-instruction.lingua#r_6BP2QZTARRVKZ99ZZS7BBJ6GE5") { r_5D3VT9J3TFVANHYX446C475NPE
+**Read.** [Expressions — Boolean operations](https://docs.python.org/3.11/reference/expressions.html#boolean-operations). [Source and edition](../sources/Python-language-and-implementation-references.lingua#r_2A9GGJF08RJ067CBS83SG059ZG).
+
+For integers a and b, the expression a != 0 and b/a > 2 first determines whether a differs from zero. When a is zero the right operand is skipped. A translator that always evaluates both sides changes observable behaviour by causing division by zero.
+
+**Work.** Trace a=0, b=5 and then a=2, b=5. Mark exactly which subexpressions run and which values are returned.
+
+**Continue.** [Model a stack instruction](Model-a-stack-instruction.lingua#r_6BP2QZTARRVKZ99ZZS7BBJ6GE5)
+
+**Return.** [Programming languages and implementation](../Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT)
+} r_5D3VT9J3TFVANHYX446C475NPE

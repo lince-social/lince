@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Construct finite memory (@foundations-of-computer-science-construct-finite-memory: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Combine-two-recognisers.lingua#r_3EEFDJC67AJ183KRPTJ1780NN5") { r_65GS15BPT3JCV5P2RD0Q7GE5VE
+**Read.** [Lecture 1 — state diagrams](https://ocw.mit.edu/courses/18-404j-theory-of-computation-fall-2020/resources/lecture-1-introduction-finite-automata-regular-expressions/). [Source and edition](../sources/Theory-of-Computation-lecture-notes.lingua#r_6BM14H0AK3X0KQV2BFK7HD5RHA).
+
+To recognise an even number of b symbols, retain two states named even and odd. Start even. Reading a leaves the state unchanged. Reading b swaps states. Accept in even. Each transition preserves the interpretation of the state, proving the rule for every input length by induction.
+
+**Work.** Trace abba and bab. Write the induction base and the two symbol cases. Can one accepting state without any other state recognise the same language?
+
+**Continue.** [Combine two recognisers](Combine-two-recognisers.lingua#r_3EEFDJC67AJ183KRPTJ1780NN5)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_65GS15BPT3JCV5P2RD0Q7GE5VE

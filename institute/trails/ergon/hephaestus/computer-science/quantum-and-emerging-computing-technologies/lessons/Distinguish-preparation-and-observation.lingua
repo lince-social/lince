@@ -1,0 +1,13 @@
+Import "../Quantum-and-emerging-computing-technologies.lingua"
+
+Distinguish preparation and observation (@quantum-and-emerging-computing-technologies-distinguish-preparation-and-observation: 0, is #chapter, #part-of @quantum-and-emerging-computing-technologies, #quantum-and-emerging-computing-technologies "Read-a-circuit-as-a-resource-claim.lingua#r_3FKV9YH356Q31FTATW1BVTPK24") { r_2Q0A56FCVPN3YM4SJE1QS0GC60
+**Read.** [Multiple systems — quantum information](https://github.com/Qiskit/documentation/blob/299f4d30840e049aee9bd9041eadee3afd482539/learning/courses/basics-of-quantum-information/multiple-systems/quantum-information.ipynb). [Source and edition](../sources/Basics-of-Quantum-Information.lingua#r_3CX3SCP593R78K2RGQTBG0Q3MK).
+
+A Bell state with equal amplitudes on 00 and 11 yields the same computational-basis counts as a classical random choice of those two strings. Agreement in one measurement basis therefore does not distinguish the preparations. The coherence between alternatives changes predictions after suitable basis rotations.
+
+**Work.** Record which evidence is supplied by matching counts. Specify an additional comparison of preparations in another basis, and state the classical alternative that comparison must rule out.
+
+**Continue.** [Read a circuit as a resource claim](Read-a-circuit-as-a-resource-claim.lingua#r_3FKV9YH356Q31FTATW1BVTPK24)
+
+**Return.** [Quantum and emerging computing technologies](../Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B)
+} r_2Q0A56FCVPN3YM4SJE1QS0GC60

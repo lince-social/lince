@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Derive strings with a grammar (@foundations-of-computer-science-derive-strings-with-a-grammar: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Distinguish-verification-from-exhaustive-search.lingua#r_2JF9DXTPX192X6NJ6GVZ097AYV") { r_10D3JZH5ZDWW0WCJNXMZFT12RE
+**Read.** Read lecture 4 on context-free grammars and pushdown automata. [Source catalogue](../Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG).
+
+The rules S→aSb and S→empty generate a block of a symbols followed by the same number of b symbols. Each expansion adds one matched pair while keeping every a to the left. Conversely each string of that form can be produced by choosing the first rule once per pair and then stopping.
+
+**Work.** Prove both inclusions between the grammar’s language and the stated set. Change the grammar to allow concatenation and give a newly admitted string outside the old language.
+
+**Continue.** [Distinguish verification from exhaustive search](Distinguish-verification-from-exhaustive-search.lingua#r_2JF9DXTPX192X6NJ6GVZ097AYV)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_10D3JZH5ZDWW0WCJNXMZFT12RE

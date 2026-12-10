@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Close a synchronous timing budget (@integrated-circuit-design-and-microelectronics-close-a-synchronous-timing-budget: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Evaluate-analogue-loading.lingua#r_1QHN1MG6PN45GB740ABP7PPX2Q") { r_6QRB0JT6EYHCVXXP9BCCD1TE8X
+**Read.** Read SKY130 File Types on timing views and Parasitic Layout Extraction on wire contributions. [Source catalogue](../Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ).
+
+A clocked path has launch delay 1 ns, logic delay 4 ns, wire delay 2 ns and setup requirement 1 ns. With zero skew and jitter the cycle needs at least 8 ns. A functional simulation can pass even if a 7 ns clock samples before the signal settles. Short-path hold checks impose a distinct constraint.
+
+**Work.** Recompute with an added 1 ns uncertainty margin. Split the path with a pipeline register and account for the extra latency and register overhead.
+
+**Continue.** [Evaluate analogue loading](Evaluate-analogue-loading.lingua#r_1QHN1MG6PN45GB740ABP7PPX2Q)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_6QRB0JT6EYHCVXXP9BCCD1TE8X

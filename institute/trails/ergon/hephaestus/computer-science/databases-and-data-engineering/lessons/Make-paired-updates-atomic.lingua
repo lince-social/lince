@@ -1,0 +1,13 @@
+Import "../Databases-and-data-engineering.lingua"
+
+Make paired updates atomic (@databases-and-data-engineering-make-paired-updates-atomic: 0, is #chapter, #part-of @databases-and-data-engineering, #databases-and-data-engineering "Explain-a-lookup-plan.lingua#r_1Z132KV3GTW9JMEK6P59E53GZR") { r_7ZNPH1K323N38ZFTGMTHECNJWQ
+**Read.** [Transaction — BEGIN, COMMIT and ROLLBACK](https://sqlite.org/lang_transaction.html). [Source and edition](../sources/SQLite-language-and-planner-documentation.lingua#r_77DR7SP9E19MTSSYQC1BNMFGVK).
+
+A transfer removes one copy from branch A and adds it at B. With counts (2,3), stopping after the first committed statement leaves (1,3). A single transaction can commit (1,4) or roll back to (2,3). Atomicity binds the writes together. A check that A has stock supplies a separate business rule.
+
+**Work.** Tabulate each intermediate state and the totals visible after commit or rollback. Start instead with zero copies at A and show why atomicity alone cannot prevent invalid stock.
+
+**Continue.** [Explain a lookup plan](Explain-a-lookup-plan.lingua#r_1Z132KV3GTW9JMEK6P59E53GZR)
+
+**Return.** [Databases and data engineering](../Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY)
+} r_7ZNPH1K323N38ZFTGMTHECNJWQ

@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Update shared counters (@embedded-and-real-time-systems-update-shared-counters: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "../methods/Bound-a-fixed-priority-response.lingua#r_6KAK11QH989M1FH80F2EGH6ZWR") { r_4F41458YH3WJFMFZ7TRKMP23P2
+**Read.** [Atomic Services — atomic variables](https://docs.zephyrproject.org/latest/kernel/services/other/atomic.html). [Source and edition](../sources/Zephyr-kernel-services.lingua#r_510D575D7S5NC9A4S5V01QNH8E).
+
+A thread and an interrupt each increment a shared count that starts at 7. If both read 7 before either writes, both can write 8. An indivisible increment applied twice gives 9. Atomicity of a single variable still leaves a separate timestamp and count potentially inconsistent as a pair.
+
+**Work.** Draw the interleaving. Design a snapshot contract for the count and its timestamp and explain when a single atomic counter is insufficient.
+
+**Continue.** [Bound a fixed-priority response](../methods/Bound-a-fixed-priority-response.lingua#r_6KAK11QH989M1FH80F2EGH6ZWR)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_4F41458YH3WJFMFZ7TRKMP23P2

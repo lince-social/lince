@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Coordinate two carts (@artificial-intelligence-coordinate-two-carts: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Plan-with-preconditions.lingua#r_3D17M33S4R8N991E61AZR514BZ") { r_340P8DSR92KFGSWFTVSHZ5F5C4
+**Read.** [4.1 Variables and Constraints](https://artint.info/3e/html/ArtInt3e.Ch4.S1.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+Two carts each need the narrow aisle for one entire slot, early or late. Each cart is a variable with the same two possible values. The aisle constraint requires distinct values. Four assignments exist before this check and two survive. If the first cart must finish early only one survives. Adding a late deadline for the second is compatible with that solution.
+
+**Work.** Enumerate the assignments. Require both carts to finish early, identify a smallest conflicting set of requirements, and propose one change the librarian could approve.
+
+**Continue.** [Plan with preconditions](Plan-with-preconditions.lingua#r_3D17M33S4R8N991E61AZR514BZ)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_340P8DSR92KFGSWFTVSHZ5F5C4

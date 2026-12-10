@@ -1,0 +1,13 @@
+Import "../Software-engineering-architecture-and-lifecycle.lingua"
+
+Locate a regression (@software-engineering-architecture-and-lifecycle-locate-a-regression: 0, is #chapter, #part-of @software-engineering-architecture-and-lifecycle, #software-engineering-architecture-and-lifecycle "Identify-a-release.lingua#r_4GRG4SM1ST357K2HHAS1QYKEK1") { r_60BK8Y03HFR1YY2VXJ5KGF5T9R
+**Read.** [git-bisect — basic bisect commands](https://github.com/git/git/blob/v2.50.0/Documentation/git-bisect.adoc). [Source and edition](../sources/Git-manual-for-change-history.lingua#r_1BP6FP3XTAVJPRNCNF3V5EQFES).
+
+In a linear history with eight possible first failing commits, a test at the midpoint separates candidates into two equal groups. With deterministic good-before-bad behaviour, three binary outcomes distinguish eight possibilities. A flaky test can discard the true culprit on the first step.
+
+**Work.** Draw the three-level decision tree. Supply a history where a fix followed by a regression violates the single-transition assumption.
+
+**Continue.** [Identify a release](Identify-a-release.lingua#r_4GRG4SM1ST357K2HHAS1QYKEK1)
+
+**Return.** [Software engineering, architecture, and lifecycle](../Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0)
+} r_60BK8Y03HFR1YY2VXJ5KGF5T9R

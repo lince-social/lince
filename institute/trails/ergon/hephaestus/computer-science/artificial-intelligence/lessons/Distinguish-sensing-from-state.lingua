@@ -1,0 +1,13 @@
+Import "../Artificial-intelligence.lingua"
+
+Distinguish sensing from state (@artificial-intelligence-distinguish-sensing-from-state: 0, is #chapter, #part-of @artificial-intelligence, #artificial-intelligence "Search-alternative-routes.lingua#r_6ZP7EATDEY93DERYF0GBTS186J") { r_4E93JA5ZY94CJFBDKHC2TKMGHE
+**Read.** [2.1 Agents and Environments](https://artint.info/3e/html/ArtInt3e.Ch2.S1.html). [Source and edition](../sources/Foundations-of-Computational-Agents.lingua#r_7M0SJ0B66JTSA7HWWNFGPF7245).
+
+A cart reads a blue floor marker at each of two bays. Its current observation is blue at both, yet the correct turn toward the desk differs. The controller can retain its previous junction and turn. This memory helps only when the starting junction and the motion since then are known. A missed turn can make the remembered location wrong.
+
+**Work.** Draw two routes ending in the same observation. Specify an extra observation that distinguishes them and a condition under which it also fails.
+
+**Continue.** [Search alternative routes](Search-alternative-routes.lingua#r_6ZP7EATDEY93DERYF0GBTS186J)
+
+**Return.** [Artificial intelligence](../Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB)
+} r_4E93JA5ZY94CJFBDKHC2TKMGHE

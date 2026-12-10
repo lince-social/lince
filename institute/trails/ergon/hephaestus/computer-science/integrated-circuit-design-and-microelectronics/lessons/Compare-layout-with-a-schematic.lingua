@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Compare layout with a schematic (@integrated-circuit-design-and-microelectronics-compare-layout-with-a-schematic: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Budget-a-parasitic-delay.lingua#r_686DRD581S7AT2D49MA9E8SY25") { r_3CPXV0K5628G48EVZ4G69WNPX3
+**Read.** [Layout versus Schematic verification](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/verification/lvs.rst). [Source and edition](../sources/SKY130-design-and-verification-references.lingua#r_7TKAWNVTPY61042AE6BDW3CZ14).
+
+A schematic says input A and input B are distinct nets. An accidental bridge in the geometry makes extraction report one net. The function could still appear correct on a test where both inputs always match. Compare the extracted connection graph with the intended graph before trusting simulation alone.
+
+**Work.** Draw a pair of two-net graphs differing by one edge. Choose input values that reveal a functional difference and explain why comparing topology can find it without those values.
+
+**Continue.** [Budget a parasitic delay](Budget-a-parasitic-delay.lingua#r_686DRD581S7AT2D49MA9E8SY25)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_3CPXV0K5628G48EVZ4G69WNPX3

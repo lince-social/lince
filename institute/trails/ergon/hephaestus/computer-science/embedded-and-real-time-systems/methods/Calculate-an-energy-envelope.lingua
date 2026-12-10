@@ -1,0 +1,13 @@
+Import "../Embedded-and-real-time-systems.lingua"
+
+Calculate an energy envelope (@embedded-and-real-time-systems-calculate-an-energy-envelope: 0, is #chapter, #part-of @embedded-and-real-time-systems, #embedded-and-real-time-systems "../research/Prove-a-queue-bound-from-arrival-and-service-envelopes.lingua#r_0VJKA7WRVKZVGM6C6P2J42DWRJ") { r_2HM73N0SK2XC37M70JPK61748M
+**Read.** Read Zephyr Kernel Timing and Threads to distinguish active intervals from sleep. [Source catalogue](../Sources.lingua#r_0M476J30RR33A9BBPGF2J0GB2E).
+
+A toy sensor draws 10 mA for 10 ms and 0.1 mA for 90 ms each cycle. Mean current is (10×10+0.1×90)/100 = 1.09 mA. Radio startup, battery behaviour and regulator losses lie outside this estimate. A faster scheduler helps energy only if it changes time spent in costly states.
+
+**Work.** Compare doubling active time to doubling sleep current. Create a measurement plan separating board-level draw from the processor data sheet estimate.
+
+**Continue.** [Prove a queue bound from arrival and service envelopes](../research/Prove-a-queue-bound-from-arrival-and-service-envelopes.lingua#r_0VJKA7WRVKZVGM6C6P2J42DWRJ)
+
+**Return.** [Embedded and real-time systems](../Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N)
+} r_2HM73N0SK2XC37M70JPK61748M

@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Read characteristic evidence (@semiconductor-devices-and-fabrication-read-characteristic-evidence: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Connect-device-and-wiring-limits.lingua#r_28T0VWGFNTHG0Y814S345HYS7Q") { r_4P4ASSVQ3RC01TM667KJ283CDV
+**Read.** [Device Details — model outputs and e-test specifications](https://github.com/google/skywater-pdk/blob/7198cf647113f56041e02abf3eb623692820c5e1/docs/rules/device-details.rst). [Source and edition](../sources/SKY130-process-and-device-references.lingua#r_6KCXSCDVCJD86VDM4NZ0TCBJJ2).
+
+A model curve predicts a response under chosen conditions. A wafer test returns samples on particular devices at particular locations. A match at one bias and temperature supports a local comparison. It cannot establish that all devices on all wafers obey the whole curve.
+
+**Work.** Design a paper comparison table with bias, model prediction, measurement, uncertainty and wafer location. Identify one variation the table cannot estimate with a single wafer.
+
+**Continue.** [Connect device and wiring limits](Connect-device-and-wiring-limits.lingua#r_28T0VWGFNTHG0Y814S345HYS7Q)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_4P4ASSVQ3RC01TM667KJ283CDV

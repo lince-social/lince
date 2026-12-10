@@ -1,0 +1,13 @@
+Import "../Semiconductor-devices-and-fabrication.lingua"
+
+Account for pattern transfer variation (@semiconductor-devices-and-fabrication-account-for-pattern-transfer-variation: 0, is #chapter, #part-of @semiconductor-devices-and-fabrication, #semiconductor-devices-and-fabrication "Follow-devices-through-packaging-and-test.lingua#r_4JNWA8R885FN7GYFNY64C5N403") { r_320CMDWF6607G49CA5Y8FM9YRH
+**Read.** Read the SKY130 masks and criteria tables with the process cross-section. [Source catalogue](../Sources.lingua#r_722TK8AG54T9888XCSHY0BQDGC).
+
+Deposition adds material, patterned removal defines openings and selected regions can receive different dopant distributions. A mask specifies an intended contour. The finished width depends on pattern transfer, alignment and measurement convention. In a teaching drawing with nominal width 8 grid units, symmetric inward shifts of half a unit at both edges leave width 7.
+
+**Work.** Draw a sequence of abstract cross-sections and propagate a one-grid-unit overlay error between two masks. Identify a feature whose overlap disappears even though its own width passes inspection.
+
+**Continue.** [Follow devices through packaging and test](Follow-devices-through-packaging-and-test.lingua#r_4JNWA8R885FN7GYFNY64C5N403)
+
+**Return.** [Semiconductor devices and fabrication](../Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE)
+} r_320CMDWF6607G49CA5Y8FM9YRH

@@ -1,0 +1,13 @@
+Import "../Foundations-of-computer-science.lingua"
+
+Work through diagonal disagreement (@foundations-of-computer-science-work-through-diagonal-disagreement: 0, is #chapter, #part-of @foundations-of-computer-science, #foundations-of-computer-science "Investigate-the-power-of-a-model.lingua#r_1XDTNX0BVV6V5MKQ621TFH2ENK") { r_6C90YYZ1CCQ90AC69GNE0X0WTZ
+**Read.** Read lecture 8 on the acceptance problem and diagonalisation. [Source catalogue](../Sources.lingua#r_60BAGZWK490JHHE13Q3M50H1BG).
+
+Assume a total predictor correctly decides whether any encoded machine accepts its own encoding. Construct a machine that on input e runs the predictor on e and rejects if it predicts acceptance, accepting otherwise. Applying it to its own encoding makes either answer disagree with the promised prediction. The conclusion depends on self-encoding and on the predictor halting for every input.
+
+**Work.** State the contradiction separately for the two possible predictor answers. Explain why a partial recogniser that may run forever on negative cases avoids this particular contradiction.
+
+**Continue.** [Investigate the power of a model](Investigate-the-power-of-a-model.lingua#r_1XDTNX0BVV6V5MKQ621TFH2ENK)
+
+**Return.** [Foundations of computer science](../Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE)
+} r_6C90YYZ1CCQ90AC69GNE0X0WTZ

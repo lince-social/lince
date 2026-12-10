@@ -1,0 +1,13 @@
+Import "../Integrated-circuit-design-and-microelectronics.lingua"
+
+Evaluate analogue loading (@integrated-circuit-design-and-microelectronics-evaluate-analogue-loading: 0, is #chapter, #part-of @integrated-circuit-design-and-microelectronics, #integrated-circuit-design-and-microelectronics "Plan-a-testable-layout-change.lingua#r_7DJJ25V695Z2J52NXFJNS57MVN") { r_1QHN1MG6PN45GB740ABP7PPX2Q
+**Read.** Read Device Details on model operating ranges and the extraction table on capacitance. [Source catalogue](../Sources.lingua#r_56EHF82T9JK4C54WBKDFXYYPJQ).
+
+A source driving a capacitor through a resistance reaches about 63 percent of its final step after one RC time constant. Doubling fan-out may increase the load even if the logic function is unchanged. Device nonlinearities and wiring make the simple model a first estimate. Identify what a measured waveform would let you fit.
+
+**Work.** Sketch two rising edges for unequal loads. Calculate the ratio of their expected time constants and name a model assumption that a mismatch would challenge.
+
+**Continue.** [Plan a testable layout change](Plan-a-testable-layout-change.lingua#r_7DJJ25V695Z2J52NXFJNS57MVN)
+
+**Return.** [Integrated-circuit design and microelectronics](../Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6)
+} r_1QHN1MG6PN45GB740ABP7PPX2Q

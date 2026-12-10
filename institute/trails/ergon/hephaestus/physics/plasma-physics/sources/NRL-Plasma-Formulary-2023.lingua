@@ -1,0 +1,11 @@
+Import "../Plasma-physics.lingua"
+
+NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory (@pla-nrl: 0, is #reference, #part-of @pla-sources) { r_BHECQBW8RZH0HYMHQV4PYM7TX2
+A. Beresnyak, Radiation Hydrodynamics Branch, Plasma Physics Division, US Naval Research Laboratory. 2023 NRL Plasma Formulary, supported by the Office of Naval Research; first released in 1975. English. [Official page](https://www.nrl.navy.mil/News-Media/Publications/NRL-Plasma-Formulary/) · [PDF](https://www.nrl.navy.mil/Portals/38/PDF%20Files/NRL_Plasma_Formulary_2023.pdf).
+
+A compact reference of formulas and typical values. Sections read include Fundamental Plasma Parameters, Collisions and Transport, Approximate Magnitudes in Some Typical Plasmas, Ionospheric Parameters, Solar Physics Parameters, Physical Constants (SI), Dimensions and Units, Formula Conversion and Maxwell’s Equations. Use the Fundamental Plasma Parameters and Approximate Magnitudes sections to check every estimate in this route; mind its mixed unit conventions and convert carefully.
+
+The page states there is no charge for the formulary; no licence statement was seen. The official page refused automated reading, so it and the PDF were read through a public web-archive snapshot of 8 December 2026 at the check, checked on 10 December 2026. Nothing is copied here.
+
+**Return:** [Plasma physics sources — online texts, a formulary, and a fusion reference](../Sources.lingua#r_EVBB2B23915TKXV5KFK8QWVG39).
+} r_BHECQBW8RZH0HYMHQV4PYM7TX2

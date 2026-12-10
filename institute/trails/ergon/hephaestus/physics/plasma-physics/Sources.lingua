@@ -1,0 +1,20 @@
+Import "Plasma-physics.lingua"
+Import "sources/Introduction-to-Plasma-Physics-Hutchinson.lingua"
+Import "sources/MIT-22-611J-Introduction-to-Plasma-Physics.lingua"
+Import "sources/Plasma-Physics-Fitzpatrick.lingua"
+Import "sources/NRL-Plasma-Formulary-2023.lingua"
+Import "sources/Fusion-Physics-IAEA.lingua"
+
+Plasma physics sources — online texts, a formulary, and a fusion reference (@pla-sources: 0, is #chapter, #part-of @plasma-physics) { r_EVBB2B23915TKXV5KFK8QWVG39
+Hutchinson’s online text is the round-1 reading spine, with its openly licensed OpenCourseWare transcription; Fitzpatrick’s notes give a second account of the same foundations; the NRL formulary checks every estimate; the IAEA book orients the fusion branch. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the plasma learning selection.
+
+- [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN)
+- [Introduction to Plasma Physics I, MIT 22.611J — Hutchinson and Freidberg](sources/MIT-22-611J-Introduction-to-Plasma-Physics.lingua#r_BE5DV7WAJXCV67X3WGWMF507K6)
+- [Plasma Physics — Richard Fitzpatrick, lecture notes](sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569)
+- [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2)
+- [Fusion Physics — Kikuchi, Lackner, and Tran, IAEA](sources/Fusion-Physics-IAEA.lingua#r_BK924HM70A54WMRC9FVSHMEMM1)
+
+All sources were checked on 10 December 2026; the NRL and IAEA official pages refused automated reading and were read through public web-archive snapshots. No Portuguese-language source has been inspected yet: the search for one could not be completed in this round, and finding a Brazilian introductory plasma text (for example from INPE, USP, UNICAMP, ITA or the Revista Brasileira de Ensino de Física) is the first source task of round 2. Books, notes and PDFs remain external links.
+
+**Return:** [Plasma physics](Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_EVBB2B23915TKXV5KFK8QWVG39

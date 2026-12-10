@@ -5,7 +5,7 @@ John Watrous, IBM Quantum. Basics of quantum information, the first course of th
 
 Lessons read: Single systems (introduction, classical information, quantum information, Qiskit implementation); Multiple systems (the same four sections); Quantum circuits (introduction, circuits, inner products and projections, limitations on quantum information); Entanglement in action (introduction, quantum teleportation, superdense coding, CHSH game, Qiskit implementation). This is the accessible reading spine of round 1: each lesson here assigns one of its units.
 
-The course page says only that it is free; the course source in the Qiskit documentation repository states CC BY-SA 4.0 for content and Apache 2.0 for code. Pages, lesson list and repository licence checked checked on 10 December 2026. Whether an account is needed was not determined. The optional exam is not part of this trail. Nothing is copied here.
+The course page says only that it is free; the course source in the Qiskit documentation repository states CC BY-SA 4.0 for content and Apache 2.0 for code. Pages, lesson list and repository licence checked on 10 December 2026. Whether an account is needed was not determined. The optional exam is not part of this trail. Nothing is copied here.
 
 **Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
 } r_EYAMVJJS9PMXMKQDVQY5ZDXPFV

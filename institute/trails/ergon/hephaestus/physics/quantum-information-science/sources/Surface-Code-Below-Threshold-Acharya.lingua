@@ -1,0 +1,11 @@
+Import "../Quantum-information-science.lingua"
+
+Quantum error correction below the surface code threshold — Acharya and colleagues (@qis-below-threshold: 0, is #reference, #part-of @qis-sources) { r_747QCW06AWPZBX3JHYAH91AP2T
+Rajeev Acharya and 248 other authors. Quantum error correction below the surface code threshold. Nature 638, 920–926 (2025), DOI 10.1038/s41586-024-08449-y; preprint arXiv:2408.13687, version 1 of 24 August 2024. English. [arXiv abstract](https://arxiv.org/abs/2408.13687).
+
+A primary experimental paper on superconducting qubits, used in the surface-code lesson as published evidence. Results read in the abstract on arXiv: a distance-7 surface-code memory on 101 qubits and a distance-5 memory with a real-time decoder; a logical error suppression factor Λ = 2.14 ± 0.02 each time the code distance increases by two; a logical error of 0.143 ± 0.003 percent per cycle for the distance-7 memory; and an average decoder latency of 63 µs at distance 5 over up to a million cycles of 1.1 µs. The lesson reproduces only arithmetic built on those published numbers.
+
+The arXiv record states CC BY 4.0. The abstract page was read on 10 December 2026; the journal page redirected to a login service and was not read, and the full text was not opened. The figures quoted are those of the abstract; nothing else is reproduced.
+
+**Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
+} r_747QCW06AWPZBX3JHYAH91AP2T

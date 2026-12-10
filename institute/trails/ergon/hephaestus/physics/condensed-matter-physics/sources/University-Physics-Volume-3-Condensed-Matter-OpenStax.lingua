@@ -1,0 +1,13 @@
+Import "../Condensed-matter-physics.lingua"
+
+University Physics Volume 3, chapter 9 sections, with Volume 2's resistivity table — Ling, Sanny, and Moebs, OpenStax (@cmp-openstax: 0, is #reference, #part-of @cmp-sources) { r_PMTYV3ST3CAAN1NH6SXSVXHEJ1
+Samuel J. Ling, Jeff Sanny, and William Moebs. University Physics, Volume 3. OpenStax, Houston, published 29 September 2016. English. [Chapter 9 introduction](https://openstax.org/books/university-physics-volume-3/pages/9-introduction) · [Section 9.4](https://openstax.org/books/university-physics-volume-3/pages/9-4-free-electron-model-of-metals) · [Section 9.6](https://openstax.org/books/university-physics-volume-3/pages/9-6-semiconductors-and-doping) · companion volume: [University Physics Volume 2, section 9.3](https://openstax.org/books/university-physics-volume-2/pages/9-3-resistivity-and-resistance).
+
+Chapter 9 sections, as shown: 9.1 Types of Molecular Bonds; 9.2 Molecular Spectra; 9.3 Bonding in Crystalline Solids; 9.4 Free Electron Model of Metals; 9.5 Band Theory of Solids; 9.6 Semiconductors and Doping; 9.7 Semiconductor Devices; 9.8 Superconductivity. The chapter title was not shown on the pages opened. Values used in round 1: Table 9.3, Conduction Electron Densities and Fermi Energies for Some Metals, gives copper 8.47 × 10²⁸ m⁻³ and a free-electron Fermi energy of 7.00 eV; section 9.6 uses 1.14 eV as the energy gap of silicon in its arsenic-doping example; and Volume 2's Table 9.1, Resistivities and Conductivities of Various Materials at 20 °C, gives copper 1.68 × 10⁻⁸ Ω m.
+
+It is the accessible first reading on bonding in solids, free electrons, bands, and semiconductors, before Simon's course.
+
+The pages state a Creative Commons Attribution-NonCommercial-ShareAlike licence and restrict use in training language models without OpenStax's permission. Section titles, tabulated values, and licence checked on 2026-12-10.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_PMTYV3ST3CAAN1NH6SXSVXHEJ1

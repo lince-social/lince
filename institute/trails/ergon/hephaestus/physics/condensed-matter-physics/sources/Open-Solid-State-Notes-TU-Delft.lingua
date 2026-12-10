@@ -1,0 +1,13 @@
+Import "../Condensed-matter-physics.lingua"
+
+Open Solid State Notes — Delft University of Technology (@cmp-tudelft: 0, is #reference, #part-of @cmp-sources) { r_PS28TE1GZMP7FF5EKXPS5W4Y6Q
+Delft University of Technology and contributors. Open Solid State Notes, lecture notes for the course TN2844 Solid State Physics, 2017–2022. English. [Published site](https://solidstate.quantumtinkerer.tudelft.nl/) · [Source repository](https://gitlab.kwant-project.org/solidstate/lectures).
+
+Lectures, as named in the site's navigation file in the repository: 1 Einstein model; 2 Debye model; 3 Drude model; 4 Sommerfeld model; 5 LCAO model; 6 Bonds and spectra; 7 Tight-binding model; 8 Many atoms per unit cell; 9 Crystal structure; 10 X-ray diffraction; 11 Nearly free electron model; 12 Band structures in 2D; 13 Semiconductors: basic principles; 14 Doping and devices; 15 Summary and review. Each lecture has a solutions page; a magnetism lecture sits in an archived section.
+
+It is the most openly licensed full course in this list, with exercises and solutions and code that draws its plots, and it follows the same heat-capacity-first order as Simon's course. The published site timed out during the check, so the content was confirmed from the source repository; authors' names were not confirmed there and are not given.
+
+The repository footer and licence file state CC BY-SA 4.0 for the content (copyright 2017–2022 Delft University of Technology), with the site and plotting code under a BSD licence. Repository, lecture list, and licence checked on 2026-12-10.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_PS28TE1GZMP7FF5EKXPS5W4Y6Q

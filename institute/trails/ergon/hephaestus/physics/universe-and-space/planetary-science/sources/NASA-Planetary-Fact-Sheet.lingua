@@ -1,0 +1,13 @@
+Import "../Planetary-science.lingua"
+
+Planetary Fact Sheet — David R. Williams, NASA NSSDCA (@pls-nssdca: 0, is #reference, #part-of @pls-sources) { r_2Z0AH61971K844W2HM3S41J9HP
+David R. Williams, curator. Planetary Fact Sheet, metric version. NASA Space Science Data Coordinated Archive, Goddard Space Flight Center; last updated 13 November 2026. English. [Fact sheet](https://nssdc.gsfc.nasa.gov/planetary/factsheet/) · [Notes](https://nssdc.gsfc.nasa.gov/planetary/factsheet/planetfact_notes.html).
+
+The main table lists mass, equatorial diameter, mean density excluding atmospheres, surface gravity, escape velocity, rotation period, length of day, orbital elements, obliquity, mean temperature, surface pressure, number of moons, rings, and magnetic field. Values read from it on the check date: mass 5.97, 0.073, 0.642, 1898, and 568 × 10²⁴ kg and mean density 5514, 3340, 3934, 1326, and 687 kg m⁻³ for the Earth, Moon, Mars, Jupiter, and Saturn. The per-body sheets give volumetric mean radii of 6371.000, 1737.4, 3389.5, 69 911, and 58 232 km, moment-of-inertia factors I/MR² of 0.3308, 0.394, 0.366, 0.254, and 0.210, and atmospheric scale heights of 8.5 km for the Earth and 11.0 km for Mars. For the giant planets, gravity and escape velocity refer to the 1 bar level.
+
+The reference data for the worked examples; numbers in the lessons are recomputed from these values, not copied as results. The JPL Solar System Dynamics planetary physical-parameters page, which lists values with uncertainties and references, was also seen and is the place to check uncertainties.
+
+No usage or licence statement was shown on the fact sheet or its notes page; it is a public NASA reference page. Data and dates checked on 2026-12-10.
+
+**Return:** [Planetary science sources — open books, courses, reference data, and Portuguese texts](../Sources.lingua#r_063YVH7D6JFS33ZDSH0MN7BFFG).
+} r_2Z0AH61971K844W2HM3S41J9HP

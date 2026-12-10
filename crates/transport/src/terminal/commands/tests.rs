@@ -471,9 +471,17 @@ async fn real_run_notifications_resume_saved_output_and_history_without_polling(
     let mut bytes = Vec::new();
     for expected in ["ready", "seen:changed"] {
         loop {
-            let (page, next_offset, _) = fixture.page(&run, offset);
-            bytes.extend(output_frames(&page).flatten());
-            offset = next_offset;
+            // A page holds at most one output event and notifications coalesce, so read to the
+            // journal's end before waiting: output saved ahead of this subscription, or two
+            // chunks behind one notification, is already there and brings no further one.
+            loop {
+                let (page, next_offset, _) = fixture.page(&run, offset);
+                if next_offset == offset {
+                    break;
+                }
+                bytes.extend(output_frames(&page).flatten());
+                offset = next_offset;
+            }
             if String::from_utf8_lossy(&bytes).contains(expected) {
                 break;
             }

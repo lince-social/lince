@@ -7,6 +7,8 @@ Import "sources/FoodData-Central-USDA.lingua"
 Import "sources/TACO-Tabela-Brasileira-de-Composicao-de-Alimentos.lingua"
 Import "sources/Carboidratos-estrutura-propriedades-e-funcoes-QNEsc.lingua"
 Import "sources/Biology-2e-macromolecules-OpenStax.lingua"
+Import "sources/Metodos-fisico-quimicos-para-analise-de-alimentos-IAL.lingua"
+Import "sources/Analytical-Chemistry-Harvey-chromatographic-methods.lingua"
 
 Food and nutritional chemistry sources — open food-chemistry texts, a nutrition textbook, FAO energy factors, composition databases and a Brazilian table (@fnc-sources: 0, is #chapter, #part-of @food-and-nutritional-chemistry) { r_032430BHMVDSTHMA04Q1GVQY5F
 Two LibreTexts books give the chemistry of food and cooking at an accessible level; the University of Hawai'i Human Nutrition text gives the nutritional side; OpenStax Biology gives the macromolecular structures; FAO Food and Nutrition Paper 77 is the international reference on analysis and energy factors; FoodData Central and the Brazilian TACO table supply measured composition data; a Química Nova na Escola article gives Portuguese carbohydrate vocabulary. Source links and imports do not add a Record to the subject's learning selection.
@@ -20,7 +22,12 @@ Two LibreTexts books give the chemistry of food and cooking at an accessible lev
 - [Carboidratos: estrutura, propriedades e funções — Wilmo E. Francisco Junior, Química Nova na Escola](sources/Carboidratos-estrutura-propriedades-e-funcoes-QNEsc.lingua#r_30D11MSN7AHV7NH4Z65V44AD5A) — estrutura e propriedades dos carboidratos, em português; open access.
 - [Biology 2e, chapter 3 Biological Macromolecules — Clark, Douglas and Choi, OpenStax](sources/Biology-2e-macromolecules-OpenStax.lingua#r_3XM4CYNDEYGFDNNYJNR5RYGCVB) — carbohydrates, lipids and proteins as macromolecules; CC BY-NC-SA.
 
-All eight were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the section bodies of the LibreTexts and Pressbooks texts, the FAO PDF and chapter bodies, FoodData Central's documentation pages, TACO's later tables and spreadsheet, the QNEsc article's last page and licence terms, and the OpenStax section pages. A LibreTexts Food Chemistry course from Shasta College was found but left out because its licence is not declared. Every document and dataset stays external to the repository.
+Added in round 2, for the major branches:
+
+- [Métodos físico-químicos para análise de alimentos, 4ª edição, 1ª edição digital — Instituto Adolfo Lutz](sources/Metodos-fisico-quimicos-para-analise-de-alimentos-IAL.lingua#r_7SDC342KFZA9NETDJP8K06YVYB) — métodos oficiais de umidade, cinzas, lipídios, proteínas, fibra e análises por grupo de alimentos, em português; free public document.
+- [Analytical Chemistry 2.1, chapter 12 Chromatographic and Electrophoretic Methods — David Harvey](sources/Analytical-Chemistry-Harvey-chromatographic-methods.lingua#r_7Y1AKPJ13QNH3B2XGW0KYZB1RB) — column chromatography theory, GC and HPLC; CC BY-NC-SA 4.0.
+
+All ten were inspected on 2026-12-10 at the level stated in each Record. Round 2 also read the section lists of Chemistry of Cooking chapters 1, 2, 5 and 6 and of Science of Food chapter 10, recorded in those Records. Not inspected: the section bodies of the LibreTexts and Pressbooks texts, the method bodies of the Instituto Adolfo Lutz book, the FAO PDF and chapter bodies, FoodData Central's documentation pages, TACO's later tables and spreadsheet, the QNEsc article's last page and licence terms, and the OpenStax section pages. A LibreTexts Food Chemistry course from Shasta College was found but left out because its licence is not declared. Every document and dataset stays external to the repository.
 
 **Return:** [Food and nutritional chemistry](Food-and-nutritional-chemistry.lingua#r_78BKD1J97NYVP5RMP10MNWECTC).
 } r_032430BHMVDSTHMA04Q1GVQY5F

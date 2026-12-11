@@ -1,0 +1,330 @@
+//! Consume only frames admitted by the Ailuros iroh receiver. Its Signal
+//! subscription controls demand, authenticates the device and retains just
+//! the newest encoded picture. Reframe those bytes for the ESP wire parser.
+#[cfg(lince_vaapi)]
+mod va;
+#[cfg(not(lince_vaapi))]
+mod va {
+    pub(super) fn open() -> Result<Box<dyn lince_av::feed::decode::Decoder>, String> {
+        Err("This build has no VA-API adapter. Linux requires libavcodec, libavutil and libva development files.".into())
+    }
+}
+use super::{DOORWAY, FULL_HD, SURFACES};
+use crate::driver::furnish_room::live::Setup;
+use engine::signal_streams::Subscription;
+use lince_av::feed::{
+    Access, Binding, Clock, Descriptor, Encoding, Feeds, Image, Known, Motion, Transport, Viewer,
+    decode::Pool,
+    ingress::{EspWire, MAX_DATA, esp_picture},
+};
+use lince_content::{
+    image::{ImageFit, ImageKey},
+    jobs::Poster,
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    style::{LayoutStyle, Sizing, Visual},
+    world::World,
+};
+use lince_controls::look;
+use std::{
+    io::{self, Cursor, Read},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::sync::mpsc;
+
+struct Reader {
+    stream: Subscription,
+    chunk: Cursor<Vec<u8>>,
+    last: Option<(String, u64)>,
+}
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.chunk.read(buf)?;
+        if n > 0 {
+            return Ok(n);
+        }
+        let snapshot = self.stream.updates.borrow_and_update().clone();
+        if snapshot.status == "Configuration changed" {
+            return Err(io::Error::other("Camera configuration changed"));
+        }
+        let Some(value) = snapshot.value else {
+            return Err(io::ErrorKind::WouldBlock.into());
+        };
+        let meta = &value.metadata;
+        let id = (meta.epoch.clone(), meta.sequence);
+        if self.last.as_ref() == Some(&id) {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        if !value.authenticated_iroh
+            || meta.content_type != "image/jpeg"
+            || value.bytes.len() > MAX_DATA
+        {
+            return Err(io::Error::other("Expected an authenticated ESP iroh JPEG"));
+        }
+        self.last = Some(id);
+        self.chunk = Cursor::new(esp_picture(
+            &meta.epoch,
+            meta.sequence,
+            meta.captured_at,
+            &meta.content_type,
+            &value.bytes,
+        ));
+        self.chunk.read(buf)
+    }
+}
+
+struct Ui {
+    poster: Poster,
+    status: Signal<Arc<str>>,
+    key: ImageKey,
+}
+const PREVIEW: [u32; 2] = [192, 108];
+const VIEWERS: [Viewer; 3] = [Viewer(1), Viewer(2), Viewer(3)];
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+impl Ui {
+    fn update(&self, report: String, preview: Option<Vec<u8>>) {
+        let (key, status) = (self.key, self.status);
+        self.poster.post(move |w| {
+            if w.peek(status).is_some() {
+                if let Some(samples) = preview {
+                    let rgba: Vec<u8> = samples.into_iter().flat_map(|y| [y, y, y, 255]).collect();
+                    w.set_image_pixels(key, PREVIEW, rgba.into());
+                }
+                w.set(status, report.into());
+            }
+        });
+    }
+}
+
+struct Camera {
+    engine: Arc<engine::Engine>,
+    handle: tokio::runtime::Handle,
+    signal: String,
+    place: u64,
+}
+impl Camera {
+    fn run(self, ui: &Ui, mut stop: mpsc::Receiver<()>) -> Result<String, String> {
+        let decoder = va::open()?;
+        let name = decoder.name().to_owned();
+        let pool = Pool::new(SURFACES, FULL_HD).ok_or("Invalid camera pool")?;
+        let mut feeds = Feeds::new(pool, vec![decoder]);
+        let channel = self
+            .handle
+            .block_on(self.engine.stream_channel(&self.signal, None))
+            .map_err(err)?;
+        if !channel.config.source_url.is_empty() || channel.config.value_type == "scalar" {
+            return Err("Select a memory-only camera Signal without an upstream URL".into());
+        }
+        let upstream = channel.clone();
+        let provider = EspWire::new(move || {
+            let stream = upstream.subscribe().map_err(err)?;
+            Ok(Box::new(Reader {
+                stream,
+                chunk: Cursor::default(),
+                last: None,
+            }))
+        });
+        let descriptor = Descriptor {
+            source: DOORWAY,
+            provider: "ailuros.wire".into(),
+            camera: "ESP camera".into(),
+            view: 0,
+            revision: 1,
+            binding: Binding {
+                place: self.place,
+                component: None,
+                frame: "room".into(),
+            },
+            pose: Known::Unknown,
+            motion: Motion::Static,
+            image: Image {
+                advertised: FULL_HD,
+                delivered: None,
+                encoding: Encoding::Jpeg,
+                still: false,
+                rate: Known::Unknown,
+            },
+            intrinsics: Known::Unknown,
+            shutter: Known::Unknown,
+            clock: Clock {
+                domain: "ESP wall clock".into(),
+                uncertainty_ns: Known::Unknown,
+            },
+        };
+        feeds
+            .attach(
+                descriptor,
+                Transport {
+                    endpoint: self.signal.clone(),
+                    credential: None,
+                },
+                Box::new(provider),
+            )
+            .map_err(err)?;
+        for viewer in VIEWERS {
+            feeds.grant(DOORWAY, viewer, Access::Pixels).map_err(err)?;
+        }
+        let mut authority = self.engine.watch_query_changes();
+        let started = Instant::now();
+        let mut recheck = started;
+        let mut last_ui = None;
+        let mut tick = Instant::now();
+        while matches!(stop.try_recv(), Err(mpsc::error::TryRecvError::Empty)) {
+            if recheck.elapsed() >= Duration::from_secs(1)
+                || authority.has_changed().unwrap_or(true)
+            {
+                authority.borrow_and_update();
+                let current = self
+                    .handle
+                    .block_on(self.engine.stream_channel(&self.signal, None))
+                    .map_err(err)?;
+                let settings = self
+                    .handle
+                    .block_on(self.engine.ailuros_receiver_settings())
+                    .map_err(err)?;
+                if !settings.enabled || !settings.iroh || !Arc::ptr_eq(&current, &channel) {
+                    return Err("Camera access changed".into());
+                }
+                recheck = Instant::now();
+            }
+            let now = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            feeds.pump(now);
+            let state = feeds.status(DOORWAY).ok_or("No camera status")?.clone();
+            if let lince_av::feed::Status::Failed(reason) = &state {
+                return Err(reason.clone());
+            }
+            if last_ui.as_ref() != Some(&state) || tick.elapsed() >= Duration::from_millis(160) {
+                tick = Instant::now();
+                last_ui = Some(state.clone());
+                let views = VIEWERS
+                    .into_iter()
+                    .map(|v| feeds.view(DOORWAY, v, now).map_err(err))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let stats = feeds.stats(DOORWAY).ok_or("Missing camera counters")?;
+                let mut report = format!(
+                    "{name} · place {} · {state:?}\n{} decoded · {} malformed · {} unsupported · {} dropped",
+                    self.place, stats.decoded, stats.malformed, stats.unsupported, stats.dropped
+                );
+                let mut preview = None;
+                if let Some(lease) = views[0].pixels.as_ref() {
+                    let shared = views
+                        .iter()
+                        .filter(|v| v.pixels.as_ref().is_some_and(|p| p.same(lease)))
+                        .count();
+                    let buffer = lease.dma_buf().ok_or("No hardware surface")?;
+                    report.push_str(&format!("\n{:?} · generation {} · {shared} viewers on surface {} · linear NV12 dma-buf · pitch {} · offsets {:?}",lease.size(),feeds.generation(DOORWAY).unwrap_or_default(),lease.id(),lease.layout().pitch,buffer.offsets()));
+                    preview = lease.luma_sampled(PREVIEW);
+                    if preview.is_none() {
+                        report.push_str("\nDriver does not allow CPU preview mapping");
+                    }
+                }
+                ui.update(report, preview);
+            }
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        for viewer in VIEWERS {
+            feeds.revoke(DOORWAY, viewer).map_err(err)?;
+        }
+        Ok(format!(
+            "Revoked · {} held surfaces · {} frame references",
+            feeds.pool().held(),
+            feeds.refs_held(DOORWAY)
+        ))
+    }
+}
+
+pub(crate) fn show(w: &mut World, page: NodeIdx) {
+    use image::ImageEncoder;
+    let Some(setup) = w.ext::<Setup>() else {
+        return;
+    };
+    let fill = || LayoutStyle::default().w(Sizing::Fill(1.));
+    let status = w.signal(Arc::<str>::from(
+        "Waiting for an authenticated Ailuros camera.",
+    ));
+    look::paragraph(
+        w,
+        page,
+        look::SMALL,
+        look::MUTED,
+        "Enable the Cell’s iroh hardware receiver and select an enrolled JPEG camera Signal. The three local viewers share one surface. The preview samples its luma plane.",
+    );
+    let signal = look::input(w, page, fill(), "Camera Signal UID", "", 64);
+    let place = look::input(w, page, fill(), "Place number", "", 24);
+    let mut png = Vec::new();
+    let blank = vec![0; PREVIEW[0] as usize * PREVIEW[1] as usize];
+    if image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&blank, PREVIEW[0], PREVIEW[1], image::ExtendedColorType::L8)
+        .is_err()
+    {
+        return;
+    }
+    let key = w.image_from_bytes(png.into());
+    w.image(
+        page,
+        LayoutStyle::default().fixed(192., 108.),
+        Visual::NONE,
+        key,
+        ImageFit::Contain,
+    );
+    let running = std::rc::Rc::new(std::cell::RefCell::new(None::<mpsc::Sender<()>>));
+    let start = running.clone();
+    look::button(w, page, "Attach camera and grant three views", move |w| {
+        if start.borrow().as_ref().is_some_and(|tx| !tx.is_closed()) {
+            return;
+        }
+        let (Some(handle), Some(engine)) = (setup.0.runtime(), setup.0.engine()) else {
+            return;
+        };
+        let signal = look::field_text(w, signal);
+        let Ok(place) = look::field_text(w, place).parse::<u64>() else {
+            w.set(status, "Enter a numeric place ID".into());
+            return;
+        };
+        if place == 0 || !nucleus::valid_uid(&signal, "r") {
+            w.set(status, "Select a place and camera Signal UID".into());
+            return;
+        }
+        let camera = Camera {
+            engine,
+            handle,
+            signal,
+            place,
+        };
+        let ui = Ui {
+            poster: w.poster(),
+            status,
+            key,
+        };
+        let (tx, rx) = mpsc::channel(1);
+        *start.borrow_mut() = Some(tx);
+        let blank = blank.clone();
+        if std::thread::Builder::new()
+            .name("camera-vaapi".into())
+            .spawn(move || {
+                let report = camera.run(&ui, rx).unwrap_or_else(|e| e);
+                ui.update(report, Some(blank));
+            })
+            .is_err()
+        {
+            w.set(status, "Could not start the camera worker".into());
+        }
+    });
+    look::button(w, page, "Revoke all three views", move |_| {
+        if let Some(tx) = running.borrow().as_ref() {
+            let _ = tx.try_send(());
+        }
+    });
+    look::value_label(
+        w,
+        page,
+        fill(),
+        look::BODY,
+        look::INK,
+        "Live camera",
+        move |w| w.get(status),
+    );
+}

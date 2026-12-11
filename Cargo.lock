@@ -8927,6 +8927,7 @@ dependencies = [
  "lince-world",
  "lingua",
  "nucleus",
+ "pkg-config",
  "protein",
  "pulldown-cmark",
  "resvg",

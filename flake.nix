@@ -54,6 +54,8 @@
           dbus
           libpulseaudio
           libGL
+          libva
+          ffmpeg
           libdrm
           (displayInfoPackage pkgs)
           libgbm

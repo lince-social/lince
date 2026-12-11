@@ -481,6 +481,7 @@ enum Page {
     Vision,
     Federation,
     Inventory,
+    Cameras,
     Clocks,
     DevicePorts,
     SharedArea,
@@ -1945,6 +1946,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // stall, revocations and a save with no frame, in a thread of its own.
         let l = lab.clone();
         look::button(w, panel_row, super::camera_feeds::TITLE, move |w| {
+            w.set(page, Page::Cameras)
+        });
+        look::button(w, panel_row, "Synthetic camera feeds", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::camera_feeds::WORKING);
@@ -2286,6 +2290,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         motion_replay::show(w, body, &motion_replay_state, motion_replay_revision)
                     });
+                    return;
+                }
+                Page::Cameras => {
+                    w.untrack(|w| super::camera_feeds::live::show(w, body));
                     return;
                 }
                 Page::Inventory => {

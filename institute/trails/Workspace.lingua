@@ -321,6 +321,8 @@ On success draw the candidate over the terrain in the scene. Compare withheld la
 
 ### 094 · Attach a live camera to a place
 
+**Coded.** Camera feeds can consume an enabled Ailuros iroh Signal and use VA-API JPEG decode with linear NV12 export on Linux. The Signal publisher still validates JPEGs on CPU. Check the FFmpeg and libva development headers, actual driver support and surface leases with hardware. Record an unavailable backend explicitly.
+
 `crates/av/src/feed/decode.rs` uses `SurfaceDouble`. Connect `EspWire` to the real device stream over iroh and demonstrate one hardware decoder path (VA-API or Vulkan Video) for 1080p JPEG or H.264. Verify shared linear NV12 dma-buf surfaces with 64-byte-aligned pitch and report the actual backend.
 
 On a real camera, show that three viewers reference one decoded surface, no raw frame goes through a pipe and revoke leaves zero leases. Repeat through a format change and a stall. Keep descriptors free of frame data.

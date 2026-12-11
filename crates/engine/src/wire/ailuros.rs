@@ -146,7 +146,7 @@ impl Wire {
                             session.metadata(text)?;
                         }
                         Kind::Data => {
-                            let receipt = session.publish(&self.engine, &frame.payload).await?;
+                            let receipt = session.publish_iroh(&self.engine, &frame.payload).await?;
                             control(&mut writer, receipt).await?;
                         }
                     }

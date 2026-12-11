@@ -137,12 +137,12 @@ pub(crate) fn run() {
     }
     assert!(!selected.contains(&records["clean-manufacturing"].uid));
     // The Ergon round-1 and round-2 blocks of 2026-12-10/11 (Ergon-Claude.md) added sources and
-    // lessons to the mathematics, physics and chemistry subjects: 3752 documents became 5373.
-    assert_eq!(publication.documents.len(), 5373);
+    // lessons across the natural and applied subjects: 3752 documents became 6505.
+    assert_eq!(publication.documents.len(), 6505);
     let identities: BTreeSet<_> = records.values().map(|record| record.uid.clone()).collect();
     // 82f2ac814 added the eleven OSSU study-route Records to Computing.lingua, so the documents
     // carry eleven more Records than there are documents.
-    assert_eq!(identities.len(), 5384);
+    assert_eq!(identities.len(), 6516);
     for document in publication.documents.iter().filter(|document| {
         document.project.records.iter().any(|record| {
             record.slug.as_deref().is_some_and(|slug| {
@@ -540,7 +540,7 @@ pub(crate) fn run() {
     let (reopened, _) = relocate(&publication, &library, temporary.path());
     assert_eq!(learning_edges(&reopened, "hephaestus"), expected_map);
     assert_eq!(learning_edges(&reopened, "hephaestus-core"), expected_core);
-    assert_eq!(reopened.documents.len(), 5373);
+    assert_eq!(reopened.documents.len(), 6505);
     programs::assert_relocated(&records, &reopened);
     assert_eq!(
         learning_edges(&reopened, "math-structures"),

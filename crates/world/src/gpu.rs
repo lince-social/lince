@@ -52,6 +52,8 @@ pub mod object_flags {
     pub const SPLATS: u32 = 1 << 19;
     /// A terrain tile: its material is the ground's, its pattern follows world coordinates.
     pub const TERRAIN: u32 = 1 << 20;
+    /// Drawn back to front with depth writes disabled.
+    pub const TRANSLUCENT: u32 = 1 << 21;
 }
 
 /// A material: one row of the material table (C9.1). 64 bytes.

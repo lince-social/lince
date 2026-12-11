@@ -130,6 +130,8 @@ Persist annotations in the shared store. Find the same structure from the side a
 
 ### 046 · Choose the behavior detail of one occurrence
 
+**Coded.** Lamp A switches between 48 and 6 shade segments independently of the timer. Image demand owns a separate 320 × 240 camera that coalesces changes and cancels its pending timer on close. Check actual submission counts, triangles and idle behavior.
+
 `crates/interface/src/driver/behavior_detail.rs` tests policy and timers. Connect the mesh flag and camera demand to actual Stage work. Lowering Lamp A's mesh must reduce submitted triangles with the timer trace unchanged. Changing behavior policy must leave the chosen mesh intact.
 
 Measure camera draws and pixels with zero, one and then zero consumers. Idle demand must cost zero draws and pixels. Limit one consumer to 320 × 240 at 15 frames/s (1,152,000 pixels/s) and release demand on close.
@@ -480,6 +482,8 @@ Check the 64-net, 64-cell and 64 KiB source bounds. Test delivery and retained-t
 Connect native receipt, reservation, production and partial-delivery forms to the accepted operations. Retry delivery of 7 of 20 and verify one effect and traceability to the supplier lot. Run the ignored `million_postings` measurement in `crates/store/tests/inventory.rs` and record elapsed time for 500,000 receipts, 1,000,000 postings and the indexed balance read.
 
 ### 105a · See a scenario's future in the scene
+
+**Coded.** The authorized rows drive opaque geometry, a depth-tested translucent pass, a crossed fence and a solid segment joining the tank positions. Check rendered pixels at every date and after changing principals, keeping or discarding.
 
 `crates/interface/src/operations/scene.rs` already checks scenario counts, access and receipts. Drive the 3D material and line passes from `ScenarioScene::view`. Use translucency for future parts, a removal marker for the old fence and a line between the water tank's old and new positions.
 

@@ -216,11 +216,12 @@ fn fs_main(in: WorldOut) -> @location(0) vec4<f32> {
     if (m.flags & MF_CUTOUT) != 0u && base.a < 0.5 {
         discard;
     }
+    let alpha = select(1.0, base.a, (o.material_flags & OF_TRANSLUCENT) != 0u);
     if (m.flags & MF_LIT) == 0u {
-        return vec4<f32>(base.rgb + m.emissive, 1.0);
+        return vec4<f32>((base.rgb + m.emissive) * alpha, alpha);
     }
     let receive = (m.flags & MF_RECEIVE) != 0u && (o.material_flags & OF_NO_RECEIVE) == 0u;
-    return vec4<f32>(shade(in.rel, in.normal, base.rgb, m, o.lights, receive), 1.0);
+    return vec4<f32>(shade(in.rel, in.normal, base.rgb, m, o.lights, receive) * alpha, alpha);
 }
 
 // ── the ground: the canvas plane z = 0, drawn after opaque geometry, depth-tested ───────────

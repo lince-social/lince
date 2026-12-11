@@ -154,6 +154,7 @@ pub struct WorldPipelines {
     pub(crate) set_layout: vk::DescriptorSetLayout,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) opaque: vk::Pipeline,
+    pub(crate) translucent: vk::Pipeline,
     pub(crate) ground: vk::Pipeline,
     pub(crate) splat_set_layout: vk::DescriptorSetLayout,
     pub(crate) splat_layout: vk::PipelineLayout,
@@ -245,6 +246,7 @@ impl WorldPipelines {
             set_layout,
             layout,
             opaque: vk::Pipeline::null(),
+            translucent: vk::Pipeline::null(),
             ground: vk::Pipeline::null(),
             splat_set_layout: vk::DescriptorSetLayout::null(),
             splat_layout: vk::PipelineLayout::null(),
@@ -262,6 +264,20 @@ impl WorldPipelines {
             cache,
             layout,
             &lince_world::shaders::OPAQUE,
+            &shaders.opaque_vs,
+            Some(&shaders.opaque_fs),
+            layer,
+        )?;
+        this.translucent = create_pass(
+            dev,
+            cache,
+            layout,
+            &PassDesc {
+                name: "world-translucent",
+                depth_write: false,
+                blend: Blend::PremultipliedOver,
+                ..lince_world::shaders::OPAQUE
+            },
             &shaders.opaque_vs,
             Some(&shaders.opaque_fs),
             layer,
@@ -323,6 +339,7 @@ impl Drop for WorldPipelines {
             let dev = &self.shared.device;
             for p in [
                 self.opaque,
+                self.translucent,
                 self.ground,
                 self.splats,
                 self.shadow,

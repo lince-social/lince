@@ -81,6 +81,7 @@ const OF_NO_CAST: u32 = 131072u;
 const OF_NO_RECEIVE: u32 = 262144u;
 const OF_SPLATS: u32 = 524288u;
 const OF_TERRAIN: u32 = 1048576u;
+const OF_TRANSLUCENT: u32 = 2097152u;
 
 // material flags
 const MF_LIT: u32 = 1u;

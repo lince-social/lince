@@ -63,6 +63,7 @@ pub(crate) mod action_binding;
 pub mod anatomy_reference;
 pub mod articulated;
 mod behavior_detail;
+mod spatial_sample;
 pub mod bench_castle;
 pub mod bound_hatch;
 pub mod bracket_editor;

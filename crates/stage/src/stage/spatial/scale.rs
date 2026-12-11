@@ -177,6 +177,7 @@ struct Batch {
     indices: Vec<u32>,
     objects: Vec<ObjectGpu>,
     commands: Vec<DrawIndexed>,
+    opaque: u32,
     vertex_offsets: HashMap<usize, (i32, usize)>,
     index_offsets: HashMap<usize, (u32, u32)>,
 }
@@ -191,52 +192,67 @@ impl Batch {
         self.commands.clear();
         self.vertex_offsets.clear();
         self.index_offsets.clear();
-        for instance in view.instances.iter() {
-            let m = &instance.mesh;
-            let (vertex_offset, count) = *self
-                .vertex_offsets
-                .entry(m.vertices.as_ptr() as usize)
-                .or_insert_with(|| {
-                    let start = self.vertices.len();
-                    if m.vertices.len() <= CAP[0] as usize - start {
-                        self.vertices.extend_from_slice(&m.vertices);
-                    }
-                    (start as i32, self.vertices.len() - start)
+        self.opaque = 0;
+        // Keep the producer's depth order within each group.
+        for transparent in [false, true] {
+            for instance in view
+                .instances
+                .iter()
+                .filter(|i| (i.tint >> 24 < 255) == transparent)
+            {
+                if !transparent {
+                    self.opaque += 1;
+                }
+                let m = &instance.mesh;
+                let (vertex_offset, count) = *self
+                    .vertex_offsets
+                    .entry(m.vertices.as_ptr() as usize)
+                    .or_insert_with(|| {
+                        let start = self.vertices.len();
+                        if m.vertices.len() <= CAP[0] as usize - start {
+                            self.vertices.extend_from_slice(&m.vertices);
+                        }
+                        (start as i32, self.vertices.len() - start)
+                    });
+                if count == 0 || count != m.vertices.len() {
+                    return false;
+                }
+                let (first_index, max) = *self
+                    .index_offsets
+                    .entry(m.indices.as_ptr() as usize)
+                    .or_insert_with(|| {
+                        let start = self.indices.len();
+                        if m.indices.len() > CAP[1] as usize - start {
+                            return (0, u32::MAX);
+                        }
+                        self.indices.extend_from_slice(&m.indices);
+                        (
+                            start as u32,
+                            m.indices.iter().copied().max().unwrap_or(u32::MAX),
+                        )
+                    });
+                if max as usize >= count {
+                    return false;
+                }
+                self.commands.push(DrawIndexed {
+                    index_count: m.indices.len() as u32,
+                    instance_count: 1,
+                    first_index,
+                    vertex_offset,
+                    first_instance: self.objects.len() as u32,
                 });
-            if count == 0 || count != m.vertices.len() {
-                return false;
-            }
-            let (first_index, max) = *self
-                .index_offsets
-                .entry(m.indices.as_ptr() as usize)
-                .or_insert_with(|| {
-                    let start = self.indices.len();
-                    if m.indices.len() > CAP[1] as usize - start {
-                        return (0, u32::MAX);
-                    }
-                    self.indices.extend_from_slice(&m.indices);
-                    (
-                        start as u32,
-                        m.indices.iter().copied().max().unwrap_or(u32::MAX),
-                    )
+                self.objects.push(ObjectGpu {
+                    model: instance.model,
+                    cell: instance.cell,
+                    material_flags: if transparent {
+                        lince_world::gpu::object_flags::TRANSLUCENT
+                    } else {
+                        0
+                    },
+                    lights: 0xffffff00,
+                    tint: instance.tint,
                 });
-            if max as usize >= count {
-                return false;
             }
-            self.commands.push(DrawIndexed {
-                index_count: m.indices.len() as u32,
-                instance_count: 1,
-                first_index,
-                vertex_offset,
-                first_instance: self.objects.len() as u32,
-            });
-            self.objects.push(ObjectGpu {
-                model: instance.model,
-                cell: instance.cell,
-                material_flags: 0,
-                lights: 0xffffff00,
-                tint: instance.tint,
-            });
         }
         true
     }
@@ -302,7 +318,15 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
-        enc.world_pass(wb, layer, view_off, cmds, b.commands.len() as u32, [w, h])?;
+        enc.world_pass_with_overlay(
+            wb,
+            layer,
+            view_off,
+            cmds,
+            b.commands.len() as u32,
+            b.opaque,
+            [w, h],
+        )?;
         entry.recording = Some(enc.serial());
     }
     Ok(())

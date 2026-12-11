@@ -289,6 +289,8 @@ Render adjacent steps across ±180° and through 90° latitude. Compare horizon 
 
 ### 087 · Find and revisit a place within a city budget
 
+**Coded.** Bookmarks keep tile names and can be saved as an offline route. Each leg takes 60 simulated seconds. Follow at time supports reversals and reports current and peak tile bytes against a selectable cap. A locally approved edit publishes a new immutable index for both map rows and search. Exercise 30 minutes, cache release, cancellation and full-disk failures.
+
 `compact_city_queries_names_and_boxes` in `crates/world/src/city_index.rs` covers 100,000 features under 3.2 MB. Save a route between bookmarks, follow it offline and identify the coarse fallback for a missing tile. Replay 30 minutes of navigation, searches, edits, reversals and cancellations using simulated time.
 
 Record the configured working-set cap and peak residency over repeated loops. History must not accumulate resident tiles and closing the last view releases demand. Inject disk-full failure during index publication and cache writes. Verify temporary files disappear and the previous index still opens. An authorized delta must reach both the search index and map table.

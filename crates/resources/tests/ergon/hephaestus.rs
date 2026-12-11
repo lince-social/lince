@@ -137,11 +137,20 @@ pub(crate) fn run() {
     }
     assert!(!selected.contains(&records["clean-manufacturing"].uid));
     // The combined natural and applied subjects include all three rounds of the Ergon trails.
-    assert_eq!(publication.documents.len(), 6863);
+    assert_eq!(publication.documents.len(), 6864);
     let identities: BTreeSet<_> = records.values().map(|record| record.uid.clone()).collect();
-    // 82f2ac814 added the eleven OSSU study-route Records to Computing.lingua, so the documents
-    // carry eleven more Records than there are documents.
-    assert_eq!(identities.len(), 6874);
+    // Computing has eleven additional study routes. The beginner electronics document
+    // has an entrance and thirty numbered chapters.
+    assert_eq!(identities.len(), 6905);
+    let electronics = records["basic-eletronics"];
+    assert!(records["computing-map"].body.contains(&electronics.uid));
+    for number in 1..=30 {
+        let slug = format!("basic-eletronics-{number:02}");
+        assert!(records[slug.as_str()].assertions.iter().any(|assertion| {
+            assertion.predicate == "part-of"
+                && assertion.object_slug.as_deref() == Some("basic-eletronics")
+        }));
+    }
     for document in publication.documents.iter().filter(|document| {
         document.project.records.iter().any(|record| {
             record.slug.as_deref().is_some_and(|slug| {
@@ -539,7 +548,7 @@ pub(crate) fn run() {
     let (reopened, _) = relocate(&publication, &library, temporary.path());
     assert_eq!(learning_edges(&reopened, "hephaestus"), expected_map);
     assert_eq!(learning_edges(&reopened, "hephaestus-core"), expected_core);
-    assert_eq!(reopened.documents.len(), 6863);
+    assert_eq!(reopened.documents.len(), 6864);
     programs::assert_relocated(&records, &reopened);
     assert_eq!(
         learning_edges(&reopened, "math-structures"),

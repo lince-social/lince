@@ -1,3 +1,4 @@
+Import "Basic Eletronics.lingua"
 Import "foundations-of-computer-science/Foundations-of-computer-science.lingua"
 Import "algorithms-and-data-structures/Algorithms-and-data-structures.lingua"
 Import "programming-languages-and-implementation/Programming-languages-and-implementation.lingua"
@@ -138,7 +139,7 @@ Use the linked courses and their assignments as your primary study materials. Ea
 
 The major branches include foundations and algorithms; programming and software construction; architecture and operating systems; data and networks; interaction and intelligent systems; and scientific, embedded and emerging computation. Electronic devices and fabrication connect to physics, materials and engineering without making those full disciplines prerequisites for a first program.
 
-[Reproducible computational work](../inquiry/reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ) provides shared introductory programming and advanced investigation. [Basic electronics](Basic Eletronics.lingua) supplies a hardware entrance.
+[Reproducible computational work](../inquiry/reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ) provides shared introductory programming and advanced investigation. [Basic electronics](Basic Eletronics.lingua#r_N1743SGRWHGCB390Y7MQJ3T7BJ) starts with a complete circuit and leads through components, digital logic, firmware and communication buses to a connected environmental monitor. The course includes troubleshooting, review problems and annotated sources. Follow [Electronic engineering](../engineering/electronic-engineering/Electronic-engineering.lingua#r_3XDE57GNM183YEXKY3KJ9FDYAM) for circuit design and measurement, or [Computer engineering and architecture](../engineering/computer-engineering-and-architecture/Computer-engineering-and-architecture.lingua#r_63J2PMJE6ZB6G4AC6XFP41TMVB) for processors, memory and hardware–software interfaces.
 
 **For the six-area Hephaestus route**, begin with [representations, procedures and computational evidence](core/Representations-procedures-and-computational-evidence.lingua#r_0D60F81B61A757D44B6977320D).
 

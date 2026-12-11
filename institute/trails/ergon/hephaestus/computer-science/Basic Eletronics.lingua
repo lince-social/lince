@@ -1,4 +1,4 @@
-Basic Eletronics (@basic-eletronics: 0, is #chapter) {
+Basic Eletronics (@basic-eletronics: 0, is #chapter) { r_N1743SGRWHGCB390Y7MQJ3T7BJ
 A beginner's trail from electric circuits to connected embedded systems. Electronics studies how circuits control electrical energy and represent, process, and communicate information. The filename preserves the requested name; the field is normally spelled electronics.
 
 Read the chapters in their numbered order. Each chapter explains a piece of the next one. You need arithmetic, a willingness to measure, and no previous electronics experience. By the end, you should be able to explain a circuit, calculate basic component values, distinguish a chip from a board, choose compatible modules, and describe how an ESP device measures something and sends it over Wi-Fi.
@@ -22,9 +22,9 @@ All construction exercises use isolated, current-limited low-voltage DC power. L
 Keep a notebook with the schematic, exact part numbers, calculations, predicted measurements, actual measurements, firmware version, and what changed. Understanding means being able to predict a result, measure it, and explain the difference.
 
 The trail contains 30 ordered chapters: electrical quantities; Ohm's law; power; circuit laws; resistors; measurement; capacitors; inductors; diodes; transistors; analog signals; digital logic; chips; processors and memory; power supplies; prototyping; firmware; GPIO; communication buses; ESP families; Wi-Fi hardware; expansion modules; networking; connected firmware; power management; datasheets; a complete project; troubleshooting; review; and sources.
-}
+} r_N1743SGRWHGCB390Y7MQJ3T7BJ
 
-01 Electrical quantities and a complete circuit (@basic-eletronics-01: 0, is #chapter, #part-of @basic-eletronics: 1) {
+01 Electrical quantities and a complete circuit (@basic-eletronics-01: 0, is #chapter, #part-of @basic-eletronics: 1) { r_MRN4P9A0ZMN1A811PJPJF1A7XX
 ## Charge, current, voltage, and resistance
 
 Electric charge is a property of matter. Electrons carry negative charge. In a metal, some electrons can move through the material. A conductor allows charge to move easily; an insulator strongly resists that movement. Copper is a common conductor. Plastic around a wire is an insulator.
@@ -61,9 +61,9 @@ Capitalization matters: MΩ and mΩ differ by a billion. Convert quantities to c
 A compact calculation shortcut is V / kΩ = mA: 3.3 V / 2.2 kΩ = 1.5 mA. Keep units on the page so that a missing factor of 1,000 is visible. Electrical symbols and physical parts are different things: a schematic resistor symbol expresses a connection and value, while a real resistor also has a package, tolerance, and ratings.
 
 Checkpoint: explain why a voltage measurement needs two points and why a disconnected load draws no steady conduction current through the broken path.
-}
+} r_MRN4P9A0ZMN1A811PJPJF1A7XX
 
-02 Ohm's law and its limits (@basic-eletronics-02: 0, is #chapter, #part-of @basic-eletronics: 2) {
+02 Ohm's law and its limits (@basic-eletronics-02: 0, is #chapter, #part-of @basic-eletronics: 2) { r_SQAH749S8W95R20785H1Z73KV0
 For a resistor operating approximately linearly at a given temperature:
 
 - V = I × R.
@@ -83,9 +83,9 @@ An ideal voltage source maintains its voltage regardless of load current; an ide
 For example, an illustrative 3.3 V source with 1 Ω total source-and-wire resistance loses 0.2 V at 200 mA, leaving 3.1 V at the load. A multimeter at the source may miss the problem at the device. A short does not produce mathematically infinite current in a real circuit: source resistance, wiring, current limiting, and damage determine it.
 
 Exercise: predict the current through 2.2 kΩ at 3.3 V and through 470 Ω at 5 V. Answers: 1.5 mA and approximately 10.6 mA. Draw each complete circuit before measuring it.
-}
+} r_SQAH749S8W95R20785H1Z73KV0
 
-03 Power, energy, and heat (@basic-eletronics-03: 0, is #chapter, #part-of @basic-eletronics: 3) {
+03 Power, energy, and heat (@basic-eletronics-03: 0, is #chapter, #part-of @basic-eletronics: 3) { r_THS6DJ9TNZB6ZE2P5AVY0KFTKD
 Power is the rate of energy transfer. At any instant, p(t) = v(t) × i(t), using voltage and current at the same component. For constant DC, P = V × I. Its unit is the watt, W. Combining this with Ohm's law gives resistor power P = I²R = V²/R. For changing waveforms, average the instantaneous power; multiplying average voltage by average current is not generally correct.
 
 When the chosen current arrow enters a component's positive-voltage terminal, positive power means it absorbs energy. A source delivering power has negative absorbed power under that convention. This sign rule makes energy accounting consistent: the power delivered by sources equals what loads absorb plus any increase in stored energy.
@@ -103,9 +103,9 @@ Efficiency is η = Pout / Pin. If a converter supplies 3.3 V at 100 mA with an a
 For an approximate steady thermal estimate, temperature rise = dissipated power × thermal resistance. A hypothetical 0.34 W loss with an applicable 100 °C/W junction-to-ambient resistance suggests a 34 °C rise. Board copper, airflow, enclosure, and nearby heat sources affect that resistance; the package's headline thermal number is not a universal measurement of your assembly.
 
 Checkpoint: a component's voltage rating, current rating, and power rating constrain different things. Explain why satisfying one does not guarantee satisfying the others.
-}
+} r_THS6DJ9TNZB6ZE2P5AVY0KFTKD
 
-04 Series, parallel, and Kirchhoff's laws (@basic-eletronics-04: 0, is #chapter, #part-of @basic-eletronics: 4) {
+04 Series, parallel, and Kirchhoff's laws (@basic-eletronics-04: 0, is #chapter, #part-of @basic-eletronics: 4) { r_MH5QG1XA6XDVPEM86E259D0GBJ
 A node is a set of electrically connected points treated as having one voltage in the ideal-wire model. A branch connects nodes through one or more elements. Wires are often modeled as ideal connections at low frequency, but real wires have resistance and inductance. Two components are in series only if their shared junction offers no other current path; physical placement in a row does not establish series connection.
 
 In series, components carry the same current. Resistances add: Rtotal = R1 + R2. Across 5 V, a 1 kΩ resistor followed by 2 kΩ gives 3 kΩ total, 1.67 mA current, and voltage drops of approximately 1.67 V and 3.33 V.
@@ -149,9 +149,9 @@ A linear circuit viewed from two terminals can often be replaced by its open-cir
 For a resistor network containing independent sources, find Rth by replacing ideal voltage sources with shorts and ideal current sources with opens, then looking into the terminals. Dependent sources require a test-source method. This is a calculation procedure on a model, not an instruction to short a powered bench supply. The equivalent Norton form uses current In = Vth/Rth in parallel with Rth. These simple DC forms need extension for nonlinear or frequency-dependent circuits. [MIT's circuit-analysis lessons](https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/video_galleries/video-lectures/).
 
 Exercise: calculate the midpoint of two 10 kΩ resistors at 3.3 V. Then add a 10 kΩ load from midpoint to ground. Answers: 1.65 V unloaded, 1.10 V loaded.
-}
+} r_MH5QG1XA6XDVPEM86E259D0GBJ
 
-05 Resistors, pull-ups, and choosing real parts (@basic-eletronics-05: 0, is #chapter, #part-of @basic-eletronics: 5) {
+05 Resistors, pull-ups, and choosing real parts (@basic-eletronics-05: 0, is #chapter, #part-of @basic-eletronics: 5) { r_C8WX1Y4KZZKFERGN94C1TWCHAJ
 Resistors limit current, divide voltage, establish bias conditions, sense current, and define logic states. Resistance is only one specification: tolerance, power, maximum working voltage, temperature coefficient, package, and pulse capability can matter.
 
 A 1 kΩ resistor with ±5% tolerance may be between 950 Ω and 1,050 Ω under its specified conditions. Standard value series explain why values such as 220 Ω, 330 Ω, and 4.7 kΩ are common. A marking such as 4R7 means 4.7 Ω; 4k7 means 4.7 kΩ. Surface-mount marking systems vary, and very small parts may have no marking.
@@ -167,9 +167,9 @@ Two further applications connect resistance to measurement. A current-sense shun
 For worst-case design, use the limits in the direction that creates the risk. At a fixed maximum supply voltage, the minimum resistance gives the largest current and resistor power. A nominal 1 kΩ ±5% part at exactly 5 V could carry 5/950 ≈ 5.26 mA. A higher power rating allows more heat dissipation; it does not change the intended resistance.
 
 Checkpoint: draw a button that always has a defined state and calculate the current while pressed.
-}
+} r_C8WX1Y4KZZKFERGN94C1TWCHAJ
 
-06 Measuring without changing the circuit into a fault (@basic-eletronics-06: 0, is #chapter, #part-of @basic-eletronics: 6) {
+06 Measuring without changing the circuit into a fault (@basic-eletronics-06: 0, is #chapter, #part-of @basic-eletronics: 6) { r_A0MKGVY6E6CXS448SGHCC1CB07
 A digital multimeter can measure voltage, resistance, continuity, and often current and diode voltage. Select the correct function, socket, and range before connecting it.
 
 Measure voltage in parallel: put the probes across the two points of interest. For DC, the display sign shows polarity relative to the probes. A voltmeter has high input resistance, but it can still load very high resistance circuits.
@@ -191,9 +191,9 @@ For a scope, learn vertical volts per division, horizontal time per division, tr
 Instrument digits do not equal guaranteed accuracy. A meter specification such as a percentage of reading plus counts depends on range and conditions. Record enough significant digits to answer the question, with uncertainty appropriate to the instrument and parts. Compare a measurement against a predicted interval, not an impossibly exact ideal number.
 
 Exercise: predict and measure a resistor's resistance, its powered voltage, and the circuit current. Compare the measured current with V/R and explain tolerance and instrument loading.
-}
+} r_A0MKGVY6E6CXS448SGHCC1CB07
 
-07 Capacitors, time, and decoupling (@basic-eletronics-07: 0, is #chapter, #part-of @basic-eletronics: 7) {
+07 Capacitors, time, and decoupling (@basic-eletronics-07: 0, is #chapter, #part-of @basic-eletronics: 7) { r_HGTJXJE3YZ8H1MYT9KMF24VZ9H
 A capacitor stores energy in an electric field between conductors separated by an insulating dielectric. Capacitance, C, is measured in farads, F. Charge and voltage relate through Q = C × V for an ideal constant capacitance.
 
 Its current follows I = C × dV/dt for constant C, with current defined into the terminal whose voltage is positive. The derivative means voltage slope: for example, 1 V per millisecond across 1 µF corresponds to 1 mA. Charge moves onto and off the plates; conduction through an intact ideal dielectric is not needed for this circuit current. An ideal capacitor draws no steady current when its voltage is constant. Real capacitors leak and have equivalent series resistance, ESR, and inductance, ESL.
@@ -237,9 +237,9 @@ Ceramic capacitors are commonly unpolarized. High-permittivity types such as X5R
 ESR adds an immediate load-step drop of approximately ΔI × ESR and produces heating under ripple current. ESL makes impedance rise at sufficiently high frequency; capacitors have a self-resonant region, so a physically large capacitor is not automatically a better high-frequency bypass. More capacitance cannot supply energy indefinitely or correct an unstable regulator by assumption.
 
 Exercise: calculate the time constant of 100 kΩ and 1 µF. Explain why increasing capacitance may reduce a reset problem without fixing an undersized supply.
-}
+} r_HGTJXJE3YZ8H1MYT9KMF24VZ9H
 
-08 Inductors, magnetic fields, and changing current (@basic-eletronics-08: 0, is #chapter, #part-of @basic-eletronics: 8) {
+08 Inductors, magnetic fields, and changing current (@basic-eletronics-08: 0, is #chapter, #part-of @basic-eletronics: 8) { r_E5WW7Y4121GSR7XME0K38E8XGK
 An inductor stores energy in a magnetic field. Inductance, L, is measured in henries, H. Its ideal voltage follows V = L × dI/dt. It opposes rapid changes in current rather than simply opposing all current. Stored energy is E = ½LI².
 
 Here dI/dt is current slope. With 1 V across an ideal 1 mH inductor, current initially changes at 1,000 A/s, or 1 A per millisecond. Finite voltage cannot change its current instantly. In a series R–L circuit driven by a DC step, current approaches V/R with time constant τ = L/R. An ideal inductor has zero voltage at constant current, while a real winding still drops I × Rwinding.
@@ -271,9 +271,9 @@ Use complex impedance when combining sinusoidal voltages that have different pha
 For a series RLC circuit, |Z| = √(R² + (XL − XC)²). At f0 = 1/(2π√(LC)), the ideal inductive and capacitive reactances cancel. Real resistance limits the resulting current and damps oscillation. Resonance explains both useful tuning and unwanted ringing in wiring and power networks. For sinusoidal voltage and current, average power is Vrms × Irms × cos(φ), where φ is their phase difference. Ideal reactances exchange stored energy with the source and absorb zero average power. [Series RLC analysis](https://openstax.org/books/university-physics-volume-2/pages/15-3-rlc-series-circuits-with-ac).
 
 Checkpoint: explain why a relay coil needs a driver and usually a suppression path rather than a direct GPIO connection.
-}
+} r_E5WW7Y4121GSR7XME0K38E8XGK
 
-09 Diodes and LEDs (@basic-eletronics-09: 0, is #chapter, #part-of @basic-eletronics: 9) {
+09 Diodes and LEDs (@basic-eletronics-09: 0, is #chapter, #part-of @basic-eletronics: 9) { r_B45X6MVRE4NM21SG4BKNHXEC1J
 A diode conducts much more easily in one direction than the other. The anode and cathode define its orientation; a package band often marks the cathode, but verify the part drawing. Forward voltage depends on current, material, and temperature. A diode is not an ideal one-way wire.
 
 In a p–n junction diode, adjoining semiconductor regions create a depletion region and an internal electric field. Forward bias reduces the barrier to carrier flow; reverse bias widens the depleted region and usually allows only small leakage until breakdown. Chapter 13 explains the carriers and doping. A diode's current rises steeply with forward voltage, so a silicon diode does not have a universal fixed 0.7 V drop or a perfectly sharp turn-on point.
@@ -295,9 +295,9 @@ A blue or white LED can have a forward voltage close to 3.3 V, leaving little co
 The longest lead is often the anode on a new through-hole LED, but trimmed leads and unfamiliar packages make that an unreliable final test. Use its datasheet or a suitable diode-test function.
 
 Exercise: calculate the resistor for a 2 V LED at 5 V and 3 mA. Answer: 1 kΩ. Identify the expected current path before powering it.
-}
+} r_B45X6MVRE4NM21SG4BKNHXEC1J
 
-10 Transistors as switches and amplifiers (@basic-eletronics-10: 0, is #chapter, #part-of @basic-eletronics: 10) {
+10 Transistors as switches and amplifiers (@basic-eletronics-10: 0, is #chapter, #part-of @basic-eletronics: 10) { r_3HJ4KSC81CMY94AH50B9B3W91B
 A transistor lets one signal control another current path. It can switch a load or operate in a region suitable for amplification. A GPIO can provide a control signal; the transistor and supply carry the load current.
 
 A bipolar junction transistor, BJT, has base, collector, and emitter terminals. Base-emitter drive and base current establish its operating condition. A base resistor limits drive current. For a saturated switch, use the datasheet's specified saturation test conditions rather than relying on an optimistic typical gain.
@@ -323,9 +323,9 @@ For amplification, establish a DC operating point, or bias, so the signal has ro
 A mechanical relay uses a coil to move contacts. Its contacts can isolate a separate circuit, but isolation depends on the complete board, spacing, and wiring. A relay module may include a transistor and diode; a bare relay generally does not. Check input logic, coil power, contact ratings for the actual load type, and default state.
 
 Checkpoint: explain why a GPIO must not directly power a motor, relay coil, or high-current LED strip. Use only low-voltage loads in this trail.
-}
+} r_3HJ4KSC81CMY94AH50B9B3W91B
 
-11 Analog signals, sensors, and feedback (@basic-eletronics-11: 0, is #chapter, #part-of @basic-eletronics: 11) {
+11 Analog signals, sensors, and feedback (@basic-eletronics-11: 0, is #chapter, #part-of @basic-eletronics: 11) { r_HRNGNK41CQ27E308MV0TB67ABD
 An analog signal represents a quantity through a continuous physical value, commonly voltage or current. A temperature sensor might produce a voltage related to temperature. A thermistor changes resistance with temperature; a light-dependent resistor changes resistance with illumination. A divider can turn such a resistance change into a voltage change.
 
 A signal can contain a DC operating level plus variation. For example, 1.5 V with a small changing component can represent a sensor near the middle of its range. Signal conditioning may scale, buffer, filter, or shift that signal before measurement. A negative-going sensor voltage needs suitable conditioning before a ground-referenced ADC that cannot accept negative input.
@@ -349,9 +349,9 @@ If an otherwise linear sensor's reported voltage has an offset and a gain error,
 Unwanted signals enter through supply variation, electromagnetic pickup, shared return impedance, sensor self-heating, and intrinsic device noise. Ground is a reference in the schematic, but a real return trace can develop voltage under current. Keeping a noisy load's return current away from a sensitive measurement path is often more effective than adding software smoothing afterward.
 
 Checkpoint: draw the stages from room temperature to a number sent over Wi-Fi. Identify at least one possible error at each stage.
-}
+} r_HRNGNK41CQ27E308MV0TB67ABD
 
-12 Digital logic, clocks, and binary numbers (@basic-eletronics-12: 0, is #chapter, #part-of @basic-eletronics: 12) {
+12 Digital logic, clocks, and binary numbers (@basic-eletronics-12: 0, is #chapter, #part-of @basic-eletronics: 12) { r_YBXVAV67D7JJBTTF3QZG3A6H74
 Digital circuits interpret voltage ranges as logic states. A 3.3 V system does not require every high to be exactly 3.3 V, but the receiving chip specifies minimum high and maximum low input voltages. The region between them is not a valid guaranteed state.
 
 One bit represents 0 or 1. Eight bits form a byte. Binary 1010 equals decimal 10. Hexadecimal uses sixteen symbols, 0–9 and A–F; 0xFF equals decimal 255. Eight unsigned bits represent 0–255. Signed formats and interpretation must be agreed before bytes become meaningful data.
@@ -380,9 +380,9 @@ Logic compatibility needs guaranteed output and input levels under the actual lo
 A GPIO configured as output may actively drive both high and low; that is push-pull. An open-drain output actively pulls low and otherwise releases the line, which needs a pull-up. Never tie two push-pull outputs together when they might disagree.
 
 Checkpoint: explain why a slow-looking communication bus can still suffer from fast-edge wiring problems.
-}
+} r_YBXVAV67D7JJBTTF3QZG3A6H74
 
-13 What chips are and how they are made (@basic-eletronics-13: 0, is #chapter, #part-of @basic-eletronics: 13) {
+13 What chips are and how they are made (@basic-eletronics-13: 0, is #chapter, #part-of @basic-eletronics: 13) { r_DPJ10QXC0X5TH9GJB8H8RJNZQ1
 A chip, or integrated circuit, IC, contains many microscopic electronic structures fabricated together on a semiconductor die. The die sits inside a package that protects it and connects it to external pins or pads. A black package is not necessarily a processor: it could be a regulator, amplifier, memory, sensor, radio, or logic gate.
 
 Silicon is a semiconductor. Controlled impurities, called doping, create regions with different electrical behavior. In a MOS transistor, a gate electric field controls a conducting channel through structures separated by a thin insulator. Large numbers of carefully connected transistors implement logic, memory, and analog functions.
@@ -410,9 +410,9 @@ A printed circuit board, PCB, is different: it connects packaged components thro
 Through-hole components have leads through board holes. Surface-mount devices sit on pads. Package names describe physical forms, and pin numbers follow a specific orientation. A notch, dot, or bevel may identify pin 1. Looking at a package from below instead of above can reverse your interpretation, so read the drawing.
 
 Checkpoint: describe the chain from transistor to die to package to PCB to finished device. Explain why replacing a chip requires more than matching its number of pins.
-}
+} r_DPJ10QXC0X5TH9GJB8H8RJNZQ1
 
-14 Microcontrollers, microprocessors, and memory (@basic-eletronics-14: 0, is #chapter, #part-of @basic-eletronics: 14) {
+14 Microcontrollers, microprocessors, and memory (@basic-eletronics-14: 0, is #chapter, #part-of @basic-eletronics: 14) { r_F4XNZ23DZ9ZBXB36AKCGFBN5FP
 A CPU executes instructions. A microcontroller, MCU, combines a CPU with memory and peripherals designed to control hardware. A microprocessor is typically used with more external system resources, often to run a rich operating system. These categories overlap, and a system-on-chip, SoC, integrates several major functions into one chip.
 
 At a conceptual level, a CPU fetches an instruction at the program counter, decodes it, operates on registers or memory, and selects the next instruction. Arithmetic and logic units manipulate bit patterns. Branch instructions change program flow based on a condition. An instruction-set architecture defines what machine instructions mean; a compiler must target that architecture. Real CPUs may pipeline or cache work, but this model explains how stored bytes become actions.
@@ -434,9 +434,9 @@ A reset restarts execution but is not necessarily a complete power cycle. A brow
 A single-board computer is a board built around a computing system, often with external RAM, storage, and an operating system. A development board is a board designed to make a chip easy to experiment with. A board's product name is not the same as its processor model.
 
 Checkpoint: identify where program instructions, a temporary sensor reading, and saved Wi-Fi settings would usually live.
-}
+} r_F4XNZ23DZ9ZBXB36AKCGFBN5FP
 
-15 Power supplies, regulators, and protection (@basic-eletronics-15: 0, is #chapter, #part-of @basic-eletronics: 15) {
+15 Power supplies, regulators, and protection (@basic-eletronics-15: 0, is #chapter, #part-of @basic-eletronics: 15) { r_N08N6XMTTD7G99DA4G5T66GKV6
 A power rail supplies a circuit at a nominal voltage. Every connected part must tolerate the actual range, ripple, and transients. A 3.3 V logic label does not imply that all power pins on a development board take 3.3 V: USB, VIN, 5V, 3V3, and battery pins can have different roles.
 
 An LDO is a linear regulator designed to operate with a relatively small input-output difference. Its dropout voltage, current capability, stability capacitors, quiescent current, and thermal behavior matter. It cannot maintain 3.3 V from an input below its required headroom.
@@ -454,9 +454,9 @@ A common lithium-ion cell specified for a 4.2 V charge limit can reach that volt
 For USB-powered boards, read the schematic before powering through another pin at the same time. Unintended backfeeding can power a computer port or regulator in a way the board did not allow.
 
 Exercise: draw the path from a 5 V source through a suitable regulator to a 3.3 V MCU and sensor. Add ground connections and the capacitors specified by the component documentation.
-}
+} r_N08N6XMTTD7G99DA4G5T66GKV6
 
-16 Breadboards, schematics, soldering, and layout (@basic-eletronics-16: 0, is #chapter, #part-of @basic-eletronics: 16) {
+16 Breadboards, schematics, soldering, and layout (@basic-eletronics-16: 0, is #chapter, #part-of @basic-eletronics: 16) { r_4EP7JENCN1NVC8PV2ARGDEWJN5
 A solderless breadboard joins particular groups of holes internally. The central gap usually separates groups for IC placement; long power rails may be split midway. Verify continuity rather than trusting the printed stripe. Crossing wires are not necessarily connected in a schematic unless the drawing's junction convention says so.
 
 Use short, clearly routed wires and label the supply rails. Place an unpowered component first, check its pinout, connect ground and power correctly, then add signals. Avoid moving wires on an energized circuit. A single misplaced row can connect a supply to the wrong pin.
@@ -474,9 +474,9 @@ At fast edges, return current tends to follow a nearby reference plane to reduce
 Handle bare semiconductor parts with suitable electrostatic-discharge precautions. A static event may damage a tiny gate structure without producing a visible spark. Inspect orientation and power-off continuity before first power-up; then observe current and rail voltage with a sensible supply limit.
 
 Checkpoint: turn a simple LED schematic into a breadboard connection list, then independently trace the return path before applying power.
-}
+} r_4EP7JENCN1NVC8PV2ARGDEWJN5
 
-17 Firmware and the path from source to a running device (@basic-eletronics-17: 0, is #chapter, #part-of @basic-eletronics: 17) {
+17 Firmware and the path from source to a running device (@basic-eletronics-17: 0, is #chapter, #part-of @basic-eletronics: 17) { r_CEWMVXMGN1KS7Q19NTKSTVAXK3
 Firmware is software intended to run as part of a hardware device and closely control its behavior. It usually resides in nonvolatile memory and starts when the device boots. It can read buttons, configure sensors, run communication protocols, control motors, and decide when to sleep. The term does not imply that the software is impossible to update.
 
 Hardware provides the physical capability; firmware configures and coordinates it. A radio chip without usable firmware cannot run your application protocol, while firmware alone cannot create a radio in a chip that lacks one. Some systems run an interpreter such as MicroPython: the interpreter is firmware, and the user's script is another layer executed by it. Both layers can affect hardware behavior.
@@ -502,9 +502,9 @@ A checksum can reveal accidental corruption; it does not authenticate who produc
 For a first ESP project, use the exact target's official SDK getting-started instructions, then a minimal example, serial logs, and one peripheral at a time. ESP-IDF is Espressif's framework; third-party frameworks and Rust support must also match the chip and needed peripherals. Record the toolchain and SDK versions because examples and supported targets evolve. [ESP-IDF's ESP32-C3 introduction](https://docs.espressif.com/projects/esp-idf/en/stable/esp32c3/get-started/).
 
 Checkpoint: distinguish source code, firmware image, bootloader, driver, and configuration data in your own words.
-}
+} r_CEWMVXMGN1KS7Q19NTKSTVAXK3
 
-18 GPIO, ADC, DAC, PWM, and timing (@basic-eletronics-18: 0, is #chapter, #part-of @basic-eletronics: 18) {
+18 GPIO, ADC, DAC, PWM, and timing (@basic-eletronics-18: 0, is #chapter, #part-of @basic-eletronics: 18) { r_W4E3WBBVB592M6D02CJWDCMR81
 GPIO means general-purpose input/output. Firmware configures a pin as an input, output, or peripheral signal where the chip allows it. Physical board labels, module pad numbers, and GPIO numbers can differ. Some pins are input-only, reserved for memory, involved in boot selection, or connected to on-board hardware.
 
 An output can source or sink only a limited current, and groups of pins can have combined limits. Use a resistor with an LED and a suitable driver for larger loads. Do not assume a pin marked 3V3 is a GPIO or that a pin labeled VIN is a safe logic input.
@@ -526,9 +526,9 @@ PWM frequency and duty resolution trade off when both come from a fixed timer cl
 Timers provide repeatable timing. Blocking delays are easy for early experiments but can interfere with button response, network handling, and watchdog servicing. Later projects should organize work around elapsed time, events, or tasks.
 
 Checkpoint: explain why a PWM pin is not automatically a true adjustable DC voltage source.
-}
+} r_W4E3WBBVB592M6D02CJWDCMR81
 
-19 UART, I²C, SPI, and other interfaces (@basic-eletronics-19: 0, is #chapter, #part-of @basic-eletronics: 19) {
+19 UART, I²C, SPI, and other interfaces (@basic-eletronics-19: 0, is #chapter, #part-of @basic-eletronics: 19) { r_DG3CYMG2K890RD4RYV0DDTXC91
 A communication bus defines how devices exchange signals. Wiring compatibility, voltage compatibility, protocol compatibility, and firmware support are separate requirements.
 
 | Interface | Main signals | Typical role | Common mistake |
@@ -560,9 +560,9 @@ CAN controllers require physical transceivers for a CAN bus. RS-485 is a physica
 USB assigns host and device roles and requires appropriate hardware and a software stack. A connector's shape says little about which signals the board actually wires. SDIO is another synchronous interface used by some storage and wireless devices; the host controller, wiring, and drivers must support the intended function. Similar-looking pin counts do not make UART, SPI, SDIO, and USB interchangeable.
 
 Checkpoint: before connecting a module, identify power, ground, signal directions, voltage limits, bus configuration, and the exact software driver.
-}
+} r_DG3CYMG2K890RD4RYV0DDTXC91
 
-20 Understanding ESP chips, modules, and boards (@basic-eletronics-20: 0, is #chapter, #part-of @basic-eletronics: 20) {
+20 Understanding ESP chips, modules, and boards (@basic-eletronics-20: 0, is #chapter, #part-of @basic-eletronics: 20) { r_1XYW9TGVGDJKPVGBYTR39AQJ1B
 ESP commonly refers to microcontrollers and SoCs made by Espressif. It is a family name, not a universal pinout or capability list. Always identify the complete chip and board model.
 
 There are three physical levels:
@@ -580,9 +580,9 @@ ESP8266 and ESP32 are not pin-compatible synonyms, and suffixes such as C3, C6, 
 Read the exact board schematic before following a pin diagram from a different product. USB can use an external serial bridge or native chip hardware, and that changes programming and debugging connections. This is an identification exercise rather than a shopping list: choose only after checking the requirements in chapter 26.
 
 Exercise: inspect a board or its documentation and list its SoC, module if present, regulator, programming interface, supply inputs, and antenna arrangement.
-}
+} r_1XYW9TGVGDJKPVGBYTR39AQJ1B
 
-21 Adding Wi-Fi: built-in radios and external coprocessors (@basic-eletronics-21: 0, is #chapter, #part-of @basic-eletronics: 21) {
+21 Adding Wi-Fi: built-in radios and external coprocessors (@basic-eletronics-21: 0, is #chapter, #part-of @basic-eletronics: 21) { r_7VER4FZJ29BC8WZXB9WQ1R9CHN
 ## When the radio is already present
 
 If the chosen ESP already supports the required Wi-Fi, it normally needs suitable firmware, power, and antenna integration rather than another Wi-Fi module. A module may already include the antenna. An external antenna connector does not mean Wi-Fi is missing. An antenna is a passive RF component; it cannot add a missing radio or change a chip's supported bands by itself.
@@ -625,9 +625,9 @@ For example, an assumed 5 V signal divided by 10 kΩ on top and 20 kΩ below giv
 Prove a coprocessor link before adding a sensor: establish power and reset, identify firmware, exchange a documented basic request, configure networking, and observe a response at a receiver. Define maximum message length, framing, timeouts, and recovery if either processor resets halfway through a transfer. A UART read returning a few bytes need not contain one complete reply.
 
 Checkpoint: explain where the application runs, where the network stack runs, and how bytes cross between them in each architecture.
-}
+} r_7VER4FZJ29BC8WZXB9WQ1R9CHN
 
-22 Modules that extend an ESP system (@basic-eletronics-22: 0, is #chapter, #part-of @basic-eletronics: 22) {
+22 Modules that extend an ESP system (@basic-eletronics-22: 0, is #chapter, #part-of @basic-eletronics: 22) { r_DZ6P0BK77N8YX06PASVN6J2S4K
 A module is a small assembly intended to provide a function. A breakout board mainly exposes difficult package pins; some also add regulators or level shifting. A board accepting 5 V power does not necessarily produce 3.3 V-safe signals. Read both the circuit and the component datasheets.
 
 | Module category | What it adds | Typical interface | What to verify |
@@ -661,9 +661,9 @@ Some outputs need an external driver even if a module calls its input a control 
 Before adding several modules, budget GPIO, bus addresses, chip-select lines, memory, voltage rails, peak current, and firmware support. Two individually working modules can conflict through an address, a boot pin, or a shared resource.
 
 Exercise: design a compatibility table for an ESP board, one environmental sensor, a display, and a storage module. Resolve every shared pin and voltage before wiring.
-}
+} r_DZ6P0BK77N8YX06PASVN6J2S4K
 
-23 What a Wi-Fi connection actually provides (@basic-eletronics-23: 0, is #chapter, #part-of @basic-eletronics: 23) {
+23 What a Wi-Fi connection actually provides (@basic-eletronics-23: 0, is #chapter, #part-of @basic-eletronics: 23) { r_WGRTDJ7SGH9ZMFQ6ZFBD1FEXDC
 Wi-Fi provides a local wireless network link. Internet access additionally requires a route through the network and an available upstream service. A sensor can communicate locally even when the Internet is unavailable.
 
 A station joins an access point, AP, using a supported band and security mode. The network name is the SSID. In access-point mode, a device offers a local wireless network; that alone does not make it an Internet router. Combined AP and station operation has target-specific restrictions.
@@ -687,9 +687,9 @@ RSSI is a received signal-strength indicator, commonly reported in dBm. More neg
 dBm expresses power relative to 1 mW on a logarithmic scale: dBm = 10 × log10(P/1 mW). A 10 dB difference is a factor of ten in power, so −60 dBm is ten times the received power of −70 dBm. This does not imply ten times the data rate or range. Radio range depends on both directions of the link, antennas, obstacles, interference, and receiver performance.
 
 Checkpoint: distinguish a Wi-Fi association failure, DHCP failure, DNS failure, TCP connection failure, and rejected application credentials.
-}
+} r_WGRTDJ7SGH9ZMFQ6ZFBD1FEXDC
 
-24 Designing connected firmware that recovers (@basic-eletronics-24: 0, is #chapter, #part-of @basic-eletronics: 24) {
+24 Designing connected firmware that recovers (@basic-eletronics-24: 0, is #chapter, #part-of @basic-eletronics: 24) { r_HSS2D9Z1BST061J66BJJCQHPAN
 A useful connected device must keep working when a sensor disconnects, the router restarts, or a server is unavailable. Design these cases explicitly.
 
 Use clear operating states: initialize hardware, obtain configuration, join the network, acquire an address, connect to the service, measure, publish, and recover after errors. Give operations timeouts. Retry with increasing delays and some randomness rather than hammering a failed network continuously.
@@ -713,9 +713,9 @@ Update firmware through an authenticated path. Plan rollback and power-loss reco
 Hardware outputs need safe reset defaults too. Firmware cannot guarantee a relay is off during boot if the electrical circuit leaves its control pin floating.
 
 Checkpoint: write down the device's behavior after ten minutes without Wi-Fi, an invalid sensor response, and interrupted power during a firmware update.
-}
+} r_HSS2D9Z1BST061J66BJJCQHPAN
 
-25 Radio power, sleep, and battery life (@basic-eletronics-25: 0, is #chapter, #part-of @basic-eletronics: 25) {
+25 Radio power, sleep, and battery life (@basic-eletronics-25: 0, is #chapter, #part-of @basic-eletronics: 25) { r_ZW647KZ8JWF6GXQKQ73WNJ23WZ
 Radio transmission and reception can produce short current peaks much larger than sleep current. Size the power path for those peaks, then estimate runtime from the whole operating cycle. Cable resistance, regulator response, and capacitor placement can matter even when average current looks small.
 
 For operating phases at approximately the same supply voltage:
@@ -733,9 +733,9 @@ Deep sleep reduces activity, but wake sources, retained memory, and peripheral b
 Powering down a sensor can save energy, but a signal pin can accidentally backfeed an unpowered device through internal protection structures. Check sequencing requirements and isolate or reconfigure signals appropriately.
 
 Checkpoint: create a cycle budget containing wake-up, sensor warm-up, measurement, network connection, transmission, and sleep. Measure the full cycle before claiming battery life.
-}
+} r_ZW647KZ8JWF6GXQKQ73WNJ23WZ
 
-26 Reading datasheets and selecting compatible hardware (@basic-eletronics-26: 0, is #chapter, #part-of @basic-eletronics: 26) {
+26 Reading datasheets and selecting compatible hardware (@basic-eletronics-26: 0, is #chapter, #part-of @basic-eletronics: 26) { r_GPMSE7DRAHATQEMBSEWR2GF45V
 The exact manufacturer's datasheet and board schematic outrank a generic tutorial pinout. A seller's module title is a starting point, not an electrical specification.
 
 Read in this order:
@@ -760,9 +760,9 @@ A functional block diagram tells you what the chip can contain. A pin multiplexi
 For a board choice, start from requirements: Wi-Fi band, desired interfaces, accessible pins, memory, supply, programming connection, antenna placement, firmware support, and physical size. This trail does not prescribe a particular board because those requirements differ.
 
 Checkpoint: produce a one-page compatibility sheet before ordering or connecting parts.
-}
+} r_GPMSE7DRAHATQEMBSEWR2GF45V
 
-27 Build a complete environmental monitor in stages (@basic-eletronics-27: 0, is #chapter, #part-of @basic-eletronics: 27) {
+27 Build a complete environmental monitor in stages (@basic-eletronics-27: 0, is #chapter, #part-of @basic-eletronics: 27) { r_Y3CEXCVDSSXVVZMYQX3QZ4YXRS
 ## Define the system
 
 Use a documented development board with the Wi-Fi capability your network supports, a documented 3.3 V-compatible digital environmental sensor, a low-current indicator LED with a calculated series resistor, a breadboard, jumper wires, and a suitable enclosed power source. Use a multimeter and a data-capable programming cable. A button is optional.
@@ -837,9 +837,9 @@ Pass condition: the device resumes useful operation after each recoverable failu
 ## Stage 8: record a reproducible result
 
 Save the schematic, exact component and board identifiers, wiring table, firmware target and version, dependency versions, power budget, configuration procedure, observed readings, and failure-test results. If moving to a PCB, repeat electrical and radio verification because a working breadboard does not validate a new layout.
-}
+} r_Y3CEXCVDSSXVVZMYQX3QZ4YXRS
 
-28 Troubleshooting by evidence (@basic-eletronics-28: 0, is #chapter, #part-of @basic-eletronics: 28) {
+28 Troubleshooting by evidence (@basic-eletronics-28: 0, is #chapter, #part-of @basic-eletronics: 28) { r_R2C1D5ED8Z6CJ0A7B13GHGQDYM
 Change one thing at a time and write down the result. Start with supply and physical connections before assuming a software problem. A known-good minimum circuit makes faults easier to isolate.
 
 | Symptom | Possible cause | First useful check |
@@ -861,9 +861,9 @@ A software log is evidence of what the program observed, not proof that the elec
 Follow a diagnostic sequence: verify the exact part and orientation; inspect unpowered continuity; measure rails at the load; confirm reset and boot state; run a minimal known-good firmware; test one interface; then add application and networking layers. Compare against a specific prediction. If an I²C line never rises, inspect pull-ups and held-low devices before changing sensor arithmetic. If a resistor overheats, calculate its current and power before replacing it with another of the same inadequate rating.
 
 Checkpoint: for each suspected fault, state what observation would support it and what observation would rule it out.
-}
+} r_R2C1D5ED8Z6CJ0A7B13GHGQDYM
 
-29 Review problems, answers, and next learning steps (@basic-eletronics-29: 0, is #chapter, #part-of @basic-eletronics: 29) {
+29 Review problems, answers, and next learning steps (@basic-eletronics-29: 0, is #chapter, #part-of @basic-eletronics: 29) { r_TW9A7N92VS4XV1HSYMNPRRMAQ7
 Try these before reading the answers:
 
 1. What current and power result from 3.3 V across 1 kΩ?
@@ -942,9 +942,9 @@ A sound correction supplies the board through an allowed regulated input, condit
 For deeper circuit design, study network analysis, transistor biasing, feedback, stability, and frequency response. For power electronics, study switching converters, magnetics, thermal design, and protection. For embedded systems, study interrupts, concurrency, memory use, debugging, and reliable update systems. For PCB work, study grounding, return currents, electromagnetic compatibility, and manufacturing constraints. For chips, study semiconductor physics, digital design, hardware description languages, verification, and fabrication.
 
 Progress checkpoint: explain the complete environmental monitor to someone else, including its power path, information path, electrical limits, firmware lifecycle, network behavior, and recovery from failures. Identify which results you calculated, which you measured, and which still need verification.
-}
+} r_TW9A7N92VS4XV1HSYMNPRRMAQ7
 
-30 Sources and how to keep the trail accurate (@basic-eletronics-30: 0, is #chapter, #part-of @basic-eletronics: 30) {
+30 Sources and how to keep the trail accurate (@basic-eletronics-30: 0, is #chapter, #part-of @basic-eletronics: 30) { r_6AM6M18R3KPMNQNV5HEY139KQ4
 The trail was reviewed and expanded on 2026-10-16. The worked examples were recalculated, and the references below were used to check physical models, interface details, and product-specific claims. The prose and exercises are original explanations; the links let a learner inspect the underlying theory and specifications.
 
 The calculations use standard ideal models and explicitly stated assumptions. Real construction must use the exact component datasheets, board schematic, and software documentation. Manufacturer documentation can change: record document revisions and software versions with your project. A source check does not establish that a particular purchased module, wiring assembly, or firmware image has been tested.
@@ -990,4 +990,4 @@ The calculations use standard ideal models and explicitly stated assumptions. Re
 - [Bosch BME280 datasheet](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf): revision 1.24, dated February 2024; electrical ranges, interface selection, identity, and compensation requirements for the example sensor.
 
 When extending this trail, preserve the distinction between an ideal explanation, a product specification, and an actual measurement. Add worked examples with units, name the relevant hardware variant, and explain how the learner can verify the result.
-}
+} r_6AM6M18R3KPMNQNV5HEY139KQ4

@@ -12,6 +12,8 @@
 //! disconnected, a further 2 kg are refused there, and on reconnecting (twice) the host accepts
 //! the queued reservation once, leaving 1 kg of the Cell's share.
 
+pub(crate) mod live;
+
 use ::store::inventory::{self, offline};
 use ::store::{Store, sqlx};
 use nucleus::inventory::{Bucket, Lot, LotPrice, Movement, Operation};

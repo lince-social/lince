@@ -527,6 +527,8 @@ Check the 64-net, 64-cell and 64 KiB source bounds. Test delivery and retained-t
 
 ### 104 · Track a delivery through inventory
 
+**Coded.** Migration 0052 scopes each quantity grant to owner, viewer, lot and bucket. The native ledger listens for changes and can retry the same delivery request. Apply the migration on a scratch store and verify both logins, revocation, supplier lineage and the million-posting measurement.
+
 `crates/engine/src/inventory.rs` already signals changes on commit and restricts `inventory_quantity` to the owner. Add a field-authorized projection for the restricted table and refresh it using the existing signal. Test with the owner and a restricted viewer before and after commit and revoke. Exclude receipts, prices and other owners' balances from the returned data.
 
 Connect native receipt, reservation, production and partial-delivery forms to the accepted operations. Retry delivery of 7 of 20 and verify one effect and traceability to the supplier lot. Run the ignored `million_postings` measurement in `crates/store/tests/inventory.rs` and record elapsed time for 500,000 receipts, 1,000,000 postings and the indexed balance read.

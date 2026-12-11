@@ -12,6 +12,7 @@ impl Engine {
         op: &Operation,
     ) -> Result<Receipt, EngineError> {
         let mut tx = store::write_tx(&self.store.pool).await?;
+        self.require_login_on(&mut tx).await?;
         self.require_permission_on(&mut tx, Some(actor), "record:update")
             .await?;
         let targets = vec![op.stock.resource.clone(), op.evidence.clone()];
@@ -58,7 +59,88 @@ impl Engine {
         Ok(receipt)
     }
 
-    /// Minimal owner projection for tables. Source receipts, prices and other owners' balances
+    /// The authenticated owner can share a single quantity with a reader.
+    /// Removing a grant never requires the viewer to remain active.
+    pub async fn share_inventory_quantity(
+        &self,
+        actor: &str,
+        viewer: &str,
+        lot: &Lot,
+        bucket: &Bucket,
+        grant: bool,
+    ) -> Result<(), EngineError> {
+        if actor != lot.owner || actor == viewer || !nucleus::valid_uid(viewer, "r") {
+            return Err(EngineError::Forbidden("Inventory unavailable".into()));
+        }
+        let mut tx = store::write_tx(&self.store.pool).await?;
+        self.require_login_on(&mut tx).await?;
+        self.require_permission_on(&mut tx, Some(actor), "record:update")
+            .await?;
+        if grant {
+            let graph = crate::access::policy_graph_on(&mut tx, &[lot.resource.clone()])
+                .await
+                .map_err(crate::record_policy::denied)?;
+            for person in [actor, viewer] {
+                if !self
+                    .readable_on(&mut tx, Some(person), &graph)
+                    .await?
+                    .contains(&lot.resource)
+                {
+                    return Err(EngineError::Forbidden("Inventory unavailable".into()));
+                }
+            }
+        }
+        let sql = if grant {
+            "INSERT OR IGNORE INTO inventory_quantity_grant(owner,viewer,stock,bucket) VALUES(?,?,?,?)"
+        } else {
+            "DELETE FROM inventory_quantity_grant WHERE owner=? AND viewer=? AND stock=? AND bucket=?"
+        };
+        let changes = store::sqlx::query(sql)
+            .bind(actor)
+            .bind(viewer)
+            .bind(serde_json::to_string(lot)?)
+            .bind(serde_json::to_string(bucket)?)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        if changes > 0 {
+            self.notify_query_changed();
+        }
+        Ok(())
+    }
+
+    /// Owner-only lot lineage. No prices or receipt payloads leave the store.
+    pub async fn inventory_lineage(
+        &self,
+        actor: &str,
+        lot: &Lot,
+    ) -> Result<Vec<String>, EngineError> {
+        let mut tx = self.store.pool.begin().await?;
+        self.require_login_on(&mut tx).await?;
+        let graph = crate::access::policy_graph_on(&mut tx, &[lot.resource.clone()])
+            .await
+            .map_err(crate::record_policy::denied)?;
+        if actor != lot.owner
+            || !self
+                .readable_on(&mut tx, Some(actor), &graph)
+                .await?
+                .contains(&lot.resource)
+        {
+            return Err(EngineError::Forbidden("Inventory unavailable".into()));
+        }
+        let lots=store::sqlx::query_scalar::<_,String>("WITH RECURSIVE chain(lot,parent,depth) AS (
+            SELECT lot,parent,0 FROM inventory_origin WHERE owner=? AND resource=? AND lot=?
+            UNION ALL SELECT o.lot,o.parent,c.depth+1 FROM inventory_origin o JOIN chain c ON o.lot=c.parent
+            WHERE o.owner=? AND o.resource=? AND c.depth<128) SELECT lot FROM chain ORDER BY depth")
+            .bind(actor).bind(&lot.resource).bind(&lot.lot).bind(actor).bind(&lot.resource).fetch_all(&mut *tx).await?;
+        if lots.len() > 128 {
+            return Err(EngineError::Consequence("Invalid inventory lineage".into()));
+        }
+        Ok(lots)
+    }
+
+    /// Minimal quantity projection for tables. Source receipts, prices and other owners' balances
     /// stay private. Callers can use watch_general_query_changes to refresh.
     pub async fn inventory_quantity(
         &self,
@@ -71,11 +153,24 @@ impl Engine {
         let graph = crate::access::policy_graph_on(&mut tx, &targets)
             .await
             .map_err(crate::record_policy::denied)?;
-        if actor != lot.owner
-            || !self
-                .readable_on(&mut tx, Some(actor), &graph)
-                .await?
-                .contains(&lot.resource)
+        self.require_login_on(&mut tx).await?;
+        if actor != lot.owner {
+            let allowed:bool=store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inventory_quantity_grant WHERE owner=? AND viewer=? AND stock=? AND bucket=?)")
+                .bind(&lot.owner).bind(actor).bind(serde_json::to_string(lot)?).bind(serde_json::to_string(bucket)?)
+                .fetch_one(&mut *tx).await?;
+            if !allowed
+                || !self
+                    .readable_on(&mut tx, Some(&lot.owner), &graph)
+                    .await?
+                    .contains(&lot.resource)
+            {
+                return Err(EngineError::Forbidden("Inventory unavailable".into()));
+            }
+        }
+        if !self
+            .readable_on(&mut tx, Some(actor), &graph)
+            .await?
+            .contains(&lot.resource)
         {
             return Err(EngineError::Forbidden("Inventory unavailable".into()));
         }

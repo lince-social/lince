@@ -480,6 +480,7 @@ enum Page {
     Furnish,
     Vision,
     Federation,
+    Inventory,
     Clocks,
     DevicePorts,
     SharedArea,
@@ -1517,7 +1518,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // Two sources (stage 109): the home Organ and the city's Roads Organ in one desktop,
         // furnishing and a repair through the same path, a disconnection, a revoked grant, a late
         // event and pages that show their cut.
-        look::button(w,operations_row,crate::operations::federation::BENCH, move|w|w.set(page, Page::Federation));
+        look::button(
+            w,
+            operations_row,
+            crate::operations::federation::BENCH,
+            move |w| w.set(page, Page::Federation),
+        );
         let l = lab.clone();
         look::button(
             w,
@@ -1961,7 +1967,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // Beside it, the frame inspection (stage 095): Fiote and the native control inspect the
         // doorway camera through one expiring frame reference; a revoked request is refused.
         let l = lab.clone();
-        look::button(w,panel_row,super::frame_inspection::TITLE,move|w|w.set(page,Page::Vision));
+        look::button(w, panel_row, super::frame_inspection::TITLE, move |w| {
+            w.set(page, Page::Vision)
+        });
         look::button(w, panel_row, "Local luma exercise", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
@@ -1986,6 +1994,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // racing reservations, a 4/5 yield, a retried delivery and an offline Cell's share.
         let l = lab.clone();
         look::button(w, panel_row, super::inventory_ledger::TITLE, move |w| {
+            w.set(page, Page::Inventory)
+        });
+        look::button(w, panel_row, "Scratch inventory", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::inventory_ledger::WORKING);
@@ -2277,12 +2288,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     });
                     return;
                 }
+                Page::Inventory => {
+                    w.untrack(|w| super::inventory_ledger::live::show(w, body));
+                    return;
+                }
                 Page::Federation => {
-                    w.untrack(|w| crate::operations::federation::cells::show(w,body));
+                    w.untrack(|w| crate::operations::federation::cells::show(w, body));
                     return;
                 }
                 Page::Vision => {
-                    w.untrack(|w| super::frame_inspection::live::show(w,body));
+                    w.untrack(|w| super::frame_inspection::live::show(w, body));
                     return;
                 }
                 Page::Generate => {
@@ -2520,7 +2535,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
             };
             w.untrack(|w| {
-                if current == Page::Molecule { super::molecule::show(w, body); }
+                if current == Page::Molecule {
+                    super::molecule::show(w, body);
+                }
                 if current == Page::Workers {
                     let row = look::row(w, body, 6.0);
                     for which in workers::SHOWCASES.into_iter().chain([Showcase::Glb]) {

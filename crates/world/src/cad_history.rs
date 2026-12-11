@@ -70,6 +70,12 @@ impl<S> Cache<S> {
             order: VecDeque::new(),
         }
     }
+    pub fn stride(&self) -> usize {
+        self.stride
+    }
+    pub fn checkpoints(&self) -> usize {
+        self.entries.len()
+    }
     pub fn bytes(&self) -> usize {
         self.used
     }
@@ -120,6 +126,10 @@ impl<S> Cache<S> {
                 break;
             }
         }
+        // Never mutate accepted checkpoints until the complete rebuild has
+        // returned. Bound the unpublished generation as well as the cache.
+        let mut pending: VecDeque<(Key, Arc<Product<S>>)> = VecDeque::new();
+        let mut pending_bytes = 0usize;
         for i in start..ops.len() {
             if cancelled() {
                 return Err(Error::Cancelled);
@@ -129,8 +139,22 @@ impl<S> Cache<S> {
                 return Err(Error::Cancelled);
             }
             if (i + 1) % self.stride == 0 || i + 2 >= ops.len() {
-                self.remember(keys[i], current.clone());
+                let bytes = current.bytes.max(1);
+                if bytes <= self.limit {
+                    while pending_bytes > self.limit - bytes {
+                        let (_, old) = pending.pop_front().expect("pending byte accounting");
+                        pending_bytes -= old.bytes.max(1);
+                    }
+                    pending.push_back((keys[i], current.clone()));
+                    pending_bytes += bytes;
+                }
             }
+        }
+        if cancelled() {
+            return Err(Error::Cancelled);
+        }
+        for (key, product) in pending {
+            self.remember(key, product);
         }
         Ok((current, ops.len() - start))
     }

@@ -1,0 +1,408 @@
+//! Optional CAD kernel comparison protocol. Drivers are owner-installed M8
+//! programs beside the application. File content cannot select a program.
+//! No candidate is selected automatically, including the OCCT reference.
+use super::{
+    Sketch, TOL_MM,
+    history::{BRACKET, History},
+};
+use lince_worker::{
+    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome, Request,
+    Requirement, SealedBlob,
+};
+use lince_world::cad_history::{Face, Match, trace};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, path::Path, time::Instant};
+
+pub const METHOD: &str = "cad.kernel-comparison/1";
+const DRIVERS: [(&str, &str); 6] = [
+    ("OCCT", "occt"),
+    ("truck", "truck"),
+    ("monstertruck", "monstertruck"),
+    ("SolidCraft + truck patches", "solidcraft"),
+    ("arris", "arris"),
+    ("brepkit", "brepkit"),
+];
+
+pub(super) fn dispatch(
+    launcher: &Launcher,
+    method: &str,
+    input: &[u8],
+    parameters: &[u8],
+    cancel: &Cancel,
+) -> Result<Vec<u8>, String> {
+    if cancel.is_cancelled() {
+        return Err("CAD run cancelled".into());
+    }
+    let limits = Limits::CAD_KERNEL;
+    let budget = Budget::new(limits.memory, limits.cores);
+    let lease = budget.reserve(&limits).map_err(|e| e.to_string())?;
+    let blob = SealedBlob::from_bytes("cad-source", input).map_err(|e| e.to_string())?;
+    let report = launcher.run(
+        Request {
+            name: "cad-kernel".into(),
+            job: Job::Method {
+                name: method.into(),
+                input: 0,
+                parameters: parameters.to_vec(),
+            },
+            inputs: vec![Input::Sealed(blob)],
+            limits,
+            readable: Vec::new(),
+            requirement: Requirement::Confined,
+        },
+        lease,
+        cancel,
+        &mut Discard,
+    );
+    match report.outcome {
+        Outcome::Completed(JobResult::Method { name, answer, .. })
+            if name == method && !cancel.is_cancelled() =>
+        {
+            Ok(answer)
+        }
+        other => Err(other.words()),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum Operation {
+    Sketch,
+    Overconstraint,
+    Extrusion,
+    BoreBoolean,
+    Fillet,
+    Shell,
+    Loft,
+    HealStep,
+    Section,
+    HiddenLines,
+    NearTolerance,
+    Resize,
+    SplitTop,
+    Cancellation,
+    CrashRecovery,
+}
+const OPERATIONS: [Operation; 15] = {
+    use Operation::*;
+    [
+        Sketch,
+        Overconstraint,
+        Extrusion,
+        BoreBoolean,
+        Fillet,
+        Shell,
+        Loft,
+        HealStep,
+        Section,
+        HiddenLines,
+        NearTolerance,
+        Resize,
+        SplitTop,
+        Cancellation,
+        CrashRecovery,
+    ]
+};
+
+/// Every driver receives the same sealed third-party STEP and this JSON
+/// metadata. Fillet, shell, loft and near-tolerance trials start from the
+/// plain bored bracket. SplitTop starts from the widened bracket.
+#[derive(Serialize, Deserialize)]
+pub struct Trial {
+    pub driver: String,
+    pub source: [u8; 32],
+    pub operations: Vec<Operation>,
+    pub bracket: Sketch,
+    pub conflict_width: f64,
+    pub tolerance_mm: f64,
+    pub near_bore_mm: f64,
+    pub fillet_mm: f64,
+    pub shell_mm: f64,
+    pub loft_scale: f64,
+    pub resize_mm: f64,
+    pub section_z_mm: f64,
+}
+#[derive(Serialize, Deserialize)]
+pub enum ResultKind {
+    Supported,
+    Refused(String),
+    Unavailable(String),
+    Failed(String),
+}
+#[derive(Serialize, Deserialize)]
+pub struct Measurement {
+    pub outcome: ResultKind,
+    pub elapsed_ns: u64,
+    pub detail: String,
+    pub history: Option<History>,
+}
+#[derive(Serialize, Deserialize)]
+pub struct Evidence {
+    pub driver: String,
+    pub version: String,
+    pub source: [u8; 32],
+    pub tolerance_mm: f64,
+    pub results: BTreeMap<Operation, Measurement>,
+    /// Bored bracket mass properties, before the finish operations.
+    pub volume_mm3: Option<f64>,
+    pub volume_error_mm3: Option<f64>,
+    pub bore: Option<Face>,
+    pub top: Option<Face>,
+    pub rim: Option<Face>,
+    pub ifc_limits: String,
+}
+
+impl Evidence {
+    fn lines(&self, reference: Option<f64>) -> Vec<String> {
+        let mut lines = vec![format!(
+            "{} {} · absolute tolerance {} mm · IFC {}",
+            self.driver, self.version, self.tolerance_mm, self.ifc_limits
+        )];
+        for op in OPERATIONS {
+            let Some(result) = self.results.get(&op) else {
+                lines.push(format!("{op:?} · unavailable, no result"));
+                continue;
+            };
+            let state = match &result.outcome {
+                ResultKind::Supported => "supported".into(),
+                ResultKind::Refused(e) => format!("refused · {e}"),
+                ResultKind::Failed(e) => format!("failed · {e}"),
+                ResultKind::Unavailable(e) => format!("unavailable · {e}"),
+            };
+            let history = result
+                .history
+                .as_ref()
+                .map(|h| {
+                    format!(
+                        " · generated {:?}, modified {:?}, deleted {:?}",
+                        h.generated, h.modified, h.deleted
+                    )
+                })
+                .unwrap_or_default();
+            lines.push(format!(
+                "{op:?} · {state} · {} ns · {}{history}",
+                result.elapsed_ns, result.detail
+            ));
+        }
+        match (self.volume_mm3, self.volume_error_mm3) {
+            (Some(v), Some(e)) if v.is_finite() && v > 0. && e.is_finite() && e >= 0. => {
+                let deviation = (v - (3200. - 25. * std::f64::consts::PI) * 8.).abs();
+                let occt = reference.map_or_else(
+                    || "OCCT reference unavailable".into(),
+                    |r| format!("OCCT Δ {:.8} mm³", (v - r).abs()),
+                );
+                lines.push(format!("Volume {v} mm³ · analytic Δ {deviation:.8} mm³ · estimate {e} mm³ · {} · {occt}",if deviation<=e{"within estimate"}else{"outside estimate"}));
+            }
+            _ => lines.push("Mass properties or error estimate unavailable".into()),
+        }
+        let map = |op| {
+            self.results
+                .get(&op)
+                .filter(|m| matches!(m.outcome, ResultKind::Supported))
+                .and_then(|m| m.history.as_ref())
+                .map(|h| &h.map)
+        };
+        if let (Some(before), Some(cut), Some(bore), Some(top), Some(rim)) = (
+            map(Operation::Resize),
+            map(Operation::SplitTop),
+            self.bore,
+            self.top,
+            self.rim,
+        ) {
+            let bore = trace(bore, std::slice::from_ref(before));
+            let top = trace(top, &[before.clone(), cut.clone()]);
+            let repaired = matches!(top, Match::Split(_)) && top.repair(rim) == Some(rim);
+            lines.push(format!(
+                "Adapter history · bore {bore:?} · top {top:?} · explicit rim repair {repaired}"
+            ));
+        } else {
+            lines.push("Operation history unavailable for bore and top repair".into());
+        }
+        lines
+    }
+}
+
+/// Run only following an explicit owner action. This never persists a choice.
+/// Unsupported operations and absent drivers stay visible in the report.
+pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, String> {
+    if step.len() > 32 * 1024 * 1024
+        || !step.starts_with(b"ISO-10303-21;")
+        || step == super::exchange::EXAMPLE
+    {
+        return Err("Supply a third-party STEP document of at most 32 MiB".into());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let root = exe.parent().ok_or("application directory unavailable")?;
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut lines = vec![format!(
+        "STEP {} · kernel choice pending owner review",
+        blake3::hash(step).to_hex()
+    )];
+    let mut reference = None;
+    for (driver, slug) in DRIVERS {
+        if cancel.is_cancelled() {
+            lines.push("Comparison cancelled".into());
+            break;
+        }
+        let path = root.join(format!("lince-cad-{slug}"));
+        if !path.is_file() {
+            lines.push(format!(
+                "{driver} · adapter absent · unavailable {OPERATIONS:?}"
+            ));
+            continue;
+        }
+        let started = Instant::now();
+        match evaluate(&path, scratch.path(), driver, step, cancel) {
+            Ok(record) => {
+                if slug == "occt" {
+                    reference = record.volume_mm3.filter(|v| v.is_finite() && *v > 0.);
+                }
+                lines.extend(record.lines(reference));
+            }
+            Err(e) => lines.push(format!(
+                "{driver} · {e} · no usable result for {OPERATIONS:?}"
+            )),
+        }
+        lines.push(format!(
+            "{driver} · complete worker elapsed {:?}",
+            started.elapsed()
+        ));
+    }
+    Ok(lines)
+}
+fn evaluate(
+    path: &Path,
+    scratch: &Path,
+    driver: &str,
+    step: &[u8],
+    cancel: &Cancel,
+) -> Result<Evidence, String> {
+    let launcher = Launcher::new(path, vec![lince_worker::CHILD_COMMAND.into()], scratch);
+    let trial = Trial {
+        driver: driver.to_owned(),
+        source: *blake3::hash(step).as_bytes(),
+        operations: OPERATIONS.to_vec(),
+        bracket: BRACKET,
+        conflict_width: 81.,
+        tolerance_mm: TOL_MM,
+        near_bore_mm: TOL_MM * 0.5,
+        fillet_mm: 4.,
+        shell_mm: 2.,
+        loft_scale: 1.1,
+        resize_mm: 100.,
+        section_z_mm: 4.,
+    };
+    let args = serde_json::to_vec(&trial).map_err(|e| e.to_string())?;
+    let answer = dispatch(&launcher, METHOD, step, &args, cancel)?;
+    let e: Evidence = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
+    if e.driver != driver
+        || e.source != trial.source
+        || e.version.trim().is_empty()
+        || e.ifc_limits.trim().is_empty()
+        || !e.tolerance_mm.is_finite()
+        || e.tolerance_mm <= 0.
+    {
+        return Err("incomplete or mismatched adapter evidence".into());
+    }
+    Ok(e)
+}
+
+/// An optional kernel's M8 program registers a method named METHOD which
+/// delegates here. A driver supplies its own native topology identifiers,
+/// operation results and IFC limitations. Timings use one clock across drivers.
+pub trait KernelAdapter {
+    fn identity(&self) -> (&'static str, &str);
+    fn tolerance_mm(&self) -> f64;
+    fn ifc_limits(&self) -> String;
+    fn evaluate(
+        &mut self,
+        op: Operation,
+        trial: &Trial,
+        step: &[u8],
+    ) -> Result<OperationResult, String>;
+}
+
+pub struct OperationResult {
+    pub outcome: ResultKind,
+    pub detail: String,
+    pub history: Option<History>,
+    /// Only BoreBoolean reports (volume mm³, absolute error estimate mm³).
+    pub mass: Option<(f64, f64)>,
+    /// Only Resize reports the input (bore, top) references.
+    pub selected: Option<(Face, Face)>,
+    /// Only SplitTop reports the designated repair candidate.
+    pub rim: Option<Face>,
+}
+
+pub fn adapter_method(
+    driver: &mut dyn KernelAdapter,
+    step: &[u8],
+    params: &[u8],
+) -> Result<Vec<u8>, String> {
+    if params.len() > 4096 || step.len() > 32 * 1024 * 1024 {
+        return Err("CAD comparison payload exceeds bound".into());
+    }
+    let trial: Trial = serde_json::from_slice(params).map_err(|e| e.to_string())?;
+    let (name, version) = driver.identity();
+    if name != trial.driver
+        || !DRIVERS.iter().any(|&(n, _)| n == name)
+        || trial.operations != OPERATIONS
+        || trial.bracket != BRACKET
+        || trial.source != *blake3::hash(step).as_bytes()
+    {
+        return Err("candidate, sketch, operations or STEP digest mismatch".into());
+    }
+    let mut record = Evidence {
+        driver: name.to_owned(),
+        version: version.to_owned(),
+        source: trial.source,
+        tolerance_mm: driver.tolerance_mm(),
+        ifc_limits: driver.ifc_limits(),
+        results: BTreeMap::new(),
+        bore: None,
+        top: None,
+        rim: None,
+        volume_mm3: None,
+        volume_error_mm3: None,
+    };
+    for op in OPERATIONS {
+        let start = Instant::now();
+        let answer = driver.evaluate(op, &trial, step);
+        let elapsed_ns = start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        let measurement = match answer {
+            Ok(result) => {
+                if matches!(result.outcome, ResultKind::Supported) {
+                    match op {
+                        Operation::BoreBoolean => {
+                            if let Some((volume, error)) = result.mass {
+                                record.volume_mm3 = Some(volume);
+                                record.volume_error_mm3 = Some(error);
+                            }
+                        }
+                        Operation::Resize => {
+                            if let Some((bore, top)) = result.selected {
+                                record.bore = Some(bore);
+                                record.top = Some(top);
+                            }
+                        }
+                        Operation::SplitTop => record.rim = result.rim,
+                        _ => (),
+                    }
+                }
+                Measurement {
+                    elapsed_ns,
+                    outcome: result.outcome,
+                    detail: result.detail,
+                    history: result.history,
+                }
+            }
+            Err(reason) => Measurement {
+                elapsed_ns,
+                outcome: ResultKind::Failed(reason),
+                detail: String::new(),
+                history: None,
+            },
+        };
+        record.results.insert(op, measurement);
+    }
+    serde_json::to_vec(&record).map_err(|e| e.to_string())
+}

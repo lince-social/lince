@@ -203,6 +203,7 @@ fn controls(
             32,
         );
         step_reader(w, body);
+        kernel_controls(w, body);
         let serial = Rc::new(Cell::new(0u64));
         let capture = accepted.clone();
         look::button(w, row, "Accept solid", move |w| {
@@ -318,4 +319,132 @@ fn step_reader(w: &mut World, body: lince_content::rows::NodeIdx) {
         );
     });
     look::status(w, body, "STEP healing", move |w| w.get(result));
+}
+
+/// Separate from the accepted editor solid. No external kernel is selected on
+/// opening the editor. Each comparison requires a deliberate owner action.
+fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
+    use lince_laboratory::bracket::{
+        history::{self, Rebuild},
+        kernels,
+    };
+    use lince_worker::{Cancel, Launcher};
+    use std::io::Read;
+    let result=w.signal(Arc::<str>::from("Kernel selection pending · OCCT, truck, monstertruck, SolidCraft with truck patches, arris and brepkit require installed adapters. IFC support remains unreviewed."));
+    let row = look::wrap_row(w, body);
+    let path = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(230.)),
+        "Third-party STEP for comparison",
+        "",
+        1024,
+    );
+    let running = Rc::new(RefCell::new(None::<Arc<Cancel>>));
+    let rebuild = Rc::new(RefCell::new(None::<Rebuild>));
+    for (label, edit) in [
+        ("Approve kernel comparison", None),
+        ("Approve bracket worker · 10 features", Some(false)),
+        ("Approve feature 10 edit · bore 16 mm", Some(true)),
+    ] {
+        let running = running.clone();
+        let rebuild = rebuild.clone();
+        look::button(w, row, label, move |w| {
+            if running.borrow().is_some() {
+                return;
+            }
+            if edit == Some(true)
+                && rebuild
+                    .borrow()
+                    .as_ref()
+                    .is_none_or(|r| r.accepted().solid.sketch.bore != 14.)
+            {
+                w.set(
+                    result,
+                    Arc::from("Build the ten-feature bracket with its 14 mm bore first."),
+                );
+                return;
+            }
+            let cancel = match Cancel::new() {
+                Ok(c) => Arc::new(c),
+                Err(e) => {
+                    w.set(result, Arc::from(e.to_string()));
+                    return;
+                }
+            };
+            *running.borrow_mut() = Some(cancel.clone());
+            let filename = look::field_text(w, path).to_string();
+            let mut current = rebuild.borrow_mut().take();
+            let running = running.clone();
+            let rebuild = rebuild.clone();
+            w.set(
+                result,
+                Arc::from("CAD study running under the worker limits…"),
+            );
+            crate::study_waiter::wait(
+                w,
+                move || {
+                    let report = (|| -> Result<String, String> {
+                        if let Some(edit) = edit {
+                            let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+                            let launcher = Launcher::this_program(scratch.path())
+                                .map_err(|e| e.to_string())?;
+                            if current.is_none() {
+                                current = Some(Rebuild::new(history::BRACKET)?);
+                            }
+                            let history = current.as_mut().ok_or("No bracket history")?;
+                            let mut features = history::features();
+                            if edit {
+                                features[9] = b"bore=16".to_vec();
+                            }
+                            let count = history.rebuild(&features, &launcher, &cancel)?;
+                            let (stride, checkpoints, bytes) = history.stats();
+                            let solid = &history.accepted().solid;
+                            return Ok(format!(
+                                "Bracket worker · {} evaluations · spacing {stride} · {checkpoints} checkpoints · {bytes} retained bytes · bore {} mm · {:.6} mm³",
+                                count, solid.sketch.bore, solid.exact_mm3
+                            ));
+                        }
+                        if filename.trim().is_empty() {
+                            return Err("Choose a third-party STEP file first.".into());
+                        }
+                        let mut step = Vec::new();
+                        std::fs::File::open(filename.trim())
+                            .map_err(|e| e.to_string())?
+                            .take(32 * 1024 * 1024 + 1)
+                            .read_to_end(&mut step)
+                            .map_err(|e| e.to_string())?;
+                        Ok(kernels::compare_approved(&step, &cancel)?.join("\n"))
+                    })();
+                    (current, report)
+                },
+                move |w, (current, report)| {
+                    *running.borrow_mut() = None;
+                    let status = match report {
+                        Ok(s) => s,
+                        Err(e) => current.as_ref().map_or_else(
+                            || e.clone(),
+                            |r| {
+                                format!(
+                                    "{e} · retained bracket bore {} mm · {} checkpoints",
+                                    r.accepted().solid.sketch.bore,
+                                    r.stats().1
+                                )
+                            },
+                        ),
+                    };
+                    *rebuild.borrow_mut() = current;
+                    if w.peek(result).is_some() {
+                        w.set(result, Arc::from(status));
+                    }
+                },
+            );
+        });
+    }
+    look::button(w, row, "Cancel CAD study", move |_| {
+        if let Some(cancel) = running.borrow().as_ref() {
+            cancel.cancel();
+        }
+    });
+    look::status(w, body, "CAD study", move |w| w.get(result));
 }

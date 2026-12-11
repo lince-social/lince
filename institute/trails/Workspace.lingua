@@ -241,11 +241,15 @@ Run `crates/worker/tests/b53.rs` with cgroup delegation, Landlock and seccomp av
 
 ### 059 · Make a dimensioned solid from a sketch
 
+**Partial.** The bracket editor has opt-in comparison controls and a bounded kernel protocol. No external kernel is linked. Each candidate needs a KernelAdapter implementation installed as its lince-cad worker, a permitted STEP file and owner approval before execution. Record unavailable operations, then choose a kernel and document IFC limitations.
+
 The in-house bracket evaluator already covers the sketch and preview. Keep the existing overconstraint and tolerance refusals as controls. The open choice is a kernel with usable face history and IFC exchange. Obtain owner agreement before running a CAD worker. Compare OCCT, truck, monstertruck, SolidCraft with its truck patches, arris and brepkit against the same bracket and third-party STEP, using OCCT as the reference. Record unavailable operations explicitly.
 
 For each candidate record support, failure and elapsed time for sketch constraints, extrusion, Boolean, fillet, shell, loft, STEP healing, section and hidden lines. Check the bracket volume (3200 − 25π) × 8 mm³ against the mass-property error estimate. Record absolute tolerance and refusal near that limit, generated, modified and deleted faces, cancellation and crash behavior. Document the choice and its IFC limitations before 060.
 
 ### 060 · Keep solid face references through a rebuild
+
+**Coded for the native bracket.** Generated patch ranges supply operation history to the face resolver. The ten-feature worker uses a bounded transactional cache. Exercise split repair, final-feature reuse and failure recovery. Recheck the same traces with the kernel chosen in 059.
 
 `crates/interface/src/driver/face_references.rs` uses face classes. Supply `lince_world::cad_history::trace` with 059's actual operation maps. Resize 80 to 100 mm and resolve the bore. A split top must remain ambiguous until repaired with the rim. An arbitrary matching face is a failure.
 

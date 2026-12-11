@@ -34,21 +34,34 @@ pub(crate) struct Backend(Arc<OnceLock<(tokio::runtime::Handle, Cell)>>);
 struct Cell {
     engine: Arc<engine::Engine>,
     wire: cell::WireSlot,
+    fiote: Option<Arc<cell::fiote::Host>>,
 }
 
 impl Backend {
+    pub(crate) fn provider(&self) -> Result<(tokio::runtime::Handle, Arc<cell::fiote::Host>)> {
+        let (handle, cell) = self.0.get().ok_or("Waiting for the Cell to open")?;
+        Ok((
+            handle.clone(),
+            cell.fiote
+                .clone()
+                .ok_or("Fiote is unavailable in this session")?,
+        ))
+    }
+
     pub(crate) fn attach(&self, handle: tokio::runtime::Handle, cell: &cell::CellRuntime) {
         let _ = self.0.set((
             handle,
             Cell {
                 engine: cell.engine.clone(),
                 wire: cell.wire.clone(),
+                fiote: cell.fiote.clone(),
             },
         ));
     }
 }
 
 pub(crate) fn install(w: &mut World, backend: Backend, dir: &Path) {
+    crate::driver::furnish_room::live::install(w, backend.clone(), dir);
     panel::install(w, backend, dir.join("shared-model-documents"));
 }
 

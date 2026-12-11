@@ -281,6 +281,8 @@ pub fn receipt_line(r: &Receipt) -> String {
     )
 }
 
+pub struct Live(pub fn(&mut World, NodeIdx));
+
 /// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
@@ -293,6 +295,8 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     if !open {
         return;
     }
+    if let Some(live) = w.ext::<Live>() { (live.0)(w,page); }
+    look::label(w,page,SMALL,MUTED,"Local exercise with scripted answers");
     cx.button(w, page, START, Command::Delegation(Action::Open));
     let Some(store) = &v.store else { return };
     look::paragraph(w, page, BODY, INK, &store_line(store));

@@ -177,11 +177,15 @@ Compare a dynamic body's state at identical simulation ticks with and without th
 
 ### 012 · Delegate a bounded edit to Fiote
 
+**Coded.** Delegated edit uses the local Person and the conversation Agent with a scoped provider request. Exercise three-edit grants, receipts, undo, cancellation and late answers with a stub and a configured conversation.
+
 The scripted Actor in `crates/journal/src/model/delegation/tests.rs` proves the Desk rules. Connect the Fiote host to `Desk::inspect` and `Desk::answer` with the delegator and acting Agent identified by engine Records. Expose only granted targets, operations and the Agent's own receipts.
 
 Through a stub provider behind the real host, grant three operations on Bracket assembly 1. Complete one edit with both identities on the receipt, undo manually and cancel a second request. Reject a revoked or stale reply without changing the document. A waiting or failed provider must leave manual editing responsive. Repeat with a configured conversation before claiming live use.
 
 ### 041 · Furnish a room with Fiote and continue by hand
+
+**Coded.** The provider handover now reaches the room desk and manual table drag. Check object bounds and actor receipts after cancelling a queued lamp and reopening the saved room.
 
 Use 012 for the room requests in `crates/interface/src/driver/furnish_room.rs`. The desk tests in `crates/journal/src/model/delegation/room/tests.rs` exercise a scripted handover. Route granted provider requests through `Desk::furnish` and `Desk::queue`, and a real canvas drag through the same accepted command path.
 

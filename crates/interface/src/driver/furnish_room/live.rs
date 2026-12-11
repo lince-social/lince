@@ -1,0 +1,664 @@
+//! Live bounded edit and furnishing controls. The journal remains available
+//! while independent provider requests wait, fail or are cancelled.
+use crate::scene_doc::network::Backend;
+use cell::fiote::{Host, physical_workspace::WorkspaceModel};
+use lince_content::{
+    jobs::Poster,
+    reactive::{RtExt, Signal},
+    rows::{NodeIdx, NodeKind, ValueSpec},
+    style::{Dir, LayoutStyle, Sizing},
+    world::World,
+};
+use lince_controls::look;
+use lince_journal::model::{
+    ModelStore,
+    delegation::{Ask, Available, Desk, Operation, room},
+};
+use lince_scene::{
+    doc::{self, Coordinate},
+    model::Text,
+};
+use lince_wire::ValuePhase;
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
+use tokio::{
+    sync::mpsc,
+    task::{AbortHandle, JoinSet},
+};
+
+struct Setup(Backend, PathBuf);
+pub(crate) fn install(w: &mut World, backend: Backend, dir: &Path) {
+    w.set_ext(Rc::new(Setup(backend, dir.join("fiote-desks"))));
+    w.set_ext(Rc::new(lince_workspace::scene::delegation::Live(controls)));
+}
+
+type Result<T> = std::result::Result<T, String>;
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+struct Session {
+    store: ModelStore,
+    desk: Desk,
+    path: PathBuf,
+    thread: String,
+    id: Text,
+}
+
+impl Session {
+    async fn create(
+        host: &Host,
+        root: &Path,
+        person: String,
+        thread: String,
+        furnish: bool,
+    ) -> Result<Self> {
+        let model = host.workspace_model(&thread).await?;
+        host.workspace_delegator(&person, &model).await?;
+        let path = root.join(nucleus::new_uid("desk"));
+        let mut desk = Desk::default();
+        let (store, grant) = if furnish {
+            let (document, ids) = room::furnished_room();
+            let store = ModelStore::create_dir(&path, document).map_err(err)?;
+            let grant = desk
+                .furnish(
+                    &store,
+                    &person,
+                    &model.agent,
+                    room::grant(&ids),
+                    super::BUDGET,
+                )
+                .map_err(err)?;
+            (store, grant)
+        } else {
+            let (document, ids) = doc::bracket_assembly();
+            let store = ModelStore::create_dir(&path, document).map_err(err)?;
+            let grant = desk
+                .delegate(&store, &person, &model.agent, vec![ids.first], 3)
+                .map_err(err)?;
+            (store, grant)
+        };
+        let session = Self {
+            store,
+            desk,
+            path,
+            thread,
+            id: grant.id,
+        };
+        session.save()?;
+        std::fs::write(session.path.join("thread"), &session.thread).map_err(err)?;
+        std::fs::write(
+            root.join("last"),
+            session
+                .path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .as_bytes(),
+        )
+        .map_err(err)?;
+        Ok(session)
+    }
+
+    fn open(root: &Path, uid: String) -> Result<Self> {
+        let uid = if uid.is_empty() {
+            std::fs::read_to_string(root.join("last")).map_err(err)?
+        } else {
+            uid
+        };
+        if !nucleus::valid_uid(&uid, "desk") {
+            return Err("Invalid desk UID".into());
+        }
+        let path = root.join(uid);
+        let (store, _) = ModelStore::open_dir(&path).map_err(err)?;
+        let desk = Desk::open(&path.join("grants")).map_err(err)?;
+        let id = desk
+            .delegations()
+            .first()
+            .ok_or("Missing delegation")?
+            .id
+            .clone();
+        let thread = std::fs::read_to_string(path.join("thread")).map_err(err)?;
+        Ok(Self {
+            store,
+            desk,
+            path,
+            thread,
+            id,
+        })
+    }
+
+    fn save(&self) -> Result<()> {
+        self.desk.save(&self.path.join("grants")).map_err(err)
+    }
+
+    fn render(&self) -> Result<(String, Vec<(String, [f32; 2])>)> {
+        let grant = self.desk.delegation(&self.id).ok_or("Missing delegation")?;
+        let mut text = format!(
+            "{}\nAgent {} for {} · {} · {} waiting",
+            self.path.file_name().unwrap().to_string_lossy(),
+            grant.agent,
+            grant.delegator,
+            if grant.revoked {
+                "revoked".into()
+            } else {
+                format!("{} edits left", grant.left())
+            },
+            self.desk.pending().len()
+        );
+        let room = self.desk.room_of(&self.id);
+        let mut labels = Vec::new();
+        for target in self.desk.inspect(&self.store, None).map_err(err)?.targets {
+            if let Some(room) = room {
+                if target.parent != Some(room.frame) {
+                    continue;
+                }
+                labels.push((
+                    target.name.to_string(),
+                    [target.metres[0] as f32 / 4., target.metres[2] as f32 / 5.],
+                ));
+            }
+            text.push_str(&format!("\n{} at {:?} m", target.name, target.metres));
+        }
+        for done in self.desk.history().iter().rev().take(12) {
+            let actor = done
+                .delegation
+                .as_deref()
+                .and_then(|id| self.desk.delegation(id))
+                .map(|d| format!("{} for {}", d.agent, d.delegator))
+                .unwrap_or_else(|| "manual".into());
+            text.push_str(&format!(
+                "\n#{} · {} · {}",
+                done.receipt.seq, actor, done.receipt.request
+            ));
+        }
+        Ok((text, labels))
+    }
+
+    fn ask(&mut self, brief: &str) -> Result<Ask> {
+        self.desk
+            .inspect(&self.store, Some(&self.id))
+            .map_err(err)?;
+        if self.desk.room_of(&self.id).is_some() {
+            self.desk
+                .queue(&self.store, &self.id, brief, None)
+                .map_err(err)
+        } else {
+            let mut ask = self.desk.ask(&self.store, &self.id).map_err(err)?;
+            ask.brief = Some(brief.into());
+            Ok(ask)
+        }
+    }
+
+    fn native(&mut self, action: Action) -> Result<()> {
+        let offer = self.desk.inspect(&self.store, None).map_err(err)?;
+        let op = match action {
+            Action::Undo => offer
+                .available
+                .into_iter()
+                .rev()
+                .find_map(|operation| match operation {
+                    Available::Undo { request } => Some(Operation::Undo { request }),
+                    _ => None,
+                })
+                .ok_or("No edit to undo")?,
+            Action::Drag([x, z]) => {
+                let room = self.desk.room_of(&self.id).ok_or("Open the room first")?;
+                let table = offer
+                    .targets
+                    .iter()
+                    .find(|t| t.parent == Some(room.frame) && t.name.as_ref() == "Table")
+                    .ok_or("Place a table first")?;
+                let to =
+                    [4. * f64::from(x), table.metres[1], 5. * f64::from(z)].map(Coordinate::binary);
+                if !room.contains(&to) {
+                    return Err("Move the table inside the room".into());
+                }
+                Operation::Move {
+                    target: table.slot,
+                    to,
+                }
+            }
+            Action::Move => {
+                if self.desk.room_of(&self.id).is_some() {
+                    return Err("Drag on the room canvas to move the table".into());
+                }
+                let first = self.desk.delegation(&self.id).ok_or("Missing grant")?.scope[0];
+                let mut pos = self
+                    .store
+                    .document()
+                    .placements
+                    .get(&first)
+                    .ok_or("Missing bracket")?
+                    .pose
+                    .metres();
+                pos[0] += 0.1;
+                Operation::Move {
+                    target: first,
+                    to: pos.map(Coordinate::binary),
+                }
+            }
+            _ => return Err("Choose a manual edit".into()),
+        };
+        self.desk.native(&mut self.store, &op).map_err(err)?;
+        self.save()
+    }
+}
+
+fn prompt(ask: &Ask, room: Option<&room::Room>) -> String {
+    let offer = &ask.offer;
+    let target = |slot| offer.targets.iter().position(|t| t.slot == slot);
+    let options = offer
+        .available
+        .iter()
+        .map(|item| match item {
+            Available::Place { asset, .. } => json!([
+                "place",
+                offer
+                    .assets
+                    .iter()
+                    .find(|a| a.key == *asset)
+                    .map(|a| a.name.as_ref())
+            ]),
+            Available::PlaceCopy { source } => json!(["copy", target(*source)]),
+            Available::Move { target: slot } => json!(["move", target(*slot)]),
+            Available::Undo { request } => json!(["undo", request.as_ref()]),
+        })
+        .collect::<Vec<_>>();
+    let targets = offer
+        .targets
+        .iter()
+        .map(|t| json!([t.name.as_ref(), t.metres]))
+        .collect::<Vec<_>>();
+    let receipts = offer
+        .receipts
+        .iter()
+        .map(|done| done.receipt.request.as_ref())
+        .collect::<Vec<_>>();
+    let context = json!({"request":ask.brief.as_deref(),"targets":targets,"options":options,"own_receipts":receipts,
+        "box":room.map(|r|[r.min,r.max])});
+    format!(
+        "Choose one zero-based option. Targets and options use zero-based indices. Coordinates are absolute XYZ metres, Y up, in the parent frame. Respond with JSON only, {{\"option\":0,\"at\":[0,0,0]}}. For undo set at to zero. {context}"
+    )
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Choice {
+    option: usize,
+    at: [f64; 3],
+}
+fn operation(ask: &Ask, text: &str) -> Result<Operation> {
+    let Choice { option, at } = serde_json::from_str(text).map_err(err)?;
+    let at = at.map(Coordinate::binary);
+    if at.iter().any(|v| !v.valid()) {
+        return Err("Invalid placement".into());
+    }
+    Ok(
+        match ask
+            .offer
+            .available
+            .get(option)
+            .ok_or("Fiote chose an unavailable operation")?
+        {
+            Available::Move { target } => Operation::Move {
+                target: *target,
+                to: at,
+            },
+            Available::PlaceCopy { source } => Operation::PlaceCopy {
+                source: *source,
+                at,
+            },
+            Available::Undo { request } => Operation::Undo {
+                request: request.clone(),
+            },
+            Available::Place { asset, parent } => Operation::Place {
+                asset: *asset,
+                parent: *parent,
+                at,
+            },
+        },
+    )
+}
+
+async fn answer(host: Arc<Host>, thread: String, ask: Ask, prompt: String) -> Result<Operation> {
+    let model: WorkspaceModel = host.workspace_model(&thread).await?;
+    if model.agent != ask.agent.as_ref() {
+        return Err("Conversation identity changed".into());
+    }
+    host.workspace_delegator(&ask.delegator, &model).await?;
+    let text = host.workspace_reply(&model, &prompt, &[]).await?;
+    host.workspace_delegator(&ask.delegator, &model).await?;
+    operation(&ask, &text)
+}
+
+enum Action {
+    Create(String, String, bool),
+    Open(String),
+    Ask(String),
+    Cancel,
+    Revoke,
+    Move,
+    Drag([f32; 2]),
+    Undo,
+}
+struct Ui {
+    poster: Poster,
+    status: Signal<Arc<str>>,
+    summary: Signal<Arc<str>>,
+    labels: Signal<Vec<(String, [f32; 2])>>,
+}
+impl Ui {
+    fn show(&self, session: Option<&Session>, result: Result<String>) {
+        let (status, summary, labels) = (self.status, self.summary, self.labels);
+        let state = session.and_then(|s| s.render().ok()).unwrap_or_default();
+        self.poster.post(move |w| {
+            if w.peek(status).is_some() {
+                w.set(status, result.unwrap_or_else(|e| e).into());
+                w.set(summary, state.0.into());
+                w.set(labels, state.1);
+            }
+        });
+    }
+}
+
+struct Work {
+    current: Option<Session>,
+    jobs: JoinSet<(Text, Result<Operation>)>,
+    active: BTreeMap<Text, AbortHandle>,
+}
+impl Work {
+    async fn apply(&mut self, action: Action, host: &Arc<Host>, root: &Path) -> Result<String> {
+        match action {
+            Action::Create(person, thread, room) => {
+                let session = Session::create(host, root, person, thread, room).await?;
+                self.jobs.abort_all();
+                self.active.clear();
+                self.current = Some(session);
+                Ok("Granted. Ask Fiote or edit by hand.".into())
+            }
+            Action::Open(uid) => {
+                self.jobs.abort_all();
+                self.active.clear();
+                self.current = None;
+                self.current = Some(Session::open(root, uid)?);
+                Ok("Reopened saved edits and grants".into())
+            }
+            action => {
+                let s = self
+                    .current
+                    .as_mut()
+                    .ok_or("Create or reopen a desk first")?;
+                match action {
+                    Action::Ask(brief) => {
+                        if brief.trim().is_empty() || brief.len() > 512 {
+                            return Err("Enter a request of 1 to 512 bytes".into());
+                        }
+                        let ask = s.ask(&brief)?;
+                        let text = prompt(&ask, s.desk.room_of(&s.id));
+                        let thread = s.thread.clone();
+                        let host = host.clone();
+                        self.active.retain(|request, job| {
+                            let keep = s.desk.pending().iter().any(|p| p.request == *request);
+                            if !keep {
+                                job.abort();
+                            }
+                            keep
+                        });
+                        let request = ask.request.clone();
+                        self.active.insert(
+                            request.clone(),
+                            self.jobs.spawn(async move {
+                                (request, answer(host, thread, ask, text).await)
+                            }),
+                        );
+                        Ok("Waiting for Fiote. Manual editing remains available.".into())
+                    }
+                    Action::Cancel => {
+                        let request = s
+                            .desk
+                            .pending()
+                            .last()
+                            .ok_or("No pending request")?
+                            .request
+                            .clone();
+                        s.desk.cancel(&request).map_err(err)?;
+                        if let Some(job) = self.active.remove(&request) {
+                            job.abort();
+                        }
+                        Ok(format!("Cancelled {request}"))
+                    }
+                    Action::Revoke => {
+                        s.desk.revoke(&s.id).map_err(err)?;
+                        self.jobs.abort_all();
+                        self.active.clear();
+                        s.save()?;
+                        Ok("Delegation revoked".into())
+                    }
+                    other => {
+                        s.native(other)?;
+                        Ok("Manual edit saved".into())
+                    }
+                }
+            }
+        }
+    }
+
+    fn finish(&mut self, request: Text, result: Result<Operation>) -> Result<String> {
+        self.active
+            .remove(&request)
+            .ok_or("This request is no longer pending")?;
+        let s = self.current.as_mut().ok_or("No active grant")?;
+        let operation = match result {
+            Ok(op) => op,
+            Err(e) => {
+                let _ = s.desk.cancel(&request);
+                return Err(e);
+            }
+        };
+        let done = s
+            .desk
+            .answer(&mut s.store, &request, &operation)
+            .map_err(err)?;
+        s.save()?;
+        Ok(format!("Fiote edit saved at entry {}", done.receipt.seq))
+    }
+}
+
+async fn run(host: Arc<Host>, root: PathBuf, mut actions: mpsc::Receiver<Action>, ui: Ui) {
+    let mut work = Work {
+        current: None,
+        jobs: JoinSet::new(),
+        active: BTreeMap::new(),
+    };
+    loop {
+        let result = tokio::select! {
+            biased;
+            action=actions.recv()=>match action {
+                Some(action)=>work.apply(action,&host,&root).await,
+                None=>break,
+            },
+            response=work.jobs.join_next(),if !work.jobs.is_empty()=>match response {
+                Some(Ok((id,result)))=>work.finish(id,result),
+                _=>continue,
+            }
+        };
+        ui.show(work.current.as_ref(), result);
+    }
+}
+
+fn controls(w: &mut World, page: NodeIdx) {
+    let Some(settings) = w.ext::<Setup>() else {
+        return;
+    };
+    let Ok((handle, host)) = settings.0.provider() else {
+        look::label(
+            w,
+            page,
+            look::SMALL,
+            look::MUTED,
+            "A configured Cell is required for live Fiote editing.",
+        );
+        return;
+    };
+    let status = w.signal(Arc::<str>::from(
+        "Choose a Person and a configured conversation.",
+    ));
+    let summary = w.signal(Arc::<str>::from(""));
+    let labels = w.signal(Vec::<(String, [f32; 2])>::new());
+    let ui = Ui {
+        poster: w.poster(),
+        status,
+        summary,
+        labels,
+    };
+    let (tx, rx) = mpsc::channel(32);
+    handle.spawn(run(host, settings.1.clone(), rx, ui));
+    let send = Rc::new(move |w: &mut World, action: Action| {
+        if tx.try_send(action).is_err() {
+            w.set(status, "The desk is busy or closed.".into());
+        }
+    });
+    let fill = || LayoutStyle::default().w(Sizing::Fill(1.));
+    look::label(
+        w,
+        page,
+        look::BODY,
+        look::INK,
+        "Delegate a live edit to Fiote",
+    );
+    look::paragraph(
+        w,
+        page,
+        look::SMALL,
+        look::MUTED,
+        "Each explicit request sends the brief, granted targets, operations and Fiote’s receipts to the conversation’s model. The room also sends its box and permitted assets.",
+    );
+    let person = look::input(w, page, fill(), "Delegator Person UID", "", 64);
+    let thread = look::input(w, page, fill(), "Fiote conversation UID", "", 64);
+    for (name, room) in [
+        ("Grant three edits on bracket 1", false),
+        ("Grant eight edits in the living room", true),
+    ] {
+        let send = send.clone();
+        look::button(w, page, name, move |w| {
+            let action = Action::Create(
+                look::field_text(w, person),
+                look::field_text(w, thread),
+                room,
+            );
+            send(w, action);
+        });
+    }
+    let desk = look::input(w, page, fill(), "Desk UID, blank for latest", "", 64);
+    let open = send.clone();
+    look::button(w, page, "Reopen saved desk", move |w| {
+        let uid = look::field_text(w, desk);
+        open(w, Action::Open(uid));
+    });
+    let brief = look::input(
+        w,
+        page,
+        fill(),
+        "Request",
+        "Move bracket 1 by 0.1 m along X",
+        512,
+    );
+    let submit = send.clone();
+    look::button(w, page, "Send request to Fiote", move |w| {
+        let text = look::field_text(w, brief);
+        submit(w, Action::Ask(text));
+    });
+    for (name, (piece, _)) in [
+        ("Request sofa", super::SOFA),
+        ("Request table", super::TABLE),
+        ("Request lamp", super::LAMP),
+    ] {
+        let send = send.clone();
+        look::button(w, page, name, move |w| {
+            send(w, Action::Ask(format!("Place {piece}")))
+        });
+    }
+    let action = |w: &mut World, label: &str, command: fn() -> Action| {
+        let send = send.clone();
+        look::button(w, page, label, move |w| send(w, command()));
+    };
+    action(w, "Cancel newest request", || Action::Cancel);
+    action(w, "Revoke grant", || Action::Revoke);
+    action(w, "Move bracket 1 by hand", || Action::Move);
+    action(w, "Undo by hand", || Action::Undo);
+    look::value_label(
+        w,
+        page,
+        fill(),
+        look::BODY,
+        look::INK,
+        "Desk status",
+        move |w| w.get(status),
+    );
+    look::paragraph(
+        w,
+        page,
+        look::SMALL,
+        look::MUTED,
+        "Drag on the 4 × 5 m room to place the table by hand. Release to save.",
+    );
+    let pad = w.node(
+        page,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..Default::default()
+        }
+        .fixed(192., 240.),
+        look::button_visual(),
+    );
+    look::keyed(
+        w,
+        pad,
+        move |w| {
+            w.get(labels)
+                .into_iter()
+                .enumerate()
+                .map(|(i, (name, p))| (i, name, p))
+                .collect()
+        },
+        |w, parent, (_, name, [x, z]): &(usize, String, [f32; 2])| {
+            w.label(
+                parent,
+                LayoutStyle {
+                    free_pos: [(x * 152.).round(), (z * 220.).round()],
+                    ..Default::default()
+                },
+                look::text(look::SMALL, look::ACCENT),
+                name,
+            )
+        },
+    );
+    w.rows.handlers.entry(pad).or_default().value = Some((
+        ValueSpec {
+            axes: [true, true],
+            ..Default::default()
+        },
+        Rc::new(move |w, _, point, phase| {
+            if matches!(phase, ValuePhase::End) {
+                send(w, Action::Drag(point));
+            }
+        }),
+    ));
+    w.hit_dirty.insert(w.rows.item[pad as usize]);
+    look::value_label(
+        w,
+        page,
+        fill(),
+        look::SMALL,
+        look::INK,
+        "Desk history",
+        move |w| w.get(summary),
+    );
+}

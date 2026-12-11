@@ -21,6 +21,7 @@ struct Panel {
     /// Castle in normal mode clears the canvas selection, so it is kept here, and a new selection
     /// replaces it.
     models: Signal<Vec<Pid>>,
+    review: Signal<Option<(Pid, Pid)>>,
 }
 impl Panel {
     fn send(self, w: &mut World, op: Op) {
@@ -145,7 +146,58 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         effect: w.signal(None),
         light: w.signal(None),
         models: w.signal(Vec::new()),
+        review: w.signal(None),
     };
+    // A refresh disposes the child controls. Only leaving the enclosing panel
+    // or the explicit exit action may consume a completed review.
+    let exit = Rc::new(Cell::new(None::<(Pid, Pid, u64)>));
+    let live = exit.clone();
+    w.effect(move |w| {
+        live.set(None);
+        let Some((item, generation)) = w.get(p.review) else {
+            return;
+        };
+        if w.get(p.object) != Some(item) {
+            w.set(p.review, None);
+            return;
+        }
+        let Some(data) = w.get(p.data) else {
+            return;
+        };
+        if data.selected.iter().any(|id| *id != item && *id != pid) {
+            w.set(p.review, None);
+            return;
+        }
+        if let Some(v) = data.derived.get(&item)
+            && v.generation.as_deref() == Some(generation.ulid().as_str())
+            && matches!(v.state, derived_density::State::Ready(_))
+        {
+            live.set(Some((item, generation, data.version)));
+        }
+    });
+    w.on_cleanup(move |w| {
+        // Signal storage is already gone on disposal. Queue the captured
+        // operation directly and let the journal worker check it once more.
+        let Some((item, generation, version)) = exit.take() else {
+            return;
+        };
+        let Some(service) = w.ext::<Service>() else {
+            return;
+        };
+        let request = Request {
+            editor: pid,
+            version: Some(version),
+            op: Op::DerivedDensity(item, derived_density::Change::Exit(generation)),
+            poster: w.poster(),
+            data: p.data,
+            status: p.status,
+            seq: 0,
+        };
+        if service.0.try_send(Job::Edit(request)).is_err() {
+            w.notices
+                .push("The specimen draft remains available in Topology.".into());
+        }
+    });
     let body = w.node(
         parent,
         NodeKind::Scroll,
@@ -873,25 +925,94 @@ fn derived_property(w: &mut World, body: NodeIdx, p: Panel, d: &Data) {
     let cell = field(w, body, "Cell a b c (Å) and angles (deg)", &v.cell);
     let site = field(w, body, "Crystal site", &v.site);
     let occ = field(w, body, "Site occupancy", &v.occupancy);
-    p.button(w, body, "Save specimen draft", move |w| {
-        Ok(Op::DerivedDensity(
-            item,
-            Change::Edit {
-                site: value(w, site),
-                occupancy: value(w, occ),
-                cell: value(w, cell),
-                material: value(w, material),
-                conditions: value(w, conditions),
-            },
-        ))
+    let draft = move |w: &World| Change::Edit {
+        site: value(w, site),
+        occupancy: value(w, occ),
+        cell: value(w, cell),
+        material: value(w, material),
+        conditions: value(w, conditions),
+    };
+    let initial = [
+        v.site.clone(),
+        v.occupancy.clone(),
+        v.cell.clone(),
+        v.material.clone(),
+        v.conditions.clone(),
+    ];
+    w.effect(move |w| {
+        for (field, expected) in [site, occ, cell, material, conditions]
+            .into_iter()
+            .zip(&initial)
+        {
+            if w.field_value(field)
+                .is_some_and(|(s, _)| s.as_ref() != expected.as_str())
+            {
+                w.set(p.review, None);
+                break;
+            }
+        }
     });
-    p.button(w, body, "Recompute candidate", move |_| {
-        Ok(Op::DerivedDensity(item, Change::Evaluate))
+    look::button(w, body, "Save specimen draft", move |w| {
+        w.set(p.review, None);
+        let edit = draft(w);
+        p.send(w, Op::DerivedDensity(item, edit));
     });
-    p.button(w, body, "Apply to selected occurrence", move |_| {
-        Ok(Op::DerivedDensity(item, Change::Adopt))
+    look::button(w, body, "Recompute candidate", move |w| {
+        let generation = Pid::generate();
+        let edit = draft(w);
+        w.set(p.review, Some((item, generation)));
+        p.send(
+            w,
+            Op::DerivedDensity(
+                item,
+                Change::Review {
+                    generation,
+                    draft: Box::new(edit),
+                },
+            ),
+        );
     });
-    p.button(w, body, "Discard specimen draft", move |_| {
-        Ok(Op::DerivedDensity(item, Change::Discard))
+    look::button(w, body, "Leave specimen editor", move |w| {
+        let review = w.peek(p.review).flatten();
+        w.set(p.review, None);
+        if let Some((id, generation)) = review
+            && id == item
+            && v.generation.as_deref() == Some(generation.ulid().as_str())
+            && matches!(v.state, State::Ready(_))
+        {
+            p.send(w, Op::DerivedDensity(item, Change::Exit(generation)));
+        } else {
+            p.status.say(
+                w,
+                "Material unchanged. Reopen the object to recover a saved draft.",
+            );
+        }
+        w.set(p.object, None);
+    });
+    for (label, apply) in [
+        ("Apply to selected occurrence", true),
+        ("Discard specimen draft", false),
+    ] {
+        look::button(w, body, label, move |w| {
+            w.set(p.review, None);
+            p.send(
+                w,
+                Op::DerivedDensity(
+                    item,
+                    if apply {
+                        Change::Adopt
+                    } else {
+                        Change::Discard
+                    },
+                ),
+            );
+        });
+    }
+    look::button(w, body, "Cancel automatic adoption", move |w| {
+        w.set(p.review, None);
+        p.status.say(
+            w,
+            "Material unchanged. The saved draft remains available for review.",
+        );
     });
 }

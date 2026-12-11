@@ -441,10 +441,30 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         {
             return Err("Choose a local workspace.".to_owned());
         }
+        if let Op::DerivedDensity(id, derived_density::Change::Exit(_)) = &req.op
+            && view
+                .selected
+                .iter()
+                .any(|selected| selected != id && *selected != req.editor)
+        {
+            return Err("Selection changed. Reopen the saved specimen draft to apply it.".into());
+        }
         let wall = match req.op {
             Op::Doorway { wall, .. } => Some(wall),
             _ => None,
         };
+        if let Op::DerivedDensity(id, derived_density::Change::Review { .. }) = &req.op
+            && let Some(v) = req.version.filter(|v| *v != version)
+            && !host
+                .topology_seen
+                .get(&req.editor)
+                .and_then(|views| views.iter().find(|(key, _)| *key == v))
+                .is_some_and(|(_, then)| {
+                    derived_density::active(then, *id) == derived_density::active(&scene, *id)
+                })
+        {
+            return Err("The base material changed. Refresh before recomputing.".into());
+        }
         let ops = match req.op {
             Op::CollectVariants => {
                 copies::collect(host)?;

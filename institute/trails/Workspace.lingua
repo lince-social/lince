@@ -243,6 +243,8 @@ The layup arithmetic in `crates/world/src/laminate.rs` is separate from the form
 
 ### 136 · Apply a derived property to a selected object
 
+**Coded.** Recompute captures the occurrence, current fields, material base and a fresh generation. Leaving the editor or closing its panel can adopt only that ready generation. Check cancellation, field changes, selection switches, late results, draft recovery and single-step undo.
+
 `derived_property` in `crates/interface/src/canvas_host/topology/controls.rs` exposes explicit Apply and Discard. Handle leaving the micro editor through the same adoption checks. Capture the occurrence, base and generation when editing starts. Apply a ready applicable candidate once to that scope on exit.
 
 Recompute 268.43955 kg/m³ for Motor and rigid load and leave without pressing Apply. Check the binding and undo it. Repeat with pending, invalid, cancelled and superseded drafts and a changed base or selection. Keep the previous material, expose recovery for unresolved drafts and ignore late results.

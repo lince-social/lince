@@ -29,6 +29,8 @@ pub(super) struct Variant {
     pub conditions: String,
     pub state: State,
     pub base: Option<String>,
+    #[serde(default)]
+    pub generation: Option<String>,
 }
 impl Default for Variant {
     fn default() -> Self {
@@ -40,6 +42,7 @@ impl Default for Variant {
             conditions: "reference cell, 293 K".into(),
             state: State::Pending,
             base: None,
+            generation: None,
         }
     }
 }
@@ -100,6 +103,11 @@ pub(in crate::canvas_host) enum Change {
         material: String,
         conditions: String,
     },
+    Review {
+        generation: Pid,
+        draft: Box<Change>,
+    },
+    Exit(Pid),
     Evaluate,
     Adopt,
     Discard,
@@ -115,6 +123,18 @@ pub(super) fn edit(scene: &Scene, id: Pid, change: Change) -> Result<Vec<SceneOp
     let active = setting(scene, id, binding::KEY).map(str::to_owned);
     let mut v = read(scene, id).unwrap_or_default();
     let mut ops = vec![];
+    let (change, review) = match change {
+        Change::Review { generation, draft } => (*draft, Some(generation)),
+        Change::Exit(generation) => {
+            if v.generation.as_deref() != Some(generation.ulid().as_str()) {
+                return Err(
+                    "A newer specimen draft is available. Recompute before leaving.".into(),
+                );
+            }
+            (Change::Adopt, None)
+        }
+        change => (change, None),
+    };
     match change {
         Change::Edit {
             site,
@@ -131,9 +151,12 @@ pub(super) fn edit(scene: &Scene, id: Pid, change: Change) -> Result<Vec<SceneOp
                 conditions,
                 state: State::Pending,
                 base: active,
+                generation: None,
             };
         }
+        Change::Review { .. } | Change::Exit(_) => return Err("Invalid nested draft.".into()),
         Change::Evaluate => {
+            v.generation = None;
             v.base = active;
             v.state = match candidate(&v) {
                 Ok(b) => State::Ready(b),
@@ -157,6 +180,13 @@ pub(super) fn edit(scene: &Scene, id: Pid, change: Change) -> Result<Vec<SceneOp
             ops.push(setting_op(id, binding::KEY, Some(text)));
         }
         Change::Discard => return Ok(vec![setting_op(id, KEY, None)]),
+    }
+    if let Some(generation) = review {
+        v.generation = Some(generation.ulid());
+        v.state = match candidate(&v) {
+            Ok(b) => State::Ready(b),
+            Err(e) => State::Invalid(e),
+        };
     }
     ops.push(setting_op(
         id,

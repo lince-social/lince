@@ -1,3 +1,11 @@
+Import "advanced/Recover-intermediate-fields-from-symmetries.lingua"
+Import "advanced/Explain-solvability-through-a-normal-series.lingua"
+Import "advanced/Construct-and-distinguish-semidirect-products.lingua"
+Import "advanced/Derive-invariant-factors-by-integer-operations.lingua"
+Import "advanced/Decompose-a-permutation-representation-by-its-character.lingua"
+Import "advanced/Certify-elimination-by-a-Groebner-basis.lingua"
+Import "advanced/Investigate-Frobenius-orbits-and-cyclic-codes.lingua"
+Import "advanced/Defend-an-algebraic-classification.lingua"
 Import "Sources.lingua"
 Import "foundations/Symbols-that-stand-for-numbers.lingua"
 Import "foundations/Polynomials-as-expressions-and-as-functions.lingua"
@@ -18,7 +26,7 @@ Import "rings-and-fields/Irreducibility-tests-for-polynomials.lingua"
 Import "rings-and-fields/Field-extensions-algebraic-elements-and-degree.lingua"
 Import "rings-and-fields/Investigate-finite-fields-and-irreducible-polynomials.lingua"
 
-Algebra (@algebra: 0, is #chapter, #outline, #algebra "foundations/Symbols-that-stand-for-numbers.lingua#r_035CRC62EAQRK3KYTXJPM0GX76") { r_3TKT81FRMZKC1D63FV1RHY8DCJ
+Algebra (@algebra: 0, is #chapter, #algebra "foundations/Symbols-that-stand-for-numbers.lingua#r_035CRC62EAQRK3KYTXJPM0GX76") { r_3TKT81FRMZKC1D63FV1RHY8DCJ
 Algebra studies operations, equations, and the structures that organise them. The material progresses from symbolic manipulation to groups, rings, fields, modules, symmetry, and representation, connecting arithmetic and computation with the common structures appearing throughout mathematics and physics.
 
 **Where to begin.** Start with [Let symbols stand for numbers and keep every rewriting step justified](foundations/Symbols-that-stand-for-numbers.lingua#r_035CRC62EAQRK3KYTXJPM0GX76) if school algebra feels uncertain; nothing beyond arithmetic is assumed. The route then works through polynomials, division and roots, and quadratic equations, using OpenStax's *College Algebra 2e* with a Brazilian Portuguese companion, before turning the rules used for numbers into objects of study: symmetries, groups, cyclic subgroups, cosets, rings and fields, read in Judson's open book. A reader comfortable with school algebra can begin at the symmetry lesson and return for the polynomial lessons when the ring-and-field lesson needs them.
@@ -61,6 +69,20 @@ Algebra studies operations, equations, and the structures that organise them. Th
 *Verification evidence.* `lince lingua check` on this folder through the CI-built binary: `checked 28 .lingua file(s)` with no errors. `links.py` reports 0 faults on this folder (28 files) and 0 faults on the whole `ergon` tree of the clone (5244 files). The ten new `alg-` slugs and the two source slugs are unique across `institute/`. Every worked-example number was checked in Python 3 on 2026-12-10, each by enumeration or an independent route: the two homomorphisms ℤ₆ → ℤ₄ and the kernel {0, 4, 8}; the representative dependence r·r ∈ r²H against (rs)·r ∈ H in S₃, computed with permutations; |A₄| = 12 and the absence of a subgroup of order 6 among all 462 candidate subsets; the order 2 of (2, 3) in ℤ₄ × ℤ₆ and the identical element-order profiles of ℤ₄ × ℤ₆ and ℤ₂ × ℤ₁₂ against ℤ₂₄; six abelian groups of order 72 from partition counts; the 24 cube rotations generated from two quarter-turns with face stabilizer 4; 14 necklaces by Burnside and by listing all 64 strings; 10 two-coloured cubes by Burnside; the S₄ class sizes 1, 3, 6, 6, 8, n₃ = 4 and n₂ = 3 by enumeration; the six ideals of ℤ₁₂; the Gaussian Euclidean algorithm with gcd 1 − 2i and the exercise gcd −1 + 2i; 5 = (2 + i)(2 − i) and 13 = (3 + 2i)(3 − 2i); the absence of norms 2 and 3 in ℤ[√−5]; the coefficients of (x + 1)⁴ + 1 and the factorizations of x⁴ + 1 modulo 2 and 3; f(±1) for x³ − 3x − 1; the minimal polynomial of √2 + √3 numerically after the algebraic derivation; cos 20° as a root of 8x³ − 6x − 1 with no rational root; the 𝔽₈ power table, the 𝔽₉ element orders, the orders 15 and 5 of x in the two versions of 𝔽₁₆, the three irreducible quartics over ℤ₂ and the counts of irreducible polynomials over ℤ₂ (degrees 1–6) and ℤ₃ (degrees 1–4) by brute force and by Gauss's formula. Sources inspected on their official pages on 2026-12-10: Judson's HTML table of contents with the section titles of chapters 9–23; MIT 18.701 calendar (again) and MIT 18.702 calendar with its licence link; Milne's author page (again); Conrad's collection page; Maier's detailed contents through a local text extraction of the official PDF. Not inspected: the 18.702 lecture notes, Conrad's individual PDFs, Milne's PDF, and the body of Maier's chapters.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Recover intermediate fields from symmetries](advanced/Recover-intermediate-fields-from-symmetries.lingua#r_0X2AVKNVKXVJE1E12PNC32R5P7)
+- [Explain solvability through a normal series](advanced/Explain-solvability-through-a-normal-series.lingua#r_6QWXBTK2HSAJMZZMFNH97Z40JK)
+- [Construct and distinguish semidirect products](advanced/Construct-and-distinguish-semidirect-products.lingua#r_7RECJ041RC4JJ34XS3D7AC52E2)
+- [Derive invariant factors by integer operations](advanced/Derive-invariant-factors-by-integer-operations.lingua#r_4DDT8DFMVB1AXMN4M1BZG4V56K)
+- [Decompose a permutation representation by its character](advanced/Decompose-a-permutation-representation-by-its-character.lingua#r_0FDG84V3FTQ299C7JMDBPXKW8W)
+- [Certify elimination by a Groebner basis](advanced/Certify-elimination-by-a-Groebner-basis.lingua#r_1AH5N97FCX6G8QV2R32M2NJTHS)
+- [Investigate Frobenius orbits and cyclic codes](advanced/Investigate-Frobenius-orbits-and-cyclic-codes.lingua#r_2EM54GCEH8PFN9HN4SDWZ1ZDD9)
+- [Defend an algebraic classification](advanced/Defend-an-algebraic-classification.lingua#r_4HNK0ETQK6012AXTYEZT2N85XD)
+
+The finite-field investigation now continues through Galois theory, modules, representations and elimination to an independently checkable coding study and a classification defence. The historical round summaries above describe their state at the stated dates. The new examples were verified with exact integer operations, finite-field arithmetic and enumeration. Learner performance is evaluated through the portfolio.
+
 } r_3TKT81FRMZKC1D63FV1RHY8DCJ
 
 Extension @algebra "lince.vocabulary" {

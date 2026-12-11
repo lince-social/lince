@@ -1,3 +1,9 @@
+Import "advanced/Coding-proofs-and-the-diagonal-lemma.lingua"
+Import "advanced/Two-incompleteness-theorems-and-internal-reflection.lingua"
+Import "advanced/Types-and-the-size-of-a-model.lingua"
+Import "advanced/Constructibility-forcing-and-relative-consistency.lingua"
+Import "advanced/Goodstein-descent-and-constructive-proof.lingua"
+Import "advanced/Formalise-a-proof-and-inspect-its-assumptions.lingua"
 Import "../foundations-and-structures/Foundations-logic-and-algebraic-structure.lingua"
 Import "Sources.lingua"
 Import "foundations/Logical-form-and-truth-tables.lingua"
@@ -21,7 +27,7 @@ Import "computability/Reductions-Rice-theorem-and-enumerable-sets.lingua"
 Import "practice/Checked-proofs-in-a-proof-assistant.lingua"
 Import "practice/Investigate-small-Turing-machines-and-the-busy-beaver.lingua"
 
-Mathematical foundations, logic, and proof (@mathematical-foundations-logic-and-proof: 0, is #chapter, #outline, #contains "../foundations-and-structures/Foundations-logic-and-algebraic-structure.lingua#r_00218B916C7BAB5B984FE5590E", #mathematical-foundations-logic-and-proof "foundations/Logical-form-and-truth-tables.lingua#r_EJRJE2APT6MGVYYDWDVT9RSFVX") { r_1K7J2A99Z4798HQEQ7Z0CKWAE7
+Mathematical foundations, logic, and proof (@mathematical-foundations-logic-and-proof: 0, is #chapter, #contains "../foundations-and-structures/Foundations-logic-and-algebraic-structure.lingua#r_00218B916C7BAB5B984FE5590E", #mathematical-foundations-logic-and-proof "foundations/Logical-form-and-truth-tables.lingua#r_EJRJE2APT6MGVYYDWDVT9RSFVX") { r_1K7J2A99Z4798HQEQ7Z0CKWAE7
 Foundations asks what mathematical statements mean and what justifies accepting them. This material covers logic, sets, axioms, proof, infinity, computability, and foundational approaches such as type and category theory, connecting informal reasoning with formal systems and their limits.
 
 **First major-branch block developed:** [Foundations, logic and algebraic structure](../foundations-and-structures/Foundations-logic-and-algebraic-structure.lingua) supplies an opening in formal language, assignments, model truth, consequence, countermodels and a specified equational calculus with a soundness proof. Full first-order proof systems/metatheory, sets and infinity, computability and foundational alternatives remain pending.
@@ -70,6 +76,18 @@ Foundations asks what mathematical statements mean and what justifies accepting 
 **Branches:**
 
 - [Foundations logic and algebraic structure](../foundations-and-structures/Foundations-logic-and-algebraic-structure.lingua#r_00218B916C7BAB5B984FE5590E)
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Coding proofs and the diagonal lemma](advanced/Coding-proofs-and-the-diagonal-lemma.lingua#r_1ABT0XKJDJ1RWTCC3HPVB5YK50)
+- [Two incompleteness theorems and internal reflection](advanced/Two-incompleteness-theorems-and-internal-reflection.lingua#r_6QBKX5XEGNG0W1ETQAG0WN3DBH)
+- [Types and the size of a model](advanced/Types-and-the-size-of-a-model.lingua#r_05E32WRYP0CV7M3QJ9GB4E414H)
+- [Constructibility forcing and relative consistency](advanced/Constructibility-forcing-and-relative-consistency.lingua#r_7N2FA9EDT4C14T97KVTZ5TGAP4)
+- [Goodstein descent and constructive proof](advanced/Goodstein-descent-and-constructive-proof.lingua#r_3NJ7AK4G93WQ74HHTTJ5K68296)
+- [Formalise a proof and inspect its assumptions](advanced/Formalise-a-proof-and-inspect-its-assumptions.lingua#r_5V0B5QWBS4Z7NQEAE46ZK3NPY8)
+
+The advanced route runs from coding a proof to a formalisation portfolio. The portfolio asks the reader to supply the actual kernel transcript and the assumptions of each theorem.
+
 } r_1K7J2A99Z4798HQEQ7Z0CKWAE7
 
 Extension @mathematical-foundations-logic-and-proof "lince.vocabulary" {

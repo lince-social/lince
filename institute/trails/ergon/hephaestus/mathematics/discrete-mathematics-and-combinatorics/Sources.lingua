@@ -1,3 +1,4 @@
+Import "sources/Analytic-Combinatorics.lingua"
 Import "Discrete-mathematics-and-combinatorics.lingua"
 Import "sources/Levin-Discrete-Mathematics-Open-Introduction.lingua"
 Import "sources/Keller-Trotter-Applied-Combinatorics.lingua"
@@ -21,4 +22,6 @@ Shared and sibling Records also cited rather than duplicated: [Book of Proof —
 Considered and not used: Herbert Wilf's *generatingfunctionology*, whose official page refused automated access on the check date, so its edition, terms and contents could not be inspected. Access, licences and contents of the listed sources were checked on 2026-12-10. Books and PDFs stay external; never copy them into this repository.
 
 **Return:** [Discrete mathematics and combinatorics](Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+
+- [Analytic Combinatorics — Flajolet and Sedgewick](sources/Analytic-Combinatorics.lingua#r_1BD0JCAFMT8H6FN8Y0DZ0A0VDC)
 } r_T86ZH3R9JH7FBR1PTF2ERAZBBS

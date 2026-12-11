@@ -1,0 +1,15 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Constructibility forcing and relative consistency (@mathematical-foundations-logic-and-proof-advanced-constructibility-forcing-and-relative-consistency: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/SEP-Set-Theory-Bagaria.lingua#r_CZCV3Q5PXW2MHQBTZWPSA5JD8N", #mathematical-foundations-logic-and-proof "Goodstein-descent-and-constructive-proof.lingua#r_3NJ7AK4G93WQ74HHTTJ5K68296") { r_7N2FA9EDT4C14T97KVTZ5TGAP4
+**Read:** [Set Theory — Joan Bagaria, Stanford Encyclopedia of Philosophy](../sources/SEP-Set-Theory-Bagaria.lingua#r_CZCV3Q5PXW2MHQBTZWPSA5JD8N), the treatments of constructibility, CH and forcing.
+
+Gödel builds L by iterating definability over earlier levels and taking unions at limits. Internally L satisfies ZFC and GCH, even when the surrounding universe has additional subsets of its ω. Cohen's method moves in a different direction. Over a countable transitive ground model M, use finite partial functions from ω to two bits ordered by extension. A generic filter meeting each dense set in M yields a total real: deciding coordinate n is dense. For each ground-model real x, forcing disagreement at some fresh coordinate is also dense. Its union therefore differs from every x in M.
+
+One added real alone need not violate CH. Adding sufficiently many Cohen reals over a model of GCH using the countable-chain-condition forcing preserves cardinals and makes the continuum at least ℵ₂. The countable-transitive-model picture explains genericity externally; the formal relative-consistency result uses syntactic reasoning without assuming ZFC proves that such a model exists.
+
+**Work:** For conditions {0↦1} and {1↦0}, find a common extension and an incompatible pair. Explain how M may internally see an uncountable family that an outside observer enumerates. State the relative-consistency conclusion with its hypothesis.
+
+**Continue:** [Goodstein descent and constructive proof](Goodstein-descent-and-constructive-proof.lingua#r_3NJ7AK4G93WQ74HHTTJ5K68296).
+
+**Return:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_7N2FA9EDT4C14T97KVTZ5TGAP4

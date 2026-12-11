@@ -1,0 +1,15 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Derive a value function by backward induction (@optimisation-and-operations-research-advanced-derive-a-value-function-by-backward-induction: 0, is #chapter, #part-of @optimisation-and-operations-research, #source "../sources/Dynamic-Programming.lingua#r_7KMHAGTJGCEHDK9H1D2JBH3RTZ", #optimisation-and-operations-research "Compare-recourse-with-worst-case-planning.lingua#r_0V8CK012KFDJMX06SW8NVKH5JW") { r_4BHDCPHEP9HR8JE7SJTZ068N5Z
+**Read:** [Underactuated Robotics — dynamic programming](../sources/Dynamic-Programming.lingua#r_7KMHAGTJGCEHDK9H1D2JBH3RTZ), the principle of optimality, discrete-state value iteration and the continuous-time equation.
+
+Let Vₜ(s) be the minimum remaining expected cost given state s at time t. Conditioning on the next state gives Vₜ(s)=minₐ[cₜ(s,a)+E Vₜ₊₁(S′)]. This identity assumes the chosen state contains everything from the past affecting future feasible actions and costs. The terminal value supplies the base for backward induction. A policy storing only the best action at a stage without its state can be wrong.
+
+A delivery owes two units at the end of two days, with at most one stored unit after day one. Unit costs today and tomorrow are 2 and 5; no holding cost. Buying one today and one tomorrow costs 7 instead of 10. A changed tomorrow price of 1 reverses the best first decision. For continuous dynamics x′=f, expanding a short-time Bellman step yields −Vₜ=minᵤ(L+∇V·f); along smooth optimal trajectories the costate ∇V leads to Pontryagin’s adjoint equation. Differentiability and constraint qualifications matter.
+
+**Work:** Work the two-state inventory recursion explicitly. Add an unobserved price regime correlated over days and specify how beliefs must enter the state.
+
+**Continue:** [Compare recourse with worst-case planning](Compare-recourse-with-worst-case-planning.lingua#r_0V8CK012KFDJMX06SW8NVKH5JW).
+
+**Return:** [Optimisation and operations research](../Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+} r_4BHDCPHEP9HR8JE7SJTZ068N5Z

@@ -1,0 +1,15 @@
+Import "../Topology.lingua"
+
+Test a knot invariant through diagram moves (@trail-topology-advanced-test-a-knot-invariant-through-diagram-moves: 0, is #chapter, #part-of @trail-topology, #source "../sources/Knots.lingua#r_0KY4XQJ9Y7QWY1V94WZ7JX4QRX", #trail-topology "Follow-a-cycle-through-a-filtration.lingua#r_42TNRFZ40NPEE7NCX7DJVB88B3") { r_53H99S1DHTR9P7728Z78PZBPP8
+**Read:** [The Mystery of Knots — C. N. Aneziris](../sources/Knots.lingua#r_0KY4XQJ9Y7QWY1V94WZ7JX4QRX), the discussion of Reidemeister moves and why tabulation requires invariant tests.
+
+Assign each arc of a diagram a residue modulo 3. At a crossing require twice the over-arc colour to equal the sum of the two under-arc colours. Given one incoming under-colour a and over-colour b, the outgoing colour is a▷b=2b−a. Three identities guarantee extension across the moves: a▷a=a, (a▷b)▷b=a and (a▷b)▷c=(a▷c)▷(b▷c). Each follows by expanding modulo 3. Thus colouring count survives the Reidemeister moves and is an ambient-isotopy invariant.
+
+The three-arc trefoil equations all reduce to a+b+c=0 modulo 3, giving nine colourings, six nonconstant. A planar unknot has three constant colourings only. Matching counts would not prove equivalence: an invariant can miss distinctions.
+
+**Work:** Derive all three move identities and count using a second method by enumerating triples. Give the different conclusions justified by unequal counts and by equal counts.
+
+**Continue:** [Follow a cycle through a filtration](Follow-a-cycle-through-a-filtration.lingua#r_42TNRFZ40NPEE7NCX7DJVB88B3).
+
+**Return:** [Topology](../Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+} r_53H99S1DHTR9P7728Z78PZBPP8

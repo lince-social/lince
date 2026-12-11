@@ -1,3 +1,9 @@
+Import "advanced/Pull-a-differential-form-back-to-parameters.lingua"
+Import "advanced/Prove-the-boundary-identity-in-a-chart.lingua"
+Import "advanced/Transform-differential-operators-with-scale-factors.lingua"
+Import "advanced/Resolve-boundary-data-into-modes.lingua"
+Import "advanced/Investigate-transport-through-a-cylindrical-shell.lingua"
+Import "advanced/Defend-a-field-computation-and-select-a-continuation.lingua"
 Import "Sources.lingua"
 Import "foundations/Two-questions-how-fast-and-how-much.lingua"
 Import "foundations/Computing-limits-and-limits-at-infinity.lingua"
@@ -19,7 +25,7 @@ Import "several-variables/Multiple-integrals-in-curvilinear-coordinates.lingua"
 Import "several-variables/Line-integrals-conservative-fields-and-surface-integrals.lingua"
 Import "several-variables/Investigate-Green-Gauss-and-Stokes-in-use.lingua"
 
-Calculus and vector analysis (@calculus-and-vector-analysis: 0, is #chapter, #outline, #calculus-and-vector-analysis "foundations/Two-questions-how-fast-and-how-much.lingua#r_BZYJR8XNRNX83M2TGC1G1PKKDM") { r_3162WTR2P83XKAKSGCKV4486EV
+Calculus and vector analysis (@calculus-and-vector-analysis: 0, is #chapter, #calculus-and-vector-analysis "foundations/Two-questions-how-fast-and-how-much.lingua#r_BZYJR8XNRNX83M2TGC1G1PKKDM") { r_3162WTR2P83XKAKSGCKV4486EV
 Calculus studies change, local behaviour, and accumulation. This material covers derivatives, integrals, series, multivariable calculus, gradients, fluxes, and integral theorems, relating their assumptions to motion, fields, growth, conservation, and the balances used throughout science and engineering.
 
 **Where to begin.** Start with [Begin calculus with two questions: how fast, and how much](foundations/Two-questions-how-fast-and-how-much.lingua#r_BZYJR8XNRNX83M2TGC1G1PKKDM). School algebra and functions are assumed; OpenStax Volume 1 chapter 1 reviews them. The route reads OpenStax's three volumes in order with the Brazilian REAMAT books alongside, and leans on the shared Mathematics core for definitions and proofs: the core defines and justifies the derivative, the integral and the fundamental theorem, while these lessons build fluency, techniques and applications on top of them and end with curves in space, where the core's multivariable and field lessons take over.
@@ -62,6 +68,18 @@ Calculus studies change, local behaviour, and accumulation. This material covers
 *Verification evidence.* `lince lingua check` on this folder through the CI-built binary: `checked 27 .lingua file(s)` with no errors. `links.py` reports 0 faults on this folder and on the whole `ergon` tree of the clone. The eleven new `cva-` lesson slugs and the source slug are unique across `institute/`. Calculations checked in Python 3 on 2026-12-10: ln(4/3) ≈ 0.28768 and 2 ln 2 − ln(5/4) ≈ 1.16315 against Simpson's rule; ∫₀^π sin²x dx = π/2; trapezoidal and Simpson values for ∫₀¹ e^(−x²) dx at n = 4 and 8 with their actual errors, guaranteed bounds and the derivative maxima 2 and 12, against (√π/2)·erf(1); n = 52 for a Simpson error below 10⁻⁸; S₁₀ for Σ1/n² inside the integral-test bracket, the alternating harmonic error inside its bound, Σn/2ⁿ = 2; 708 terms for Σ1/n³ and 9 terms for 1 − 1/e; e^0.5 by a Taylor polynomial within Taylor's bound; the five-term series for ∫₀¹ e^(−x²) dx within the alternating bound; the cardioid's area 3π/2 and length 8 by Simpson's rule; the gradient (4, 4), directional derivative 5.6 and the zero rate along the level path; the tangent-plane estimate 4.98 against 4.98197; the classification of x³ − 3x + y² − 2y by the Hessian and by grid search; the Lagrange optimum 12.5 with λ = 2.5 and the relaxed value 15.125; the box 2 × 2 × 1 by brute force; the Gaussian integral π, the mass 32π/15 by Simpson's rule, the cone volume 0.6134 against Monte Carlo; the circulation 2π, the path-independent work 5 along two paths; the hemisphere flux 2π/3; and the investigation's Green (3π/2), divergence (12π/5) and Stokes (2π) checks with both sides computed independently. Sources inspected on official pages on 2026-12-10: the OpenStax chapter outlines of Volume 2 chapters 3, 5, 6, 7 and Volume 3 chapters 4, 5, 6; the REAMAT several-variable and vector-calculus contents; the CLP overview, CLP-3 and CLP-4 pages and the CLP-4 HTML contents. Not inspected: OpenStax ISBNs (round-1 gap still open), the CLP-4 chapter texts, the multivariable Active Calculus licence page (round-1 gap still open).
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Pull a differential form back to parameters](advanced/Pull-a-differential-form-back-to-parameters.lingua#r_4GE131XSD3SE65XZJW5KD87A9Q)
+- [Prove the boundary identity in a chart](advanced/Prove-the-boundary-identity-in-a-chart.lingua#r_149T77S65Z5KWG5KR28JEPER3V)
+- [Transform differential operators with scale factors](advanced/Transform-differential-operators-with-scale-factors.lingua#r_4WENX4R98RYHJWFG28J994JDH0)
+- [Resolve boundary data into modes](advanced/Resolve-boundary-data-into-modes.lingua#r_0TAGR26JVFMCGWYW88WVZZXB15)
+- [Investigate transport through a cylindrical shell](advanced/Investigate-transport-through-a-cylindrical-shell.lingua#r_0CP41QKDYBB7SW5SRM2HVTWZC4)
+- [Defend a field computation and select a continuation](advanced/Defend-a-field-computation-and-select-a-continuation.lingua#r_0ZJ96VBTK9DPZ2XM8WVJFPDHSE)
+
+The foundation and major branches now lead through differential forms, metric factors, Fourier boundary modes and an independent transport investigation. The shell balance, rectangular circulation and radial operators are independently checkable in Cartesian or cylindrical form. The last lesson gives the defence and continuations.
+
 } r_3162WTR2P83XKAKSGCKV4486EV
 
 Extension @calculus-and-vector-analysis "lince.vocabulary" {

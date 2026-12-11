@@ -1,0 +1,7 @@
+Import "../Topology.lingua"
+
+Vietoris–Rips complexes — GUDHI user manual (@topology-src-rips-complex: 0, is #reference, #part-of @topo-sources) { r_19MQZ4G07C2FPJ0NT1DZ45D47G
+Clément Maria, Pawel Dlotko, Vincent Rouvreau, Marc Glisse and Yuichi Ike, GUDHI Python manual v3.13, English. The [Rips complex user manual](https://gudhi.inria.fr/python/latest/rips_complex_user.html) defines a distance filtration via proximity cliques and discusses sparse approximations. Public documentation; consult GUDHI’s per-component licence notices. The square example is original.
+
+**Return:** [Sources](../Sources.lingua#r_59H4YMR50KQXS8XMF008A2A9WC).
+} r_19MQZ4G07C2FPJ0NT1DZ45D47G

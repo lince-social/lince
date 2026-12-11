@@ -1,0 +1,15 @@
+Import "../Statistics-and-inference.lingua"
+
+Choose an estimator under a loss (@statistics-and-inference-advanced-choose-an-estimator-under-a-loss: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2", #statistics-and-inference "Fit-counts-and-correlated-groups.lingua#r_7PJ2XJQ9NM696DG7SAKGG2MQNA") { r_1PTJVGX2PPPX3K1YT68JFYWKRX
+**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), the estimation slides on bias, risk and efficiency.
+
+With model X∼N(θ,1), the estimator δ=X has constant squared-error risk 1. Shrinking to δ=X/2 gives variance 1/4, bias −θ/2 and risk (1+θ²)/4. The shrinker improves risk near zero but loses for ∣θ∣>√3. Admissibility demands no competitor with everywhere no greater risk and some strict improvement; demonstrating improvement at one parameter cannot settle it.
+
+For a one-coordinate least-squares objective (z−β)²/2, adding λβ²/2 gives ridge β=z/(1+λ). Adding λ∣β∣ gives soft-thresholding sign(z)max(∣z∣−λ,0), by the two derivative equations and the subgradient interval at zero. Cross-validation must reserve units at the level at which the model will generalise.
+
+**Work:** Plot the two risks. Derive both penalty solutions for negative z. Give a leakage example from splitting repeated observations on one subject across training and validation.
+
+**Continue:** [Fit counts and correlated groups](Fit-counts-and-correlated-groups.lingua#r_7PJ2XJQ9NM696DG7SAKGG2MQNA).
+
+**Return:** [Statistics and inference](../Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+} r_1PTJVGX2PPPX3K1YT68JFYWKRX

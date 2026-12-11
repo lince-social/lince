@@ -1,0 +1,15 @@
+Import "../Statistics-and-inference.lingua"
+
+Defend an independently analysed public dataset (@statistics-and-inference-advanced-defend-an-independently-analysed-public-dataset: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/Faithful.lingua#r_0NZXK8Z00VC6E4SJZTDXKNVYW6") { r_4JZP10QEYJNNGAFJBGXWA0V9DJ
+**Read:** [Old Faithful waiting times — R datasets](../sources/Faithful.lingua#r_0NZXK8Z00VC6E4SJZTDXKNVYW6), the data dictionary, rounding discussion and named variant of the Old Faithful observations.
+
+Define the prediction target as minutes until the next eruption, conditional on the duration just observed. Predefine rows 1–200 for estimation and 201–272 for evaluation. Predicting the training mean 71.055 yields test mean squared error 186.243. A two-group estimator split at 3 minutes gives 54.549 and 80.140 minutes and test MSE 39.381. Reproduce through grouped sums and a separate rowwise residual calculation. A better prediction score says nothing by itself about intervening on eruption duration. Treat threshold searching as model fitting and preserve a fresh evaluation set if thresholds change.
+
+Audit the R manual’s warning about rounding and the alternative more complete series. Score per group, plot ordered residuals and test whether a smooth regression or partial pooling changes predictions. A correction chosen after inspecting the held-out residuals is exploratory and needs new data for confirmatory evaluation.
+
+**Work:** Submit a question, sample definition, raw source and version, handling of measurement and selection, preregistered comparison, independent computations, uncertainty and a changed-model report. Have another reader reproduce the score and challenge the sampling assumptions. Revise the claim, preserve negative results and identify what evidence would support transfer to farming, health or production observations.
+
+**Continue:** [Statistics and inference](../Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+
+**Return:** [Statistics and inference](../Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+} r_4JZP10QEYJNNGAFJBGXWA0V9DJ

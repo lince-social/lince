@@ -1,3 +1,9 @@
+Import "advanced/Derive-a-value-function-by-backward-induction.lingua"
+Import "advanced/Compare-recourse-with-worst-case-planning.lingua"
+Import "advanced/Separate-a-large-problem-into-master-and-subproblems.lingua"
+Import "advanced/Certify-barrier-convergence-and-sensitivity.lingua"
+Import "advanced/Prove-a-computational-hardness-reduction.lingua"
+Import "advanced/Investigate-a-timed-visitor-service-against-public-observations.lingua"
 Import "Sources.lingua"
 Import "foundations/Formulate-a-decision-with-variables-an-objective-and-constraints.lingua"
 Import "foundations/Find-a-linear-optimum-on-the-feasible-region-and-its-vertices.lingua"
@@ -18,7 +24,7 @@ Import "operations/Investigate-the-staffing-of-a-service-desk-with-the-M-M-c-mod
 Import "operations/Order-stock-with-the-economic-order-quantity-and-the-newsvendor-rule.lingua"
 Import "operations/Decide-in-stages-with-a-decision-tree-and-the-value-of-sample-information.lingua"
 
-Optimisation and operations research (@optimisation-and-operations-research: 0, is #chapter, #outline, #optimisation-and-operations-research "foundations/Formulate-a-decision-with-variables-an-objective-and-constraints.lingua#r_00W3A7ANE7EXJDX9QN8VX6XGFT") { r_7C57C37F6Z004CPC870K3CTNPT
+Optimisation and operations research (@optimisation-and-operations-research: 0, is #chapter, #optimisation-and-operations-research "foundations/Formulate-a-decision-with-variables-an-objective-and-constraints.lingua#r_00W3A7ANE7EXJDX9QN8VX6XGFT") { r_7C57C37F6Z004CPC870K3CTNPT
 Optimisation studies the best feasible choices under stated objectives and constraints. The material joins linear, nonlinear, integer, stochastic, and robust methods with scheduling, queues, inventory, allocation, and optimal control, connecting mathematics to production, transport, facilities, and resource use.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -62,6 +68,18 @@ Optimisation studies the best feasible choices under stated objectives and const
 *Verification evidence.* `lince lingua check` (CI-built binary through nix) on this folder: checked 28 .lingua files, no errors. Link check (`links.py`): 28 files, 0 faults on this folder alone; 5245 files, 0 faults on the whole `ergon` folder of the working clone. Slug uniqueness: the 13 new `opt-` slugs were each grepped across `institute/` in the primary checkout and the working clone, one definition each. Calculations checked independently in Python (exact fractions where possible): the shortest-path potentials (0, 3, 2, 8, 11), all seven reduced costs, maximum flow 13 by three augmentations and all eight cut capacities; the transportation optimum 930 by enumerating every integer plan (unique), the northwest-corner cost 1180, the potentials and the four reduced costs 2, 3, 5, 3; the Gomory example (relaxation 165/4 at (9/4, 15/4), cuts 4x + 7y ≤ 35 and 2x + 3y ≤ 15, their validity on all 25 integer feasible points, relaxed optima 41 and 40); the critical path (T = 15, floats, critical path B–D–F–G) and least-cost crash plans 20, 40, 70, 110 by full enumeration; Newton, gradient-descent and BFGS iterates and counts (5, 21, 7) on e^(x+y) + e^(x−y) + e^(−2x); the barrier central path and penalty path values for t, ρ = 1, 10, 100, 1000 with stationarity residuals below 10⁻⁹; M/M/1 measures (L = 4, W = 20 min, W_q = 16 min, 0.8⁵, e^(−1.5)) and a 200 000-customer Lindley simulation (20.5 min); Erlang C values including 27/53 and 81/343, costs, break-even waiting values 34.1 and 156.8, the 20 % arrival increase, the pooling comparison (30 against 16.7 minutes) and two 400 000-customer simulations; EOQ 346.4 with cost 692.82, the flatness values 700 and 740, the reorder point and every newsvendor expected profit at prices 10 and 14; the decision tree (EMV 32, EVPI 48, posteriors 0.64 and 0.16, EVSI 17.6, break-even prior 2/7). Sources inspected on 2026-12-10 as stated in each new Record. No sensitive material arises in this subject's round 2.
 
 **Return:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Derive a value function by backward induction](advanced/Derive-a-value-function-by-backward-induction.lingua#r_4BHDCPHEP9HR8JE7SJTZ068N5Z)
+- [Compare recourse with worst-case planning](advanced/Compare-recourse-with-worst-case-planning.lingua#r_0V8CK012KFDJMX06SW8NVKH5JW)
+- [Separate a large problem into master and subproblems](advanced/Separate-a-large-problem-into-master-and-subproblems.lingua#r_7CF6XRCPK14NM2AE56B8GG1DD3)
+- [Certify barrier convergence and sensitivity](advanced/Certify-barrier-convergence-and-sensitivity.lingua#r_07Y85YJBFTF6Y5V65K0G419V59)
+- [Prove a computational hardness reduction](advanced/Prove-a-computational-hardness-reduction.lingua#r_031YAX1642JB7CBJ1CKWW8CFEW)
+- [Investigate a timed visitor service against public observations](advanced/Investigate-a-timed-visitor-service-against-public-observations.lingua#r_5J2J51DZQG5X0V0RR27HAF918M)
+
+The completed route connects stagewise decisions, uncertainty, decomposition, barrier convergence, sensitivity and computational limits to an independent service study. Its timed-service assumptions are distinguished from the observed intervals. Continue into utilities, production scheduling or numerical algorithms after defending a revised and validated policy.
+
 } r_7C57C37F6Z004CPC870K3CTNPT
 
 Extension @optimisation-and-operations-research "lince.vocabulary" {

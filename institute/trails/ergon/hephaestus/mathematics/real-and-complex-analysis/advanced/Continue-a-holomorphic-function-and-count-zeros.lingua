@@ -1,0 +1,15 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Continue a holomorphic function and count zeros (@real-and-complex-analysis-advanced-continue-a-holomorphic-function-and-count-zeros: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/First-Course-in-Complex-Analysis-Beck.lingua#r_3828TFFYX1EBZ5MRNW03D9ZT8Z", #real-and-complex-analysis "Use-a-special-function-outside-its-defining-integral.lingua#r_4CXCJK7YCFH9Z15Z8ZBBT4HBPD") { r_12F6P1G4CFXYA56HBBNEM68ZB8
+**Read:** [A First Course in Complex Analysis — Beck, Marchesi, Pixton and Sabalka](../sources/First-Course-in-Complex-Analysis-Beck.lingua#r_3828TFFYX1EBZ5MRNW03D9ZT8Z), the identity theorem, argument principle and Rouché sections.
+
+A power series defines a function on its disk. Overlapping disks can extend it uniquely on a connected overlap by the identity theorem. Global continuation may depend on path: continuing a logarithm once around zero changes it by 2πi. The winding-number formula ∮f′/f divided by 2πi counts zeros minus poles for a meromorphic function with neither on the contour. It follows from local factorisation f=(z−a)ᵐg and the residue theorem.
+
+On the unit circle, 4z² dominates z⁵+1 because its modulus is 4 while the latter is at most 2. The homotopy 4z²+t(z⁵+1) never vanishes on the boundary, so its winding number stays fixed. Thus z⁵+4z²+1 has precisely two zeros inside, with multiplicity. Conformal maps preserve local angles where their derivative is nonzero; z² on a slit sector is injective, while z² on the full punctured plane is not.
+
+**Work:** Compute the number of zeros for two other radii using domination or explicit winding. Identify the step invalidated by a boundary zero. Give the image angles and branch choice when a square maps a quadrant to a half-plane.
+
+**Continue:** [Use a special function outside its defining integral](Use-a-special-function-outside-its-defining-integral.lingua#r_4CXCJK7YCFH9Z15Z8ZBBT4HBPD).
+
+**Return:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_12F6P1G4CFXYA56HBBNEM68ZB8

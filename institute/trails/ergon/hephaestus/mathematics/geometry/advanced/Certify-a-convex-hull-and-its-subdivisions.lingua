@@ -1,0 +1,15 @@
+Import "../Geometry.lingua"
+
+Certify a convex hull and its subdivisions (@geometry-advanced-certify-a-convex-hull-and-its-subdivisions: 0, is #chapter, #part-of @geometry, #source "../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ", #geometry "Read-singularities-in-a-plane-curve.lingua#r_2A0SH0B26TMS2BEK2192WN5VED") { r_45Y3MRE6FJ8CNZET22SZDBA4GX
+**Read:** [Euclidean plane and its relatives — Anton Petrunin](../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ), the sections on convexity and polygonal regions, then the orientation construction below.
+
+For directed edge AB use the signed determinant of B−A and P−A to decide the side of a point P. A counterclockwise convex hull of a finite planar set encloses every point to the left of every boundary edge. To certify it, establish that each reported vertex belongs to the original set and the polygon is simple and convex, then check containment. Adding a diagonal splits a polygonal face and raises edge and face counts together. For a connected plane graph forming the boundary of a convex polyhedron, reducing to a tree by deleting cycle edges preserves V−E+F; the tree and exterior face give 2.
+
+A square with one point strictly inside still has four hull vertices. Triangulating from the interior gives five vertices, eight edges and five faces including the exterior, hence 2. Tiny determinants near collinearity can change sign under rounding. Exact integer arithmetic or certified interval predicates prevent inconsistent triangulations.
+
+**Work:** For A=(0,0), B=(1000000,1000001), C=(999999,1000000), compute the determinant exactly before rounding the inputs. Exhibit a zero determinant policy that preserves a well-defined hull when several points share one edge.
+
+**Continue:** [Read singularities in a plane curve](Read-singularities-in-a-plane-curve.lingua#r_2A0SH0B26TMS2BEK2192WN5VED).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_45Y3MRE6FJ8CNZET22SZDBA4GX

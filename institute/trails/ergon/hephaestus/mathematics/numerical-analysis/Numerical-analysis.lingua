@@ -1,3 +1,8 @@
+Import "advanced/Prove-a-stability-threshold-for-a-heat-grid.lingua"
+Import "advanced/Bound-the-backward-error-of-a-factorisation.lingua"
+Import "advanced/Approximate-on-a-Chebyshev-grid.lingua"
+Import "advanced/Minimise-a-Krylov-residual-and-compress-a-matrix.lingua"
+Import "advanced/Validate-a-numerical-claim-with-enclosures.lingua"
 Import "Sources.lingua"
 Import "foundations/What-a-numerical-answer-claims.lingua"
 Import "foundations/Floating-point-cancellation-and-conditioning.lingua"
@@ -20,7 +25,7 @@ Import "differential-equations/Stiff-problems-and-implicit-methods.lingua"
 Import "differential-equations/Boundary-value-problems-by-finite-differences.lingua"
 Import "practice/Investigate-truncation-and-rounding-in-a-finite-difference-solver.lingua"
 
-Numerical analysis (@numerical-analysis: 0, is #chapter, #outline, #numerical-analysis "foundations/What-a-numerical-answer-claims.lingua#r_V8PZG515PB8D24EF9CVW7H28FJ") { r_7V52J6PBQGN2JKG2DF4JRBR5HV
+Numerical analysis (@numerical-analysis: 0, is #chapter, #numerical-analysis "foundations/What-a-numerical-answer-claims.lingua#r_V8PZG515PB8D24EF9CVW7H28FJ") { r_7V52J6PBQGN2JKG2DF4JRBR5HV
 Numerical analysis studies approximate mathematical answers computed with finite resources. This material covers arithmetic, conditioning, stability, linear solvers, interpolation, integration, differential-equation methods, and convergence, connecting numerical results with error estimates and checks on their reliability.
 
 **Where to begin.** Start with [State what a numerical answer claims: absolute, relative, truncation and rounding error](foundations/What-a-numerical-answer-claims.lingua#r_V8PZG515PB8D24EF9CVW7H28FJ). It assumes calculus with Taylor's theorem and the core's linear algebra, and a programming language in which the reader can repeat the computations. The route separates truncation, rounding and data error; models floating-point arithmetic and conditioning; solves nonlinear equations by bisection, Newton's method and fixed-point iteration; interpolates and shows why equally spaced points can fail; derives and tests difference and quadrature formulas; solves linear systems by LU factorization with pivoting; and integrates initial-value problems with Euler and Runge–Kutta methods while checking order and stability. Every worked example was recomputed independently, and every lesson asks the reader to verify an order of accuracy by refinement.
@@ -64,6 +69,17 @@ Numerical analysis studies approximate mathematical answers computed with finite
 *Verification evidence.* Every worked number was recomputed in Python 3, with exact fractions where possible and otherwise in IEEE double precision: the line fit c₀ = c₁ = 9/10, its residuals and residual sum 7/10, and the condition numbers 3.76, 14.1, 8.97 × 10⁵ and 8.05 × 10¹¹; the eigenvalues (5 ± √5)/2, the power-iteration Rayleigh quotients, the unshifted QR iterates and the inverse-iteration errors; the exact solution (1, 2, 3), the Jacobi and Gauss–Seidel error sequences with spectral radii √2/4 and 1/8, and the three CG iterates; the secant iterates for x³ − 2x − 5 with order estimates from a 200-digit decimal run, and the Newton iterates for the circle and hyperbola with the exact solution; the natural spline values 3/4, 1/2, 1/4 and the Runge maxima 1.916 and 0.022; the Gauss 2- and 3-point values and Simpson's value for ∫₀¹ eˣ; the full Romberg table and the adaptive-versus-uniform Simpson comparison (317 evaluations, errors 2.6 × 10⁻¹¹ and 1.4 × 10⁻⁵); the DFT of (1, 2, 3, 4), the aliasing samples, the FFT counts and the polynomial product; the AB2 errors and the adaptive Heun–Euler step counts; the stiff runs of explicit and backward Euler; the BVP errors and their ratios; and the investigation's error table, model constants and optimum. Sources inspected on 10 December 2026 for this round: the Driscoll–Braun Julia edition contents; the REAMAT Python-version contents; the MIT 18.330 lecture-notes list and the chapter 5, 6 and 7 PDFs' headings; Shewchuk's PDF title page, notice and contents and the abstract page. Not inspected: section texts beyond headings; MIT 18.330 chapters 1–4; the Chasnov PDF's title page and licence (still unreadable); the IEEE standard. `check.sh` on this folder and `links.py` on this folder and on the whole `ergon` tree were run before the commit; their outputs are in the round-2 report.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Prove a stability threshold for a heat grid](advanced/Prove-a-stability-threshold-for-a-heat-grid.lingua#r_6Q538NWC51F2K68HAEKPB9Q7E6)
+- [Bound the backward error of a factorisation](advanced/Bound-the-backward-error-of-a-factorisation.lingua#r_2S6DNXZ2S02VXWMRGVX9BMW1SC)
+- [Approximate on a Chebyshev grid](advanced/Approximate-on-a-Chebyshev-grid.lingua#r_21YA452GFNFKMY02V7HE1PFMJF)
+- [Minimise a Krylov residual and compress a matrix](advanced/Minimise-a-Krylov-residual-and-compress-a-matrix.lingua#r_0BDXZ3ASJZEHDFWB9X998RTG5Q)
+- [Validate a numerical claim with enclosures](advanced/Validate-a-numerical-claim-with-enclosures.lingua#r_7YM62MJSC76AAQK0KTSN49HMVE)
+
+The completed advanced route links PDE discretisation and stability to backward error, approximation theory, Krylov methods, SVD compression and validated computation. The independent study requires a separate mathematical reference and a revised claim.
+
 } r_7V52J6PBQGN2JKG2DF4JRBR5HV
 
 Extension @numerical-analysis "lince.vocabulary" {

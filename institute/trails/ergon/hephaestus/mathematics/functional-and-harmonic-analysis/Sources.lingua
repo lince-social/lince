@@ -1,3 +1,4 @@
+Import "sources/PyWavelets-DWT.lingua"
 Import "Functional-and-harmonic-analysis.lingua"
 Import "sources/Basic-Analysis-II-Lebl.lingua"
 Import "sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua"
@@ -23,4 +24,6 @@ Two sources already recorded for the shared mathematics foundation are reused ra
 All books, notes, videos and PDFs remain external. Download authorised copies into your own study storage when useful, and record the version you read, because two of the sources are revised continuously.
 
 **Return:** [Functional and harmonic analysis](Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+
+- [Discrete Wavelet Transform — PyWavelets](sources/PyWavelets-DWT.lingua#r_1HTEX8DXV6ESTNJACB2QXJH95K)
 } r_CHRQYS33TYPKM6EXR0HZXKA5J2

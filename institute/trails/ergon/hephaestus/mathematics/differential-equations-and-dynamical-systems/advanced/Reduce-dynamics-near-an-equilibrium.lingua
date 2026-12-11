@@ -1,0 +1,15 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Reduce dynamics near an equilibrium (@differential-equations-and-dynamical-systems-advanced-reduce-dynamics-near-an-equilibrium: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems, #source "../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E", #differential-equations-and-dynamical-systems "Analyse-a-return-map-without-mistaking-it-for-proof-of-chaos.lingua#r_4MMRND54QJ3NYCNXTX6YSHMA1J") { r_4W4QX3ZZCYDQE1CGPQ6FKRY946
+**Read:** [Ordinary Differential Equations and Dynamical Systems — Gerald Teschl](../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E), §9.2 on stable and unstable manifolds.
+
+For a smooth vector field near a hyperbolic equilibrium, local stable and unstable manifolds are tangent to the invariant linear subspaces with negative and positive real parts. A zero real part prevents this classification. Centre-manifold reduction instead solves an invariance equation and studies reduced nonlinear dynamics.
+
+In x′=−x³, y′=−y+x² seek y=h(x)=a x²+O(x³). Invariance requires h′(x)(−x³)=−h(x)+x², so a=1. The reduced cubic attracts from both sides algebraically, a fact the linearisation misses. Stable fibres approach the centre dynamics much faster. Different local centre manifolds can agree through the computed Taylor order.
+
+**Work:** Compute the coefficient of x⁴ in h and check the residual order by substitution. Reverse the sign of x³ and separate transverse attraction from instability along the centre direction.
+
+**Continue:** [Analyse a return map without mistaking it for proof of chaos](Analyse-a-return-map-without-mistaking-it-for-proof-of-chaos.lingua#r_4MMRND54QJ3NYCNXTX6YSHMA1J).
+
+**Return:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+} r_4W4QX3ZZCYDQE1CGPQ6FKRY946

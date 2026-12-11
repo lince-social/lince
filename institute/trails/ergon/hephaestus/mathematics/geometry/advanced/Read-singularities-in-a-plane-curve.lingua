@@ -1,0 +1,13 @@
+Import "../Geometry.lingua"
+
+Read singularities in a plane curve (@geometry-advanced-read-singularities-in-a-plane-curve: 0, is #chapter, #part-of @geometry, #source "../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ", #geometry "Investigate-a-survey-on-alternative-reference-surfaces.lingua#r_4X4JFFKJ2R0DNT3WCFJQQWX0F5") { r_2A0SH0B26TMS2BEK2192WN5VED
+**Read:** [Euclidean plane and its relatives — Anton Petrunin](../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ), the coordinate geometry materials at the entrance alongside the gradient test below.
+
+An implicit curve F(x,y)=0 is locally a smooth graph in a suitable coordinate when at least one partial derivative is nonzero. Both partials vanish at the origin for y²−x³ and y²−x²(x+1). The first admits the parametrisation (t²,t³), with a cusp and a single tangent line. The second has lowest-order equation y²−x²=0, suggesting two distinct tangent directions. Indeed for x near zero its two graphs are y=±x√(1+x). Equal gradients at the singular point do not classify branches. Algebraic multiplicity, local real geometry and a visible pixel count are different observations.
+
+**Work:** For y²=x²(x−1), find all real points near the origin and compare with the two examples. Explain why smoothness of the parametrisation away from t=0 says nothing about a regular tangent speed at the cusp.
+
+**Continue:** [Investigate a survey on alternative reference surfaces](Investigate-a-survey-on-alternative-reference-surfaces.lingua#r_4X4JFFKJ2R0DNT3WCFJQQWX0F5).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_2A0SH0B26TMS2BEK2192WN5VED

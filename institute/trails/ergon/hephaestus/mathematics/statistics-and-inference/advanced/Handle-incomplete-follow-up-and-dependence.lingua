@@ -1,0 +1,15 @@
+Import "../Statistics-and-inference.lingua"
+
+Handle incomplete follow-up and dependence (@statistics-and-inference-advanced-handle-incomplete-follow-up-and-dependence: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/NIST-SEMATECH-e-Handbook-of-Statistical-Methods.lingua#r_7W9NF75FZ81HWZRXGJW3A6X43S", #statistics-and-inference "Defend-an-independently-analysed-public-dataset.lingua#r_4JZP10QEYJNNGAFJBGXWA0V9DJ") { r_1HD44953BQTXS61HS49KNXV8HT
+**Read:** [NIST/SEMATECH e-Handbook of Statistical Methods — National Institute of Standards and Technology](../sources/NIST-SEMATECH-e-Handbook-of-Statistical-Methods.lingua#r_7W9NF75FZ81HWZRXGJW3A6X43S), the reliability and time-series portions of the e-Handbook, distinguishing failure and censoring.
+
+A product-limit survival estimate multiplies (1−dⱼ/nⱼ) across event times. With event times 1,3,4 and one censoring at 2 in an initial cohort of four, the risk sets at events are 4,2,1; survival just after time 3 is (3/4)(1/2)=3/8. Treating censoring as a failure changes the estimand. Informative loss, such as failing sensors being removed early, can defeat independent-censoring assumptions.
+
+Temporal and spatial observations similarly share exposure history. A lag-one residual plot or a map can reveal correlation missed by an iid standard error. A trend can mimic serial persistence. Preserve timestamps or locations when available and distinguish prediction for a new site from a new time at an existing site.
+
+**Work:** Recalculate survival for censoring before the first event and report the change in risk sets. Propose a sensitivity range for the censored unit. Design a blocked rather than random validation split for a regional sensor study.
+
+**Continue:** [Defend an independently analysed public dataset](Defend-an-independently-analysed-public-dataset.lingua#r_4JZP10QEYJNNGAFJBGXWA0V9DJ).
+
+**Return:** [Statistics and inference](../Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+} r_1HD44953BQTXS61HS49KNXV8HT

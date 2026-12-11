@@ -1,0 +1,15 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Investigate transport through a cylindrical shell (@calculus-and-vector-analysis-advanced-investigate-transport-through-a-cylindrical-shell: 0, is #chapter, #part-of @calculus-and-vector-analysis, #source "../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y", #calculus-and-vector-analysis "Defend-a-field-computation-and-select-a-continuation.lingua#r_0ZJ96VBTK9DPZ2XM8WVJFPDHSE") { r_0CP41QKDYBB7SW5SRM2HVTWZC4
+**Read:** [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y), §§4.2 and 4.7 on outward flux and oriented boundaries.
+
+Let 1≤r≤2 and 0≤z≤3, with full azimuth, and use the flux density F=(r+1/r)eᵣ+2z e_z. Use consistent units or regard all coordinates as nondimensional. Cylindrical divergence is r⁻¹∂ᵣ(r²+1)+∂z(2z)=4. Shell volume is 9π, giving integrated production 36π. The outer curved face contributes 2.5×(12π)=30π; the inner face −2×6π=−12π; the top contributes 6×3π=18π; the bottom contributes zero. The independent balance closes at 36π. Forgetting the inward radial normal on the interior hole predicts 60π.
+
+Change the coefficient of the 1/r term. The local divergence on the shell and total flux stay fixed, though separate wall measurements change. Extending the same field across r=0 would introduce a singularity. This is a measurable distinction between an integral balance and the claim that the inferred field is uniquely determined everywhere.
+
+**Work:** Choose another annulus, a nonconstant radial or axial source and a measurement grid. Predict face totals symbolically, check with progressively refined quadrature and compare net residual with each face error. Challenge the model with a missing inner meter and give two fields consistent with the remaining aggregate. Submit the raw quadrature, orientation drawing, revised claim and one measurement discriminating between the fields.
+
+**Continue:** [Defend a field computation and select a continuation](Defend-a-field-computation-and-select-a-continuation.lingua#r_0ZJ96VBTK9DPZ2XM8WVJFPDHSE).
+
+**Return:** [Calculus and vector analysis](../Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+} r_0CP41QKDYBB7SW5SRM2HVTWZC4

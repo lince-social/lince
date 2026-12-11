@@ -1,0 +1,15 @@
+Import "../Algebra.lingua"
+
+Construct and distinguish semidirect products (@algebra-advanced-construct-and-distinguish-semidirect-products: 0, is #chapter, #part-of @algebra, #source "../sources/Milne-Group-Theory.lingua#r_56WNJ7A5H375DMCG7P0Q9NE7FF", #algebra "Derive-invariant-factors-by-integer-operations.lingua#r_4DDT8DFMVB1AXMN4M1BZG4V56K") { r_7RECJ041RC4JJ34XS3D7AC52E2
+**Read:** [Group Theory, version 4.01 — J. S. Milne](../sources/Milne-Group-Theory.lingua#r_56WNJ7A5H375DMCG7P0Q9NE7FF), chapter 3, semidirect products and presentations.
+
+Given an action φ:H→Aut(N), multiply pairs by (a,h)(b,k)=(a φ(h)(b),hk). Associativity follows by replacing φ(hk) with φ(h)φ(k); the identity and inverses then follow from the component groups. An internal version requires a normal N, a complementary H intersecting N trivially, and NH=G. A normal subgroup by itself need not have a complement.
+
+With N=C₃ and H=C₂, the trivial action gives C₆. The inversion action gives ⟨r,s : r³=s²=1, srs=r⁻¹⟩. Moving every s right reduces each word to one of six forms rⁱsʲ. The pair construction realises all six, so these relations are sufficient. In the second group all three coset elements outside N have order two; C₆ has only one involution.
+
+**Work:** Multiply the full six-by-six table by the pair rule. Exhibit an extension with no complement by considering the subgroup of order two inside C₄. Explain where the normal-form argument needs an actual six-element model.
+
+**Continue:** [Derive invariant factors by integer operations](Derive-invariant-factors-by-integer-operations.lingua#r_4DDT8DFMVB1AXMN4M1BZG4V56K).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_7RECJ041RC4JJ34XS3D7AC52E2

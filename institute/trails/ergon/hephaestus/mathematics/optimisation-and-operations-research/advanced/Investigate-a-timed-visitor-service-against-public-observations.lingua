@@ -1,0 +1,15 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Investigate a timed visitor service against public observations (@optimisation-and-operations-research-advanced-investigate-a-timed-visitor-service-against-public-observations: 0, is #chapter, #part-of @optimisation-and-operations-research, #source "../sources/Faithful.lingua#r_3EMMNHZ6SHTH99K9H17TB6E9FX") { r_5J2J51DZQG5X0V0RR27HAF918M
+**Read:** [Old Faithful waiting times — R datasets](../sources/Faithful.lingua#r_3EMMNHZ6SHTH99K9H17TB6E9FX), the data dictionary, provenance and rounding notes; retain row order.
+
+Consider a hypothetical visitor shuttle timed to Old Faithful. The eruption intervals are real observations; the service arrangement and penalties are modelling assumptions. Choose a return time q before the next eruption. Charge twice a minute for arriving after that eruption and one unit per minute of early waiting, giving loss 2(q−d)₊+(d−q)₊. The one-step expected slope switches when the distribution function crosses 1/3, so an empirical one-third quantile is optimal on an unrestricted time grid. Evaluate six service slots q=60,65,…,85. On rows 1–200, mean penalties are 17.355,17.200,17.780,19.140,22.600,29.225. Choose 65 before consulting rows 201–272; its held-out mean is 17.375, against 17.625 at 60 and 17.708 at 70. The small margins matter as much as the rank order.
+
+Treating eruption duration as known when dispatch occurs would change the information set. A minute boundary may reflect rounding; a later bus can have capacity or crew effects missing from the cost. These are reasons to revise rather than infer an operating recommendation for the park.
+
+**Work:** Reproduce the grid by direct summation and by the empirical distribution. Introduce a staff limit, a changed loss ratio and one documented service constraint if available. Compare dynamic or robust policies with the fixed-slot baseline without fitting to the held-out scores. Submit assumptions, exact units, raw observations, validated calculations and a revised service statement with unresolved implementation costs.
+
+**Continue:** [Optimisation and operations research](../Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+
+**Return:** [Optimisation and operations research](../Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+} r_5J2J51DZQG5X0V0RR27HAF918M

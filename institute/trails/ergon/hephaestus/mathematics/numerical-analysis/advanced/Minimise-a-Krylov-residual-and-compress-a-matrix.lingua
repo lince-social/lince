@@ -1,0 +1,15 @@
+Import "../Numerical-analysis.lingua"
+
+Minimise a Krylov residual and compress a matrix (@numerical-analysis-advanced-minimise-a-krylov-residual-and-compress-a-matrix: 0, is #chapter, #part-of @numerical-analysis, #source "../sources/Conjugate-Gradient-Without-the-Agonizing-Pain-Shewchuk.lingua#r_0CHH453K8H778GB6V90RN1KB9B", #numerical-analysis "Validate-a-numerical-claim-with-enclosures.lingua#r_7YM62MJSC76AAQK0KTSN49HMVE") { r_0BDXZ3ASJZEHDFWB9X998RTG5Q
+**Read:** [An Introduction to the Conjugate Gradient Method Without the Agonizing Pain — Jonathan Richard Shewchuk](../sources/Conjugate-Gradient-Without-the-Agonizing-Pain-Shewchuk.lingua#r_0CHH453K8H778GB6V90RN1KB9B), the Krylov-space construction, compared with GMRES for nonsymmetric matrices below.
+
+Arnoldi produces an orthonormal basis Vₖ and AVₖ=Vₖ₊₁H̄ₖ. GMRES chooses y minimising ∥βe₁−H̄ₖy∥ and returns x₀+Vₖy. Orthogonality makes this the actual residual norm in exact arithmetic. Restarting caps memory but can lose a polynomial direction required for rapid convergence. Left preconditioning changes the residual being minimised; check the unpreconditioned residual before interpreting success.
+
+Truncated SVD has best rank-k spectral error σₖ₊₁ by the min–max principle. Random range finding instead samples AΩ, orthogonalises its columns to Q and takes a small SVD of Q*A. A held-out probe can detect missed directions but is not a deterministic guarantee. In optimisation, a small projected gradient in the sketched subspace can conceal a descent direction orthogonal to it.
+
+**Work:** Derive a single GMRES step for A=[[1,2],[0,1]], b=(0,1), x₀=0 by scalar least squares. Compare residual in both spaces for a diagonal preconditioner. Construct a two-by-two rank-one sketch omitting the dominant singular direction.
+
+**Continue:** [Validate a numerical claim with enclosures](Validate-a-numerical-claim-with-enclosures.lingua#r_7YM62MJSC76AAQK0KTSN49HMVE).
+
+**Return:** [Numerical analysis](../Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+} r_0BDXZ3ASJZEHDFWB9X998RTG5Q

@@ -1,0 +1,13 @@
+Import "../Geometry.lingua"
+
+Separate bending from intrinsic curvature (@geometry-advanced-separate-bending-from-intrinsic-curvature: 0, is #chapter, #part-of @geometry, #source "../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9", #geometry "Follow-geodesics-and-transport-a-direction.lingua#r_7DGZ4PD6J107NCQW1WC1Z898GJ") { r_4RJG9B8W85G222JFXCPA937T2T
+**Read:** [Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin](../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9), chapter 2 §§2–3 on second fundamental form and Gauss equations.
+
+A unit normal n gives second form coefficients n·Xᵤᵤ, n·Xᵤᵥ and n·Xᵥᵥ. The determinant ratio det II/det I equals Gaussian curvature K. Reversing n reverses both principal curvatures and preserves their product. On a cylinder, one principal curvature has magnitude 1/R and the axial one is zero, so K vanishes. A sphere of radius R has two principal curvatures of magnitude 1/R with equal sign, giving K=1/R². Gauss’s theorem says K is determined by the metric although this formula used a normal. Therefore no length-preserving flattening of a spherical patch exists.
+
+**Work:** Compute both forms at the origin for the graph z=(u²−v²)/2. Compare with z=(u²+v²)/2. Show how their common tangent plane hides the sign difference.
+
+**Continue:** [Follow geodesics and transport a direction](Follow-geodesics-and-transport-a-direction.lingua#r_7DGZ4PD6J107NCQW1WC1Z898GJ).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_4RJG9B8W85G222JFXCPA937T2T

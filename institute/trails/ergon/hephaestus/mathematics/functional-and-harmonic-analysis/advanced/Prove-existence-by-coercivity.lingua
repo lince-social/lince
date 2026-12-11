@@ -1,0 +1,15 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Prove existence by coercivity (@functional-and-harmonic-analysis-advanced-prove-existence-by-coercivity: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW", #functional-and-harmonic-analysis "Read-the-domain-of-an-unbounded-operator.lingua#r_2JMERQ0BZ94KGTMWS3VYS9601G") { r_1FHZQQ6G6N4E2CXY2D1BEFERJG
+**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), the Hilbert space and weak elliptic equation sections.
+
+On H¹₀(0,1), write a(u,v)=∫u′v′ and ℓ(v)=∫fv. Integration by parts changes −u″=f with zero boundary values into a(u,v)=ℓ(v). Poincaré’s inequality controls the L² norm by the derivative norm. For a general bounded coercive bilinear form on a real Hilbert space, Riesz representation defines A by ⟨Au,v⟩=a(u,v). Coercivity gives ∥Au∥≥c∥u∥, so its range is closed. A vector orthogonal to the range satisfies a(v,v)=0 and hence vanishes, so the range is dense and therefore all of H. This proves Lax–Milgram and the stability estimate ∥u∥≤∥ℓ∥/c.
+
+For f=2 the solution x(1−x) gives ∫u′v′=2∫v for compact smooth v and by density for the trial space. With Neumann data only, constants are invisible to the derivative form.
+
+**Work:** Prove the estimate and identify a compatibility condition for a pure Neumann problem. Change the data by a bounded functional and bound the induced change in u.
+
+**Continue:** [Read the domain of an unbounded operator](Read-the-domain-of-an-unbounded-operator.lingua#r_2JMERQ0BZ94KGTMWS3VYS9601G).
+
+**Return:** [Functional and harmonic analysis](../Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+} r_1FHZQQ6G6N4E2CXY2D1BEFERJG

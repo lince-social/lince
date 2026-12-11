@@ -1,0 +1,15 @@
+Import "../Geometry.lingua"
+
+Recover intrinsic distance from a surface chart (@geometry-advanced-recover-intrinsic-distance-from-a-surface-chart: 0, is #chapter, #part-of @geometry, #source "../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9", #geometry "Separate-bending-from-intrinsic-curvature.lingua#r_4RJG9B8W85G222JFXCPA937T2T") { r_59CJ2T2KA816JB1P9KEDJKV6BB
+**Read:** [Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin](../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9), chapter 2 §1 on parametrised surfaces and the first fundamental form.
+
+For a regular patch X(u,v), a path has velocity Xᵤu′+Xᵥv′. Squaring gives E u′²+2F u′v′+G v′², where E, F, G are dot products of the coordinate velocities. Regularity makes EG−F² positive. The area density is its square root. A change of parameters conjugates the metric matrix by the Jacobian, so the computed length is unchanged.
+
+On a cylinder of radius R, X=(R cos u,R sin u,v) gives E=R²,F=0,G=1. Coordinates (Ru,v) identify a slit cylinder with a Euclidean strip. Locally a shortest path unrolls to a straight line; globally its endpoints have multiple planar lifts differing by 2πR. Minimise over those lifts. Bending changes the appearance without changing this local geometry.
+
+**Work:** For R=2, compare wrapped helices joining angles 0 and π/2 with height difference 3. List three lifts and their lengths. Identify the endpoint pair where two shortest lifts tie.
+
+**Continue:** [Separate bending from intrinsic curvature](Separate-bending-from-intrinsic-curvature.lingua#r_4RJG9B8W85G222JFXCPA937T2T).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_59CJ2T2KA816JB1P9KEDJKV6BB

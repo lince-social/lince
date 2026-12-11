@@ -1,0 +1,17 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Goodstein descent and constructive proof (@mathematical-foundations-logic-and-proof-advanced-goodstein-descent-and-constructive-proof: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Infinite-Descent-Newstead.lingua#r_C0Y2V2KAS3GXYTMQXV07806ADE", #mathematical-foundations-logic-and-proof "Formalise-a-proof-and-inspect-its-assumptions.lingua#r_5V0B5QWBS4Z7NQEAE46ZK3NPY8") { r_3NJ7AK4G93WQ74HHTTJ5K68296
+**Read:** [An Infinite Descent into Pure Mathematics — Clive Newstead](../sources/Infinite-Descent-Newstead.lingua#r_C0Y2V2KAS3GXYTMQXV07806ADE), the well-order and induction arguments, then compare transfinite descent.
+
+In a Goodstein step, expand the natural number in hereditary base b, change every b to b+1, then subtract 1. Starting from 4=2²=2^(2¹), the next term is 3³−1=26. Replace each base by ω in the hereditary expression. Initially the ordinal is ω^ω; after the step 26=2·3²+2·3+2 represents ω²·2+ω·2+2. Base change preserves the associated ordinal and subtraction strictly decreases it whenever the term is positive. All these ordinals lie below ε₀, the least fixed point of α↦ω^α. Well-foundedness gives termination. Kirby and Paris show PA cannot prove the uniform Goodstein theorem, although each fixed terminating computation has a finite verification.
+
+A constructive witness for A∨B carries a choice and its proof. Under propositions as types, a proof of A→B is a function. In a cartesian closed category a function of two arguments corresponds to a morphism into an exponential; evaluation implements application. Classical double-negation elimination for arbitrary propositions requires a further principle in constructive logic. Formalism emphasises derivation; a platonist may appeal to truth in an intended structure. These positions give different readings of an independent sentence without changing its formal status.
+
+The iterative conception forms sets in cumulative stages, taking subsets at successors and unions at limits. It motivates axioms about rank but leaves room for competing choices about additional axioms. Structuralism treats positions in a structure as primary: two isomorphic presentations of the natural numbers support the same arithmetic. Compare this with a formalist appeal to derivability when justifying induction. Relative consistency can rule out a particular contradiction transfer under a metatheoretic assumption. It supplies a different kind of evidence from a claim about the intended universe.
+
+**Work:** Compute the next Goodstein term from 26 in base 3, including the hereditary expansion, and its smaller ordinal. Write the lambda term for A→(B→A), then interpret its action as a composition with a product projection.
+
+**Continue:** [Formalise a proof and inspect its assumptions](Formalise-a-proof-and-inspect-its-assumptions.lingua#r_5V0B5QWBS4Z7NQEAE46ZK3NPY8).
+
+**Return:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_3NJ7AK4G93WQ74HHTTJ5K68296

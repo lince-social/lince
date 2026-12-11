@@ -1,0 +1,15 @@
+Import "../Geometry.lingua"
+
+Follow geodesics and transport a direction (@geometry-advanced-follow-geodesics-and-transport-a-direction: 0, is #chapter, #part-of @geometry, #source "../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9", #geometry "Certify-a-convex-hull-and-its-subdivisions.lingua#r_45Y3MRE6FJ8CNZET22SZDBA4GX") { r_7DGZ4PD6J107NCQW1WC1Z898GJ
+**Read:** [Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin](../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9), chapter 2 §4 and chapter 3 §1 on parallel transport and Gauss–Bonnet.
+
+For an embedded surface, intrinsic differentiation projects the ordinary derivative onto the tangent plane. A constant-speed geodesic has zero tangent acceleration. Great circles on a sphere satisfy this because their acceleration points along the surface normal; a latitude other than the equator does not. In abstract Riemannian geometry the metric determines the torsion-free metric connection and the same geodesic equation, without needing an ambient space. A geodesic is locally stationary and need not be globally shortest.
+
+The spherical triangle bounded by two meridians 90 degrees apart and the equator has three right angles and area πR²/2. Integrated K is π/2, equal to its angle excess. For a disk with geodesic sides Gauss–Bonnet adds this curvature to the exterior turns to obtain 2π. Curved edges contribute their integral of geodesic curvature.
+
+**Work:** Compute the holonomy angle around the triangle and record the orientation convention. Apply Gauss–Bonnet to an octahedral decomposition of the whole sphere and recover total curvature 4π.
+
+**Continue:** [Certify a convex hull and its subdivisions](Certify-a-convex-hull-and-its-subdivisions.lingua#r_45Y3MRE6FJ8CNZET22SZDBA4GX).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_7DGZ4PD6J107NCQW1WC1Z898GJ

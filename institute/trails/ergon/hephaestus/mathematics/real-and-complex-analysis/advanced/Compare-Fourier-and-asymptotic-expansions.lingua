@@ -1,0 +1,15 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Compare Fourier and asymptotic expansions (@real-and-complex-analysis-advanced-compare-fourier-and-asymptotic-expansions: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/Basic-Analysis-II-Lebl.lingua#r_6THMM9C3D3D8QN2ESFWJB9FYB3", #real-and-complex-analysis "Audit-a-remainder-bound-by-independent-quadrature.lingua#r_60VWHGG7X542RQ6SYEQEQ7C8AM") { r_7EDS9M6NPB8ZA7QRTMT400HTS3
+**Read:** [Basic Analysis II: Introduction to Real Analysis, Volume II — Jiří Lebl](../sources/Basic-Analysis-II-Lebl.lingua#r_6THMM9C3D3D8QN2ESFWJB9FYB3), the uniform-convergence and Fourier sections, especially interchange of limits.
+
+For square-integrable periodic data, orthogonal projections converge in L² when the trigonometric system is complete. This does not guarantee convergence at every point. By contrast, an asymptotic expansion fixes the number of terms and sends a parameter to a limit; adding terms indefinitely at a fixed parameter need not converge. For I(a)=∫₀∞e⁻ᵃˣ/(1+x) dx, the finite geometric identity gives Σₖ₌₀ᵐ⁻¹(−1)ᵏk!/aᵏ⁺¹ plus an integral remainder bounded by m!/aᵐ⁺¹ for a>0. The factorial terms eventually increase for fixed a.
+
+Laplace’s method localises a decaying exponential around a minimum of its phase, giving width a⁻¹ᐟ² at a nondegenerate quadratic minimum. Oscillatory stationary phase has the same width but cancellation away from stationary points replaces positivity. A flat or endpoint critical point can change the exponent.
+
+**Work:** For a=5 compute partial sums through the smallest term and compare the rigorous remainder bound. Contrast the rescalings x=y/√a for exp(−ax²) and x=y/a¹ᐟ⁴ for exp(−ax⁴).
+
+**Continue:** [Audit a remainder bound by independent quadrature](Audit-a-remainder-bound-by-independent-quadrature.lingua#r_60VWHGG7X542RQ6SYEQEQ7C8AM).
+
+**Return:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_7EDS9M6NPB8ZA7QRTMT400HTS3

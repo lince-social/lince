@@ -1,0 +1,13 @@
+Import "../Algebra.lingua"
+
+Defend an algebraic classification (@algebra-advanced-defend-an-algebraic-classification: 0, is #chapter, #part-of @algebra, #source "../sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6") { r_4HNK0ETQK6012AXTYEZT2N85XD
+**Read:** [Fields and Galois Theory — J. S. Milne](../sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6), chapter 3 on the hypotheses of the field correspondence, then revisit the chosen branch reference.
+
+A classification claim has two obligations: every object on the list satisfies the assumptions, and every allowed object is equivalent to one listed. For the order-six groups the two presentations above construct candidates. Sylow gives a unique normal subgroup of order three; an element of order two supplies a complement. Its action is either trivial or inversion. Counting involutions separates the resulting groups. This closes the completeness argument that listing multiplication tables alone leaves open.
+
+**Work:** Present one classification from the portfolio to another reader with its ambient field, coefficient ring, equivalence relation and finiteness assumptions explicit. Ask for a changed hypothesis, produce a counterexample or repaired proof and preserve both drafts. Continue to linear and multilinear algebra for module normal forms, to coding theory for decoding bounds, or to mathematical cryptography for the difference between error correction and secrecy.
+
+**Continue:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_4HNK0ETQK6012AXTYEZT2N85XD

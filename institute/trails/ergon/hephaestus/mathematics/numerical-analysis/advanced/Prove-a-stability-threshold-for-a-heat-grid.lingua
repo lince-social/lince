@@ -1,0 +1,15 @@
+Import "../Numerical-analysis.lingua"
+
+Prove a stability threshold for a heat grid (@numerical-analysis-advanced-prove-a-stability-threshold-for-a-heat-grid: 0, is #chapter, #part-of @numerical-analysis, #source "../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5", #numerical-analysis "Bound-the-backward-error-of-a-factorisation.lingua#r_2S6DNXZ2S02VXWMRGVX9BMW1SC") { r_6Q538NWC51F2K68HAEKPB9Q7E6
+**Read:** [Fundamentals of Numerical Computation — Tobin A. Driscoll and Richard J. Braun](../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5), chapters 11–12, method of lines, absolute stability and boundary conditions.
+
+For uₜ=κuₓₓ, the forward-time centred-space update is uⱼⁿ⁺¹=uⱼⁿ+r(uⱼ₋₁ⁿ−2uⱼⁿ+uⱼ₊₁ⁿ), with r=κΔt/h². Substitution of a Fourier mode eⁱʲθ gives amplification G=1−4r sin²(θ/2). Every periodic mode is nonamplified exactly for 0≤r≤1/2 on a grid admitting the alternating mode. Consistency for a smooth solution is O(Δt+h²). Stability and consistency imply convergence for a well-posed linear initial-value problem in the chosen norm through the Lax equivalence theorem; a local truncation estimate alone does not suffice.
+
+At r=.6 the highest mode has G=−1.4 and grows despite decreasing h. The centred wave update instead has characteristic equation G²−2[1−2ν²sin²(θ/2)]G+1=0 with ν=cΔt/h; its characteristic speed imposes a different time scaling. Finite-volume face flux cancellation preserves total mass; finite elements approximate the weak integral equation on a trial space. They preserve different structural evidence.
+
+**Work:** Run ten updates on a periodic alternating mode and compare to G¹⁰. Derive the discrete mass balance, contrast it with a linear finite-element stiffness assembly and distinguish stability at a double root from a general damping claim.
+
+**Continue:** [Bound the backward error of a factorisation](Bound-the-backward-error-of-a-factorisation.lingua#r_2S6DNXZ2S02VXWMRGVX9BMW1SC).
+
+**Return:** [Numerical analysis](../Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+} r_6Q538NWC51F2K68HAEKPB9Q7E6

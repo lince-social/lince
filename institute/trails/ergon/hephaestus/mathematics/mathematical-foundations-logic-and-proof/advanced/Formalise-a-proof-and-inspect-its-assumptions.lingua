@@ -1,0 +1,15 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Formalise a proof and inspect its assumptions (@mathematical-foundations-logic-and-proof-advanced-formalise-a-proof-and-inspect-its-assumptions: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Mathematics-in-Lean-Avigad-Massot.lingua#r_0B4QP6SES57QT9GVS6J169N1A5") { r_5V0B5QWBS4Z7NQEAE46ZK3NPY8
+**Read:** [Mathematics in Lean — Jeremy Avigad and Patrick Massot](../sources/Mathematics-in-Lean-Avigad-Massot.lingua#r_0B4QP6SES57QT9GVS6J169N1A5), the tactics for implication and induction, followed by the section on rewriting.
+
+Build a small Lean 4 file proving that an explicitly recursive doubled count agrees with addition. Define twice by cases, with twice 0=0 and twice (n+1)=twice n+2. Prove twice n=n+n by induction. In the successor case rewrite with the induction hypothesis and normalise addition. Finally prove that applying twice twice gives four copies by rewriting the theorem twice. This instantiates induction at a predicate; it does not make the whole system complete.
+
+A separate propositional check needs no imports: “example (A B : Prop) : A → B → A := fun a _ => a”. Try “example (A : Prop) : ¬¬A → A” first constructively, then with classical reasoning. Record exactly which additional principle was invoked. Compare Lean's kernel-checked derivation with the semantic assertion in the preceding independence lessons.
+
+**Work:** Submit the source file, Lean and library versions, kernel output and the output of #print axioms for each named result. Include a failed induction attempt, the unsolved goal and its repair. In a page of prose explain which induction principle the proof uses and why neither Löb nor Gödel invalidates it.
+
+**Continue:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+
+**Return:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_5V0B5QWBS4Z7NQEAE46ZK3NPY8

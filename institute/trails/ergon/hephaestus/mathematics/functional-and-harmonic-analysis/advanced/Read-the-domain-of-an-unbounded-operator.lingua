@@ -1,0 +1,15 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Read the domain of an unbounded operator (@functional-and-harmonic-analysis-advanced-read-the-domain-of-an-unbounded-operator: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua#r_3132K4ADR5FKFT1VCDP2WNSCND", #functional-and-harmonic-analysis "Localise-frequency-and-compare-group-actions.lingua#r_1CVN5AM94E8EB9GEHGK04PD46P") { r_2JMERQ0BZ94KGTMWS3VYS9601G
+**Read:** [Introduction to Functional Analysis — Casey Rodriguez, MIT 18.102](../sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua#r_3132K4ADR5FKFT1VCDP2WNSCND), the spectral-theorem lectures and the distinction between an operator and its domain.
+
+Multiplication by x on L²(ℝ) requires the domain of f such that xf remains in L². The function (1+abs x)⁻¹ is square-integrable while its product with x is not. The multiplication-operator form of the spectral theorem represents a self-adjoint operator up to unitary equivalence by multiplication by a real measurable function, with the corresponding maximal domain. Symmetry of a formal differential expression alone does not identify a self-adjoint realisation. Boundary conditions enter the adjoint domain through integration by parts.
+
+The spectral projection for a real measurable set S multiplies by 1{m∈S}; its squared norm on a normalised state is the probability of measuring a value in S. Continuous spectrum can be present without any L² eigenvector. For m(x)=x the equation xf=λf forces support on the singleton λ, hence zero in L² of length measure.
+
+**Work:** Construct a normalised sequence supported in shrinking intervals about λ and show ∥(M−λ)fₙ∥→0. Explain why this demonstrates approximate eigenvectors without constructing an eigenfunction.
+
+**Continue:** [Localise frequency and compare group actions](Localise-frequency-and-compare-group-actions.lingua#r_1CVN5AM94E8EB9GEHGK04PD46P).
+
+**Return:** [Functional and harmonic analysis](../Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+} r_2JMERQ0BZ94KGTMWS3VYS9601G

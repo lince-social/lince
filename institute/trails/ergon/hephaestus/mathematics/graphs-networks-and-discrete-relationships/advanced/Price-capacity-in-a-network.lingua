@@ -1,0 +1,15 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Price capacity in a network (@graphs-networks-and-discrete-relationships-advanced-price-capacity-in-a-network: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D", #graphs-networks-and-discrete-relationships "Bound-a-cut-from-a-spectral-relaxation.lingua#r_4WF5JMNXZR841N5XY3FK4NKKH9") { r_7QN8XHMB8M351B9VVS6SV13VYF
+**Read:** [Networks, Crowds, and Markets — David Easley and Jon Kleinberg](../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D), the network flow and traffic reasoning sections, with the round-2 max-flow formulation.
+
+A feasible flow may have many different costs. In its residual network a negative-cost cycle permits a cost-reducing circulation at fixed total throughput. Conversely without a negative cycle one can assign shortest-path potentials making reduced residual costs nonnegative (add a zero-cost source). Every feasible change splits into cycles, so none improves total cost. For multiple commodities separate conservation constraints share capacity; one scalar max-flow/min-cut certificate no longer settles which commodity can reach which sink.
+
+Two parallel unit-capacity arcs of costs 1 and 3 carry one unit. Sending it on the expensive arc leaves a residual cycle costing −2 through the cheap arc and the reverse of the expensive arc. Augmenting reduces cost to 1.
+
+**Work:** Add a second commodity eligible only for the cheap arc. Compare greedy routing of the flexible commodity with joint feasible routing and identify a shadow price for scarce capacity.
+
+**Continue:** [Bound a cut from a spectral relaxation](Bound-a-cut-from-a-spectral-relaxation.lingua#r_4WF5JMNXZR841N5XY3FK4NKKH9).
+
+**Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+} r_7QN8XHMB8M351B9VVS6SV13VYF

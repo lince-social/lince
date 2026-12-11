@@ -1,0 +1,15 @@
+Import "../Information-and-coding-theory.lingua"
+
+BCH syndromes and the shortest recurrence (@information-and-coding-theory-advanced-bch-syndromes-and-the-shortest-recurrence: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Elementos-da-Teoria-dos-Codigos-Corretores-de-Erros-Resende-UFU.lingua#r_6AVBW7BCND52JAA8ZDTSC5NQ3D", #information-and-coding-theory "Communication-with-several-terminals.lingua#r_0BQTWAYWA4J3TFDE54HBQ4D9NC") { r_4P2FT62CT3WBK8PJ13442SFSMK
+**Read:** [Elementos da Teoria dos Códigos Corretores de Erros — Wanderson Gustavo Jacó de Resende, UFU](../sources/Elementos-da-Teoria-dos-Codigos-Corretores-de-Erros-Resende-UFU.lingua#r_6AVBW7BCND52JAA8ZDTSC5NQ3D), sections on cyclic codes, finite fields and BCH codes.
+
+Choose a primitive element α of GF(8) with α³=α+1. In a binary primitive length-seven code having α and α² as zeros, an error at position j gives syndromes S₁=αʲ, S₂=α²ʲ. Thus an error in position 2 yields α² and α⁴. The locator 1+α²z has root α⁻²; scanning all seven possible positions recovers j. Consecutive defining zeros give the BCH designed distance bound. Recovering t errors ordinarily uses 2t syndromes.
+
+Write S_k=Σ_l X_l^k. The product Λ(z)=∏(1−X_l z) annihilates this sequence: for k>t, S_k+λ₁S_(k−1)+…+λ_tS_(k−t)=0. Berlekamp–Massey maintains the shortest recurrence for the observed prefix, computes its discrepancy on the next symbol, and uses a shifted saved recurrence to cancel a nonzero discrepancy. Over GF(2), feeding sequence 1,0,1,1,0,1 leaves the shortest recurrence s_n=s_(n−1)+s_(n−2): the first term rules out the zero sequence and no constant one-step multiplier fits the first three terms.
+
+**Work:** Build a GF(8) power table from α³=α+1. For errors at positions 0 and 1 obtain λ₁=1+α and λ₂=α, compute S₁ through S₄ and check both valid recurrences. Discuss which length-seven binary BCH code has the necessary defining zeros and the cost in rate.
+
+**Continue:** [Communication with several terminals](Communication-with-several-terminals.lingua#r_0BQTWAYWA4J3TFDE54HBQ4D9NC).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_4P2FT62CT3WBK8PJ13442SFSMK

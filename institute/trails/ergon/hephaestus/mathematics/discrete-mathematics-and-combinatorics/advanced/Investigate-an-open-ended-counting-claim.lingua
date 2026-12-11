@@ -1,0 +1,13 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Investigate an open-ended counting claim (@discrete-mathematics-and-combinatorics-advanced-investigate-an-open-ended-counting-claim: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics, #source "../sources/Analytic-Combinatorics.lingua#r_1BD0JCAFMT8H6FN8Y0DZ0A0VDC") { r_0PCAXM8XJK9M8T3N0CJEVR1GGZ
+**Read:** [Analytic Combinatorics — Flajolet and Sedgewick](../sources/Analytic-Combinatorics.lingua#r_1BD0JCAFMT8H6FN8Y0DZ0A0VDC), chapter I on specifying the class, plus the independent finite-enumeration methods from round 2.
+
+Choose a family with a visible equivalence relation: coloured necklaces with a forbidden local pattern, constrained trees or incidence designs. For necklaces define whether reflection is identified and how a forbidden adjacency wraps around the boundary. With four binary beads, forbidding adjacent ones cyclically leaves the empty placement, four singletons and two opposite pairs. Up to rotation these seven labelled configurations give three classes. Dividing 7 by 4 would ignore stabilisers. Compute both a direct canonical representative and a fixed-point count before extrapolating.
+
+**Work:** Deliver definitions, independent counts, a recurrence or proof, a conjectured asymptotic and a counterexample search. Invite a change to adjacency or symmetry, preserve the old results and revise the argument. Continue to coding theory for designs, algebra for representations or graphs for extremal problems.
+
+**Continue:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+
+**Return:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_0PCAXM8XJK9M8T3N0CJEVR1GGZ

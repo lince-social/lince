@@ -1,0 +1,15 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Bound a cut from a spectral relaxation (@graphs-networks-and-discrete-relationships-advanced-bound-a-cut-from-a-spectral-relaxation: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Network-evidence.lingua#r_3VK89XG9RRZRWRCQKGJVP1AFEV", #graphs-networks-and-discrete-relationships "Investigate-a-measured-social-network-and-its-assumptions.lingua#r_31J3YM1ECFZTXD5F8G4XDW860H") { r_4WF5JMNXZR841N5XY3FK4NKKH9
+**Read:** [A measured club network and spectral cut bounds](../sources/Network-evidence.lingua#r_3VK89XG9RRZRWRCQKGJVP1AFEV), Lee, Oveis Gharan and Trevisan §1, ordinary conductance and normalized Laplacian.
+
+For positive degrees define vol S=Σd(v) and conductance of a cut as cross weight divided by the smaller side volume. For the normalized Laplacian the second eigenvalue λ₂ satisfies λ₂/2≤φ*≤√(2λ₂). The lower bound follows by testing the Rayleigh quotient with a degree-centred two-level indicator. For the upper bound centre a second eigenfunction at a weighted median and choose a sign part of small enough Rayleigh quotient. Sweep thresholds of its squared values. Summing crossing costs over thresholds gives Σwᵤᵥ abs(fᵤ²−fᵥ²); Cauchy–Schwarz separates differences and sums, yielding the square-root factor. Thus at least one threshold meets the bound. A sign cut alone need not be that threshold.
+
+A cycle of four has λ₂=1 and a two-adjacent-vertex cut of conductance 1/2. The lower bound is tight here, the upper bound loose. A disconnected graph can have λ₂=0, so distinguish isolation from weak connection.
+
+**Work:** Compute every inequivalent cut of the four-cycle. Add an edge and redo the degree weighting before comparing partitions. Give a graph where counting heads rather than degree volume reverses a cut preference.
+
+**Continue:** [Investigate a measured social network and its assumptions](Investigate-a-measured-social-network-and-its-assumptions.lingua#r_31J3YM1ECFZTXD5F8G4XDW860H).
+
+**Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+} r_4WF5JMNXZR841N5XY3FK4NKKH9

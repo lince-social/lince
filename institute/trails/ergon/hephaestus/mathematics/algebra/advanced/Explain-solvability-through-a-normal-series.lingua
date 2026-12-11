@@ -1,0 +1,15 @@
+Import "../Algebra.lingua"
+
+Explain solvability through a normal series (@algebra-advanced-explain-solvability-through-a-normal-series: 0, is #chapter, #part-of @algebra, #source "../sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6", #algebra "Construct-and-distinguish-semidirect-products.lingua#r_7RECJ041RC4JJ34XS3D7AC52E2") { r_6QWXBTK2HSAJMZZMFNH97Z40JK
+**Read:** [Fields and Galois Theory — J. S. Milne](../sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6), chapter 5, cyclotomic extensions and solvability.
+
+A solvable group admits a subnormal series with abelian quotients. In characteristic zero, a polynomial is solvable by radicals exactly when its splitting field has solvable Galois group. For the forward direction adjoin needed roots of unity: automorphisms of a cyclic radical layer send one radical to its root-of-unity multiples. Their ratios place the group inside a cyclic group. Taking conjugate layers gives a solvable normal closure. Conversely refine a solvable series to cyclic prime factors; after adjoining roots of unity the cyclic layers are radical extensions. These arguments depend on normal closures and on the roots of unity in the base.
+
+For x³−2, the splitting field is ℚ(∛2,ω), with ω²+ω+1=0. Its degree is six since the cubic field is real and ω is not. The faithful action on three roots identifies the group with S₃. The series 1⊲A₃⊲S₃ has quotients C₃ and C₂. General quintics can instead have group S₅, with nonabelian simple A₅ obstructing the series. Degree five alone does not decide an individual polynomial.
+
+**Work:** Find the fixed quadratic field of A₃ in the cubic example. Compare x⁵−2 with a generic quintic and identify exactly which claim the example refutes.
+
+**Continue:** [Construct and distinguish semidirect products](Construct-and-distinguish-semidirect-products.lingua#r_7RECJ041RC4JJ34XS3D7AC52E2).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_6QWXBTK2HSAJMZZMFNH97Z40JK

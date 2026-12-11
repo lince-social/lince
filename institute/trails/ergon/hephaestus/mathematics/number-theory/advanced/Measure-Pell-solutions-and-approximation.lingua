@@ -1,0 +1,15 @@
+Import "../Number-theory.lingua"
+
+Measure Pell solutions and approximation (@number-theory-advanced-measure-pell-solutions-and-approximation: 0, is #chapter, #part-of @number-theory, #source "../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ", #number-theory "Complete-the-rationals-in-a-new-metric.lingua#r_2G169HSE516E3HSPDZ755E00K5") { r_5WFRQVHV98DC596CMHP5E96K55
+**Read:** [Elementary Number Theory: Primes, Congruences, and Secrets — William Stein](../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ), the continued fractions and Pell passages assigned in round 2.
+
+Units in a real quadratic integer ring have norm ±1. Under the real logarithm of absolute value they form a rank-one lattice apart from signs; its positive generator is the regulator. In ℤ[√2], 1+√2 has norm −1 and its square 3+2√2 solves x²−2y²=1. For a norm-one positive unit smaller than 3+2√2 with positive y, y must be 1, which would force x²=3. Thus powers of the least positive norm-one solution give all such solutions by division and descent. Exponential growth in power translates into potentially large integer coordinates.
+
+For any irrational α, pigeonhole applied to N+1 fractional parts of kα in N equal intervals gives q≤N and an integer p with abs(qα−p)<1/N (endpoint equality can be handled by closed bounds). Continued fractions sharpen this constructive bound; arbitrarily accurate decimal matches alone do not prove an exceptional approximation exponent.
+
+**Work:** Generate three positive Pell solutions by multiplication and bound their approximation errors to √2 using (x−√2y)(x+√2y)=1. Distinguish the regulator using all units from that for the norm-one subgroup.
+
+**Continue:** [Complete the rationals in a new metric](Complete-the-rationals-in-a-new-metric.lingua#r_2G169HSE516E3HSPDZ755E00K5).
+
+**Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+} r_5WFRQVHV98DC596CMHP5E96K55

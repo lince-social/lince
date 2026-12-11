@@ -1,0 +1,15 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Prove local well-posedness and continuous dependence (@differential-equations-and-dynamical-systems-advanced-prove-local-well-posedness-and-continuous-dependence: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems, #source "../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E", #differential-equations-and-dynamical-systems "Reduce-dynamics-near-an-equilibrium.lingua#r_4W4QX3ZZCYDQE1CGPQ6FKRY946") { r_6N00QGC2TEA7PFN9Q444J4M2KV
+**Read:** [Ordinary Differential Equations and Dynamical Systems — Gerald Teschl](../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E), Part 1, Picard–Lindelöf and dependence on initial conditions.
+
+For x′=f(t,x), express a solution as the fixed point x(t)=x₀+∫₀ᵗ f(s,x(s))ds. On a small closed ball of continuous functions a local bound on f keeps the map inside the ball; a uniform Lipschitz constant L gives contraction factor Lh<1 on a time interval of length h. Iteration converges to the unique solution there. If two right-hand sides differ by at most ε, the integral inequality gives error ≤eᴸᵗδ+(ε/L)(eᴸᵗ−1) from initial separation δ. Existence is local: x′=x² with x(0)=1 blows up at t=1.
+
+With x′=√abs(x) and initial zero the stationary solution and delayed quadratic departures illustrate failure of uniqueness without local Lipschitz continuity.
+
+**Work:** Construct a delayed solution and verify differentiability at its departure time. Derive the integral error bound by multiplying the comparison differential equation by an integrating factor.
+
+**Continue:** [Reduce dynamics near an equilibrium](Reduce-dynamics-near-an-equilibrium.lingua#r_4W4QX3ZZCYDQE1CGPQ6FKRY946).
+
+**Return:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+} r_6N00QGC2TEA7PFN9Q444J4M2KV

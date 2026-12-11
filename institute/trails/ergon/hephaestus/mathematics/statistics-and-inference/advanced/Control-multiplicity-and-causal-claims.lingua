@@ -1,0 +1,15 @@
+Import "../Statistics-and-inference.lingua"
+
+Control multiplicity and causal claims (@statistics-and-inference-advanced-control-multiplicity-and-causal-claims: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/Introduction-to-Modern-Statistics-OpenIntro.lingua#r_7JAB0HMJPHGDFQ2M7YPSYHHT2J", #statistics-and-inference "Handle-incomplete-follow-up-and-dependence.lingua#r_1HD44953BQTXS61HS49KNXV8HT") { r_0EV0RXT8F4F45SP2Q39ZZT0GG5
+**Read:** [Introduction to Modern Statistics — Mine Çetinkaya-Rundel and Johanna Hardin, OpenIntro, second edition](../sources/Introduction-to-Modern-Statistics-OpenIntro.lingua#r_7JAB0HMJPHGDFQ2M7YPSYHHT2J), the inference chapters on study design and multiple comparisons.
+
+At twenty independent true nulls tested at 0.05 the probability of at least one false rejection is 1−0.95²⁰≈0.642. Bonferroni tests each at α/m and the union bound controls family-wise error under any dependence. Benjamini–Hochberg orders p-values and rejects through the largest k with p₍ₖ₎≤kq/m; its usual false-discovery-rate guarantee needs independence or appropriate positive dependence. Neither correction repairs confounding.
+
+For p=(.002,.018,.021,.20), q=.05, the third ordered value is below .0375, so BH rejects the first three. Bonferroni rejects only the first. If “exposure” is self-selected, all associations could still reflect a shared cause. A causal contrast additionally needs well-defined interventions, exchangeability conditional on measured confounders, positivity and consistency.
+
+**Work:** Compute both rejection sets after adding six null hypotheses with p=.9. Draw a causal graph separating common cause, mediator and collider; explain why adjusting for all three indiscriminately can introduce bias.
+
+**Continue:** [Handle incomplete follow-up and dependence](Handle-incomplete-follow-up-and-dependence.lingua#r_1HD44953BQTXS61HS49KNXV8HT).
+
+**Return:** [Statistics and inference](../Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+} r_0EV0RXT8F4F45SP2Q39ZZT0GG5

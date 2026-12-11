@@ -1,3 +1,4 @@
+Import "sources/Network-evidence.lingua"
 Import "Graphs-networks-and-discrete-relationships.lingua"
 Import "sources/Discrete-Mathematics-Open-Introduction-Levin.lingua"
 Import "sources/Applied-Combinatorics-Keller-Trotter.lingua"
@@ -19,4 +20,6 @@ The shared [Mathematics for Computer Science Lehman Leighton and Meyer](../sourc
 All books and PDFs remain external.
 
 **Return:** [Graphs, networks, and discrete relationships](Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+
+- [A measured club network and spectral cut bounds](sources/Network-evidence.lingua#r_3VK89XG9RRZRWRCQKGJVP1AFEV)
 } r_8NDKYW1ABHHJA8V6A8PJ49G7CC

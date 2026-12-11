@@ -1,0 +1,15 @@
+Import "../Mathematical-cryptography.lingua"
+
+Lattices noise and post-quantum standards (@mathematical-cryptography-advanced-lattices-noise-and-post-quantum-standards: 0, is #chapter, #part-of @mathematical-cryptography, #source "../sources/NIST-PQC.lingua#r_2GS1RBKYC8HZMABHYZWXG7WRKY", #mathematical-cryptography "What-a-zero-knowledge-transcript-establishes.lingua#r_237XQ9BPSAF552QVKTB2PW0FV7") { r_0A48F0MKTJTB6AXH64WTY2CY41
+**Read:** [NIST post-quantum standards — FIPS 203, 204 and 205](../sources/NIST-PQC.lingua#r_2GS1RBKYC8HZMABHYZWXG7WRKY), FIPS 203 §§2 and 7 and the scheme descriptions of FIPS 204 and 205.
+
+A lattice is the integer span of a real linearly independent basis. For b₁=(2,0), b₂=(5,1), replacing b₂ by b₂−2b₁=(1,1) preserves every lattice point and the covolume 2. A shorter visible basis in two dimensions supplies geometric intuition. Learning with errors instead samples pairs (a,b) with b=⟨a,s⟩+e modulo q. With q=17, a=(3,4), s=(2,1) and e=−1 the residue is 9. Without noise independent equations may reveal s by linear algebra. Hardness concerns specified high-dimensional distributions and parameters.
+
+ML-KEM encapsulates a shared secret under a public encapsulation key. The recipient decapsulates using a private key. FIPS 204 and 205 specify digital signatures with different foundations. Distinguish module-LWE hardness assumptions from guarantees of a concrete implementation. Shor's quantum algorithms address integer factorisation and discrete logarithms in polynomial time in input length on an appropriate quantum computer. Grover's unstructured search uses order √N queries; neither theorem gives a practical machine size or breaks every lattice problem.
+
+**Work:** Draw both bases and calculate their integer change-of-basis matrix. Check the rank and determinant. Make a table of keys, public outputs, assumptions and intended service for the three standards, citing their definitions and noting errata dates.
+
+**Continue:** [What a zero-knowledge transcript establishes](What-a-zero-knowledge-transcript-establishes.lingua#r_237XQ9BPSAF552QVKTB2PW0FV7).
+
+**Return:** [Mathematical cryptography](../Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+} r_0A48F0MKTJTB6AXH64WTY2CY41

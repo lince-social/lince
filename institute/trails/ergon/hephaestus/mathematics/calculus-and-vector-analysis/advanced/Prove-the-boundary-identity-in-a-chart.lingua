@@ -1,0 +1,15 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Prove the boundary identity in a chart (@calculus-and-vector-analysis-advanced-prove-the-boundary-identity-in-a-chart: 0, is #chapter, #part-of @calculus-and-vector-analysis, #source "../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y", #calculus-and-vector-analysis "Transform-differential-operators-with-scale-factors.lingua#r_4WENX4R98RYHJWFG28J994JDH0") { r_149T77S65Z5KWG5KR28JEPER3V
+**Read:** [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y), §4.7, Lemma 4.7.12 and Theorem 4.7.14.
+
+For ω=P dx+Q dy the exterior derivative is (∂Q/∂x−∂P/∂y) dx∧dy. Integrate this over a rectangle. The fundamental theorem in x leaves the right and left edge values of Q; integration in y leaves the bottom and top edge values of P with opposite signs. Their sum is the counterclockwise boundary integral. Joining consistently oriented rectangles cancels paired interior edges. In charts, pullback commutes with d, so the identity survives coordinate change. A partition of unity reduces the smooth compactly supported manifold statement to local identities; boundary charts give the only unpaired terms.
+
+In three dimensions the derivative of the circulation 1-form has coefficients of curl. Taking the derivative of the flux 2-form gives divergence times the volume form. The shared statement ∫M dω=∫∂M ω requires boundary orientation induced by the interior and enough smoothness to define both sides.
+
+**Work:** Choose P=−y², Q=x on [0,2]×[0,1]. Compute the four oriented edge integrals and the area integral independently. Subdivide the rectangle and exhibit the cancelled terms.
+
+**Continue:** [Transform differential operators with scale factors](Transform-differential-operators-with-scale-factors.lingua#r_4WENX4R98RYHJWFG28J994JDH0).
+
+**Return:** [Calculus and vector analysis](../Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+} r_149T77S65Z5KWG5KR28JEPER3V

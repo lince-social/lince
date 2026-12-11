@@ -8,4 +8,6 @@ Contents seen: 1 Curves (1.1 Derivatives, Velocity, Etc.; 1.2 Reparametrization;
 The CLP-4 page states that the source files are licensed under Creative Commons BY-NC-SA 4.0 International; no separate licence statement was seen on the HTML front matter, so cite the authors and the page when reusing. Inspected on 2026-12-10: the CLP overview page, the CLP-4 and CLP-3 pages and the CLP-4 HTML front matter with its table of contents; the chapter texts were not read for this Record, and the CLP-2 HTML contents could not be opened (HTTP 404 at the guessed address), so CLP-2 is not used.
 
 **Return:** [Calculus and vector analysis sources — open textbooks, courses and a Brazilian collaborative book](../Sources.lingua#r_ES0VKWCRAWDS7F23D0AJHM7QC1).
+
+The [unified integral theorems passage](https://personal.math.ubc.ca/~CLP/CLP4/clp_4_vc/sec_unified.html) was subsequently checked, including Lemma 4.7.12 on the gradient, curl and divergence as exterior derivatives and Theorem 4.7.14 on the general Stokes theorem.
 } r_7V0FT0WD0HAERQPTP4Y9811G6Y

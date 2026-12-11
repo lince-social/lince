@@ -1,3 +1,9 @@
+Import "advanced/Construct-an-integral-from-coverings.lingua"
+Import "advanced/Change-integration-order-and-differentiate-a-measure.lingua"
+Import "advanced/Continue-a-holomorphic-function-and-count-zeros.lingua"
+Import "advanced/Use-a-special-function-outside-its-defining-integral.lingua"
+Import "advanced/Compare-Fourier-and-asymptotic-expansions.lingua"
+Import "advanced/Audit-a-remainder-bound-by-independent-quadrature.lingua"
 Import "Sources.lingua"
 Import "foundations/Count-infinite-sets-and-prove-the-real-numbers-uncountable.lingua"
 Import "foundations/Extract-convergent-subsequences-with-Bolzano-Weierstrass.lingua"
@@ -19,7 +25,7 @@ Import "holomorphic/Expand-in-Laurent-series-and-classify-isolated-singularities
 Import "holomorphic/Evaluate-real-integrals-with-the-residue-theorem.lingua"
 Import "holomorphic/Investigate-a-steady-temperature-in-a-disc-with-harmonic-functions.lingua"
 
-Real and complex analysis (@real-and-complex-analysis: 0, is #chapter, #outline, #real-and-complex-analysis "foundations/Count-infinite-sets-and-prove-the-real-numbers-uncountable.lingua#r_26S7DHQK39V0K4RQBF8AVJ04WX") { r_6MBY9DSF31HHBZ7RV8CGJZAK3X
+Real and complex analysis (@real-and-complex-analysis: 0, is #chapter, #real-and-complex-analysis "foundations/Count-infinite-sets-and-prove-the-real-numbers-uncountable.lingua#r_26S7DHQK39V0K4RQBF8AVJ04WX") { r_6MBY9DSF31HHBZ7RV8CGJZAK3X
 Analysis establishes rigorous accounts of limits, continuity, convergence, differentiation, and integration. This material develops real-variable and complex-variable methods, measure theory, analytic functions, and asymptotic reasoning, explaining why familiar calculations work and how analysis extends beyond elementary calculus.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -63,6 +69,18 @@ Analysis establishes rigorous accounts of limits, continuity, convergence, diffe
 *Verification evidence.* `lince lingua check` (CI-built binary through nix) on this folder: checked 28 .lingua files, no errors. Link check (`links.py`): 28 files, 0 faults on this folder alone; 5268 files, 0 faults on the whole `ergon` folder of the working clone. Slug uniqueness: the 11 new `rca-` slugs were each grepped across `institute/` in the primary checkout and the working clone, one definition each. Calculations checked independently in Python: the Heron iterates 3/2, 17/12, 577/408, 665857/470832 with exact overshoots 1/q² (Pell identities checked in integers) and distances to √2; d(xⁿ, x²ⁿ) = 1/4 by grid maximisation; the M-test tails 0.0952, 0.00995, 0.000999, partial sums of Σ sin(kx)/k² and the closed form −ln(2 sin(x/2)); Bernstein errors 0.1230, 0.0398, 0.0126 against 1/√(2πn), and the Chebyshev degree bound 2000; Euler polygons (1 + 1/n)ⁿ and their errors; the implicit-function derivatives −2/3 and −14/9, φ(1.1) = 0.924434, its linear and quadratic approximations and the frozen-Jacobian iteration with factor 0.145; contour sums for Cauchy's formula (2πi·e), f″(0) = 1 and the Cauchy estimates n!eⁿ/nⁿ; Laurent coefficients of 1/(z(z − 1)) on two annuli; the residue integrals π/√2, 2π/√3 and π/e against Simpson's rule; the disc temperature by closed form, series (n ≤ 9 and n ≤ 99), the Möbius-map formula, the Poisson integral, the mean value property and a 100 000-walk walk-on-spheres estimate. Sources inspected on 2026-12-10 as stated in the new Record and the Sources index. No sensitive material arises in this subject's round 2.
 
 **Return:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Construct an integral from coverings](advanced/Construct-an-integral-from-coverings.lingua#r_4Q9DTJ132WGEHWDJ77V8PA3S59)
+- [Change integration order and differentiate a measure](advanced/Change-integration-order-and-differentiate-a-measure.lingua#r_7KPDSVT1FRNTZ5QQFZTD34J5CJ)
+- [Continue a holomorphic function and count zeros](advanced/Continue-a-holomorphic-function-and-count-zeros.lingua#r_12F6P1G4CFXYA56HBBNEM68ZB8)
+- [Use a special function outside its defining integral](advanced/Use-a-special-function-outside-its-defining-integral.lingua#r_4CXCJK7YCFH9Z15Z8ZBBT4HBPD)
+- [Compare Fourier and asymptotic expansions](advanced/Compare-Fourier-and-asymptotic-expansions.lingua#r_7EDS9M6NPB8ZA7QRTMT400HTS3)
+- [Audit a remainder bound by independent quadrature](advanced/Audit-a-remainder-bound-by-independent-quadrature.lingua#r_60VWHGG7X542RQ6SYEQEQ7C8AM)
+
+The advanced block addresses measure and integral convergence, signed and singular measures, complex continuation, winding, special functions and an independently bounded asymptotic study. The ending connects the choice of convergence to further study.
+
 } r_6MBY9DSF31HHBZ7RV8CGJZAK3X
 
 Extension @real-and-complex-analysis "lince.vocabulary" {

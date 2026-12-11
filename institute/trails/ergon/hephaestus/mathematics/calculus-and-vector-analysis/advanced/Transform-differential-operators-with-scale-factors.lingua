@@ -1,0 +1,15 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Transform differential operators with scale factors (@calculus-and-vector-analysis-advanced-transform-differential-operators-with-scale-factors: 0, is #chapter, #part-of @calculus-and-vector-analysis, #source "../sources/OpenStax-Calculus-Volumes-1-3.lingua#r_G0KR065M49AAJVS29PGA2QQ6Z8", #calculus-and-vector-analysis "Resolve-boundary-data-into-modes.lingua#r_0TAGR26JVFMCGWYW88WVZZXB15") { r_4WENX4R98RYHJWFG28J994JDH0
+**Read:** [Calculus, Volumes 1, 2 and 3 — Strang, Herman and contributors, OpenStax](../sources/OpenStax-Calculus-Volumes-1-3.lingua#r_G0KR065M49AAJVS29PGA2QQ6Z8), Volume 3, sections on cylindrical and spherical coordinates, divergence and curl.
+
+In orthogonal coordinates qᵢ, a coordinate increment has physical length hᵢ dqᵢ. The gradient components in the unit basis are ∂ᵢf/hᵢ since df must equal grad f dotted with displacement. Volume element is H dq₁dq₂dq₃ with H=h₁h₂h₃. Flux through the pair of faces normal to qᵢ gives div F=Σ∂ᵢ(HFᵢ/hᵢ)/H. The line integral around an infinitesimal coordinate rectangle gives the cyclic curl component (∂ⱼ(hₖFₖ)−∂ₖ(hⱼFⱼ))/(hⱼhₖ). Substitute the gradient into divergence for the Laplacian.
+
+Cylindrical factors are (1,r,1); spherical factors ordered radius, colatitude, azimuth are (1,r,r sin θ). For f=r² with spherical radius, (1/r²)∂ᵣ(r²·2r)=6. For f equal to squared cylindrical radius the result is 4. These are different functions in Cartesian space. At coordinate singularities evaluate the smooth limit in a regular chart.
+
+**Work:** Derive cylindrical curl of the field Fθ=r with all other components zero and compare with circulation divided by disk area. Derive spherical radial flux for Fᵣ=C/r² and explain the excluded origin.
+
+**Continue:** [Resolve boundary data into modes](Resolve-boundary-data-into-modes.lingua#r_0TAGR26JVFMCGWYW88WVZZXB15).
+
+**Return:** [Calculus and vector analysis](../Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+} r_4WENX4R98RYHJWFG28J994JDH0

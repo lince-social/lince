@@ -1,0 +1,15 @@
+Import "../Numerical-analysis.lingua"
+
+Approximate on a Chebyshev grid (@numerical-analysis-advanced-approximate-on-a-chebyshev-grid: 0, is #chapter, #part-of @numerical-analysis, #source "../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5", #numerical-analysis "Minimise-a-Krylov-residual-and-compress-a-matrix.lingua#r_0BDXZ3ASJZEHDFWB9X998RTG5Q") { r_21YA452GFNFKMY02V7HE1PFMJF
+**Read:** [Fundamentals of Numerical Computation — Tobin A. Driscoll and Richard J. Braun](../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5), the interpolation and spectral differentiation passages.
+
+Tₙ(cos θ)=cos nθ, so ∥Tₙ∥∞=1 on [−1,1] and its extrema alternate. The monic multiple 2¹⁻ⁿTₙ has smallest possible uniform norm among monic degree n polynomials: any strictly better candidate would differ in sign alternately at n+1 extrema, giving n roots to a difference of degree at most n−1. Clustering interpolation nodes near endpoints moderates but does not remove sensitivity to non-smooth data. Spectral differentiation differentiates the interpolant and can amplify high-frequency noise.
+
+For n=2 the optimal monic polynomial x²−1/2 has extrema 1/2,−1/2,1/2. A uniform-grid least-squares fit answers a different minimisation problem. Smooth analytic functions allow rapid spectral convergence; endpoint jumps spoil the inference.
+
+**Work:** Prove the sign-change contradiction for general n and verify the n=3 case. Compare derivatives from smooth and perturbed samples and identify a norm in which good function approximation still gives poor derivative accuracy.
+
+**Continue:** [Minimise a Krylov residual and compress a matrix](Minimise-a-Krylov-residual-and-compress-a-matrix.lingua#r_0BDXZ3ASJZEHDFWB9X998RTG5Q).
+
+**Return:** [Numerical analysis](../Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+} r_21YA452GFNFKMY02V7HE1PFMJF

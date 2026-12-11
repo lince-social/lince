@@ -1,0 +1,15 @@
+Import "../Topology.lingua"
+
+Follow a cycle through a filtration (@trail-topology-advanced-follow-a-cycle-through-a-filtration: 0, is #chapter, #part-of @trail-topology, #source "../sources/Rips-complex.lingua#r_19MQZ4G07C2FPJ0NT1DZ45D47G", #trail-topology "Reconstruct-and-criticise-a-published-invariant-calculation.lingua#r_16YX9MWNWDBJC48QTQC7Y6GESW") { r_42TNRFZ40NPEE7NCX7DJVB88B3
+**Read:** [Vietoris–Rips complexes — GUDHI user manual](../sources/Rips-complex.lingua#r_19MQZ4G07C2FPJ0NT1DZ45D47G), the definition of a Rips complex and the proximity-clique construction.
+
+At threshold ε add an edge for every pair at distance at most ε and fill every clique. In a unit square, below 1 four components persist. At 1 the four sides connect and create one degree-one cycle. At √2 both diagonals enter, all four vertices form a simplex and the cycle dies. Thus one H₁ interval runs from 1 through thresholds strictly below √2. Recording only the final complex loses that information. Introducing one diagonal and delaying its triangles would change the filtration convention and its inferred lifetime.
+
+Measured distances have uncertainty. Distinct long-lived features and a collection of very short intervals can respond differently to small perturbations. Persistent homology captures the filtration chosen; it cannot identify the physical cause of the observed topology.
+
+**Work:** Perturb a vertex, compute the six distinct distances and track the inclusions by rank of the boundary matrices. Compare the full clique complex with just its edge graph. State precisely what the two procedures measure.
+
+**Continue:** [Reconstruct and criticise a published invariant calculation](Reconstruct-and-criticise-a-published-invariant-calculation.lingua#r_16YX9MWNWDBJC48QTQC7Y6GESW).
+
+**Return:** [Topology](../Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+} r_42TNRFZ40NPEE7NCX7DJVB88B3

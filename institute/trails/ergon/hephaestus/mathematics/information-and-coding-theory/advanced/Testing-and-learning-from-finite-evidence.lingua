@@ -1,0 +1,15 @@
+Import "../Information-and-coding-theory.lingua"
+
+Testing and learning from finite evidence (@information-and-coding-theory-advanced-testing-and-learning-from-finite-evidence: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7", #information-and-coding-theory "Inspect-one-gzip-member-end-to-end.lingua#r_4KM3MZ2P6P7SWKYDGNJMKH3MVW") { r_2XBQBJ6FQYFEVCCZZHRRB7A09V
+**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), binary hypothesis testing and Fano converses.
+
+In testing P against Q on n independent draws, constrain rejection under P below a fixed ε between zero and one. Stein's lemma gives the optimal exponent of acceptance under Q as D(P∥Q). For Bernoulli(¾) versus Bernoulli(½) this is ¾ log₂(1.5)+¼ log₂(0.5)≈0.189 bits per sample. The order of the arguments follows the null and the error being exponentiated.
+
+For estimating a uniformly chosen one of M models, reveal whether the estimate was wrong. Fano gives H(J∣data)≤h₂(P_e)+P_e log₂(M−1). Taking M=16 and mutual information at most one bit, H(J∣data)≥3 so P_e≥2/log₂15>0.51. This minimax proof method embeds a finite hard subfamily and bounds the information collected by any estimator.
+
+**Work:** Compare the two Bernoulli divergences and write the two errors of a test on four draws with a threshold of three successes. Specify a four-model estimation problem and derive an explicit Fano lower bound.
+
+**Continue:** [Inspect one gzip member end to end](Inspect-one-gzip-member-end-to-end.lingua#r_4KM3MZ2P6P7SWKYDGNJMKH3MVW).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_2XBQBJ6FQYFEVCCZZHRRB7A09V

@@ -1,0 +1,15 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Define weak derivatives for a nonsmooth function (@functional-and-harmonic-analysis-advanced-define-weak-derivatives-for-a-nonsmooth-function: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW", #functional-and-harmonic-analysis "Prove-existence-by-coercivity.lingua#r_1FHZQQ6G6N4E2CXY2D1BEFERJG") { r_3A9Y7DDGT359GMZFK9A161NFCT
+**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), chapter 11, distributions and weak derivatives.
+
+A locally integrable u defines a functional Tᵤ(φ)=∫uφ on smooth compactly supported test functions. Set T′(φ)=−T(φ′). For the unit step this gives φ(0), the Dirac mass, which has no L² density. For u(x)=abs(x) on (−1,1), integration by parts on the two halves yields weak derivative sign(x); the boundary contributions at zero cancel because u is continuous there. Its second derivative is 2δ₀. Thus u lies in H¹ but not H². Sobolev membership asks for weak derivatives in a specified Lᵖ space.
+
+A change at a single point leaves the distribution unchanged. Pointwise evaluation therefore needs a chosen regular representative or a trace theorem. Test functions and integration norms specify what observations are permissible.
+
+**Work:** Repeat the calculation for a continuous piecewise linear tent and identify each slope jump. Explain why a pointwise derivative away from the corners omits all the second derivative.
+
+**Continue:** [Prove existence by coercivity](Prove-existence-by-coercivity.lingua#r_1FHZQQ6G6N4E2CXY2D1BEFERJG).
+
+**Return:** [Functional and harmonic analysis](../Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+} r_3A9Y7DDGT359GMZFK9A161NFCT

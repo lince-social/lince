@@ -1,3 +1,10 @@
+Import "advanced/Lossy-source-coding-and-distortion-budgets.lingua"
+Import "advanced/Capacity-in-two-languages.lingua"
+Import "advanced/Sparse-checks-and-iterative-decoding.lingua"
+Import "advanced/BCH-syndromes-and-the-shortest-recurrence.lingua"
+Import "advanced/Communication-with-several-terminals.lingua"
+Import "advanced/Testing-and-learning-from-finite-evidence.lingua"
+Import "advanced/Inspect-one-gzip-member-end-to-end.lingua"
 Import "Sources.lingua"
 Import "foundations/Surprise-and-entropy.lingua"
 Import "foundations/Prefix-codes-Kraft-and-the-source-coding-bound.lingua"
@@ -19,7 +26,7 @@ Import "codes/Reed-Solomon-codes-and-algebraic-decoding.lingua"
 Import "codes/Convolutional-codes-and-Viterbi-decoding.lingua"
 Import "codes/Investigate-codes-on-a-binary-symmetric-channel.lingua"
 
-Information and coding theory (@information-and-coding-theory: 0, is #chapter, #outline, #information-and-coding-theory "foundations/Surprise-and-entropy.lingua#r_CQN9T7Z6XNERRAA6501HX4DVPA") { r_62S7KWB7MGVWMJ3HRKTMZJ0611
+Information and coding theory (@information-and-coding-theory: 0, is #chapter, #information-and-coding-theory "foundations/Surprise-and-entropy.lingua#r_CQN9T7Z6XNERRAA6501HX4DVPA") { r_62S7KWB7MGVWMJ3HRKTMZJ0611
 Information theory studies uncertainty, communication, compression, and the limits of representing information. This material connects entropy, channels, source coding, error correction, and transmission limits with mathematical constructions, providing foundations for communication, storage, inference, and dependable scientific data exchange.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -63,6 +70,19 @@ Select both endpoints of `#information-and-coding-theory` learning assertions to
 *Verification evidence.* `lince lingua check` on this folder and `links.py` on the folder and on the whole `ergon` tree: results in the commit that adds this block. Calculations checked in Python on 2026-12-10, each by a second method: the divergences 0.25, 0.531 and 0.737 bits and the wrong-code lengths 2 and 2.25; the typical-set probabilities 0.382, 0.898 and 1 − 1.8·10⁻⁷ (log-gamma binomial sums), the set's size 2^{47.2}, and n = 2350 as the first length (in steps of 10 from 2000) at which the set holds 99%, the probability not being monotone in n because k is an integer; the Markov stationary distribution, entropy rate 0.572 and block entropies by enumeration against the closed formula; the arithmetic-coding interval [0.512, 0.64) and codeword 1001, and the LZ78 parse by re-concatenation; the erasure capacity 0.8 and the Z-channel capacity log₂(5/4) by grid search and Blahut–Arimoto; the Gaussian capacities, the 29,902 bit/s line and the −1.59 dB limit; the powers of α in 𝔽₈ and products by two methods; the CRC remainder, syndrome and exhaustive burst and weight checks; the Reed–Solomon codeword, minimum weight 5 by enumeration and the Berlekamp–Welch solution; the Viterbi decoding and free distance 5 by exhaustive search; and the investigation's simulations against the exact repetition and Hamming formulas. Sources inspected: the 6.451 course, readings and calendar pages; the UFU repository record and the monograph's front matter and contents; the 6.441 lecture-notes page; the MacKay contents page. Not inspected: chapter bodies, the 6.451 lecture-notes PDF, MacKay's section-level titles, and the Polyanskiy–Wu book's contents.
 
 **Continue:** [Measure information as surprise and entropy as average surprise](foundations/Surprise-and-entropy.lingua#r_CQN9T7Z6XNERRAA6501HX4DVPA).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Lossy source coding and distortion budgets](advanced/Lossy-source-coding-and-distortion-budgets.lingua#r_3PB6G0PY4MMV4SZRC5TY2FWVH4)
+- [Capacity in two languages](advanced/Capacity-in-two-languages.lingua#r_1XTN16QS85JE4JR9ES8P221RE8)
+- [Sparse checks and iterative decoding](advanced/Sparse-checks-and-iterative-decoding.lingua#r_2JX2BB0PXR16WP6BZ3E1QJDZHN)
+- [BCH syndromes and the shortest recurrence](advanced/BCH-syndromes-and-the-shortest-recurrence.lingua#r_4P2FT62CT3WBK8PJ13442SFSMK)
+- [Communication with several terminals](advanced/Communication-with-several-terminals.lingua#r_0BQTWAYWA4J3TFDE54HBQ4D9NC)
+- [Testing and learning from finite evidence](advanced/Testing-and-learning-from-finite-evidence.lingua#r_2XBQBJ6FQYFEVCCZZHRRB7A09V)
+- [Inspect one gzip member end to end](advanced/Inspect-one-gzip-member-end-to-end.lingua#r_4KM3MZ2P6P7SWKYDGNJMKH3MVW)
+
+The advanced route connects lossy coding and converse proofs to finite decoders and a reproducible inspection of a real file format. The Univasf reading supplies Portuguese treatment of information theory proper.
+
 } r_62S7KWB7MGVWMJ3HRKTMZJ0611
 
 Extension @information-and-coding-theory "lince.vocabulary" {

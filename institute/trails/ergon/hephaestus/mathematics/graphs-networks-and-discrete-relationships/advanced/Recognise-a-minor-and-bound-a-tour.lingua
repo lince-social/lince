@@ -1,0 +1,15 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Recognise a minor and bound a tour (@graphs-networks-and-discrete-relationships-advanced-recognise-a-minor-and-bound-a-tour: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD", #graphs-networks-and-discrete-relationships "Price-capacity-in-a-network.lingua#r_7QN8XHMB8M351B9VVS6SV13VYF") { r_3RTR2XTAS2TWRKXWYV64WWN42V
+**Read:** [Applied Combinatorics — Mitchel T. Keller and William T. Trotter](../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD), the planar graphs and spanning-tree chapters.
+
+A minor is obtained by deleting edges or vertices and contracting edges. Planarity is minor-closed; the forbidden-minor characterisation names K₅ and K₃,₃. A subdivision and a minor need not have the same visible degrees. Graph minor theory extends finite obstruction lists to every minor-closed class, a structural theorem rather than a practical enumeration recipe.
+
+For metric symmetric travelling salesperson, delete an edge of an optimal tour to bound the minimum spanning-tree cost by OPT. Doubling tree edges gives an Euler walk of cost ≤2 OPT; shortcut repeated vertices by the triangle inequality. The proof breaks immediately for arbitrary nonmetric shortcut costs.
+
+**Work:** Draw a subdivision of K₃,₃ and recover the minor. Construct a small metric example with a doubled-tree walk, list shortcuts and compare with exhaustive tours; then raise one shortcut cost beyond the metric bound.
+
+**Continue:** [Price capacity in a network](Price-capacity-in-a-network.lingua#r_7QN8XHMB8M351B9VVS6SV13VYF).
+
+**Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+} r_3RTR2XTAS2TWRKXWYV64WWN42V

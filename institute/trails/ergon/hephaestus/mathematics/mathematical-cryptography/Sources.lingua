@@ -1,3 +1,4 @@
+Import "sources/NIST-PQC.lingua"
 Import "Mathematical-cryptography.lingua"
 Import "sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua"
 Import "sources/Introduction-to-Mathematical-Cryptography-Hoffstein-Pipher-Silverman.lingua"
@@ -38,4 +39,6 @@ Access differs: Boneh and Shoup is a free download with no licence stated; Hoffs
 All entries were checked on 10 December 2026. The round-2 additions are two free NIST special publications, one free federal standard inspected only on its publication page, and a Brazilian open-access PROFMAT dissertation on elliptic curves; the Boneh–Shoup and FIPS 186-5 Records record the sections added in round 2. The Nokia Bell Labs and IEEE Xplore pages for Shannon's paper could not be opened, so the Internet Archive copy is cited; the Diffie–Hellman author copy is an image scan whose headings could not be read and were taken from a retyped copy, as its Record explains.
 
 **Return:** [Mathematical cryptography](Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+
+- [NIST post-quantum standards — FIPS 203, 204 and 205](sources/NIST-PQC.lingua#r_2GS1RBKYC8HZMABHYZWXG7WRKY)
 } r_6ERB1PVWY2A8PNFYZ1859B24JF

@@ -1,0 +1,15 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Use a special function outside its defining integral (@real-and-complex-analysis-advanced-use-a-special-function-outside-its-defining-integral: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/MIT-18-04-Complex-Variables-Orloff.lingua#r_39Y8N05WH6ZRVZ8X3JY46JDSG9", #real-and-complex-analysis "Compare-Fourier-and-asymptotic-expansions.lingua#r_7EDS9M6NPB8ZA7QRTMT400HTS3") { r_4CXCJK7YCFH9Z15Z8ZBBT4HBPD
+**Read:** [Complex Variables with Applications — Jeremy Orloff, MIT OpenCourseWare 18.04](../sources/MIT-18-04-Complex-Variables-Orloff.lingua#r_39Y8N05WH6ZRVZ8X3JY46JDSG9), the complex integration and analytic continuation material, alongside the Gamma integral below.
+
+For Re s>0 the integral Γ(s)=∫₀∞tˢ⁻¹e⁻ᵗdt converges. Integration by parts gives Γ(s+1)=sΓ(s); dividing by s extends the function meromorphically and produces simple poles at nonpositive integers. For Re s>1 the zeta sum converges absolutely, permitting rearrangement into an Euler product by unique factorisation. The alternating series η(s) yields ζ(s)=η(s)/(1−2¹⁻ˢ) where continuation is valid and the denominator is nonzero. A rearrangement relying on absolute convergence cannot automatically be transported to the new domain.
+
+For integer n≥0, Γ(n+1)=n!, since Γ(1)=1. The residue at −1 is −1 by expanding Γ(s+2)/(s(s+1)). Local continuation near a pole describes its principal part without assigning a finite value there.
+
+**Work:** Derive the residue at −n and justify uniform convergence on a compact subset of Re s>1. Explain why agreement of a divergent original sum with a truncated numerical value does not establish continuation.
+
+**Continue:** [Compare Fourier and asymptotic expansions](Compare-Fourier-and-asymptotic-expansions.lingua#r_7EDS9M6NPB8ZA7QRTMT400HTS3).
+
+**Return:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_4CXCJK7YCFH9Z15Z8ZBBT4HBPD

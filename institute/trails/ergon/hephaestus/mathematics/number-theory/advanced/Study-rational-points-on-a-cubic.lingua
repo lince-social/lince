@@ -1,0 +1,15 @@
+Import "../Number-theory.lingua"
+
+Study rational points on a cubic (@number-theory-advanced-study-rational-points-on-a-cubic: 0, is #chapter, #part-of @number-theory, #source "../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ", #number-theory "Investigate-finite-evidence-for-an-arithmetic-conjecture.lingua#r_0VDZXYM2YX29Y318MZKDCZAWBQ") { r_6ZZ0D38W71DK912R6J3SV42MBJ
+**Read:** [Elementary Number Theory: Primes, Congruences, and Secrets — William Stein](../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ), chapter 6 on elliptic curves and rational points.
+
+On E:y²=x³−x+1 a line through two rational points meets the cubic in a third rational point, with multiplicity, provided the line is not vertical. Reflect that point in the x-axis to define the sum; a vertical line gives the identity at infinity. For P=(0,1), tangent slope is −1/2, so x(2P)=1/4 and y(2P)=−7/8. Direct substitution gives 49/64 on both sides. Smoothness requires a nonzero discriminant; a singular cubic changes the group structure.
+
+Reduction modulo a good prime produces a finite point set whose counts constrain rational torsion. Nontrivial rational points need not have bounded denominators, and a bounded-height search proves existence of displayed points rather than completeness of all points.
+
+**Work:** Compute 3P exactly and verify the curve equation. Enumerate points over 𝔽₅ and compare that finite calculation with any claim about the rank over ℚ.
+
+**Continue:** [Investigate finite evidence for an arithmetic conjecture](Investigate-finite-evidence-for-an-arithmetic-conjecture.lingua#r_0VDZXYM2YX29Y318MZKDCZAWBQ).
+
+**Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+} r_6ZZ0D38W71DK912R6J3SV42MBJ

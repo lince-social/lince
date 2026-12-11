@@ -1,0 +1,7 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Underactuated Robotics — dynamic programming (@optimisation-and-operations-research-src-dynamic-programming: 0, is #reference, #part-of @opt-sources) { r_7KMHAGTJGCEHDK9H1D2JBH3RTZ
+Russ Tedrake, MIT, Underactuated Robotics, English online course notes. The [dynamic programming chapter](https://underactuated.mit.edu/dp.html) develops the optimal cost-to-go, value iteration, continuous states, discretisation and the Hamilton–Jacobi–Bellman equation. Public HTML; consult the site notices for redistribution. Reading checked December 2026. The scheduling example is original.
+
+**Return:** [Sources](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_7KMHAGTJGCEHDK9H1D2JBH3RTZ

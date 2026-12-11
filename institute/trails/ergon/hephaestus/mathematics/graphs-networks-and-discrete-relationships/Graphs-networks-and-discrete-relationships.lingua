@@ -1,3 +1,8 @@
+Import "advanced/Prove-an-extremal-threshold-and-a-Ramsey-bound.lingua"
+Import "advanced/Recognise-a-minor-and-bound-a-tour.lingua"
+Import "advanced/Price-capacity-in-a-network.lingua"
+Import "advanced/Bound-a-cut-from-a-spectral-relaxation.lingua"
+Import "advanced/Investigate-a-measured-social-network-and-its-assumptions.lingua"
 Import "Sources.lingua"
 Import "foundations/Vertices-edges-degrees-and-the-handshake-lemma.lingua"
 Import "foundations/Adjacency-matrices-walk-counts-and-clustering.lingua"
@@ -17,7 +22,7 @@ Import "networks/Random-graphs-and-the-giant-component.lingua"
 Import "networks/Centrality-and-PageRank.lingua"
 Import "networks/Investigate-network-robustness-under-failure-and-attack.lingua"
 
-Graphs, networks, and discrete relationships (@graphs-networks-and-discrete-relationships: 0, is #chapter, #outline, #graphs-networks-and-discrete-relationships "foundations/Vertices-edges-degrees-and-the-handshake-lemma.lingua#r_8PPHPH3FQEDJS0E9NGXN4WKR8H") { r_71FC22AAFF4VJ4AMPEGYVJWA17
+Graphs, networks, and discrete relationships (@graphs-networks-and-discrete-relationships: 0, is #chapter, #graphs-networks-and-discrete-relationships "foundations/Vertices-edges-degrees-and-the-handshake-lemma.lingua#r_8PPHPH3FQEDJS0E9NGXN4WKR8H") { r_71FC22AAFF4VJ4AMPEGYVJWA17
 Graph theory represents objects and their relationships through vertices, edges, and more general network structures. The material studies connectivity, paths, flows, matching, colouring, and graph algorithms, connecting transportation, circuits, ecosystems, communication, and production dependencies through shared mathematical models.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -62,6 +67,17 @@ Select both endpoints of `#graphs-networks-and-discrete-relationships` learning 
 *Verification evidence.* `lince lingua check` on this folder and `links.py` on the folder and on the whole `ergon` tree: results in the commit that adds this block. Calculations checked in Python on 2026-12-10, each by a second method: Euler's formula for the cube and icosahedron and the K₅, K₃,₃ and Petersen edge bounds; Petersen's chromatic number 3 and edge-chromatic number 4 by exhaustive backtracking, and the crown-graph greedy counts 4 and 2; the supply network's λ(S, T) = 3 and κ(S, T) = 2 by exhaustive cut search and explicit disjoint paths, and Petersen's κ = λ = 3; the assignment optimum 13 by Hungarian reduction, dual certificate and enumeration of all 24 assignments; the pump-house forward and backward passes (13 days, slacks 3, 3, 2); Laplacian spectra of C₄, K₄, the barbell, two triangles, P₆ and C₆ by Jacobi iteration against closed forms, and the tree counts 4, 16 and 9; giant-component fractions from five simulations per mean degree against S = 1 − e^{−cS}, and the Poisson degree check; exact centralities of the supply network; PageRank exactly by fractions and by power iteration; and the robustness tables for both networks with ⟨k²⟩, κ₀ and f_c. Sources inspected: Barabási's home and chapter pages; the Easley–Kleinberg book page with all section titles; the Keller–Trotter online book's chapter pages; the Levin front matter. Not inspected: chapter bodies; Barabási's named licence variant; Spielman's spectral-graph-theory draft (certificate failure).
 
 **Continue:** [Represent relationships as a graph and count degrees](foundations/Vertices-edges-degrees-and-the-handshake-lemma.lingua#r_8PPHPH3FQEDJS0E9NGXN4WKR8H).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Prove an extremal threshold and a Ramsey bound](advanced/Prove-an-extremal-threshold-and-a-Ramsey-bound.lingua#r_2F89TCDE331T51P8EYDYRHRHHV)
+- [Recognise a minor and bound a tour](advanced/Recognise-a-minor-and-bound-a-tour.lingua#r_3RTR2XTAS2TWRKXWYV64WWN42V)
+- [Price capacity in a network](advanced/Price-capacity-in-a-network.lingua#r_7QN8XHMB8M351B9VVS6SV13VYF)
+- [Bound a cut from a spectral relaxation](advanced/Bound-a-cut-from-a-spectral-relaxation.lingua#r_4WF5JMNXZR841N5XY3FK4NKKH9)
+- [Investigate a measured social network and its assumptions](advanced/Investigate-a-measured-social-network-and-its-assumptions.lingua#r_31J3YM1ECFZTXD5F8G4XDW860H)
+
+The advanced block covers extremal and structural arguments, metric approximation, costed and shared flows, conductance, clustering and diffusion. The final study separates a measured social graph from an assumed spreading mechanism.
+
 } r_71FC22AAFF4VJ4AMPEGYVJWA17
 
 Extension @graphs-networks-and-discrete-relationships "lince.vocabulary" {

@@ -1,0 +1,15 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Investigate an inverse heat problem (@functional-and-harmonic-analysis-advanced-investigate-an-inverse-heat-problem: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW") { r_30X4GTG7XG9B5JXPA0XPXKA3RX
+**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), the heat equation and Fourier expansion passages, revisiting the round-2 heat spectrum investigation.
+
+On [0,π] with zero boundary data, the heat equation multiplies sine mode n by e⁻ⁿ²ᵗ. At time t=1/4 the fourth mode is attenuated by e⁻⁴. An additive observation error 0.01 in that coefficient becomes about 0.546 on naive inversion. The sequence of normalised input modes maps to observations tending to zero, proving that the formal inverse cannot be bounded on the full L² observation space.
+
+For a singular value s, Tikhonov inversion of y minimises (sx−y)²+λx² and gives x=sy/(s²+λ). Division by tiny s is replaced by a bounded multiplier, with maximum 1/(2√λ). This gain bound controls noise amplification but introduces bias. Reconstruct a published heat-mode derivation, then supply synthetic perturbations clearly distinguished from experimental data.
+
+**Work:** Compare direct inversion, spectral cutoff and Tikhonov on three chosen spectra with the same noise norm. Report both data residual and reconstruction error from a separately retained reference. Change λ without access to the reference, document the criterion and revise any claim that a small residual identifies the initial state. Continue to numerical PDEs, quantum operators or signal processing.
+
+**Continue:** [Functional and harmonic analysis](../Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+
+**Return:** [Functional and harmonic analysis](../Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+} r_30X4GTG7XG9B5JXPA0XPXKA3RX

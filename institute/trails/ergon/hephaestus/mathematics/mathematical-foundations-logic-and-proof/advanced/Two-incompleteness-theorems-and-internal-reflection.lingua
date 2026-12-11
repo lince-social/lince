@@ -1,0 +1,15 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Two incompleteness theorems and internal reflection (@mathematical-foundations-logic-and-proof-advanced-two-incompleteness-theorems-and-internal-reflection: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH", #mathematical-foundations-logic-and-proof "Types-and-the-size-of-a-model.lingua#r_05E32WRYP0CV7M3QJ9GB4E414H") { r_6QBKX5XEGNG0W1ETQAG0WN3DBH
+**Read:** [Incompleteness and Computability — Richard Zach and the Open Logic Project](../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH), chapter 5 on provability and Rosser sentences.
+
+Write □A for the arithmetised claim that T has a proof of A. For recursively axiomatised consistent T extending sufficient arithmetic, choose G↔¬□G. A proof of G would give □G and ¬□G, so G is unprovable. If T is Σ₁-sound, T cannot prove the false Σ₁ sentence □G, and hence cannot prove ¬G. Rosser weakens the assumption to consistency. R says that each proof of R has a no-larger proof of ¬R. A proof of R with code n would permit T to refute every candidate counterproof up to n, contradicting R. A proof of ¬R with code m lets T rule out proofs of R below m one by one and use m as witness for all remaining codes, thereby proving R.
+
+For PA with its usual provability predicate the derivability conditions give □(A→B)→(□A→□B) and □A→□□A; theorems can themselves be boxed. To see Löb, suppose T proves □A→A and take L↔(□L→A). Boxing the forward implication and using both conditions gives □L→□A, hence □L→A, hence L, □L and A. Putting A=⊥ shows that a consistent such T cannot prove its own ¬□⊥. Tarski's obstruction instead diagonalises ¬True(x): unrestricted truth biconditionals would give a sentence equivalent to its own negation.
+
+**Work:** Write the finite checks in the Rosser argument for hypothetical code 3. Identify separately which argument uses consistency, soundness, or the derivability conditions. Explain why a stronger theory can still prove a weaker theory consistent.
+
+**Continue:** [Types and the size of a model](Types-and-the-size-of-a-model.lingua#r_05E32WRYP0CV7M3QJ9GB4E414H).
+
+**Return:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_6QBKX5XEGNG0W1ETQAG0WN3DBH

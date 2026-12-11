@@ -1,0 +1,15 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+Follow waves and shocks by characteristics (@applied-mathematics-and-mathematical-modelling-advanced-follow-waves-and-shocks-by-characteristics: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling, #source "../sources/MIT-OCW-18-311-Principles-of-Applied-Mathematics.lingua#r_BJ3ESPMK9R18GS85FKGSNAMNPP", #applied-mathematics-and-mathematical-modelling "Match-a-rapidly-varying-phase-to-a-slow-envelope.lingua#r_2WFXNWREQCRBNZHRTM7G6MFK4Q") { r_1A27X5DV2SWGYZ6X2AQ14S1PY3
+**Read:** [Principles of Applied Mathematics, MIT 18.311, Spring 2014 — Rodolfo Rosales](../sources/MIT-OCW-18-311-Principles-of-Applied-Mathematics.lingua#r_BJ3ESPMK9R18GS85FKGSNAMNPP), lectures 24–32 on hyperbolic systems, wave propagation and characteristics.
+
+For the one-dimensional wave equation uₜₜ=c²uₓₓ factor the operator (∂ₜ−c∂ₓ)(∂ₜ+c∂ₓ). Right and left travelling profiles preserve shape at constant c. For a nonlinear scalar conservation law uₜ+f(u)ₓ=0, a smooth characteristic moves at f′(u), constant u along it. Intersections require a weak solution; the jump speed is [f]/[u]. Gas dynamics similarly carries several characteristic families because mass, momentum and energy are coupled. Sound speed depends on thermodynamic closure.
+
+For traffic flux ρ(1−ρ), left density 1/4 and right 3/4 give equal flux 3/16, hence a stationary jump despite vehicles moving through it. Characteristic speeds 1/2 and −1/2 enter the discontinuity. A measured stationary queue therefore need not imply zero throughput.
+
+**Work:** Compute upstream and downstream characteristic directions for reversed states. Write both conservation and admissibility tests. Identify the additional data needed before a scalar traffic analogy can predict a pressure wave in a gas.
+
+**Continue:** [Match a rapidly varying phase to a slow envelope](Match-a-rapidly-varying-phase-to-a-slow-envelope.lingua#r_2WFXNWREQCRBNZHRTM7G6MFK4Q).
+
+**Return:** [Applied mathematics and mathematical modelling](../Applied-mathematics-and-mathematical-modelling.lingua#r_1TNNPVRP2TYCN2GW6FYAJYQAW4).
+} r_1A27X5DV2SWGYZ6X2AQ14S1PY3

@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Stop a martingale under stated conditions (@probability-and-stochastic-processes-advanced-stop-a-martingale-under-stated-conditions: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Distinguish-recurrence-and-mixing.lingua#r_41TGYXT3FZRG6J94W0V1HD9RY9") { r_5DT6KYJFW5Y7A1W2QVD19Y1S75
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), §4.8 Optional Stopping Theorems.
+
+For a martingale M and a bounded stopping time τ≤N, Mτ=M₀+Σₖ<N 1{τ>k}(Mₖ₊₁−Mₖ). Each indicator is known at time k, so conditional expectation kills each increment. For an unbounded stopping time apply this result to τ∧N and justify the limit by uniform integrability or an applicable domination. Almost-sure finite stopping alone does not justify it.
+
+A fair nearest-neighbour walk starts at 2 and stops at 0 or 5. The stopped position stays within [0,5] and absorption occurs almost surely (blocks of five same-direction steps give a uniform positive chance). Hence its expected terminal position equals 2 and P(hit 5)=2/5. For the symmetric walk starting at zero stopped on first reaching +1, the terminal position equals 1 almost surely despite starting mean zero; the stopped family is not uniformly integrable.
+
+**Work:** Solve the five-state harmonic equations for the first probability without optional stopping. Explain why an arbitrary time chosen by looking at the final path need not be a stopping time.
+
+**Continue:** [Distinguish recurrence and mixing](Distinguish-recurrence-and-mixing.lingua#r_41TGYXT3FZRG6J94W0V1HD9RY9).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_5DT6KYJFW5Y7A1W2QVD19Y1S75

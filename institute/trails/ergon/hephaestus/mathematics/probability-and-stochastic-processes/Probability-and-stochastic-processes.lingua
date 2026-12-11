@@ -1,3 +1,10 @@
+Import "advanced/Build-measurable-random-quantities.lingua"
+Import "advanced/Prove-the-strong-law-by-truncation.lingua"
+Import "advanced/Prove-convergence-from-characteristic-functions.lingua"
+Import "advanced/Stop-a-martingale-under-stated-conditions.lingua"
+Import "advanced/Distinguish-recurrence-and-mixing.lingua"
+Import "advanced/Estimate-tails-and-diffusion-scales.lingua"
+Import "advanced/Investigate-the-timing-of-a-real-renewal-model.lingua"
 Import "Sources.lingua"
 Import "foundations/Extend-a-finite-chance-model-to-countably-many-outcomes.lingua"
 Import "foundations/Name-the-discrete-families-binomial-geometric-and-Poisson.lingua"
@@ -19,7 +26,7 @@ Import "chains/Find-the-extinction-probability-of-a-branching-process.lingua"
 Import "continuous-time/Model-a-continuous-time-chain-with-rates-and-birth-death-balance.lingua"
 Import "continuous-time/Investigate-an-age-replacement-policy-with-renewal-reward.lingua"
 
-Probability and stochastic processes (@probability-and-stochastic-processes: 0, is #chapter, #outline, #probability-and-stochastic-processes "foundations/Extend-a-finite-chance-model-to-countably-many-outcomes.lingua#r_16QJ3E69P0N7JXWH678QP10NBJ") { r_7CDRN3668AN4H1PGAM2VYBRDQ4
+Probability and stochastic processes (@probability-and-stochastic-processes: 0, is #chapter, #probability-and-stochastic-processes "foundations/Extend-a-finite-chance-model-to-countably-many-outcomes.lingua#r_16QJ3E69P0N7JXWH678QP10NBJ") { r_7CDRN3668AN4H1PGAM2VYBRDQ4
 Probability provides a language for uncertain events, random quantities, and dependence. This material develops distributions, conditional reasoning, limit theorems, and stochastic processes, connecting mathematical foundations with random walks, queues, diffusion, reliability, populations, and other systems where variability matters.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -63,6 +70,19 @@ Probability provides a language for uncertain events, random quantities, and dep
 *Verification evidence.* `lince lingua check` (CI-built binary through nix) on this folder: checked 28 .lingua files, no errors. Link check (`links.py`): 28 files, 0 faults on this folder alone; 5257 files, 0 faults on the whole `ergon` folder of the working clone. Slug uniqueness: the 12 new `prob-` slugs were each grepped across `institute/` in the primary checkout and the working clone, one definition each. Calculations checked independently in Python (exact fractions where possible): the Jacobian −u and P(X + Y ≤ 2) = 1 − 3e^(−2) ≈ 0.5940, the covariance −1/144 and P(X + Y < 1) = 1/3 for the density x + y, and a 200 000-pair simulation; the Cholesky factor [[4, 0], [3, 4]], conditional mean 29.5 and standard deviation 4, the probabilities 0.450 and 0.113; the three-dice coefficient 27/216, the exact standardised log-MGFs of uniform and exponential sums and the binomial-to-Poisson values; the compound-sum mean 300, variance 5780 and its split 1280 + 4500, with a 100 000-morning simulation; the fundamental matrix N = [[5/4, 35/34], [0, 20/17]], absorption probabilities 14/17 and 16/17, and the expected time 155/68; the weather-chain distance (1/3)(0.4)ᵗ and the lazy-cycle mixing times 4 and 14; the Metropolis transition matrix with exact detailed balance, its distances and a 100 000-step run; extinction probability 0.5 with its iterates and a 20 000-run simulation; the machine-repair stationary distribution (125, 75, 30, 6)/236, the flows, the Little's-law time 2.76 hours, the two-mechanic comparison and a 200 000-hour simulation; the age-replacement optimum T* ≈ 511 hours, cost rate 0.4085 against 0.5642, the 1 % band, the optimality condition 0.25 and two simulations. Sources inspected on 2026-12-10 as stated in each new Record. No sensitive material arises in this subject's round 2.
 
 **Return:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Build measurable random quantities](advanced/Build-measurable-random-quantities.lingua#r_0KCHZ9HK6A6AYTSQXWSPJWXMF2)
+- [Prove the strong law by truncation](advanced/Prove-the-strong-law-by-truncation.lingua#r_5HWV7EDJXJRRBKVVBY673S0FQ8)
+- [Prove convergence from characteristic functions](advanced/Prove-convergence-from-characteristic-functions.lingua#r_6K1BBW1H1ZW2DX43AQMN76F4PX)
+- [Stop a martingale under stated conditions](advanced/Stop-a-martingale-under-stated-conditions.lingua#r_5DT6KYJFW5Y7A1W2QVD19Y1S75)
+- [Distinguish recurrence and mixing](advanced/Distinguish-recurrence-and-mixing.lingua#r_41TGYXT3FZRG6J94W0V1HD9RY9)
+- [Estimate tails and diffusion scales](advanced/Estimate-tails-and-diffusion-scales.lingua#r_0AV53ZED6F85M1P7EGQS9FAAP8)
+- [Investigate the timing of a real renewal model](advanced/Investigate-the-timing-of-a-real-renewal-model.lingua#r_7G2EK7DPFKXA7AZC7D3WHA4W4X)
+
+The advanced route supplies measure-based proofs of the strong law and continuity theorem, stopped processes, recurrence, mixing, diffusion and large deviations. The monitoring investigation tests a memoryless model against a named public dataset and requires a revised model and independent validation.
+
 } r_7CDRN3668AN4H1PGAM2VYBRDQ4
 
 Extension @probability-and-stochastic-processes "lince.vocabulary" {

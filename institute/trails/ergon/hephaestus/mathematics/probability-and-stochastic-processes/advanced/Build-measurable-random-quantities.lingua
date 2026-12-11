@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Build measurable random quantities (@probability-and-stochastic-processes-advanced-build-measurable-random-quantities: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Prove-the-strong-law-by-truncation.lingua#r_5HWV7EDJXJRRBKVVBY673S0FQ8") { r_0KCHZ9HK6A6AYTSQXWSPJWXMF2
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), chapter 1 on probability spaces, integration and convergence theorems.
+
+A σ-algebra specifies which events can be assigned probabilities and is closed under countable unions and complements. On Ω={1,2,3,4} let the only atoms be {1,2} and {3,4}. A random variable measurable for this σ-algebra must be constant within each atom. Assigning 1,2,3,4 as four different observed values would require finer information. Conditional expectation on a finite partition averages over each atom with probability weights. For X(i)=i under the uniform law on the full space, conditioning on the two-block partition gives 1.5 or 3.5. The integral over either block agrees with that of X.
+
+The Lebesgue integral of a nonnegative variable is the supremum of integrals of simple lower approximations. A signed expectation exists when the positive and negative parts do not both have infinite integral. Almost-sure convergence alone need not preserve expectation: on (0,1), n times the indicator of (0,1/n) tends to zero almost everywhere but always integrates to one.
+
+**Work:** Construct simple truncations increasing to a nonnegative variable and identify where monotone convergence applies. Give a dominating integrable function for the bounded sequence sin(n⁻¹X), and compare almost-sure, in-probability and L¹ convergence.
+
+**Continue:** [Prove the strong law by truncation](Prove-the-strong-law-by-truncation.lingua#r_5HWV7EDJXJRRBKVVBY673S0FQ8).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_0KCHZ9HK6A6AYTSQXWSPJWXMF2

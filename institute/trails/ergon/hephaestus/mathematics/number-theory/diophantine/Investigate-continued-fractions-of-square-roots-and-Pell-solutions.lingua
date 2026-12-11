@@ -1,6 +1,6 @@
 Import "../Number-theory.lingua"
 
-Investigate the continued fractions of square roots and the sizes of Pell solutions (@nt-pell-investigation: 0, is #chapter, #part-of @number-theory, #source "../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ", #source "../sources/MIT-18-781-Theory-of-Numbers.lingua#r_KFC59BCBAT40SE4026RHEEN6PH", #source "../sources/Elementary-Number-Theory-Raji.lingua#r_JZ5ZNGM786X7PN0ZE87YBE2XMP") { r_7WZYR161S29HVWM22NABV1VZZZ
+Investigate the continued fractions of square roots and the sizes of Pell solutions (@nt-pell-investigation: 0, is #chapter, #part-of @number-theory, #source "../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ", #source "../sources/MIT-18-781-Theory-of-Numbers.lingua#r_KFC59BCBAT40SE4026RHEEN6PH", #source "../sources/Elementary-Number-Theory-Raji.lingua#r_JZ5ZNGM786X7PN0ZE87YBE2XMP", #number-theory "../advanced/Recover-unique-factorisation-at-the-ideal-level.lingua#r_1R70DB4FEZ21307EMWQ5DPWAHD") { r_7WZYR161S29HVWM22NABV1VZZZ
 **Read:** [Elementary Number Theory: Primes, Congruences, and Secrets — William Stein](../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ), section 5.5 "Quadratic Irrationals" and section 5.6 "Recognizing Rational Numbers"; [MIT OpenCourseWare 18.781 Theory of Numbers — Abhinav Kumar](../sources/MIT-18-781-Theory-of-Numbers.lingua#r_KFC59BCBAT40SE4026RHEEN6PH), sessions 22 and 23; [An Introductory Course in Elementary Number Theory — Wissam Raji](../sources/Elementary-Number-Theory-Raji.lingua#r_JZ5ZNGM786X7PN0ZE87YBE2XMP), section 6.5 "A Formula of Gauss, a Theorem of Kuzmin and Levi and a Problem of Arnold", for the statistics of partial quotients.
 
 This is the investigation of the round-2 block. Its questions: how long are the periods of the continued fractions of √d, how large are the fundamental solutions of Pell's equation, and when is the negative equation x² − dy² = −1 solvable? You will compute every non-square d from 2 to 100, look for patterns, test conjectures against the data, and separate what the data suggest from what is proved.
@@ -19,7 +19,7 @@ This is the investigation of the round-2 block. Its questions: how long are the 
 
 **Shared foundations:** [Solve Pell's equation from the periodic continued fraction of a square root](Pell-equation-and-quadratic-irrationals.lingua#r_7T0ZZVSSWBXBQ7FNHCZNNTP74S) for the method; [Decide which numbers are squares modulo a prime and state quadratic reciprocity](../foundations/Quadratic-residues-and-reciprocity.lingua#r_STKZD22WJ604NC5233A8KSM181) for the condition that −1 be a square; [Statistics and inference](../../statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for judging proportions from samples.
 
-**Continue:** the round-2 section of [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3), which names the round-3 step.
+**Continue:** [Recover unique factorisation at the ideal level](../advanced/Recover-unique-factorisation-at-the-ideal-level.lingua#r_1R70DB4FEZ21307EMWQ5DPWAHD).
 
 **Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
 } r_7WZYR161S29HVWM22NABV1VZZZ

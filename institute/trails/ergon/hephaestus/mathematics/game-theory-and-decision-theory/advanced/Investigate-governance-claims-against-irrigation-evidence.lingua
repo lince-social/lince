@@ -1,0 +1,15 @@
+Import "../Game-theory-and-decision-theory.lingua"
+
+Investigate governance claims against irrigation evidence (@game-theory-and-decision-theory-advanced-investigate-governance-claims-against-irrigation-evidence: 0, is #chapter, #part-of @game-theory-and-decision-theory, #source "../sources/Ostrom-Nobel.lingua#r_381ZGYVNG7HY2Q53Z553YND9DW") { r_3PSGAJE81YCNNQYYZ66Q2JDQJJ
+**Read:** [Beyond Markets and States — Elinor Ostrom](../sources/Ostrom-Nobel.lingua#r_381ZGYVNG7HY2Q53Z553YND9DW), the irrigation and fishery comparisons and their discussion of monitoring.
+
+Build two accounts of canal maintenance: in one costly headworks induce upstream users to cooperate with downstream users; in another local monitoring and credible sanctions change the gains from withholding labour. Each mechanism can predict high average performance without the same best responses. Ostrom’s lecture summarises 47 irrigation systems, naming 12 government-managed cases and 25 farmer-managed cases. It reports 18 high performers among the latter, 72 percent. For the government-managed group the printed text gives both 40 percent and n=7: 7/12 is about 58 percent. The two listed group denominators also total 37, not 47. Preserve these discrepancies; subgroup comparisons and missing categories must be reconciled with the cited Tang tables before drawing a quantitative management effect.
+
+For a toy threshold public good, two users each pay 2 to maintain a canal and both obtain 3 only when both contribute. Both contributing and neither contributing are Nash equilibria. That provides a mechanism for coordination failure but cannot identify any of the observed systems’ payoffs. Specify a competing payoff table with a different equilibrium and say which field observation could distinguish it.
+
+**Work:** Prepare an evidence ledger with the stated counts, computed proportions, unresolved denominators and selection limitations. Build a mechanism, predict observable deviations, and test sensitivity to sanction costs or changed water allocation. Ask a reader to defend an alternative, revise the institutional claim and report why the supplied data cannot establish causality. Continue into operation research, institutional economics or network governance.
+
+**Continue:** [Game theory and decision theory](../Game-theory-and-decision-theory.lingua#r_2Z4K5GNESAAA2QEDAD1HSKMC8M).
+
+**Return:** [Game theory and decision theory](../Game-theory-and-decision-theory.lingua#r_2Z4K5GNESAAA2QEDAD1HSKMC8M).
+} r_3PSGAJE81YCNNQYYZ66Q2JDQJJ

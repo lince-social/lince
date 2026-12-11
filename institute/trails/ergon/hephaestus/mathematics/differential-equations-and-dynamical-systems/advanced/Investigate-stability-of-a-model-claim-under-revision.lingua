@@ -1,0 +1,15 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Investigate stability of a model claim under revision (@differential-equations-and-dynamical-systems-advanced-investigate-stability-of-a-model-claim-under-revision: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems, #source "../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E") { r_4N4EYN1ZJQ1P9R8M3M1C1YEHEM
+**Read:** [Ordinary Differential Equations and Dynamical Systems — Gerald Teschl](../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E), Parts 1 and 2, parameter dependence and qualitative phase portraits.
+
+Choose a two-timescale model, derive its equilibria and state the observed quantity before fitting. For a paper validation case take x′=−x, y′=(x−y)/ε, x(0)=1,y(0)=0. For ε≠1 the exact solutions are e⁻ᵗ and (e⁻ᵗ−e⁻ᵗᐟᵋ)/(1−ε); at ε=1 the limit is t e⁻ᵗ. Comparing a solver to the exact solution separately at early and late times exposes unresolved layers hidden in a final-time score. A fitted y alone may not determine both time constants without a calibration measurement.
+
+Extend to a model with a field or instrument trace whose units and acquisition assumptions can be documented, or explicitly label the analysis a mathematical simulation. Compare a linear local argument, an independent solver and a conservation or sign invariant.
+
+**Work:** Deliver equations, parameter ranges, independent benchmark and refinement study, showing at least one incorrect inference from a coarse trajectory. Have a reader alter the assumed observation map, revise the conclusion and distinguish theoretical stability from a numerical artefact. Continue to applied modelling for multiscale derivations, numerical analysis for convergence or physics for empirical validation.
+
+**Continue:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+
+**Return:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+} r_4N4EYN1ZJQ1P9R8M3M1C1YEHEM

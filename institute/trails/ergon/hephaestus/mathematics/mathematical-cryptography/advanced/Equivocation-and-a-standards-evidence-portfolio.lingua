@@ -1,0 +1,15 @@
+Import "../Mathematical-cryptography.lingua"
+
+Equivocation and a standards evidence portfolio (@mathematical-cryptography-advanced-equivocation-and-a-standards-evidence-portfolio: 0, is #chapter, #part-of @mathematical-cryptography, #source "../sources/Communication-Theory-of-Secrecy-Systems-Shannon.lingua#r_8EPT2GMYC0GNYBGNTV2XQPXX69") { r_6WGW7H1ZFN0YMQ7NANM320DDTA
+**Read:** [Communication Theory of Secrecy Systems — Claude E. Shannon, 1949](../sources/Communication-Theory-of-Secrecy-Systems-Shannon.lingua#r_8EPT2GMYC0GNYBGNTV2XQPXX69), the discussions of equivocation and unicity distance.
+
+For finite key K and ciphertext C, key equivocation H(K∣C) is residual uncertainty after observation. A uniform one-bit pad encrypting a uniform bit yields H(K∣C)=1 bit. If the plaintext is always zero, C=K and equivocation vanishes. The operation is identical; the source distribution changes what the observation reveals about the key. Under an idealised random-cipher model, the heuristic unicity distance is approximately H(K)/D when the plaintext redundancy D is measured in bits per symbol. A 40-bit key and assumed 2 bits per symbol give about 20 symbols. This is an ensemble estimate, with no universal sharp threshold or claim about computational effort.
+
+Prepare an independent reading of a named public standard. Trace each security claim to a theorem, assumption, interface requirement or implementation obligation. For ML-KEM separate identity authentication from shared-secret establishment. For a signature record exactly which inputs the verification relation binds. An honest report can leave an obligation unresolved when the chosen source does not establish it.
+
+**Work:** Submit a one-page diagram of the standard's interfaces, a hand-checked toy correctness equation, the citation for every claimed guarantee and a table of unresolved obligations. Compare the entropy calculation with a computational security game, then explain which evidence a reviewer would need to connect the mathematical primitive to an authenticated application.
+
+**Continue:** [Mathematical cryptography](../Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+
+**Return:** [Mathematical cryptography](../Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+} r_6WGW7H1ZFN0YMQ7NANM320DDTA

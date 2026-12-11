@@ -1,0 +1,15 @@
+Import "../Number-theory.lingua"
+
+Recover unique factorisation at the ideal level (@number-theory-advanced-recover-unique-factorisation-at-the-ideal-level: 0, is #chapter, #part-of @number-theory, #source "../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ", #number-theory "Measure-Pell-solutions-and-approximation.lingua#r_5WFRQVHV98DC596CMHP5E96K55") { r_1R70DB4FEZ21307EMWQ5DPWAHD
+**Read:** [Elementary Number Theory: Primes, Congruences, and Secrets — William Stein](../sources/Elementary-Number-Theory-Stein.lingua#r_JZ5PJYZ4NT46B5WCV15KY0CFMZ), the Gaussian integers and two-squares material, then the distinction between elements and ideals below.
+
+The Gaussian norm is multiplicative and rounding both coordinates gives Euclidean division. For a prime p≡1 mod 4, −1 has a square root a modulo p, and gcd(p,a+i) in ℤ[i] yields a Gaussian factor of norm p. Norm multiplicativity and the fact that primes 3 mod 4 divide both coordinates whenever they divide x²+y² yield the two-squares criterion: each such prime must have even exponent.
+
+For d square-free, the quadratic ring of integers has basis 1,(1+√d)/2 when d≡1 mod 4, otherwise 1,√d. In ℤ[√−5], 6 factors as 2·3 and (1+√−5)(1−√−5); norms rule out elements of norms 2 and 3. The ideal P=(2,1+√−5) has index 2 and cannot be principal. Its square equals (2): generators of P² are divisible by 2, and indices agree since ideal norms multiply in a ring of integers. The nontrivial class of P has order two. Unique prime-ideal factorisation survives the failure for elements.
+
+**Work:** Check 65 as a product of Gaussian norms in two ways. Compute the norm of a+b√−5, show why the four factors of 6 are irreducible and determine which implication would require knowing the whole class group.
+
+**Continue:** [Measure Pell solutions and approximation](Measure-Pell-solutions-and-approximation.lingua#r_5WFRQVHV98DC596CMHP5E96K55).
+
+**Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+} r_1R70DB4FEZ21307EMWQ5DPWAHD

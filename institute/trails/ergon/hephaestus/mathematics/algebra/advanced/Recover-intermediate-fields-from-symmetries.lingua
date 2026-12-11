@@ -1,0 +1,15 @@
+Import "../Algebra.lingua"
+
+Recover intermediate fields from symmetries (@algebra-advanced-recover-intermediate-fields-from-symmetries: 0, is #chapter, #part-of @algebra, #source "../sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6", #algebra "Explain-solvability-through-a-normal-series.lingua#r_6QWXBTK2HSAJMZZMFNH97Z40JK") { r_0X2AVKNVKXVJE1E12PNC32R5P7
+**Read:** [Fields and Galois Theory — J. S. Milne](../sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6), chapter 3, the fundamental theorem and its proof.
+
+Let E/F be finite, separable and normal. Each F-embedding permutes the roots of a splitting polynomial, so there are [E:F] automorphisms. For a subgroup H, its fixed elements form a field. The fixed-field theorem gives [E:Eᴴ]=|H|. Given F⊆K⊆E, the extension E/K is again Galois, so K⊆Eᴳᵃˡ⁽ᴱ⁄ᴷ⁾ and the degrees agree. This proves the two assignments are mutual inverses once the fixed-field theorem is established. Conjugating H transports the fixed field, so normal subgroups correspond to intermediate extensions normal over F.
+
+In E=ℚ(√2,√3) the independent sign choices yield four automorphisms. Degree is four because √3 cannot equal a+b√2 for rationals a,b: squaring forces ab=0 and either a²=3 or b²=3/2. The sign change of both generators fixes √6. Its subgroup has order two, so ℚ(√6) exhausts the fixed field.
+
+**Work:** Draw the subgroup and field lattices in opposite directions. Show explicitly that an element a+b√2+c√3+d√6 fixed by simultaneous negation has b=c=0. Explain why blindly assigning as many automorphisms as the degree fails for ℚ(∛2)/ℚ.
+
+**Continue:** [Explain solvability through a normal series](Explain-solvability-through-a-normal-series.lingua#r_6QWXBTK2HSAJMZZMFNH97Z40JK).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_0X2AVKNVKXVJE1E12PNC32R5P7

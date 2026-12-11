@@ -1,3 +1,9 @@
+Import "advanced/Derive-the-three-likelihood-tests.lingua"
+Import "advanced/Choose-an-estimator-under-a-loss.lingua"
+Import "advanced/Fit-counts-and-correlated-groups.lingua"
+Import "advanced/Control-multiplicity-and-causal-claims.lingua"
+Import "advanced/Handle-incomplete-follow-up-and-dependence.lingua"
+Import "advanced/Defend-an-independently-analysed-public-dataset.lingua"
 Import "Sources.lingua"
 Import "foundations/Describe-a-data-set-before-inferring-anything.lingua"
 Import "foundations/Draw-a-sample-and-derive-the-sampling-distribution-of-its-mean.lingua"
@@ -18,7 +24,7 @@ Import "computation/Test-without-normality-using-permutations-and-ranks.lingua"
 Import "computation/Estimate-uncertainty-by-resampling-with-the-bootstrap.lingua"
 Import "computation/Investigate-partial-pooling-with-a-hierarchical-Bayesian-model.lingua"
 
-Statistics and inference (@statistics-and-inference: 0, is #chapter, #outline, #statistics-and-inference "foundations/Describe-a-data-set-before-inferring-anything.lingua#r_3CHJN6ZP8JZMFKBYT891N01W6W") { r_25MTMT0Q4Y4W5NX5X9AJQ8V393
+Statistics and inference (@statistics-and-inference: 0, is #chapter, #statistics-and-inference "foundations/Describe-a-data-set-before-inferring-anything.lingua#r_3CHJN6ZP8JZMFKBYT891N01W6W") { r_25MTMT0Q4Y4W5NX5X9AJQ8V393
 Statistics studies how limited observations support estimates, comparisons, predictions, and decisions. The material includes sampling, Bayesian and frequentist reasoning, regression, experimental statistics, causal inference, and model checking, emphasising the assumptions and uncertainty accompanying conclusions drawn from data.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -62,6 +68,18 @@ Statistics studies how limited observations support estimates, comparisons, pred
 *Verification evidence.* `lince lingua check` (CI-built binary through nix) on this folder: checked 27 .lingua files, no errors. Link check (`links.py`): 27 files, 0 faults on this folder alone; 5280 files, 0 faults on the whole `ergon` folder of the working clone. Links to files whose names contain spaces were checked by hand against the target files' ids, as in round 1. Slug uniqueness: the 12 new `stat-` slugs were each grepped across `institute/` in the primary checkout and the working clone, one definition each. Calculations checked independently in Python, with t, F and chi-square tail probabilities from the regularised incomplete beta and gamma functions (checked against the round-1 quantiles 2.3646 and 3.1824 and the chi-square value 11.07): Welch t = 1.59 on 13.4 df (p = 0.134) and paired t = 7.40 on 7 df (p = 0.00015) with interval [0.31, 0.61]; ANOVA SSB 84.13, SSW 66.8, F = 7.56, p = 0.0075 and the Bonferroni comparisons; the 2² effects 1.583, 1.250, 0.450 with their sums of squares, F and p-values; stratified standard errors 2.03, 0.54, 0.38 and design effects 1.45, 2.8, 2.2; the multiple regression by exact normal equations (0.12, 0.698, 0.867; simple slope −0.21) with standard errors and R²; logistic Newton iterations, estimates 2.330 and −0.859, odds ratio 0.42, deviances 0.14 and 66.5; RSS, LOOCV, AIC and BIC for five polynomial degrees; the exact permutation counts 2 and 4 of 252, the rank sum 39 and the outlier comparison; bootstrap standard errors and percentile intervals (10 000 resamples); the hierarchical posterior by grid (τ mean 0.92, μ 1.100, six shrunken effects) and by a 60 000-iteration sampler. Sources inspected on 2026-12-10 as stated in each new Record. No sensitive material arises in this subject's round 2.
 
 **Return:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Derive the three likelihood tests](advanced/Derive-the-three-likelihood-tests.lingua#r_7N33TSNEQV1HRA77FBX1HMNY1Z)
+- [Choose an estimator under a loss](advanced/Choose-an-estimator-under-a-loss.lingua#r_1PTJVGX2PPPX3K1YT68JFYWKRX)
+- [Fit counts and correlated groups](advanced/Fit-counts-and-correlated-groups.lingua#r_7PJ2XJQ9NM696DG7SAKGG2MQNA)
+- [Control multiplicity and causal claims](advanced/Control-multiplicity-and-causal-claims.lingua#r_0EV0RXT8F4F45SP2Q39ZZT0GG5)
+- [Handle incomplete follow-up and dependence](advanced/Handle-incomplete-follow-up-and-dependence.lingua#r_1HD44953BQTXS61HS49KNXV8HT)
+- [Defend an independently analysed public dataset](advanced/Defend-an-independently-analysed-public-dataset.lingua#r_4JZP10QEYJNNGAFJBGXWA0V9DJ)
+
+The advanced route links asymptotic likelihood, decision risk, penalisation, grouped counts, multiplicity, causality and incomplete follow-up. Its final investigation analyses a public data table against a declared baseline and requires an independent reproduction, criticism and revision.
+
 } r_25MTMT0Q4Y4W5NX5X9AJQ8V393
 
 Extension @statistics-and-inference "lince.vocabulary" {

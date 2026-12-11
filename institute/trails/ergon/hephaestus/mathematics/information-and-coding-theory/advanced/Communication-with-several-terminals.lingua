@@ -1,0 +1,15 @@
+Import "../Information-and-coding-theory.lingua"
+
+Communication with several terminals (@information-and-coding-theory-advanced-communication-with-several-terminals: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7", #information-and-coding-theory "Testing-and-learning-from-finite-evidence.lingua#r_2XBQBJ6FQYFEVCCZZHRRB7A09V") { r_0BQTWAYWA4J3TFDE54HBQ4D9NC
+**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), chapters on multiple-access channels, broadcast and distributed compression.
+
+Two independent users of a noiseless binary XOR multiple-access channel can recover at most one aggregate bit per use: R₁+R₂≤1. Time sharing reaches every nonnegative pair in the triangle. Independent fair inputs give each user one conditional bit with the other known, yet the output alone cannot resolve two independent input bits. In a degraded broadcast channel one sender supplies several receivers. For receiver one seeing the bit perfectly and receiver two always seeing an erasure, only the first can receive positive rate.
+
+In Slepian–Wolf coding separate encoders describe correlated sources to a joint decoder. For fair X and Y=X⊕Z with independent Z of probability 0.1, the bounds in bits are R_X≥h₂(0.1), R_Y≥h₂(0.1), R_X+R_Y≥1+h₂(0.1). A corner sends all of X and a syndrome identifying Y among sequences consistent with X.
+
+**Work:** Plot both triangles or regions with named axes. Locate the equal-rate boundary for the correlated sources. Explain how conditioning on the other user's input differs from decoder side information in source coding.
+
+**Continue:** [Testing and learning from finite evidence](Testing-and-learning-from-finite-evidence.lingua#r_2XBQBJ6FQYFEVCCZZHRRB7A09V).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_0BQTWAYWA4J3TFDE54HBQ4D9NC

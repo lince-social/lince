@@ -1,0 +1,15 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+Match a rapidly varying phase to a slow envelope (@applied-mathematics-and-mathematical-modelling-advanced-match-a-rapidly-varying-phase-to-a-slow-envelope: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling, #source "../sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua#r_7T95R3EWFPV2JQ1SMCJJHAMR2G", #applied-mathematics-and-mathematical-modelling "Investigate-a-network-model-with-competing-mechanisms.lingua#r_0T509MBN6HHSQNVX880X5F24RH") { r_2WFXNWREQCRBNZHRTM7G6MFK4Q
+**Read:** [Advanced Analytic Methods in Science and Engineering, MIT 18.305, Fall 2004 — Hung Cheng, MIT OpenCourseWare](../sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua#r_7T95R3EWFPV2JQ1SMCJJHAMR2G), notes 9–15 on multiple scales, WKB and asymptotic integration.
+
+For ε²y″+q(x)y=0 with q>0 smooth, put y=A exp(iS/ε). Leading order yields S′²=q; the next order gives 2A′S′+AS″=0 and A proportional to q⁻¹ᐟ⁴. Where q vanishes the ansatz blows up, signalling a turning region rather than infinite physical amplitude. Multiple scales similarly introduces fast and slow independent variables so resonant terms determine amplitude evolution.
+
+For I(a)=∫₋₁¹e⁻ᵃˣ²dx substitute y=√a x. Extending the limits to the line gives leading √(π/a); omitted tails are exponentially small. A quartic minimum changes the width to a⁻¹ᐟ⁴. Stationary phase with imaginary exponent instead uses destructive cancellation away from critical points; boundary terms can dominate when there is no stationary point.
+
+**Work:** Derive the residual of the WKB expression for constant q and a varying q of your choice. Show how the quartic minimum changes the scaling and compare with direct quadrature at three a.
+
+**Continue:** [Investigate a network model with competing mechanisms](Investigate-a-network-model-with-competing-mechanisms.lingua#r_0T509MBN6HHSQNVX880X5F24RH).
+
+**Return:** [Applied mathematics and mathematical modelling](../Applied-mathematics-and-mathematical-modelling.lingua#r_1TNNPVRP2TYCN2GW6FYAJYQAW4).
+} r_2WFXNWREQCRBNZHRTM7G6MFK4Q

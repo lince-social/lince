@@ -1,0 +1,13 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Defend a field computation and select a continuation (@calculus-and-vector-analysis-advanced-defend-a-field-computation-and-select-a-continuation: 0, is #chapter, #part-of @calculus-and-vector-analysis, #source "../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y") { r_0ZJ96VBTK9DPZ2XM8WVJFPDHSE
+**Read:** [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y), §4.7, the hypotheses and boundary orientation of the general Stokes theorem.
+
+A stopped refinement study can report a tiny residual even when two large wall errors cancel. On the shell above adding the same radial inverse-distance field changes both wall fluxes equally and oppositely. A second coordinate chart, facewise checks and a proof of regularity address different possible mistakes. A rigorous report identifies the integration domain and orientation before introducing a mesh, and distinguishes representation error from arithmetic and measurement error.
+
+**Work:** Defend the shell result to a reader who reverses one chart orientation or closes the inner hole. Record precisely which statement survives and revise the estimator. Continue to real and complex analysis for convergence and differential equations for evolving fields; select functional analysis when the choice of norm becomes part of the claim.
+
+**Continue:** [Calculus and vector analysis](../Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+
+**Return:** [Calculus and vector analysis](../Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+} r_0ZJ96VBTK9DPZ2XM8WVJFPDHSE

@@ -1,3 +1,9 @@
+Import "advanced/Prove-local-well-posedness-and-continuous-dependence.lingua"
+Import "advanced/Reduce-dynamics-near-an-equilibrium.lingua"
+Import "advanced/Analyse-a-return-map-without-mistaking-it-for-proof-of-chaos.lingua"
+Import "advanced/Derive-orthogonality-in-a-boundary-value-problem.lingua"
+Import "advanced/Find-a-singular-limit-and-a-weak-conservation-law.lingua"
+Import "advanced/Investigate-stability-of-a-model-claim-under-revision.lingua"
 Import "Sources.lingua"
 Import "foundations/Rate-laws-and-their-solutions.lingua"
 Import "foundations/Slope-fields-and-Euler-method.lingua"
@@ -18,7 +24,7 @@ Import "transforms-and-pdes/Fourier-series-and-periodic-forcing.lingua"
 Import "transforms-and-pdes/Heat-equation-by-separation-of-variables.lingua"
 Import "numerics/Investigate-numerical-methods-orders-and-stiffness.lingua"
 
-Differential equations and dynamical systems (@differential-equations-and-dynamical-systems: 0, is #chapter, #outline, #differential-equations-and-dynamical-systems "foundations/Rate-laws-and-their-solutions.lingua#r_HZ6Q397G2FJEER10B1Y42SSW76") { r_448403JJMVPXKMBJKADBGVXNWN
+Differential equations and dynamical systems (@differential-equations-and-dynamical-systems: 0, is #chapter, #differential-equations-and-dynamical-systems "foundations/Rate-laws-and-their-solutions.lingua#r_HZ6Q397G2FJEER10B1Y42SSW76") { r_448403JJMVPXKMBJKADBGVXNWN
 Differential equations describe rates and relationships; dynamical systems study evolution and qualitative behaviour. This material joins ordinary and partial equations, boundary conditions, stability, bifurcations, chaos, and multiscale models, connecting mathematical methods with physical, biological, and engineered processes.
 
 **Where to begin.** Start with [Begin with a rate law and ask which functions obey it](foundations/Rate-laws-and-their-solutions.lingua#r_HZ6Q397G2FJEER10B1Y42SSW76). Single-variable calculus is assumed — derivatives, the chain rule, substitution and integration by parts, as in the round-1 lessons of [Calculus and vector analysis](../calculus-and-vector-analysis/Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV). The route reads Lebl's open notes with Santos's Brazilian text alongside. It moves from verifying solutions, through slope fields and Euler's method, to the two solvable first-order classes, then asks when solutions exist and are unique, and uses that answer to read autonomous equations qualitatively. It ends with damped oscillators and linear systems in the phase plane, where the qualitative study of dynamical systems begins.
@@ -64,6 +70,18 @@ Differential equations describe rates and relationships; dynamical systems study
 *Verification evidence.* `lince lingua check` on this folder through the CI-built binary: `checked 27 .lingua file(s)` with no errors. `links.py` reports 0 faults on this folder and on the whole `ergon` tree of the clone. The ten new `deds-` lesson slugs and two source slugs are unique across `institute/`. Calculations checked in Python 3 on 2026-12-10: the damped-pendulum Jacobians with eigenvalues −0.25 ± 0.968i and 0.781, −1.281; the Lotka–Volterra equilibrium (3, 2), H conserved to 3 × 10⁻¹⁵ by RK4 and the period 7.256 against 2π/√0.75 = 7.255; the van der Pol amplitudes 2.0001 and 2.009 and periods 6.287 and 6.663 from simulation; the harvesting equilibria and the saddle-node at h = 1/4; the Hopf radius √μ; the logistic-map fixed point, 2-cycle and 4-cycle by iteration against formulas, 1 + √6, the 2-cycle multiplier −r² + 2r + 4, the Lyapunov exponent ln 2 (0.69315 from 200 000 iterates) and the 30-step separation; the gain 1.25 at ω = 2 against a simulated steady amplitude, the peak 1.2563 at 1.9799 by formula and search, and the harmonic amplitudes of the square-wave exercise; the Laplace solution against RK4; the square-wave partial sums, Gibbs constant 1.17898 and Σ1/(2k + 1)² = π²/8; the heat-equation series at the centre against the one-term formula and an independent finite-difference scheme (0.47449 against 0.47440), the half-time 0.0947 and the copper time scale 230 s; and the investigation's error ratios (orders 1, 2 and 4), the Lotka–Volterra drifts, and the stiff test against its exact solution with the stability limits 0.04 and about 0.0557. Sources inspected on official pages on 2026-12-10: Lebl's HTML table of contents; the MIT 18.03SC unit II, III and IV pages; the MIT 12.006J course home and lecture-notes page; Santos's book list and the PDE book's title, catalogue and contents pages (through a local text extraction). Not inspected: the Trench, Teschl and Lebl PDFs (round-1 gaps still open), the MIT 12.006J note PDFs, the sections inside Santos's Laplace chapter.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Prove local well-posedness and continuous dependence](advanced/Prove-local-well-posedness-and-continuous-dependence.lingua#r_6N00QGC2TEA7PFN9Q444J4M2KV)
+- [Reduce dynamics near an equilibrium](advanced/Reduce-dynamics-near-an-equilibrium.lingua#r_4W4QX3ZZCYDQE1CGPQ6FKRY946)
+- [Analyse a return map without mistaking it for proof of chaos](advanced/Analyse-a-return-map-without-mistaking-it-for-proof-of-chaos.lingua#r_4MMRND54QJ3NYCNXTX6YSHMA1J)
+- [Derive orthogonality in a boundary-value problem](advanced/Derive-orthogonality-in-a-boundary-value-problem.lingua#r_3PRG9JNSV6P70FE3AQMZPKF6EZ)
+- [Find a singular limit and a weak conservation law](advanced/Find-a-singular-limit-and-a-weak-conservation-law.lingua#r_79SX95BWFFG8EM95B7N5B6XN8V)
+- [Investigate stability of a model claim under revision](advanced/Investigate-stability-of-a-model-claim-under-revision.lingua#r_4N4EYN1ZJQ1P9R8M3M1C1YEHEM)
+
+The major branches now continue into well-posedness, invariant manifolds, higher-dimensional dynamics, boundary spectra, weak PDEs and multiscale investigation. The completion assignment tests a dynamical claim under changes in timescale and observation.
+
 } r_448403JJMVPXKMBJKADBGVXNWN
 
 Extension @differential-equations-and-dynamical-systems "lince.vocabulary" {

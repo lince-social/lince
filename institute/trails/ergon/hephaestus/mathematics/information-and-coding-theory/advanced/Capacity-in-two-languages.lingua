@@ -1,0 +1,15 @@
+Import "../Information-and-coding-theory.lingua"
+
+Capacity in two languages (@information-and-coding-theory-advanced-capacity-in-two-languages: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Nascimento.lingua#r_3MPKY3R2QE30GHMX4X5WXRA2H7", #information-and-coding-theory "Sparse-checks-and-iterative-decoding.lingua#r_2JX2BB0PXR16WP6BZ3E1QJDZHN") { r_1XTN16QS85JE4JR9ES8P221RE8
+**Read:** [Introdução à Teoria da Informação — E. J. Nascimento](../sources/Nascimento.lingua#r_3MPKY3R2QE30GHMX4X5WXRA2H7), slides on capacidade de um canal discreto sem memória and the continuous channel.
+
+For a binary symmetric channel with crossover p, uniform input gives uniform output and conditional output entropy h₂(p). It attains C=1−h₂(p). At p=0.1 the result is 0.531 bits per channel use. A 1000-use-per-second link has an asymptotic limit near 531 information bits per second under this model. The numerically identical expression in the preceding lesson answers a different question: there D constrained distortion of reconstructed source symbols.
+
+For a real Gaussian channel with unit noise variance, average signal power 3 and independent uses, capacity per use is ½ log₂(1+3)=1 bit. An arbitrary binary signalling scheme need not attain this Gaussian-input bound.
+
+**Work:** Translate the meanings of entropia condicional, informação mútua and capacidade. Explain in Portuguese how source distortion and random channel error enter the two different experiments; include units in both answers.
+
+**Continue:** [Sparse checks and iterative decoding](Sparse-checks-and-iterative-decoding.lingua#r_2JX2BB0PXR16WP6BZ3E1QJDZHN).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_1XTN16QS85JE4JR9ES8P221RE8

@@ -1,0 +1,15 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Separate a large problem into master and subproblems (@optimisation-and-operations-research-advanced-separate-a-large-problem-into-master-and-subproblems: 0, is #chapter, #part-of @optimisation-and-operations-research, #source "../sources/First-Course-in-Linear-Optimization-Lee.lingua#r_0SG86TKXJB8KWD249NGF8N5YGA", #optimisation-and-operations-research "Certify-barrier-convergence-and-sensitivity.lingua#r_07Y85YJBFTF6Y5V65K0G419V59") { r_7CF6XRCPK14NM2AE56B8GG1DD3
+**Read:** [A First Course in Linear Optimization — Jon Lee](../sources/First-Course-in-Linear-Optimization-Lee.lingua#r_0SG86TKXJB8KWD249NGF8N5YGA), the linear programming duality passages, then construct the decomposition below.
+
+For recourse Q(x)=min{dᵀy:Wy≥h−Tx,y≥0}, the dual represents Q as the supremum of πᵀ(h−Tx) over π≥0, Wᵀπ≤d. A feasible dual π gives a valid lower supporting cut for a master variable θ. Reoptimising generates Benders cuts; infeasible recourse needs separate feasibility cuts. Dantzig–Wolfe instead builds a master over extreme plans of local feasible sets, using dual prices to find improving columns. Lagrangian relaxation prices shared coupling constraints to free the local blocks.
+
+For Q(x)=3 max(2−x,0), the complete epigraph requires θ≥0 and θ≥6−3x. Starting with the first cut alone underestimates Q at zero. Adding the second repairs the full model on the real line.
+
+**Work:** For two sites with different shortage prices, derive each recourse epigraph and a bound on the combined cost. Distinguish a feasible operational plan from a dual bound and give a stopping criterion using both.
+
+**Continue:** [Certify barrier convergence and sensitivity](Certify-barrier-convergence-and-sensitivity.lingua#r_07Y85YJBFTF6Y5V65K0G419V59).
+
+**Return:** [Optimisation and operations research](../Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+} r_7CF6XRCPK14NM2AE56B8GG1DD3

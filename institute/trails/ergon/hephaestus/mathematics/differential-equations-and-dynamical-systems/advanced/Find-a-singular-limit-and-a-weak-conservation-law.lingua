@@ -1,0 +1,15 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Find a singular limit and a weak conservation law (@differential-equations-and-dynamical-systems-advanced-find-a-singular-limit-and-a-weak-conservation-law: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems, #source "../sources/MIT-OCW-18-03SC-Differential-Equations.lingua#r_P796SR6EKKHAAA3K7H2Z776N80", #differential-equations-and-dynamical-systems "Investigate-stability-of-a-model-claim-under-revision.lingua#r_4N4EYN1ZJQ1P9R8M3M1C1YEHEM") { r_79SX95BWFFG8EM95B7N5B6XN8V
+**Read:** [Differential Equations, MIT 18.03SC, Fall 2011 — MIT OpenCourseWare](../sources/MIT-OCW-18-03SC-Differential-Equations.lingua#r_P796SR6EKKHAAA3K7H2Z776N80), the perturbation and PDE perspective from the completed methods route.
+
+In εy′+y=1 with y(0)=0, setting ε=0 yields y=1, inconsistent at t=0. The stretched time τ=t/ε gives y=1−e⁻ᵗᐟᵋ. The outer approximation is accurate away from the layer but not uniformly at the endpoint. Multiple scales address a different failure, secular growth over long intervals: choose a slowly varying amplitude so resonant forcing vanishes in the correction equation.
+
+For uₜ+(u²/2)ₓ=0, characteristics move at u and can cross. Integrating conservation across a jump gives shock speed (uL+uR)/2. With left 2 and right 0 the jump speed is 1 and characteristics enter it. Reversing states would also satisfy the jump balance but the entropy solution is a spreading fan. Weak balance alone fails to choose a physical solution.
+
+**Work:** Compare exact and outer solutions at t=ε and t=√ε as ε shrinks. Construct the rarefaction fan for the reversed jump and compute conserved mass on a control interval before any wave hits its ends.
+
+**Continue:** [Investigate stability of a model claim under revision](Investigate-stability-of-a-model-claim-under-revision.lingua#r_4N4EYN1ZJQ1P9R8M3M1C1YEHEM).
+
+**Return:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+} r_79SX95BWFFG8EM95B7N5B6XN8V

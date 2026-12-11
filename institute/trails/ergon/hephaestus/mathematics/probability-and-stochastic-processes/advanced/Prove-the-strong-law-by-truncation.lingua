@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Prove the strong law by truncation (@probability-and-stochastic-processes-advanced-prove-the-strong-law-by-truncation: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Prove-convergence-from-characteristic-functions.lingua#r_6K1BBW1H1ZW2DX43AQMN76F4PX") { r_5HWV7EDJXJRRBKVVBY673S0FQ8
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), chapter 2, strong laws for independent identically distributed variables.
+
+Let Xₙ be independent copies of integrable X. Set Yₙ=Xₙ1{∣Xₙ∣≤n}. The sum of P(∣X∣>n) is finite by the tail integral, so Borel–Cantelli makes Xₙ and Yₙ eventually equal almost surely. Moreover ΣVar(Yₙ)/n²≤E[X²Σₙ≥max(1,⌈abs X⌉)1/n²]≤C E∣X∣, using the tail bound for the reciprocal-square series. Independence and Kolmogorov’s convergence criterion yield almost-sure convergence of Σ(Yₙ−EYₙ)/n. To see the criterion, apply the maximal inequality to tail partial sums, choose a subsequence with tail variances summably small relative to shrinking thresholds, and invoke Borel–Cantelli.
+
+Kronecker’s lemma now converts convergence of the weighted series to n⁻¹Σₖ≤ₙ(Yₖ−EYₖ)→0: writing its partial sums as sₖ, summation by parts gives sₙ−n⁻¹Σₖ<ₙsₖ→0. Dominated convergence gives EYₙ→EX, hence the Cesàro means converge too. Finitely many replacements have vanishing contribution after division by n. This proves the integrable iid strong law without assuming finite variance.
+
+**Work:** Fill in the tail bound separately on ∣X∣≤1 and ∣X∣>1. Compare a common shared Bernoulli draw repeated forever with independent draws: identical one-dimensional distributions do not supply the maximal-inequality argument.
+
+**Continue:** [Prove convergence from characteristic functions](Prove-convergence-from-characteristic-functions.lingua#r_6K1BBW1H1ZW2DX43AQMN76F4PX).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_5HWV7EDJXJRRBKVVBY673S0FQ8

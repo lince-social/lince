@@ -1,3 +1,8 @@
+Import "advanced/Define-weak-derivatives-for-a-nonsmooth-function.lingua"
+Import "advanced/Prove-existence-by-coercivity.lingua"
+Import "advanced/Read-the-domain-of-an-unbounded-operator.lingua"
+Import "advanced/Localise-frequency-and-compare-group-actions.lingua"
+Import "advanced/Investigate-an-inverse-heat-problem.lingua"
 Import "Sources.lingua"
 Import "foundations/Functions-as-vectors-and-linear-functionals.lingua"
 Import "foundations/Norms-and-the-size-of-a-function.lingua"
@@ -19,7 +24,7 @@ Import "operators/Compact-operators-and-the-spectral-theorem.lingua"
 Import "operators/Sturm-Liouville-problems-and-Green-functions.lingua"
 Import "operators/Investigate-a-spectral-study-of-heat-flow-in-a-rod.lingua"
 
-Functional and harmonic analysis (@functional-and-harmonic-analysis: 0, is #chapter, #outline, #functional-and-harmonic-analysis "foundations/Functions-as-vectors-and-linear-functionals.lingua#r_FAD7ZHXX7WRG2ETR5K2YGVT6SZ") { r_1H74W8BF6ZVMKCG68HEP4ABYBC
+Functional and harmonic analysis (@functional-and-harmonic-analysis: 0, is #chapter, #functional-and-harmonic-analysis "foundations/Functions-as-vectors-and-linear-functionals.lingua#r_FAD7ZHXX7WRG2ETR5K2YGVT6SZ") { r_1H74W8BF6ZVMKCG68HEP4ABYBC
 Functional analysis studies spaces of functions and their operators; harmonic analysis studies frequency decompositions and related structures. The material connects norms, spectra, Fourier methods, distributions, and weak formulations with differential equations, signals, quantum theory, approximation, and inverse problems.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -65,6 +70,17 @@ Select both endpoints of `#functional-and-harmonic-analysis` learning assertions
 *Verification evidence.* `lince lingua check` on this folder and `links.py` on the folder and on the whole `ergon` tree: results in the commit that adds this block. Calculations checked in Python 3 (no external libraries) on 2026-12-10, each with a second method: ∫gₙ = ln(1 + n²)/(2n) at n = 1, 10, 100, 1000 and ∫xⁿ/(1 + x); Cantor lengths (2/3)¹⁰ and (2/3)²⁰; the x^{−1/3} norms 3/2 and √3 and the Hölder test 0.6 ≤ 1; the best quadratic approximation 3/16 + 15x²/16 of |x| with error² = 1/96 (exact fractions and quadrature), the representer 9/8 − 15x²/8; Lebesgue constants 1, 1.4360, 2.2234, 3.1388, 4.0702 against (4/π²) ln 10; the partial-sum and Fejér errors for |x| at 0; the transforms of e^{−|x|} and the Gaussian, the spreads Δx² = 1/2 and Δξ² = 1; the Plancherel integrals π, π/2 and 2π/3 and the triangle pair at ξ = 1; the sampling reconstruction at t = 1/4 for five truncations and the undersampled value 0.900316; the singular values 2/((2k − 1)π) of the integration operator by quadrature of the eigenvalue equation, power iteration and the Hilbert–Schmidt sum 1/2; the Green's function values, the trace 1/6 and the Robin roots 2.028758 and 4.913180; and, for the investigation, the series values and term counts, the half-time 0.09469 against 0.09471, the energies, the discrete eigenvalues for n = 9, 19, 39, 79, the explicit-Euler stable and unstable runs and the Crank–Nicolson errors. Sources inspected: Axler's book page and Springer book and chapter pages; Cabral's book page and repository chapter files; the MIT 18.102 lecture titles 6–23; the Osgood lecture summaries for Lectures 5–30. Axler's PDF table of contents was read as extracted text, confirming the section labels quoted in his source Record. Not inspected: the chapter bodies of the Axler and Cabral books and the individual MIT lecture PDFs.
 
 **Continue:** [Treat functions as vectors and measure them with linear functionals](foundations/Functions-as-vectors-and-linear-functionals.lingua#r_FAD7ZHXX7WRG2ETR5K2YGVT6SZ).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Define weak derivatives for a nonsmooth function](advanced/Define-weak-derivatives-for-a-nonsmooth-function.lingua#r_3A9Y7DDGT359GMZFK9A161NFCT)
+- [Prove existence by coercivity](advanced/Prove-existence-by-coercivity.lingua#r_1FHZQQ6G6N4E2CXY2D1BEFERJG)
+- [Read the domain of an unbounded operator](advanced/Read-the-domain-of-an-unbounded-operator.lingua#r_2JMERQ0BZ94KGTMWS3VYS9601G)
+- [Localise frequency and compare group actions](advanced/Localise-frequency-and-compare-group-actions.lingua#r_1CVN5AM94E8EB9GEHGK04PD46P)
+- [Investigate an inverse heat problem](advanced/Investigate-an-inverse-heat-problem.lingua#r_30X4GTG7XG9B5JXPA0XPXKA3RX)
+
+The route builds distributions, Sobolev and weak elliptic theory, spectral domains, wavelet and group analysis, then critiques a heat-equation inversion. The independent study records regularisation bias, model perturbations and revised conclusions.
+
 } r_1H74W8BF6ZVMKCG68HEP4ABYBC
 
 Extension @functional-and-harmonic-analysis "lince.vocabulary" {

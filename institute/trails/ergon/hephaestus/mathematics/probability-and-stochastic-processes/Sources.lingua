@@ -1,3 +1,4 @@
+Import "sources/Faithful.lingua"
 Import "Probability-and-stochastic-processes.lingua"
 Import "sources/Random-Siegrist.lingua"
 Import "sources/MIT-6-041SC-Probabilistic-Systems.lingua"
@@ -28,4 +29,6 @@ For queues, the round-2 lessons link to the optimisation subject's [Introduction
 All five round-1 sources were checked on 2026-12-10. Each Record says exactly what was opened: title pages, licence notices and tables of contents for Durrett and Rolla; site front page and chapter section lists for Siegrist; course pages and lecture or chapter lists for the two MIT courses, whose lecture and chapter PDFs were not opened. No source text, figure or PDF is stored in Lince. Both round-1 gaps are now closed: the queueing text by the linked Zukerman Record and the Portuguese stochastic-processes text by Maia. The two round-2 sources were checked on 2026-12-10 through their book pages or copyright pages, tables of contents and prefaces.
 
 **Return:** [Probability and stochastic processes](Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+
+- [Old Faithful waiting times — R datasets](sources/Faithful.lingua#r_67H854FBVMGK484TEJ4T4KD4KJ)
 } r_1SMTPMSKKHNK35SXBFBVTT5N77

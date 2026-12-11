@@ -1,0 +1,15 @@
+Import "../Number-theory.lingua"
+
+Connect prime counts to analytic functions (@number-theory-advanced-connect-prime-counts-to-analytic-functions: 0, is #chapter, #part-of @number-theory, #source "../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z", #number-theory "Study-rational-points-on-a-cubic.lingua#r_6ZZ0D38W71DK912R6J3SV42MBJ") { r_5CE91A8CA4BVW330KG70KBB2EW
+**Read:** [Number Theory: In Context and Interactive, 2024/6 edition — Karl-Dieter Crisman](../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z), chapters 21–25 on analytic number theory and primes in progressions.
+
+The Euler product for ζ(s) follows from unique factorisation and absolute convergence for Re s>1. Logarithmic differentiation gives −ζ′/ζ=ΣΛ(n)n⁻ˢ, where Λ(pᵏ)=log p and other terms vanish. Singularities therefore influence prime counts through transforms. Comparing central binomial coefficients with powers of primes yields Chebyshev’s two constant bounds for π(x) relative to x/log x. The prime number theorem asserts the ratio tends to one; a Tauberian argument and absence of ζ zeros on Re s=1 are the deeper steps in one proof. The Riemann hypothesis concerns zeros inside the critical strip, not the known boundary nonvanishing.
+
+Dirichlet characters mod q isolate coprime residue classes by orthogonality. Nonvanishing of nonprincipal L(1,χ) yields infinitely many primes in each reduced class, a conclusion stronger than observing a long finite sample but weaker than an explicit count at a fixed cutoff.
+
+**Work:** For q=4, use the two real characters on odd residues to express the indicator of 1 mod 4. Explain why even numbers must be handled separately and why equal counts at one cutoff are neither expected nor necessary.
+
+**Continue:** [Study rational points on a cubic](Study-rational-points-on-a-cubic.lingua#r_6ZZ0D38W71DK912R6J3SV42MBJ).
+
+**Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+} r_5CE91A8CA4BVW330KG70KBB2EW

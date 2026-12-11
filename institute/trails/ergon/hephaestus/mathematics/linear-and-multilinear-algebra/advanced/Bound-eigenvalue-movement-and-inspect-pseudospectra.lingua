@@ -1,0 +1,15 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Bound eigenvalue movement and inspect pseudospectra (@linear-and-multilinear-algebra-advanced-bound-eigenvalue-movement-and-inspect-pseudospectra: 0, is #chapter, #part-of @linear-and-multilinear-algebra, #source "../sources/Linear-Algebra-Done-Wrong-Treil.lingua#r_0NP5NBX0RVER3EQY76CTQ3QXJV", #linear-and-multilinear-algebra "Investigate-representation-and-perturbation-evidence.lingua#r_1YCAH4R799XEE178EJ7X8D819B") { r_0TQBRF8JVQNV3E02AHCVEQ86B9
+**Read:** [Linear Algebra Done Wrong — Sergei Treil](../sources/Linear-Algebra-Done-Wrong-Treil.lingua#r_0NP5NBX0RVER3EQY76CTQ3QXJV), the spectral theorem and operator norms.
+
+For Hermitian A and E, each Rayleigh quotient changes by at most ∥E∥₂; inserting this inequality in the min–max characterisation bounds each ordered eigenvalue displacement by ∥E∥₂ (Weyl). For diagonalizable A=VΛV⁻¹, if μ is an eigenvalue of A+E outside spec A, then (μI−A)x=Ex for a unit x, so 1≤∥(μI−A)⁻¹∥∥E∥≤κ₂(V)∥E∥/dist(μ,spec A). This proves Bauer–Fike and makes eigenvector conditioning explicit.
+
+For A=[[0,1],[0,0]], adding ε in the lower-left corner gives eigenvalues ±√ε. An O(ε) bound with unit constant cannot hold. Points where the resolvent norm exceeds 1/ε can become eigenvalues under perturbations of norm below ε; for a unit right singular vector minimising ∥(zI−A)x∥, choose the rank-one perturbation (zI−A)xx*. This is a constructive pseudospectral characterisation.
+
+**Work:** Compare ε=.01 and .0001. Prove the reverse implication from an eigenpair of the perturbed matrix. Identify why an orthonormal eigenbasis gives a sharper guarantee than an arbitrary similarity.
+
+**Continue:** [Investigate representation and perturbation evidence](Investigate-representation-and-perturbation-evidence.lingua#r_1YCAH4R799XEE178EJ7X8D819B).
+
+**Return:** [Linear and multilinear algebra](../Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
+} r_0TQBRF8JVQNV3E02AHCVEQ86B9

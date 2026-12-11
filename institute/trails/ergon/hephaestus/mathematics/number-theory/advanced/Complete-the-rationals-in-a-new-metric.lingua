@@ -1,0 +1,15 @@
+Import "../Number-theory.lingua"
+
+Complete the rationals in a new metric (@number-theory-advanced-complete-the-rationals-in-a-new-metric: 0, is #chapter, #part-of @number-theory, #source "../sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua#r_09E08HK70RCPHWJS23XYF2KW9H", #number-theory "Connect-prime-counts-to-analytic-functions.lingua#r_5CE91A8CA4BVW330KG70KBB2EW") { r_2G169HSE516E3HSPDZ755E00K5
+**Read:** [A Computational Introduction to Number Theory and Algebra, second edition — Victor Shoup](../sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua#r_09E08HK70RCPHWJS23XYF2KW9H), the prime-power congruence material and the Hensel lesson immediately before the investigation.
+
+The p-adic norm of nonzero pᵏa/b with a,b prime to p is p⁻ᵏ. Its triangle inequality is ultrametric because valuation of a sum is at least the minimum valuation. A compatible family of residues modulo p,p²,… defines a p-adic integer; extending the valuation to negative powers gives ℚₚ. Solving a congruence to ever greater power constructs a root only if the lifts are compatible.
+
+For x²−2 at p=7, start with x=3. Write x=3+7t. Dividing (3+7t)²−2 by 7 and reducing mod 7 gives 1+6t≡0 and t=1, hence x=10 mod 49. The error is now 98, divisible by 49. Nonzero derivative mod 7 yields a unique lift of this branch at every level. The ordinary real sequence of representatives can grow while it converges 7-adically.
+
+**Work:** Lift once more and verify the root mod 343. Give an example with derivative zero where a root modulo p has multiple lifts or none, and explain the importance of specifying the metric.
+
+**Continue:** [Connect prime counts to analytic functions](Connect-prime-counts-to-analytic-functions.lingua#r_5CE91A8CA4BVW330KG70KBB2EW).
+
+**Return:** [Number theory](../Number-theory.lingua#r_74PAJV119ZN0GRE3RPCCPGD8Q3).
+} r_2G169HSE516E3HSPDZ755E00K5

@@ -1,0 +1,15 @@
+Import "../Information-and-coding-theory.lingua"
+
+Sparse checks and iterative decoding (@information-and-coding-theory-advanced-sparse-checks-and-iterative-decoding: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2", #information-and-coding-theory "BCH-syndromes-and-the-shortest-recurrence.lingua#r_4P2FT62CT3WBK8PJ13442SFSMK") { r_2JX2BB0PXR16WP6BZ3E1QJDZHN
+**Read:** [Information Theory, Inference, and Learning Algorithms — David J. C. MacKay](../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2), Part VI on sparse graphs, sum-product and sparse generator matrices.
+
+For a binary erasure channel, belief propagation on a parity-check graph passes known bits into adjacent checks. A check with one unknown reveals it by XOR. With parity equations x₁+x₂+x₃=0 and x₃+x₄=0, receiving (1,?, ?,0) fixes x₃=0 and then x₂=1. Receiving (?, ?,0,0) stalls: the first two unknowns form a stopping set. Over noisy channels send likelihood messages excluding the destination edge to avoid immediately double counting. Tree messages give exact marginals; cycles can recycle evidence.
+
+LDPC codes use a sparse parity-check matrix. Turbo decoding exchanges extrinsic evidence between constituent trellis decoders through an interleaver. Fountain encoders transmit an expandable sequence of combinations: a receiver peels degree-one equations until it recovers the source or the ripple empties. Distinguish received symbols from independent equations.
+
+**Work:** For three information bits, compare outputs {a⊕b,b⊕c,a⊕c} with {a,a⊕b,b⊕c}. Find the matrix ranks and draw both peeling traces. Explain why adding an output sometimes gains no information.
+
+**Continue:** [BCH syndromes and the shortest recurrence](BCH-syndromes-and-the-shortest-recurrence.lingua#r_4P2FT62CT3WBK8PJ13442SFSMK).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_2JX2BB0PXR16WP6BZ3E1QJDZHN

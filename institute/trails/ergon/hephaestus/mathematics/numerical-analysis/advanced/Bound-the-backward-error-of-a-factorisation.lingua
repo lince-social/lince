@@ -1,0 +1,15 @@
+Import "../Numerical-analysis.lingua"
+
+Bound the backward error of a factorisation (@numerical-analysis-advanced-bound-the-backward-error-of-a-factorisation: 0, is #chapter, #part-of @numerical-analysis, #source "../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5", #numerical-analysis "Approximate-on-a-Chebyshev-grid.lingua#r_21YA452GFNFKMY02V7HE1PFMJF") { r_2S6DNXZ2S02VXWMRGVX9BMW1SC
+**Read:** [Fundamentals of Numerical Computation — Tobin A. Driscoll and Richard J. Braun](../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5), the linear systems, conditioning, QR and eigenvalue chapters.
+
+Backward analysis asks for ΔA such that the computed answer solves a nearby exact problem. For a nonzero approximate x with r=b−Ax, choosing ΔA=r x*/∥x∥² gives (A+ΔA)x=b and ∥ΔA∥₂=∥r∥₂/∥x∥₂. Forward error additionally depends on conditioning. Gaussian elimination’s accumulated perturbation is bounded componentwise by a multiple of unit roundoff times abs(L)abs(U); pivot growth can inflate the bound. Householder QR uses nearly orthogonal transformations that preserve the two-norm and usually controls the normwise backward error without such growth.
+
+A QR eigenvalue step A=QR, A′=RQ is exactly a similarity Q*AQ in exact arithmetic. A sequence of backward-stable transformations still gives poor forward information on highly nonnormal eigenvalues. A tiny residual alone is not an eigenvalue error bound independent of conditioning.
+
+**Work:** Derive the rank-one backward correction, then construct a diagonal ill-conditioned system with tiny residual and large forward error. Compare observed errors with a stated precision and pivot policy.
+
+**Continue:** [Approximate on a Chebyshev grid](Approximate-on-a-Chebyshev-grid.lingua#r_21YA452GFNFKMY02V7HE1PFMJF).
+
+**Return:** [Numerical analysis](../Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+} r_2S6DNXZ2S02VXWMRGVX9BMW1SC

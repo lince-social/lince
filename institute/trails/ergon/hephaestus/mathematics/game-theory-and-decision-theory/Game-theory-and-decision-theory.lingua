@@ -1,3 +1,9 @@
+Import "advanced/Prove-truthful-bidding-in-a-private-value-auction.lingua"
+Import "advanced/Construct-a-stable-matching.lingua"
+Import "advanced/Compute-congestion-and-the-price-of-anarchy.lingua"
+Import "advanced/Audit-a-collective-judgement-under-uncertainty.lingua"
+Import "advanced/Distinguish-learning-dynamics-from-solution-computation.lingua"
+Import "advanced/Investigate-governance-claims-against-irrigation-evidence.lingua"
 Import "Sources.lingua"
 Import "foundations/Decision-tables-and-choice-rules.lingua"
 Import "foundations/Utility-lotteries-and-attitudes-to-risk.lingua"
@@ -19,7 +25,7 @@ Import "choice/Bargaining-Nash-solution-and-alternating-offers.lingua"
 Import "choice/Social-choice-voting-rules-and-impossibility.lingua"
 Import "choice/Investigate-an-irrigation-canal-as-a-cost-sharing-and-governance-problem.lingua"
 
-Game theory and decision theory (@game-theory-and-decision-theory: 0, is #chapter, #outline, #game-theory-and-decision-theory "foundations/Decision-tables-and-choice-rules.lingua#r_7BA4FSB795CC74NT7QBRR4PTFW") { r_2Z4K5GNESAAA2QEDAD1HSKMC8M
+Game theory and decision theory (@game-theory-and-decision-theory: 0, is #chapter, #game-theory-and-decision-theory "foundations/Decision-tables-and-choice-rules.lingua#r_7BA4FSB795CC74NT7QBRR4PTFW") { r_2Z4K5GNESAAA2QEDAD1HSKMC8M
 Decision theory studies choices under preferences and uncertainty; game theory studies interacting decision-makers. This material covers utility, strategy, equilibria, cooperation, incentives, and mechanism design, connecting mathematical models to shared resources, institutions, and coordination while examining their behavioural assumptions.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -65,6 +71,18 @@ Select both endpoints of `#game-theory-and-decision-theory` learning assertions 
 *Verification evidence.* `lince lingua check` on this folder and `links.py` on the folder and on the whole `ergon` tree: results in the commit that adds this block. Calculations checked in Python with exact fractions on 2026-12-10, each by a second method: the symmetric and asymmetric rock–paper–scissors solutions (1/4, 1/2, 1/4) and value 1/12 with strategies (1/4, 5/12, 1/3) and (1/3, 5/12, 1/4), by support enumeration and by multiplying out the certificates; Nash's map fixing (2/3, 1/3) and sending (1/2, 1/2) to (3/5, 2/5), and the non-convergent matching-pennies iteration; the Bayesian Cournot outputs 3, 7/2, 5/2, profits 9, 49/4, 25/4 and the complete-information comparisons 121/9, 49/9, 82/9; the signalling intervals [1, 2], pooling wage 4/3, the intuitive-criterion interval (2/3, 4/3) and the high type's 3/2; the folk thresholds 1/2, 2/3 and 1/4 and the alternation payoffs; the Hawk–Dove ESS 2/3, its payoff 2/3 and the identity 3(y − 2/3)², the replicator path from 0.1, and conservation of the rock–paper–scissors product to nine digits; the Ellsberg contradiction and maxmin values; the airport Shapley values (2, 4, 10) by all orders and by segments, the glove core and Shapley value; the Rubinstein shares and the Nash solution x = 100/3; all plurality, runoff, Borda and pairwise counts and an exhaustive search of misreports; and the canal's Shapley value, 31 core constraints for three rules, enforcement thresholds 1/3 and 3/10, and median-voter contests. Sources inspected: the Sartini et al. title page and contents; Osborne and Rubinstein's book and contents pages; List's SEP entry header and sections; the Karlin–Peres contents; the Polak lecture list. Not inspected: chapter bodies of the books (Osborne–Rubinstein requires registration), Ferguson's notes, and Ostrom's work.
 
 **Continue:** [Begin with a decision table and compare choice rules](foundations/Decision-tables-and-choice-rules.lingua#r_7BA4FSB795CC74NT7QBRR4PTFW).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Prove truthful bidding in a private-value auction](advanced/Prove-truthful-bidding-in-a-private-value-auction.lingua#r_7WAZ6X0MPG3G6KRWRE4NMN88JG)
+- [Construct a stable matching](advanced/Construct-a-stable-matching.lingua#r_2ZQC2WQQDTYSY613N0ZS19DXHG)
+- [Compute congestion and the price of anarchy](advanced/Compute-congestion-and-the-price-of-anarchy.lingua#r_5KX4QKFS56CNKBA5TMDZ53TV50)
+- [Audit a collective judgement under uncertainty](advanced/Audit-a-collective-judgement-under-uncertainty.lingua#r_5STMXJEN6M0AF6F0V4P2NKD8TT)
+- [Distinguish learning dynamics from solution computation](advanced/Distinguish-learning-dynamics-from-solution-computation.lingua#r_0G9NJGMEEMTPDDXGBQ3VEAHAT1)
+- [Investigate governance claims against irrigation evidence](advanced/Investigate-governance-claims-against-irrigation-evidence.lingua#r_3PSGAJE81YCNNQYYZ66Q2JDQJJ)
+
+The advanced study develops design, stable allocation, network inefficiency, aggregation and learning, and tests proposed mechanisms against Ostrom’s empirical material. The completion report preserves a source denominator discrepancy and distinguishes toy payoffs from observed institutions.
+
 } r_2Z4K5GNESAAA2QEDAD1HSKMC8M
 
 Extension @game-theory-and-decision-theory "lince.vocabulary" {

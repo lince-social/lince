@@ -1,3 +1,8 @@
+Import "advanced/Separate-a-parameter-from-an-observable-combination.lingua"
+Import "advanced/Update-uncertain-state-with-an-observation.lingua"
+Import "advanced/Follow-waves-and-shocks-by-characteristics.lingua"
+Import "advanced/Match-a-rapidly-varying-phase-to-a-slow-envelope.lingua"
+Import "advanced/Investigate-a-network-model-with-competing-mechanisms.lingua"
 Import "Sources.lingua"
 Import "foundations/A-modelling-question-and-a-system-boundary.lingua"
 Import "foundations/Assumptions-variables-and-units.lingua"
@@ -18,7 +23,7 @@ Import "models/Regular-and-singular-perturbation.lingua"
 Import "models/Optimization-based-models.lingua"
 Import "models/Investigate-uncertainty-and-chance-in-an-epidemic-model.lingua"
 
-Applied mathematics and mathematical modelling (@applied-mathematics-and-mathematical-modelling: 0, is #chapter, #outline, #applied-mathematics-and-mathematical-modelling "foundations/A-modelling-question-and-a-system-boundary.lingua#r_6JSX389SVKE0S9VFCSYAJNN4Y8") { r_1TNNPVRP2TYCN2GW6FYAJYQAW4
+Applied mathematics and mathematical modelling (@applied-mathematics-and-mathematical-modelling: 0, is #chapter, #applied-mathematics-and-mathematical-modelling "foundations/A-modelling-question-and-a-system-boundary.lingua#r_6JSX389SVKE0S9VFCSYAJNN4Y8") { r_1TNNPVRP2TYCN2GW6FYAJYQAW4
 Applied mathematics builds and investigates models of systems outside mathematics itself. This material connects balances, scaling, approximation, inverse problems, sensitivity, and uncertainty with physics, biology, engineering, and social coordination, focusing on useful representations and the assumptions behind their conclusions.
 
 **Where to begin.** Start with [Begin a model with a question, a purpose and a system boundary](foundations/A-modelling-question-and-a-system-boundary.lingua#r_6JSX389SVKE0S9VFCSYAJNN4Y8). The route assumes school algebra, exponentials and logarithms, and the idea of a rate of change; where calculus is used (the balance and scaling lessons), the needed facts are linked to the shared lessons that prove them. One small household water system and one brine tank run through the route, so that question, assumptions, balance, scaling, fitting, sensitivity and validation are seen acting on the same models. A reader who already writes differential-equation models can begin at the scaling lesson and return to the first two lessons for the modelling discipline they teach.
@@ -60,6 +65,17 @@ Applied mathematics builds and investigates models of systems outside mathematic
 *Verification evidence.* `lince lingua check` on this folder through the CI-built binary: `checked 28 .lingua file(s)` with no errors. `links.py` reports 0 faults on this folder and on the whole `ergon` tree of the clone. The ten new `amm-` lesson slugs and three source slugs are unique across `institute/`. Calculations checked in Python 3 on 2026-12-10, each by an independent route where one exists: the Greenshields maximum flux 1.125 vehicles/s (4050 per hour) at 0.075 per metre; wave speeds +10 and −10 m/s and the 300 s arrival time; a breaking time of about 38 s for the exercise's initial bump by numerical minimisation; the shock speed −6 m/s with its entropy check and the fan density 0.0375 per metre at 900 m after 60 s; diffusion times 1000 s, 10⁵ s and 10⁹ s and the 2.7 mm spread; front speed 4 km per year and width 5 km; the compartment eigenvalues −0.0551 and −0.5449 per hour with half-lives 12.6 h and 1.27 h, and x₁(10) ≈ 0.568 mg from the closed form against a Runge–Kutta integration; the SIR doubling time 3.47 days, peak prevalence 0.1534 and final size 0.7968 against a Runge–Kutta integration; the regular and singular root expansions against exact roots; the composite boundary-layer errors 0.086, 0.053 and 0.030 against the exact solution; the order quantity 200, cost 600 and the flat-optimum ratios 1.025 and 1.042; the linear programme's optimum 400 at (4, 8) by vertices, by duality and by grid search, and 420 with one more labour hour; and, for the investigation, dz/dR₀ ≈ 0.2727 analytically and by finite difference, the linear and Monte Carlo spreads, the extinction probabilities 0.203 and 0.5 against 2000 simulated outbreaks of each stochastic model. All data are illustrative or hypothetical and labelled so. Sources inspected on official pages on 2026-12-10: the SBMAC series list and Gramani's PDF front matter and contents (through a local text extraction); Chasnov's LibreTexts book page, preface and the contents of chapters 3 and 4; MIT 18.305 syllabus and lecture-notes pages; MIT 18.311 calendar. Not inspected: the 18.311 and 18.305 lecture-note PDFs, Chasnov's section texts, the section titles inside Langtangen–Pedersen's PDE chapter, and the SIAM handbook (HTTP 403).
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Separate a parameter from an observable combination](advanced/Separate-a-parameter-from-an-observable-combination.lingua#r_5VEA2B1P2NHTYYM5E8PEAZTN6H)
+- [Update uncertain state with an observation](advanced/Update-uncertain-state-with-an-observation.lingua#r_3HXR3H7DHS6HM7436CV6JYQA3R)
+- [Follow waves and shocks by characteristics](advanced/Follow-waves-and-shocks-by-characteristics.lingua#r_1A27X5DV2SWGYZ6X2AQ14S1PY3)
+- [Match a rapidly varying phase to a slow envelope](advanced/Match-a-rapidly-varying-phase-to-a-slow-envelope.lingua#r_2WFXNWREQCRBNZHRTM7G6MFK4Q)
+- [Investigate a network model with competing mechanisms](advanced/Investigate-a-network-model-with-competing-mechanisms.lingua#r_0T509MBN6HHSQNVX880X5F24RH)
+
+The advanced route treats inverse problems, assimilation, stochastic uncertainty, characteristics and multiscale analysis. Its independent modelling project compares mechanisms, documents identifiability and requires a revised evidence-based decision.
+
 } r_1TNNPVRP2TYCN2GW6FYAJYQAW4
 
 Extension @applied-mathematics-and-mathematical-modelling "lince.vocabulary" {

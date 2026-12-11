@@ -1,3 +1,5 @@
+Import "sources/Rips-complex.lingua"
+Import "sources/Knots.lingua"
 Import "Topology.lingua"
 Import "sources/Point-Set-Topology-Notes-Hatcher.lingua"
 Import "sources/Algebraic-Topology-Hatcher.lingua"
@@ -24,4 +26,8 @@ Hatcher's point-set notes were read through chapters 3 and 4 (their Record lists
 All four round-1 sources were checked on 2026-12-10, as each Record states: the point-set notes' title, contents and opening pages; the algebraic-topology book page, contents and chapter page (not the chapters); the 18.901 course and readings pages; Tausk's repository, README and TeX headings. Two further candidates were tried and dropped because their pages could not be reached on that date: *Topology Without Tears* (site returned 404) and the *Elementary Topology Problem Textbook* PDF (404 after a redirect). No source text, figure or PDF is stored in Lince.
 
 **Return:** [Topology](Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+
+- [The Mystery of Knots — C. N. Aneziris](sources/Knots.lingua#r_0KY4XQJ9Y7QWY1V94WZ7JX4QRX)
+
+- [Vietoris–Rips complexes — GUDHI user manual](sources/Rips-complex.lingua#r_19MQZ4G07C2FPJ0NT1DZ45D47G)
 } r_59H4YMR50KQXS8XMF008A2A9WC

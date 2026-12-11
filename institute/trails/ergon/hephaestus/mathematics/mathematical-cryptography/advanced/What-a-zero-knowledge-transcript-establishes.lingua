@@ -1,0 +1,15 @@
+Import "../Mathematical-cryptography.lingua"
+
+What a zero-knowledge transcript establishes (@mathematical-cryptography-advanced-what-a-zero-knowledge-transcript-establishes: 0, is #chapter, #part-of @mathematical-cryptography, #source "../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF", #mathematical-cryptography "Bilinear-maps-and-reductions.lingua#r_5SH1SSAP1G36YJ2R0MBV9835KF") { r_237XQ9BPSAF552QVKTB2PW0FV7
+**Read:** [A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup](../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF), the chapters on identification and proofs of knowledge.
+
+In a prime-order group use public h=gˣ. A Sigma transcript for a challenge c contains commitment t=gʳ and response z=r+cx modulo the group order. Verification gᶻ=t hᶜ follows from the group law. Check an invented arithmetic transcript in the order-11 subgroup modulo 23: g=2, x=3, r=4, c=2 give h=8, t=16 and z=10; both sides equal 12 modulo 23. For an honest verifier choose c,z uniformly and set t=gᶻh⁻ᶜ. This produces the same distribution without the witness.
+
+Special soundness is a relation between two accepting mathematical transcripts having equal commitment and distinct challenges: subtracting the response equations determines a unique witness modulo the prime order. Completeness, special soundness and honest-verifier zero knowledge refer to different quantifiers. An interactive proof may require extra reasoning for a malicious verifier, concurrent sessions or a non-interactive transformation.
+
+**Work:** Check the simulator distribution by counting possible pairs (c,z) in the tiny group. State explicitly what the simulator knows and what the verifier chooses. Identify the extra idealisation in a Fiat–Shamir argument.
+
+**Continue:** [Bilinear maps and reductions](Bilinear-maps-and-reductions.lingua#r_5SH1SSAP1G36YJ2R0MBV9835KF).
+
+**Return:** [Mathematical cryptography](../Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+} r_237XQ9BPSAF552QVKTB2PW0FV7

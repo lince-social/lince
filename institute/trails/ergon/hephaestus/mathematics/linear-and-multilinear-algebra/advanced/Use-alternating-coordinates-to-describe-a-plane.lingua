@@ -1,0 +1,15 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Use alternating coordinates to describe a plane (@linear-and-multilinear-algebra-advanced-use-alternating-coordinates-to-describe-a-plane: 0, is #chapter, #part-of @linear-and-multilinear-algebra, #source "../sources/Minimal-Polynomial-Bilinear-Forms-Exterior-Powers-Conrad.lingua#r_0BNTKSE8KR0A6ZDBN6PKCGYCJ4", #linear-and-multilinear-algebra "Bound-eigenvalue-movement-and-inspect-pseudospectra.lingua#r_0TQBRF8JVQNV3E02AHCVEQ86B9") { r_5M6D1P5EKZQFWXYFX2GG079SCG
+**Read:** [The Minimal Polynomial, Bilinear Forms and Exterior Powers — Keith Conrad](../sources/Minimal-Polynomial-Bilinear-Forms-Exterior-Powers-Conrad.lingua#r_0BNTKSE8KR0A6ZDBN6PKCGYCJ4), the exterior-powers and bilinear-form notes.
+
+An oriented plane spanned by u,v gives a decomposable bivector u∧v. Replacing the basis multiplies it by the transition determinant, so its projective class identifies the plane. In four dimensions the six minors pᵢⱼ satisfy p₁₂p₃₄−p₁₃p₂₄+p₁₄p₂₃=0, obtained by expanding (u∧v)∧(u∧v)=0. This is the Plücker relation in characteristic zero. Differential forms evaluate such oriented tangent planes and inherit the pullback determinant rule.
+
+A nondegenerate alternating form on a 2m-dimensional space gives a symplectic pairing; successively split a pair e,f with ω(e,f)=1 and take its orthogonal complement. Hermitian forms instead conjugate one argument. Positivity allows unitary diagonalisation of self-adjoint maps. Over finite fields the existence of isotropic vectors depends on the form and field, so the real positivity argument need not survive.
+
+**Work:** Calculate the six minors for u=(1,0,1,0),v=(0,1,0,1) and verify the relation. Show that the determinant form on a plane over 𝔽₂ is nondegenerate although ω(v,v)=0 for every v. Explain a parity-check map over that field.
+
+**Continue:** [Bound eigenvalue movement and inspect pseudospectra](Bound-eigenvalue-movement-and-inspect-pseudospectra.lingua#r_0TQBRF8JVQNV3E02AHCVEQ86B9).
+
+**Return:** [Linear and multilinear algebra](../Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
+} r_5M6D1P5EKZQFWXYFX2GG079SCG

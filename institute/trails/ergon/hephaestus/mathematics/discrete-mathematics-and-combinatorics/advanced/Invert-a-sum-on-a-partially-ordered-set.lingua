@@ -1,0 +1,15 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Invert a sum on a partially ordered set (@discrete-mathematics-and-combinatorics-advanced-invert-a-sum-on-a-partially-ordered-set: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics, #source "../sources/Bogart-Combinatorics-Through-Guided-Discovery.lingua#r_V5NCX8C6Z24NFVPNPGFCPEZDEA", #discrete-mathematics-and-combinatorics "Read-symmetric-functions-through-shape.lingua#r_2RT7PY712G73XY24SN2PSGN6GM") { r_2CXEGPNF6W0205567V8HYZS0QS
+**Read:** [Combinatorics Through Guided Discovery — Kenneth P. Bogart](../sources/Bogart-Combinatorics-Through-Guided-Discovery.lingua#r_V5NCX8C6Z24NFVPNPGFCPEZDEA), the inclusion–exclusion exercises, generalised here by the incidence algebra.
+
+For a finite poset, let F(x)=Σᵧ≤ₓ f(y). Define μ(x,x)=1 and μ(x,y)=−Σₓ≤z<y μ(x,z). Switching two finite sums shows f(x)=Σᵧ≤ₓ μ(y,x)F(y). On a Boolean lattice μ(S,T)=(−1) to the power of the number of added elements; its alternating sums vanish by the binomial theorem. On divisors of n the same recursion gives the arithmetic Möbius function.
+
+If F(d)=2ᵈ counts binary words whose period divides d, the number with exact period 6 is 64−8−4+2=54. Dividing by 6 gives nine primitive binary necklaces because all their orbits have six elements; using that divisor for all words would miscount periodic necklaces.
+
+**Work:** Compute exact-period counts for all divisors of 12 by the recursion and by constructing words. Explain why the orbit argument must follow the inversion.
+
+**Continue:** [Read symmetric functions through shape](Read-symmetric-functions-through-shape.lingua#r_2RT7PY712G73XY24SN2PSGN6GM).
+
+**Return:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_2CXEGPNF6W0205567V8HYZS0QS

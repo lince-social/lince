@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Investigate representation and perturbation evidence (@linear-and-multilinear-algebra-advanced-investigate-representation-and-perturbation-evidence: 0, is #chapter, #part-of @linear-and-multilinear-algebra, #source "../sources/Linear-Algebra-Done-Wrong-Treil.lingua#r_0NP5NBX0RVER3EQY76CTQ3QXJV") { r_1YCAH4R799XEE178EJ7X8D819B
+**Read:** [Linear Algebra Done Wrong — Sergei Treil](../sources/Linear-Algebra-Done-Wrong-Treil.lingua#r_0NP5NBX0RVER3EQY76CTQ3QXJV), the invariant-subspace and spectral sections with the round-2 numerical Jordan investigation.
+
+Construct a portfolio with three representations of the same operator: a matrix in a supplied basis, its polynomial-module presentation and its action on selected vectors. For a cyclic representation of a group, a change of basis preserves trace; if the generator satisfies gᵐ=I, its minimal polynomial divides tᵐ−1. In characteristic dividing m that polynomial can repeat factors. The 𝔽₂ matrix [[1,1],[0,1]] squares to I yet has only one eigenline. Over ℂ any involution decomposes into ±1 eigenspaces. Compare finite and infinite dimensions using the unilateral shift on square-summable sequences: it is an isometry with proper closed range, contradicting the finite-dimensional equivalence between injectivity and surjectivity.
+
+**Work:** Choose two fields and two perturbation scales; provide independently checked invariants, an exact decomposition, a norm-bound proof and a case where computed eigenvalues obscure structure. Critique a purported “rank” using the tensor construction and revise the conclusion with a specified noise model. Continue into group representations, coding, quantum operators or functional analysis after defending the portfolio.
+
+**Continue:** [Linear and multilinear algebra](../Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
+
+**Return:** [Linear and multilinear algebra](../Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
+} r_1YCAH4R799XEE178EJ7X8D819B

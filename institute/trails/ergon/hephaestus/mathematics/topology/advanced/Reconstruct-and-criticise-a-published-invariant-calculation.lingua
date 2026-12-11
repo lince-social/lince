@@ -1,0 +1,15 @@
+Import "../Topology.lingua"
+
+Reconstruct and criticise a published invariant calculation (@trail-topology-advanced-reconstruct-and-criticise-a-published-invariant-calculation: 0, is #chapter, #part-of @trail-topology, #source "../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149") { r_16YX9MWNWDBJC48QTQC7Y6GESW
+**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), §2.2, cellular homology examples for closed orientable and nonorientable surfaces.
+
+An orientable genus g surface admits one 0-cell, 2g 1-cells and one 2-cell attached along a product of commutators. In the cellular chain complex the exponent sum of each edge in the attaching word is zero. Thus integer homology is ℤ in degrees 0 and 2 and ℤ²ᵍ in degree 1. A nonorientable surface with word a₁²⋯aₖ² instead has ∂₂(1)=(2,…,2); Smith reduction gives H₁=ℤᵏ⁻¹⊕ℤ/2 and no H₂. At χ=0 the torus and Klein bottle therefore separate by integral homology although their Euler counts agree.
+
+Reconstruct the argument using a different decomposition, label all orientations and vary the coefficient field. Over 𝔽₂ the factor 2 vanishes, so both surfaces have the same mod-two Betti numbers. The original classification relied on finite triangulability and compact connected surfaces. Arbitrary products in Tychonoff and local hypotheses in covering-space classification bring in additional assumptions that this finite calculation never uses.
+
+**Work:** Deliver an independent chain computation, a map-induced check and a counterexample to replacing integral homology by Euler characteristic. Identify where simple connectivity, local path connectivity and semilocal simple connectivity enter the universal-cover theorem. Revise the proof after changing coefficients and explain which geometry or data-analysis question warrants the next invariant.
+
+**Continue:** [Topology](../Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+
+**Return:** [Topology](../Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+} r_16YX9MWNWDBJC48QTQC7Y6GESW

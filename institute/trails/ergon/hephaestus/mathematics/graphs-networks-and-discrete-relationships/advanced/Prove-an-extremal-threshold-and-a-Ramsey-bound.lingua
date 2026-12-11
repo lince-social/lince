@@ -1,0 +1,13 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Prove an extremal threshold and a Ramsey bound (@graphs-networks-and-discrete-relationships-advanced-prove-an-extremal-threshold-and-a-ramsey-bound: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD", #graphs-networks-and-discrete-relationships "Recognise-a-minor-and-bound-a-tour.lingua#r_3RTR2XTAS2TWRKXWYV64WWN42V") { r_2F89TCDE331T51P8EYDYRHRHHV
+**Read:** [Applied Combinatorics — Mitchel T. Keller and William T. Trotter](../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD), the graph colouring and Ramsey passages.
+
+In a triangle-free graph, endpoints of any edge have disjoint neighbour sets, so d(u)+d(v)≤n. Sum over edges to get Σd(v)²≤nm. Cauchy–Schwarz bounds the left side below by (2m)²/n, hence m≤n²/4. A balanced complete bipartite graph attains the integer bound. For R(3,3), among five incident edges at a vertex of K₆ at least three share a colour. Either two of those neighbours are joined in that colour or all three form a triangle in the other. A five-cycle coloured red with its complement blue supplies the matching lower bound.
+
+**Work:** Characterise the equality conditions for even n. Compare these proofs: one certifies an edge-density extremum and the other forces a monochromatic configuration at fixed order.
+
+**Continue:** [Recognise a minor and bound a tour](Recognise-a-minor-and-bound-a-tour.lingua#r_3RTR2XTAS2TWRKXWYV64WWN42V).
+
+**Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+} r_2F89TCDE331T51P8EYDYRHRHHV

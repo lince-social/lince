@@ -1,0 +1,13 @@
+Import "../Geometry.lingua"
+
+Defend a geometric inference (@geometry-advanced-defend-a-geometric-inference: 0, is #chapter, #part-of @geometry, #source "../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9") { r_1QT03NTQ112MNDNY0WXDSR8NMS
+**Read:** [Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin](../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9), chapter 3 §1 on integrated curvature, with the first and second forms available for reference.
+
+A length measured on a chart establishes a length on the object only after the metric is specified. A continuous deformation can preserve orientation and vertex incidence while altering every length. Conversely a cylinder and a plane can locally agree on lengths though their normal curvatures differ. To defend a conclusion, specify the class of allowed coordinate changes and physical deformations and prove the claimed observable is invariant under precisely those changes.
+
+**Work:** Present one curve, hull or surface from the project with a proof, an independent computation and a failure case. Revise after a reviewer changes measurement scale or regularity. Continue with topology for invariants of deformation, calculus for differential forms, and geodesy for reference frames and field observations.
+
+**Continue:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_1QT03NTQ112MNDNY0WXDSR8NMS

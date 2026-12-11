@@ -1,0 +1,7 @@
+Import "../Mathematical-cryptography.lingua"
+
+NIST post-quantum standards — FIPS 203, 204 and 205 (@mathematical-cryptography-src-nist-pqc: 0, is #reference, #part-of @mcr-sources) { r_2GS1RBKYC8HZMABHYZWXG7WRKY
+National Institute of Standards and Technology, US federal standards, August 2024, English. [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) defines the module-lattice key-encapsulation mechanism, including encapsulation and decapsulation in §7. [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) specifies a module-lattice signature scheme and [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) a stateless hash-based signature scheme. Consult each landing page for errata and publication history. Publicly readable government publications. The toy lattice exercises below do not instantiate these standards.
+
+**Return:** [Sources](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_2GS1RBKYC8HZMABHYZWXG7WRKY

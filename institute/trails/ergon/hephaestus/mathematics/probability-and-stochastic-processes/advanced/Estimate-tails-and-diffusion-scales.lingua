@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Estimate tails and diffusion scales (@probability-and-stochastic-processes-advanced-estimate-tails-and-diffusion-scales: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Investigate-the-timing-of-a-real-renewal-model.lingua#r_7G2EK7DPFKXA7AZC7D3WHA4W4X") { r_0AV53ZED6F85M1P7EGQS9FAAP8
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), sections on exponential bounds and Brownian motion.
+
+For iid Bernoulli(p), Markov’s inequality applied to exp(tΣXᵢ) bounds P(mean≥a) by [exp(−ta)(1−p+peᵗ)]ⁿ for a>p. Minimising yields exponent −nD(a‖p), where D=a log(a/p)+(1−a)log((1−a)/(1−p)). This is an upper bound, not an exact probability. Typical O(√n) fluctuations instead motivate Brownian scaling. Brownian increments over duration h have variance h. Their squared sum over n equal steps on [0,T] has mean T and variance 2T²/n, converging in L² to T.
+
+The identity Bₜ²−B₀²=2ΣBᵢΔBᵢ+Σ(ΔBᵢ)² explains the extra t term in the Itô formula for the square. Evaluating the integrand at the left endpoint matters. A smooth deterministic chain rule would lose the nonvanishing quadratic variation.
+
+**Work:** Compare the exact binomial tail for n=8,p=1/2,a=3/4 with the exponential bound. Compute the variance of the quadratic-variation sum after halving h and explain why replacing Brownian increments with differentiable ones changes the limit.
+
+**Continue:** [Investigate the timing of a real renewal model](Investigate-the-timing-of-a-real-renewal-model.lingua#r_7G2EK7DPFKXA7AZC7D3WHA4W4X).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_0AV53ZED6F85M1P7EGQS9FAAP8

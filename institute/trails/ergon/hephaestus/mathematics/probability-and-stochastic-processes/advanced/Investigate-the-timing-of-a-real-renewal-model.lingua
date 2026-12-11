@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Investigate the timing of a real renewal model (@probability-and-stochastic-processes-advanced-investigate-the-timing-of-a-real-renewal-model: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Faithful.lingua#r_67H854FBVMGK484TEJ4T4KD4KJ") { r_7G2EK7DPFKXA7AZC7D3WHA4W4X
+**Read:** [Old Faithful waiting times — R datasets](../sources/Faithful.lingua#r_67H854FBVMGK484TEJ4T4KD4KJ), the units, ordering and rounding warning for faithful, then retrieve the public table.
+
+Treat each recorded waiting time as the interval to the next eruption. There are 272 rows with sample mean 70.8971 minutes and sample variance 184.8233 square minutes. An exponential waiting model fitted by its mean predicts variance about 5026 square minutes. The observed discrepancy challenges a memoryless arrival model; regularity, heterogeneous regimes and dependence are distinct alternatives. Fit alternatives before inspecting the last 72 rows. In the first 200 rows the mean wait is 71.055. Splitting by preceding eruption duration below 3 minutes gives group sizes 71 and 129 with mean waits 54.5493 and 80.1395 minutes. The final 72 waits have mean squared prediction error 186.2432 for the common mean and 39.3810 for the two-group rule.
+
+Preserved row order supports a prospective-style comparison but is not a timestamp or proof of independent sampling. R describes a more complete dataset and rounded durations. Extrapolation to other years or geysers therefore needs new evidence. The conditional rule predicts a wait after duration is observed, a materially different task from scheduling before eruption.
+
+**Work:** Reproduce counts, estimates and held-out scores from the external table. Pre-register a second split rule, inspect conditional residual autocorrelations and compare blocked resampling with iid uncertainty. Alter a rounding assumption or prediction time, revise the stochastic model and report which observational limitation remains. Continue to statistics for model criticism, physics for diffusion or engineering for reliability.
+
+**Continue:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_7G2EK7DPFKXA7AZC7D3WHA4W4X

@@ -1,0 +1,7 @@
+Import "../Algebra.lingua"
+
+Computing with polynomial ideals — SageMath reference (@algebra-source-sage-ideals: 0, is #reference, #part-of @alg-sources) { r_6R3ZGFWR0DPGN7AEPCB09ZKAX8
+SageMath contributors, polynomials reference, version 10.10, English. The [multivariate polynomial ideals entry](https://doc.sagemath.org/html/en/reference/polynomial_rings/sage/rings/polynomial/multi_polynomial_ideal.html) is public HTML. Inspect the introductory Gröbner basis example and the groebner_basis and reduce entries. The implementation and documentation carry project and per-file notices. This trail links the reference and constructs its own paper example.
+
+**Return:** [Algebra sources](../Sources.lingua#r_2N56FB0DMFDJAH9A10GNQ6RZ2G).
+} r_6R3ZGFWR0DPGN7AEPCB09ZKAX8

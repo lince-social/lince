@@ -1,0 +1,15 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Investigate a measured social network and its assumptions (@graphs-networks-and-discrete-relationships-advanced-investigate-a-measured-social-network-and-its-assumptions: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Network-evidence.lingua#r_3VK89XG9RRZRWRCQKGJVP1AFEV") { r_31J3YM1ECFZTXD5F8G4XDW860H
+**Read:** [A measured club network and spectral cut bounds](../sources/Network-evidence.lingua#r_3VK89XG9RRZRWRCQKGJVP1AFEV), the graph construction, edge weights and observed club labels.
+
+Rebuild Zachary’s 34-member club graph from the NetworkX representation. Treating each nonzero recorded pair as one undirected edge gives 78 edges. Use the observed split only for evaluation. Eleven edges cross it, and the side volumes are 81 and 75, so conductance is 11/75≈0.1467. Check by summing endpoint degrees independently from the cut count. Preserve node identifiers and specify how asymmetric entries in the published software array become one undirected edge. Weights and labels have different meanings.
+
+A spread model might transmit on each active contact with probability p. For a node with two independent active neighbours the next-step chance is 1−(1−p)²; correlated meetings or directed dependency invalidate that calculation. A fast simulated cascade is not evidence of how the actual club split. A supply network likewise requires directed dependencies, capacity and substitutions before contact centrality becomes a service-risk estimate.
+
+**Work:** Compare a degree-based baseline, a spectral sweep and observed labels. Repeat with weighted contacts, record ambiguous members, and distinguish optimizing conductance from predicting the historical split. Deliver raw provenance, reproducible graph construction, an independent check, a competing mechanism and a revision after changing the edge model. Continue to infrastructure networks, epidemic models using published aggregate data or approximation algorithms.
+
+**Continue:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+
+**Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+} r_31J3YM1ECFZTXD5F8G4XDW860H

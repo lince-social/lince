@@ -1,0 +1,15 @@
+Import "../Mathematical-cryptography.lingua"
+
+Bilinear maps and reductions (@mathematical-cryptography-advanced-bilinear-maps-and-reductions: 0, is #chapter, #part-of @mathematical-cryptography, #source "../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF", #mathematical-cryptography "Sharing-a-secret-and-verifying-shares.lingua#r_1V93EFNMR965J0GRRA7V5NAWJZ") { r_5SH1SSAP1G36YJ2R0MBV9835KF
+**Read:** [A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup](../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF), pairings, signatures and random-oracle proof methods.
+
+A pairing e:G₁×G₂→G_T is bilinear and nondegenerate, so e(aP,bQ)=e(P,Q)^(ab). For a consistency check take abstract generators of groups of order 7 and exponents 3 and 5: the result is e(P,Q)¹. Bilinearity lets a verifier compare products in exponents. For a pairing signature in the appropriate groups with public xQ and signature xH(m), verification compares e(xH(m),Q) to e(H(m),xQ). This equality establishes correctness; unforgeability also requires a security definition, hardness assumption and a proof.
+
+A reduction translates a successful adversary into a solver for a stated problem. If a proof guesses one of q=256 target positions, its success guarantee may lose a factor 256, or eight bits of advantage at the same resource scale. A tight proof can still have time overhead. A programmable random oracle is an ideal random function whose replies a proof may set consistently. A standard-model reduction cannot assume access to this ideal object.
+
+**Work:** Draw the direction of both the correctness implication and the reduction. For adversary advantage 2⁻²⁰ and loss 256, compute the guaranteed solver advantage ignoring other terms. List the resource and oracle assumptions needed before interpreting it.
+
+**Continue:** [Sharing a secret and verifying shares](Sharing-a-secret-and-verifying-shares.lingua#r_1V93EFNMR965J0GRRA7V5NAWJZ).
+
+**Return:** [Mathematical cryptography](../Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+} r_5SH1SSAP1G36YJ2R0MBV9835KF

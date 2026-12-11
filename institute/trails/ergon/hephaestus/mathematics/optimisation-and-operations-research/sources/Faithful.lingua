@@ -1,0 +1,7 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Old Faithful waiting times — R datasets (@optimisation-and-operations-research-src-faithful: 0, is #reference, #part-of @opt-sources) { r_3EMMNHZ6SHTH99K9H17TB6E9FX
+R Core Team, datasets package, English R development manual, dataset faithful supplied by W. Härdle. The [dataset description](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/faithful.html) defines 272 pairs of an eruption duration and the waiting time to the next eruption, both in minutes. It warns about rounding and distinguishes the Azzalini–Bowman version. The [readable table](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/datasets/faithful.csv) is a public CSV mirror; the package data and documentation are distributed with R, whose help source declares GPL-2-or-later. Use the collection in its given row order. No dataset is committed.
+
+**Return:** [Sources](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_3EMMNHZ6SHTH99K9H17TB6E9FX

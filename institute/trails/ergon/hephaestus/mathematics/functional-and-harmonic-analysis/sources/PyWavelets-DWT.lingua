@@ -1,0 +1,7 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Discrete Wavelet Transform — PyWavelets (@functional-and-harmonic-analysis-src-pywavelets-dwt: 0, is #reference, #part-of @fha-sources) { r_1HTEX8DXV6ESTNJACB2QXJH95K
+The PyWavelets developers, English [discrete wavelet transform reference](https://pywavelets.readthedocs.io/en/latest/ref/dwt-discrete-wavelet-transform.html). The [documentation source](https://github.com/PyWavelets/pywt/blob/main/doc/source/ref/dwt-discrete-wavelet-transform.rst) explains approximation and detail coefficients, signal extension modes, single-level dwt and multilevel wavedec. The source examples include Haar analysis of short signals. Publicly readable project documentation.
+
+**Return:** [Sources](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
+} r_1HTEX8DXV6ESTNJACB2QXJH95K

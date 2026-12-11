@@ -1,0 +1,15 @@
+Import "../Statistics-and-inference.lingua"
+
+Fit counts and correlated groups (@statistics-and-inference-advanced-fit-counts-and-correlated-groups: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2", #statistics-and-inference "Control-multiplicity-and-causal-claims.lingua#r_0EV0RXT8F4F45SP2Q39ZZT0GG5") { r_7PJ2XJQ9NM696DG7SAKGG2MQNA
+**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), the regression and generalised linear model slides, compared to the round-2 partial-pooling study.
+
+A Poisson count with exposure e can use log μ=log e+β₀+β₁x. Doubling e doubles the expected count, holding rate fixed. Variance larger than the mean can reflect heterogeneity or dependence. If yᵢⱼ=μ+bᵢ+εᵢⱼ with independent zero-mean group effects and errors, measurements in a group have covariance Var b. Their difference cancels b whereas treating all measurements as independent understates uncertainty for group-level effects.
+
+With group variance 3 and residual variance 1, intraclass correlation is 3/4. For four observations per group, the variance of the mean within a randomly selected group is 3+1/4, not 4/4. A temporal or spatial covariance model similarly changes the effective independent information.
+
+**Work:** Simulate on paper two groups with four measurements, then recompute the variance using the sum of pairwise covariances. Design an exposure offset and an appropriate group split for counts recorded by monitoring site.
+
+**Continue:** [Control multiplicity and causal claims](Control-multiplicity-and-causal-claims.lingua#r_0EV0RXT8F4F45SP2Q39ZZT0GG5).
+
+**Return:** [Statistics and inference](../Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+} r_7PJ2XJQ9NM696DG7SAKGG2MQNA

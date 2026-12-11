@@ -1,0 +1,13 @@
+Import "../Information-and-coding-theory.lingua"
+
+Lossy source coding and distortion budgets (@information-and-coding-theory-advanced-lossy-source-coding-and-distortion-budgets: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7", #information-and-coding-theory "Capacity-in-two-languages.lingua#r_1XTN16QS85JE4JR9ES8P221RE8") { r_3PB6G0PY4MMV4SZRC5TY2FWVH4
+**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), rate-distortion theorem and binary source with Hamming distortion.
+
+For uniform independent binary symbols and expected Hamming distortion D≤1/2, the rate-distortion function is 1−h₂(D) bits per symbol. Write X as reproduction X̂ plus the error bit modulo two. H(X∣X̂)≤h₂(D), hence I(X;X̂)≥1−h₂(D). Equality is possible in the test distribution by taking X̂ uniform and an independent Bernoulli(D) error. The coding theorem turns that distribution into asymptotic block codes at rates above the bound. At D=0.1 the limit is about 0.531 bits per symbol. A particular short code may miss it substantially.
+
+**Work:** Enumerate the four two-bit inputs for a codebook {00,11}, breaking ties toward 00. Compute the average distortion per symbol and its rate. Compare with the theoretical limit at that distortion and identify the block-length assumption.
+
+**Continue:** [Capacity in two languages](Capacity-in-two-languages.lingua#r_1XTN16QS85JE4JR9ES8P221RE8).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_3PB6G0PY4MMV4SZRC5TY2FWVH4

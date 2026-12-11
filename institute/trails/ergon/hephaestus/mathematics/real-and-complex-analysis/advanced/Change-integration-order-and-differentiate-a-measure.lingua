@@ -1,0 +1,15 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Change integration order and differentiate a measure (@real-and-complex-analysis-advanced-change-integration-order-and-differentiate-a-measure: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4", #real-and-complex-analysis "Continue-a-holomorphic-function-and-count-zeros.lingua#r_12F6P1G4CFXYA56HBBNEM68ZB8") { r_7KPDSVT1FRNTZ5QQFZTD34J5CJ
+**Read:** [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4), the product measure, Fubini and Radon–Nikodym sections.
+
+Tonelli gives equal iterated integrals for nonnegative measurable functions even if infinite. For signed integrands, absolute integrability allows application separately to positive and negative parts. Counting measure on positive integers exposes the danger: an array has +1 on the diagonal and −1 immediately to its right. Each row sums to zero; summing columns first gives 1. Its absolute sum diverges.
+
+A measure ν(A)=∫A 2x dx on [0,1] has density 2x relative to length. Adding a point mass at 1/2 destroys absolute continuity; the jump cannot be supplied by an integrable density. A Riemann–Stieltjes integral against a step with jump one samples a continuous integrand at the jump. This is how discrete and continuous mass coexist. Lᵖ identifies functions equal almost everywhere; evaluation at an individual point cannot in general be an operation on these equivalence classes.
+
+**Work:** Verify ν([0,t])=t² and separate the singular part after adding the atom. Give two representatives of one L² class that a point-evaluation rule would distinguish.
+
+**Continue:** [Continue a holomorphic function and count zeros](Continue-a-holomorphic-function-and-count-zeros.lingua#r_12F6P1G4CFXYA56HBBNEM68ZB8).
+
+**Return:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_7KPDSVT1FRNTZ5QQFZTD34J5CJ

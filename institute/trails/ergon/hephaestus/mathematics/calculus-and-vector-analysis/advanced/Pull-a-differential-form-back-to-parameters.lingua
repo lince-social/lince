@@ -1,0 +1,15 @@
+Import "../Calculus-and-vector-analysis.lingua"
+
+Pull a differential form back to parameters (@calculus-and-vector-analysis-advanced-pull-a-differential-form-back-to-parameters: 0, is #chapter, #part-of @calculus-and-vector-analysis, #source "../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y", #calculus-and-vector-analysis "Prove-the-boundary-identity-in-a-chart.lingua#r_149T77S65Z5KWG5KR28JEPER3V") { r_4GE131XSD3SE65XZJW5KD87A9Q
+**Read:** [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y), §4.7, wedge products and integration of forms.
+
+At a point a 1-form takes a velocity and returns a number linearly. A 2-form accepts two velocities, reverses sign if their order is swapped and vanishes on parallel pairs. For polar coordinates x=r cos θ and y=r sin θ, expand dx∧dy. Terms with dr∧dr or dθ∧dθ vanish; reversing dθ∧dr changes sign. The coefficient becomes r(cos²θ+sin²θ)=r. The factor r is the signed area of the coordinate parallelogram, which vanishes at the polar origin.
+
+For θ from 0 to π/2 and r from 1 to 2, integration of dx∧dy gives 3π/4. Swapping parameter order while keeping the old orientation reverses the sign. For the 1-form x dy−y dx, substitution on a circle of radius R yields R² dθ. A line integral and an area integral have inherited their signs from the same antisymmetry.
+
+**Work:** Pull x dy−y dx back to the straight radial edge and to each circular edge of the quarter-annulus. Check the sum against twice its area. Explain why absolute values of every coefficient would lose orientation.
+
+**Continue:** [Prove the boundary identity in a chart](Prove-the-boundary-identity-in-a-chart.lingua#r_149T77S65Z5KWG5KR28JEPER3V).
+
+**Return:** [Calculus and vector analysis](../Calculus-and-vector-analysis.lingua#r_3162WTR2P83XKAKSGCKV4486EV).
+} r_4GE131XSD3SE65XZJW5KD87A9Q

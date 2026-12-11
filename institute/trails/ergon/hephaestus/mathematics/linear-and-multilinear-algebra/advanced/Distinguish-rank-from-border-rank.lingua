@@ -1,0 +1,15 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Distinguish rank from border rank (@linear-and-multilinear-algebra-advanced-distinguish-rank-from-border-rank: 0, is #chapter, #part-of @linear-and-multilinear-algebra, #source "../sources/Tensor-Products-Conrad.lingua#r_1AS3RE76R85QHJHR69N8XN75KM", #linear-and-multilinear-algebra "Use-alternating-coordinates-to-describe-a-plane.lingua#r_5M6D1P5EKZQFWXYFX2GG079SCG") { r_54BAQ802SCK44TM16VTSZXZD1R
+**Read:** [Tensor Products, parts I and II — Keith Conrad](../sources/Tensor-Products-Conrad.lingua#r_1AS3RE76R85QHJHR69N8XN75KM), the tensor product universal property and multilinear maps.
+
+Write a,b for independent vectors in a two-dimensional real space. The tensor W=b⊗a⊗a+a⊗b⊗a+a⊗a⊗b is the limit of ((a+εb)⊗³−a⊗³)/ε as ε→0. Every approximant has rank at most two. W has rank three: its two matrix slices span S={[[s,t],[t,0]]}. A matrix here has determinant −t², so S contains only one rank-one direction. A two-term tensor with independent slices would span two independent rank-one directions, a contradiction. The displayed three terms supply the matching upper bound. Thus rank≤2 is not closed for third-order tensors.
+
+An optimisation seeking the closest rank-two tensor to W has infimum zero without a minimiser. Its diverging coefficients cancel; small residuals do not certify well-conditioned component estimates. Contrast matrices, where vanishing minors close rank-bounded sets.
+
+**Work:** Expand the approximation including its O(ε) and O(ε²) terms. Estimate error and coefficient magnitudes as ε shrinks; test two different norms. Identify the exact step in a matrix best-rank argument that fails here.
+
+**Continue:** [Use alternating coordinates to describe a plane](Use-alternating-coordinates-to-describe-a-plane.lingua#r_5M6D1P5EKZQFWXYFX2GG079SCG).
+
+**Return:** [Linear and multilinear algebra](../Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
+} r_54BAQ802SCK44TM16VTSZXZD1R

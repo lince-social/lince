@@ -1,0 +1,15 @@
+Import "../Game-theory-and-decision-theory.lingua"
+
+Prove truthful bidding in a private-value auction (@game-theory-and-decision-theory-advanced-prove-truthful-bidding-in-a-private-value-auction: 0, is #chapter, #part-of @game-theory-and-decision-theory, #source "../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0", #game-theory-and-decision-theory "Construct-a-stable-matching.lingua#r_2ZQC2WQQDTYSY613N0ZS19DXHG") { r_7WAZ6X0MPG3G6KRWRE4NMN88JG
+**Read:** [Game Theory, Alive — Anna R. Karlin and Yuval Peres](../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0), chapters 14–16 on auctions, incentive compatibility and revenue equivalence.
+
+In a second-price auction, fix the largest rival bid b. Winning yields value v−b; losing yields zero. If v>b a bid high enough to win is optimal; if v<b losing is optimal. Bidding v achieves both decisions regardless of rivals, subject to tie handling. This dominant-strategy proof uses quasilinear private values. In direct revelation a type reports to an allocation-and-payment rule; any equilibrium of an indirect mechanism can be simulated by a direct mechanism which maps a report to that type’s equilibrium action. Truthful reporting is then an equilibrium under the original information and deviation model.
+
+For iid uniform values and two risk-neutral bidders the symmetric first-price bid v/2 maximises (v−b)2b against that same bid schedule on its support. Expected revenue equals half the expected maximum, 1/3; the second-price expected minimum is also 1/3. Revenue equivalence in general requires the same allocation probabilities and boundary utilities plus distributional and incentive assumptions.
+
+**Work:** Integrate the two order-statistic expectations. Add a reserve price or risk aversion and specify which assumptions must be reconsidered; do not infer equality merely from the example.
+
+**Continue:** [Construct a stable matching](Construct-a-stable-matching.lingua#r_2ZQC2WQQDTYSY613N0ZS19DXHG).
+
+**Return:** [Game theory and decision theory](../Game-theory-and-decision-theory.lingua#r_2Z4K5GNESAAA2QEDAD1HSKMC8M).
+} r_7WAZ6X0MPG3G6KRWRE4NMN88JG

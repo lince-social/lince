@@ -1,0 +1,13 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Compare recourse with worst-case planning (@optimisation-and-operations-research-advanced-compare-recourse-with-worst-case-planning: 0, is #chapter, #part-of @optimisation-and-operations-research, #source "../sources/Convex-Optimization-Boyd-Vandenberghe.lingua#r_0X4ZVN8X8CJKDHM51YMR74JSBV", #optimisation-and-operations-research "Separate-a-large-problem-into-master-and-subproblems.lingua#r_7CF6XRCPK14NM2AE56B8GG1DD3") { r_0V8CK012KFDJMX06SW8NVKH5JW
+**Read:** [Convex Optimization — Stephen Boyd and Lieven Vandenberghe](../sources/Convex-Optimization-Boyd-Vandenberghe.lingua#r_0X4ZVN8X8CJKDHM51YMR74JSBV), the convex optimisation problems chapter and its robust-constraint examples.
+
+Order q before demand d is observed; buy any shortage afterward at a higher cost. At first-stage price 1, emergency price 3 and equally likely demand 0 or 2, expected cost for q∈[0,2] is q+1.5(2−q)=3−q/2, minimised at 2. Optimising for mean demand 1 orders 1 and incurs expected cost 2.5. Robust optimisation takes the maximum over admissible demand instead of an expectation, so dependence on rare scenarios changes. Perfect foresight would average minima after observing demand and gives an optimistic lower bound.
+
+**Work:** Vary the probability of the high-demand case and find the switch point. Add holding or disposal costs, derive a different robust policy and explain which demand information justifies each choice.
+
+**Continue:** [Separate a large problem into master and subproblems](Separate-a-large-problem-into-master-and-subproblems.lingua#r_7CF6XRCPK14NM2AE56B8GG1DD3).
+
+**Return:** [Optimisation and operations research](../Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+} r_0V8CK012KFDJMX06SW8NVKH5JW

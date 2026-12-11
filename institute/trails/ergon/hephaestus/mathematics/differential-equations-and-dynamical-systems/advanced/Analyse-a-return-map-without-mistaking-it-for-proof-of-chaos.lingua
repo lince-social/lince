@@ -1,0 +1,15 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Analyse a return map without mistaking it for proof of chaos (@differential-equations-and-dynamical-systems-advanced-analyse-a-return-map-without-mistaking-it-for-proof-of-chaos: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems, #source "../sources/MIT-OCW-12-006J-Nonlinear-Dynamics-Chaos.lingua#r_71E83Y6NX7Z4W32YP36J62KBHE", #differential-equations-and-dynamical-systems "Derive-orthogonality-in-a-boundary-value-problem.lingua#r_3PRG9JNSV6P70FE3AQMZPKF6EZ") { r_4MMRND54QJ3NYCNXTX6YSHMA1J
+**Read:** [Nonlinear Dynamics: Chaos, MIT 12.006J, Fall 2022 — Daniel Rothman, MIT OpenCourseWare](../sources/MIT-OCW-12-006J-Nonlinear-Dynamics-Chaos.lingua#r_71E83Y6NX7Z4W32YP36J62KBHE), notes 15–23, Poincaré sections and the Lorenz system.
+
+A section records successive crossings of a surface in one direction. Crossings at tangencies may be missed or counted twice and interpolation creates timing error. The Lorenz system x′=σ(y−x), y′=x(ρ−z)−y, z′=xy−βz has divergence −(σ+1+β). Thus volumes contract exponentially for positive parameters, consistent with but insufficient for a strange attractor. For ρ>1 equilibria include (±√(β(ρ−1)),±√(β(ρ−1)),ρ−1). Sensitivity of one trajectory can be numerical or dynamical; convergence of statistics is a different question from pointwise trajectory agreement.
+
+A box-counting estimate of dimension uses slopes of log occupied boxes versus log inverse scale. Too coarse a grid hides structure and too fine a grid isolates sample points. A finite estimated slope is not a proof of fractality.
+
+**Work:** For σ=10,β=8/3,ρ=28 compute the equilibria and contraction rate. Define a transverse section, a direction and two independent crossing checks. Vary the sampling interval and report which return statistics persist.
+
+**Continue:** [Derive orthogonality in a boundary-value problem](Derive-orthogonality-in-a-boundary-value-problem.lingua#r_3PRG9JNSV6P70FE3AQMZPKF6EZ).
+
+**Return:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+} r_4MMRND54QJ3NYCNXTX6YSHMA1J

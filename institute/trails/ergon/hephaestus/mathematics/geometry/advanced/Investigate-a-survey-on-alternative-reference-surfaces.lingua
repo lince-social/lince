@@ -1,0 +1,15 @@
+Import "../Geometry.lingua"
+
+Investigate a survey on alternative reference surfaces (@geometry-advanced-investigate-a-survey-on-alternative-reference-surfaces: 0, is #chapter, #part-of @geometry, #source "../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9", #geometry "Defend-a-geometric-inference.lingua#r_1QT03NTQ112MNDNY0WXDSR8NMS") { r_4X4JFFKJ2R0DNT3WCFJQQWX0F5
+**Read:** [Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin](../sources/Differential-Geometry-Shifrin.lingua#r_7XFKBCRGGXKJGCNSYYT4WNC6D9), chapters 2–3 on metric length, geodesics and curvature; use the spherical reading from round 2 for comparison.
+
+Model an oblate ellipsoid by X=(a cos φ cos λ,a cos φ sin λ,c sin φ), with parametric latitude φ. Meridians have speed √(a²sin²φ+c²cos²φ), parallels a cos φ. Equatorial arc length between longitudes 0 and π/2 is πa/2. For an illustrative a=2,c=1 a spherical assumption R=2 gives meridional quadrant length π, whereas on the ellipsoid it is the integral of √(1+3sin²φ) over [0,π/2]. Simpson’s rule with four subintervals gives about 2.423. Refinement estimates integration error but leaves model error from the assumed axes and latitude convention. Parametric latitude differs from geodetic latitude except at special positions.
+
+For a real map choose documented reference axes and projection, distinguish a scale measurement on the map from ground distance, and track uncertainty from coordinates to arc length. A shortest surface route need not follow a latitude circle. Repeat with two nearby endpoints to expose cases where the difference falls below coordinate resolution.
+
+**Work:** Submit a coordinate table, chart and units, derivation, refinement sequence, independent geodesic or quadrature check, and a changed-axis sensitivity study. Challenge an apparent agreement by using angular coordinates from a different convention. Revise the survey claim with uncertainty and compare its required evidence to an imaging or manufactured-surface application.
+
+**Continue:** [Defend a geometric inference](Defend-a-geometric-inference.lingua#r_1QT03NTQ112MNDNY0WXDSR8NMS).
+
+**Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
+} r_4X4JFFKJ2R0DNT3WCFJQQWX0F5

@@ -1,0 +1,15 @@
+Import "../Topology.lingua"
+
+Compute homology and prove Euler invariance (@trail-topology-advanced-compute-homology-and-prove-euler-invariance: 0, is #chapter, #part-of @trail-topology, #source "../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149", #trail-topology "Pair-cycles-and-cochains-on-a-manifold.lingua#r_3AC66BH99B2ZNV12WS7Y1AADXA") { r_78YQNPSGDTFKV90MZE9BY0TA9Q
+**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), §2.1, simplicial boundary and comparison with singular homology, and §2.2 on Euler characteristic.
+
+Take oriented k-simplices as generators and define ∂ by the alternating sum of omitted vertices. In ∂² each pair of omissions appears twice with opposite signs. Hence every boundary is a cycle and Hₖ=ker ∂ₖ/im ∂ₖ₊₁. For a single filled triangle over ℚ the boundary ranks in dimensions one and two are 2 and 1. Chain dimensions 3,3,1 yield Betti numbers 1,0,0. Delete the face and the edge cycle survives.
+
+For a finite complex, dim Cₖ=bₖ+rank ∂ₖ+rank ∂ₖ₊₁. Alternating sums telescope, giving χ=Σ(−1)ᵏbₖ. Singular chains use all continuous simplex maps, so homeomorphisms induce chain isomorphisms. A homotopy gives a prism chain homotopy and identical induced maps. The simplicial-to-singular comparison theorem then proves topological invariance of the finite triangulation’s Euler count. Equal χ alone does not classify spaces.
+
+**Work:** Write the triangle boundary matrices and multiply them. Subdivide one edge and check the rank computation independently. State the finiteness needed for the alternating sums.
+
+**Continue:** [Pair cycles and cochains on a manifold](Pair-cycles-and-cochains-on-a-manifold.lingua#r_3AC66BH99B2ZNV12WS7Y1AADXA).
+
+**Return:** [Topology](../Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+} r_78YQNPSGDTFKV90MZE9BY0TA9Q

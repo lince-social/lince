@@ -1,6 +1,6 @@
 Import "../Geometry.lingua"
 
-Investigate measuring a field from a photograph with a projective transformation (@geom-photo-investigation: 0, is #chapter, #part-of @geometry, #source "../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ", #source "../sources/Geometria-Analitica-e-Vetorial-Miranda-Grisi-Lodovici.lingua#r_7CTD4NPDQMEKBE23G8YE3C0AGJ") { r_6B7B7XYHWF2WG16006ED8TWJPS
+Investigate measuring a field from a photograph with a projective transformation (@geom-photo-investigation: 0, is #chapter, #part-of @geometry, #source "../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ", #source "../sources/Geometria-Analitica-e-Vetorial-Miranda-Grisi-Lodovici.lingua#r_7CTD4NPDQMEKBE23G8YE3C0AGJ", #geometry "../advanced/Recover-intrinsic-distance-from-a-surface-chart.lingua#r_59CJ2T2KA816JB1P9KEDJKV6BB") { r_6B7B7XYHWF2WG16006ED8TWJPS
 **Read:** before starting, reread [Euclidean plane and its relatives — Petrunin](../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ), 15D *The perspective projection* and 15E *Projective transformations*, and, for solving linear systems by hand or machine, [Geometria Analítica e Vetorial — Miranda, Grisi and Lodovici](../sources/Geometria-Analitica-e-Vetorial-Miranda-Grisi-Lodovici.lingua#r_7CTD4NPDQMEKBE23G8YE3C0AGJ), appendix B *Matrizes e Sistemas Lineares*.
 
 This investigation asks you to recover real measurements from a single photograph of a flat field, to check them by independent geometric facts, and to estimate how much the answers can be trusted. It joins the projective lessons of this round with linear algebra and with a simple error analysis. The photograph and its numbers are invented for the exercise; write your own code and keep a record that someone else could rerun. The reference values were computed in plain Python on 2026-12-10, with exact fractions for the transformation and a separate floating-point computation for the error study.
@@ -19,7 +19,7 @@ This investigation asks you to recover real measurements from a single photograp
 
 The tools come from [Apply projective transformations and the cross-ratio](Projective-transformations-and-the-cross-ratio.lingua#r_4JDWVHJ7BKE34G3BBYG88Z50AY) and [Use affine maps and homogeneous coordinates](Affine-geometry-and-homogeneous-coordinates.lingua#r_3YNJSNMMZ57YR3JZ21QWQT3KHD). For the numerical side, see [Numerical analysis](../../numerical-analysis/Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
 
-**Continue:** round 2 ends here. Return to [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T) for the unfinished scope and the next step into round 3.
+**Continue:** [Recover intrinsic distance from a surface chart](../advanced/Recover-intrinsic-distance-from-a-surface-chart.lingua#r_59CJ2T2KA816JB1P9KEDJKV6BB).
 
 **Return:** [Geometry](../Geometry.lingua#r_76B5P2QMTDB7ED93FDFK3W954T).
 } r_6B7B7XYHWF2WG16006ED8TWJPS

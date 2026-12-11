@@ -1,0 +1,15 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+Certify barrier convergence and sensitivity (@optimisation-and-operations-research-advanced-certify-barrier-convergence-and-sensitivity: 0, is #chapter, #part-of @optimisation-and-operations-research, #source "../sources/Convex-Optimization-Boyd-Vandenberghe.lingua#r_0X4ZVN8X8CJKDHM51YMR74JSBV", #optimisation-and-operations-research "Prove-a-computational-hardness-reduction.lingua#r_031YAX1642JB7CBJ1CKWW8CFEW") { r_07Y85YJBFTF6Y5V65K0G419V59
+**Read:** [Convex Optimization — Stephen Boyd and Lieven Vandenberghe](../sources/Convex-Optimization-Boyd-Vandenberghe.lingua#r_0X4ZVN8X8CJKDHM51YMR74JSBV), §§11.2–11.5 on the central path, duality gap and self-concordant complexity.
+
+For m smooth inequalities fᵢ(x)<0, minimise t f₀(x)−Σ log(−fᵢ(x)). At an exact centring solution let λᵢ=−1/(t fᵢ(x)). These are positive, and stationarity divided by t gives dual stationarity with equality multipliers scaled accordingly. For convex objectives and constraints, x minimises the resulting Lagrangian. Thus its value gives a feasible dual lower bound f₀(x)−m/t and primal suboptimality is at most m/t. Increasing t geometrically therefore drives exact central points to optimal value, provided strict feasibility and existence hold. The cost of finding the centres needs separate local Newton analysis; self-concordant barriers control step sizes and yield polynomial iteration bounds in barrier parameter and log accuracy.
+
+The LP min x subject to x≥b has value b and multiplier 1. Moving b by ε changes the optimum by ε as long as the active regime persists. For min x with x≥b and x≥0 the value max(b,0) has a kink; a single two-sided derivative fails at zero.
+
+**Work:** Compute central points for min x on x>0 and verify the bound is attained. Find all optimal multipliers at the sensitivity kink and interpret their range as subgradients.
+
+**Continue:** [Prove a computational hardness reduction](Prove-a-computational-hardness-reduction.lingua#r_031YAX1642JB7CBJ1CKWW8CFEW).
+
+**Return:** [Optimisation and operations research](../Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+} r_07Y85YJBFTF6Y5V65K0G419V59

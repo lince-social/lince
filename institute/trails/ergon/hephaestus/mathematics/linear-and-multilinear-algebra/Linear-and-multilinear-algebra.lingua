@@ -1,3 +1,8 @@
+Import "advanced/Classify-an-operator-as-a-module.lingua"
+Import "advanced/Distinguish-rank-from-border-rank.lingua"
+Import "advanced/Use-alternating-coordinates-to-describe-a-plane.lingua"
+Import "advanced/Bound-eigenvalue-movement-and-inspect-pseudospectra.lingua"
+Import "advanced/Investigate-representation-and-perturbation-evidence.lingua"
 Import "Sources.lingua"
 Import "foundations/Vector-spaces-beyond-lists-of-coordinates.lingua"
 Import "foundations/Bases-and-the-invariance-of-dimension.lingua"
@@ -20,7 +25,7 @@ Import "geometry/Sylvester-law-of-inertia-and-signature.lingua"
 Import "geometry/Exterior-powers-and-the-wedge-product.lingua"
 Import "practice/Investigate-Jordan-structure-under-perturbation.lingua"
 
-Linear and multilinear algebra (@linear-and-multilinear-algebra: 0, is #chapter, #outline, #linear-and-multilinear-algebra "foundations/Vector-spaces-beyond-lists-of-coordinates.lingua#r_2AG8DM9MBPFMEBD550NP02WA2S") { r_4C8YDS3J7HYQNE68NZX2EEFHGN
+Linear and multilinear algebra (@linear-and-multilinear-algebra: 0, is #chapter, #linear-and-multilinear-algebra "foundations/Vector-spaces-beyond-lists-of-coordinates.lingua#r_2AG8DM9MBPFMEBD550NP02WA2S") { r_4C8YDS3J7HYQNE68NZX2EEFHGN
 Linear algebra studies vector spaces and transformations; multilinear algebra extends that language to interacting quantities and tensors. This material covers matrices, linear systems, eigenvalues, decompositions, inner products, and tensor representations, connecting geometry, mechanics, computation, and data analysis.
 
 **Common preparation developed:** the [finite complex geometry and evolution review](../core/Review-finite-complex-geometry-and-evolution-before-assigning-physical-meaning.lingua) follows conjugate inner products, projections, adjoints, Hermitian/unitary maps, explicit eigencomponents and basis/metric changes. Completeness is proved for the chosen involution family, not assumed from an unproved general spectral theorem. Full linear/multilinear algebra and advanced formation remain pending.
@@ -66,6 +71,17 @@ Linear algebra studies vector spaces and transformations; multilinear algebra ex
 *Verification evidence.* Every worked number was recomputed in Python 3 with exact fractions (a small matrix module written for this check) or, where square roots enter, in floating point: the coset example for D on cubic polynomials and the null vector (1, −1, 1); the minimal polynomial (x − 2)²(x − 3) of the 3 × 3 example, the nonzero (A − 2I)(A − 3I), and A⁻¹ = (A² − 7A + 16I)/12; the Schur form with rows (2, −2), (0, 2); the generalized eigenspace example (characteristic polynomial (x − 2)²(x − 5), ranks 2 and 1, the chain A(1, 2, 1) = 2(1, 2, 1) + (1, 1, 0), and det P = 1); the Jordan example (characteristic polynomial (x − 3)⁴ and rank sequence 4, 2, 1, 0); Cayley–Hamilton for rows (1, 2), (3, 4) and the solution (1 − 2t)e^(2t) with x(1) ≈ −7.389; the projection matrix, the projection (7/3, 2/3, 5/3), the distance 4/√3 ≈ 2.309, the QR entries and the Householder matrix; |A| = √5·[[2, 1], [1, 2]], U = [[2, −1], [1, 2]]/√5 and the angle 26.565°; the completed squares of the quadratic form at three points, its minors 1, −2, 1 and characteristic polynomial λ³ − 2λ² − 6λ − 1; the wedge coefficients 1, 3, 6, the area √46 by three methods, det Λ²A = 64 and the two Plücker values; and in the investigation ε^(1/n) for n = 2…6, the eigenvector angles and condition numbers near 2/δ, the peaks 3.8742 and 28.518 of the binomial entries, the crossing below 1 at k = 78, and (2⁻⁵³)^(1/6) ≈ 2.2 × 10⁻³. Sources inspected on 10 December 2026 for this round: Axler's HTML edition contents (all section and subsection titles of chapters 3 and 5–9) and author page; Treil's chapter pages 6, 7 and 9; Hefferon's PDF contents for Chapter Five; REAMAT's HTML contents; Conrad's index page and the three PDFs' headings; Driscoll and Braun's Julia-edition contents. Not inspected: the text inside the assigned sections beyond headings, the Axler PDF itself in this round (its text could not be extracted), and Conrad's module papers. `check.sh` on this folder and `links.py` on this folder and on the whole `ergon` tree were run before the commit; their outputs are in the round-2 report.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Classify an operator as a module](advanced/Classify-an-operator-as-a-module.lingua#r_3BX3WDKAWKH1GVWPNA57C5C2PV)
+- [Distinguish rank from border rank](advanced/Distinguish-rank-from-border-rank.lingua#r_54BAQ802SCK44TM16VTSZXZD1R)
+- [Use alternating coordinates to describe a plane](advanced/Use-alternating-coordinates-to-describe-a-plane.lingua#r_5M6D1P5EKZQFWXYFX2GG079SCG)
+- [Bound eigenvalue movement and inspect pseudospectra](advanced/Bound-eigenvalue-movement-and-inspect-pseudospectra.lingua#r_0TQBRF8JVQNV3E02AHCVEQ86B9)
+- [Investigate representation and perturbation evidence](advanced/Investigate-representation-and-perturbation-evidence.lingua#r_1YCAH4R799XEE178EJ7X8D819B)
+
+The route extends invariant factors into Jordan and rational forms, tensor degeneracy, geometry of planes and proved perturbation bounds. Its portfolio separates exact structure, model uncertainty and floating-point evidence.
+
 } r_4C8YDS3J7HYQNE68NZX2EEFHGN
 
 Extension @linear-and-multilinear-algebra "lince.vocabulary" {

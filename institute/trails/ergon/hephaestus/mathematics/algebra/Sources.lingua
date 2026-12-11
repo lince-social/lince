@@ -1,3 +1,5 @@
+Import "sources/Sage-Ideals.lingua"
+Import "sources/Milne-Fields.lingua"
 Import "Algebra.lingua"
 Import "sources/College-Algebra-2e-OpenStax.lingua"
 Import "sources/REAMAT-Pre-calculo.lingua"
@@ -23,6 +25,10 @@ The books carry the sustained reading; the lessons give original connecting expl
 Shared Mathematics sources also used: [Abstract Algebra Theory and Applications Judson 2011](../sources/Abstract-Algebra-Theory-and-Applications-Judson-2011.lingua#r_0066E963AE44EE421A173499DF), the fixed edition behind the foundations branch, and [Book of Proof — Richard Hammack](../sources/Book-of-Proof-Hammack.lingua#r_027C6E588EEF719F2C13655FF8) for proof technique.
 
 Access, licences and chapter lists were checked on 2026-12-10 where hosts permitted. Books, PDFs and course media stay external; download authorized copies to your own study storage when useful, never into this repository.
+
+- [Fields and Galois Theory — J. S. Milne](sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6)
+
+- [Computing with polynomial ideals — SageMath reference](sources/Sage-Ideals.lingua#r_6R3ZGFWR0DPGN7AEPCB09ZKAX8)
 
 **Return:** [Algebra](Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
 } r_2N56FB0DMFDJAH9A10GNQ6RZ2G

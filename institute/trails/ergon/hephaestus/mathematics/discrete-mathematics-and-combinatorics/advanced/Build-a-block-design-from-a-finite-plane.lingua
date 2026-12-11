@@ -1,0 +1,15 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Build a block design from a finite plane (@discrete-mathematics-and-combinatorics-advanced-build-a-block-design-from-a-finite-plane: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics, #source "../sources/Keller-Trotter-Applied-Combinatorics.lingua#r_V22SGFZTK0HHGNWYJ5DXNR580H", #discrete-mathematics-and-combinatorics "Invert-a-sum-on-a-partially-ordered-set.lingua#r_2CXEGPNF6W0205567V8HYZS0QS") { r_3VD5GDCJ4HZXHDPTC1F8W93RQ3
+**Read:** [Applied Combinatorics, 2017 edition — Mitchel T. Keller and William T. Trotter](../sources/Keller-Trotter-Applied-Combinatorics.lingua#r_V22SGFZTK0HHGNWYJ5DXNR580H), the finite geometries and design descriptions, then compare incidence with the coding subject.
+
+In a 2-(v,k,λ) design each pair of points occurs in λ blocks of k points. Counting flags gives vr=bk. Fixing a point and counting its incident pairs gives r(k−1)=λ(v−1). Integer solutions are necessary but do not prove existence. In the Fano plane, points are nonzero triples over 𝔽₂. For distinct a,b the line is {a,b,a+b}. It has exactly three points and is determined by the pair, giving v=b=7,r=k=3,λ=1. Putting the seven triples into a parity-check matrix yields seven distinct nonzero single-error syndromes.
+
+A Latin square from addition modulo q has each symbol once in each row and column. Over 𝔽_q two squares ax+y and bx+y with nonzero distinct a,b are orthogonal: solving their two simultaneous outputs has unique x,y because a−b is invertible.
+
+**Work:** List the Fano blocks and two orthogonal squares of order three. Try the square construction mod 6 with a nonunit difference and identify which inverse disappears.
+
+**Continue:** [Invert a sum on a partially ordered set](Invert-a-sum-on-a-partially-ordered-set.lingua#r_2CXEGPNF6W0205567V8HYZS0QS).
+
+**Return:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_3VD5GDCJ4HZXHDPTC1F8W93RQ3

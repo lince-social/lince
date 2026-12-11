@@ -1,3 +1,9 @@
+Import "advanced/Recover-unique-factorisation-at-the-ideal-level.lingua"
+Import "advanced/Measure-Pell-solutions-and-approximation.lingua"
+Import "advanced/Complete-the-rationals-in-a-new-metric.lingua"
+Import "advanced/Connect-prime-counts-to-analytic-functions.lingua"
+Import "advanced/Study-rational-points-on-a-cubic.lingua"
+Import "advanced/Investigate-finite-evidence-for-an-arithmetic-conjecture.lingua"
 Import "Sources.lingua"
 Import "foundations/Divisibility-and-the-division-algorithm.lingua"
 Import "foundations/Greatest-common-divisor-and-Bezout.lingua"
@@ -19,7 +25,7 @@ Import "diophantine/Continued-fractions-and-best-approximations.lingua"
 Import "diophantine/Pell-equation-and-quadratic-irrationals.lingua"
 Import "diophantine/Investigate-continued-fractions-of-square-roots-and-Pell-solutions.lingua"
 
-Number theory (@number-theory: 0, is #chapter, #outline, #number-theory "foundations/Divisibility-and-the-division-algorithm.lingua#r_NY3R1R12WSC8FPP598SY7V5Y7P") { r_74PAJV119ZN0GRE3RPCCPGD8Q3
+Number theory (@number-theory: 0, is #chapter, #number-theory "foundations/Divisibility-and-the-division-algorithm.lingua#r_NY3R1R12WSC8FPP598SY7V5Y7P") { r_74PAJV119ZN0GRE3RPCCPGD8Q3
 Number theory studies integers, primes, divisibility, arithmetic patterns, and solutions to equations. This material connects elementary arithmetic with algebraic and analytic methods, finite fields, Diophantine problems, arithmetic geometry, and computational investigations, including connections to coding and cryptography.
 
 **Where to begin.** Start with [Divide integers with remainders and prove the first divisibility facts](foundations/Divisibility-and-the-division-algorithm.lingua#r_NY3R1R12WSC8FPP598SY7V5Y7P). It assumes integer arithmetic and the first proofs of the mathematics core, and introduces every notation where it is used. The route goes from the division algorithm through Euclid's algorithm, Bézout's identity and linear Diophantine equations, unique factorization and the infinitude of primes, to congruences, the Chinese remainder theorem, the theorems of Fermat, Euler and Wilson, orders and primitive roots, and quadratic residues with the law of quadratic reciprocity. Every lesson has a worked example whose numbers can be checked by hand, and exercises that mix computation with proof.
@@ -62,6 +68,18 @@ Number theory studies integers, primes, divisibility, arithmetic patterns, and s
 *Verification evidence.* Every worked number was recomputed in Python 3 with exact integers or fractions: τ(360) = 24 and σ(360) = 1170 both by formula and by direct sum; σ of 6, 28, 496, 8128; the μ-values of the divisors of 36, φ(36) = 12 by inversion and Σφ(d) = 36; M₁₁ = 23·89 with both factors ≡ 1 (mod 22), M₂₃ = 47·178481, and the Mersenne primes for p ≤ 13; the strong-liar counts for 9, 91, 341, 561 and 703; the Lucas certificate for 1009 with a = 11; the Lucas–Lehmer sequences for M₇, M₁₁ and M₁₃; Gauss's lemma for (3/11), the Eisenstein floor sums 2 and 3, and the full Jacobi computation (1001/9907) = −1 with Euler's criterion and the factor check; the Hensel lifts 3, 10, 108, 2166 of √2 modulo powers of 7 and the base-7 digits 3, 1, 2, 6; the 16 primitive triples with c ≤ 100 and the point (5/13, 12/13); 13 = 3² + 2², 97 = 9² + 4², r₂(325) = 24 and the numbers below 50 that are not sums of three squares; the expansion [4; 2, 6, 7] of 415/93 and its convergents, the π and e convergents and their errors; the Pell solutions for d = 2, 7, 13 and 61; and in the investigation the period-length table, the 20 odd periods, the five largest fundamental solutions and the brute-force check for d ≤ 30. Sources inspected on 10 December 2026 for this round: Shoup's book page, copyright page and contents; Stein's PDF contents; Raji's chapter pages 4, 6 and 8; Crisman's full contents; the 18.781 lecture-notes table and the session-23 PDF; Moreira's page, the unreadable main PDF and the HTML version's contents and Mersenne section. Not inspected: section texts beyond headings; the Springer page for Stein; the other 18.781 PDFs; the Saylor release of Raji. `check.sh` on this folder and `links.py` on this folder and on the whole `ergon` tree were run before the commit; their outputs are in the round-2 report.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Recover unique factorisation at the ideal level](advanced/Recover-unique-factorisation-at-the-ideal-level.lingua#r_1R70DB4FEZ21307EMWQ5DPWAHD)
+- [Measure Pell solutions and approximation](advanced/Measure-Pell-solutions-and-approximation.lingua#r_5WFRQVHV98DC596CMHP5E96K55)
+- [Complete the rationals in a new metric](advanced/Complete-the-rationals-in-a-new-metric.lingua#r_2G169HSE516E3HSPDZ755E00K5)
+- [Connect prime counts to analytic functions](advanced/Connect-prime-counts-to-analytic-functions.lingua#r_5CE91A8CA4BVW330KG70KBB2EW)
+- [Study rational points on a cubic](advanced/Study-rational-points-on-a-cubic.lingua#r_6ZZ0D38W71DK912R6J3SV42MBJ)
+- [Investigate finite evidence for an arithmetic conjecture](advanced/Investigate-finite-evidence-for-an-arithmetic-conjecture.lingua#r_0VDZXYM2YX29Y318MZKDCZAWBQ)
+
+The advanced route revisits two squares, quadratic ideals, units, p-adic lifting, analytic prime distribution and rational elliptic curves. The independent project tests a finite observation against explicit logical claims and requires revision.
+
 } r_74PAJV119ZN0GRE3RPCCPGD8Q3
 
 Extension @number-theory "lince.vocabulary" {

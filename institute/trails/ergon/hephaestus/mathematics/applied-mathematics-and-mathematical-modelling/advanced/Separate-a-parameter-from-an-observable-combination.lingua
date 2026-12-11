@@ -1,0 +1,15 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+Separate a parameter from an observable combination (@applied-mathematics-and-mathematical-modelling-advanced-separate-a-parameter-from-an-observable-combination: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling, #source "../sources/GAIMME-COMAP-SIAM-2019.lingua#r_BGP87DS53MJTVWWQ7KWWZ1YJB0", #applied-mathematics-and-mathematical-modelling "Update-uncertain-state-with-an-observation.lingua#r_3HXR3H7DHS6HM7436CV6JYQA3R") { r_5VEA2B1P2NHTYYM5E8PEAZTN6H
+**Read:** [GAIMME, second edition — COMAP and SIAM](../sources/GAIMME-COMAP-SIAM-2019.lingua#r_BGP87DS53MJTVWWQ7KWWZ1YJB0), the modelling-cycle passages on assumptions, validation and revision.
+
+A one-compartment decay model predicts C(t)=C₀ exp(−(k₁+k₂)t). No number of noiseless observations of C alone identifies k₁ and k₂ separately: every pair with the same sum gives the entire same trajectory. The sensitivity matrix has two identical columns. Ridge regularisation may select the equal split by minimum norm; that preference is supplied by the penalty and not the observations.
+
+Add a measurement of cumulative removal by the first route, ∫k₁C dt. With a known C₀ and observed sum, this new output distinguishes k₁ when the integral of C is nonzero. Parameter uncertainty can collapse along one direction and remain large along another.
+
+**Work:** Construct two indistinguishable fits, derive the second measurement sensitivity and compare constrained, regularised and identifiable solutions. State exactly what extra experiment breaks the symmetry.
+
+**Continue:** [Update uncertain state with an observation](Update-uncertain-state-with-an-observation.lingua#r_3HXR3H7DHS6HM7436CV6JYQA3R).
+
+**Return:** [Applied mathematics and mathematical modelling](../Applied-mathematics-and-mathematical-modelling.lingua#r_1TNNPVRP2TYCN2GW6FYAJYQAW4).
+} r_5VEA2B1P2NHTYYM5E8PEAZTN6H

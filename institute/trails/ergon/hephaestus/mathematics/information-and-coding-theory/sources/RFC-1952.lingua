@@ -1,0 +1,7 @@
+Import "../Information-and-coding-theory.lingua"
+
+GZIP File Format Specification version 4.3 (@information-and-coding-theory-src-rfc-1952: 0, is #reference, #part-of @ict-sources) { r_2YG67HP487P0Z09MJVD68KGCXY
+P. Deutsch, RFC 1952, May 1996, informational RFC, English. The [RFC Editor text](https://www.rfc-editor.org/rfc/rfc1952.html) defines a gzip member, the CRC32 and ISIZE trailer fields in §2.3.1, and the little-endian byte convention in §2.1. Read the field definitions alongside a locally created member. Publicly readable under the publication notices.
+
+**Return:** [Sources](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
+} r_2YG67HP487P0Z09MJVD68KGCXY

@@ -1,0 +1,15 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Read symmetric functions through shape (@discrete-mathematics-and-combinatorics-advanced-read-symmetric-functions-through-shape: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics, #source "../sources/Bogart-Combinatorics-Through-Guided-Discovery.lingua#r_V5NCX8C6Z24NFVPNPGFCPEZDEA", #discrete-mathematics-and-combinatorics "Translate-a-specification-into-asymptotic-growth.lingua#r_64V24FJNSFYV5WXHAB8WXA7XGK") { r_2RT7PY712G73XY24SN2PSGN6GM
+**Read:** [Combinatorics Through Guided Discovery — Kenneth P. Bogart](../sources/Bogart-Combinatorics-Through-Guided-Discovery.lingua#r_V5NCX8C6Z24NFVPNPGFCPEZDEA), the permutation-counting material, followed by the tableau construction.
+
+A partition is a weakly decreasing list of row lengths. A standard Young tableau fills the diagram with 1 through n, increasing along rows and columns. The hook-length formula gives n! divided by the product of hook lengths. For shape (2,1), hooks have lengths 3,1,1, giving 2 tableaux. The partitions (3),(2,1),(1,1,1) give dimensions 1,2,1 for the complex irreducible representations of S₃, whose squares sum to 6.
+
+A Schur polynomial sums one monomial for each semistandard tableau, rows weakly and columns strictly increasing. With symbols 1,2 the shape (2,1) gives x₁²x₂+x₁x₂², visibly symmetric. Standard tableaux count a dimension; the semistandard weight sum records different evidence.
+
+**Work:** Enumerate standard tableaux of (3,1), verify their count by hooks and compare with the standard S₄ representation. Explain why summing irreducible dimensions rather than squares would not count permutations.
+
+**Continue:** [Translate a specification into asymptotic growth](Translate-a-specification-into-asymptotic-growth.lingua#r_64V24FJNSFYV5WXHAB8WXA7XGK).
+
+**Return:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_2RT7PY712G73XY24SN2PSGN6GM

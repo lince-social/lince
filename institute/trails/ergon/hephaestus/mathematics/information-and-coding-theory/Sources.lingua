@@ -1,3 +1,5 @@
+Import "sources/RFC-1952.lingua"
+Import "sources/Nascimento.lingua"
 Import "Information-and-coding-theory.lingua"
 Import "sources/Information-Theory-Inference-Learning-MacKay.lingua"
 Import "sources/A-Mathematical-Theory-of-Communication-Shannon.lingua"
@@ -21,4 +23,10 @@ The round-1 lessons read Shannon's founding paper beside an accessible engineeri
 All books, papers and notes remain external.
 
 **Return:** [Information and coding theory](Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+
+- [Introdução à Teoria da Informação — E. J. Nascimento](sources/Nascimento.lingua#r_3MPKY3R2QE30GHMX4X5WXRA2H7)
+
+- [GZIP File Format Specification version 4.3](sources/RFC-1952.lingua#r_2YG67HP487P0Z09MJVD68KGCXY)
+
+The Univasf source added on 11 December 2026 supplies the Portuguese information-theory reading on memoryless channels, mutual information and capacity.
 } r_CQ7TDR8X3DSWC2NQS4WNFZT69D

@@ -1,0 +1,15 @@
+Import "../Algebra.lingua"
+
+Investigate Frobenius orbits and cyclic codes (@algebra-advanced-investigate-frobenius-orbits-and-cyclic-codes: 0, is #chapter, #part-of @algebra, #source "../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9", #algebra "Defend-an-algebraic-classification.lingua#r_4HNK0ETQK6012AXTYEZT2N85XD") { r_2EM54GCEH8PFN9HN4SDWZ1ZDD9
+**Read:** [Abstract Algebra: Theory and Applications, 2026 edition — Thomas W. Judson](../sources/Judson-Abstract-Algebra-2026.lingua#r_4Q5X37HQX6PWXB3JNV9Y9KATV9), §§22.1–22.2, finite fields and polynomial codes.
+
+A binary cyclic word of length seven represents a polynomial modulo x⁷−1. Let α be a root of g=x³+x+1 in 𝔽₈. Since g is irreducible (neither 0 nor 1 is a root), α has order seven. The orbit α,α²,α⁴ under squaring closes at α⁸=α. The other nontrivial orbit is α³,α⁶,α⁵. Their minimal polynomials are reciprocal cubics g and h=x³+x²+1. Multiplying gives (x+1)gh=x⁷+1 in characteristic two. Multiples of g form a binary code of dimension four. A word with a single error xʲ has remainder xʲ modulo g. Seven distinct powers of α yield seven distinct nonzero syndromes. This proves single-error correction and excludes codewords of weights one and two. Since g itself has weight three, the minimum distance is exactly three.
+
+Independently enumerate the sixteen messages of degree below four, multiply each by g without wraparound and classify codewords by Hamming weight. The expected counts at weights 0,3,4,7 are 1,7,7,1. The argument by field order and this exhaustive calculation use different representations. Neither establishes protection against deliberate modification of a stored message.
+
+**Work:** Choose a second generator from the factorisation, predict its dimension and distance, then check by exhaustive enumeration. Change the length to 6: repeated roots now invalidate square-free orbit counting. Write a revision identifying which arguments survive, which needed odd length and which security or integrity claims require an additional model. Submit the representation, exact arithmetic, independent check and revised theorem.
+
+**Continue:** [Defend an algebraic classification](Defend-an-algebraic-classification.lingua#r_4HNK0ETQK6012AXTYEZT2N85XD).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_2EM54GCEH8PFN9HN4SDWZ1ZDD9

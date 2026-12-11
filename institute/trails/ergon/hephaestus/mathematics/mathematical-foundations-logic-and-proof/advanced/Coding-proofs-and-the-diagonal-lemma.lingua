@@ -1,0 +1,15 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Coding proofs and the diagonal lemma (@mathematical-foundations-logic-and-proof-advanced-coding-proofs-and-the-diagonal-lemma: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH", #mathematical-foundations-logic-and-proof "Two-incompleteness-theorems-and-internal-reflection.lingua#r_6QBKX5XEGNG0W1ETQAG0WN3DBH") { r_1ABT0XKJDJ1RWTCC3HPVB5YK50
+**Read:** [Incompleteness and Computability — Richard Zach and the Open Logic Project](../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH), chapters 3–5 on syntax, representation and substitution.
+
+Number a finite word of positive symbols by successive prime powers. The word (2,1,3) has code 2²·3·5³=1500. Unique factorisation recovers the word. Testing whether a finite sequence is a proof is effective for a decidable proof calculus. For computably enumerable axioms include the enumeration witness in each axiom step. Robinson arithmetic Q represents the resulting primitive recursive checks on individual numerals. This does not make truth decidable.
+
+Let d(n) code the formula whose code is n with its own numeral substituted for its free variable. Represent d by a formula D(x,y) which Q proves has its specific unique value on each numeral. Given B(y), put θ(x)=∃y(D(x,y)∧B(y)), take k=⌜θ⌝ and G=θ(k̄). Since d(k)=⌜G⌝, Q proves G↔B(⌜G⌝). The equivalence is a theorem obtained by substitution.
+
+**Work:** Build a code for a two-line derivation in a propositional fragment. Describe an invalid code and the exact check it fails. Explain why using an arbitrary semantic truth predicate in place of the proof checker breaks the construction.
+
+**Continue:** [Two incompleteness theorems and internal reflection](Two-incompleteness-theorems-and-internal-reflection.lingua#r_6QBKX5XEGNG0W1ETQAG0WN3DBH).
+
+**Return:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_1ABT0XKJDJ1RWTCC3HPVB5YK50

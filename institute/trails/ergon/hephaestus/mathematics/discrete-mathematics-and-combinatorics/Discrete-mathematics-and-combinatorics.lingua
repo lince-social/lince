@@ -1,3 +1,9 @@
+Import "advanced/Build-a-block-design-from-a-finite-plane.lingua"
+Import "advanced/Invert-a-sum-on-a-partially-ordered-set.lingua"
+Import "advanced/Read-symmetric-functions-through-shape.lingua"
+Import "advanced/Translate-a-specification-into-asymptotic-growth.lingua"
+Import "advanced/Prove-existence-despite-local-dependencies.lingua"
+Import "advanced/Investigate-an-open-ended-counting-claim.lingua"
 Import "Sources.lingua"
 Import "foundations/Finite-objects-to-list-check-and-count.lingua"
 Import "foundations/Combinatorial-proofs-and-the-binomial-theorem.lingua"
@@ -18,7 +24,7 @@ Import "extremal-and-probabilistic/Extremal-set-theory-Sperner-and-Erdos-Ko-Rado
 Import "extremal-and-probabilistic/Ramsey-theory-and-the-probabilistic-method.lingua"
 Import "asymptotics/Investigate-asymptotics-of-sums-recurrences-and-algorithms.lingua"
 
-Discrete mathematics and combinatorics (@discrete-mathematics-and-combinatorics: 0, is #chapter, #outline, #discrete-mathematics-and-combinatorics "foundations/Finite-objects-to-list-check-and-count.lingua#r_QHCBMS787YY45D84MM8Y9C832V") { r_6NJKZBXXX36NAX3FDKFKEGCXQ4
+Discrete mathematics and combinatorics (@discrete-mathematics-and-combinatorics: 0, is #chapter, #discrete-mathematics-and-combinatorics "foundations/Finite-objects-to-list-check-and-count.lingua#r_QHCBMS787YY45D84MM8Y9C832V") { r_6NJKZBXXX36NAX3FDKFKEGCXQ4
 Discrete mathematics studies objects that can be counted, arranged, and related by finite rules. This material covers counting, recurrences, generating functions, extremal arguments, discrete structures, and combinatorial designs, connecting proof to questions about arrangements, allocations, algorithms, and finite possibilities.
 
 **Where to begin.** Start with [Begin discrete mathematics with finite objects you can list, check and count](foundations/Finite-objects-to-list-check-and-count.lingua#r_QHCBMS787YY45D84MM8Y9C832V). Arithmetic, school algebra and willingness to write short proofs are assumed; induction and the basic counting rules are taught in the shared Mathematics core, which this route links to and builds on. The route reads Levin's open textbook with OBMEP's Portuguese material alongside and grows from careful counting to combinatorial proof, inclusion–exclusion, the pigeonhole principle, recurrences, generating functions and growth estimates.
@@ -59,6 +65,18 @@ Discrete mathematics studies objects that can be counted, arranged, and related 
 *Verification evidence.* `lince lingua check` on this folder through the CI-built binary: `checked 26 .lingua file(s)` with no errors. `links.py` reports 0 faults on this folder and on the whole `ergon` tree of the clone. The ten new `dmc-` lesson slugs and the source slug are unique across `institute/`. Calculations checked in Python 3 on 2026-12-10, each by an independent route: S(4, k) = 1, 7, 6, 1 and the Bell numbers to B₇ = 877 by recurrence and by listing restricted-growth strings; 150 surjections from 5 to 3 by formula, by inclusion–exclusion and by listing all 243 functions; c(4, k) = 6, 11, 6, 1 and the mean 25/12 by enumerating S₄; p(5) = 7, p(10) = 42, p(100) = 190 569 292, ten odd-part and ten distinct-part partitions of 10, and the Hardy–Ramanujan estimate; C₀ to C₁₀, the 42 Dyck paths among 1024 strings, the parity of Cₙ for n ≤ 31 and the asymptotic 18 708; the 41 words with an even number of a's and the derangement numbers; 130 necklaces and 92 bracelets by Burnside and by listing 729 colourings, 3 two-black necklaces, 57 three-coloured cubes, 18 seven-bead bracelets and 10 eight-bead necklaces with four black beads; the height 4 and width 6 of divisibility on 1–12 by exhaustive search; the Sperner bound 6 for n = 4 and the Erdős–Ko–Rado bound 4 for n = 5, k = 2 by exhaustive search, and the LYM sum 3/4; the expectation bounds 0.98 and 1.09 giving R(10, 10) > 100, the Paley colouring of 17 vertices with no monochromatic 4-set, and the Petersen maximum cut 12 over all 1024 splits; and, for the investigation, the mergesort recurrence against its closed form for every n ≤ 2000, the Karatsuba ratios, the quicksort expectation by recurrence and by formula, a 500-run simulation within 1.3 standard errors, and the crossover n = 10 with insertion sort. Sources inspected on official pages on 2026-12-10: Keller–Trotter's single-page HTML contents (chapters 6, 8, 9, 11–16); Bogart's PreTeXt contents for chapters 3, 4 and 6; Levin's fourth-edition contents; the UFMG repository record and the monograph's front matter and contents (through a local text extraction). Not inspected: Levin's third-edition licence (round-1 gap still open), Wilf's book (still refused), the asymptotics chapters of Mathematics for Computer Science.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Build a block design from a finite plane](advanced/Build-a-block-design-from-a-finite-plane.lingua#r_3VD5GDCJ4HZXHDPTC1F8W93RQ3)
+- [Invert a sum on a partially ordered set](advanced/Invert-a-sum-on-a-partially-ordered-set.lingua#r_2CXEGPNF6W0205567V8HYZS0QS)
+- [Read symmetric functions through shape](advanced/Read-symmetric-functions-through-shape.lingua#r_2RT7PY712G73XY24SN2PSGN6GM)
+- [Translate a specification into asymptotic growth](advanced/Translate-a-specification-into-asymptotic-growth.lingua#r_64V24FJNSFYV5WXHAB8WXA7XGK)
+- [Prove existence despite local dependencies](advanced/Prove-existence-despite-local-dependencies.lingua#r_12NJ8TT6CKAFF6K8C0H33W3X0J)
+- [Investigate an open-ended counting claim](advanced/Investigate-an-open-ended-counting-claim.lingua#r_0PCAXM8XJK9M8T3N0CJEVR1GGZ)
+
+The advanced route joins designs, Möbius inversion, tableaux, singularity analysis and dependency bounds to a counting investigation. The final revision tests the symmetry or constraint assumptions that determine the objects counted.
+
 } r_6NJKZBXXX36NAX3FDKFKEGCXQ4
 
 Extension @discrete-mathematics-and-combinatorics "lince.vocabulary" {

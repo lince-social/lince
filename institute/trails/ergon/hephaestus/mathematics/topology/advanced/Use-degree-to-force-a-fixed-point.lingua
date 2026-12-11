@@ -1,0 +1,15 @@
+Import "../Topology.lingua"
+
+Use degree to force a fixed point (@trail-topology-advanced-use-degree-to-force-a-fixed-point: 0, is #chapter, #part-of @trail-topology, #source "../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149", #trail-topology "Test-a-knot-invariant-through-diagram-moves.lingua#r_53H99S1DHTR9P7728Z78PZBPP8") { r_141JA4P47ET71DA7KHEV5ZK5H8
+**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), §2.2 on degree and Lefschetz, and chapter 4 on homotopy groups.
+
+A map Sⁿ→Sⁿ induces multiplication by an integer on top homology; this is its degree. Homotopic maps share degree, composition multiplies degrees. If f:Dⁿ→Dⁿ avoided fixed points, the ray from f(x) through x would meet the boundary in a continuous retraction. Inclusion followed by retraction would act identically on the sphere’s top homology, but the map factors through a disk with zero reduced homology, a contradiction. Lefschetz generalises the obstruction: on a finite complex a nonzero alternating sum of traces of induced homology maps forces a fixed point.
+
+A circle map of degree d has Lefschetz number 1−d. For degree one the criterion is silent: identity has fixed points and a nontrivial rotation has none. Higher homotopy groups track based sphere maps; even vanishing first homology cannot stand in for trivial higher homotopy.
+
+**Work:** Check degree and fixed points for z↦z³ on the unit circle. Give a space with trivial π₁ and nontrivial π₂. Locate compactness and boundary continuity in the no-retraction proof.
+
+**Continue:** [Test a knot invariant through diagram moves](Test-a-knot-invariant-through-diagram-moves.lingua#r_53H99S1DHTR9P7728Z78PZBPP8).
+
+**Return:** [Topology](../Topology.lingua#r_246NMRJK7MZRA0HVPG0D58F815).
+} r_141JA4P47ET71DA7KHEV5ZK5H8

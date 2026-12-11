@@ -1,0 +1,15 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Audit a remainder bound by independent quadrature (@real-and-complex-analysis-advanced-audit-a-remainder-bound-by-independent-quadrature: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/Basic-Analysis-II-Lebl.lingua#r_6THMM9C3D3D8QN2ESFWJB9FYB3") { r_60VWHGG7X542RQ6SYEQEQ7C8AM
+**Read:** [Basic Analysis II: Introduction to Real Analysis, Volume II — Jiří Lebl](../sources/Basic-Analysis-II-Lebl.lingua#r_6THMM9C3D3D8QN2ESFWJB9FYB3), the sections on uniform convergence and numerical approximations, then return to the integral in the preceding lesson.
+
+Use I(5) as a test of “more terms improve accuracy.” The first three sums are 0.2, 0.16 and 0.176. Positivity of the exact remainder bracket gives 0.16<I(5)<0.176. Independent quadrature gives approximately 0.170422. One reproducible certified rule truncates at x=L with tail at most e⁻⁵ᴸ/5; on [0,L] use uniform left and right sums for the decreasing positive integrand, whose difference is at most the mesh width. Thus L=4 and mesh 10⁻⁵ give an enclosure narrower than 0.000011 without taking the series as an oracle.
+
+Record bounds separately from observed errors. Deliberately use a term count beyond the minimum, then vary a to determine when the asymptotic description begins to predict measured error reliably. Review proofs for ignored endpoint contributions, order of limits and regularity assumptions.
+
+**Work:** Produce a table of certified bounds and independently computed values for at least three parameters, including one small value. Criticise the truncated-series stopping rule and revise it with an error goal. Defend the result in both an analytic proof and numerical report. Continue to harmonic analysis for norm convergence, probability for integration under laws or physics for stationary phase.
+
+**Continue:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+
+**Return:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_60VWHGG7X542RQ6SYEQEQ7C8AM

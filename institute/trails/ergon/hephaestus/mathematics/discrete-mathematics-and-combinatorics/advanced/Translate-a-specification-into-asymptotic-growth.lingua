@@ -1,0 +1,15 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Translate a specification into asymptotic growth (@discrete-mathematics-and-combinatorics-advanced-translate-a-specification-into-asymptotic-growth: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics, #source "../sources/Analytic-Combinatorics.lingua#r_1BD0JCAFMT8H6FN8Y0DZ0A0VDC", #discrete-mathematics-and-combinatorics "Prove-existence-despite-local-dependencies.lingua#r_12NJ8TT6CKAFF6K8C0H33W3X0J") { r_64V24FJNSFYV5WXHAB8WXA7XGK
+**Read:** [Analytic Combinatorics — Flajolet and Sedgewick](../sources/Analytic-Combinatorics.lingua#r_1BD0JCAFMT8H6FN8Y0DZ0A0VDC), chapters I and VI, constructions and singularity analysis.
+
+A full ordered binary tree consists of a leaf or an internal node with two ordered subtrees. Mark internal nodes by z. The series T=1+zT² selects the solution T=(1−√(1−4z))/(2z) regular at zero. Coefficients are Catalan numbers Cₙ=(2n choose n)/(n+1). The square-root singularity at 1/4 gives Cₙ asymptotic to 4ⁿ/(√π n³ᐟ²), also obtained by Stirling’s formula. The leading exponential alone misses a growing polynomial factor.
+
+If the children become unordered, simply dividing by two is invalid when they coincide. The unordered pair contribution uses (T(z)²+T(z²))/2 by orbit counting, changing both recurrence and singularity. Deciding whether children are distinguishable is a modelling choice before algebra begins.
+
+**Work:** Generate the first six coefficients from the ordered recurrence and quantify the relative error of the asymptotic at two n. Produce the smallest order at which treating children as unordered changes the answer.
+
+**Continue:** [Prove existence despite local dependencies](Prove-existence-despite-local-dependencies.lingua#r_12NJ8TT6CKAFF6K8C0H33W3X0J).
+
+**Return:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_64V24FJNSFYV5WXHAB8WXA7XGK

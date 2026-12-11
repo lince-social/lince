@@ -1,3 +1,5 @@
+Import "sources/Dynamic-Programming.lingua"
+Import "sources/Faithful.lingua"
 Import "Optimisation-and-operations-research.lingua"
 Import "sources/Convex-Optimization-Boyd-Vandenberghe.lingua"
 Import "sources/Algorithms-for-Optimization-Kochenderfer-Wheeler.lingua"
@@ -26,4 +28,8 @@ Round 2 adds three sources for the major branches:
 All five round-1 sources were checked on 2026-12-10. Each Record says exactly what was opened: title and copyright pages and tables of contents for Boyd–Vandenberghe and Lee; landing pages only for Kochenderfer–Wheeler, MIT 15.053 and Lanzer, whose PDFs were not read. No source text, figure or PDF is stored in Lince. The three round-2 sources were also checked on 2026-12-10: Zukerman and Pinto through their title, copyright and contents pages, Beasley through his contents and conditions pages. Stochastic and robust optimisation, dynamic programming and optimal control still need sources in round 3.
 
 **Return:** [Optimisation and operations research](Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
+
+- [Old Faithful waiting times — R datasets](sources/Faithful.lingua#r_3EMMNHZ6SHTH99K9H17TB6E9FX)
+
+- [Underactuated Robotics — dynamic programming](sources/Dynamic-Programming.lingua#r_7KMHAGTJGCEHDK9H1D2JBH3RTZ)
 } r_0S0S3SD5J2QD684FR6D0Z0D88B

@@ -1,0 +1,15 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Types and the size of a model (@mathematical-foundations-logic-and-proof-advanced-types-and-the-size-of-a-model: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Sets-Logic-Computation-Open-Logic.lingua#r_BP2HENX5FW0FZER9W9P506BNC4", #mathematical-foundations-logic-and-proof "Constructibility-forcing-and-relative-consistency.lingua#r_7N2FA9EDT4C14T97KVTZ5TGAP4") { r_05E32WRYP0CV7M3QJ9GB4E414H
+**Read:** [Sets, Logic, Computation: An Open Introduction to Metalogic — Richard Zach and the Open Logic Project](../sources/Sets-Logic-Computation-Open-Logic.lingua#r_BP2HENX5FW0FZER9W9P506BNC4), the compactness and model-existence arguments.
+
+A type over parameters specifies formulas to be satisfied simultaneously. Add a constant c to PA and the inequalities c>0,c>1,… . Every finite subset has a standard interpretation. Compactness supplies a model of all of them. The nonstandard c has no standard value. Using the complete theory of the standard naturals in the same construction produces an elementarily equivalent structure, although no isomorphism can carry its c to a standard natural.
+
+By contrast any two countable dense linear orders without endpoints are isomorphic. Enumerate both orders. Alternately extend a finite order-preserving bijection to include the next point of each enumeration. The finitely many old neighbours leave an appropriate open interval, or a ray, containing a fresh point. The union is a total isomorphism. This gives categoricity in countable infinite size.
+
+**Work:** Build the first four steps between the rationals and the rationals without zero. Describe a type omitted in the standard naturals, indicate which language you use, and explain why naming a parameter changes the question.
+
+**Continue:** [Constructibility forcing and relative consistency](Constructibility-forcing-and-relative-consistency.lingua#r_7N2FA9EDT4C14T97KVTZ5TGAP4).
+
+**Return:** [Mathematical foundations, logic, and proof](../Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+} r_05E32WRYP0CV7M3QJ9GB4E414H

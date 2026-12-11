@@ -1,0 +1,15 @@
+Import "../Information-and-coding-theory.lingua"
+
+Inspect one gzip member end to end (@information-and-coding-theory-advanced-inspect-one-gzip-member-end-to-end: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/RFC-1952.lingua#r_2YG67HP487P0Z09MJVD68KGCXY") { r_4KM3MZ2P6P7SWKYDGNJMKH3MVW
+**Read:** [GZIP File Format Specification version 4.3](../sources/RFC-1952.lingua#r_2YG67HP487P0Z09MJVD68KGCXY), §§2.1 and 2.3.1 on byte order, compression method and trailer.
+
+Create a single gzip member from the ASCII bytes 123456789 with a local library, setting the modification time to zero if the library permits. Its final eight bytes must be 26 39 f4 cb 09 00 00 00. The first four encode CRC32 0xcbf43926 and the final four encode the uncompressed byte length modulo 2³². The compressed body and some header fields can legitimately vary. This check reads an actual published format independently of the decompressor's success message.
+
+Repeat on a thousand copies of one byte and a reproducibly generated random byte sequence of the same length. Compare member sizes, header and trailer overhead, estimated single-symbol entropy and the actual lengths. Compression uses sequence structure; length alone cannot prove the entropy of a stochastic source. CRC detects many accidental errors and contains no secret authentication key.
+
+**Work:** Submit exact input bytes or generator seed, tool version, member sizes, a parse of each field and an independent CRC recomputation. In a disposable copy alter one trailer bit and record the decompressor's integrity error. Explain which conclusions generalise to concatenated members and which must be applied to each separately.
+
+**Continue:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_4KM3MZ2P6P7SWKYDGNJMKH3MVW

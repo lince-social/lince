@@ -1,0 +1,15 @@
+Import "../Numerical-analysis.lingua"
+
+Validate a numerical claim with enclosures (@numerical-analysis-advanced-validate-a-numerical-claim-with-enclosures: 0, is #chapter, #part-of @numerical-analysis, #source "../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5") { r_7YM62MJSC76AAQK0KTSN49HMVE
+**Read:** [Fundamentals of Numerical Computation — Tobin A. Driscoll and Richard J. Braun](../sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5), the rootfinding and convergence chapters, and the IEEE arithmetic source on rounding.
+
+Natural interval arithmetic encloses the range when every operation rounds endpoints outward. Repeated occurrences of one variable are treated independently: on [0,1], x−x produces [−1,1] although the actual range is {0}. Algebraic reformulation and subdivision improve enclosure without changing the function. Rigorous root isolation combines enclosure with existence and uniqueness arguments, such as opposite endpoint signs and a derivative interval excluding zero.
+
+For f(x)=x³−2 on [1.25,1.27], exact rational signs bracket a root and f′=3x²>0 proves uniqueness. Bisection reduces width predictably, unlike a tiny last Newton step in a flat or inaccurate regime. Optimisation similarly requires a bound on objective gap or stationarity plus curvature before a step-size criterion is meaningful.
+
+**Work:** Design a study of either the heat solver or a numerical optimiser using manufactured data and a separately checked bound. Record code or exact update rules, grid and precision, norms, convergence regime, run time and a deliberate failure. Criticise a published algorithmic claim under one changed hypothesis, rerun and deliver revised conclusions with the interval or residual evidence that supports them.
+
+**Continue:** [Numerical analysis](../Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+
+**Return:** [Numerical analysis](../Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV).
+} r_7YM62MJSC76AAQK0KTSN49HMVE

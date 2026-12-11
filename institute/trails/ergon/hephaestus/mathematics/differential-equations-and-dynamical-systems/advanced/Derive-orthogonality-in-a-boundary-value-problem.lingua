@@ -1,0 +1,15 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Derive orthogonality in a boundary-value problem (@differential-equations-and-dynamical-systems-advanced-derive-orthogonality-in-a-boundary-value-problem: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems, #source "../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E", #differential-equations-and-dynamical-systems "Find-a-singular-limit-and-a-weak-conservation-law.lingua#r_79SX95BWFFG8EM95B7N5B6XN8V") { r_3PRG9JNSV6P70FE3AQMZPKF6EZ
+**Read:** [Ordinary Differential Equations and Dynamical Systems — Gerald Teschl](../sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E), §§5.3–5.4, regular Sturm–Liouville problems.
+
+For −(pu′)′+qu=λwu with p,w positive and homogeneous self-adjoint boundary conditions, multiply by a second eigenfunction, subtract the reversed equation and integrate. The boundary form vanishes, yielding (λ−μ)∫wuv=0. Reality of eigenvalues follows from the analogous conjugated identity. With p=w=1,q=0 on [0,π] and zero endpoints, eigenfunctions sin(nx) have eigenvalues n². A power series for u″+λu=0 gives aₖ₊₂=−λaₖ/[(k+1)(k+2)], connecting local coefficients to the global endpoint restriction.
+
+The heat equation multiplies these modes by e⁻ⁿ²ᵗ; the wave equation uses oscillatory amplitudes. Modal solutions require compatible data and an appropriate convergence interpretation, especially for rough initial functions.
+
+**Work:** Derive the endpoint determinant for mixed Dirichlet–Neumann data. State which boundary terms would break orthogonality, and test the prediction for the first two modes.
+
+**Continue:** [Find a singular limit and a weak conservation law](Find-a-singular-limit-and-a-weak-conservation-law.lingua#r_79SX95BWFFG8EM95B7N5B6XN8V).
+
+**Return:** [Differential equations and dynamical systems](../Differential-equations-and-dynamical-systems.lingua#r_448403JJMVPXKMBJKADBGVXNWN).
+} r_3PRG9JNSV6P70FE3AQMZPKF6EZ

@@ -1,0 +1,15 @@
+Import "../Mathematical-cryptography.lingua"
+
+One-way functions and observed implementations (@mathematical-cryptography-advanced-one-way-functions-and-observed-implementations: 0, is #chapter, #part-of @mathematical-cryptography, #source "../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF", #mathematical-cryptography "Equivocation-and-a-standards-evidence-portfolio.lingua#r_6WGW7H1ZFN0YMQ7NANM320DDTA") { r_7QYHECXB8WGM2B8AA75B2ZB9V1
+**Read:** [A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup](../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF), the definitions of one-way functions, pseudorandomness and concrete security.
+
+A one-way function family is efficiently computable and hard to invert on the output of a random input for every probabilistic polynomial-time adversary, up to negligible success. Inversion requires any valid preimage. A difficult worst-case instance alone gives no average-case guarantee. A negligible function eventually lies below every inverse polynomial. Thus 2⁻ⁿ is negligible and n⁻³ is not: use the inverse fourth power as a witness. P≠NP alone is not known to give one-way functions.
+
+A conventional black-box game describes the outputs available to an observer. If an implementation also exposes timing, power, storage-access patterns or fault responses, the proof covers them only if its interface or leakage model represents them. Constant-time discipline, isolation and implementation review are evidence about the implementation layer. They do not prove the mathematical assumption.
+
+**Work:** For a documented primitive make a two-column inventory of observations in its proof game and observations allowed by an intended deployment. Specify a defensive review or assurance document for each extra observation and identify what remains an assumption.
+
+**Continue:** [Equivocation and a standards evidence portfolio](Equivocation-and-a-standards-evidence-portfolio.lingua#r_6WGW7H1ZFN0YMQ7NANM320DDTA).
+
+**Return:** [Mathematical cryptography](../Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
+} r_7QYHECXB8WGM2B8AA75B2ZB9V1

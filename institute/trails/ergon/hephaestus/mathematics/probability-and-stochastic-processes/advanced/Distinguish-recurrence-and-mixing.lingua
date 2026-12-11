@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Distinguish recurrence and mixing (@probability-and-stochastic-processes-advanced-distinguish-recurrence-and-mixing: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Markov-Chains-and-Mixing-Times-Levin-Peres.lingua#r_767GW6Z42ERAWBEV5J29HQ4WP9", #probability-and-stochastic-processes "Estimate-tails-and-diffusion-scales.lingua#r_0AV53ZED6F85M1P7EGQS9FAAP8") { r_41TGYXT3FZRG6J94W0V1HD9RY9
+**Read:** [Markov Chains and Mixing Times — David A. Levin and Yuval Peres](../sources/Markov-Chains-and-Mixing-Times-Levin-Peres.lingua#r_767GW6Z42ERAWBEV5J29HQ4WP9), the spectral gap and mixing-time chapters, together with Durrett on recurrence.
+
+A simple symmetric walk on the integers returns almost surely, yet it admits no stationary probability: the stationary difference equation forces constant increments, and a nonnegative summable solution on all integers must vanish. Its mean return time is infinite, so it is null recurrent. Finite irreducible chains are positive recurrent. The ergodic time-average theorem concerns long-run occupation; convergence of a single time marginal additionally cares about periodicity.
+
+For the matrix with rows (3/4,1/4) and (1/4,3/4), eigenvectors (1,1) and (1,−1) have eigenvalues 1 and 1/2. Starting at state one yields total variation distance 2⁻ⁿ⁻¹ after n steps. In a reversible chain orthogonality in L²(π) bounds centred modes by the largest absolute nontrivial eigenvalue. A small stationary mass at the start weakens the conversion to total variation.
+
+**Work:** Compare with the two-state alternating chain. Derive the occupation average and the time marginal separately and perturb its transition matrix by a small holding probability.
+
+**Continue:** [Estimate tails and diffusion scales](Estimate-tails-and-diffusion-scales.lingua#r_0AV53ZED6F85M1P7EGQS9FAAP8).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_41TGYXT3FZRG6J94W0V1HD9RY9

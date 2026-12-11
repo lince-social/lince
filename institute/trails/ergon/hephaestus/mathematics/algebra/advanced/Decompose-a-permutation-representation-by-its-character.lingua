@@ -1,0 +1,15 @@
+Import "../Algebra.lingua"
+
+Decompose a permutation representation by its character (@algebra-advanced-decompose-a-permutation-representation-by-its-character: 0, is #chapter, #part-of @algebra, #source "../sources/Milne-Group-Theory.lingua#r_56WNJ7A5H375DMCG7P0Q9NE7FF", #algebra "Certify-elimination-by-a-Groebner-basis.lingua#r_1AH5N97FCX6G8QV2R32M2NJTHS") { r_0FDG84V3FTQ299C7JMDBPXKW8W
+**Read:** [Group Theory, version 4.01 — J. S. Milne](../sources/Milne-Group-Theory.lingua#r_56WNJ7A5H375DMCG7P0Q9NE7FF), chapter 7, characters and the orthogonality relations.
+
+For a complex representation a choice of basis changes each matrix by conjugation and preserves its trace. An invariant inner product is obtained by summing any positive inner product over a finite group; an invariant subspace then has an invariant orthogonal complement. The character inner product averages χ(g) times the conjugate of ψ(g) over g and counts multiplicities of irreducibles.
+
+S₃ permutes the three coordinates of ℂ³. A permutation matrix has one diagonal 1 for each fixed coordinate, so the character has class values (3,1,0) on identity, transpositions and three-cycles. Removing the constant line gives (2,0,−1). The class weights are (1,3,2), and its norm squared is (4+2)/6=1. Thus the zero-sum plane is irreducible. Together with the trivial and sign lines the squared dimensions 1+1+4 exhaust six.
+
+**Work:** Compute the character of the tensor square of the plane and decompose it using all three irreducibles. Explain why the averaging argument cannot be copied unchanged in characteristic three.
+
+**Continue:** [Certify elimination by a Groebner basis](Certify-elimination-by-a-Groebner-basis.lingua#r_1AH5N97FCX6G8QV2R32M2NJTHS).
+
+**Return:** [Algebra](../Algebra.lingua#r_3TKT81FRMZKC1D63FV1RHY8DCJ).
+} r_0FDG84V3FTQ299C7JMDBPXKW8W

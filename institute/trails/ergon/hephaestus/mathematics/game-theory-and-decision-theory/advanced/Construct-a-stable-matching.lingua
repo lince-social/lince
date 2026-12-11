@@ -1,0 +1,15 @@
+Import "../Game-theory-and-decision-theory.lingua"
+
+Construct a stable matching (@game-theory-and-decision-theory-advanced-construct-a-stable-matching: 0, is #chapter, #part-of @game-theory-and-decision-theory, #source "../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0", #game-theory-and-decision-theory "Compute-congestion-and-the-price-of-anarchy.lingua#r_5KX4QKFS56CNKBA5TMDZ53TV50") { r_2ZQC2WQQDTYSY613N0ZS19DXHG
+**Read:** [Game Theory, Alive — Anna R. Karlin and Yuval Peres](../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0), chapter 10, deferred acceptance and stability.
+
+Each unmatched proposer approaches its highest-ranked remaining receiver. Each receiver tentatively retains the best proposal yet and rejects others. Each pair is tried once, so the process terminates after at most n² proposals in balanced complete strict lists. For a blocking pair at the end, the proposer must have tried the preferred receiver earlier; after rejecting it that receiver only trades up, a contradiction. Inductively, no rejected pair can belong to a proposer-favourable stable assignment that would make the rejection a first such loss, yielding proposer optimality. This conclusion changes with ties, unacceptable assignments and complementarities.
+
+Two proposers A,B both prefer X to Y, and X prefers B to A. A’s initial tentative place at X disappears when B arrives; final pairs BX and AY are stable independently of the order of the first proposals.
+
+**Work:** Enumerate every matching for a three-by-three profile and compare with deferred acceptance from each side. Identify a stable assignment that is unfavourable to a receiver and distinguish efficiency from absence of blocking pairs.
+
+**Continue:** [Compute congestion and the price of anarchy](Compute-congestion-and-the-price-of-anarchy.lingua#r_5KX4QKFS56CNKBA5TMDZ53TV50).
+
+**Return:** [Game theory and decision theory](../Game-theory-and-decision-theory.lingua#r_2Z4K5GNESAAA2QEDAD1HSKMC8M).
+} r_2ZQC2WQQDTYSY613N0ZS19DXHG

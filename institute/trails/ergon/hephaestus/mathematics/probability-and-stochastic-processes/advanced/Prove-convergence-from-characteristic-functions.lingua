@@ -1,0 +1,15 @@
+Import "../Probability-and-stochastic-processes.lingua"
+
+Prove convergence from characteristic functions (@probability-and-stochastic-processes-advanced-prove-convergence-from-characteristic-functions: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Stop-a-martingale-under-stated-conditions.lingua#r_5DT6KYJFW5Y7A1W2QVD19Y1S75") { r_6K1BBW1H1ZW2DX43AQMN76F4PX
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), chapter 3, characteristic functions and the continuity theorem.
+
+Weak convergence implies convergence of φₙ(t)=E exp(itXₙ) because its real and imaginary parts are bounded continuous functions. Conversely assume pointwise convergence to φ continuous at zero. Integrating 1−Re φₙ over [−a,a] and dividing by 2a gives E[1−sin(aXₙ)/(aXₙ)]. On ∣Xₙ∣>2/a the bracket is at least one half. Dominated convergence in t bounds the limiting tail probability by twice the corresponding average for φ, arbitrarily small for small a. Include finitely many early laws separately to obtain tightness.
+
+Tight families on the line have weakly convergent subsequences, by diagonal selection of distribution functions on the rationals and tightness at infinity. Every subsequential limit has characteristic function φ by the forward direction. Uniqueness follows, for example, by convolving with a Gaussian: the smoothed characteristic functions are integrable and inversion gives identical densities, then let the Gaussian variance shrink to zero. Thus the full sequence has one limit with characteristic function φ. Continuity at zero prevents escape of mass.
+
+**Work:** Compute φ for a centred Gaussian of variance n. Its limit is one at zero and zero elsewhere. Identify the broken hypothesis, then use the theorem on independent mean-zero unit-variance sums scaled by √n and the second-order expansion at zero.
+
+**Continue:** [Stop a martingale under stated conditions](Stop-a-martingale-under-stated-conditions.lingua#r_5DT6KYJFW5Y7A1W2QVD19Y1S75).
+
+**Return:** [Probability and stochastic processes](../Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
+} r_6K1BBW1H1ZW2DX43AQMN76F4PX

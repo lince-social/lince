@@ -1,3 +1,10 @@
+Import "advanced/Recover-intrinsic-distance-from-a-surface-chart.lingua"
+Import "advanced/Separate-bending-from-intrinsic-curvature.lingua"
+Import "advanced/Follow-geodesics-and-transport-a-direction.lingua"
+Import "advanced/Certify-a-convex-hull-and-its-subdivisions.lingua"
+Import "advanced/Read-singularities-in-a-plane-curve.lingua"
+Import "advanced/Investigate-a-survey-on-alternative-reference-surfaces.lingua"
+Import "advanced/Defend-a-geometric-inference.lingua"
 Import "Sources.lingua"
 Import "foundations/Points-lines-distance-and-axioms.lingua"
 Import "foundations/Congruent-triangles-and-perpendicular-bisectors.lingua"
@@ -18,7 +25,7 @@ Import "non-euclidean/Hyperbolic-distance-trigonometry-and-area.lingua"
 Import "analytic/Constructions-with-ruler-and-compass-and-their-algebraic-limits.lingua"
 Import "projective/Investigate-measuring-a-field-from-a-photograph.lingua"
 
-Geometry (@geometry: 0, is #chapter, #outline, #geometry "foundations/Points-lines-distance-and-axioms.lingua#r_DCM4DR5S0MC58K6HWP9YM4R300") { r_76B5P2QMTDB7ED93FDFK3W954T
+Geometry (@geometry: 0, is #chapter, #geometry "foundations/Points-lines-distance-and-axioms.lingua#r_DCM4DR5S0MC58K6HWP9YM4R300") { r_76B5P2QMTDB7ED93FDFK3W954T
 Geometry studies shape, position, size, curvature, and the structure of spaces. This material connects Euclidean, analytic, projective, differential, algebraic, convex, and computational viewpoints, showing how geometric reasoning supports surveying, physical theories, imaging, design, and the manufacture of objects.
 
 **Parent:** [Mathematics — quantity, structure, space, change and proof](../Mathematics.lingua#r_0BDE857C410434BA79D017008C).
@@ -64,6 +71,19 @@ Select both endpoints of `#geometry` learning assertions to follow this route. S
 *Verification evidence.* `lince lingua check` on this folder and `links.py` on the folder and on the whole `ergon` tree: results in the commit that adds this block. Calculations checked in Python on 2026-12-10, each with a second method: the ellipse a = 5, b = 3 (c = 4, e = 0.8, directrix 6.25, the point (3, 12/5) with focal distances 13/5 and 37/5, equal reflection angles 43.15°) and the spherical-mirror crossings 0.5025 and 0.5774; the eigenvalues 4 and 9 of the inclined ellipse with a point check, and the completed square of the translated ellipse; the napkin-ring volume 36π for R = 3, 5, 10, the Steinmetz and tank exercises and the dome error of 3.1%; the helix curvature 0.12 and torsion 0.16 by formula and finite differences, and the ellipse vertex curvatures 5/9 and 3/25; homogeneous intersections by cross products and the affine midpoint check; the railway cross-ratios 4/3 and 2, the image position 20 mm and vanishing point 40 mm, with the explicit map 40t/(t + 3); the Porto Alegre–Lisbon central angle 79.15°, 8801 km by two formulas, bearing 32.2°, rhumb line 8808 km, and the 60° N comparison 4605 against 5004 km; the hyperbolic disc distances, angles of parallelism, and the right isosceles triangle (c = 1.513374, A = 32.945° by two formulas, area 0.420784); the cubic for cos 20° and the rational-root test, the heptagon cubic, and Gauss's 17-gon expression; and the photograph investigation's exact 8×8 solution, mapped positions, diagonal-intersection, midpoint and cross-ratio checks, and a 2000-trial perturbation study. Sources inspected: OpenStax chapter introductions, section 3.3 and preface; the Miranda–Grisi–Lodovici online edition front page; Shifrin's author page and PDF contents; Petrunin's arXiv HTML contents; the Euclid Book XII contents page. Not inspected: Hitchman's table of contents (still not displayed by his site), chapter bodies of all books, and the older Miranda PDF whose licence differs.
 
 **Continue:** [Begin with points, lines and distance, and ask what an axiom system must state](foundations/Points-lines-distance-and-axioms.lingua#r_DCM4DR5S0MC58K6HWP9YM4R300).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Recover intrinsic distance from a surface chart](advanced/Recover-intrinsic-distance-from-a-surface-chart.lingua#r_59CJ2T2KA816JB1P9KEDJKV6BB)
+- [Separate bending from intrinsic curvature](advanced/Separate-bending-from-intrinsic-curvature.lingua#r_4RJG9B8W85G222JFXCPA937T2T)
+- [Follow geodesics and transport a direction](advanced/Follow-geodesics-and-transport-a-direction.lingua#r_7DGZ4PD6J107NCQW1WC1Z898GJ)
+- [Certify a convex hull and its subdivisions](advanced/Certify-a-convex-hull-and-its-subdivisions.lingua#r_45Y3MRE6FJ8CNZET22SZDBA4GX)
+- [Read singularities in a plane curve](advanced/Read-singularities-in-a-plane-curve.lingua#r_2A0SH0B26TMS2BEK2192WN5VED)
+- [Investigate a survey on alternative reference surfaces](advanced/Investigate-a-survey-on-alternative-reference-surfaces.lingua#r_4X4JFFKJ2R0DNT3WCFJQQWX0F5)
+- [Defend a geometric inference](advanced/Defend-a-geometric-inference.lingua#r_1QT03NTQ112MNDNY0WXDSR8NMS)
+
+The advanced route develops surface metrics and curvature, geodesics, convex and algebraic geometry, robust predicates and a survey investigation. The last lesson joins the submitted model, proofs, independent estimates and revisions to specialist continuations. Paper models do not establish a surveyed position.
+
 } r_76B5P2QMTDB7ED93FDFK3W954T
 
 Extension @geometry "lince.vocabulary" {

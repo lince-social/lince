@@ -1,3 +1,4 @@
+Import "sources/Faithful.lingua"
 Import "Statistics-and-inference.lingua"
 Import "sources/OpenIntro-Statistics.lingua"
 Import "sources/Introductory-Statistics-OpenStax.lingua"
@@ -28,4 +29,6 @@ Both were checked on 2026-12-10 through their front pages and section outlines. 
 All five round-1 sources were checked on 2026-12-10. Each Record says what was opened: OpenIntro's book and licence pages; the OpenStax preface; the 18.650 course and slide-list pages; the 18.05 course page (its reading pages returned 404); the Bayesian book's repository, README and table-of-contents file. No PDF was opened and no source text, figure or PDF is stored in Lince.
 
 **Return:** [Statistics and inference](Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+
+- [Old Faithful waiting times — R datasets](sources/Faithful.lingua#r_0NZXK8Z00VC6E4SJZTDXKNVYW6)
 } r_3RQKFGPAFWDJ67Z7X6V4JK3XK3

@@ -1,0 +1,15 @@
+Import "../Discrete-mathematics-and-combinatorics.lingua"
+
+Prove existence despite local dependencies (@discrete-mathematics-and-combinatorics-advanced-prove-existence-despite-local-dependencies: 0, is #chapter, #part-of @discrete-mathematics-and-combinatorics, #source "../sources/Keller-Trotter-Applied-Combinatorics.lingua#r_V22SGFZTK0HHGNWYJ5DXNR580H", #discrete-mathematics-and-combinatorics "Investigate-an-open-ended-counting-claim.lingua#r_0PCAXM8XJK9M8T3N0CJEVR1GGZ") { r_12NJ8TT6CKAFF6K8C0H33W3X0J
+**Read:** [Applied Combinatorics, 2017 edition — Mitchel T. Keller and William T. Trotter](../sources/Keller-Trotter-Applied-Combinatorics.lingua#r_V22SGFZTK0HHGNWYJ5DXNR580H), §§16.7–16.8 on the Lovász local lemma.
+
+If each bad event has probability at most p, depends on at most d other events and is jointly independent of all non-neighbours, the symmetric local lemma gives positive probability of avoiding all bad events when ep(d+1)≤1. Its proof maintains P(Aᵢ given avoidance of earlier events)≤x by separating neighbours and non-neighbours and using p≤x(1−x)ᵈ. Multiplying successive conditional avoidance probabilities then gives a positive lower bound. Pairwise independence alone does not justify that conditioning.
+
+In a two-colouring of vertices of a 6-uniform hypergraph, a fixed edge is monochromatic with probability 2/64=1/32. If each meets at most ten other edges, e·11/32<1, so some colouring avoids every monochromatic edge even if the total number of edges makes a union bound useless.
+
+**Work:** Derive the conditional probability induction. Check small instances by exhaustive colouring, and give a case where the sufficient bound fails even though a valid colouring exists.
+
+**Continue:** [Investigate an open-ended counting claim](Investigate-an-open-ended-counting-claim.lingua#r_0PCAXM8XJK9M8T3N0CJEVR1GGZ).
+
+**Return:** [Discrete mathematics and combinatorics](../Discrete-mathematics-and-combinatorics.lingua#r_6NJKZBXXX36NAX3FDKFKEGCXQ4).
+} r_12NJ8TT6CKAFF6K8C0H33W3X0J

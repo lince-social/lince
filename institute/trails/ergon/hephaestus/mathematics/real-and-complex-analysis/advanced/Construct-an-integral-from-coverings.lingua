@@ -1,0 +1,15 @@
+Import "../Real-and-complex-analysis.lingua"
+
+Construct an integral from coverings (@real-and-complex-analysis-advanced-construct-an-integral-from-coverings: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4", #real-and-complex-analysis "Change-integration-order-and-differentiate-a-measure.lingua#r_7KPDSVT1FRNTZ5QQFZTD34J5CJ") { r_4Q9DTJ132WGEHWDJ77V8PA3S59
+**Read:** [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4), the construction of measure from outer measure and the integration of nonnegative functions.
+
+Cover a subset of the line by countably many intervals and take the infimum of their total lengths. Countable subadditivity follows by choosing covers within ε2⁻ᵏ of each infimum and uniting them. Outer measure alone need not be additive on disjoint arbitrary sets. Carathéodory measurability requires that splitting every test set into the part inside and outside the proposed measurable set preserves outer measure additively. The resulting measurable sets form a σ-algebra and the restriction is a measure. Countable sets have measure zero by covering their nth point with an interval shorter than ε2⁻ⁿ.
+
+Approximate a nonnegative measurable function from below by simple functions. Monotone convergence follows by comparing an increasing sequence with a fixed smaller simple function on the sets where the sequence eventually exceeds its scaled values. Fatou follows by applying monotone convergence to infima of tails. For dominated convergence use Fatou twice on g±fₙ. A spike n1₍₀,₁/ₙ₎ supplies the counterexample when domination is lost.
+
+**Work:** Give the complete ε-cover of the rationals in [0,1]. Construct the dyadic lower approximants to x², and locate the precise step in the dominated convergence proof unavailable for the spike.
+
+**Continue:** [Change integration order and differentiate a measure](Change-integration-order-and-differentiate-a-measure.lingua#r_7KPDSVT1FRNTZ5QQFZTD34J5CJ).
+
+**Return:** [Real and complex analysis](../Real-and-complex-analysis.lingua#r_6MBY9DSF31HHBZ7RV8CGJZAK3X).
+} r_4Q9DTJ132WGEHWDJ77V8PA3S59

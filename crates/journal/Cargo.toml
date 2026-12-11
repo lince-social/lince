@@ -9,6 +9,7 @@ description = "The saved scene of the interface core and model documents on the 
 measure = []
 
 [dependencies]
+getrandom.workspace = true
 # The saved-scene model and its operations.
 lince-scene = { path = "../scene" }
 # Frame and item checksums (CRC-32C, the Castagnoli polynomial).

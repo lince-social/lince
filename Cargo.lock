@@ -8964,6 +8964,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "crc",
+ "getrandom 0.4.3",
  "lince-incremental",
  "lince-scene",
  "rtrb",

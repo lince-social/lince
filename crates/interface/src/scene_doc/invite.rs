@@ -288,12 +288,12 @@ fn guest_retry(s: &mut State) -> Result<u64, String> {
 }
 
 /// A move of the placement in `slot` by `step_mm` along X, from where `doc` has it.
-fn step(doc: &Document, slot: SlotId, step_mm: i128) -> Result<DocOp, String> {
+pub(super) fn step(doc: &Document, slot: SlotId, step_mm: i128) -> Result<DocOp, String> {
     let from = doc.placements.get(&slot).ok_or(view::NOT_HOSTED)?.pose;
     let mut metres = from.coordinates();
     metres[0] = match metres[0].typed.and_then(|d| d.rescale(3)) {
         Some(d) => Coordinate::typed(Decimal {
-            mantissa: d.mantissa + step_mm,
+            mantissa: d.mantissa.checked_add(step_mm).ok_or("Move exceeds the coordinate range")?,
             scale: 3,
         }),
         None => Coordinate::binary(metres[0].metres + step_mm as f64 / 1_000.0),

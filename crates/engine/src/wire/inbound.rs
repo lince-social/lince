@@ -35,6 +35,15 @@ impl Drop for PeerPermit {
 
 struct ClosingConnection(Connection);
 
+/// Holds the peer slot even while the host's accept queue is busy.
+pub struct IncomingDocument(pub Connection);
+
+impl Drop for IncomingDocument {
+    fn drop(&mut self) {
+        self.0.close(0u32.into(), b"document session ended");
+    }
+}
+
 impl Drop for ClosingConnection {
     fn drop(&mut self) {
         self.0.close(0u32.into(), b"private session ended");
@@ -42,6 +51,53 @@ impl Drop for ClosingConnection {
 }
 
 impl Wire {
+    /// Hosting is opt-in and lasts until the document owner drops this receiver.
+    /// Connections retain the Wire's ordinary admission slots until they close.
+    pub fn listen_documents(
+        &self,
+    ) -> Result<tokio::sync::mpsc::Receiver<IncomingDocument>, EngineError> {
+        if self.private.is_some_and(|c| !c.full_protocols) {
+            return Err(EngineError::Forbidden("Live-login-only Cell".into()));
+        }
+        let mut slot = self.documents.lock().expect("document listener");
+        if slot.as_ref().is_some_and(|tx| !tx.is_closed()) {
+            return Err(EngineError::Consequence("Already hosting a document".into()));
+        }
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        *slot = Some(tx);
+        Ok(rx)
+    }
+
+    /// Resolve the authenticated endpoint again on every request. The remote
+    /// application never supplies an actor id. A visitor can only opt down.
+    pub async fn document_access(
+        &self,
+        connection: &Connection,
+        workspace: &str,
+        visitor: bool,
+    ) -> Result<(crate::workspace_sync::DocumentPrincipal, crate::workspace_sync::DocumentAccess), EngineError> {
+        use crate::workspace_sync::DocumentPrincipal;
+        let node = connection.remote_id().to_string();
+        let (_, person) = self.private_live_admission(&node).await?;
+        let principal = if visitor {
+            DocumentPrincipal::Visitor
+        } else {
+            let person = person.ok_or_else(|| {
+                EngineError::Forbidden("No active login for this document peer".into())
+            })?;
+            let mut tx = self.engine.store.pool.begin().await?;
+            if store::session_access::device_on(&mut tx, &person, &node).await?
+                .is_some_and(|device| device.revoked)
+            {
+                return Err(EngineError::Forbidden("Document device revoked".into()));
+            }
+            tx.rollback().await?;
+            DocumentPrincipal::Identified(person)
+        };
+        let access = self.engine.workspace_document_access(&principal, workspace).await?;
+        Ok((principal, access))
+    }
+
     pub async fn serve(&self) {
         if let Some(config) = self.private {
             self.serve_private(config).await;
@@ -226,6 +282,17 @@ impl Wire {
 
         if contact.as_ref().is_some_and(|c| c.trust == "blocked") {
             connection.close(0u32.into(), b"blocked");
+            return Ok(());
+        }
+
+        if alpn == super::ALPN_DOCUMENT {
+            let admitted = self.documents.lock().expect("document listener")
+                .as_ref().is_some_and(|tx| tx.try_send(IncomingDocument(connection.clone())).is_ok());
+            if admitted {
+                connection.closed().await;
+            } else {
+                connection.close(0u32.into(), b"no available document host");
+            }
             return Ok(());
         }
 

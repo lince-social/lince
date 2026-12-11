@@ -56,6 +56,26 @@ pub(super) fn reference_valid(reference: Option<&str>) -> bool {
 }
 
 impl Engine {
+    /// Local hosting requires the same permissions as managing this workspace.
+    /// Remote connections must always use `workspace_document_access`.
+    pub async fn workspace_document_host(
+        &self,
+        workspace: &str,
+    ) -> Result<DocumentAccess, EngineError> {
+        let mut tx = self.store.pool.begin().await?;
+        self.require_login_on(&mut tx).await?;
+        let hosted = load(&mut tx, workspace).await?;
+        self.workspace_required_on(&mut tx, None, &hosted).await?;
+        self.workspace_permission_on(&mut tx, None, &hosted, "workspace:access_control")
+            .await?;
+        tx.commit().await?;
+        Ok(DocumentAccess {
+            role: DocumentRole::Manager,
+            epoch: hosted.revision,
+            document: hosted.layout.document,
+        })
+    }
+
     /// The role the policy of `workspace` gives `principal` on its tiny document, decided now.
     pub async fn workspace_document_access(
         &self,

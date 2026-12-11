@@ -17,8 +17,8 @@
 //! shown to within one chunk. The guest's move whose receipt is lost is sent again after a
 //! reconnect and applied once.
 //!
-//! The host and its peers run in the Program, joined by the bytes of a reliable stream, as
-//! loopback peers. It shows in the Showoff only, as the inspector's other laboratory controls.
+//! The Cell supplies live hosting and joining when available. The separate local exercise
+//! below it uses loopback peers and its own data.
 //! What it shows is the Program's ([`View`]); the buttons send an [`Action`].
 
 use super::{Command, Cx};
@@ -384,6 +384,9 @@ pub fn participant_line(who: &str, p: &Participant) -> String {
     )
 }
 
+/// Installed by the Program. The controls hold no Cell handles in the scene model.
+pub struct Network(pub fn(&mut World, NodeIdx));
+
 /// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
@@ -395,6 +398,10 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     });
     if !open {
         return;
+    }
+    if let Some(network) = w.ext::<Network>() {
+        (network.0)(w, page);
+        look::label(w, page, BODY, INK, "Local invitation exercise");
     }
     cx.button(w, page, HOST, Command::Invite(Action::Host));
     let Some(host) = &v.host else { return };

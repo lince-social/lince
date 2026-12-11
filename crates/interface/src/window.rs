@@ -1251,6 +1251,8 @@ pub fn run_on(
     let carry_grants = crate::carry::GrantsSlot::default();
     let lamp_connection = crate::driver::action_binding::Connection::default();
     let content_lamp_connection = lamp_connection.clone();
+    let document_cell = crate::scene_doc::network::Backend::default();
+    let content_document_cell = document_cell.clone();
     let content_carry_grants = Arc::clone(&carry_grants);
     let park_session = opts.session;
     let effect_uids = Arc::clone(&interner);
@@ -1301,6 +1303,7 @@ pub fn run_on(
                     content_uids.clone(),
                 );
                 c.w.set_ext(std::rc::Rc::new(content_lamp_connection.clone()));
+                crate::scene_doc::network::install(&mut c.w, content_document_cell.clone(), &lesson_dir);
                 crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
                 let opening_uids = content_uids.clone();
                 crate::records::install(&mut c.w, content_uids.clone());
@@ -1850,6 +1853,7 @@ pub fn run_on(
     #[cfg(not(feature = "measure"))]
     let backend = opened;
     let backend = backend?;
+    document_cell.attach(backend.handle(), backend.cell());
     if let Some(host) = backend.cell().fiote.clone() {
         lamp_connection.attach(backend.handle(), host);
     }

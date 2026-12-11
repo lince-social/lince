@@ -155,11 +155,15 @@ The pulse preview can look correct while it repeatedly uploads the same item. Ex
 
 ### 010 · Invite someone to a tiny document
 
+**Coded.** The opt-in room on a full-protocol Cell uses random single-use invitations and checks the workspace epoch and authenticated node on requests. Exercise downgrade, revocation, visitor filtering and reconnect byte counts on two Cells.
+
 `crates/journal/src/model/share/host.rs` uses its own policy and derives invitations from a counter. Resolve roles through `Engine::workspace_document_access`, refresh grants when the workspace epoch changes, mint random tokens and bind the session to the authenticated node. Carry requests, responses and pushes over an iroh protocol between two endpoints.
 
 On 10,000 placements, allow an editor to move Bracket assembly 1 only. Admit a visitor only while enabled and expose just the public projection. Downgrade the editor to viewer, then revoke access. Refuse delayed edits and fetches without a revision or log change. Reconnect an authorized peer after ten edits and check that only those ten operations cross the wire, under 6 KiB and under 1/50 of a full join.
 
 ### 015 · See another participant's pointer in your frame
+
+**Coded.** The invitation panel now carries pointer datagrams and heartbeats on the authenticated connection. Check packet size, interpolation under loss, abrupt exit and simulation independence on separate processes.
 
 `crates/journal/src/model/share/presence_tests.rs` runs within one process. Use 010's authenticated session for unreliable pointer datagrams alongside reliable edits. Spawn a separate visitor and measure encoded payloads below 64 bytes. Drop one in 100, check continuous motion about 150 ms behind and kill the visitor without a clean leave. Expire the pointer within four seconds after missing three one-second heartbeats.
 

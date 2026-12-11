@@ -22,7 +22,6 @@
 //! answered again, and redeems, reserves and counts nothing again.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::sync::Arc;
 
@@ -172,7 +171,8 @@ pub struct Host<S: Storage = DirStorage, C: Chunks = DirChunks> {
     log: VecDeque<(u64, Vec<DocOp>)>,
     window: usize,
     sessions: BTreeMap<Pid, Session>,
-    minted: u64,
+    /// The last workspace revision observed by the Cell transport.
+    workspace_epoch: Option<u64>,
     caps: Caps,
     ledgers: HashMap<Principal, Ledger>,
     charged: u64,
@@ -182,22 +182,6 @@ pub struct Host<S: Storage = DirStorage, C: Chunks = DirChunks> {
     joined: VecDeque<(Principal, Text)>,
     /// Who shares a presence, and the datagrams waiting to be sent (stage 015).
     relay: Relay,
-}
-
-/// 32 bytes no one can guess: the operating system's hashing keys, the time and a counter,
-/// through BLAKE3.
-fn mint(counter: u64) -> Hash {
-    let mut h = blake3::Hasher::new();
-    h.update(b"lince tiny-document invitation");
-    h.update(&counter.to_le_bytes());
-    for i in 0..4u64 {
-        h.update(&RandomState::new().hash_one(i ^ counter).to_le_bytes());
-    }
-    h.update(&Pid::generate().0.to_le_bytes());
-    if let Ok(t) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-        h.update(&t.as_nanos().to_le_bytes());
-    }
-    *h.finalize().as_bytes()
 }
 
 /// The cells an edit touches, or `None` when it is not spatial (a definition, the canvas link)
@@ -284,7 +268,7 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             log: VecDeque::new(),
             window: WINDOW,
             sessions: BTreeMap::new(),
-            minted: 0,
+            workspace_epoch: None,
             caps: Caps::default(),
             ledgers: HashMap::new(),
             charged: 0,
@@ -409,6 +393,7 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         self.policy.visitors = on;
         if !on {
             self.policy.admitted.clear();
+            self.invitations.retain(|i| i.role != Role::Visitor);
         }
         self.bump();
     }
@@ -445,8 +430,9 @@ impl<S: Storage, C: Chunks> Host<S, C> {
                 return Err(Refused::Full);
             }
         }
-        self.minted += 1;
-        let token = Token(mint(self.minted));
+        let mut secret = [0; 32];
+        getrandom::fill(&mut secret).map_err(|_| Refused::Unavailable)?;
+        let token = Token(secret);
         self.invitations.push(Invitation {
             digest: tree::digest(&token.0),
             role,
@@ -455,6 +441,39 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             uses,
         });
         Ok(token)
+    }
+
+    /// Reconcile an authenticated principal with the current workspace policy.
+    /// An existing grant changes in place. A first join still needs an invitation
+    /// whose role exactly matches the independently resolved workspace role.
+    pub fn refresh_workspace_role(
+        &mut self,
+        principal: &Principal,
+        epoch: u64,
+        role: Role,
+    ) -> Result<(), Refused> {
+        if self.workspace_epoch.is_some_and(|current| epoch < current) {
+            return Err(Refused::Revoked);
+        }
+        if matches!(principal, Principal::Visitor(_)) != (role == Role::Visitor) {
+            return Err(Refused::NotYours);
+        }
+        let mut changed = self.workspace_epoch != Some(epoch);
+        self.workspace_epoch = Some(epoch);
+        if let Principal::Identified(actor) = principal {
+            self.invitations.retain(|i| i.invitee != Some(*actor) || i.role == role);
+            if self.policy.role(principal).is_some_and(|old| old != role) {
+                self.policy.viewers.remove(actor);
+                self.policy.editors.remove(actor);
+                self.policy.managers.remove(actor);
+                admit(&mut self.policy, role, principal);
+                changed = true;
+            }
+        }
+        if changed {
+            self.bump();
+        }
+        Ok(())
     }
 
     /// Takes every role from `principal` and closes its sessions; its outstanding invitations
@@ -474,6 +493,12 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         let before = self.sessions.len();
         self.bump();
         before - self.sessions.len()
+    }
+
+    /// Invalidate outstanding named and anonymous invitations, including
+    /// invitations whose holders have never opened a session.
+    pub fn cancel_invitations(&mut self) {
+        self.invitations.clear();
     }
 
     /// An edit by the host's own operator, the trusted local authority. Sessions never come
@@ -888,6 +913,9 @@ impl<S: Storage, C: Chunks> Host<S, C> {
 
     /// The invitation `token` names, if it admits `principal` at `now`. Nothing changes.
     fn invitation(&self, principal: &Principal, token: &Token, now: u64) -> Result<usize, Refused> {
+        if matches!(principal, Principal::Visitor(_)) && !self.policy.visitors {
+            return Err(Refused::VisitorsOff);
+        }
         let digest = tree::digest(&token.0);
         let at = self
             .invitations

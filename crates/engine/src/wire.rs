@@ -38,6 +38,8 @@ pub use endpoint::{
     DEFAULT_PEER_PORT, PrivateWireConfig, Reach, configured_peer_port, node_secret,
 };
 pub use iroh::{EndpointAddr as PeerAddr, EndpointId as PeerId};
+pub use iroh::endpoint::Connection as DocumentConnection;
+pub use inbound::IncomingDocument;
 pub use mailbox::{CarrierProbe, MailLeft};
 pub use protocol::{
     AuditAgreement, ExpiredMail, HeldIntroduction, MailboxBundle, RevocationCert, StaleSibling,
@@ -50,6 +52,7 @@ pub const ALPN_SYNC: &[u8] = b"lince/sync/2";
 pub const ALPN_THREAD: &[u8] = b"lince/thread/2";
 
 pub const ALPN_LIVE: &[u8] = b"lince/live/2";
+pub const ALPN_DOCUMENT: &[u8] = b"lince/tiny-document/1";
 
 pub const ALPN_LOCATION: &[u8] = b"lince/location/1";
 
@@ -134,6 +137,7 @@ pub struct Wire {
     relays: Vec<iroh::RelayUrl>,
     local_discovery: discovery::LocalDiscovery,
     live: Arc<Mutex<Option<Arc<dyn LiveSessions>>>>,
+    documents: Arc<Mutex<Option<tokio::sync::mpsc::Sender<IncomingDocument>>>>,
     live_connections: Arc<Mutex<HashMap<String, Connection>>>,
     transfer: Arc<Mutex<Option<Arc<dyn TransferPeer>>>>,
     private: Option<PrivateWireConfig>,

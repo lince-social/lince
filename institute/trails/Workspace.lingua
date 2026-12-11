@@ -118,6 +118,8 @@ Measure incremental frame cost for one playing, unfocused and closed Castle on t
 
 ### 030 · Edit a chosen group of mesh copies
 
+**Coded.** Topology writes normalized COLOR_0 accessors into self-contained glTF and GLB variants. The identity includes source, scale and RGB. Collection checks live placements, undo and redo, and only removes marked packages that still match their digest. Exercise both formats and collect before and after history expiry.
+
 The live edit in `crates/interface/src/canvas_host/topology/copies.rs` packages scaled glTF roots. Add vertex colour to this path, including it in variant identity. The separate World model alone cannot change the live copies.
 
 Edit two of three copies, save and reopen. Compare package IDs, scale, colour and placement for all three. Repeat the edit on a second group and check both groups share one variant. Delete both and collect. Undo history must still be able to restore the package. Once the last live and undo references expire, collect only the unused variant directory.

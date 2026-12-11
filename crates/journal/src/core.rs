@@ -363,7 +363,23 @@ impl<S: Storage> JournalCore<S> {
         (Some(undone), result)
     }
 
-    /// What an undo and a redo would do now, by their actions' labels.
+    /// Models reachable through active placements, stored settings and both histories.
+    pub(crate) fn model_sources(&self, mut visit: impl FnMut(&Text)) {
+        use lince_scene::model::{Content, Value};
+        for p in self.shadow.placements.values() {
+            if let Content::Model { source } = &p.content {
+                visit(source);
+            }
+        }
+        for value in self.shadow.settings.values() {
+            if let Value::Text(source) = value {
+                visit(source);
+            }
+        }
+        self.undo.model_sources(&mut visit);
+        self.redo.model_sources(visit);
+    }
+
     pub fn undo_labels(&self) -> (Option<Text>, Option<Text>) {
         (
             self.undo.newest_label().cloned(),

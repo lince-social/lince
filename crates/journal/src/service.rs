@@ -54,6 +54,10 @@ enum Msg {
     Read(mpsc::Sender<Scene>),
     /// A look at the saved scene, run once the batches drained with it are applied; no copy.
     Query(Query),
+    RetireModels {
+        candidates: std::collections::BTreeSet<Text>,
+        retire: Box<dyn FnOnce(std::collections::BTreeSet<Text>) + Send>,
+    },
     Version(mpsc::Sender<(u64, Scene)>),
     Commit {
         version: u64,
@@ -275,6 +279,19 @@ impl Sender {
     /// requests (reads, versioned reads, conditional batches' trials): a query makes none.
     pub fn scene_copies(&self) -> u64 {
         self.copies.load(Ordering::Relaxed)
+    }
+
+    /// The caller does the file inspection and deletion off-thread. Only detach
+    /// a bounded batch of unreferenced names on the journal's serialized lane.
+    pub fn retire_models(
+        &mut self,
+        candidates: std::collections::BTreeSet<Text>,
+        retire: impl FnOnce(std::collections::BTreeSet<Text>) + Send + 'static,
+    ) {
+        self.send(Msg::RetireModels {
+            candidates,
+            retire: Box::new(retire),
+        });
     }
 
     /// Reads a versioned scene for a conditional batch prepared on a worker.
@@ -663,6 +680,19 @@ fn run<S: Storage>(
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push((lane, tx)),
                 Msg::Query(query) => queries.push(query),
+                Msg::RetireModels {
+                    mut candidates,
+                    retire,
+                } => {
+                    if core.is_synced() {
+                        core.model_sources(|id| {
+                            candidates.remove(id);
+                        });
+                    } else {
+                        candidates.clear();
+                    }
+                    retire(candidates);
+                }
                 Msg::Version(reply) => versions.push((lane, reply)),
                 Msg::Commit {
                     version,

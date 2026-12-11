@@ -169,6 +169,9 @@ pub(super) fn panel(w: &mut World, item: ItemId, parent: NodeIdx, pid: Pid) {
         p.send(w, Op::Undo(false))
     });
     look::button(w, row, "Redo", move |w| p.send(w, Op::Undo(true)));
+    look::button(w, row, "Collect unused model variants", move |w| {
+        p.send(w, Op::CollectVariants)
+    });
     let pick = Rc::new(Cell::new(false));
     let pending = pick.clone();
     look::button(w, row, "Import 3D resource", move |w| {
@@ -687,12 +690,12 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
     );
     // What the selected models show now: their sizes and how many packages they share, so a
     // resize can be read back (the source above stays the original's).
-    let shown: Vec<&(Text, u32)> = picked
+    let shown: Vec<&(Text, u32, Option<u32>)> = picked
         .iter()
         .filter_map(|id| d.model_shown.get(id))
         .collect();
-    let sizes: BTreeSet<u32> = shown.iter().map(|(_, k)| *k).collect();
-    let packages: BTreeSet<&Text> = shown.iter().map(|(p, _)| p).collect();
+    let sizes: BTreeSet<u32> = shown.iter().map(|(_, k, _)| *k).collect();
+    let packages: BTreeSet<&Text> = shown.iter().map(|(p, _, _)| p).collect();
     look::label(
         w,
         parent,
@@ -709,6 +712,33 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
             if packages.len() == 1 { "" } else { "s" }
         ),
     );
+    let colours: BTreeSet<_> = shown
+        .iter()
+        .map(|(_, _, c)| c.map_or_else(|| "source".to_owned(), |rgb| format!("#{rgb:06X}")))
+        .collect();
+    look::label(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        &format!(
+            "Vertex colours {}",
+            colours.iter().cloned().collect::<Vec<_>>().join(", ")
+        ),
+    );
+    let colour = field(
+        w,
+        parent,
+        "Vertex RGB (#RRGGBB, blank for source)",
+        if colours.len() == 1 {
+            colours
+                .first()
+                .filter(|c| c.starts_with('#'))
+                .map_or("", String::as_str)
+        } else {
+            ""
+        },
+    );
     for (scope, ids) in [
         ("Selected objects", picked),
         ("Edit shared definition", shared),
@@ -718,7 +748,20 @@ fn mesh_copies(w: &mut World, parent: NodeIdx, p: Panel, d: &Data) {
             let permille = value(w, factor)
                 .parse::<u32>()
                 .map_err(|_| "Enter an integer scale in thousandths.")?;
+            let text = value(w, colour);
+            let rgb = if text.is_empty() {
+                None
+            } else {
+                let hex = text.strip_prefix('#').unwrap_or(&text);
+                Some(
+                    u32::from_str_radix(hex, 16)
+                        .ok()
+                        .filter(|_| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+                        .ok_or("Use six hexadecimal digits for RGB.")?,
+                )
+            };
             Ok(Op::MeshCopies {
+                rgb,
                 targets: ids.clone(),
                 permille,
             })

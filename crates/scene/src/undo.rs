@@ -192,6 +192,35 @@ impl UndoHistory {
         self.bytes
     }
 
+    /// Package references a future undo or redo can put back into the scene.
+    pub fn model_sources(&self, mut visit: impl FnMut(&Text)) {
+        use crate::model::{Content, Value};
+        use crate::op::PlacementValue;
+        for guarded in self.receipts.iter().flat_map(|r| r.parts.iter().flatten()) {
+            match &guarded.op {
+                SceneOp::AddPlacement(new) => {
+                    if let Content::Model { source } = &new.placement.content {
+                        visit(source);
+                    }
+                    for (_, value) in &new.settings {
+                        if let Value::Text(source) = value {
+                            visit(source);
+                        }
+                    }
+                }
+                SceneOp::SetPlacement {
+                    value: PlacementValue::Content(Content::Model { source }),
+                    ..
+                }
+                | SceneOp::Setting {
+                    value: Some(Value::Text(source)),
+                    ..
+                } => visit(source),
+                _ => {}
+            }
+        }
+    }
+
     pub fn clear(&mut self) {
         self.receipts.clear();
         self.bytes = 0;

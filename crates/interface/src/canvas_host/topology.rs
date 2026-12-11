@@ -196,16 +196,18 @@ struct Data {
     materials: Vec<(Pid, MaterialSpec)>,
     model_sources: std::collections::BTreeMap<Pid, Text>,
     /// Each model's package shown now (a variant once resized) and its size in thousandths.
-    model_shown: std::collections::BTreeMap<Pid, (Text, u32)>,
+    model_shown: std::collections::BTreeMap<Pid, (Text, u32, Option<u32>)>,
     derived: std::collections::BTreeMap<Pid, derived_density::Variant>,
     effective_density:
         std::collections::BTreeMap<Pid, lince_specimen::properties::binding::Binding>,
     lights: Vec<(Pid, LightSpec)>,
 }
 pub(super) enum Op {
+    CollectVariants,
     MeshCopies {
         targets: Vec<Pid>,
         permille: u32,
+        rgb: Option<u32>,
     },
     Read,
     /// Undo (`true`: redo) the newest scene edit, then show the scene with it applied.
@@ -444,9 +446,15 @@ pub(super) fn handle(host: &mut Host, req: Request) {
             _ => None,
         };
         let ops = match req.op {
+            Op::CollectVariants => {
+                copies::collect(host)?;
+                Vec::new()
+            }
             Op::MeshCopies {
-                targets, permille, ..
-            } => copies::edit(&scene, ws, &targets, permille, &host.assets)?,
+                targets,
+                permille,
+                rgb,
+            } => copies::edit(&scene, ws, &targets, permille, rgb, &host.assets)?,
             op => edit(&scene, ws, op)?,
         };
         // Made from an older view: refused only when what it writes changed since that view (an
@@ -529,7 +537,9 @@ pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
             ops.extend(bulk_material::ops(id, assignment)?);
         }
         Op::Doorway { wall, target, .. } => return doorway::edit(s, item(wall)?, target),
-        Op::MeshCopies { .. } => return Err("Editing a model requires its source package.".into()),
+        Op::CollectVariants | Op::MeshCopies { .. } => {
+            return Err("Editing a model requires its source package.".into());
+        }
         Op::DerivedDensity(id, change) => {
             item(id)?;
             ops.extend(derived_density::edit(s, id, change)?);

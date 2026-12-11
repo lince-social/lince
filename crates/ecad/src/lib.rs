@@ -2,6 +2,7 @@
 pub mod catalogue;
 pub mod equivalent;
 pub mod fabrication;
+pub mod fabrication_review;
 pub mod functional;
 mod geometry;
 pub mod library;

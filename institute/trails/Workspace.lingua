@@ -298,6 +298,8 @@ Use doorway frames 1, 31 and 61. Expect off, on and dim respectively, with objec
 
 ### 069 · Export fabrication files for a board revision
 
+**Coded.** The independent B43 reader checks plated drills, copper geometry, assembly and net labels before publication and after reopen. Verify the circular-land export profile, unsupported pads and coordinate loss.
+
 `pcb_export_roundtrip` in `crates/ecad/tests/fabrication.rs` checks the IPC netlist, one drill coordinate and a Gerber net attribute. Read the exported files independently of `crates/ecad/src/fabrication.rs`. Compare every plated hole and tool diameter against lands and vias in micrometres. Check the BOM groups and placement references, positions and quarter turns for all six B43 packages.
 
 Reconstruct connectivity from both copper layers and plated drills. Use TO.P to identify terminals and TO.N to cross-check the result. Matching net labels alone would miss a broken track. Compare the resulting terminal groups with the design and show the checked hole count and net result. An unsupported pad at import or an inexact micrometre coordinate at export must identify the loss and publish no partial package.
@@ -326,6 +328,8 @@ Drive High pressure through the 5 ms dwell and check Reduced. Check Observe only
 
 ### 116 · Find a wiring discrepancy on a prototype
 
+**Coded.** The bench includes the independent return, shifted seat, probe and bridge controls. Revisit the old single-net fixture expectations when exercising each open, short and repair.
+
 The prototype in `crates/ecad/src/prototype/fixture.rs` has one net. Preserve the open and misplaced jumper checks in `crates/ecad/tests/wiring.rs` and add a distinct return between U1 and U2. Seat U1 at bb.E2 and verify the probe identifies the contact, terminal and pad. Reseat at bb.E1 and require a clean comparison.
 
 Disconnect the return to identify an Open on that net. Restore it, bridge the two nets and require `Fault::Short` with both nets identified. Remove the bridge and check the bench shows zero discrepancies.
@@ -341,6 +345,8 @@ Disconnect the return to identify an Open on that net. Restore it, bridge the tw
 - Exercise `crates/laboratory/src/bin/lince-firmware-debug.rs` over stdio with the supported image. Check register values, one step advancing the PC and continue stopping at the requested breakpoint.
 
 ### 130 · Validate an imported electrical model
+
+**Coded.** The OPA2-DIP8 bench routes physical pins through jumpers and compares the confined SPICE result with an independent calculation and native VCVS stamp. The comparison is limited to this unloaded dual-source circuit.
 
 `crates/laboratory/src/opamp.rs` already checks an unloaded dual voltage-controlled voltage source independently. Place OPA2-DIP8 on the prototype bench and route its Sim.Pins mapping through the confined SPICE worker. Probe physical pins 1 and 7. Expect 2 V and −1 V. Swap 2 and 3 and check the discrepancy and −2 V on pin 1, then repair it.
 

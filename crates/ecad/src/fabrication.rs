@@ -19,7 +19,9 @@ fn field(s: &str, max: usize) -> Result<&str> {
 }
 fn micron(n: i64) -> Result<i64> {
     if n % 1000 != 0 || n.abs() > 999_999_000 {
-        return Err("coordinate exceeds exact IPC micrometre subset".into());
+        return Err(format!(
+            "coordinate {n} nm exceeds exact IPC micrometre subset"
+        ));
     }
     Ok(n / 1000)
 }
@@ -65,6 +67,9 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
     }
     let d = doc.design();
     d.validate()?;
+    for coordinate in d.board.min.into_iter().chain(d.board.max) {
+        micron(coordinate)?;
+    }
     let mut cu = [Artwork::new("Copper,L1,Top"), Artwork::new("Copper,L2,Bot")];
     let mut mask = [
         Artwork::new("Soldermask,Top"),
@@ -85,6 +90,9 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
     }
     for (&id, i) in &d.instances {
         let part = &d.parts[&i.part];
+        for coordinate in i.board_at {
+            micron(coordinate)?;
+        }
         let name = field(&i.label, 6)?;
         if !refs.insert(name) {
             return Err("duplicate board reference".into());
@@ -157,9 +165,16 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
         .unwrap();
     }
     for c in d.board.copper.values() {
+        for coordinate in c.at {
+            micron(coordinate)?;
+        }
         let net = &d.nets[&c.net].name;
         match &c.shape {
             Shape::Track { width, end, side } => {
+                micron(*width)?;
+                for &coordinate in end {
+                    micron(coordinate)?;
+                }
                 for j in sides(side) {
                     let a = &mut cu[*j];
                     a.select(*width);
@@ -170,6 +185,8 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
                 }
             }
             Shape::Via { diameter, drill } => {
+                micron(*drill)?;
+                micron(*diameter)?;
                 holes.entry(*drill).or_default().insert(c.at);
                 for a in &mut cu {
                     a.select(*diameter);

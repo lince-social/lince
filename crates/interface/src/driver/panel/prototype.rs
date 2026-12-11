@@ -16,7 +16,7 @@ mod wiring;
 
 enum Tool {
     Inspect,
-    Seat(Id),
+    Seat(Id, Id),
     Wire(Option<String>),
     Bend(Id),
     Reconnect(Id, Tip),
@@ -24,6 +24,7 @@ enum Tool {
 
 pub(super) struct Bench {
     compare: bool,
+    busy: bool,
     source: Document,
     prototype: Prototype,
     tool: Tool,
@@ -40,6 +41,7 @@ impl Bench {
             prototype: Prototype::new(115, &source),
             source,
             compare: false,
+            busy: false,
             tool: Tool::Inspect,
             turns: 0,
             pending: None,
@@ -88,11 +90,11 @@ impl Bench {
                 self.status = format!("{name} · {group} · net {net} · terminals [{}]", pins);
                 Ok(())
             }
-            Tool::Seat(id) => self.propose(
+            Tool::Seat(id, terminal) => self.propose(
                 Command::Seat {
                     instance: *id,
                     pose: Seat {
-                        anchor_terminal: 11,
+                        anchor_terminal: *terminal,
                         anchor_hole: name.into(),
                         quarter_turns: self.turns,
                     },
@@ -176,16 +178,91 @@ fn action(
 }
 
 pub(super) fn show(w: &mut World, body: NodeIdx, state: &State, tick: Signal<u64>) {
+    if state.borrow().busy {
+        look::paragraph(
+            w,
+            body,
+            look::BODY,
+            look::INK,
+            "Reading OPA2-DIP8 in the confined DC worker…",
+        );
+        return;
+    }
+    let opamp = state.borrow().source.design().parts.contains_key(&130);
+    let row = look::wrap_row(w, body);
+    for (label, swap) in [
+        ("Load OPA2-DIP8", None),
+        ("Probe pins 1 and 7", None),
+        ("Swap inputs 2 and 3", Some(true)),
+        ("Repair inputs", Some(false)),
+    ] {
+        let load = label == "Load OPA2-DIP8";
+        if !load && !opamp {
+            continue;
+        }
+        let state = state.clone();
+        look::button(w, row, label, move |w| {
+            let mut b = state.borrow_mut();
+            if b.busy {
+                return;
+            }
+            b.busy = true;
+            let current = (!load).then(|| (b.source.clone(), b.prototype.clone()));
+            let landing = state.clone();
+            crate::study_waiter::wait(
+                w,
+                move || -> Result<_> {
+                    let (doc, mut p) = match current {
+                        Some(pair) => pair,
+                        None => super::opamp::load()?,
+                    };
+                    if let Some(swap) = swap {
+                        super::opamp::wire(&doc, &mut p, swap)?;
+                    }
+                    let status = match super::opamp::probe(&doc, &p) {
+                        Ok((title, detail)) => format!("{title} · {detail}"),
+                        Err(e) => e,
+                    };
+                    Ok((doc, p, status))
+                },
+                move |w, result| {
+                    let mut b = landing.borrow_mut();
+                    b.busy = false;
+                    match result {
+                        Ok((doc, p, status)) => {
+                            b.source = doc;
+                            b.prototype = p;
+                            b.compare = false;
+                            b.undo = None;
+                            b.turns = 0;
+                            b.select(Tool::Inspect, status);
+                        }
+                        Err(e) => b.status = e,
+                    }
+                    drop(b);
+                    let next = w.peek(tick).unwrap_or_default().wrapping_add(1);
+                    w.set(tick, next);
+                },
+            );
+            drop(b);
+            let next = w.peek(tick).unwrap_or_default().wrapping_add(1);
+            w.set(tick, next);
+        });
+    }
     wiring::show(w, body, state, tick);
     let bench = state.borrow();
     look::label(w, body, look::TITLE, look::INK, "Physical prototype");
     look::paragraph(w, body, look::BODY, look::INK, &bench.status);
     let row = look::wrap_row(w, body);
-    for id in [1, 2] {
+    for &id in bench.source.design().instances.keys() {
+        let part = &bench.source.design().parts[&bench.source.design().instances[&id].part];
+        let Some((&anchor, _)) = part.terminals.iter().find(|(_, t)| t.pin == "1") else {
+            continue;
+        };
         action(w, row, state, tick, &format!("Seat U{id}"), move |b| {
             b.select(
-                Tool::Seat(id),
-                format!("Select a hole for terminal 11 of U{id}."),
+                Tool::Seat(id, anchor),
+                format!("Select a hole for terminal {anchor} of U{id}."),
             );
             Ok(())
         });

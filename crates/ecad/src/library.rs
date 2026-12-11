@@ -233,7 +233,11 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
             return Err("incompatible pin role".into());
         }
         if pad.get(3)? != "circle" {
-            return Err("only circular lands supported".into());
+            return Err(format!(
+                "pad {} uses {} geometry, only circular lands supported",
+                m.pad,
+                pad.get(3)?
+            ));
         }
         for item in pad.list().iter().skip(4) {
             if !matches!(item.get(0)?, "at" | "size" | "drill" | "layers" | "uuid") {

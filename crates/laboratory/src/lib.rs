@@ -49,6 +49,7 @@ pub mod lj_motion;
 /// The methods a program registers for its workers (`lince_worker::child::main_with`).
 pub mod material_import;
 pub mod opamp;
+pub mod opamp_dc;
 pub mod oxygen_equilibrium;
 pub mod phase_exchange;
 pub mod reaction_crossing;
@@ -214,5 +215,9 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: opamp::METHOD,
         run: opamp::method,
+    },
+    lince_worker::Method {
+        name: opamp_dc::METHOD,
+        run: opamp_dc::method,
     },
 ];

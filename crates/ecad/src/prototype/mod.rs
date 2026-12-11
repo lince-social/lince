@@ -1,7 +1,7 @@
 //! Ideal electrical contact topology for the bounded stage-115 bench.
 //! Prototype edits reference a pinned schematic document and never rewrite its intended nets.
 mod fixture;
-pub use fixture::{PITCH, demo_document};
+pub use fixture::{PITCH, demo_document, wiring_bench};
 
 use crate::{Document, Id, Net, Pin, Point, Result, Side, geometry::Sets, pad_at, valid_point};
 use serde::{Deserialize, Serialize};

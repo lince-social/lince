@@ -489,8 +489,13 @@ fn shadows_enabled() -> bool {
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS").map_or(true, |v| v != "off"))
 }
 
+#[cfg(feature = "measure")]
+mod population;
+
 /// A world the Stage draws: the World workstream's model and meshes, and their GPU buffers.
 pub struct WorldScene {
+    #[cfg(feature = "measure")]
+    pub(crate) population: Option<Box<population::Population>>,
     pub world: World,
     pub meshes: Meshes,
     pub(crate) gpu: Option<WorldBuffers>,
@@ -573,6 +578,8 @@ impl WorldScene {
             inst_list: Vec::new(),
             inst_cmds: Vec::new(),
             objects_backlog: false,
+            #[cfg(feature = "measure")]
+            population: None,
             uploads: 0,
             colliders: None,
             statics: Vec::new(),
@@ -3127,6 +3134,13 @@ pub(super) fn record_world(
             debug_assert!(ok, "an instance draw past its buffers: {c:?}");
             ok
         });
+        #[cfg(feature = "measure")]
+        if let Some(p) = &mut scene.population {
+            p.draw(
+                scene.inst_culled.visible,
+                scene.inst_cmds.iter().map(|c| c.instance_count).sum(),
+            );
+        }
         if !scene.inst_cmds.is_empty() {
             let src = enc.staging().push_pod(&scene.inst_list, 16)?;
             enc.copy_into(
@@ -3294,6 +3308,10 @@ pub(super) fn record_world_data(
     if tables_fit {
         let mut regions = Vec::new();
         for (range, bytes) in scene.world.objects.take_dirty_budget(OBJECT_FLUSH_BYTES) {
+            #[cfg(feature = "measure")]
+            if let Some(p) = &mut scene.population {
+                p.copy(range.clone());
+            }
             let src = enc.staging().push_bytes(bytes, 16)?;
             regions.push(crate::gpu::CopyRegion {
                 src,

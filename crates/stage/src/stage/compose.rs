@@ -905,6 +905,12 @@ impl<H: Host> Stage<H> {
             Ok(r) => r,
             Err(_) => {
                 self.mark_tables_dirty();
+                #[cfg(feature = "measure")]
+                for scene in &mut self.spatial.worlds {
+                    if let Some(p) = &mut scene.population {
+                        p.finish(false);
+                    }
+                }
                 self.surfaces.requeue_uploads(serial);
                 self.images_rolled_back();
                 self.captures_rolled_back();
@@ -918,6 +924,12 @@ impl<H: Host> Stage<H> {
         self.serial = serial;
         self.images_committed(serial);
         self.spatial.scale.committed(serial);
+        #[cfg(feature = "measure")]
+        for scene in &mut self.spatial.worlds {
+            if let Some(p) = &mut scene.population {
+                p.finish(true);
+            }
+        }
         self.captures_committed(serial);
         self.status.submissions.fetch_add(1, Ordering::Relaxed);
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);

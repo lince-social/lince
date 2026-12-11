@@ -493,6 +493,8 @@ pub struct StageReport {
     /// Frame records per output, oldest first.
     #[cfg(feature = "measure")]
     pub frames: Vec<Vec<FrameRec>>,
+    #[cfg(feature = "measure")]
+    pub populations: Vec<serde_json::Value>,
     /// Totals per output: frames ever composed.
     pub frame_totals: Vec<u64>,
     #[cfg(feature = "measure")]
@@ -3429,6 +3431,13 @@ impl<H: Host> Stage<H> {
             outputs: self.outputs.iter().map(|o| o.desc.clone()).collect(),
             #[cfg(feature = "measure")]
             frames: self.outputs.iter().map(|o| o.recs.to_vec()).collect(),
+            #[cfg(feature = "measure")]
+            populations: self
+                .spatial
+                .worlds
+                .iter()
+                .filter_map(spatial::WorldScene::population_report)
+                .collect(),
             frame_totals: self.outputs.iter().map(|o| o.recent.total()).collect(),
             #[cfg(feature = "measure")]
             inputs,

@@ -2207,8 +2207,10 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         stage_ends,
         move |s| {
             let b = crate::proof::h2::build(s, 0, &scene_opts);
-            if population > 0 {
-                crate::proof::h2::add_population(s, b.world, population);
+            if population > 0
+                && let Some(table) = crate::proof::h2::add_population(s, b.world, population)
+            {
+                s.spatial.worlds[b.world].observe_population(table);
             }
             match path_at {
                 Some(t) => s.set_spatial_camera(
@@ -2258,6 +2260,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         "output": { "width": 1920, "height": 1080, "hz": hz },
         "faces": built.faces.len(),
         "population": population,
+        "population_rows": report.populations.first(),
         "scene_build_s": round(build_s, 2),
         "measured_s": round((t1 - t0) as f64 / 1e9, 2),
         "frames": frame_stats(frames, t0, t1, period),

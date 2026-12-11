@@ -602,6 +602,8 @@ Run `cargo test --release -p lince-journal --features measure -- --ignored measu
 
 ### 019 · Measure a large population sharing one mesh
 
+**Coded.** The H2 population report now counts retained rows, submitted upload ranges, visible rows and capacity drops. It does not read GPU memory back. Compare the counts after uploads settle and measure timing.
+
 Use `stage-proof h2 --population 100000 --seconds 20` and repeat with 10,000. `crates/stage/src/proof/h2.rs` inserts one instance table. Verify actual uploaded and retained rows against the requested count after staged uploads settle. Distinguish culling from lost rows at the 131,072 capacity. Require no lost rows, at least 99 % on-time frames and median Stage CPU at most 1 ms.
 
 ### 045 · Check that the sensor and lamps sleep at rest

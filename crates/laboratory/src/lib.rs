@@ -43,6 +43,7 @@ pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 pub mod cohesive_opening;
 pub mod conformation_score;
 pub mod firmware_mcu;
+pub mod glb;
 pub mod hydrogen_orbital;
 pub mod lj_minimum;
 pub mod lj_motion;
@@ -219,5 +220,9 @@ pub const METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: opamp_dc::METHOD,
         run: opamp_dc::method,
+    },
+    lince_worker::Method {
+        name: glb::METHOD,
+        run: glb::method,
     },
 ];

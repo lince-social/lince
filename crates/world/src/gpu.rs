@@ -56,6 +56,8 @@ pub mod object_flags {
     pub const TRANSLUCENT: u32 = 1 << 21;
     /// Vertices are the 12-byte tileset layout.
     pub const PACKED_TILE: u32 = 1 << 22;
+    /// A compact column of sphere impostors.
+    pub const ATOMS: u32 = 1 << 23;
 }
 
 /// A material: one row of the material table (C9.1). 64 bytes.

@@ -35,6 +35,7 @@ pub(crate) mod gfx;
 pub mod guests;
 pub mod images;
 pub mod media;
+pub mod presentation_meter;
 pub mod proto;
 pub mod spatial;
 pub(crate) mod windows;
@@ -1786,8 +1787,7 @@ impl<H: Host> Stage<H> {
             .map(|c| out.clock.on_presented(c.target_vblank, ts));
         #[cfg(feature = "measure")]
         self.presented_records(o, serial, ts, late);
-        #[cfg(not(feature = "measure"))]
-        let _ = late;
+        presentation_meter::presented(late);
         self.surfaces_shown(o, serial, ts, true, seq);
     }
 

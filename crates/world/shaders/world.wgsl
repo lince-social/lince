@@ -91,8 +91,39 @@ fn tile_vertex(vi: u32, row: u32, o: ObjectGpu) -> WorldOut {
     return WorldOut(view.rel_to_clip * vec4<f32>(rel, 1.0), rel, normal, uv, colour, row);
 }
 
+// Each indexed instance references one atom row. Ortho axes are the rows
+// of rel_to_clip. Their lengths convert Å to clip distance along that axis.
+fn atom_vertex(vi: u32, index: u32) -> WorldOut {
+    let atom = objects[0];
+    let xy = unpack2x16unorm(vertices[index * 2u]);
+    let data = vertices[index * 2u + 1u];
+    let species = (data >> 16u) & 255u;
+    let q = vec3<f32>(xy, f32(data & 65535u) / 65535.0);
+    let extent = vec3<f32>(atom.model[0], atom.model[5], atom.model[10]);
+    let origin = vec3<f32>(atom.model[3], atom.model[7], atom.model[11]);
+    let rel = cell_rel(atom.cell, view.cell, origin + q * extent, view.off);
+    let m = view.rel_to_clip;
+    let scale = sqrt(m[0]*m[0] + m[1]*m[1] + m[2]*m[2]);
+    let corners = array<vec2<f32>, 4>(vec2<f32>(-1,-1), vec2<f32>(1,-1), vec2<f32>(1,1), vec2<f32>(-1,1));
+    let uv = corners[vi];
+    var radius = 0.48;
+    var tint = vec3<f32>(0.76,0.47,0.12);
+    switch species {
+        case 1u: { radius = 0.24; tint = vec3<f32>(0.84); }
+        case 6u: { radius = 0.42; tint = vec3<f32>(0.27,0.32,0.38); }
+        case 7u: { radius = 0.40; tint = vec3<f32>(0.10,0.36,0.95); }
+        case 8u: { radius = 0.38; tint = vec3<f32>(0.94,0.13,0.08); }
+        default: {}
+    }
+    if index >= u32(atom.model[1]) && index < u32(atom.model[2]) { tint = vec3<f32>(1.0,0.70,0.07); }
+    var clip = m * vec4<f32>(rel, 1.0) + vec4<f32>(uv * scale.xy * radius, 0.0, 0.0);
+    if (data & 0x80000000u) != 0u { clip.z = 2.0; }
+    return WorldOut(clip, rel, vec3<f32>(0.0,0.0,radius * scale.z), uv, vec4<f32>(tint,1.0), 0u);
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WorldOut {
+    if ii >= 536870912u { return atom_vertex(vi, ii - 536870912u); }
     let row = drawn_row(ii);
     let o = objects[row];
     if (o.material_flags & 4194304u) != 0u { return tile_vertex(vi, row, o); }
@@ -264,14 +295,27 @@ fn base_colour(m: MaterialGpu, colour: vec4<f32>, uv: vec2<f32>, duvdx: vec2<f32
     return base;
 }
 
+struct Surface {
+    @location(0) colour: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
 @fragment
-fn fs_main(in: WorldOut) -> @location(0) vec4<f32> {
+fn fs_main(in: WorldOut) -> Surface {
     // Derivatives first, in uniform control flow.
     let duvdx = dpdx(in.uv);
     let duvdy = dpdy(in.uv);
     let dq = fwidth(in.rel.xy);
     let upp = max(max(dq.x, dq.y), 1e-6);
     let o = objects[in.object];
+    if (o.material_flags & 8388608u) != 0u {
+        let r2 = dot(in.uv, in.uv);
+        if r2 > 1.0 { discard; }
+        let z = sqrt(1.0 - r2);
+        let normal = vec3<f32>(in.uv, z);
+        let intensity = 0.22 + 0.78 * max(0.0, dot(normal, normalize(vec3<f32>(-0.4,-0.55,0.78))));
+        return Surface(vec4<f32>(in.colour.rgb * intensity, 1.0), min(1.0, in.clip.z + z * in.normal.z));
+    }
     let m = materials[o.material_flags & 0xFFFFu];
     let world_q = view.ground.yz + in.rel.xy;
     let base = base_colour(m, in.colour, in.uv, duvdx, duvdy, world_q, upp);
@@ -280,10 +324,10 @@ fn fs_main(in: WorldOut) -> @location(0) vec4<f32> {
     }
     let alpha = select(1.0, base.a, (o.material_flags & OF_TRANSLUCENT) != 0u);
     if (m.flags & MF_LIT) == 0u {
-        return vec4<f32>((base.rgb + m.emissive) * alpha, alpha);
+        return Surface(vec4<f32>((base.rgb + m.emissive) * alpha, alpha), in.clip.z);
     }
     let receive = (m.flags & MF_RECEIVE) != 0u && (o.material_flags & OF_NO_RECEIVE) == 0u;
-    return vec4<f32>(shade(in.rel, in.normal, base.rgb, m, o.lights, receive) * alpha, alpha);
+    return Surface(vec4<f32>(shade(in.rel, in.normal, base.rgb, m, o.lights, receive) * alpha, alpha), in.clip.z);
 }
 
 // ── the ground: the canvas plane z = 0, drawn after opaque geometry, depth-tested ───────────

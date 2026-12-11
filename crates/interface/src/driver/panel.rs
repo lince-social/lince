@@ -467,6 +467,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Molecule,
     Materials,
     BusTrace,
     MotionReplay,
@@ -478,6 +479,7 @@ enum Page {
     Generate,
     Furnish,
     Vision,
+    Federation,
     Clocks,
     DevicePorts,
     SharedArea,
@@ -1359,7 +1361,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, stage_row, super::molecule::BENCH, move |w| {
             let (status, lines) = super::molecule::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
-            w.set(l.page, Page::Results);
+            w.set(l.page, Page::Molecule);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
@@ -1515,11 +1517,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // Two sources (stage 109): the home Organ and the city's Roads Organ in one desktop,
         // furnishing and a repair through the same path, a disconnection, a revoked grant, a late
         // event and pages that show their cut.
+        look::button(w,operations_row,crate::operations::federation::BENCH, move|w|w.set(page, Page::Federation));
         let l = lab.clone();
         look::button(
             w,
             operations_row,
-            crate::operations::federation::BENCH,
+            "Local version-vector exercise",
             move |w| {
                 let (status, lines) = crate::operations::federation::bench();
                 let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
@@ -2274,6 +2277,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     });
                     return;
                 }
+                Page::Federation => {
+                    w.untrack(|w| crate::operations::federation::cells::show(w,body));
+                    return;
+                }
                 Page::Vision => {
                     w.untrack(|w| super::frame_inspection::live::show(w,body));
                     return;
@@ -2502,7 +2509,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     });
                     return;
                 }
-                Page::Results => w.get(lines).to_vec(),
+                Page::Results | Page::Molecule => w.get(lines).to_vec(),
                 Page::Workers => w.get(workers_lines).to_vec(),
                 Page::Resources => {
                     let (table, sort, from) = (w.get(table), w.get(sort), w.get(from));
@@ -2513,9 +2520,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
             };
             w.untrack(|w| {
+                if current == Page::Molecule { super::molecule::show(w, body); }
                 if current == Page::Workers {
                     let row = look::row(w, body, 6.0);
-                    for which in workers::SHOWCASES {
+                    for which in workers::SHOWCASES.into_iter().chain([Showcase::Glb]) {
                         let l = l.clone();
                         look::button(w, row, which.label(), move |w| start_worker(w, &l, which));
                     }

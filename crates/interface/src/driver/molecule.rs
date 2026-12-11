@@ -5,6 +5,8 @@
 //! are found again by graph matching. A symmetric record needs a repair, a wedge is retained and
 //! reported for review, and a query bond and a V3000 table are refused.
 
+pub(crate) mod atoms;
+
 use lince_specimen::mol::{self, AtomId, BondId, Molecule};
 use lince_specimen::{Source, element_symbol};
 
@@ -160,6 +162,33 @@ fn run() -> Result<(String, Vec<String>), String> {
 /// "Molecule structure": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     run().unwrap_or_else(|e| (format!("Molecule structure: {e}"), Vec::new()))
+}
+
+pub(super) fn show(w: &mut lince_content::world::World, parent: lince_content::rows::NodeIdx) {
+    use lince_content::reactive::RtExt;
+    use lince_controls::look;
+    let Ok(records) = mol::read_sdf(FIXTURE) else {
+        return;
+    };
+    let Ok(m) = mol::select_conformer(&records, "example") else {
+        return;
+    };
+    let cloud = atoms::pack(m.atoms());
+    let names: Vec<_> = (0..cloud.rows.len()).map(|i| atom(m, AtomId(i))).collect();
+    let chosen = w.signal(0usize);
+    atoms::show(
+        w,
+        parent,
+        move |w| {
+            let i = w.get(chosen) as u32;
+            Some((cloud.clone(), i..i + 1))
+        },
+        move |w, i| w.set(chosen, i),
+    );
+    look::status(w, parent, "Selected atom", move |w| {
+        let i = w.get(chosen);
+        format!("Selected {}", names[i]).into()
+    });
 }
 
 #[cfg(test)]

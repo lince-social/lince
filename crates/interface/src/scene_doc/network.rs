@@ -38,6 +38,15 @@ struct Cell {
 }
 
 impl Backend {
+    pub(crate) fn engine(&self) -> Option<Arc<engine::Engine>> {
+        self.0.get().map(|(_, c)| c.engine.clone())
+    }
+    pub(crate) fn wire(&self) -> Option<cell::WireSlot> {
+        self.0.get().map(|(_, c)| c.wire.clone())
+    }
+    pub(crate) fn runtime(&self) -> Option<tokio::runtime::Handle> {
+        self.0.get().map(|(h, _)| h.clone())
+    }
     pub(crate) fn provider(&self) -> Result<(tokio::runtime::Handle, Arc<cell::fiote::Host>)> {
         let (handle, cell) = self.0.get().ok_or("Waiting for the Cell to open")?;
         Ok((

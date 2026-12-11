@@ -283,6 +283,7 @@ impl Scene {
             }
         }
         Arc::new(ScaleView {
+            atoms: None,
             root: 0,
             metres_per_unit: 0.01,
             cell,

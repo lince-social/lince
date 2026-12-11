@@ -146,11 +146,15 @@ Measure camera draws and pixels with zero, one and then zero consumers. Idle dem
 
 ### 049 · Edit a molecule as a structure
 
+**Coded.** The V2000 view now uses compact columns and instanced quads with fragment depth. Inspect the projected disc, index references and hit selection after orbit.
+
 `crates/specimen/tests/exchange.rs` exercises molecular editing and exchange. Render the V2000 fixture from the existing species, position and flag columns. Draw one quad per atom and evaluate the spherical surface in the fragment shader using the radius in Å in the molecule's frame.
 
 Check six indices per atom in submitted data and compare the disc radius to its expected projection within two pixels on a rendering backend. Preserve atom selection and keep the renderer reusable by 051.
 
 ### 051 · Open a protein as its own workspace
+
+**Coded.** The PDBx view reuses the packed atom draw and offers an opt-in generated million-site input. `Stage::submitted_atoms` reports positioned rows in the fitted view and aligned allocations, excluding shared targets. Measure occlusion separately, verify GPU bytes and time the orbit and reopen.
 
 `protein_residue_and_alternate_identity_survive_source_reorder` in `crates/specimen/tests/exchange.rs` covers identity. Reuse 049 for large PDBx structures. Keep source text and selection keys off the GPU. Generate a million-atom mmCIF for the test and count actual GPU bytes including alignment and any per-atom auxiliary buffers. Require less than 16 bytes per atom. Orbit at 60 Hz on the reference machine, count visible atoms and missed frames, and check that residue selection still resolves to the source after reopen.
 
@@ -217,6 +221,8 @@ Keep the two-repair, 32-object and 8 KiB recipe limits. In an opt-in provider ru
 
 ### 109 · Work across two independently governed sources
 
+**Coded.** Two sources can open isolated Cell directories, separate keys and actor-specific Protein sessions. Exercise offline drafts, explicit retry and revocation across both Cells. Add this path to the integration test in the verification pass.
+
 Replace the two in-memory sources used by `crates/interface/src/operations/federation.rs` in the integration test with two engine Cells in separate temporary directories, each with its own keys. Use engine-backed sources and Protein sessions. Keep the existing version-vector and late-event tests.
 
 Fiote furnishes at home under a narrowed grant and the operator continues by hand. Ana files a city repair request while the city is offline. Confirm the request stays a draft and home still accepts edits. Revoke Fiote's home grant and check the replica loses precise positions while retaining receipts. Reconnect without automatic replay, explicitly retry and verify one receipt with the same identity. A city credential must confer no home rights.
@@ -224,6 +230,8 @@ Fiote furnishes at home under a narrowed grant and the operator continues by han
 ## Workers, solids and materials
 
 ### 058a · Run an importer inside a bounded worker
+
+**Coded.** The confined GLB reader uses a mapped guest input and shared fuel budget. The host parses the bounded JSON directory and WebAssembly expands indexed triangles from embedded BIN data. Limits are 4,095 corners per primitive and 8,190 total. Exercise malformed inputs, isolation, leases and actual Stage deadlines.
 
 `crates/worker/src/guest.rs` supplies an in-tree interpreter subset. Exercise an actual WebAssembly GLB importer through `GuestRuntime` under the existing memory and fuel limits. Reuse the malformed import samples and verify bounded refusal, input isolation and denied socket access. Keep the worker boundary independent of the importer.
 

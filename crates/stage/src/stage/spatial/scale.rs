@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-const CAP: [u64; 4] = [196608, 1048576, 16384, 1];
+const CAP: [u64; 4] = [300000, 1048576, 16384, 1];
 
 #[derive(Default)]
 pub(crate) struct Layers {
@@ -27,6 +27,8 @@ pub(crate) struct Layers {
     pub(super) gpu: Option<WorldBuffers>,
     pub(super) wait: Option<memory::Wait>,
     batch: Batch,
+    atoms: Option<Arc<[[u32; 2]]>>,
+    recorded_atoms: Option<Arc<[[u32; 2]]>>,
 }
 
 pub(crate) struct Entry {
@@ -44,6 +46,7 @@ pub(crate) struct Entry {
 
 impl Layers {
     pub(crate) fn committed(&mut self, serial: u64) {
+        self.atoms = self.recorded_atoms.take();
         if self.recorded_bytes != 0 {
             if self.uploaded.len() == 4096 {
                 self.uploaded.drain(..1024);
@@ -69,6 +72,24 @@ impl Layers {
 }
 
 impl<H: Host> Stage<H> {
+    /// Per submitted atom layer: image slot, positioned rows in the camera
+    /// slab, submitted index references, and aligned device storage. Include
+    /// the entire shared vertex, index, object and material arenas. There are
+    /// no per-atom auxiliary buffers or per-copy selection tables.
+    pub fn submitted_atoms(&self) -> impl Iterator<Item = (u32, u32, u64, u64)> {
+        let bytes = self.spatial.scale.gpu.as_ref().map_or(0, |g| {
+            [&g.vertices, &g.indices, &g.objects, &g.materials]
+                .iter()
+                .map(|b| b.allocation_bytes)
+                .sum()
+        });
+        self.submitted_scale_views()
+            .filter_map(move |(slot, _, _, view)| {
+                let a = view.atoms.as_ref()?;
+                Some((slot, a.positioned, a.rows.len() as u64 * 6, bytes))
+            })
+    }
+
     /// Submitted packed mesh and block texture bytes per frame serial.
     pub fn tile_uploads(&self) -> &[(u64, usize)] {
         &self.spatial.scale.uploaded
@@ -170,6 +191,10 @@ impl<H: Host> Stage<H> {
         let Some(e) = self.spatial.scale.views.remove(&slot) else {
             return;
         };
+        if e.target.atoms.is_some() {
+            self.spatial.scale.atoms = None;
+            self.spatial.scale.recorded_atoms = None;
+        }
         self.tables.surfaces.write(slot, SurfaceGpu::default());
         if let Some(layer) = e.layer {
             if let crate::stage::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
@@ -215,6 +240,44 @@ impl Batch {
         self.vertex_offsets.clear();
         self.index_offsets.clear();
         self.opaque = 0;
+        if let Some(a) = &view.atoms {
+            if a.rows.len() > 1_000_000 || !view.instances.is_empty() || !view.tiles.is_empty() {
+                return false;
+            }
+            let (cell, [x, y, z]) =
+                lince_world::coords::split3(Vec3::from_array(a.origin).as_dvec3());
+            let [w, h, d] = a.extent;
+            self.objects.push(ObjectGpu {
+                model: [
+                    w,
+                    a.selected.start as f32,
+                    a.selected.end as f32,
+                    x,
+                    0.,
+                    h,
+                    0.,
+                    y,
+                    0.,
+                    0.,
+                    d,
+                    z,
+                ],
+                cell,
+                material_flags: lince_world::gpu::object_flags::ATOMS,
+                lights: 0xffffff00,
+                tint: u32::MAX,
+            });
+            self.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+            self.commands.push(DrawIndexed {
+                index_count: 6,
+                instance_count: a.rows.len() as u32,
+                first_index: 0,
+                vertex_offset: 0,
+                first_instance: 1 << 29,
+            });
+            self.opaque = 1;
+            return true;
+        }
         if !view.tiles.is_empty() {
             if !view.instances.is_empty() || view.tiles.len() > CAP[2] as usize {
                 return false;
@@ -350,6 +413,7 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
     };
     let b = &mut layers.batch;
     layers.recorded_bytes = 0;
+    layers.recorded_atoms = layers.atoms.clone();
     for entry in layers.views.values_mut().filter(|e| e.dirty) {
         let Some(layer) = &mut entry.layer else {
             continue;
@@ -365,7 +429,15 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
         } else {
             bytemuck::cast_slice(&b.short)
         };
-        let geometry = if b.packed.is_empty() {
+        let old = layers.recorded_atoms.take();
+        let geometry: &[u8] = if let Some(a) = &view.atoms {
+            layers.recorded_atoms = Some(a.rows.clone());
+            if old.is_some_and(|rows| Arc::ptr_eq(&rows, &a.rows)) {
+                &[]
+            } else {
+                bytemuck::cast_slice(&a.rows)
+            }
+        } else if b.packed.is_empty() {
             bytemuck::cast_slice::<_, u8>(&b.vertices)
         } else {
             let size = b.packed.len() * 4 + indices.len();

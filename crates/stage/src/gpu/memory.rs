@@ -115,6 +115,7 @@ impl Backing {
 pub struct Buffer {
     shared: Arc<DeviceShared>,
     pub(crate) handle: vk::Buffer,
+    pub(crate) allocation_bytes: u64,
     backing: Backing,
     size: u64,
     mapped: Option<NonNull<u8>>,
@@ -200,6 +201,7 @@ impl Buffer {
         })();
         match result {
             Ok((backing, mapped)) => Ok(Buffer {
+                allocation_bytes: req.size.next_multiple_of(req.alignment.max(64)),
                 shared,
                 handle,
                 backing,

@@ -34,6 +34,7 @@ pub struct ScaleInstance {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScaleView {
+    pub atoms: Option<AtomCloud>,
     pub tiles: Arc<[TileDraw]>,
     pub root: u64,
     pub metres_per_unit: f64,
@@ -72,4 +73,27 @@ pub struct TileDraw {
     pub extent: [f32; 3],
     pub ranges: Vec<std::ops::Range<u32>>,
     pub geometry: Arc<TileGeometry>,
+}
+
+/// Å positions as three box-relative u16s, species and flags as two u8s.
+/// Source identity and annotations remain on the owner side of the wire.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AtomCloud {
+    pub rows: Arc<[[u32; 2]]>,
+    pub origin: [f32; 3],
+    pub extent: [f32; 3],
+    pub selected: std::ops::Range<u32>,
+    pub positioned: u32,
+}
+
+/// Display radius in Å for the structural view. The shader uses this same
+/// compact palette for the quad and fragment depth.
+pub fn atom_radius(species: u8) -> f32 {
+    match species {
+        1 => 0.24,
+        6 => 0.42,
+        7 => 0.40,
+        8 => 0.38,
+        _ => 0.48,
+    }
 }

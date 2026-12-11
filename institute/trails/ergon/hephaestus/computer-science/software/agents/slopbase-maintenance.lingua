@@ -102,6 +102,97 @@ Once a month, rethink a bounded group of existing features as fewer shared primi
 5. Report the features covered, old and new primitives, affected paths, verification, measured complexity or LOC changes and a testable instance where interaction changes. A well-supported recommendation to keep features separate is a valid result.
 }
 
+Beautiful Rust maintenance (@slopbase-beautiful-rust: 1, is #agent, #fiote, #descendant-of @slopbase-coding) {
+Every seven days, bring one bounded part of Lince's Rust closer to Beautiful Rust: no production unwrap, no unexplained panic or unsafe block, honest errors, lean lines, narrow ownership and clear file boundaries. This Record holds the guidelines; the rest of the old refactoring plan, with its per-crate boundary notes and file leads, is in git history as institute/trails/BeautifulRust.md at effc19a1f.
+
+Scope is every Rust file in the repository: tests, examples, build scripts, firmware, plugins, standalone crates, vendored sources and checked-in generated code. Preserve Lince's observable behavior, runtime performance and readability. Keep the existing CI, the stable toolchain pin in rust-toolchain.toml, release profiles and ordinary entry points. Keep Cargo output under target/. Skip language ports. Use the pinned BeautifulRust writing skill, review skill, lint levels, Clippy settings and Bevy reference at b9718436d77ee7bcf17cdcb6aa27628feb95d97a.
+
+## What each run does
+
+1. Find the next piece of work. While a shared sweep below is unfinished, advance the earliest one. Otherwise take files from the pending queue: `git grep --untracked -nE '^// non-lean-yet[[:space:]]*$' -- '*.rs'`, following the crate order below. Reconcile the inventory with `git ls-files --cached --others --exclude-standard -z -- '*.rs'`; a missing marker alone does not prove a file was reviewed.
+2. Do one bounded contribution under the parent's delivery and isolation policies: one sweep step across the call sites that share a contract, or one file and all of its successors refactored completely against the checklist.
+3. Verify with the commands below, then report: rule or file, covered targets and features, findings fixed, exceptions kept with their reasons, eliminated panic paths counted separately from diagnostic improvements, size deltas, and the cases that would change Lince behavior. Those go to the owner with their consequence; the current behavior stays while the decision waits, and independent work continues.
+
+## Shared sweeps, in order
+
+Audit one problem across all applicable packages before starting the next, grouping call sites that share a contract even across crates. Keep file markers during sweeps and leave crate moves and unrelated refactors to the file queue.
+
+1. Production unwrap() and unwrap_err(). clippy::unwrap_used resolves them by type and is the only automatic check. Propagate recoverable errors with ?, handle ordinary absence, replace check-then-unwrap with pattern matching. A retained call needs a scoped reason stating its invariant. allow-unwrap-in-tests = true in clippy.toml keeps the test allowance; review app-built fixtures separately. Today unwrap_used is denied only in crates/ailuros/protocol and crates/ailuros/firmware/iroh. When every remaining path and exception passes, add unwrap_used = "deny" to [workspace.lints.clippy].
+   `cargo clippy --locked -p PACKAGE --all-targets --keep-going -- --force-warn clippy::unwrap_used` audits; the same with `-D clippy::unwrap_used` proves the deny. Use --manifest-path for standalone packages.
+2. Safety and hygiene rules. dbg_macro, todo, allow_attributes_without_reason and undocumented_unsafe_blocks are denied workspace-wide, and warnings are denied. Finish their feature, platform and device coverage. Six vendored Bevy, Smithay and Gemm packages keep undocumented_unsafe_blocks as a warning; Smithay keeps its demo output and fixtures, Gemm its unfinished SIMD methods. Rust 2024 plus denied warnings already enforce unsafe_op_in_unsafe_fn.
+3. Other reachable panics: expect, panics in functions returning Result, fallible indexing and arithmetic, assertions with unclear diagnostics. An expect message states why the value exists. Use the path's existing error or recovery contract.
+4. Lossy conversions: truncation, sign loss and casts where range or rounding matters. Prefer From when lossless, TryFrom when range matters, a deliberate cast for documented rounding. Exercise minimum, maximum and out-of-range values. Ask the owner before changing an established clamp, rounding or rejection policy.
+5. Mechanical cleanup with Sensei. `cargo run -p sensei -- fix --preview` lists proposed edits and their character and line counts; `fix` applies them through the pinned rustfmt --edition 2024 with default style. `fix --compiler-only --workspace` applies Clippy's machine-applicable rewrites without reformatting; `--compiler` adds the broader cleanup with rustfmt; `fix --shorten-paths --workspace --preview` previews the checked rust-analyzer import assist; `sensei paths PATTERN` searches. `--manifest-path PATH` narrows any pass to one package. Applied compiler passes regenerate institute/trails/lince/problems.md with the remaining findings. Keep formatting, compiler fixes and import assists in separate reviewable changes. Sensei rechecks and restores its edits when a package's check fails.
+6. Ownership: redundant clones, unnecessary_to_owned and shared buffers. Keep intentional snapshots and ownership boundaries. clone_on_ref_ptr is optional clarity guidance, never a rename-only sweep.
+7. APIs: ambiguous boolean parameters and fields, unnecessarily owned inputs, excessive visibility, public types missing relevant traits. Change compatible callers together and defer public or wire contract changes that need a decision.
+8. Idioms and diagnostics: string concatenation, wildcard imports, library stdout and stderr. Keep Bevy preludes, test imports, intentional CLI output and Cargo build directives.
+9. Lint exceptions and docs: stale suppressions and their reasons, and Errors, Panics and public documentation where they explain contracts.
+
+## Choosing how a rule is enforced
+
+1. A built-in rustc lint when it covers the rule, set in [workspace.lints.rust].
+2. Stock Clippy for the rest, set in [workspace.lints.clippy], with options and named API bans through disallowed_methods, disallowed_types and disallowed_macros in clippy.toml. Crates inherit with [lints] workspace = true; standalone and vendor manifests get equivalent coverage with only the exceptions they need.
+3. Sensei for coordinated cleanup and Lince-specific build rules. Keep judgement calls in review. Dylint and other nightly-only lint tooling stay out.
+
+To change a shared lint: baseline one package (revision, toolchain, targets, features, compile and behavior results, findings), audit and fix with reachable panics and bad conversions first, then deny it and prove a violation fails and a justified exception passes on the same targets and features. Roll back a failing policy switch but keep independently verified fixes. Repeat until coverage is verified codebase-wide; unverified coverage stays pending unless the owner accepts a documented exception.
+
+Keep these Clippy checks as audits rather than blanket rules: expect_used, panic_in_result_fn, missing_assert_message, allow_attributes, fn_params_excessive_bools, struct_excessive_bools, redundant_clone, rc_buffer, cast_possible_truncation, cast_sign_loss, as_conversions, exhaustive_enums, string_add, wildcard_imports, print_stdout, print_stderr, missing_errors_doc, missing_panics_doc, multiple_unsafe_ops_per_block, pedantic. Keep module_name_repetitions, must_use_candidate, module_inception and enum_glob_use allowed. Hold missing_docs, missing_debug_implementations, unreachable_pub and the rust_2018_idioms group as audits of one package at a time.
+
+## Crate order for the file queue
+
+Paths are relative to crates/.
+
+1. Core behavior: engine, then store and nucleus. Action dispatch and wire boundaries first, then persistence and domain logic.
+2. Desktop and presentation: interface, stage, content, compositor, host-drm, host, presentation-models, mobile-presentation. Shared host and presentation contracts before their consumers; coordinate with Park correctness and performance work.
+3. Runtime, transport and integration: transport, cell, fiote, plugin, facade, lince, mobile, map, hand-input.
+4. Domain and feature crates: karma, simulation, geist, document, editor, media, resources, practice, i18n, ithkuil.
+5. Infrastructure and tooling: utils, lingua, sensei, xtask, wgsl, and the standalone Rust scripts of each area.
+6. Device and vendored sources: ailuros, ailuros/protocol, its standalone firmware, every vendor/ package. Preserve upstream provenance and generated or byte-sensitive contracts.
+
+## One complete refactor per file
+
+1. Read the whole file, trace its callers and enabled features, and name the behavior to preserve. Start with the files that define the crate's boundaries.
+2. Restructure and refactor in the same change: worthwhile splits, moves, renames and merges, with callers, manifests, features and re-exports updated. Finish the checklist for the file and all its successors before the next item. A neighbor moved only to wire up a split keeps its pending marker.
+3. Inspect the formatted diff, run focused checks for the affected entry points, then remove the marker. If work is interrupted or a decision blocks it, keep the marker on the unfinished file or its successor.
+
+`// non-lean-yet` is the only tracking comment. Lince's no-comments rule still allows Rustdoc, `// SAFETY:` proofs, attribution and license notices, formatter directives and that marker. Review generated code at its generator. Preserve upstream provenance, license notices and the shebang position.
+
+## Checklist for every file
+
+Fix in this priority: correctness and soundness, error handling, API design, idiom, polish. Check the package's edition, minimum Rust version, features and framework version before using newer syntax. Favor concrete code in applications and deliberate contracts in libraries.
+
+- Behavior and contracts. Preserve valid inputs, outputs, error and recovery behavior, ordering, precision, retry and idempotency, permissions, privacy, accessibility, and persisted data and wire formats. Enforce invariants through types and branches. Exercise affected native UI through the existing Laboratory cases.
+- Line-by-line leanness. Field shorthand, format captures, useful inference, direct function references, standard-library methods. Combine compatible conditions, use guard clauses or let else, choose the clearer loop or iterator. Remove needless mut, eager defaults, conversions, forwarding closures, dead code and pass-through helpers. Return expressions directly when an intermediate adds nothing. Preserve evaluation and drop order. Keep descriptive names, meaningful intermediates and blank lines between steps.
+- Imports, names and diagnostics. Group imports with a shared root into one nested use and call imported functions directly when that stays clear; keep qualifiers that show origin or disambiguate. Keep globs only for framework preludes, tests and local enum matches. Re-export public names explicitly. as_, to_ and into_ express conversion cost and ownership. Name constants for protocol values, limits and tuning. No stray dbg!, no reachable todo!. Structured logging for operational diagnostics; keep deliberate CLI and build output.
+- Ownership and lifetimes. &str, &Path and slices for read-only inputs; take ownership only to store or consume. Remove avoidable clones and allocations; shorten borrows or use take and replace before adding a clone. Check the scope of mutable borrows, Arc, interior mutability and drop guards. Keep small Copy values and Bevy system parameters by value.
+- Types, state and constructors. Option for absence, data-carrying enums for exclusive states, named modes over ambiguous public booleans, validated newtypes over interchangeable primitives, named fields for nontrivial data. Standard types for paths, durations and bounds. Validate at construction; keep new and Default consistent; builders only when configuration warrants one.
+- APIs and traits. Visibility as narrow as callers allow. Concrete types by default; generics and traits only for real callers, with bounds where they are used. Derive standard traits where their contracts fit, redact secrets in Debug, keep Eq, Ord and Hash in agreement. Use From, TryFrom, FromStr and iterator traits; pair len with is_empty; return iterators instead of collecting only for callers to iterate. #[must_use] where discarding a value is a mistake.
+- Errors, panics and numbers. Result and ? for recoverable failures, preserving causes and context. Library errors are actionable types implementing std::error::Error with their causal chain and the needed Send, Sync and 'static bounds. No production unwrap() where the error can be handled or propagated. Review expect, assertions, indexing, arithmetic and casts against reachable inputs; use checked arithmetic and conversion where range matters. A retained panic states its proven invariant. Keep the deliberate recovery boundaries: CRDT import failure isolation and diagnostics lock recovery (crates/engine/src/collab_guard.rs, crates/utils/src/diagnostics.rs).
+- Async, resources and Bevy. Lock scope, awaits, task ownership, cancellation, queue bounds, blocking work, cleanup on failure. Release guards before .await and user callbacks. Give spawned work an owner and a fallible shutdown where needed. In Bevy check system and message ordering, disjoint queries and resource borrows, change detection, deferred commands, query cardinality and despawned entities.
+- Unsafe and FFI. The smallest sound unsafe boundary, an adjacent `// SAFETY:` proof and a Safety section for caller obligations. Check pointer validity, layout, lifetimes, aliasing, thread safety, paired allocation and release, null handling and unwinding across FFI. Scrutinize transmute and manual Send and Sync impls. Prefer safe wrappers; use Miri or focused boundary tests where supported.
+- Algorithms, allocations and macros. Remove repeated work, extra traversals, temporary collections and avoidable copies. Watch hash-map iteration leaking into deterministic output. Reuse buffers or reserve capacity where it pays. Prefer functions and types to macros; a macro must earn its expanded size.
+- File and crate boundaries. One clear responsibility per file; domain names instead of names like part_7.rs; directory depth proportionate to the navigation it saves. Merge wrappers that only add indirection. Keep dependency direction clear, share workspace versions and lint settings, and weigh build scripts, proc macros and new dependencies. Preserve additive features and the deliberate iroh and loro pins.
+- Docs, tests, formatting and lints. Document public contracts and non-obvious invariants, with Errors, Panics and Safety sections where they apply, and ? in fallible rustdoc examples. Integration tests for public contracts, unit tests for private invariants; control time, I/O and randomness; add regression coverage for affected contracts. Prefer a narrow #[expect(lint, reason = "...")] for a known exception. Keep Lince's vendor and platform accommodations.
+
+## Measuring a batch
+
+For equally clear and safe code, prefer fewer non-whitespace characters in formatted source, then fewer nonblank lines, then fewer macro-expanded lines; choose clearer or safer code when it costs more. Format baseline and candidate with the same rustfmt, count each file once, exclude markers, and count new support code and every successor of moved or split files. Measure compile time separately for dependency, macro or crate changes, and runtime or allocations only on relevant workloads when an improvement is claimed. Use representative Park workloads for desktop runtime claims.
+
+## Files whose bytes must not change casually
+
+These files are copied verbatim into the Ailuros starter or feed persisted or reported digests, so they carry no marker. Review them with the queue, and defer any edit that would break a digest or a generated-source contract: crates/ailuros/firmware/iroh (build.rs, examples/device_check.rs, src/bin/camera.rs, src/bin/transport_check.rs, src/client.rs, src/device.rs, src/device/camera.rs, src/lib.rs, src/network.rs, src/power.rs, src/readiness.rs, src/verification.rs, src/verification/cache.rs, tests/camera_client.rs, tests/certificate_verification.rs, tests/public_relay.rs), crates/ailuros/protocol/src/lib.rs, crates/nucleus/src/karma/timezone_builtin.rs, crates/nucleus/src/simulation/checks.rs, crates/simulation/src/checks.rs and crates/simulation/src/checks/quantity.rs. Their line-by-line review leads are in the git history noted above.
+
+## Decisions waiting for the owner
+
+Preserve the current behavior until the owner decides.
+
+- Protein authority grants: four assertion-intent tests expect one matching grant to cover a whole mutation and text predicates to be rejected in mutation selectors; the evaluator combines grants and accepts text predicates. Run `cargo test -p protein-authority --test authority`. See crates/protein-authority/src/authority/mutation/record.rs and selector.rs.
+- Record sorting: an order with only assignee falls back to the default order instead of sorting by assignment name (crates/protein/src/record_order/keys.rs).
+- Scoped links: a scoped Record query returns link metadata for edges to Records outside the reader's scope (crates/protein/src/record_links/mod.rs).
+- Assertion catalog visibility: a scoped catalog read returns Assertions whose subject is outside the reader's scope (crates/protein/src/sources/vocabulary/assertions.rs).
+- Promise limit: with limit 0 a Promise query returns the first matching row while an Entry query returns none (crates/protein/src/sources/promises.rs).
+}
+
 Maintenance setup (@slopbase-setup: 0, #part-of @slopbase-coding) {
 This file is an importable set of prompt Records, explicit prompt ancestry, Frequencies and Karma Rules. All Rules start paused with quantity 0. Checking or importing the file does not itself run maintenance, create worktrees, publish PRs or merge code. The default workflow follows the selected repository and requires review.
 
@@ -120,6 +211,7 @@ Use these steps in the destination Cell or Institute Cell:
 | @slopbase-performance | @slopbase-coding |
 | @slopbase-loc | @slopbase-coding |
 | @slopbase-primitives | @slopbase-coding |
+| @slopbase-beautiful-rust | @slopbase-coding |
 
 3. Select the repository working directory and connect the desired model or agent using the local Fiote controls. Children may inherit the parent's directory and supported connection settings; inspect the effective settings and tool access of every child that will run. Ensure repository skills are readable. Do not copy credentials or a host-specific absolute directory into this file.
 4. Review the parent delivery and isolation policies. To authorize automatic PRs or merges later, change only the parent's Delivery policy line to pr or merge, then apply the current ancestor instructions to idle sessions or start fresh threads. Required repository approvals and execution permissions still apply. Report delivery results to the owner under every policy.
@@ -135,6 +227,7 @@ Use these steps in the destination Cell or Institute Cell:
 | Performance | every 14 days | 2026-10-29 12:00 | 1 |
 | LOC reduction | every calendar month | 2026-11-02 13:00 | 1 |
 | Shared feature primitives | every calendar month | 2026-11-09 14:00 | 1 |
+| Beautiful Rust | every 7 days | 2026-12-14 15:00 | 1 |
 | General architecture | manual only | none | explicit request |
 | Rust, Lince and Bevy architecture | manual only | none | explicit request |
 
@@ -187,6 +280,14 @@ Frequency slopbase-primitives-monthly {
     every 1 month
     timezone "UTC"
     next_at 2026-11-09T14:00:00Z
+}
+
+Frequency slopbase-beautiful-rust-weekly {
+    title "Beautiful Rust maintenance every seven days"
+    quantity 1
+    every 7 days
+    timezone "UTC"
+    next_at 2026-12-14T15:00:00Z
 }
 
 Karma slopbase-maintenance {
@@ -250,6 +351,16 @@ Karma slopbase-maintenance {
             carry one
             consequences """[{"kind":"activate-fiote"}]"""
             note "Monthly feature-family discovery; architecture Fiotes remain manual."
+        }
+        Rule slopbase-run-beautiful-rust {
+            quantity 0
+            frequency @slopbase-beautiful-rust-weekly
+            record @slopbase-beautiful-rust
+            condition """1"""
+            gate !=0
+            carry one
+            consequences """[{"kind":"activate-fiote"}]"""
+            note "Weekly Beautiful Rust sweep step or file refactor from the non-lean-yet queue."
         }
     }
 }

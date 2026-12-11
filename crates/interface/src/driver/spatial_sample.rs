@@ -68,7 +68,7 @@ pub(super) fn shade(coarse: bool) -> Arc<ScaleMesh> {
 }
 
 #[derive(Default)]
-pub(super) struct Scene(Vec<ScaleInstance>);
+pub(crate) struct Scene(Vec<ScaleInstance>);
 impl Scene {
     pub fn add(&mut self, mesh: Arc<ScaleMesh>, at: [f64; 3], size: [f32; 3], tint: u32) {
         self.place(

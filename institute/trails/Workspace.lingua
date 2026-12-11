@@ -285,6 +285,8 @@ Record the configured working-set cap and peak residency over repeated loops. Hi
 
 ### 091 · Drape a registered image on terrain
 
+**Coded.** The form prepares drapes and previews on a job thread. Cancel stops pending work up to the atomic publication step. The Stage view uses the imported terrain mesh and reports paired landmark residuals when photographic pixels are supplied. Verify save races, no-data holes and the displayed overlay.
+
 `crates/interface/src/terrain_drape.rs` tests lower-level cancellation, but the form passes a callback that always continues. Run preview and save off the UI thread and connect Cancel to both. Hold an in-flight job at a known point, cancel and verify the cancellation message, no new file, no overwritten prior output and no late overlay.
 
 On success draw the candidate over the terrain in the scene. Compare withheld landmarks against terrain and photographic candidates using the same registration. Keep the existing 1,824-triangle fixture, no-data holes and residuals within 0.5 m.

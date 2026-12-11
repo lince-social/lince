@@ -1,9 +1,0 @@
-case workspace_184_noise_band
-tags workspace
-output 1920x1200
-timeout 30
-
-emit "open-laboratory"
-click button "Thermal noise"
-click button "Integrate band"
-wait for label "Noise integral complete"

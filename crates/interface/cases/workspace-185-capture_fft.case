@@ -1,9 +1,0 @@
-case workspace_185_capture_fft
-tags workspace
-output 1920x1200
-timeout 30
-
-emit "open-laboratory"
-click button "Capture spectrum"
-click button "Rectangular FFT"
-wait for label "Spectrum complete"

@@ -367,16 +367,14 @@ commands:
 ",
             $window,
             "  drive    [--suite all|protein|edit|input|TAG] [--host null|headless] [--report FILE.json] [--keep] [--list]
-           [--limit SECONDS] [--shard I/N] [--patient] [FILE.case]...
+           [--limit SECONDS] [--patient] [FILE.case]...
            cases driven by the names of the program's controls (press, type, choose, wait for a
            state), each in a process of its own on a temporary data directory and Cell, never
            --data's; --suite runs the bundled cases, the mandatory Protein case first, after the
            requirements of Lince.lingua were tied to their cases; --host headless reads pictures
-           back for the paint checks and snapshots (a GPU), null needs none; --shard I/N runs the
-           I-th of N groups of the selected cases (a stage's cases stay together, the groups
-           even by steps; --list names each case's shard); a wait ends early when nothing in the
-           program changed for the case's patience (5 s), --patient lets every wait poll its
-           whole timeout; the exit status says whether every case passed
+           back for the paint checks and snapshots (a GPU), null needs none; a wait ends early
+           when nothing in the program changed for the case's patience (5 s), --patient lets
+           every wait poll its whole timeout; the exit status says whether every case passed
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-interface/dev (or $LINCE_INTERFACE_DATA). It is never

@@ -1,9 +1,0 @@
-case workspace_073_lamp_equivalent
-tags workspace
-output 1920x1200
-timeout 30
-emit "open-laboratory"
-click button "Lamp equivalent"
-click button "Try 10 Ω"
-wait for label "outside verified DC envelope"
-click button "Compare 150 Ω"

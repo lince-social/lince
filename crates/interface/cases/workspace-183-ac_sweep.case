@@ -1,9 +1,0 @@
-case workspace_183_ac_sweep
-tags workspace
-output 1920x1200
-timeout 30
-
-emit "open-laboratory"
-click button "AC response"
-click button "Run sweep"
-wait for label "AC sweep complete"

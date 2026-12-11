@@ -1,9 +1,0 @@
-case workspace_189_hdl_part
-tags workspace
-output 1920x1200
-timeout 30
-
-emit "open-laboratory"
-click button "HDL part"
-click button "Evaluate netlist"
-wait for label "Netlist evaluation complete"

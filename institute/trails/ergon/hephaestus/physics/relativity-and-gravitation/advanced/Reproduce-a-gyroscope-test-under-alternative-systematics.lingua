@@ -1,0 +1,16 @@
+Import "../Relativity-and-gravitation.lingua"
+Import "../sources/Gravity-Probe-B-Final-Results-Everitt.lingua"
+
+Reproduce a gyroscope test under alternative systematics (@relatgrav-reproduce-a-gyroscope-test-under-alternative-systematics: 0, is #chapter, #part-of @relativity-and-gravitation, #source "../sources/Gravity-Probe-B-Final-Results-Everitt.lingua#r_6669J3T2GZEZ17CH2931EHKEGZ") { r_7NN9SQQTC89A3VCDG7CKWYRRX9
+**Read:** [Gravity Probe B: Final Results of a Space Experiment to Test General Relativity — Everitt and colleagues, Physical Review Letters](../sources/Gravity-Probe-B-Final-Results-Everitt.lingua#r_6669J3T2GZEZ17CH2931EHKEGZ). Read the precession results in the abstract and follow the original paper’s discussion of instrument torques.
+
+Investigation. Gravity Probe B reported −6601.8±18.3 milliarcseconds/year geodetic precession versus −6606.1 predicted, a residual +4.3 or 0.235 standard deviations. Frame dragging gave −37.2±7.2 versus −39.2, residual +2.0 or 0.278 standard deviations. Small normalized residuals do not measure how well individual alternative couplings are excluded: two observables may constrain the same combination, and systematic errors can correlate.
+
+**Work:** Reproduce the pulls in a unit-labelled notebook, then fit a multiplicative deviation from each prediction and plot allowed intervals. Test a joint fit across assumed correlations, and select another published test with different parameter dependence. Revise the round-2 binary-decay interpretation to distinguish radiation damping, geodetic precession and frame dragging. State where these measurements leave alternative gravity or quantum gravity unanswered.
+
+**Continue:** [Astrophysics](../../universe-and-space/astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7) · [Cosmology](../../universe-and-space/cosmology/Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48) · [Computational physics](../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+
+**Subject entrance:** [Relativity and gravitation](../Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW).
+
+**Return:** [Relativity and gravitation](../Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW).
+} r_7NN9SQQTC89A3VCDG7CKWYRRX9

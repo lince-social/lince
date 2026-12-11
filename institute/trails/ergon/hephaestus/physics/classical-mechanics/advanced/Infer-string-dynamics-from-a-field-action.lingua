@@ -1,0 +1,15 @@
+Import "../Classical-mechanics.lingua"
+Import "../sources/Variational-Principles-in-Classical-Mechanics-Cline.lingua"
+Import "Investigate-amplitude-dependent-periods.lingua"
+
+Infer string dynamics from a field action (@classmech-infer-string-dynamics-from-a-field-action: 0, is #chapter, #part-of @classical-mechanics, #source "../sources/Variational-Principles-in-Classical-Mechanics-Cline.lingua#r_CW8G5QM7F2RS7R9SP95G93C5K4", #classical-mechanics "Investigate-amplitude-dependent-periods.lingua#r_5GVTFPRJ0AQ62BBB49Z26BJ2FS") { r_4QNGMKMWXBCX16WHTK96VPSG79
+**Read:** [Variational Principles in Classical Mechanics — Douglas Cline](../sources/Variational-Principles-in-Classical-Mechanics-Cline.lingua#r_CW8G5QM7F2RS7R9SP95G93C5K4). Read the treatment of continuous systems and the endpoint terms in varying the action.
+
+For displacement y, Lagrangian density μyₜ²/2−Tyₓ²/2 yields μyₜₜ=Tyₓₓ. A free end sets Tyₓ=0, while a fixed end sets the displacement variation to zero. The flux of mechanical energy is −Tyₜyₓ. With one fixed and one free end of length L the fundamental wavelength is 4L rather than 2L. Using the wrong boundary can halve a predicted frequency while preserving the correct wave speed.
+
+**Work:** Derive energy continuity by multiplying the field equation by yₜ. Compare three measured modes from a string or beam with both boundary hypotheses and identify a systematic residual that suggests bending stiffness.
+
+**Continue:** [Investigate amplitude dependent periods](Investigate-amplitude-dependent-periods.lingua#r_5GVTFPRJ0AQ62BBB49Z26BJ2FS).
+
+**Return:** [Classical mechanics](../Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X).
+} r_4QNGMKMWXBCX16WHTK96VPSG79

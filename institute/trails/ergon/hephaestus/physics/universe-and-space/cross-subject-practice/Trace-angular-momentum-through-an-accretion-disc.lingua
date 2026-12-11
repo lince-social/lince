@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../astrophysics/sources/MIT-Astrophysics-II.lingua"
+Import "Investigate-transit-depth-against-aperture-choice.lingua"
+
+Trace angular momentum through an accretion disc (@universe-trace-angular-momentum-through-an-accretion-disc: 0, is #chapter, #part-of @universe-and-space, #source "../astrophysics/sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY", #universe-and-space "Investigate-transit-depth-against-aperture-choice.lingua#r_2MFS4F9S048VKG29GX33V77RM4") { r_2C8QN1Q2DBZ5RCBGRDNMFCEQAN
+**Read:** [Astrophysics II — Paul Schechter, MIT 8.902](../astrophysics/sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY). Read the source entry for accretion onto compact objects and examine its account of energy release.
+
+A parcel on a circular Newtonian orbit has specific angular momentum √(GMr) and binding energy GM/(2r). Moving from radius 4r to r therefore halves its angular momentum and releases 3GM/(8r) per unit mass. Gravity alone in an axisymmetric static potential supplies no torque. Correlated fluid and magnetic stresses can transport angular momentum out while mass moves in. A falling temperature with radius alone does not measure the stress.
+
+**Work:** Compare the angular-momentum and energy budgets for an annulus moving from 9r to r. Identify a quantity mapped by a spectrum and a quantity inferred through a transport model.
+
+**Continue:** [Investigate transit depth against aperture choice](Investigate-transit-depth-against-aperture-choice.lingua#r_2MFS4F9S048VKG29GX33V77RM4).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_2C8QN1Q2DBZ5RCBGRDNMFCEQAN

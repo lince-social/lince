@@ -1,0 +1,15 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+Import "../sources/Soft-Matter-Lecture-Cichos-Seidel.lingua"
+Import "Separate-drainage-ageing-and-jamming.lingua"
+
+Distinguish assembly defect motion and active stress (@softmatter-distinguish-assembly-defect-motion-and-active-stress: 0, is #chapter, #part-of @soft-matter-and-complex-materials, #source "../sources/Soft-Matter-Lecture-Cichos-Seidel.lingua#r_4KK14WSKMTDZK6SGGKJN0PWEV6", #soft-matter-and-complex-materials "Separate-drainage-ageing-and-jamming.lingua#r_5FC98QS3PNAH5MK5YYA13BYVFW") { r_6M68WE6H5NWHBFQXPY8Z2JBF06
+**Read:** [Soft Matter Physics lecture notes — Frank Cichos and Ralf Seidel, Leipzig University](../sources/Soft-Matter-Lecture-Cichos-Seidel.lingua#r_4KK14WSKMTDZK6SGGKJN0PWEV6). Read the organization of soft phases and compare the liquid-crystal and polymer source passages in the index.
+
+Block copolymers balance unfavorable contacts against chain stretching, yielding finite domains rather than unrestricted phase separation. Cholesterics twist orientation into a helix; smectics add layered density order. Lyotropic phases depend on composition. In an active nematic, internally powered stress can sustain defect motion without an imposed shear, unlike purely relaxational defect annihilation. For pitch p, director rotation over p/4 is π/2; polarization contrast is therefore sensitive to both thickness and alignment.
+
+**Work:** Compare two time-lapse records of passive and active material with a blind labelling scheme. Measure defect separation and velocity distributions as well as a static correlation length. State whether an unobserved external flow could account for a sustained current.
+
+**Continue:** [Separate drainage ageing and jamming](Separate-drainage-ageing-and-jamming.lingua#r_5FC98QS3PNAH5MK5YYA13BYVFW).
+
+**Return:** [Soft matter and complex materials](../Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+} r_6M68WE6H5NWHBFQXPY8Z2JBF06

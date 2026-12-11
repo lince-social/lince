@@ -1,0 +1,15 @@
+Import "../Condensed-matter-physics.lingua"
+Import "../sources/Solid-State-Physics-Tong.lingua"
+Import "Distinguish-topology-and-correlations-in-two-dimensions.lingua"
+
+Compare superconducting and superfluid responses (@condmatter-compare-superconducting-and-superfluid-responses: 0, is #chapter, #part-of @condensed-matter-physics, #source "../sources/Solid-State-Physics-Tong.lingua#r_PBVGWWXPYF1KPKM7CMVJRP2YZE", #condensed-matter-physics "Distinguish-topology-and-correlations-in-two-dimensions.lingua#r_354NRBESYBCQN71TCX7FRMZ20J") { r_3RR0NPT06T3JPDHNWKH63MN1WV
+**Read:** [Solid State Physics — David Tong](../sources/Solid-State-Physics-Tong.lingua#r_PBVGWWXPYF1KPKM7CMVJRP2YZE). Read the superconductivity material and distinguish thermodynamic evidence from transport alone.
+
+The London description gives exponential magnetic screening, B(x)=B₀exp(−x/λ); at two penetration depths 13.5 percent remains. Ginzburg–Landau theory adds a complex order parameter with a coherence length, permitting vortices where its phase winds. BCS relates pairing to a gap in the excitation spectrum. A neutral superfluid retains phase rigidity and quantized circulation without electromagnetic screening. A vanishing measured resistance alone cannot establish Meissner expulsion or a microscopic pairing mechanism.
+
+**Work:** Compare a magnetic susceptibility curve with a resistive transition from one published sample. Define onset and midpoint separately, then test whether differences survive instrument resolution. Explain which second observable would identify a bulk phase transition.
+
+**Continue:** [Distinguish topology and correlations in two dimensions](Distinguish-topology-and-correlations-in-two-dimensions.lingua#r_354NRBESYBCQN71TCX7FRMZ20J).
+
+**Return:** [Condensed matter physics](../Condensed-matter-physics.lingua#r_4226CPSR4ZCTJZXJCJRYQN2TX8).
+} r_3RR0NPT06T3JPDHNWKH63MN1WV

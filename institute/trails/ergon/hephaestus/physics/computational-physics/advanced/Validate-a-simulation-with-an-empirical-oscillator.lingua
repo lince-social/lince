@@ -1,0 +1,16 @@
+Import "../Computational-physics.lingua"
+Import "../sources/Metodo-de-Runge-Kutta-no-pendulo-amortecido-RBEF.lingua"
+
+Validate a simulation with an empirical oscillator (@compphys-validate-a-simulation-with-an-empirical-oscillator: 0, is #chapter, #part-of @computational-physics, #source "../sources/Metodo-de-Runge-Kutta-no-pendulo-amortecido-RBEF.lingua#r_KQ67J4E8DCBH9XTWRPW34W23BM") { r_3CWRXTFBNR3N8PCDMBNHNCKNB7
+**Read:** [Uma exposição didática do método de Runge-Kutta no estudo do pêndulo amortecido — Celeste, de Holanda, and Santos](../sources/Metodo-de-Runge-Kutta-no-pendulo-amortecido-RBEF.lingua#r_KQ67J4E8DCBH9XTWRPW34W23BM). Read the cited Brazilian oscillator comparison and identify its measured quantity, driving assumptions and time convention.
+
+Investigation. For an underdamped oscillator the envelope e^(−γt) implies γ=ln(A₁/A₂)/(t₂−t₁). An amplitude fall from 1.00 to 0.80 over 2 s gives 0.112 s⁻¹. Synthetic exact decay checks an estimator; agreement on a measured record additionally tests the choice of viscous damping. A timing offset at each measured maximum and low-amplitude baseline noise can mimic a changed law.
+
+**Work:** Choose a public damped-oscillator trace with a time scale. Save the source and digitization calibration. Implement a solver tested on the exact linear solution and compare constant viscous damping with a motivated alternative on held-out late cycles. Separate discretization, measurement and model errors, then revise the earlier convergence claim using this evidence.
+
+**Continue:** [Numerical analysis](../../../mathematics/numerical-analysis/Numerical-analysis.lingua#r_7V52J6PBQGN2JKG2DF4JRBR5HV) · [Classical mechanics](../../classical-mechanics/Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X) · [Plasma physics](../../plasma-physics/Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN) · [Statistical and nonequilibrium physics](../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Computational physics](../Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+
+**Return:** [Computational physics](../Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+} r_3CWRXTFBNR3N8PCDMBNHNCKNB7

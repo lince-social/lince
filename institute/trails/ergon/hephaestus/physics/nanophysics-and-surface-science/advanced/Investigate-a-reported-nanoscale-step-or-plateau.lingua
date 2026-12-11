@@ -1,0 +1,16 @@
+Import "../Nanophysics-and-surface-science.lingua"
+Import "../sources/Microscopio-de-Forca-Atomica-CBPF.lingua"
+
+Investigate a reported nanoscale step or plateau (@nanophys-investigate-a-reported-nanoscale-step-or-plateau: 0, is #chapter, #part-of @nanophysics-and-surface-science, #source "../sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V") { r_4P9SF01517BJ0MFYMZQ1BTRWB0
+**Read:** [Funcionamento e utilização de um microscópio de força atômica — Laboratório de Nanoscopia, CBPF](../sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V). Read the CBPF discussion of AFM signal formation. Inspect the original image scale and acquisition metadata for an open topography map.
+
+A tip scanning an abrupt step broadens its apparent lateral extent. Height estimated from two sufficiently broad terraces can be more robust than width; subtracting a fitted plane through a step can bias both. If flat-terrace means are 2.14 and 1.78 nm their difference is 0.36 nm. With independent 0.04 nm standard errors the random uncertainty is 0.057 nm; a common height offset cancels but scale error remains.
+
+**Work:** Acquire an AFM or STM height map with raw or machine-readable data. Fit a plane on separate terraces, use held-out line scans, report sensitivity to scan direction and drift, and compare with the authors’ height. Revise the round-2 resolution claim by distinguishing lateral convolution, height calibration and repeatability.
+
+**Continue:** [Condensed matter physics](../../condensed-matter-physics/Condensed-matter-physics.lingua#r_4226CPSR4ZCTJZXJCJRYQN2TX8) · [Optics, photonics, and laser science](../../optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS) · [Experimental physics and instrumentation](../../experimental-physics-and-instrumentation/Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+
+**Subject entrance:** [Nanophysics and surface science](../Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
+
+**Return:** [Nanophysics and surface science](../Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
+} r_4P9SF01517BJ0MFYMZQ1BTRWB0

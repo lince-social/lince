@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../solar-and-space-environment-science/sources/Principles-of-Heliophysics-Schrijver.lingua"
+Import "Trace-angular-momentum-through-an-accretion-disc.lingua"
+
+Compare wind and magnetic pressures (@universe-compare-wind-and-magnetic-pressures: 0, is #chapter, #part-of @universe-and-space, #source "../solar-and-space-environment-science/sources/Principles-of-Heliophysics-Schrijver.lingua#r_1FRQXD3EPE8FXQ50041CH2940M", #universe-and-space "Trace-angular-momentum-through-an-accretion-disc.lingua#r_2C8QN1Q2DBZ5RCBGRDNMFCEQAN") { r_6NGSZMSQPTSXZBD3MH3679NT7T
+**Read:** [Principles of Heliophysics, a textbook on the universal processes behind planetary habitability — Schrijver and colleagues](../solar-and-space-environment-science/sources/Principles-of-Heliophysics-Schrijver.lingua#r_1FRQXD3EPE8FXQ50041CH2940M). Read the MHD and stellar-wind sections on momentum flux and magnetic pressure.
+
+For a dipole, pressure balance gives B²/(2μ₀) proportional to radius to the power −6. A factor of eight increase in external pressure moves the nominal boundary to 8^(−1/6)=0.707 of its former radius. The sixth root damps uncertainty in pressure, yet a 29 percent radius change has substantial consequences for which orbits cross the boundary. Discs and rotating planets can contain internal plasma pressure, so the same law cannot simply be extrapolated between them.
+
+**Work:** Map pressure ratios from 0.25 to 16 into radius ratios. Mark a pressure interval derived from a public solar-wind time series, identify whether the point sampled is upstream and list a physical reason for a delayed response.
+
+**Continue:** [Trace angular momentum through an accretion disc](Trace-angular-momentum-through-an-accretion-disc.lingua#r_2C8QN1Q2DBZ5RCBGRDNMFCEQAN).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_6NGSZMSQPTSXZBD3MH3679NT7T

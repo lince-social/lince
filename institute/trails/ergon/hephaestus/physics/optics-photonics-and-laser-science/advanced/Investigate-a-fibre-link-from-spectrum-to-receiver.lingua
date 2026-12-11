@@ -1,0 +1,16 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+Import "../sources/ITU-T-G-652-Single-Mode-Fibre.lingua"
+
+Investigate a fibre link from spectrum to receiver (@opticsci-investigate-a-fibre-link-from-spectrum-to-receiver: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/ITU-T-G-652-Single-Mode-Fibre.lingua#r_6AMWCSZD6WC95QCNNY1FG379R7") { r_3JGXTNCJQ7W6411GRF8Z6C2F0Y
+**Read:** [Characteristics of a single-mode optical fibre and cable — ITU-T Recommendation G.652](../sources/ITU-T-G-652-Single-Mode-Fibre.lingua#r_6AMWCSZD6WC95QCNNY1FG379R7). Read the G.652 material on attenuation and dispersion. Record the fiber category, wavelength and whether each value is a specification or measurement.
+
+A 40 km link at illustrative attenuation 0.20 dB/km loses 8 dB before connectors. With D=17 ps/(nm km) and spectral width 0.10 nm the dispersion timescale is 68 ps, comparable to the 100 ps bit period of a 10 Gb/s link. Increasing received power does not undo temporal overlap; detector noise, nonlinear propagation and coding also affect error rates. A photograph of an eye opening does not measure a rare error probability.
+
+**Work:** Independently reduce a public optical spectrum or laboratory trace with a documented wavelength/time calibration. Fit a line or pulse width, propagate the instrumental resolution, and compare a link prediction with measured or published performance at a second wavelength or length. Revise the round-2 attenuation-only budget with uncertainty and a competing explanation for the discrepancy.
+
+**Continue:** [Atomic and molecular physics](../../atomic-and-molecular-physics/Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41) · [Quantum information science](../../quantum-information-science/Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R) · [Experimental physics and instrumentation](../../experimental-physics-and-instrumentation/Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+
+**Subject entrance:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_3JGXTNCJQ7W6411GRF8Z6C2F0Y

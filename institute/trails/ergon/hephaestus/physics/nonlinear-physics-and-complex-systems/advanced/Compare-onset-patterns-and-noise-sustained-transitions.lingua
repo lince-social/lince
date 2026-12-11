@@ -1,0 +1,15 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+Import "../sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua"
+Import "Investigate-scaling-and-cascades-with-null-networks.lingua"
+
+Compare onset patterns and noise sustained transitions (@nonlinear-compare-onset-patterns-and-noise-sustained-transitions: 0, is #chapter, #part-of @nonlinear-physics-and-complex-systems, #source "../sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua#r_6X5ZQ5HGB1ZMGT4104AXXTQFW6", #nonlinear-physics-and-complex-systems "Investigate-scaling-and-cascades-with-null-networks.lingua#r_686DD2GAAG6ECYW4CSBFGM5CSW") { r_7PKHDVN7CEK2PHBKSDW4B8CH3W
+**Read:** [Nonlinear Dynamics: Chaos — MIT 12.006J, Fall 2022](../sources/Nonlinear-Dynamics-Chaos-MIT-12-006J.lingua#r_6X5ZQ5HGB1ZMGT4104AXXTQFW6). Read the course’s bifurcation and routes-to-chaos sections. Distinguish linear onset from amplitude selection.
+
+For a supercritical pattern amplitude obeying dA/dt=μA−gA³ with g>0, stable amplitude is √(μ/g). Four times the control-parameter excess doubles the amplitude. A spatial system also supports competing modes and defects; a positive local growth rate does not establish fully developed turbulence. In a bistable system, noise can switch between states and a weak periodic drive bias the switching phase. Stochastic resonance requires an observable improvement over a noise-free or unforced reference.
+
+**Work:** Fit a growth rate and saturated amplitude separately in a simulated pattern. Vary system length and resolution to distinguish a finite-mode artefact from spatiotemporal chaos. For a driven bistable series compare residence-time distributions at low, intermediate and high noise.
+
+**Continue:** [Investigate scaling and cascades with null networks](Investigate-scaling-and-cascades-with-null-networks.lingua#r_686DD2GAAG6ECYW4CSBFGM5CSW).
+
+**Return:** [Nonlinear physics and complex systems](../Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
+} r_7PKHDVN7CEK2PHBKSDW4B8CH3W

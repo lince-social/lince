@@ -1,0 +1,16 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+Import "../sources/Statistical-Mechanics-II-MIT-8-334.lingua"
+
+Test two dimensional Ising scaling against Onsager (@statphys-test-two-dimensional-ising-scaling-against-onsager: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/Statistical-Mechanics-II-MIT-8-334.lingua#r_5YFCZT0WXRY685WEBMDEC0KQK2") { r_7JAXK4C1ARJXVCD182VERQ2S1R
+**Read:** [Statistical Mechanics II: Statistical Physics of Fields — Mehran Kardar, MIT 8.334](../sources/Statistical-Mechanics-II-MIT-8-334.lingua#r_5YFCZT0WXRY685WEBMDEC0KQK2). Use the two-dimensional Ising and scaling material. Reuse the round-2 chain code only after changing its connectivity and energy verification.
+
+Investigation. For a periodic square lattice with unit coupling and Boltzmann constant, Tᶜ=2/ln(1+√2)=2.26919. At T=2 the infinite-system spontaneous magnetization [1−sinh(2/T)^(−4)]^(1/8)≈0.9113. In a finite zero-field simulation the signed magnetization can average to zero through phase flips; |m| is easier to compare but has finite-size bias. A fully aligned L×L configuration has energy −2L², an exact check for double-counted bonds.
+
+**Work:** Enumerate a small lattice and compare the sampled energy histogram, then simulate three larger sizes with independent seeds. Record equilibration, integrated autocorrelation and blocking error. Compare |m| away from criticality, locate Binder-cumulant crossings, and vary the measured temperature interval and number of sweeps. Revise the chain and mean-field predictions using finite-size systematics.
+
+**Continue:** [Computational physics](../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM) · [Soft matter and complex materials](../../soft-matter-and-complex-materials/Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P) · [Biological physics](../../biological-physics/Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D).
+
+**Subject entrance:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_7JAXK4C1ARJXVCD182VERQ2S1R

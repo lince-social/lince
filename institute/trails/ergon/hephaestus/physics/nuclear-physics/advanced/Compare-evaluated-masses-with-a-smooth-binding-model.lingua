@@ -1,0 +1,15 @@
+Import "../Nuclear-physics.lingua"
+Import "../sources/NuDat-3-NNDC.lingua"
+Import "Interpret-scattering-and-clocks-as-inverse-problems.lingua"
+
+Compare evaluated masses with a smooth binding model (@nuclearphys-compare-evaluated-masses-with-a-smooth-binding-model: 0, is #chapter, #part-of @nuclear-physics, #source "../sources/NuDat-3-NNDC.lingua#r_AES2TM7BJCSCXQ4KZMSKTY2JNZ", #nuclear-physics "Interpret-scattering-and-clocks-as-inverse-problems.lingua#r_43BT5721D16DBFCHR02K718AYZ") { r_494QH51PM8G70QTQMXGV1N118K
+**Read:** [NuDat 3 and the Nuclear Wallet Cards — National Nuclear Data Center](../sources/NuDat-3-NNDC.lingua#r_AES2TM7BJCSCXQ4KZMSKTY2JNZ). Read the evaluated-data cautions and the [AME2020 mass table](https://www-nds.iaea.org/amdc/ame2020/mass_1.mas20.txt), including the units, uncertainty columns and estimate flag.
+
+Nuclear binding shows saturation, a surface penalty, charge repulsion, neutron-proton asymmetry and pairing. A smooth liquid-drop fit absorbs broad trends but leaves shell and few-body structure. The evaluated binding energies per nucleon of stable helium-4, carbon-12 and oxygen-16 are about 7.074, 7.680 and 7.976 MeV. They increase across this sequence; treating every difference from a smooth fit as experimental error would discard the structure being studied. Mass excess, total binding and binding per nucleon have different scales.
+
+**Work:** Independently extract stable light-isotope rows and uncertainties. Fit a published set of liquid-drop coefficients or use the round-1 coefficients, hold out one stable isotopic chain and plot signed residuals against neutron count. Retain estimate flags and separate model discrepancy from evaluation uncertainty.
+
+**Continue:** [Interpret scattering and clocks as inverse problems](Interpret-scattering-and-clocks-as-inverse-problems.lingua#r_43BT5721D16DBFCHR02K718AYZ).
+
+**Return:** [Nuclear physics](../Nuclear-physics.lingua#r_3AGVT8PFMNSTXS10HTA3WSS5B2).
+} r_494QH51PM8G70QTQMXGV1N118K

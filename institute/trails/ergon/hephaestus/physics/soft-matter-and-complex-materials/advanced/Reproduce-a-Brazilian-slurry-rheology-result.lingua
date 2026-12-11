@@ -1,0 +1,16 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+Import "../sources/Influencia-do-pH-na-reologia-de-polpas-de-caulim-Cunha-Torem-DAbreu.lingua"
+
+Reproduce a Brazilian slurry rheology result (@softmatter-reproduce-a-brazilian-slurry-rheology-result: 0, is #chapter, #part-of @soft-matter-and-complex-materials, #source "../sources/Influencia-do-pH-na-reologia-de-polpas-de-caulim-Cunha-Torem-DAbreu.lingua#r_6J63EB1WXP0QJ47NMYYVGYFBFZ") { r_58Q1WGS35GK178WKYTSW1YTBJF
+**Read:** [A influência do pH na reologia de polpas de caulim — Cunha, Torem e D'Abreu, REM](../sources/Influencia-do-pH-na-reologia-de-polpas-de-caulim-Cunha-Torem-DAbreu.lingua#r_6J63EB1WXP0QJ47NMYYVGYFBFZ). Read Cunha, Torem and D’Abreu sections 3.2–3.4 on electrophoretic response, shear history and the DLVO comparison.
+
+The authors locate an isoelectric point near pH 3.5 and distinguish acid and alkaline slurry response. A hysteresis loop requires the direction, duration and shear history of the sweep: opposite loop orientations can signal structure building or breakdown. A bulk rheometer probes a collective stress, dynamic light scattering probes relaxation rates and optical trapping infers local compliance from a calibrated force. These observables agree only over matching scales and in the same material state. A formulation stable on a shelf can rearrange quickly during application.
+
+**Work:** Digitize one acid and one alkaline flow curve and record solid fraction, electrolyte and sweep direction. Estimate signed loop area with a trapezoid rule and vary the digitization and background choices. Compare the inference with the reported isoelectric point and an alternative involving aggregate breakup. Revise the simple pair-potential description and identify a measurement that would test it for this Brazilian industrial material.
+
+**Continue:** [Biological physics](../../biological-physics/Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D) · [Continuum and solid mechanics](../../continuum-and-solid-mechanics/Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA) · [Statistical and nonequilibrium physics](../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Soft matter and complex materials](../Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+
+**Return:** [Soft matter and complex materials](../Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+} r_58Q1WGS35GK178WKYTSW1YTBJF

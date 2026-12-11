@@ -1,0 +1,15 @@
+Import "../Astrophysics.lingua"
+Import "../sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua"
+Import "Connect-compact-mergers-and-energetic-particles.lingua"
+
+Construct a relativistic stellar sequence (@astrophysics-construct-a-relativistic-stellar-sequence: 0, is #chapter, #part-of @astrophysics, #source "../sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua#r_4C0JC2Y3NK59FHK5R6KWDW8AD0", #astrophysics "Connect-compact-mergers-and-energetic-particles.lingua#r_1KD9JT0B26RWZ7BABXBM1SRA0K") { r_7SN1AG59G98PVBJZ4QKWMVAEM8
+**Read:** [A massa máxima das estrelas de nêutrons, uma abordagem didática — J. E. Horvath](../sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua#r_4C0JC2Y3NK59FHK5R6KWDW8AD0). Read Horvath on the competing effects of degeneracy pressure and relativistic gravity.
+
+The TOV gradient equals the Newtonian −Gmρ/r² multiplied by (1+P/ρc²)(1+4πr³P/mc²)/(1−2Gm/rc²), where ρ is total mass-energy density divided by c². Specifying central density and an equation of state closes the mass and pressure equations. For 1.4 solar masses in 12 km the surface compactness 2GM/Rc²≈0.345; even there the curvature correction alone is 1.53. Pressure also gravitates. Following the sequence past its maximum mass challenges the assumption of stable equilibrium.
+
+**Work:** Integrate a causal test equation of state from a small central radius to zero pressure. Vary step size and central density, plot M against R and recover the Newtonian limit at low compactness. Distinguish a numerically converged unstable branch from a family of observed stars.
+
+**Continue:** [Connect compact mergers and energetic particles](Connect-compact-mergers-and-energetic-particles.lingua#r_1KD9JT0B26RWZ7BABXBM1SRA0K).
+
+**Return:** [Astrophysics](../Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+} r_7SN1AG59G98PVBJZ4QKWMVAEM8

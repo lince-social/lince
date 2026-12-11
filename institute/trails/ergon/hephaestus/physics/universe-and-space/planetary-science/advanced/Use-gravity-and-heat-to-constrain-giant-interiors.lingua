@@ -1,0 +1,15 @@
+Import "../Planetary-science.lingua"
+Import "../sources/MIT-The-Solar-System.lingua"
+Import "Audit-an-archived-planetary-spectrum.lingua"
+
+Use gravity and heat to constrain giant interiors (@planetary-use-gravity-and-heat-to-constrain-giant-interiors: 0, is #chapter, #part-of @planetary-science, #source "../sources/MIT-The-Solar-System.lingua#r_34XYAZ5TPJKWATCDKBSX9G8PX7", #planetary-science "Audit-an-archived-planetary-spectrum.lingua#r_2V9K18V72A8DP8FSMX693E9XFE") { r_6WTWXDAVE041XKWQV3E7H6RSPK
+**Read:** [The Solar System — Richard Binzel, MIT 12.400](../sources/MIT-The-Solar-System.lingua#r_34XYAZ5TPJKWATCDKBSX9G8PX7). Read the planetary interior discussions of hydrostatic equilibrium, equations of state and gravity harmonics.
+
+Mean density alone does not fix central condensation. Jupiter and Saturn have normalized moments of inertia near 0.254 and 0.210 compared with 0.4 for a uniform sphere. Increasing density toward the centre reduces the moment at given mass and radius. Hydrogen’s pressure-density relation at high pressure, helium separation, rotation and heavy elements can trade off in gravity fits; a single fitted core mass is therefore model dependent. In small bodies, anisotropic thermal emission changes orbital energy over time, with spin sense controlling the direction of the diurnal component.
+
+**Work:** Build two constant-density spherical shells with the same M and R as a uniform model and different inertia. Compare a measured asteroid drift with a purely gravitational orbit solution including astrometric error; distinguish a published detection and uncertainty from a predicted hazard.
+
+**Continue:** [Audit an archived planetary spectrum](Audit-an-archived-planetary-spectrum.lingua#r_2V9K18V72A8DP8FSMX693E9XFE).
+
+**Return:** [Planetary science](../Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+} r_6WTWXDAVE041XKWQV3E7H6RSPK

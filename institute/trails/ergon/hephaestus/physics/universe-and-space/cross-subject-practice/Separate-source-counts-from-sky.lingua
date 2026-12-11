@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../observational-astronomy/sources/CCD-Data-Reduction-Guide-Astropy.lingua"
+Import "Infer-a-change-in-stellar-light.lingua"
+
+Separate source counts from sky (@universe-separate-source-counts-from-sky: 0, is #chapter, #part-of @universe-and-space, #source "../observational-astronomy/sources/CCD-Data-Reduction-Guide-Astropy.lingua#r_2G7YK10Q44MGGSDG7WW061TYG8", #universe-and-space "Infer-a-change-in-stellar-light.lingua#r_0GKC4MQ4AYSCENCDDDY54BXXWZ") { r_158H6Y542KV6GMCPXCPSHT78JP
+**Read:** [CCD Data Reduction Guide — Matt Craig and Lauren Chambers, Astropy](../observational-astronomy/sources/CCD-Data-Reduction-Guide-Astropy.lingua#r_2G7YK10Q44MGGSDG7WW061TYG8). Read the calibration guide sections on bias and flat correction, then review the treatment of gain and noise.
+
+A calibrated aperture contains 12,400 electrons over 100 pixels. A disjoint sky region of 400 pixels averages 24 electrons per pixel. The net star contributes 10,000 electrons. Under independent Poisson counting, the variance of that difference is 12,400 + 100²×24/400 = 13,000 electrons squared. The aperture sum already includes sky shot noise. Adding the sky contribution to it again overestimates the noise. Read noise and correlations from resampling require separate terms.
+
+**Work:** Repeat for sky estimates of 23 and 25 electrons per pixel; compare the systematic shift with the square root of 13,000. Check whether the sky annulus includes wings of a nearby star.
+
+**Continue:** [Infer a change in stellar light](Infer-a-change-in-stellar-light.lingua#r_0GKC4MQ4AYSCENCDDDY54BXXWZ).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_158H6Y542KV6GMCPXCPSHT78JP

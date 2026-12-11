@@ -1,0 +1,16 @@
+Import "../Plasma-physics.lingua"
+Import "../sources/NRL-Plasma-Formulary-2023.lingua"
+
+Investigate a space plasma energy balance (@plasmaphys-investigate-a-space-plasma-energy-balance: 0, is #chapter, #part-of @plasma-physics, #source "../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2") { r_4JNWRXHY7PMZ29KK8YTJ0VW7XS
+**Read:** [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](../sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2). Use the solar and ionospheric parameter tables as a units check, then choose a public NASA OMNI solar-wind interval with density, velocity, temperature and magnetic field.
+
+For n=5 cm⁻³, B=5 nT and proton temperature 10⁵ K, proton thermal pressure nkT≈6.90×10⁻¹² Pa and magnetic pressure B²/(2μ₀)≈9.95×10⁻¹² Pa. Proton beta is about 0.694; electron pressure would increase total beta. Averaging B and squaring generally underestimates mean magnetic pressure in fluctuating fields. Flow kinetic energy and thermal pressure are different reservoirs. An astrophysical disc introduces shear and geometry absent in a local wind sample.
+
+**Work:** Calculate measured beta both per sample and from average inputs, mask fill values and report the fraction lost. Compare two predeclared intervals and block-bootstrap their difference. Test whether compressions or field rotation explain the result, revise the assumed one-fluid pressure in the earlier estimate, and identify a species-resolved measurement that could discriminate the alternatives.
+
+**Continue:** [Solar and space-environment science](../../universe-and-space/solar-and-space-environment-science/Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7) · [Astrophysics](../../universe-and-space/astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7) · [Statistical and nonequilibrium physics](../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_4JNWRXHY7PMZ29KK8YTJ0VW7XS

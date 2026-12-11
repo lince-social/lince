@@ -1,0 +1,16 @@
+Import "../Radiation-and-medical-physics.lingua"
+Import "../sources/X-Ray-Mass-Attenuation-Coefficients-NIST.lingua"
+
+Investigate a published attenuation result (@radmedical-investigate-a-published-attenuation-result: 0, is #chapter, #part-of @radiation-and-medical-physics, #source "../sources/X-Ray-Mass-Attenuation-Coefficients-NIST.lingua#r_WPRTPHVQEQBSXVK9ENE4M3AKVN") { r_7FAMN1JAXNXGGD4PRKAXMYPG47
+**Read:** [X-Ray Mass Attenuation Coefficients, NIST Standard Reference Database 126 — Hubbell and Seltzer](../sources/X-Ray-Mass-Attenuation-Coefficients-NIST.lingua#r_WPRTPHVQEQBSXVK9ENE4M3AKVN). Use the liquid-water rows of NIST SRD 126. Distinguish mass attenuation from mass energy-absorption coefficients.
+
+Investigation. At 60 keV NIST lists 0.2059 cm²/g for water mass attenuation and 0.03190 cm²/g for mass energy absorption. For a monoenergetic narrow beam through 5.00 g/cm² the predicted unscattered fraction is exp(−1.0295)=0.357. Using the energy-absorption coefficient instead gives 0.853, a different quantity. Averaging a broad spectrum before exponentiation can introduce further bias; scattered counts change detector response. These transmission fractions do not determine an individual dose or clinical risk.
+
+**Work:** Select a published phantom attenuation or image-quality measurement with beam spectrum, geometry and uncertainties. Compare a monoenergetic estimate with a spectrally weighted calculation, propagate thickness and counting errors, and test against a held-out thickness. Revisit earlier risk language by naming the measured physical quantity, exposed population and uncertainty separately. Report the range over which the simplified model passes the measurement check.
+
+**Continue:** [Experimental physics and instrumentation](../../experimental-physics-and-instrumentation/Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E) · [Optics, photonics, and laser science](../../optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS) · [Biological physics](../../biological-physics/Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D).
+
+**Subject entrance:** [Radiation and medical physics](../Radiation-and-medical-physics.lingua#r_1KKCXMQWNT1M14DTT4N1SF7E0G).
+
+**Return:** [Radiation and medical physics](../Radiation-and-medical-physics.lingua#r_1KKCXMQWNT1M14DTT4N1SF7E0G).
+} r_7FAMN1JAXNXGGD4PRKAXMYPG47

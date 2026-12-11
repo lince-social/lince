@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../observational-astronomy/sources/Stellarium-User-Guide.lingua"
+Import "Separate-source-counts-from-sky.lingua"
+
+Choose the observing window (@universe-choose-the-observing-window: 0, is #chapter, #part-of @universe-and-space, #source "../observational-astronomy/sources/Stellarium-User-Guide.lingua#r_26MSFC943FZF5ZFYB84EDHT89D", #universe-and-space "Separate-source-counts-from-sky.lingua#r_158H6Y542KV6GMCPXCPSHT78JP") { r_2X5M2Q9FTEMG9VCR0X4TP8HNAT
+**Read:** [Stellarium 26.3 User Guide — Georg Zotti and Alexander Wolf, editors](../observational-astronomy/sources/Stellarium-User-Guide.lingua#r_26MSFC943FZF5ZFYB84EDHT89D). Read the sky and viewing options on position, observing site and time.
+
+At meridian passage a star of declination −20° seen from latitude −30° reaches altitude 90°−|−30°+20°| = 80°. At zenith angle 60° the plane-parallel air mass is about 2 rather than 1. Thin grey extinction then changes the instrumental magnitude by 0.15 mag between air masses 1 and 2 for an assumed coefficient 0.15 mag per air mass. Colour-dependent extinction can survive differential photometry.
+
+**Work:** Plan two visits with a comparison star in the same field. Tabulate hour angle, altitude, airmass and daylight for each; distinguish a geometric opportunity from a weather forecast.
+
+**Continue:** [Separate source counts from sky](Separate-source-counts-from-sky.lingua#r_158H6Y542KV6GMCPXCPSHT78JP).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_2X5M2Q9FTEMG9VCR0X4TP8HNAT

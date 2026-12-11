@@ -1,0 +1,15 @@
+Import "../Classical-mechanics.lingua"
+Import "../sources/Classical-Dynamics-Tong.lingua"
+Import "Infer-string-dynamics-from-a-field-action.lingua"
+
+Test adiabatic invariance near resonance (@classmech-test-adiabatic-invariance-near-resonance: 0, is #chapter, #part-of @classical-mechanics, #source "../sources/Classical-Dynamics-Tong.lingua#r_DF45RF34MJ4948RWNXB03R2YFG", #classical-mechanics "Infer-string-dynamics-from-a-field-action.lingua#r_4QNGMKMWXBCX16WHTK96VPSG79") { r_2PSY9DE40643SDCSGBF9669V4P
+**Read:** [Classical Dynamics — David Tong](../sources/Classical-Dynamics-Tong.lingua#r_DF45RF34MJ4948RWNXB03R2YFG). Use chapter 4 on adiabatic invariants and compare with the conservative pendulum of round 1.
+
+Slow frequency drift preserves J approximately; raising ω from 2 to 3 rad/s at fixed J increases E by 50 percent. A perturbation periodic at a combination of natural frequencies generates a slowly varying phase and accumulates instead of averaging away. Resonance overlap in a driven Hamiltonian system can destroy invariant tori. Area preservation constrains a stroboscopic map even when trajectories diverge.
+
+**Work:** Integrate one oscillator with a smooth frequency ramp and a second across resonance. Compare a symplectic scheme and explicit Euler with halved steps. Record action drift, phase-space area and dependence on ramp duration before attributing scatter to chaos.
+
+**Continue:** [Infer string dynamics from a field action](Infer-string-dynamics-from-a-field-action.lingua#r_4QNGMKMWXBCX16WHTK96VPSG79).
+
+**Return:** [Classical mechanics](../Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X).
+} r_2PSY9DE40643SDCSGBF9669V4P

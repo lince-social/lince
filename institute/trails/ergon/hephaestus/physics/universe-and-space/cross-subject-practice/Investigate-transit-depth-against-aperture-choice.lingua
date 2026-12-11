@@ -1,0 +1,17 @@
+Import "../advanced/Combine-transit-and-stellar-information.lingua"
+Import "../Universe-and-space.lingua"
+Import "../planetary-science/sources/NASA-Exoplanet-Archive.lingua"
+
+Investigate transit depth against aperture choice (@universe-investigate-transit-depth-against-aperture-choice: 0, is #chapter, #part-of @universe-and-space, #source "../planetary-science/sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV", #universe-and-space "../advanced/Combine-transit-and-stellar-information.lingua#r_2THQT1R3GHQSJ6CJSFZFY5CT8S") { r_2MFS4F9S048VKG29GX33V77RM4
+**Read:** [NASA Exoplanet Archive — NASA Exoplanet Science Institute, Caltech](../planetary-science/sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV). Read the data-product and literature-reference descriptions. Choose a published transit with a depth, its uncertainty and a passband.
+
+Investigation. Two illustrative reductions give out-of-transit and in-transit ratios (0.8000, 0.7920) and (0.9000, 0.8928), producing depths 1.00 and 0.80 percent. The shallower aperture could include constant light. Under that explanation the contaminant supplies 20 percent of the second aperture’s baseline. A comparison star with an uncorrected trend could mimic the same difference. For independent errors of 0.0005 on each ratio, the first depth has standard error √[(0.0005/0.8)²+(0.792×0.0005/0.8²)²]=0.00088. Since the two apertures share pixels and observing times, the error of their difference cannot be computed as if they were independent.
+
+**Work:** Retrieve a public light curve for the selected object. Record its identifier, passband, cadence, flags and time convention. Fit depth with two baseline windows, reserve a third interval to test residual drift, and inject an artificial transit of known depth to check recovery. Block-resample contiguous residuals to test the white-noise error. Compare with the published depth including dilution and passband differences. Preserve the original estimate and write a revision naming the assumption that changed it.
+
+**Continue:** [Combine transit and stellar information](../advanced/Combine-transit-and-stellar-information.lingua#r_2THQT1R3GHQSJ6CJSFZFY5CT8S).
+
+**Further reading:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_2MFS4F9S048VKG29GX33V77RM4

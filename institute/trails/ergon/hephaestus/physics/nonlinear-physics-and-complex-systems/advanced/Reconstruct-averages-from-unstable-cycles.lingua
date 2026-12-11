@@ -1,0 +1,15 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+Import "../sources/ChaosBook-Cvitanovic.lingua"
+Import "Compare-onset-patterns-and-noise-sustained-transitions.lingua"
+
+Reconstruct averages from unstable cycles (@nonlinear-reconstruct-averages-from-unstable-cycles: 0, is #chapter, #part-of @nonlinear-physics-and-complex-systems, #source "../sources/ChaosBook-Cvitanovic.lingua#r_AV5AX1F9YAX8MNXFE04151CMWV", #nonlinear-physics-and-complex-systems "Compare-onset-patterns-and-noise-sustained-transitions.lingua#r_7PKHDVN7CEK2PHBKSDW4B8CH3W") { r_2SEF0BNDTDBEBGQ6C46241NM3D
+**Read:** [ChaosBook — Predrag Cvitanović and co-authors](../sources/ChaosBook-Cvitanovic.lingua#r_AV5AX1F9YAX8MNXFE04151CMWV). Read the geometry of periodic orbits and cycle expansions. Identify a primitive orbit and its repetitions.
+
+On the doubling map x→2x modulo one, the points 1/3 and 2/3 form one period-two orbit with multiplier 4. Counting them as two different primitive cycles duplicates its weight. In a mixing hyperbolic system, long cycles shadow combinations of shorter ones; an expansion exploits cancellations when computing invariant averages. Intermittency near a marginal orbit lengthens trapping and weakens such convergence. A quasiperiodic torus produces incommensurate frequencies before breakdown, unlike isolated long laminar bursts.
+
+**Work:** For the doubling map enumerate binary itineraries through period four, remove repeats and cyclic shifts, and compare a truncated estimate of a spatial average with direct integration. Find a return-time or frequency diagnostic that distinguishes intermittency from a noisy torus.
+
+**Continue:** [Compare onset patterns and noise sustained transitions](Compare-onset-patterns-and-noise-sustained-transitions.lingua#r_7PKHDVN7CEK2PHBKSDW4B8CH3W).
+
+**Return:** [Nonlinear physics and complex systems](../Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
+} r_2SEF0BNDTDBEBGQ6C46241NM3D

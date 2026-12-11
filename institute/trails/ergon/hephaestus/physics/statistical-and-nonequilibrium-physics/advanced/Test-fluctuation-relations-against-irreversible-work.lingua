@@ -1,0 +1,15 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+Import "../sources/Statistical-Mechanics-II-MIT-8-334.lingua"
+Import "Compare-screening-and-coarse-graining-across-scales.lingua"
+
+Test fluctuation relations against irreversible work (@statphys-test-fluctuation-relations-against-irreversible-work: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/Statistical-Mechanics-II-MIT-8-334.lingua#r_5YFCZT0WXRY685WEBMDEC0KQK2", #statistical-and-nonequilibrium-physics "Compare-screening-and-coarse-graining-across-scales.lingua#r_0B9AKB15JQMZRX9NE545P85CBM") { r_3MSGD32HVT44WWCDPS7EV602NM
+**Read:** [Statistical Mechanics II: Statistical Physics of Fields — Mehran Kardar, MIT 8.334](../sources/Statistical-Mechanics-II-MIT-8-334.lingua#r_5YFCZT0WXRY685WEBMDEC0KQK2). Read the material on nonequilibrium fluctuations. Follow a published single-molecule pulling experiment, such as [Collin et al.](https://doi.org/10.1038/nature04061), distinguishing work done on the system and heat given to the bath.
+
+For equilibrated initial states, Jarzynski gives exp(−βΔF)=⟨exp(−βW)⟩. For two illustrative works 0 and 2kT with equal weights the estimator gives ΔF≈0.566kT, below mean work kT. Rare low-work samples dominate, so a small apparent numerical error can coexist with finite-sample bias. Crooks relates forward and reversed work distributions; their crossing estimates ΔF if the reverse protocol begins in the correct equilibrium state. Persistent active driving can violate the assumptions.
+
+**Work:** Digitize forward and reverse work histograms with a stated calibration. Compare crossing and exponential-average estimates as sample size increases. Explain how an ensemble can be typical without every finite trajectory being ergodic and why time reversal of microscopic equations does not undo a chosen ensemble preparation.
+
+**Continue:** [Compare screening and coarse graining across scales](Compare-screening-and-coarse-graining-across-scales.lingua#r_0B9AKB15JQMZRX9NE545P85CBM).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_3MSGD32HVT44WWCDPS7EV602NM

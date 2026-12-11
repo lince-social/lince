@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../planetary-science/sources/NASA-Exoplanet-Archive.lingua"
+Import "Investigate-competing-astronomical-explanations.lingua"
+
+Combine transit and stellar information (@universe-combine-transit-and-stellar-information: 0, is #chapter, #part-of @universe-and-space, #source "../planetary-science/sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV", #universe-and-space "Investigate-competing-astronomical-explanations.lingua#r_51C9R4JAKF2CY81PQXEN9784EJ") { r_2THQT1R3GHQSJ6CJSFZFY5CT8S
+**Read:** [NASA Exoplanet Archive — NASA Exoplanet Science Institute, Caltech](../planetary-science/sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV). Use the archive notes on parameter provenance. Identify which transit depth and stellar radius were measured or inferred together.
+
+If the depth is 1.00±0.04 percent and stellar radius 1.00±0.05 solar radii, the planet radius is 0.100 solar radii. With independent Gaussian uncertainties the relative error is √(0.02²+0.05²)=5.4 percent. Replacing the stellar radius by 0.9 solar radii moves the planet radius by ten percent without altering the transit fit. Shared parallax and temperature calibrations can make planet radii within one survey move together.
+
+**Work:** Choose a published planetary system with at least two determinations. Draw arrows from detector through flux and transit depth to stellar and planetary radii, identify shared inputs, and compare the independent-error calculation with a propagation using joint posterior samples.
+
+**Continue:** [Investigate competing astronomical explanations](Investigate-competing-astronomical-explanations.lingua#r_51C9R4JAKF2CY81PQXEN9784EJ).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_2THQT1R3GHQSJ6CJSFZFY5CT8S

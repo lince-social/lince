@@ -1,0 +1,15 @@
+Import "../Cosmology.lingua"
+Import "../sources/Cosmology-Tong.lingua"
+Import "Propagate-a-thermal-history-into-CMB-spectra.lingua"
+
+Evolve primordial modes through horizon exit (@cosmology-evolve-primordial-modes-through-horizon-exit: 0, is #chapter, #part-of @cosmology, #source "../sources/Cosmology-Tong.lingua#r_39QPXFPTSDW501Z0J1P7HMBA8Y", #cosmology "Propagate-a-thermal-history-into-CMB-spectra.lingua#r_293XFM9CVGG01XCGMGS6QW5GSZ") { r_34EA5B8GYDQEYHWB5JYK8HF3PN
+**Read:** [Cosmology lecture notes — David Tong, University of Cambridge](../sources/Cosmology-Tong.lingua#r_39QPXFPTSDW501Z0J1P7HMBA8Y). Read sections 3.5.1–3.5.5, especially the passage from an oscillator vacuum to superhorizon curvature perturbations.
+
+A comoving wavelength stretches as a(t); during quasi-de Sitter inflation the Hubble radius is almost constant. The ratio k/(aH) falls by exp(−N) over N e-folds when H is constant. After five e-folds it is 0.00674 of its starting value. For a canonical scalar in the slow-roll limit the dimensionless scalar amplitude scales as H²/ε, while the tensor amplitude scales as H². Scalar power alone leaves a degeneracy; tensors and spectral tilt probe different combinations.
+
+**Work:** Sketch the time evolution for two comoving modes. Distinguish a vacuum variance from a measured realization on one sky. For a trial slow-roll ε=0.001, compute the leading tensor-to-scalar ratio 16ε and identify the assumptions behind the relation.
+
+**Continue:** [Propagate a thermal history into CMB spectra](Propagate-a-thermal-history-into-CMB-spectra.lingua#r_293XFM9CVGG01XCGMGS6QW5GSZ).
+
+**Return:** [Cosmology](../Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+} r_34EA5B8GYDQEYHWB5JYK8HF3PN

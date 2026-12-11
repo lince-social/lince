@@ -1,0 +1,16 @@
+Import "../Condensed-matter-physics.lingua"
+Import "../sources/DoITPoMS-Teaching-Packages.lingua"
+
+Investigate a transition with held-out measurements (@condmatter-investigate-a-transition-with-held-out-measurements: 0, is #chapter, #part-of @condensed-matter-physics, #source "../sources/DoITPoMS-Teaching-Packages.lingua#r_Q58W6W8240ZG72RDNYXV9BPE1K") { r_3DNHBPSEGMR7S05YCTEGV1QBSA
+**Read:** [DoITPoMS teaching and learning packages — University of Cambridge](../sources/DoITPoMS-Teaching-Packages.lingua#r_Q58W6W8240ZG72RDNYXV9BPE1K). Use the source guide to select experimental data with provenance, sample geometry and temperature scale.
+
+A resistance model R=R₀+ATⁿ can give misleading log slopes if the residual resistance R₀ is omitted. For illustrative R=1+0.01T², values at 10 and 20 K are 2 and 5; the raw log–log slope is ln(2.5)/ln(2)=1.32, while subtracting the true offset returns 2. A narrow fitting window and uncertain geometry can imitate agreement with a proposed scattering mechanism.
+
+**Work:** Acquire one published transport or calorimetric series. Annotate the absolute scale, uncertainties, assumed purity and phase regime. Compare an offset-aware and offset-free fit on held-out temperatures, propagate calibration uncertainty, and revise the earlier assigned exponent or transition interval. Include a second measurement that could separate a crossover from a true singularity.
+
+**Continue:** [Nanophysics and surface science](../../nanophysics-and-surface-science/Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B) · [Soft matter and complex materials](../../soft-matter-and-complex-materials/Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P) · [Statistical and nonequilibrium physics](../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Condensed matter physics](../Condensed-matter-physics.lingua#r_4226CPSR4ZCTJZXJCJRYQN2TX8).
+
+**Return:** [Condensed matter physics](../Condensed-matter-physics.lingua#r_4226CPSR4ZCTJZXJCJRYQN2TX8).
+} r_3DNHBPSEGMR7S05YCTEGV1QBSA

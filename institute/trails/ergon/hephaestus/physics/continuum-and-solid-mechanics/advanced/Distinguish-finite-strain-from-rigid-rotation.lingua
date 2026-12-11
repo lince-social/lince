@@ -1,0 +1,15 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+Import "../sources/Solid-Mechanics-Lecture-Notes-Kelly.lingua"
+Import "Separate-irreversible-flow-creep-and-fracture.lingua"
+
+Distinguish finite strain from rigid rotation (@continuum-distinguish-finite-strain-from-rigid-rotation: 0, is #chapter, #part-of @continuum-and-solid-mechanics, #source "../sources/Solid-Mechanics-Lecture-Notes-Kelly.lingua#r_AMBMZDEW57HRN483DCDFAYJQ16", #continuum-and-solid-mechanics "Separate-irreversible-flow-creep-and-fracture.lingua#r_5SQTSKN3T4HQTMP0T1YYTKZ006") { r_6BN7B1CJ1WBPXEDQN0H26PAJX9
+**Read:** [Solid Mechanics lecture notes — Piaras Kelly](../sources/Solid-Mechanics-Lecture-Notes-Kelly.lingua#r_AMBMZDEW57HRN483DCDFAYJQ16). Read Kelly Part III on deformation gradients, objectivity and constitutive models.
+
+For a pure 90° planar rotation, the infinitesimal strain has diagonal components −1 even though lengths are unchanged. The right Cauchy–Green tensor C=FᵀF is the identity and Green strain is zero. An isotropic hyperelastic energy depends on invariants of C; its derivative gives stress and automatically removes a superposed rigid rotation. For incompressible uniaxial stretch λ=2 the lateral stretches must be 1/√2. Mistaking nominal for true stress adds a second apparent nonlinearity.
+
+**Work:** Compute C and volume ratio for a simple shear followed by a rotation. Compare two energy laws fitted only in uniaxial tension against a shear measurement. Explain why objectivity alone does not identify the law.
+
+**Continue:** [Separate irreversible flow creep and fracture](Separate-irreversible-flow-creep-and-fracture.lingua#r_5SQTSKN3T4HQTMP0T1YYTKZ006).
+
+**Return:** [Continuum and solid mechanics](../Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+} r_6BN7B1CJ1WBPXEDQN0H26PAJX9

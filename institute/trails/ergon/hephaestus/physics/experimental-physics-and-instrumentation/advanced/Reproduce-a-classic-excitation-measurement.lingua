@@ -1,0 +1,16 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+Import "../sources/Junior-Lab-MIT-8-13-14.lingua"
+
+Reproduce a classic excitation measurement (@experphys-reproduce-a-classic-excitation-measurement: 0, is #chapter, #part-of @experimental-physics-and-instrumentation, #source "../sources/Junior-Lab-MIT-8-13-14.lingua#r_38S6CP0W383HAAJ10CNKRNB20S") { r_6RC0Z574ENW3FP3VEA1DBZD4WP
+**Read:** [Experimental Physics I and II, Junior Lab — MIT 8.13–8.14](../sources/Junior-Lab-MIT-8-13-14.lingua#r_38S6CP0W383HAAJ10CNKRNB20S). Inspect the published reading alongside [Franck’s Nobel lecture, figure 3](https://www.nobelprize.org/uploads/2018/06/franck-lecture.pdf). Compare the spectroscopic and collision-energy evidence.
+
+Investigation. A 253.7 nm line corresponds to hc/λ≈1239.842/253.7=4.887 eV, agreeing at the quoted precision with the historical 4.9 eV excitation scale. A voltage offset shifts all identified extrema together; spacing between extrema is less sensitive to it. Finite resolution, contact potentials and peak assignment still matter. Other classics illustrate different systematics: oil-drop charge fits require a drag model, while Compton wavelengths depend on scattering angle and energy calibration. Agreement with a textbook number must leave room for an independently measured residual.
+
+**Work:** Choose an open Franck–Hertz characteristic or obtain a safe independent signal from the previous lesson. Keep a notebook with acquisition metadata, dated decisions and calibration checks. Fit an intercept and spacing from multiple extrema or an equivalent waveform parameter; reserve one observation to predict. Have a peer review the uncertainty budget and show a specific before-and-after change. Compare with independent spectroscopy and state which systematic the comparison actually tests.
+
+**Continue:** [Optics, photonics, and laser science](../../optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS) · [Computational physics](../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM) · [Particle physics and quantum fields](../../particle-physics-and-quantum-fields/Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+
+**Subject entrance:** [Experimental physics and instrumentation](../Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+
+**Return:** [Experimental physics and instrumentation](../Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+} r_6RC0Z574ENW3FP3VEA1DBZD4WP

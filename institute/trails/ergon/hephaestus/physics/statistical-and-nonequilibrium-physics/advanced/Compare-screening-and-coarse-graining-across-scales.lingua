@@ -1,0 +1,15 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+Import "../sources/Statistical-Physics-Tong.lingua"
+Import "Test-two-dimensional-Ising-scaling-against-Onsager.lingua"
+
+Compare screening and coarse graining across scales (@statphys-compare-screening-and-coarse-graining-across-scales: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P", #statistical-and-nonequilibrium-physics "Test-two-dimensional-Ising-scaling-against-Onsager.lingua#r_7JAXK4C1ARJXVCD182VERQ2S1R") { r_0B9AKB15JQMZRX9NE545P85CBM
+**Read:** [Statistical Physics, lecture notes — David Tong](../sources/Statistical-Physics-Tong.lingua#r_73KB29HRK0AT4WH4W1Q0K45B2P). Read the discussions of classical gases, degenerate fermions and critical phenomena.
+
+Debye screening in a dilute classical electrolyte gives length proportional to inverse square root of ionic strength; adding four times the ionic strength halves that length at fixed temperature. Degenerate electrons instead respond near the Fermi surface, leading to Pauli susceptibility rather than classical Curie scaling. Near a critical point, coarse graining rescales a perturbation u to bʸu. Positive y marks a relevant direction and ξ∼|t|^(−1/yₜ). Driven active particles can phase-separate through density-dependent motility without equilibrium free-energy minimization.
+
+**Work:** Classify the assumptions of each response model. Apply two scale transformations to a trial perturbation with b=2 and y=−1; predict a quarter of its initial amplitude. Identify a measurable failure of detailed balance in an active suspension and distinguish it from poor sampling.
+
+**Continue:** [Test two dimensional Ising scaling against Onsager](Test-two-dimensional-Ising-scaling-against-Onsager.lingua#r_7JAXK4C1ARJXVCD182VERQ2S1R).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_0B9AKB15JQMZRX9NE545P85CBM

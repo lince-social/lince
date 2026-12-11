@@ -1,0 +1,16 @@
+Import "../Astrophysics.lingua"
+Import "../sources/MIT-Astrophysics-II.lingua"
+
+Investigate a galaxy mass profile with tracers (@astrophysics-investigate-a-galaxy-mass-profile-with-tracers: 0, is #chapter, #part-of @astrophysics, #source "../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY") { r_0JJB8APT5NKPCWQC4S7HAJT0YJ
+**Read:** [Astrophysics II — Paul Schechter, MIT 8.902](../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY). Read the material on galaxies and dynamics. Select a published resolved rotation curve or velocity-dispersion profile with uncertainties.
+
+Investigation. For a spherical circular orbit, enclosed mass is rv²/G. A speed of 200 km/s at 10 kpc gives 9.30×10¹⁰ solar masses. A 10 percent velocity shift changes the mass by 21 percent before distance uncertainty. For a pressure-supported tracer the spherical Jeans equation involves d(νσᵣ²)/dr and the unknown orbital anisotropy β. A line-of-sight dispersion alone therefore leaves mass and anisotropy partially degenerate. Galaxy formation changes both the baryonic mass profile and the orbital distribution.
+
+**Work:** Save the table, inclination, distance prior and tracer selection. Fit a baryon-only and an extended-mass model with residuals against radius; vary inclination or β and hold out outer bins. Compare with the original paper and revise the mass statement to show which radial range the data actually constrain. Preserve the original fit and explain why disagreement cannot alone determine a galaxy’s formation history.
+
+**Continue:** [Cosmology](../../cosmology/Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48) · [Particle physics and quantum fields](../../../particle-physics-and-quantum-fields/Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62) · [Plasma physics](../../../plasma-physics/Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN) · [Computational physics](../../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+
+**Subject entrance:** [Astrophysics](../Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+
+**Return:** [Astrophysics](../Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+} r_0JJB8APT5NKPCWQC4S7HAJT0YJ

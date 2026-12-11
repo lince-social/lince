@@ -1,0 +1,15 @@
+Import "../Biological-physics.lingua"
+Import "../sources/MIT-Statistical-Physics-in-Biology.lingua"
+Import "Calibrate-what-single-molecule-instruments-observe.lingua"
+
+Infer biological noise from repeat observations (@biophys-infer-biological-noise-from-repeat-observations: 0, is #chapter, #part-of @biological-physics, #source "../sources/MIT-Statistical-Physics-in-Biology.lingua#r_A5CM3J9YMXK3JVW6BR117DZHNB", #biological-physics "Calibrate-what-single-molecule-instruments-observe.lingua#r_7EKXPDK0FQV657CJ7FV68RRV1N") { r_0HXBNEGS7K0GEY41PSKREFBNTC
+**Read:** [Statistical Physics in Biology — Kardar and Mirny, MIT 8.592J](../sources/MIT-Statistical-Physics-in-Biology.lingua#r_A5CM3J9YMXK3JVW6BR117DZHNB). Read the stochastic description of biological systems and the distinction between intrinsic and extrinsic fluctuations.
+
+A constitutive birth–death count with constant independent arrivals and first-order removal is Poisson at stationarity, giving variance equal to mean. Observing mean 12 and variance 36 gives Fano factor 3. Switching between latent states, cell-size variation or measurement background can each cause overdispersion. Active cytoskeletal networks consume energy and sustain directed stresses. At tissue scale a stress-relaxation experiment may mix cell rearrangement, elastic deformation and active force generation.
+
+**Work:** Use public microscopy data to estimate variance within narrow cell-size strata and between strata, retaining exposure and detection metadata. Check whether a dual observable or time correlation can distinguish common fluctuations from intrinsic noise. Compare relaxation in an active and passive material without inferring molecular mechanism from an effective modulus.
+
+**Continue:** [Calibrate what single molecule instruments observe](Calibrate-what-single-molecule-instruments-observe.lingua#r_7EKXPDK0FQV657CJ7FV68RRV1N).
+
+**Return:** [Biological physics](../Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D).
+} r_0HXBNEGS7K0GEY41PSKREFBNTC

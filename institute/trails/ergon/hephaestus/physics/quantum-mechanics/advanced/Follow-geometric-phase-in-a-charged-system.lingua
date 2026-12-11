@@ -1,0 +1,15 @@
+Import "../Quantum-mechanics.lingua"
+Import "../sources/Quantum-Mechanics-Tong.lingua"
+Import "Investigate-decoherence-with-a-density-matrix.lingua"
+
+Follow geometric phase in a charged system (@quantmech-follow-geometric-phase-in-a-charged-system: 0, is #chapter, #part-of @quantum-mechanics, #source "../sources/Quantum-Mechanics-Tong.lingua#r_M5CWN7Z877VQJS11PC8B5KZ5WA", #quantum-mechanics "Investigate-decoherence-with-a-density-matrix.lingua#r_5NGJTNS2XTNJTVVHDX4BR07R91") { r_40E0BZ1KH2ZSKBG614HKYW10R9
+**Read:** [Quantum Mechanics — David Tong, lecture notes](../sources/Quantum-Mechanics-Tong.lingua#r_M5CWN7Z877VQJS11PC8B5KZ5WA). Read the discussion of Hamiltonians and electromagnetic coupling. Distinguish a basis phase from a measurable relative phase.
+
+For a spin following a slowly rotating magnetic field the geometric phase is half the oriented solid angle, with opposite signs for the two eigenstates. A loop subtending π gives a magnitude π/2 for one state. Slowing the loop suppresses transitions but changes its dynamical phase; a reversed path helps isolate geometry. For charge q on a ring enclosing flux Φ, the path phase qΦ/ℏ shifts interference even where the local field vanishes. Relativistic spinors retain negative-frequency solutions, motivating a field description when particle production is possible.
+
+**Work:** Compute interference for two paths enclosing opposite solid angles, then include an independently measured dynamical phase. Repeat for flux shifted by h/q. State which phase changes survive a gauge transformation.
+
+**Continue:** [Investigate decoherence with a density matrix](Investigate-decoherence-with-a-density-matrix.lingua#r_5NGJTNS2XTNJTVVHDX4BR07R91).
+
+**Return:** [Quantum mechanics](../Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2).
+} r_40E0BZ1KH2ZSKBG614HKYW10R9

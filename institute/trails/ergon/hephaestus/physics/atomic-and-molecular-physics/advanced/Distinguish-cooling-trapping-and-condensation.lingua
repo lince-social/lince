@@ -1,0 +1,15 @@
+Import "../Atomic-and-molecular-physics.lingua"
+Import "../sources/MIT-Atomic-and-Optical-Physics-I.lingua"
+Import "Resolve-clock-shifts-and-cavity-dressed-states.lingua"
+
+Distinguish cooling trapping and condensation (@atomicmol-distinguish-cooling-trapping-and-condensation: 0, is #chapter, #part-of @atomic-and-molecular-physics, #source "../sources/MIT-Atomic-and-Optical-Physics-I.lingua#r_323CS8C4M9VNH34S7B6ARN34DJ", #atomic-and-molecular-physics "Resolve-clock-shifts-and-cavity-dressed-states.lingua#r_0X2ZE9NW3KW22S5HBW5QTCE1SN") { r_7VC4MSW037Z667MFWMQ3N459NX
+**Read:** [Atomic and Optical Physics I — Wolfgang Ketterle, MIT 8.421](../sources/MIT-Atomic-and-Optical-Physics-I.lingua#r_323CS8C4M9VNH34S7B6ARN34DJ). Read the optical forces and laser cooling treatment in the MIT course. Follow the momentum of both the absorbed and emitted photon.
+
+Opposing red-detuned fields exert a velocity-dependent restoring force near zero velocity. Random emission simultaneously diffuses momentum, limiting the temperature when cooling balances recoil heating. Molasses damps velocity; a magneto-optical trap adds a position-dependent force through Zeeman shifts and polarization selection rules. For a uniform ideal Bose gas the criterion nλₜ³≈2.612 involves density as well as temperature. Halving temperature raises nλₜ³ by 2^(3/2) at fixed density. Neither trapping alone nor narrow velocity spread alone demonstrates condensation.
+
+**Work:** Compare published velocity widths and densities including their uncertainties. Use the temperature dependence of phase-space density to test whether a stated cooling factor could reach degeneracy. Formulate a separate observable for macroscopic occupation.
+
+**Continue:** [Resolve clock shifts and cavity dressed states](Resolve-clock-shifts-and-cavity-dressed-states.lingua#r_0X2ZE9NW3KW22S5HBW5QTCE1SN).
+
+**Return:** [Atomic and molecular physics](../Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41).
+} r_7VC4MSW037Z667MFWMQ3N459NX

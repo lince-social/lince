@@ -1,0 +1,15 @@
+Import "../Computational-physics.lingua"
+Import "../sources/Computational-Physics-Hjorth-Jensen.lingua"
+Import "Measure-strong-and-weak-stochastic-convergence.lingua"
+
+Compare many body solvers against a dimer (@compphys-compare-many-body-solvers-against-a-dimer: 0, is #chapter, #part-of @computational-physics, #source "../sources/Computational-Physics-Hjorth-Jensen.lingua#r_J4BDSGTRCRV7DMKCHBKRWMW10P", #computational-physics "Measure-strong-and-weak-stochastic-convergence.lingua#r_7VSYMWCQPAD4JEW9716SG74V5B") { r_7HTQ2VPPCWGR6H9BX6SMSHVXHT
+**Read:** [Computational Physics lecture notes and course — Morten Hjorth-Jensen](../sources/Computational-Physics-Hjorth-Jensen.lingua#r_J4BDSGTRCRV7DMKCHBKRWMW10P). Read the diagonalization and variational Monte Carlo material.
+
+For H=J S₁·S₂ with dimensionless spins ½ the singlet and triplet have energies −3J/4 and J/4. Exact diagonalization supplies both eigenvalues and degeneracies. A variational state with singlet probability 0.9 gives −0.65J for J>0, above the ground energy. Imaginary-time projection suppresses excited components exponentially but sign restrictions can bias large-system calculations. Cluster spin updates near criticality reduce correlations by moving correlated regions together.
+
+**Work:** Diagonalize the four-dimensional dimer and compare with the analytic spectrum. Estimate variational energy and its error for correlated samples using blocks. Compare single-spin and cluster updates by uncertainty per second rather than accepted moves.
+
+**Continue:** [Measure strong and weak stochastic convergence](Measure-strong-and-weak-stochastic-convergence.lingua#r_7VSYMWCQPAD4JEW9716SG74V5B).
+
+**Return:** [Computational physics](../Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+} r_7HTQ2VPPCWGR6H9BX6SMSHVXHT

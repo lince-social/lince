@@ -1,0 +1,9 @@
+Import "../Solar-and-space-environment-science.lingua"
+
+Dst index — World Data Center for Geomagnetism, Kyoto (@solarenv-dst-series: 0, is #reference, #part-of @sse-sources) { r_2EG4Z3GY6C9AGGSGQSWEZY9MJW
+[Dst archive and version definitions](https://wdc.kugi.kyoto-u.ac.jp/dstdir/). English. Read the three release descriptions before downloading an hourly disturbance index. Quicklook, provisional and final values can differ for the same storm as baselines and observatory inputs are revised. Record the version, month, time basis and access date with the sample. The archive offers free viewing; consult its data-use terms before redistributing values.
+
+Access and cited passages checked on 2026-12-11.
+
+**Return:** [Solar and space-environment sources](../Sources.lingua#r_092FAQ8H7N91C86NZ8BDPCR88T).
+} r_2EG4Z3GY6C9AGGSGQSWEZY9MJW

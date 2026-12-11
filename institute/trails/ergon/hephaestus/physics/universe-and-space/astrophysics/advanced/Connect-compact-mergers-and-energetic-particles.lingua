@@ -1,0 +1,15 @@
+Import "../Astrophysics.lingua"
+Import "../sources/MIT-Astrophysics-II.lingua"
+Import "Evolve-a-stellar-model-with-a-radiative-atmosphere.lingua"
+
+Connect compact mergers and energetic particles (@astrophysics-connect-compact-mergers-and-energetic-particles: 0, is #chapter, #part-of @astrophysics, #source "../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY", #astrophysics "Evolve-a-stellar-model-with-a-radiative-atmosphere.lingua#r_6YJSAD14HSCG2T2AV8E3VFC8C4") { r_1KD9JT0B26RWZ7BABXBM1SRA0K
+**Read:** [Astrophysics II — Paul Schechter, MIT 8.902](../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY). Read the compact-object and accretion material. Compare a coherent orbital signal with incoherent particle acceleration.
+
+At leading order inspiral phase evolution depends on chirp mass (m₁m₂)^(3/5)/(m₁+m₂)^(1/5). Equal 1.4-solar-mass components yield 1.22 solar masses, whereas luminosity distance is entangled with inclination in amplitude. Magnetic stresses can extract angular momentum from differentially rotating plasma, and shocks can accelerate particles that scatter repeatedly across a velocity discontinuity. In the test-particle strong-shock limit compression 4 gives an energy slope (4+2)/(4−1)=2. Losses and escape modify the observed spectrum.
+
+**Work:** Compare a public compact-merger mass posterior with a chirp-only estimate. For a published nonthermal spectrum fit slopes on both sides of a possible cooling break, and distinguish a change in injection from losses. Identify which observables constrain the magnetic field independently.
+
+**Continue:** [Evolve a stellar model with a radiative atmosphere](Evolve-a-stellar-model-with-a-radiative-atmosphere.lingua#r_6YJSAD14HSCG2T2AV8E3VFC8C4).
+
+**Return:** [Astrophysics](../Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+} r_1KD9JT0B26RWZ7BABXBM1SRA0K

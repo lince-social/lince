@@ -1,0 +1,16 @@
+Import "../Atomic-and-molecular-physics.lingua"
+Import "../sources/NIST-Chemistry-WebBook.lingua"
+
+Investigate spectral model errors across molecules (@atomicmol-investigate-spectral-model-errors-across-molecules: 0, is #chapter, #part-of @atomic-and-molecular-physics, #source "../sources/NIST-Chemistry-WebBook.lingua#r_71XRGMT8DCPKH98R3ZQPA427VT") { r_6S07X5RV7CB2FNXCZMVB1AN28V
+**Read:** [NIST Chemistry WebBook, Standard Reference Database 69 — molecular constants and vibrational data](../sources/NIST-Chemistry-WebBook.lingua#r_71XRGMT8DCPKH98R3ZQPA427VT). Read the HCl and polyatomic entries in the WebBook Record. Identify which tabulated quantities were observed, fitted or calculated.
+
+In a polyatomic molecule the Born–Oppenheimer separation assigns an electronic energy surface to fixed nuclear coordinates. At a near-degeneracy derivative couplings mix surfaces; a single harmonic Hessian cannot describe switching electronic character. In a diatomic rotor the centrifugal term changes E(J)/hc from BJ(J+1) to BJ(J+1)−D[J(J+1)]². At J=10 the correction is 12,100D, so a fit calibrated only at small J may fail systematically at the high end.
+
+**Work:** Choose a published line list with independent assignments, retain its resolution, isotopologue, medium and units, and fit the low-J lines first. Predict held-out lines and compare residuals with calibration error. Refit with distortion or a second electronic surface only where the assignments justify it. Revise the round-2 fixed-constant claim and state which features require new spectroscopy.
+
+**Continue:** [Optics, photonics, and laser science](../../optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS) · [Quantum information science](../../quantum-information-science/Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R) · [Astrophysics](../../universe-and-space/astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+
+**Subject entrance:** [Atomic and molecular physics](../Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41).
+
+**Return:** [Atomic and molecular physics](../Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41).
+} r_6S07X5RV7CB2FNXCZMVB1AN28V

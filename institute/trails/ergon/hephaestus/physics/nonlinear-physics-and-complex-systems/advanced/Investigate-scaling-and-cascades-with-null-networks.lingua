@@ -1,0 +1,16 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+Import "../sources/Modeling-and-Analysis-of-Complex-Systems-Sayama.lingua"
+
+Investigate scaling and cascades with null networks (@nonlinear-investigate-scaling-and-cascades-with-null-networks: 0, is #chapter, #part-of @nonlinear-physics-and-complex-systems, #source "../sources/Modeling-and-Analysis-of-Complex-Systems-Sayama.lingua#r_0768B1K288MVYR75C830XZS5P5") { r_686DD2GAAG6ECYW4CSBFGM5CSW
+**Read:** [Introduction to the Modeling and Analysis of Complex Systems — Hiroki Sayama](../sources/Modeling-and-Analysis-of-Complex-Systems-Sayama.lingua#r_0768B1K288MVYR75C830XZS5P5). Read the network and self-organized criticality material and the examples of coupling dynamics to structure.
+
+A power-law-like avalanche histogram over a narrow range also arises from mixtures of exponentials. Criticality needs further tests such as cutoff scaling with system size. In a diffusively coupled oscillator network, nonzero Laplacian eigenvalues set rates transverse to uniform synchrony. For a path of three nodes these eigenvalues are 1 and 3; removing the middle node destroys connectivity entirely. A climate or biological network inferred from correlation can encode common forcing in place of physical transmission.
+
+**Work:** Choose a public or simulated system and preregister an event threshold and candidate distribution. Compare likelihood on held-out data with a competing heavy-tailed law and vary binning and detection threshold. Compare cascade or synchronization statistics with degree-preserving null networks. Revise the earlier mean-field or chaos claim, keeping correlation, mechanism and intervention distinct.
+
+**Continue:** [Classical mechanics](../../classical-mechanics/Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X) · [Computational physics](../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM) · [Statistical and nonequilibrium physics](../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Nonlinear physics and complex systems](../Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
+
+**Return:** [Nonlinear physics and complex systems](../Nonlinear-physics-and-complex-systems.lingua#r_5QMYV4N2YEEPYAM17H3P4BKZE1).
+} r_686DD2GAAG6ECYW4CSBFGM5CSW

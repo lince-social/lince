@@ -1,0 +1,15 @@
+Import "../Nanophysics-and-surface-science.lingua"
+Import "../sources/Introduction-to-Nanoelectronics-MIT-6-701.lingua"
+Import "Investigate-a-reported-nanoscale-step-or-plateau.lingua"
+
+Distinguish interference spectra and collective resonances (@nanophys-distinguish-interference-spectra-and-collective-resonances: 0, is #chapter, #part-of @nanophysics-and-surface-science, #source "../sources/Introduction-to-Nanoelectronics-MIT-6-701.lingua#r_9AMVB3M1Z5E8MHPVHPDM303XZ7", #nanophysics-and-surface-science "Investigate-a-reported-nanoscale-step-or-plateau.lingua#r_4P9SF01517BJ0MFYMZQ1BTRWB0") { r_2QP23G72CTEGAMFACCN5YBC734
+**Read:** [Introduction to Nanoelectronics — MIT 6.701, Spring 2010](../sources/Introduction-to-Nanoelectronics-MIT-6-701.lingua#r_9AMVB3M1Z5E8MHPVHPDM303XZ7). Read the coherent transport material, then compare the graphene review’s quantum Hall discussion.
+
+Enclosing magnetic flux h/e changes an electronic interference phase by 2π. A ring area of 1 μm² gives a magnetic-period scale of 4.14 mT. Weak localization instead reflects many time-reversed paths and gives an ensemble low-field feature. Fractional Hall states require correlated electrons. A molecular junction can show vibrational thresholds in d²I/dV²; spin-polarized STM adds sensitivity to relative tip and surface magnetization. In nano-optics a localized plasmon resonance depends on both particle shape and dielectric environment, allowing different changes to move one peak.
+
+**Work:** For a published field trace test oscillations against ring area and compare a smooth weak-localization background. For a tunnelling or optical spectrum propose a second measurement that distinguishes a change of structure from a change of tip or dielectric environment.
+
+**Continue:** [Investigate a reported nanoscale step or plateau](Investigate-a-reported-nanoscale-step-or-plateau.lingua#r_4P9SF01517BJ0MFYMZQ1BTRWB0).
+
+**Return:** [Nanophysics and surface science](../Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
+} r_2QP23G72CTEGAMFACCN5YBC734

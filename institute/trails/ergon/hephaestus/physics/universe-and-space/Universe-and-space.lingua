@@ -1,10 +1,11 @@
+Import "cross-subject-practice/Choose-the-observing-window.lingua"
 Import "observational-astronomy/Observational-astronomy.lingua"
 Import "astrophysics/Astrophysics.lingua"
 Import "cosmology/Cosmology.lingua"
 Import "planetary-science/Planetary-science.lingua"
 Import "solar-and-space-environment-science/Solar-and-space-environment-science.lingua"
 
-Universe and space (@universe-and-space: 0, is #chapter, #outline, #contains "observational-astronomy/Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW", #contains "astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7", #contains "cosmology/Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48", #contains "planetary-science/Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV", #contains "solar-and-space-environment-science/Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7", #universe-and-space "observational-astronomy/foundations/Locate-objects-with-horizon-and-equatorial-coordinates.lingua#r_3N1TBPYNBQV1AVSMR9GKHH74AR", #universe-and-space "astrophysics/foundations/Turn-received-light-into-luminosity-temperature-and-radius.lingua#r_4NP33CRK9RPMN8EAPTK4QY0Y9N", #universe-and-space "planetary-science/foundations/Survey-the-solar-system-and-compare-worlds-by-scale.lingua#r_4R7J26CCNA2G1TF31MBMKVE18A", #universe-and-space "solar-and-space-environment-science/foundations/Know-the-Sun-as-a-star-and-measure-its-irradiance.lingua#r_4DFM7DSHFDPE16WRS0JMPJRPT3", #universe-and-space "cosmology/foundations/Ask-what-can-be-said-about-the-whole-universe.lingua#r_3ZG1GXMA9XJJP6R6VHGDTQB15M") { r_38KB376VFZ30BXTGB9K0HG55ZP
+Universe and space (@universe-and-space: 0, is #chapter, #contains "observational-astronomy/Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW", #contains "astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7", #contains "cosmology/Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48", #contains "planetary-science/Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV", #contains "solar-and-space-environment-science/Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7", #universe-and-space "observational-astronomy/foundations/Locate-objects-with-horizon-and-equatorial-coordinates.lingua#r_3N1TBPYNBQV1AVSMR9GKHH74AR", #universe-and-space "astrophysics/foundations/Turn-received-light-into-luminosity-temperature-and-radius.lingua#r_4NP33CRK9RPMN8EAPTK4QY0Y9N", #universe-and-space "planetary-science/foundations/Survey-the-solar-system-and-compare-worlds-by-scale.lingua#r_4R7J26CCNA2G1TF31MBMKVE18A", #universe-and-space "solar-and-space-environment-science/foundations/Know-the-Sun-as-a-star-and-measure-its-irradiance.lingua#r_4DFM7DSHFDPE16WRS0JMPJRPT3", #universe-and-space "cosmology/foundations/Ask-what-can-be-said-about-the-whole-universe.lingua#r_3ZG1GXMA9XJJP6R6VHGDTQB15M", #universe-and-space "cross-subject-practice/Choose-the-observing-window.lingua#r_2X5M2Q9FTEMG9VCR0X4TP8HNAT") { r_38KB376VFZ30BXTGB9K0HG55ZP
 Understand an astronomical observation; connect light and motion to a celestial explanation; study the history or environment of a chosen world. Basic sky observation, instrument operation, and mathematical astrophysics have different preparation and resource needs.
 
 **Parent:** [Physics — fields, matter, motion and physical evidence](../Physics.lingua#r_04A5CP8RTBERZEN4XCCDQ3T47W).
@@ -40,6 +41,26 @@ Understand an astronomical observation; connect light and motion to a celestial 
 *Decisions.* The orientation is ordered by the question a reader brings, not by a single compulsory sequence, because the children need different preparation, as the description says. The first-lesson assertions use a new area predicate rather than any existing selection predicate, so the Hephaestus core selection is unchanged. Only this entrance file was edited at area level.
 
 *Verification evidence.* `lince lingua check` on the whole `universe-and-space` folder printed `checked 91 .lingua file(s)` with no errors. The trail link check on that folder alone reported 0 faults; over the whole `ergon` folder its only faults were the 513 duplicate-id definitions elsewhere in Ergon that predate this round, none in this area.
+**Round 2 major branches — 2026-12-11.** The cross-subject route joins planning and differential photometry to a transit measurement, tests numerical integration against stellar and cosmological benchmarks, and compares planetary pressure balance with accretion-disc transport. Choose the investigation after the photometric reduction or follow all eight lessons in order.
+
+- [Choose the observing window](cross-subject-practice/Choose-the-observing-window.lingua#r_2X5M2Q9FTEMG9VCR0X4TP8HNAT)
+- [Separate source counts from sky](cross-subject-practice/Separate-source-counts-from-sky.lingua#r_158H6Y542KV6GMCPXCPSHT78JP)
+- [Infer a change in stellar light](cross-subject-practice/Infer-a-change-in-stellar-light.lingua#r_0GKC4MQ4AYSCENCDDDY54BXXWZ)
+- [Integrate a stellar structure benchmark](cross-subject-practice/Integrate-a-stellar-structure-benchmark.lingua#r_36N3H7YYYEN7256PXV33MNDWYX)
+- [Carry a numerical error test into cosmology](cross-subject-practice/Carry-a-numerical-error-test-into-cosmology.lingua#r_59ETH053W70GWKPA0X1VEHPZSK)
+- [Compare wind and magnetic pressures](cross-subject-practice/Compare-wind-and-magnetic-pressures.lingua#r_6NGSZMSQPTSXZBD3MH3679NT7T)
+- [Trace angular momentum through an accretion disc](cross-subject-practice/Trace-angular-momentum-through-an-accretion-disc.lingua#r_2C8QN1Q2DBZ5RCBGRDNMFCEQAN)
+- [Investigate transit depth against aperture choice](cross-subject-practice/Investigate-transit-depth-against-aperture-choice.lingua#r_2MFS4F9S048VKG29GX33V77RM4)
+
+*Next step.* Round 3 compares competing astronomical explanations and documents how selection and calibration change a joint result.
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Combine transit and stellar information](advanced/Combine-transit-and-stellar-information.lingua#r_2THQT1R3GHQSJ6CJSFZFY5CT8S)
+- [Investigate competing astronomical explanations](advanced/Investigate-competing-astronomical-explanations.lingua#r_51C9R4JAKF2CY81PQXEN9784EJ)
+
+**Continuations:** [Observational astronomy](observational-astronomy/Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW) · [Cosmology](cosmology/Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48) · [Computational physics](../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+
+*Verification evidence.* The CI-built Lingua checker parsed the subject folder. The subject-predicate traversal reached all 10 local lessons, including 2 advanced lessons. The import closure includes all 11 subject documents; the shared practice reads sources maintained by the child subjects. Local links and quoted targets resolved to their recorded identities. New identifiers and slugs passed the repository uniqueness checks. Independent arithmetic checks covered the worked examples.
 } r_38KB376VFZ30BXTGB9K0HG55ZP
 
 Extension @universe-and-space "lince.vocabulary" {

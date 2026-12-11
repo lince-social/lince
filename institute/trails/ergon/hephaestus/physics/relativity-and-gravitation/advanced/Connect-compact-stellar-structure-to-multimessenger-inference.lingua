@@ -1,0 +1,15 @@
+Import "../Relativity-and-gravitation.lingua"
+Import "../sources/General-Relativity-MIT-8-962.lingua"
+Import "Reproduce-a-gyroscope-test-under-alternative-systematics.lingua"
+
+Connect compact stellar structure to multimessenger inference (@relatgrav-connect-compact-stellar-structure-to-multimessenger-inference: 0, is #chapter, #part-of @relativity-and-gravitation, #source "../sources/General-Relativity-MIT-8-962.lingua#r_55J6ATN415MZAMYGEFX85CTS9C", #relativity-and-gravitation "Reproduce-a-gyroscope-test-under-alternative-systematics.lingua#r_7NN9SQQTC89A3VCDG7CKWYRRX9") { r_5EWSGZ859G4B5ETD3E00KRA49T
+**Read:** [General Relativity — Scott Hughes, MIT 8.962](../sources/General-Relativity-MIT-8-962.lingua#r_55J6ATN415MZAMYGEFX85CTS9C). Read the relativistic stellar and radiation discussions. Separate the near-zone strong field from far-zone wave extraction.
+
+TOV equilibrium requires an equation of state and pressure contributions to gravity. A mass-radius sequence also sets tidal deformability for a merging binary. Early inspiral phase constrains chirp mass, tidal terms enter later, and merger requires numerical relativity with convergence and constraint checks. Electromagnetic timing can restrict propagation and source physics, but the source may emit light after the gravitational signal. Pulsar timing arrays infer a different regime from spatial correlations of timing residuals rather than an individual chirp.
+
+**Work:** For two simulated waveforms compare phase under mesh refinement after a stated alignment. Identify a common-clock error, uncorrelated pulsar noise and an angular correlation consistent with a gravitational background. Explain which can be tested with an additional pulsar.
+
+**Continue:** [Reproduce a gyroscope test under alternative systematics](Reproduce-a-gyroscope-test-under-alternative-systematics.lingua#r_7NN9SQQTC89A3VCDG7CKWYRRX9).
+
+**Return:** [Relativity and gravitation](../Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW).
+} r_5EWSGZ859G4B5ETD3E00KRA49T

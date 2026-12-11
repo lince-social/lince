@@ -1,0 +1,15 @@
+Import "../Relativity-and-gravitation.lingua"
+Import "../sources/General-Relativity-Tong.lingua"
+Import "Connect-compact-stellar-structure-to-multimessenger-inference.lingua"
+
+Read a horizon in regular coordinates (@relatgrav-read-a-horizon-in-regular-coordinates: 0, is #chapter, #part-of @relativity-and-gravitation, #source "../sources/General-Relativity-Tong.lingua#r_5QSFA871R6XX20RVT75GYAMNQ7", #relativity-and-gravitation "Connect-compact-stellar-structure-to-multimessenger-inference.lingua#r_5EWSGZ859G4B5ETD3E00KRA49T") { r_1FCQWNZ1D2C6PSTJZEFR9V6NVK
+**Read:** [General Relativity, Cambridge Part III lecture notes — David Tong](../sources/General-Relativity-Tong.lingua#r_5QSFA871R6XX20RVT75GYAMNQ7). Read the Schwarzschild and black-hole material. Compare a local curvature invariant and a coordinate coefficient.
+
+In Schwarzschild coordinates radial light seems to freeze at the horizon. Advanced Eddington–Finkelstein time follows ingoing light across it, and Kruskal coordinates display both null horizons. A Penrose diagram compacts infinity while retaining null angles; it does not retain radial distance. In units GM/c² a Kerr outer horizon lies at 1+√(1−a★²). For spin 0.8 it is 1.6, versus 2 for zero spin. Horizon area enters entropy and surface gravity sets Hawking temperature; the inverse-mass temperature scaling is a semiclassical prediction.
+
+**Work:** Draw an infalling timelike worldline and an escaping null ray, identifying which observer can exchange signals. Calculate both horizons for two spins and identify the extremal limit without interpreting coordinate radii as circumference.
+
+**Continue:** [Connect compact stellar structure to multimessenger inference](Connect-compact-stellar-structure-to-multimessenger-inference.lingua#r_5EWSGZ859G4B5ETD3E00KRA49T).
+
+**Return:** [Relativity and gravitation](../Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW).
+} r_1FCQWNZ1D2C6PSTJZEFR9V6NVK

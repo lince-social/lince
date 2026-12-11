@@ -1,0 +1,15 @@
+Import "../Computational-physics.lingua"
+Import "../sources/Computational-Physics-Chong.lingua"
+Import "Validate-a-simulation-with-an-empirical-oscillator.lingua"
+
+Measure strong and weak stochastic convergence (@compphys-measure-strong-and-weak-stochastic-convergence: 0, is #chapter, #part-of @computational-physics, #source "../sources/Computational-Physics-Chong.lingua#r_HVCSE2GA3T1P2TRW2X99YE18HQ", #computational-physics "Validate-a-simulation-with-an-empirical-oscillator.lingua#r_3CWRXTFBNR3N8PCDMBNHNCKNB7") { r_7VSYMWCQPAD4JEW9716SG74V5B
+**Read:** [Computational Physics — Y. D. Chong](../sources/Computational-Physics-Chong.lingua#r_HVCSE2GA3T1P2TRW2X99YE18HQ). Read the numerical treatment of random processes and distinguish a noise realization from its ensemble.
+
+For dX=−κX dt+σ dW the exact conditional variance over Δt is σ²(1−e^(−2κΔt))/(2κ). At κ=σ=1 and Δt=0.1 it is 0.09063; Euler–Maruyama uses 0.1. To compare paths at two step sizes, sum the fine Gaussian increments into the coarse increment. Independent noise makes the path difference a test of different realizations. Ensemble averages instead test weak convergence.
+
+**Work:** Plot paired-path error and mean-square-displacement bias under refinement. Time sequential and parallel runs with the same statistical precision, report hardware and energy measurement or an explicit estimate, and count rejected runs in total cost.
+
+**Continue:** [Validate a simulation with an empirical oscillator](Validate-a-simulation-with-an-empirical-oscillator.lingua#r_3CWRXTFBNR3N8PCDMBNHNCKNB7).
+
+**Return:** [Computational physics](../Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+} r_7VSYMWCQPAD4JEW9716SG74V5B

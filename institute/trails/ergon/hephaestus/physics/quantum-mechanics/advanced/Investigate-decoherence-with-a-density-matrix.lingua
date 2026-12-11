@@ -1,0 +1,16 @@
+Import "../Quantum-mechanics.lingua"
+Import "../sources/MIT-8-06-Quantum-Physics-III.lingua"
+
+Investigate decoherence with a density matrix (@quantmech-investigate-decoherence-with-a-density-matrix: 0, is #chapter, #part-of @quantum-mechanics, #source "../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1") { r_5NGJTNS2XTNJTVVHDX4BR07R91
+**Read:** [Quantum Physics III, MIT 8.06 — Barton Zwiebach](../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1). Use the course material on two-state systems and interaction with an environment.
+
+Tracing over an environment changes an apparent pure superposition into a reduced density matrix. For equal populations and real coherence c, purity is 1/2+2c². If c falls from 0.5 to 0.25, purity falls from 1 to 0.625 while both populations remain 1/2. Measurements only in that basis cannot distinguish the two states. Phase damping predicts a visibility envelope; its empirical success does not by itself choose between interpretations of measurement.
+
+**Work:** Analyse a published Ramsey or interferometric visibility record with times, uncertainty and background. Fit exponential and Gaussian decay, hold out late delays and compare residuals under plausible calibration offsets. Predict a measurement in a rotated basis; revise a pure-state account to identify precisely which coherence the data constrain.
+
+**Continue:** [Atomic and molecular physics](../../atomic-and-molecular-physics/Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41) · [Particle physics and quantum fields](../../particle-physics-and-quantum-fields/Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62) · [Quantum information science](../../quantum-information-science/Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+
+**Subject entrance:** [Quantum mechanics](../Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2).
+
+**Return:** [Quantum mechanics](../Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2).
+} r_5NGJTNS2XTNJTVVHDX4BR07R91

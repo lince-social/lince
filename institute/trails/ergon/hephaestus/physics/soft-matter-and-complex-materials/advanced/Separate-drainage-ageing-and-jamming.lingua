@@ -1,0 +1,15 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+Import "../sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua"
+Import "Reproduce-a-Brazilian-slurry-rheology-result.lingua"
+
+Separate drainage ageing and jamming (@softmatter-separate-drainage-ageing-and-jamming: 0, is #chapter, #part-of @soft-matter-and-complex-materials, #source "../sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua#r_71EQBD6NTH6FZDRNWC44MZ1SSV", #soft-matter-and-complex-materials "Reproduce-a-Brazilian-slurry-rheology-result.lingua#r_58Q1WGS35GK178WKYTSW1YTBJF") { r_5FC98QS3PNAH5MK5YYA13BYVFW
+**Read:** [Jamming during the discharge of granular matter from a silo — Zuriguel, Garcimartín, Maza, Pugnaloni and Pastor](../sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua#r_71EQBD6NTH6FZDRNWC44MZ1SSV). Read the granular discharge study and its definition of a clog. Distinguish time to arrest from a bulk yield stress.
+
+A foam can drain liquid downward while gas diffusion coarsens its bubbles; mean bubble radius and liquid fraction must be recorded separately. Emulsions can also coalesce irreversibly. Glasses and gels exhibit waiting-time-dependent response, while granular jamming depends on packing, friction and loading history. In dense flow the inertial number compares deformation time with grain-rearrangement time, I=γ̇d/√(P/ρ). Doubling shear rate at constant pressure doubles I; changing grain size also changes segregation.
+
+**Work:** Design an observational discrimination between coarsening and drainage in food foam using images and liquid mass. For a granular data set check collapse at fixed I and report where shape or segregation breaks it. Locate the time origin for every ageing curve.
+
+**Continue:** [Reproduce a Brazilian slurry rheology result](Reproduce-a-Brazilian-slurry-rheology-result.lingua#r_58Q1WGS35GK178WKYTSW1YTBJF).
+
+**Return:** [Soft matter and complex materials](../Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+} r_5FC98QS3PNAH5MK5YYA13BYVFW

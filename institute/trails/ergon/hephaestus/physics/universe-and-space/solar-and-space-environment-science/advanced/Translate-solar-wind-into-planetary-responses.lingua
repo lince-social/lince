@@ -1,0 +1,15 @@
+Import "../Solar-and-space-environment-science.lingua"
+Import "../sources/Principles-of-Heliophysics-Schrijver.lingua"
+Import "Distinguish-magnetic-disturbance-from-technological-effects.lingua"
+
+Translate solar wind into planetary responses (@solarenv-translate-solar-wind-into-planetary-responses: 0, is #chapter, #part-of @solar-and-space-environment-science, #source "../sources/Principles-of-Heliophysics-Schrijver.lingua#r_1FRQXD3EPE8FXQ50041CH2940M", #solar-and-space-environment-science "Distinguish-magnetic-disturbance-from-technological-effects.lingua#r_16H64XQ9Q01JHPVZS2Z1BRF41R") { r_5Y03M1DXQW4KPGMANHCBM28C33
+**Read:** [Principles of Heliophysics, a textbook on the universal processes behind planetary habitability — Schrijver and colleagues](../sources/Principles-of-Heliophysics-Schrijver.lingua#r_1FRQXD3EPE8FXQ50041CH2940M). Read the planetary magnetospheres and ionosphere chapters, especially external driving and ion-neutral coupling.
+
+For density 5 protons/cm³ and speed 400 km/s the incident momentum flux is 1.34 nPa. Doubling speed at fixed density quadruples it. Dipole pressure balance then contracts a boundary by 4^(−1/6)=0.794. Jupiter also receives internally supplied plasma and rotational energy. Venus presents an induced magnetic obstacle, so there is no intrinsic dipole moment to insert in the same expression. Comparing boundary motion across the three planets tests the model assumptions.
+
+**Work:** For each planet draw the obstacle, internal plasma source and current closure. Specify an upstream variable and a separate response variable that a spacecraft could measure. Explain how a single flyby confounds time and position.
+
+**Continue:** [Distinguish magnetic disturbance from technological effects](Distinguish-magnetic-disturbance-from-technological-effects.lingua#r_16H64XQ9Q01JHPVZS2Z1BRF41R).
+
+**Return:** [Solar and space-environment science](../Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
+} r_5Y03M1DXQW4KPGMANHCBM28C33

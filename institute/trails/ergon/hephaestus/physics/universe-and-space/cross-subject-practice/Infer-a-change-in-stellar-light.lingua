@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../observational-astronomy/sources/Photutils-documentation.lingua"
+Import "Integrate-a-stellar-structure-benchmark.lingua"
+
+Infer a change in stellar light (@universe-infer-a-change-in-stellar-light: 0, is #chapter, #part-of @universe-and-space, #source "../observational-astronomy/sources/Photutils-documentation.lingua#r_6A4398K130V2EJ4HGVGEW16PGA", #universe-and-space "Integrate-a-stellar-structure-benchmark.lingua#r_36N3H7YYYEN7256PXV33MNDWYX") { r_0GKC4MQ4AYSCENCDDDY54BXXWZ
+**Read:** [Photutils documentation, version 3.1.1 — Astropy project](../observational-astronomy/sources/Photutils-documentation.lingua#r_6A4398K130V2EJ4HGVGEW16PGA). Read the aperture-photometry discussion of backgrounds and uncertainty.
+
+Compare target and reference fluxes in the same exposure. A baseline ratio of 0.800 and a transit ratio of 0.792 imply a relative depth of 1−0.792/0.800 = 0.010. For an opaque disk and uniform stellar surface the area ratio gives a radius ratio of 0.100. A constant unresolved companion brightens the baseline and reduces the observed depth. If the companion supplies one fifth of total light, the stellar-only depth becomes 0.0125 and the ratio rises to 0.112.
+
+**Work:** Propagate a 0.001 absolute error on each flux ratio independently. Repeat assuming a common fractional calibration error on both. Explain why the common error cancels and why stellar limb darkening does not.
+
+**Continue:** [Integrate a stellar structure benchmark](Integrate-a-stellar-structure-benchmark.lingua#r_36N3H7YYYEN7256PXV33MNDWYX).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_0GKC4MQ4AYSCENCDDDY54BXXWZ

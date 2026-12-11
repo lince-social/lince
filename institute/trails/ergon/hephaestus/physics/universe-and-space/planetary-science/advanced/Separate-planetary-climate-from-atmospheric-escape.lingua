@@ -1,0 +1,15 @@
+Import "../Planetary-science.lingua"
+Import "../sources/NASA-Planetary-Fact-Sheet.lingua"
+Import "Use-gravity-and-heat-to-constrain-giant-interiors.lingua"
+
+Separate planetary climate from atmospheric escape (@planetary-separate-planetary-climate-from-atmospheric-escape: 0, is #chapter, #part-of @planetary-science, #source "../sources/NASA-Planetary-Fact-Sheet.lingua#r_2Z0AH61971K844W2HM3S41J9HP", #planetary-science "Use-gravity-and-heat-to-constrain-giant-interiors.lingua#r_6WTWXDAVE041XKWQV3E7H6RSPK") { r_3P0PHRBXXBA443Z739P7SSHJZS
+**Read:** [Planetary Fact Sheet — David R. Williams, NASA NSSDCA](../sources/NASA-Planetary-Fact-Sheet.lingua#r_2Z0AH61971K844W2HM3S41J9HP). Compare the Venus, Earth and Mars entries for incident flux, Bond albedo, emission and surface temperature.
+
+The sheet gives effective and surface temperatures of 226.6 and 737 K for Venus, 254 and 288 K for Earth, and 209.8 and about 214 K for Mars. Venus absorbs less sunlight per square metre on the global mean than Earth despite its smaller orbit: (1−0.77)2601.3/4=150 W/m² versus (1−0.294)1361/4=240 W/m². Surface temperature additionally depends on where the column emits infrared radiation. Isotopic fractionation can constrain past escape, yet ancient water inventory and the escape pathway remain separate unknowns.
+
+**Work:** Construct a comparative habitability argument specifying solvent, pressure, energy source and duration. Test one atmospheric abiotic explanation for a proposed biosignature and name an observation capable of discriminating it. Distinguish a physical condition for life from evidence of life.
+
+**Continue:** [Use gravity and heat to constrain giant interiors](Use-gravity-and-heat-to-constrain-giant-interiors.lingua#r_6WTWXDAVE041XKWQV3E7H6RSPK).
+
+**Return:** [Planetary science](../Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+} r_3P0PHRBXXBA443Z739P7SSHJZS

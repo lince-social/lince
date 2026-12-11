@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../cosmology/sources/Hogg-1999-Distance-measures-in-cosmology.lingua"
+Import "Compare-wind-and-magnetic-pressures.lingua"
+
+Carry a numerical error test into cosmology (@universe-carry-a-numerical-error-test-into-cosmology: 0, is #chapter, #part-of @universe-and-space, #source "../cosmology/sources/Hogg-1999-Distance-measures-in-cosmology.lingua#r_5RNT9SZKZZCKZM0K3WDGE9HTF0", #universe-and-space "Compare-wind-and-magnetic-pressures.lingua#r_6NGSZMSQPTSXZBD3MH3679NT7T") { r_59ETH053W70GWKPA0X1VEHPZSK
+**Read:** [Distance measures in cosmology — David W. Hogg](../cosmology/sources/Hogg-1999-Distance-measures-in-cosmology.lingua#r_5RNT9SZKZZCKZM0K3WDGE9HTF0). Read the line-of-sight comoving-distance integral and the definitions of luminosity and angular-diameter distance.
+
+For a flat matter-only universe E(z)=(1+z)^(3/2). The dimensionless distance to z=1 is the integral of 1/E from zero to one, exactly 2(1−1/√2)=0.585786. One trapezoid gives 0.676777. Two give 0.610554 to rounding, so refinement moves the integral down, as expected for a convex integrand. Doubling numerical accuracy cannot fix an inappropriate expansion history. Convert to dimensional distance only after verifying the integral.
+
+**Work:** Use four and eight trapezoids; estimate convergence order from successive differences. Repeat with a cosmological constant and identify which error the analytic benchmark no longer bounds.
+
+**Continue:** [Compare wind and magnetic pressures](Compare-wind-and-magnetic-pressures.lingua#r_6NGSZMSQPTSXZBD3MH3679NT7T).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_59ETH053W70GWKPA0X1VEHPZSK

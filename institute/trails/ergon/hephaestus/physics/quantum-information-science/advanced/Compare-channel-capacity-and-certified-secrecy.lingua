@@ -1,0 +1,15 @@
+Import "../Quantum-information-science.lingua"
+Import "../sources/Basics-of-Quantum-Information-Watrous.lingua"
+Import "Audit-a-variational-or-simulated-circuit-against-calibration.lingua"
+
+Compare channel capacity and certified secrecy (@quantinfo-compare-channel-capacity-and-certified-secrecy: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV", #quantum-information-science "Audit-a-variational-or-simulated-circuit-against-calibration.lingua#r_1HG9FYVWKAYXEBWPP10VDE0YJD") { r_7WPJQD0N5TE3S6EKN0J2D6DPDM
+**Read:** [Basics of quantum information — John Watrous, IBM Quantum Learning](../sources/Basics-of-Quantum-Information-Watrous.lingua#r_EYAMVJJS9PMXMKQDVQY5ZDXPFV). Read the distinctions among classical information, quantum transmission, entanglement and measurement.
+
+A flagged erasure channel with erasure probability e conveys at most 1−e classical bits per qubit use without prior entanglement and has unassisted quantum capacity max(0,1−2e). At e=0.30 the two rates are 0.70 and 0.40. Privacy and quantum transmission have different resource assumptions. In finite-key QKD, a sample estimate must be inflated for statistical fluctuations before subtracting reconciliation leakage and privacy amplification; a Bell violation addresses device assumptions only under explicit independence and detection conditions.
+
+**Work:** Work through a block with a chosen sample and a confidence bound for the error fraction. Record separate correctness and secrecy failure probabilities. Compare an asymptotic fraction and finite key length, and state which correlations in the devices remain untested.
+
+**Continue:** [Audit a variational or simulated circuit against calibration](Audit-a-variational-or-simulated-circuit-against-calibration.lingua#r_1HG9FYVWKAYXEBWPP10VDE0YJD).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_7WPJQD0N5TE3S6EKN0J2D6DPDM

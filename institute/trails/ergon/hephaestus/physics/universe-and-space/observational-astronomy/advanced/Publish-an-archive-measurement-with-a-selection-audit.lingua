@@ -1,0 +1,16 @@
+Import "../Observational-astronomy.lingua"
+Import "../sources/CCD-Data-Reduction-Guide-Astropy.lingua"
+
+Publish an archive measurement with a selection audit (@observastro-publish-an-archive-measurement-with-a-selection-audit: 0, is #chapter, #part-of @observational-astronomy, #source "../sources/CCD-Data-Reduction-Guide-Astropy.lingua#r_2G7YK10Q44MGGSDG7WW061TYG8") { r_1072M7B920YX8F78PJSDVS9YFC
+**Read:** [CCD Data Reduction Guide — Matt Craig and Lauren Chambers, Astropy](../sources/CCD-Data-Reduction-Guide-Astropy.lingua#r_2G7YK10Q44MGGSDG7WW061TYG8). Read the guide on dark, flat and bias correction. Choose an open data set with raw or calibrated frames, a recorded observing sequence and a published comparison.
+
+Investigation. Write a one-page observing proposal before opening the science frames: name the target, band, expected signal, comparison field, required cadence and stopping rule. For a feature lasting 20 minutes, a 10-minute exposure averages over half its duration. Reporting only midpoint times conceals the smoothing; integrate the model over exposure intervals. A nominal 5σ threshold is incomplete if the same image was examined at many periods or positions.
+
+**Work:** Publish a reproducible measurement with accession, use rights, units, timestamps, masks, and fluxes for target and check star. Compare the conventional aperture and a PSF reduction, then repeat on injected sources. Revisit the round-2 claim of precision after accounting for red noise, dilution and selection. Compare with the cited paper within combined uncertainty, save the original result, and state which new observation could reverse your conclusion.
+
+**Continue:** [Astrophysics](../../astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7) · [Planetary science](../../planetary-science/Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV) · [Experimental physics and instrumentation](../../../experimental-physics-and-instrumentation/Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+
+**Subject entrance:** [Observational astronomy](../Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW).
+
+**Return:** [Observational astronomy](../Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW).
+} r_1072M7B920YX8F78PJSDVS9YFC

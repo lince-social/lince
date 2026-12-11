@@ -1,0 +1,16 @@
+Import "../Cosmology.lingua"
+Import "../sources/Riess-2022-local-Hubble-constant.lingua"
+
+Reproduce and revise a Hubble tension claim (@cosmology-reproduce-and-revise-a-hubble-tension-claim: 0, is #chapter, #part-of @cosmology, #source "../sources/Riess-2022-local-Hubble-constant.lingua#r_3FPTWRAWHRJKJ820F0AT2KFD0R") { r_12WRGB2B6E4Y7C5PSB1JR4JKV6
+**Read:** [A comprehensive measurement of the local value of the Hubble constant — Riess and colleagues, SH0ES](../sources/Riess-2022-local-Hubble-constant.lingua#r_3FPTWRAWHRJKJ820F0AT2KFD0R). Read the quoted ladder result and [Planck VI](https://arxiv.org/abs/1807.06209), distinguishing direct calibration from inference conditional on base ΛCDM.
+
+Investigation. Riess et al. report 73.04 ± 1.04 and Planck VI gives 67.4 ± 0.5 km/s/Mpc. With independent Gaussian errors the difference is 5.64 ± 1.15, about 4.89 standard deviations. A shared covariance C changes the difference variance to σ₁²+σ₂²−2C. Tensions in clustering instead often involve S₈=σ₈√(Ωm/0.3); quoting a σ₈ difference from marginalized one-dimensional tables can hide the degeneracy. An a posteriori extension to a cosmological model needs a predictive check on a data set outside the fit.
+
+**Work:** Obtain public Planck posterior samples and one release of BAO or supernova data with covariance. Recompute weighted quantiles for H₀ and S₈, plot their joint posterior with Ωm, then fit a distance summary using its covariance. Repeat with an alternate ladder anchor or model prior. Preserve the base fit, systematic scenarios and code units. Identify what would falsify the proposed explanation rather than declaring new physics from a residual.
+
+**Continue:** [Particle physics and quantum fields](../../../particle-physics-and-quantum-fields/Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62) · [Relativity and gravitation](../../../relativity-and-gravitation/Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW) · [Computational physics](../../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM).
+
+**Subject entrance:** [Cosmology](../Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+
+**Return:** [Cosmology](../Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+} r_12WRGB2B6E4Y7C5PSB1JR4JKV6

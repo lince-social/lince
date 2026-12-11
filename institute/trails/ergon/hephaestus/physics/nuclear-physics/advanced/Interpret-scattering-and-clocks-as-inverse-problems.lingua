@@ -1,0 +1,15 @@
+Import "../Nuclear-physics.lingua"
+Import "../sources/University-Physics-Volume-3-nuclear-OpenStax.lingua"
+Import "Audit-an-isotope-application-and-its-evidence.lingua"
+
+Interpret scattering and clocks as inverse problems (@nuclearphys-interpret-scattering-and-clocks-as-inverse-problems: 0, is #chapter, #part-of @nuclear-physics, #source "../sources/University-Physics-Volume-3-nuclear-OpenStax.lingua#r_1QVT2AJSGEAXGFNMJDY3K2NJXG", #nuclear-physics "Audit-an-isotope-application-and-its-evidence.lingua#r_5XB54MXXBJ6WMD5ABBQ7BE6XPZ") { r_43BT5721D16DBFCHR02K718AYZ
+**Read:** [University Physics Volume 3, chapter 10 — OpenStax](../sources/University-Physics-Volume-3-nuclear-OpenStax.lingua#r_1QVT2AJSGEAXGFNMJDY3K2NJXG). Read the nuclear size, decay and reaction discussions. Compare an intact target studied by scattering with a clock inferred from a parent–daughter system.
+
+In elastic scattering the measured angular distribution samples the square of a form-factor amplitude; phase information is lost. Neutron diffraction similarly records lattice structure, and magnetic scattering provides sensitivity to spin order. A direct reaction probes selected initial and final states; angular structure alone seldom uniquely fixes an interaction. For a closed radioactive clock one-quarter of the initial parent remains after two half-lives. An unknown initial daughter abundance or subsequent fluid transport biases an inferred age without changing the physical decay constant.
+
+**Work:** Compare two published mineral ages from different clocks. Draw separate diagrams for initial daughter, closure and later alteration. For a materials diffraction profile, state the wavelength, scattering angle convention and a model ambiguity. Explain why an independent measurement improves each inverse problem.
+
+**Continue:** [Audit an isotope application and its evidence](Audit-an-isotope-application-and-its-evidence.lingua#r_5XB54MXXBJ6WMD5ABBQ7BE6XPZ).
+
+**Return:** [Nuclear physics](../Nuclear-physics.lingua#r_3AGVT8PFMNSTXS10HTA3WSS5B2).
+} r_43BT5721D16DBFCHR02K718AYZ

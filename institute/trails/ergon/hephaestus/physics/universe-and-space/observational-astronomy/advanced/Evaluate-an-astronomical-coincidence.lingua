@@ -1,0 +1,15 @@
+Import "../Observational-astronomy.lingua"
+Import "../sources/MIT-Hands-On-Astronomy.lingua"
+Import "Publish-an-archive-measurement-with-a-selection-audit.lingua"
+
+Evaluate an astronomical coincidence (@observastro-evaluate-an-astronomical-coincidence: 0, is #chapter, #part-of @observational-astronomy, #source "../sources/MIT-Hands-On-Astronomy.lingua#r_3FBB8CWTH5NKF0KH8EJNZY739F", #observational-astronomy "Publish-an-archive-measurement-with-a-selection-audit.lingua#r_1072M7B920YX8F78PJSDVS9YFC") { r_2V01SJP2Q0QKZP7EQTWCWMNWX1
+**Read:** [Hands-On Astronomy, Observing Stars and Planets — James Elliot, MIT 12.409](../sources/MIT-Hands-On-Astronomy.lingua#r_3FBB8CWTH5NKF0KH8EJNZY739F). Read the observations and statistical treatment identified in the laboratory source. Compare timed photon observations with event lists from the public gravitational-wave and neutrino archives.
+
+Matched filtering compares whitened strain with a waveform model; neutrino directional and energy reconstructions have their own likelihoods. Independent uniform background at rate 0.02/minute yields mean count 0.04 within ±1 minute. At least one random event then has probability 1−exp(−0.04)=0.0392, before accounting for sky overlap or many trials. A small time separation alone establishes neither a common source nor a distance.
+
+**Work:** Use time slides to estimate accidentals for a fixed sky and time criterion. Keep one trigger unexamined until the cuts are frozen. Explain how testing ten time windows changes the interpretation, and how a galaxy catalogue introduces its own selection.
+
+**Continue:** [Publish an archive measurement with a selection audit](Publish-an-archive-measurement-with-a-selection-audit.lingua#r_1072M7B920YX8F78PJSDVS9YFC).
+
+**Return:** [Observational astronomy](../Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW).
+} r_2V01SJP2Q0QKZP7EQTWCWMNWX1

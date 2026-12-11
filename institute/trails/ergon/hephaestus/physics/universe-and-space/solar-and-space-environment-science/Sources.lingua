@@ -1,3 +1,7 @@
+Import "sources/INPE-ionospheric-maps.lingua"
+Import "sources/Kyoto-Dst-series.lingua"
+Import "sources/GFZ-planetary-index.lingua"
+Import "sources/Solar-dynamo-models.lingua"
 Import "Solar-and-space-environment-science.lingua"
 Import "sources/Astronomy-2e-OpenStax.lingua"
 Import "sources/Principles-of-Heliophysics-Schrijver.lingua"
@@ -21,6 +25,14 @@ OpenStax Astronomy 2e is the accessible reading spine, and Principles of Helioph
 - [Análise da interação entre o vento solar e a magnetosfera da Terra e seus efeitos em impulsos súbitos — Piassi and colleagues](sources/Interacao-vento-solar-magnetosfera-RBEF.lingua#r_4D9M3DKBZN2PYF718MDZNT1ZT1) — Portuguese, CC BY.
 
 All eight were opened on 2026-12-10 through their official pages or, for the reviews, their PubMed Central, Springer, and arXiv pages; each Record says what was and was not seen. Also seen and kept in reserve for round 2: GFZ Potsdam's Kp index pages, whose data are CC BY 4.0; Brazilian government service pages for INPE's ionospheric scintillation and plasma-bubble maps; NASA's SOHO page, which places the spacecraft about 1.5 million km from the Earth near the L1 point; and NOAA's real-time solar-wind page. INPE's EMBRACE portal itself could not be opened because its certificate failed to verify. Books, PDFs, and data stay external to this repository.
+
+- [Dynamo models of the solar cycle — Paul Charbonneau, Living Reviews in Solar Physics](sources/Solar-dynamo-models.lingua#r_3FBCWATCRBGEBMRFNGA4VR9B9P)
+
+- [Kp index — GFZ Helmholtz Centre for Geosciences](sources/GFZ-planetary-index.lingua#r_2J0XFCE4ZF2JEAZVZ3GGZK276X)
+
+- [Dst index — World Data Center for Geomagnetism, Kyoto](sources/Kyoto-Dst-series.lingua#r_2EG4Z3GY6C9AGGSGQSWEZY9MJW)
+
+- [Mapas ionosféricos do Programa EMBRACE — INPE](sources/INPE-ionospheric-maps.lingua#r_76AP2WJA8GMC0Y1SPV5J77MNTQ)
 
 **Return:** [Solar and space-environment science](Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
 } r_092FAQ8H7N91C86NZ8BDPCR88T

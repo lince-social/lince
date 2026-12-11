@@ -1,0 +1,15 @@
+Import "../Plasma-physics.lingua"
+Import "../sources/Plasma-Physics-Fitzpatrick.lingua"
+Import "Distinguish-microscopic-and-macroscopic-transport.lingua"
+
+Separate magnetic stability from dissipation (@plasmaphys-separate-magnetic-stability-from-dissipation: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569", #plasma-physics "Distinguish-microscopic-and-macroscopic-transport.lingua#r_7095JFS0DSYN4F0756YXDSZ49K") { r_5YME06Y0B798NSNKQ4BRYZD635
+**Read:** [Plasma Physics — Richard Fitzpatrick, lecture notes](../sources/Plasma-Physics-Fitzpatrick.lingua#r_BGSMB2MBQ5HRBKAB6ST6KVC569). Read the MHD equilibrium and stability treatments. Identify which ideal assumptions are relaxed by a resistive or kinetic model.
+
+Magnetic tension gives an Alfvén speed B/√(μ₀ρ). A disturbance whose wavelength doubles therefore has twice the ideal travel time at fixed plasma state. A negative ideal-MHD potential-energy variation indicates instability for an allowed displacement. Finite resistivity permits connectivity changes and tearing even when frozen-in ideal modes are stable. In space plasmas, reconnection transfers field energy to particle heating and outflow; a field reversal along a spacecraft path alone does not prove that flux reconnected.
+
+**Work:** Compare two public magnetopause crossings. Identify an upstream and downstream region and seek an independent outflow signature, recording cadence and the ambiguity between spatial structure and time variability. Contrast the evidence with a simple ideal tangential discontinuity.
+
+**Continue:** [Distinguish microscopic and macroscopic transport](Distinguish-microscopic-and-macroscopic-transport.lingua#r_7095JFS0DSYN4F0756YXDSZ49K).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_5YME06Y0B798NSNKQ4BRYZD635

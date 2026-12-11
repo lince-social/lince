@@ -1,0 +1,15 @@
+Import "../Solar-and-space-environment-science.lingua"
+Import "../sources/Space-weather-the-solar-perspective-Temmer.lingua"
+Import "Translate-solar-wind-into-planetary-responses.lingua"
+
+Propagate an ensemble from corona to ground (@solarenv-propagate-an-ensemble-from-corona-to-ground: 0, is #chapter, #part-of @solar-and-space-environment-science, #source "../sources/Space-weather-the-solar-perspective-Temmer.lingua#r_29AGHEWJR0ZFYKJ1CS401V16ZE", #solar-and-space-environment-science "Translate-solar-wind-into-planetary-responses.lingua#r_5Y03M1DXQW4KPGMANHCBM28C33") { r_6PX1M3WMFV0QQ7F7FYY6ZSDSB6
+**Read:** [Space weather, the solar perspective — Manuela Temmer, Living Reviews in Solar Physics](../sources/Space-weather-the-solar-perspective-Temmer.lingua#r_29AGHEWJR0ZFYKJ1CS401V16ZE). Read the sections on CME propagation and forecasting. Follow the chain from coronagraph projection to an in-situ sampling point.
+
+Suppose an ejecta front is 0.90 au upstream. A constant radial speed of 600 km/s gives a remaining 62.3 hours, compared with 53.4 at 700 km/s. This range excludes front geometry, interaction with preceding ejecta and deceleration toward the ambient wind. A hit-time forecast and the eventual geomagnetic response require different evidence. Even if the arrival time is exact, the southward field duration that controls dayside coupling can remain poorly constrained.
+
+**Work:** Build a table of three candidate speeds and two angular widths. Before looking at ground data, label which ensemble members intersect Earth, save their arrival interval, and explain which posterior inference depends on L1 field measurements.
+
+**Continue:** [Translate solar wind into planetary responses](Translate-solar-wind-into-planetary-responses.lingua#r_5Y03M1DXQW4KPGMANHCBM28C33).
+
+**Return:** [Solar and space-environment science](../Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
+} r_6PX1M3WMFV0QQ7F7FYY6ZSDSB6

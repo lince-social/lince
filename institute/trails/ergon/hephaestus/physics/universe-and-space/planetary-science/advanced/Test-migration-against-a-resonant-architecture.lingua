@@ -1,0 +1,15 @@
+Import "../Planetary-science.lingua"
+Import "../sources/NASA-Planetary-Fact-Sheet.lingua"
+Import "Separate-planetary-climate-from-atmospheric-escape.lingua"
+
+Test migration against a resonant architecture (@planetary-test-migration-against-a-resonant-architecture: 0, is #chapter, #part-of @planetary-science, #source "../sources/NASA-Planetary-Fact-Sheet.lingua#r_2Z0AH61971K844W2HM3S41J9HP", #planetary-science "Separate-planetary-climate-from-atmospheric-escape.lingua#r_3P0PHRBXXBA443Z739P7SSHJZS") { r_3Z6T1N0W21K66A8B18MR4ZCK6W
+**Read:** [Planetary Fact Sheet — David R. Williams, NASA NSSDCA](../sources/NASA-Planetary-Fact-Sheet.lingua#r_2Z0AH61971K844W2HM3S41J9HP). Use the Jovian satellite sheet and the accompanying definitions of orbital periods.
+
+Io, Europa and Ganymede have reported periods of 1.769138, 3.551181 and 7.154553 d. Their adjacent ratios are 2.0073 and 2.0147. Convergent migration and dissipation can permit capture as resonant forcing extracts and returns angular momentum at repeated orbital phases. Near-integer ratios alone do not establish libration. The Laplace angle combines longitudes as λ₁−3λ₂+2λ₃. Instability and later tidal evolution can erase evidence of earlier capture.
+
+**Work:** Calculate the ratios and the corresponding combination of mean motions. Recover a time series of longitudes from a documented ephemeris, unwrap the combined angle and test for bounded oscillation. Explain why a snapshot of three periods alone leaves migration history ambiguous.
+
+**Continue:** [Separate planetary climate from atmospheric escape](Separate-planetary-climate-from-atmospheric-escape.lingua#r_3P0PHRBXXBA443Z739P7SSHJZS).
+
+**Return:** [Planetary science](../Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+} r_3Z6T1N0W21K66A8B18MR4ZCK6W

@@ -17,7 +17,7 @@ Import "rigid-bodies-and-symmetry/Prove-Noether-theorem-and-use-it-on-a-charged-
 Import "practice/Integrate-orbits-with-a-symplectic-method-and-compare-energy-errors.lingua"
 Import "practice/Investigate-scattering-by-simulating-trajectories.lingua"
 
-Classical mechanics (@classical-mechanics: 0, is #chapter, #outline, #classical-mechanics "foundations/State-a-system-a-frame-and-a-law-of-motion.lingua#r_BFHQR19107AQW4VB8GCBHJP7V4") { r_0SDRWJN2A6ZJ15JWQGQDPV932X
+Classical mechanics (@classical-mechanics: 0, is #chapter, #classical-mechanics "foundations/State-a-system-a-frame-and-a-law-of-motion.lingua#r_BFHQR19107AQW4VB8GCBHJP7V4") { r_0SDRWJN2A6ZJ15JWQGQDPV932X
 Classical mechanics studies motion, forces, energy, momentum, and mechanical constraints. This material connects Newtonian, Lagrangian, and Hamiltonian descriptions with rotation, oscillations, collisions, and orbital motion, providing models used to understand and design moving systems across many scales.
 
 **Parent:** [Physics — fields, matter, motion and physical evidence](../Physics.lingua#r_04A5CP8RTBERZEN4XCCDQ3T47W).
@@ -60,6 +60,16 @@ Classical mechanics studies motion, forces, energy, momentum, and mechanical con
 *Decisions.* The round-1 plan's seven branches were grouped into four folders; the coupled oscillators and the chain lead, as planned, and Noether's theorem is proved in general and then used on a magnetic example, where the difference between canonical and mechanical momentum is concrete and checkable. The numerical practice set is a single lesson on symplectic integration, since the computational-physics trail already teaches the elementary integrators; the investigation is computational so that every learner can carry it out, with a physical measurement suggested in the heavy-top Work instead. Assumed inputs, a toy top's moments and a chemical rocket's exhaust speed, are labelled as such. The alpha-scattering material is historical and benign; no material needed a sensitive-data stop.
 
 *Verification evidence.* `lince lingua check` on this folder printed `checked 28 .lingua file(s)` with no errors. The trail link check reported 0 faults over this folder and 0 faults over the whole `ergon` folder. Every new slug was confirmed unique across `institute/`. Calculations checked independently in Python 3 on 2026-12-10: coupled-pendulum mode frequencies and energy-exchange time (20.2 s); the five-mass chain's frequencies against the continuum; the maximum laboratory deflection (14.48°), elastic momentum and energy shares, rocket Δv for mass ratios 10 and 20 and the 300 km orbital speed (7.73 km/s); the Rutherford closest approach for 5.0 MeV alphas on gold (45.5 fm), impact parameters and cross sections at four angles, and the fraction beyond 90° in a 1 µm foil (9.6 × 10⁻⁵); the toy top's precession (3.12 rad/s), nutation (10 Hz) and sleeping threshold (22 rev/s); the sphere departure angle (48.19°) and rolling accelerations and friction coefficients; the proton's cyclotron radius and the constancy of its canonical angular momentum against the analytic ½qB(D² − r²); Verlet and Runge–Kutta energy errors over 10, 100 and 1000 Kepler orbits at equal steps and equal cost; and the investigation's trajectories, step-halving test, 1/R convergence study with Richardson extrapolation (53.1302° against 53.1301°) and screened angles. Sources inspected on 2026-12-10: the Caderno Brasileiro article page with its abstract and licence, and the three OpenStax section pages. Not inspected: the Caderno Brasileiro PDF; still, the inside of Tong's PDFs, the Rochester edition site, and the Feynman Lectures.
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Choose canonical coordinates with an invariant test](advanced/Choose-canonical-coordinates-with-an-invariant-test.lingua#r_7RTV36P568DS4HSHSKCZQBNC2Q)
+- [Test adiabatic invariance near resonance](advanced/Test-adiabatic-invariance-near-resonance.lingua#r_2PSY9DE40643SDCSGBF9669V4P)
+- [Infer string dynamics from a field action](advanced/Infer-string-dynamics-from-a-field-action.lingua#r_4QNGMKMWXBCX16WHTK96VPSG79)
+- [Investigate amplitude dependent periods](advanced/Investigate-amplitude-dependent-periods.lingua#r_5GVTFPRJ0AQ62BBB49Z26BJ2FS)
+
+**Continuations:** [Relativity and gravitation](../relativity-and-gravitation/Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW) · [Quantum mechanics](../quantum-mechanics/Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2) · [Continuum and solid mechanics](../continuum-and-solid-mechanics/Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+
+*Verification evidence.* The CI-built Lingua checker parsed the subject folder. The subject-predicate traversal reached all 21 local lessons, including 4 advanced lessons. The import closure includes all 32 subject documents, including 9 source Records. Local links and quoted targets resolved to their recorded identities. New identifiers and slugs passed the repository uniqueness checks. Independent arithmetic checks covered the worked examples.
 } r_0SDRWJN2A6ZJ15JWQGQDPV932X
 
 Extension @classical-mechanics "lince.vocabulary" {

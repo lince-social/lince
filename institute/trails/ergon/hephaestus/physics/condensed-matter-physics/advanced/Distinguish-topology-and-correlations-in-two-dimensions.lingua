@@ -1,0 +1,15 @@
+Import "../Condensed-matter-physics.lingua"
+Import "../sources/Open-Solid-State-Notes-TU-Delft.lingua"
+Import "Investigate-a-transition-with-held-out-measurements.lingua"
+
+Distinguish topology and correlations in two dimensions (@condmatter-distinguish-topology-and-correlations-in-two-dimensions: 0, is #chapter, #part-of @condensed-matter-physics, #source "../sources/Open-Solid-State-Notes-TU-Delft.lingua#r_PS28TE1GZMP7FF5EKXPS5W4Y6Q", #condensed-matter-physics "Investigate-a-transition-with-held-out-measurements.lingua#r_3DNHBPSEGMR7S05YCTEGV1QBSA") { r_354NRBESYBCQN71TCX7FRMZ20J
+**Read:** [Open Solid State Notes — Delft University of Technology](../sources/Open-Solid-State-Notes-TU-Delft.lingua#r_PS28TE1GZMP7FF5EKXPS5W4Y6Q). Read the low-dimensional electronic and band-structure material. Connect the state count to conduction channels.
+
+At integer filling ν, Hall conductance is νe²/h. On a plateau the Hall resistance for ν=2 is about 12.9 kΩ while longitudinal resistance tends toward zero. Robust edge transport is compatible with localized bulk states. Fractional plateaus require correlated states beyond independent filled bands. A Mott insulator can resist conduction at partial band filling when interaction costs compete with hopping; that mechanism differs from a filled-band gap. Lower dimension also amplifies fluctuations and makes finite-size rounding of transitions conspicuous.
+
+**Work:** Plot a published Hall trace using both transverse and longitudinal data. Identify which features distinguish a plateau from classical 1/ne slope, and compare activation fits over two temperature windows. Record whether a fitted gap establishes its microscopic mechanism.
+
+**Continue:** [Investigate a transition with held-out measurements](Investigate-a-transition-with-held-out-measurements.lingua#r_3DNHBPSEGMR7S05YCTEGV1QBSA).
+
+**Return:** [Condensed matter physics](../Condensed-matter-physics.lingua#r_4226CPSR4ZCTJZXJCJRYQN2TX8).
+} r_354NRBESYBCQN71TCX7FRMZ20J

@@ -1,0 +1,15 @@
+Import "../Plasma-physics.lingua"
+Import "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua"
+Import "Investigate-a-space-plasma-energy-balance.lingua"
+
+Distinguish microscopic and macroscopic transport (@plasmaphys-distinguish-microscopic-and-macroscopic-transport: 0, is #chapter, #part-of @plasma-physics, #source "../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN", #plasma-physics "Investigate-a-space-plasma-energy-balance.lingua#r_4JNWRXHY7PMZ29KK8YTJ0VW7XS") { r_7095JFS0DSYN4F0756YXDSZ49K
+**Read:** [Introduction to Plasma Physics — Ian H. Hutchinson, MIT online text](../sources/Introduction-to-Plasma-Physics-Hutchinson.lingua#r_AKF2M8K4658W88YPMYFHSGQ4YN). Read the drift, collision and transport discussions. Compare an individual orbit with the statistical transport of many particles.
+
+A density gradient and finite electron response can drive drift fluctuations; net radial transport depends on correlation between density and cross-field velocity. Sinusoidal signals n′=a cosωt and v′=b cos(ωt+φ) give mean flux ab cosφ/2. Large amplitudes in quadrature carry zero average flux. Trapped-particle orbits in a torus change collisional transport relative to a uniform-field estimate. Dusty plasmas add massive charged grains; coupling energy relative to kT indicates when independent-particle approximations fail.
+
+**Work:** Compute cross phase, flux and uncertainty in segments of a published fluctuation record. Compare collisional and measured transport scalings without treating disagreement alone as proof of turbulence. Identify which observational regime is magnetized, collisionless or strongly coupled.
+
+**Continue:** [Investigate a space plasma energy balance](Investigate-a-space-plasma-energy-balance.lingua#r_4JNWRXHY7PMZ29KK8YTJ0VW7XS).
+
+**Return:** [Plasma physics](../Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
+} r_7095JFS0DSYN4F0756YXDSZ49K

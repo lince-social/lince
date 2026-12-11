@@ -1,0 +1,16 @@
+Import "../Nuclear-physics.lingua"
+Import "../sources/A-Energia-Nuclear-CNEN.lingua"
+
+Audit an isotope application and its evidence (@nuclearphys-audit-an-isotope-application-and-its-evidence: 0, is #chapter, #part-of @nuclear-physics, #source "../sources/A-Energia-Nuclear-CNEN.lingua#r_BW9DWGWX4YZ0PN6169C68WG4NP") { r_5XB54MXXBJ6WMD5ABBQ7BE6XPZ
+**Read:** [Apostila educativa: A Energia Nuclear — Eliezer de Moura Cardoso, CNEN](../sources/A-Energia-Nuclear-CNEN.lingua#r_BW9DWGWX4YZ0PN6169C68WG4NP). Read the public CNEN overview on peaceful uses and compare it with the IPEN source on medical isotope logistics.
+
+Investigation. Isotope availability depends on production route, transport, decay and quality release. A six-hour half-life leaves one eighth after 18 h; that timing fact alone does not establish a clinical use. Infrastructure decisions add waste stewardship, worker oversight, independent incident investigation and international safeguards. Fusion research reports plasma performance and facility energy accounting as different quantities. Published accident reviews can document failures of institutions, barriers or communication without technical replication.
+
+**Work:** Choose a public isotope application, evaluated half-life and publicly reported nonclinical activity-versus-time series. Fit a decay with background, hold out late observations, propagate clock and counting uncertainty, and compare with the evaluation. Revise a claim about supply or historical use under delayed transport. In a short comparison of two public policy reports identify who holds evidence of custody, waste disposition and corrective action. Preserve the entrance’s sensitive-data limits.
+
+**Continue:** [Particle physics and quantum fields](../../particle-physics-and-quantum-fields/Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62) · [Plasma physics](../../plasma-physics/Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN) · [Astrophysics](../../universe-and-space/astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+
+**Subject entrance:** [Nuclear physics](../Nuclear-physics.lingua#r_3AGVT8PFMNSTXS10HTA3WSS5B2).
+
+**Return:** [Nuclear physics](../Nuclear-physics.lingua#r_3AGVT8PFMNSTXS10HTA3WSS5B2).
+} r_5XB54MXXBJ6WMD5ABBQ7BE6XPZ

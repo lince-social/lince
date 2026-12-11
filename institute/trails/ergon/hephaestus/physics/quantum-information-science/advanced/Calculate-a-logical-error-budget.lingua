@@ -1,0 +1,15 @@
+Import "../Quantum-information-science.lingua"
+Import "../sources/Quantum-Computation-Preskill-Ph219.lingua"
+Import "Compare-channel-capacity-and-certified-secrecy.lingua"
+
+Calculate a logical error budget (@quantinfo-calculate-a-logical-error-budget: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5", #quantum-information-science "Compare-channel-capacity-and-certified-secrecy.lingua#r_7WPJQD0N5TE3S6EKN0J2D6DPDM") { r_2YJV9WTN83A9FXFF5ZGQQPBD57
+**Read:** [Quantum Computation, Physics 219 — John Preskill, lecture notes](../sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5). Read the error correction and fault tolerance chapters, including the distinction between a code and a fault-tolerant gadget.
+
+A distance-three code can correct one arbitrary physical error per codeword. For independent faults with logical recurrence p′≈Ap², concatenation improves performance only when Ap<1 and assumptions on propagation hold. With A=100 and p=0.001 the model gives p′=0.0001 and p″=0.000001. Shared faults may invalidate the quadratic suppression. Clifford gates alone lack universal expressiveness; distillation prepares cleaner non-Clifford resource states at an overhead absent from a count of logical Clifford gates.
+
+**Work:** Compare independent and correlated-error models at the same marginal physical error. Allocate a total failure probability across repeated gates, state preparations and measurements, then compare the implied qubit-time cost with a published below-threshold result.
+
+**Continue:** [Compare channel capacity and certified secrecy](Compare-channel-capacity-and-certified-secrecy.lingua#r_7WPJQD0N5TE3S6EKN0J2D6DPDM).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_2YJV9WTN83A9FXFF5ZGQQPBD57

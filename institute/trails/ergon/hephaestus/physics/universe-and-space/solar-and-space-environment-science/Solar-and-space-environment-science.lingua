@@ -17,7 +17,7 @@ Import "heliosphere-and-geospace/Trap-and-lose-particles-in-the-radiation-belts-
 Import "ionosphere-and-indices/Form-the-equatorial-ionosphere-and-its-plasma-bubbles-over-Brazil.lingua"
 Import "ionosphere-and-indices/Measure-geomagnetic-activity-with-Kp-ap-and-Dst.lingua"
 
-Solar and space-environment science (@solar-and-space-environment-science: 0, is #chapter, #outline, #solar-and-space-environment-science "foundations/Know-the-Sun-as-a-star-and-measure-its-irradiance.lingua#r_4DFM7DSHFDPE16WRS0JMPJRPT3") { r_0CMC1K21QVZ8EHEKQJJ8RDP7J7
+Solar and space-environment science (@solar-and-space-environment-science: 0, is #chapter, #solar-and-space-environment-science "foundations/Know-the-Sun-as-a-star-and-measure-its-irradiance.lingua#r_4DFM7DSHFDPE16WRS0JMPJRPT3") { r_0CMC1K21QVZ8EHEKQJJ8RDP7J7
 This material studies the Sun and the charged-particle and electromagnetic environments surrounding planets and spacecraft. It connects solar activity, space plasmas, magnetic fields, radiation, observation networks, and space weather with effects on communications, navigation, power infrastructure, and exploration.
 
 **Parent:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
@@ -59,6 +59,17 @@ This material studies the Sun and the charged-particle and electromagnetic envir
 *Decisions.* Slugs keep the round-1 prefix `sse-`. The round-1 final lesson used to continue, by the subject predicate, into the Universe and space entrance as part of the area's loop; that assertion now points to the first round-2 lesson, and the area link remains as an ordinary link. Representative plasma values, the coronal loss coefficients, the reconnection fractions, and the Kp-to-ap table are labelled in the lessons. No material needed a sensitive-data stop.
 
 *Verification evidence.* `lince lingua check` on this folder printed `checked 27 .lingua file(s)` with no errors. The trail link, assertion-target, Import, and duplicate-id check reported `27 files, 0 faults` on this folder and `5419 files, 0 faults` on the whole `ergon` folder. Every new slug, all with the prefix `sse-`, was confirmed unique across `institute/`. Calculations checked independently in Python 3 on 2026-12-10: the photospheric scale height (134 km), sound speed, and acoustic cutoff (4.7 mHz); the sound speed at the base of the convection zone (225 km s⁻¹); the polytrope's acoustic travel time (4040 s) and separation (124 μHz); the equipartition field (0.32 T), flux-tube density deficit, winding time (93 days), and spot flux; coronal radiative and conductive cooling times; Parker speeds at 1 au for 1.0, 1.5, and 2.0 MK (485, 628, 752 km s⁻¹), critical radii, and mass-loss rate; Alfvén, sound, and magnetosonic speeds, the shock Mach number (8.4), compression (3.84), and spectral index; coronal Alfvén speed and reconnection times; the motional electric field, polar-cap potential, dipole energy, and ring-current energy; drift periods, gyrofrequency, and loss cones; electron density, TEC, GNSS delays, Rayleigh–Taylor growth, and bubble footpoint latitudes; and the example day's Ap (34).
+**Round 2 completion — 2026-12-11.** Four source Records now accompany the nine lessons. The dynamo, equatorial-ionosphere and geomagnetic-index lessons point to their source passages. The Brazilian service descriptions are accessible in Portuguese; rights to republish the map imagery remain unverified.
+**Round 3 advanced and independent work — 2026-12-11.**
+
+- [Propagate an ensemble from corona to ground](advanced/Propagate-an-ensemble-from-corona-to-ground.lingua#r_6PX1M3WMFV0QQ7F7FYY6ZSDSB6)
+- [Translate solar wind into planetary responses](advanced/Translate-solar-wind-into-planetary-responses.lingua#r_5Y03M1DXQW4KPGMANHCBM28C33)
+- [Distinguish magnetic disturbance from technological effects](advanced/Distinguish-magnetic-disturbance-from-technological-effects.lingua#r_16H64XQ9Q01JHPVZS2Z1BRF41R)
+- [Verify the May 2024 storm watch](advanced/Verify-the-May-2024-storm-watch.lingua#r_6S219DXGBF41TWM3QF1K756QWH)
+
+**Continuations:** [Plasma physics](../../plasma-physics/Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN) · [Electrical power engineering — sources, networks, machines and continuing service](../../../engineering/electrical-power-engineering/Electrical-power-engineering.lingua#r_300EPNGATK7PHWNZCQFBXGZFCQ) · [Planetary science](../planetary-science/Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+
+*Verification evidence.* The CI-built Lingua checker parsed the subject folder. The subject-predicate traversal reached all 21 local lessons, including 4 advanced lessons. The import closure includes all 35 subject documents, including 12 source Records. Local links and quoted targets resolved to their recorded identities. New identifiers and slugs passed the repository uniqueness checks. Independent arithmetic checks covered the worked examples.
 } r_0CMC1K21QVZ8EHEKQJJ8RDP7J7
 
 Extension @solar-and-space-environment-science "lince.vocabulary" {

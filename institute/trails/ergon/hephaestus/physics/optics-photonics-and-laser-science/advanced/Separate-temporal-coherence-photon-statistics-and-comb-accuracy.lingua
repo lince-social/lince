@@ -1,0 +1,15 @@
+Import "../Optics-photonics-and-laser-science.lingua"
+Import "../sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua"
+Import "Investigate-a-fibre-link-from-spectrum-to-receiver.lingua"
+
+Separate temporal coherence photon statistics and comb accuracy (@opticsci-separate-temporal-coherence-photon-statistics-and-comb-accuracy: 0, is #chapter, #part-of @optics-photonics-and-laser-science, #source "../sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua#r_0676G0ZQWP9G7CAA66A0VT139V", #optics-photonics-and-laser-science "Investigate-a-fibre-link-from-spectrum-to-receiver.lingua#r_3JGXTNCJQ7W6411GRF8Z6C2F0Y") { r_1J01XDS874H3VYTP7XE91WT81E
+**Read:** [Physics of Light and Optics — Peatross and Ware, Brigham Young University](../sources/Physics-of-Light-and-Optics-Peatross-Ware.lingua#r_0676G0ZQWP9G7CAA66A0VT139V). Read the coherence material and review its connection between spectral density and first-order field coherence.
+
+First-order coherence predicts fringe visibility; second-order correlations compare detection coincidences. Ideal single-mode thermal light has g²(0)=2, a coherent state gives 1, and an ideal single emitter can give 0. Multiple unresolved thermal modes push g²(0) toward one, so g²≈1 alone does not prove coherence. Comb frequencies fₙ=n fᵣ+f₀ connect optical and radio frequencies: at n=2 million a 0.1 Hz repetition-rate offset contributes 200 kHz to a tooth unless corrected. A narrow line alone does not guarantee accuracy of its centre.
+
+**Work:** Predict fringe contrast from the spectrum of a published source, then compare coincidence measurements including detector dead time, jitter and background. Propagate both repetition and offset uncertainties into a comb tooth allowing for covariance.
+
+**Continue:** [Investigate a fibre link from spectrum to receiver](Investigate-a-fibre-link-from-spectrum-to-receiver.lingua#r_3JGXTNCJQ7W6411GRF8Z6C2F0Y).
+
+**Return:** [Optics, photonics, and laser science](../Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+} r_1J01XDS874H3VYTP7XE91WT81E

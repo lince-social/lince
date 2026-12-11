@@ -1,0 +1,15 @@
+Import "../Atomic-and-molecular-physics.lingua"
+Import "../sources/MIT-Atomic-and-Optical-Physics-I.lingua"
+Import "Investigate-spectral-model-errors-across-molecules.lingua"
+
+Resolve clock shifts and cavity dressed states (@atomicmol-resolve-clock-shifts-and-cavity-dressed-states: 0, is #chapter, #part-of @atomic-and-molecular-physics, #source "../sources/MIT-Atomic-and-Optical-Physics-I.lingua#r_323CS8C4M9VNH34S7B6ARN34DJ", #atomic-and-molecular-physics "Investigate-spectral-model-errors-across-molecules.lingua#r_6S07X5RV7CB2FNXCZMVB1AN28V") { r_0X2ZE9NW3KW22S5HBW5QTCE1SN
+**Read:** [Atomic and Optical Physics I — Wolfgang Ketterle, MIT 8.421](../sources/MIT-Atomic-and-Optical-Physics-I.lingua#r_323CS8C4M9VNH34S7B6ARN34DJ). Read the hyperfine interaction and atom–radiation treatments. Relate the isolated atom energy levels to a measured resonance.
+
+Hyperfine coupling favors total F at low field. At high field electronic and nuclear projections become better labels; a Breit–Rabi avoided crossing connects the two bases and can produce a transition insensitive to field at first order. A clock still depends on second-order shifts and reference calibration. In the resonant Jaynes–Cummings model the doublet splitting is 2g√(n+1) in angular frequency: for n=3 it doubles the vacuum splitting. This dressing differs from the Lamb shift of an isolated atom, where radiative self-energy and vacuum polarization alter the level separation.
+
+**Work:** Diagonalize a two-level avoided crossing with diagonal detuning ±δ/2 and coupling g. Differentiate both eigenvalues with respect to δ and compare the zero-slope point with finite curvature. Identify what measurement distinguishes cavity splitting, static Zeeman shift and lifetime broadening.
+
+**Continue:** [Investigate spectral model errors across molecules](Investigate-spectral-model-errors-across-molecules.lingua#r_6S07X5RV7CB2FNXCZMVB1AN28V).
+
+**Return:** [Atomic and molecular physics](../Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41).
+} r_0X2ZE9NW3KW22S5HBW5QTCE1SN

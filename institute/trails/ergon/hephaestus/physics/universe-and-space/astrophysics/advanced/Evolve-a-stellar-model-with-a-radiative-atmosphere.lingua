@@ -1,0 +1,15 @@
+Import "../Astrophysics.lingua"
+Import "../sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua"
+Import "Investigate-a-galaxy-mass-profile-with-tracers.lingua"
+
+Evolve a stellar model with a radiative atmosphere (@astrophysics-evolve-a-stellar-model-with-a-radiative-atmosphere: 0, is #chapter, #part-of @astrophysics, #source "../sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua#r_1YAVQ96MPRDNXGJVTXBEPE9X58", #astrophysics "Investigate-a-galaxy-mass-profile-with-tracers.lingua#r_0JJB8APT5NKPCWQC4S7HAJT0YJ") { r_6YJSAD14HSCG2T2AV8E3VFC8C4
+**Read:** [The Fundamentals of Stellar Astrophysics — George W. Collins II, LibreTexts](../sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua#r_1YAVQ96MPRDNXGJVTXBEPE9X58). Read the structure equations and energy transport chapters. Use the atmosphere source to identify an observable surface boundary.
+
+The radial equations evolve m, P, L and T. Their derivatives contain respectively 4πr²ρ, −Gmρ/r², 4πr²ρε and a transport gradient chosen by radiative diffusion or convection. Composition changes both ε and opacity; repeat the equilibrium solve after a small composition step. At the surface diffusion fails as optical depth falls. For constant source function S and incoming intensity zero, an outgoing ray through optical depth τ gives I=S(1−e^(−τ)); τ=1 yields 0.632S. In non-LTE the source depends on radiation and populations and cannot be replaced automatically by the local Planck function.
+
+**Work:** Implement or inspect a public four-equation solver. Match centre and photosphere with two boundary residuals, refine mass zones, and compare radius and luminosity with a published benchmark of the same composition. Vary opacity and time step separately. Predict a line whose radiation-driven populations would make an LTE abundance unreliable.
+
+**Continue:** [Investigate a galaxy mass profile with tracers](Investigate-a-galaxy-mass-profile-with-tracers.lingua#r_0JJB8APT5NKPCWQC4S7HAJT0YJ).
+
+**Return:** [Astrophysics](../Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
+} r_6YJSAD14HSCG2T2AV8E3VFC8C4

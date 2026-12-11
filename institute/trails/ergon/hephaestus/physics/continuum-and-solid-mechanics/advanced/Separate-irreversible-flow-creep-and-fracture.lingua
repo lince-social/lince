@@ -1,0 +1,15 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+Import "../sources/Engineering-Solid-Mechanics-Part-II-Kelly.lingua"
+Import "Verify-contact-shell-and-wave-models.lingua"
+
+Separate irreversible flow creep and fracture (@continuum-separate-irreversible-flow-creep-and-fracture: 0, is #chapter, #part-of @continuum-and-solid-mechanics, #source "../sources/Engineering-Solid-Mechanics-Part-II-Kelly.lingua#r_5X7R511PGVA7XX73ZBXM7ME6VJ", #continuum-and-solid-mechanics "Verify-contact-shell-and-wave-models.lingua#r_5VH3VGWF6VBHHGXB6DJP6W9XCV") { r_5SQTSKN3T4HQTMP0T1YYTKZ006
+**Read:** [Engineering Solid Mechanics, Part II — Piaras Kelly](../sources/Engineering-Solid-Mechanics-Part-II-Kelly.lingua#r_5X7R511PGVA7XX73ZBXM7ME6VJ). Use Kelly Part II chapter 8 for yield criteria and the round-2 thick-cylinder example for loading geometry.
+
+In principal stresses (100,100,100) MPa, von Mises equivalent stress vanishes; in (100,0,0) MPa it is 100 MPa. A yield surface distinguishes deviatoric loading from hydrostatic pressure. Associated flow gives an incremental plastic strain direction, while hardening moves or expands the surface. A held load with recoverable creep suggests viscoelasticity; a permanent strain after complete unloading indicates an additional inelastic mechanism. For a crack, K scales as σ√(πa), so a fourfold increase in crack length doubles K at fixed stress. Near extensive yielding, J or a crack-opening description replaces small-scale-yield assumptions.
+
+**Work:** Plot an ideal elastic–plastic cylinder’s onset of yielding using the elastic stress field, then identify where redistribution invalidates it. Compare two creep recovery curves. Given a published da/dN versus ΔK curve, fit only its midrange and explain why extrapolation to threshold or failure is unreliable.
+
+**Continue:** [Verify contact shell and wave models](Verify-contact-shell-and-wave-models.lingua#r_5VH3VGWF6VBHHGXB6DJP6W9XCV).
+
+**Return:** [Continuum and solid mechanics](../Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+} r_5SQTSKN3T4HQTMP0T1YYTKZ006

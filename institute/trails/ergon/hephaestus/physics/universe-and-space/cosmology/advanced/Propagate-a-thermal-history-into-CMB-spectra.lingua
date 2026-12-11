@@ -1,0 +1,15 @@
+Import "../Cosmology.lingua"
+Import "../sources/Cosmology-Tong.lingua"
+Import "Measure-growth-and-geometry-independently.lingua"
+
+Propagate a thermal history into CMB spectra (@cosmology-propagate-a-thermal-history-into-cmb-spectra: 0, is #chapter, #part-of @cosmology, #source "../sources/Cosmology-Tong.lingua#r_39QPXFPTSDW501Z0J1P7HMBA8Y", #cosmology "Measure-growth-and-geometry-independently.lingua#r_07BK53CT66BZGBK6CM6EKQKJ64") { r_293XFM9CVGG01XCGMGS6QW5GSZ
+**Read:** [Cosmology lecture notes — David Tong, University of Cambridge](../sources/Cosmology-Tong.lingua#r_39QPXFPTSDW501Z0J1P7HMBA8Y). Study sections 2.5.3 and 3.4.2–3.4.3 on nucleosynthesis and photon anisotropy.
+
+Early-universe abundances follow coupled equations for species fractions, with each term a rate times reactant abundances and a stoichiometric coefficient. A free neutron converting into a proton changes charge among baryons while conserving baryon count. Track ΣAᵢYᵢ = 1 across every timestep. After recombination, temperature and polarization require angular moments of the photon distribution: free streaming couples adjacent multipoles, scattering damps higher moments and a quadrupole sources linear polarization. A distance change can shift the acoustic peaks without changing primordial power.
+
+**Work:** Run a documented public BBN network with laboratory-rate uncertainties and save its rate library, baryon density and initial conditions. Vary the deuterium destruction rate through its quoted interval; check conservation and step refinement. With a public Boltzmann solver vary only reionization optical depth and compare low-multipole EE with high-multipole TT. Separate numerical from physical sensitivity.
+
+**Continue:** [Measure growth and geometry independently](Measure-growth-and-geometry-independently.lingua#r_07BK53CT66BZGBK6CM6EKQKJ64).
+
+**Return:** [Cosmology](../Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+} r_293XFM9CVGG01XCGMGS6QW5GSZ

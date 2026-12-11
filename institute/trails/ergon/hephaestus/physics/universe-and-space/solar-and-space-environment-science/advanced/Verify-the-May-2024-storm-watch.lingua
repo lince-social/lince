@@ -1,0 +1,16 @@
+Import "../Solar-and-space-environment-science.lingua"
+Import "../sources/GFZ-planetary-index.lingua"
+
+Verify the May 2024 storm watch (@solarenv-verify-the-may-2024-storm-watch: 0, is #chapter, #part-of @solar-and-space-environment-science, #source "../sources/GFZ-planetary-index.lingua#r_2J0XFCE4ZF2JEAZVZ3GGZK276X") { r_6S219DXGBF41TWM3QF1K756QWH
+**Read:** [Kp index — GFZ Helmholtz Centre for Geosciences](../sources/GFZ-planetary-index.lingua#r_2J0XFCE4ZF2JEAZVZ3GGZK276X). Inspect the definitive three-hour Kp data and the [NOAA watch issued 9 May 2024 at 17:43 UTC](https://www.swpc.noaa.gov/news/g4-watch-effect-may-11). Record the issue and validity times separately.
+
+Investigation. NOAA expected merging ejecta and placed a severe storm watch on May 11. The [GFZ query for May 10–12](https://kp.gfz.de/app/json/?start=2024-05-10T00:00:00Z&end=2024-05-12T00:00:00Z&index=Kp) returns definitive bins labelled by start time. On May 11 UTC the eight Kp values are 9, 8⅓, 8⅓, 9, 8⅔, 8⅓, 7⅔ and 7⅔. Six bins meet a predeclared numerical criterion Kp ≥ 8. The daily maximum was 9, and two bins on May 10 already exceeded 8. Thus the watch identifies a day with severe activity while a claim that activity first crossed 8 on May 11 would fail. This threshold is specified for the exercise; inspect NOAA’s table before assigning a G category to fractional values. No category watch promises a particular minute of arrival.
+
+**Work:** Download matching NASA OMNI speed and southward GSM field plus Kyoto Dst for May 8–13. Note whether solar-wind timestamps already refer to the bow shock. Without a second propagation correction, plot the signed field, speed and Dst, masking fills. Compare the first sustained southward interval, first Kp exceedance and Dst minimum. Verify one quiet period with the identical rule. Select all issued watches over a stated interval to estimate false alarms; a single spectacular storm cannot supply a forecast skill score. Revise the round-1 scorecard to distinguish issue time, arrival time, response window and the local effect a user actually needs.
+
+**Continue:** [Plasma physics](../../../plasma-physics/Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN) · [Electrical power engineering — sources, networks, machines and continuing service](../../../../engineering/electrical-power-engineering/Electrical-power-engineering.lingua#r_300EPNGATK7PHWNZCQFBXGZFCQ) · [Planetary science](../../planetary-science/Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+
+**Subject entrance:** [Solar and space-environment science](../Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
+
+**Return:** [Solar and space-environment science](../Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
+} r_6S219DXGBF41TWM3QF1K756QWH

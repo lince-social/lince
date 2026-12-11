@@ -1,0 +1,15 @@
+Import "../Biological-physics.lingua"
+Import "../sources/MIT-Fields-Forces-and-Flows-in-Biological-Systems.lingua"
+Import "Integrate-and-criticize-an-excitable-membrane-model.lingua"
+
+Calibrate what single molecule instruments observe (@biophys-calibrate-what-single-molecule-instruments-observe: 0, is #chapter, #part-of @biological-physics, #source "../sources/MIT-Fields-Forces-and-Flows-in-Biological-Systems.lingua#r_9ZGH7CA5G1364B6NK24QNYVT3T", #biological-physics "Integrate-and-criticize-an-excitable-membrane-model.lingua#r_6NFWPV2A9D05TK63ATAFY7JFC3") { r_7EKXPDK0FQV657CJ7FV68RRV1N
+**Read:** [Fields, Forces, and Flows in Biological Systems — Bathe and Grodzinsky, MIT 20.430J](../sources/MIT-Fields-Forces-and-Flows-in-Biological-Systems.lingua#r_9ZGH7CA5G1364B6NK24QNYVT3T). Read the force and flow discussions. Compare thermal-force calibration with the point-spread function of a microscope.
+
+For a bead confined in one harmonic coordinate k⟨x²⟩=kBT. At room temperature kBT≈4.1 pN nm; with variance 100 nm² the stiffness is 0.041 pN/nm. Finite camera exposure smooths fast motion, underestimates the variance and inflates the inferred stiffness. Magnetic tweezers exert a force through a field gradient and require their own calibration. Fluorescence localization precision may improve with photon count while diffraction still limits resolving two nearby emitters.
+
+**Work:** Reanalyse a published bead trace or single-emitter trajectory. Estimate motion blur and localization noise separately using lagged covariance and a stationary control. Compare force or diffusion estimates at two sampling intervals and identify a parameter not recoverable from the image alone.
+
+**Continue:** [Integrate and criticize an excitable membrane model](Integrate-and-criticize-an-excitable-membrane-model.lingua#r_6NFWPV2A9D05TK63ATAFY7JFC3).
+
+**Return:** [Biological physics](../Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D).
+} r_7EKXPDK0FQV657CJ7FV68RRV1N

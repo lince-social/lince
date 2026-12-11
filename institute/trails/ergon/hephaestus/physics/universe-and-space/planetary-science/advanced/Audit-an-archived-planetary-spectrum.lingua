@@ -1,0 +1,16 @@
+Import "../Planetary-science.lingua"
+Import "../sources/NASA-Exoplanet-Archive.lingua"
+
+Audit an archived planetary spectrum (@planetary-audit-an-archived-planetary-spectrum: 0, is #chapter, #part-of @planetary-science, #source "../sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV") { r_2V9K18V72A8DP8FSMX693E9XFE
+**Read:** [NASA Exoplanet Archive — NASA Exoplanet Science Institute, Caltech](../sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV). Inspect the archive record for a planet with multiple published parameter sets. Follow the literature link to a wavelength-binned spectrum and its reduction.
+
+Investigation. Transmission measures an effective occulting area. For a small atmospheric height h, the change in depth is approximately 2Rₚh/R★². At Rₚ/R★=0.10 and h/R★=0.0005 this is 100 parts per million. A slope may instead arise from stellar contamination or clouds. Direct imaging measures planet-to-star flux; atmospheric temperature and radius enter through different factors, while residual speckles create wavelength covariance. A narrow one-parameter model can understate uncertainty in both geometries.
+
+**Work:** Use a citable archived spectrum with a stated reduction, epoch and passband. Fit a constant and a predeclared feature template including the quoted covariance. Refit omitting one instrument or detector boundary, report residuals and compare with the authors’ detection statistic. Revise the round-2 composition claim under a stellar-contamination or cloud scenario. Preserve the spectrum identifier and original fit so another reader can repeat the criticism.
+
+**Continue:** [Geochemistry](../../../../../gaia/earth/geochemistry/Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE) · [Geophysics](../../../../../gaia/earth/geophysics/Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF) · [Astrophysics](../../astrophysics/Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7) · [Continuum and solid mechanics](../../../continuum-and-solid-mechanics/Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA) · [Statistical and nonequilibrium physics](../../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Planetary science](../Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+
+**Return:** [Planetary science](../Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
+} r_2V9K18V72A8DP8FSMX693E9XFE

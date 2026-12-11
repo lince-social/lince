@@ -1,0 +1,15 @@
+Import "../Cosmology.lingua"
+Import "../sources/Eisenstein-2005-baryon-acoustic-peak.lingua"
+Import "Reproduce-and-revise-a-Hubble-tension-claim.lingua"
+
+Measure growth and geometry independently (@cosmology-measure-growth-and-geometry-independently: 0, is #chapter, #part-of @cosmology, #source "../sources/Eisenstein-2005-baryon-acoustic-peak.lingua#r_66KHPNEQ8YMQPKV168YQ84KFJ8", #cosmology "Reproduce-and-revise-a-Hubble-tension-claim.lingua#r_12WRGB2B6E4Y7C5PSB1JR4JKV6") { r_07BK53CT66BZGBK6CM6EKQKJ64
+**Read:** [Detection of the baryon acoustic peak in SDSS luminous red galaxies — Eisenstein and colleagues](../sources/Eisenstein-2005-baryon-acoustic-peak.lingua#r_66KHPNEQ8YMQPKV168YQ84KFJ8). Read the galaxy correlation-function peak and its distance interpretation. Distinguish the ruler calibration from its apparent angular or redshift scale.
+
+For constant dark-energy equation of state w, conservation gives ρde∝a^(−3(1+w)). At a=0.5 and w=−0.8 the ratio to today is 1.516; for w=−1 it is unity. Distances integrate the inverse expansion rate and smooth this difference. A structure calculation adds growth: start an N-body run from the linear spectrum, vary particle number and force resolution independently and compare large scales to linear growth before interpreting nonlinear power. Two boxes sharing initial phases reduce variance in their difference but do not represent independent skies.
+
+**Work:** Compare supernova relative distances, BAO distances in sound-horizon units and a CMB prior on that ruler. State which degeneracy each reduces. For one public simulation compare the dimensionless matter spectrum only over wavenumbers resolved at both resolutions.
+
+**Continue:** [Reproduce and revise a Hubble tension claim](Reproduce-and-revise-a-Hubble-tension-claim.lingua#r_12WRGB2B6E4Y7C5PSB1JR4JKV6).
+
+**Return:** [Cosmology](../Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+} r_07BK53CT66BZGBK6CM6EKQKJ64

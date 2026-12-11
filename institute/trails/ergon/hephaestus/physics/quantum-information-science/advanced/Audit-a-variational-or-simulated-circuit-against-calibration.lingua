@@ -1,0 +1,16 @@
+Import "../Quantum-information-science.lingua"
+Import "../sources/Surface-Code-Below-Threshold-Acharya.lingua"
+
+Audit a variational or simulated circuit against calibration (@quantinfo-audit-a-variational-or-simulated-circuit-against-calibration: 0, is #chapter, #part-of @quantum-information-science, #source "../sources/Surface-Code-Below-Threshold-Acharya.lingua#r_747QCW06AWPZBX3JHYAH91AP2T") { r_1HG9FYVWKAYXEBWPP10VDE0YJD
+**Read:** [Quantum error correction below the surface code threshold — Acharya and colleagues](../sources/Surface-Code-Below-Threshold-Acharya.lingua#r_747QCW06AWPZBX3JHYAH91AP2T). Read the published experiment’s distinction between device errors and logical observations. Choose an archived calibration snapshot with two-qubit and readout error estimates.
+
+Investigation. For H=Z⊗Z+0.5 X⊗X, the two terms commute. Their eigenvalues in the Bell basis give ground energy −1.5, an exact benchmark for a variational optimization. Perfect optimization of a restricted ansatz may miss that eigenstate, while measurement noise can shift an estimated energy below the variational bound. Trotter errors in dynamical simulation instead depend on noncommuting terms. Complexity classes such as BQP concern asymptotic bounded-error algorithms; one tiny circuit cannot establish a speedup.
+
+**Work:** Run a simulator at fixed shots and seeds with ideal gates, then with a documented device calibration. Compare measured Bell correlators, sampling errors, and drift across two snapshots. Repeat with a product ansatz and explain the separate roles of expressiveness, optimizer and hardware. Revise the earlier resource estimate using logical overhead and measured uncertainty.
+
+**Continue:** [Quantum mechanics](../../quantum-mechanics/Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2) · [Computational physics](../../computational-physics/Computational-physics.lingua#r_3DCBZAS81PTFC874GAGNRBV9XM) · [Statistical and nonequilibrium physics](../../statistical-and-nonequilibrium-physics/Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+
+**Subject entrance:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+
+**Return:** [Quantum information science](../Quantum-information-science.lingua#r_6XAN2RY6M9Z21MB8AYGKGBA08R).
+} r_1HG9FYVWKAYXEBWPP10VDE0YJD

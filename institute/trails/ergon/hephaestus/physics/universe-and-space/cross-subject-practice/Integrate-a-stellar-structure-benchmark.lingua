@@ -1,0 +1,15 @@
+Import "../Universe-and-space.lingua"
+Import "../astrophysics/sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua"
+Import "Carry-a-numerical-error-test-into-cosmology.lingua"
+
+Integrate a stellar structure benchmark (@universe-integrate-a-stellar-structure-benchmark: 0, is #chapter, #part-of @universe-and-space, #source "../astrophysics/sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua#r_1YAVQ96MPRDNXGJVTXBEPE9X58", #universe-and-space "Carry-a-numerical-error-test-into-cosmology.lingua#r_59ETH053W70GWKPA0X1VEHPZSK") { r_36N3H7YYYEN7256PXV33MNDWYX
+**Read:** [The Fundamentals of Stellar Astrophysics — George W. Collins II, LibreTexts](../astrophysics/sources/Fundamentals-of-Stellar-Astrophysics-Collins.lingua#r_1YAVQ96MPRDNXGJVTXBEPE9X58). Read the stellar structure equations for enclosed mass and hydrostatic support.
+
+A code for hydrostatic support needs a solution with a known sign and boundary value. For constant density ρ, m(r)=4πρr³/3 gives dP/dr=−4πGρ²r/3. With P(R)=0, the central pressure is 2πGρ²R²/3. Scale radius and pressure by R and the central pressure so the exact solution reads p=1−x². Four equal outward Euler steps from the centre yield p(1)=0.25, and eight yield 0.125: a first-order integration error survives even with an exact central value.
+
+**Work:** Use midpoint derivatives and explain why they integrate this particular linear derivative exactly. Replace the uniform density with a decreasing test profile and monitor both total mass and surface pressure.
+
+**Continue:** [Carry a numerical error test into cosmology](Carry-a-numerical-error-test-into-cosmology.lingua#r_59ETH053W70GWKPA0X1VEHPZSK).
+
+**Return:** [Universe and space](../Universe-and-space.lingua#r_38KB376VFZ30BXTGB9K0HG55ZP).
+} r_36N3H7YYYEN7256PXV33MNDWYX

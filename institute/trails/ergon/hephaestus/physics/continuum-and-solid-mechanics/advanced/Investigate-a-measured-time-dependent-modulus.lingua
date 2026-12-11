@@ -1,0 +1,16 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+Import "../sources/Mechanics-of-Materials-Roylance.lingua"
+
+Investigate a measured time dependent modulus (@continuum-investigate-a-measured-time-dependent-modulus: 0, is #chapter, #part-of @continuum-and-solid-mechanics, #source "../sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q") { r_3FD27806GZ9CVADKY9N0YNEWAG
+**Read:** [Mechanics of Materials — David Roylance](../sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q). Read the stress, strain and viscoelastic material discussion. Choose an open measurement on a polymer, biological tissue or geological sample with time and temperature metadata.
+
+A simple relaxation law E(t)=E∞+(E₀−E∞)exp(−t/τ) predicts that the excess modulus falls to 36.8 percent after τ. If E₀=9 and E∞=3 MPa, E(τ)=5.21 MPa. A spectrum of relaxation times or temperature drift can mimic a stretched decay. Real tissues additionally have directional structure; rock samples may close cracks during the initial loading cycle.
+
+**Work:** Digitize loading and recovery data with units and loading history. Fit one and two relaxation times, hold out an entire cycle, and repeat with a plausible shift in zero strain. Compare residuals with published uncertainty and revise the round-2 single-modulus description for this sample. Write which stress or temperature range supports the revision.
+
+**Continue:** [Classical mechanics](../../classical-mechanics/Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X) · [Waves and acoustics](../../waves-and-acoustics/Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4) · [Soft matter and complex materials](../../soft-matter-and-complex-materials/Soft-matter-and-complex-materials.lingua#r_0TMZS4Z4YK54MYJEJRQV9H8P7P).
+
+**Subject entrance:** [Continuum and solid mechanics](../Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+
+**Return:** [Continuum and solid mechanics](../Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+} r_3FD27806GZ9CVADKY9N0YNEWAG

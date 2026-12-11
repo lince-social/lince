@@ -1,0 +1,16 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+Import "../sources/CERN-Open-Data-CMS-Education.lingua"
+
+Investigate an open dimuon collision sample (@particleqft-investigate-an-open-dimuon-collision-sample: 0, is #chapter, #part-of @particle-physics-and-quantum-fields, #source "../sources/CERN-Open-Data-CMS-Education.lingua#r_5HM33V73CK2CG72N8B5BW5589B") { r_2V9KB3KJ8XWRTPC3NCPYMFQQNE
+**Read:** [CMS guide for education, CERN Open Data portal](../sources/CERN-Open-Data-CMS-Education.lingua#r_5HM33V73CK2CG72N8B5BW5589B). Use the CMS education guide’s histogram-level data and its explanation of dimuon events and units.
+
+Investigation. For ultrarelativistic muons, m²=2pT₁pT₂[cosh(Δη)−cos(Δφ)] in natural units. Back-to-back central muons with pT=45 GeV each give m=90 GeV. Near-collinear muons at similar energy give a small invariant mass, demonstrating why an energy histogram alone cannot reveal the resonance. Scale, resolution, continuum background and trigger efficiency affect peak interpretation in different ways.
+
+**Work:** Download a named CMS dimuon sample and retain its accession, selections, luminosity information if available, and units. Reconstruct masses from four-vectors and compare with the transverse expression. Fit a peak plus smooth background, compare same-sign and opposite-sign pairs if charges are present, and repeat with a held-out run and a shifted momentum scale. Criticize a resonance or excess claim using residuals and look-elsewhere effects. Report a mass cross-check separately from any cross-section claim.
+
+**Continue:** [Quantum mechanics](../../quantum-mechanics/Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2) · [Nuclear physics](../../nuclear-physics/Nuclear-physics.lingua#r_3AGVT8PFMNSTXS10HTA3WSS5B2) · [Cosmology](../../universe-and-space/cosmology/Cosmology.lingua#r_5SVG26YNNHQQ10GHQB7V0YRN48).
+
+**Subject entrance:** [Particle physics and quantum fields](../Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+
+**Return:** [Particle physics and quantum fields](../Particle-physics-and-quantum-fields.lingua#r_1KKKHDY1ZZH43E4PH18YEBEN62).
+} r_2V9KB3KJ8XWRTPC3NCPYMFQQNE

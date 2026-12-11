@@ -1,0 +1,15 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+Import "../sources/Applied-Mechanics-of-Solids-Bower.lingua"
+Import "Investigate-a-measured-time-dependent-modulus.lingua"
+
+Verify contact shell and wave models (@continuum-verify-contact-shell-and-wave-models: 0, is #chapter, #part-of @continuum-and-solid-mechanics, #source "../sources/Applied-Mechanics-of-Solids-Bower.lingua#r_5YWWC7RMCJGJ3DHTWXHT776322", #continuum-and-solid-mechanics "Investigate-a-measured-time-dependent-modulus.lingua#r_3FD27806GZ9CVADKY9N0YNEWAG") { r_5VH3VGWF6VBHHGXB6DJP6W9XCV
+**Read:** [Applied Mechanics of Solids — Allan F. Bower](../sources/Applied-Mechanics-of-Solids-Bower.lingua#r_5YWWC7RMCJGJ3DHTWXHT776322). Read the elasticity and finite-element examples; identify boundary conditions in the Hertz contact and plate cases.
+
+Hertz contact radius scales as F^(1/3), so eight times the load doubles the radius and the fourfold contact area carries twice the mean pressure. Thin plate bending stiffness scales as thickness cubed; shell curvature additionally couples membrane and bending stresses. Symmetric and antisymmetric Lamb modes depend on frequency-thickness product, so group travel time in a plate need not return the bulk sound speed. A finite-element mesh that reproduces a static displacement can still disperse waves badly.
+
+**Work:** Verify a thick cylinder, cantilever and Euler buckling eigenvalue under mesh refinement. For each, inspect a field observable away from singular loads as well as a global value. Compare a shell and solid model at two thicknesses and a plate-wave arrival at two frequencies.
+
+**Continue:** [Investigate a measured time dependent modulus](Investigate-a-measured-time-dependent-modulus.lingua#r_3FD27806GZ9CVADKY9N0YNEWAG).
+
+**Return:** [Continuum and solid mechanics](../Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+} r_5VH3VGWF6VBHHGXB6DJP6W9XCV

@@ -1,0 +1,9 @@
+Import "../Solar-and-space-environment-science.lingua"
+
+Kp index — GFZ Helmholtz Centre for Geosciences (@solarenv-kp-index: 0, is #reference, #part-of @sse-sources) { r_2J0XFCE4ZF2JEAZVZ3GGZK276X
+[GFZ index service](https://kp.gfz.de/en/). English. Read the Kp and derived indices descriptions and download documentation. Three-hour Kp is a quasi-logarithmic planetary activity measure; convert to ap before forming the daily mean Ap. Distinguish the nowcast and definitive products and retain the requested UTC interval. Data DOI [10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001), CC BY 4.0. For construction and historical continuity see [Matzka et al., 2021](https://doi.org/10.1029/2020SW002641).
+
+Access and cited passages checked on 2026-12-11.
+
+**Return:** [Solar and space-environment sources](../Sources.lingua#r_092FAQ8H7N91C86NZ8BDPCR88T).
+} r_2J0XFCE4ZF2JEAZVZ3GGZK276X

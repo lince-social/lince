@@ -1,0 +1,15 @@
+Import "../Observational-astronomy.lingua"
+Import "../sources/Astronomical-Data-in-Python-Downey.lingua"
+Import "Measure-survey-completeness-by-injection.lingua"
+
+Test an apparent period against the observing window (@observastro-test-an-apparent-period-against-the-observing-window: 0, is #chapter, #part-of @observational-astronomy, #source "../sources/Astronomical-Data-in-Python-Downey.lingua#r_2W5AFS13HMMN2H60FVAAH5B2ZP", #observational-astronomy "Measure-survey-completeness-by-injection.lingua#r_15FKRF46H25Z08GMS6XQS9C788") { r_6HQ3T3ZY1WCYW3KDQ1AYTBXA9M
+**Read:** [Astronomical Data in Python — Allen B. Downey](../sources/Astronomical-Data-in-Python-Downey.lingua#r_2W5AFS13HMMN2H60FVAAH5B2ZP). Read notebook 4 on selection and the [Astropy Lomb–Scargle guide](https://docs.astropy.org/en/stable/timeseries/lombscargle.html) on frequency grids, aliases and false alarms.
+
+With visits separated by roughly a day, an intrinsic frequency of 1.2 cycles/day can masquerade as 0.2 cycles/day. At integer days the phases differ by exactly an integer. A Lomb–Scargle fit evaluates harmonic models at the actual times; it cannot manufacture missing phases. A window spectrum and a fitted light curve expose ambiguities hidden by a single best period. Red noise also changes false-alarm probabilities.
+
+**Work:** Compute a periodogram for an archived variable star, compute the spectral window from the squared modulus of the Fourier sum of unit weights at the same sampling times, and inject a sinusoid into the measured residuals. Report aliases and test prediction on a held-out observing season.
+
+**Continue:** [Measure survey completeness by injection](Measure-survey-completeness-by-injection.lingua#r_15FKRF46H25Z08GMS6XQS9C788).
+
+**Return:** [Observational astronomy](../Observational-astronomy.lingua#r_2KGHM1GMWSY7YXY9RH3JG4KMDW).
+} r_6HQ3T3ZY1WCYW3KDQ1AYTBXA9M

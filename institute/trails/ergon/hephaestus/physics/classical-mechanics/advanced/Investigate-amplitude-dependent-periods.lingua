@@ -1,0 +1,16 @@
+Import "../Classical-mechanics.lingua"
+Import "../sources/MIT-Classical-Mechanics-II.lingua"
+
+Investigate amplitude dependent periods (@classmech-investigate-amplitude-dependent-periods: 0, is #chapter, #part-of @classical-mechanics, #source "../sources/MIT-Classical-Mechanics-II.lingua#r_F3X300BHXZ18NAZMQ6ENZ8WPR8") { r_5GVTFPRJ0AQ62BBB49Z26BJ2FS
+**Read:** [Classical Mechanics II — Matthew Evans, MIT 8.223](../sources/MIT-Classical-Mechanics-II.lingua#r_F3X300BHXZ18NAZMQ6ENZ8WPR8). Use the oscillation and energy materials to select the small-angle and nonlinear pendulum predictions.
+
+The leading correction is T/T₀≈1+θ₀²/16 for radians. At 30° it predicts 1.0171, an effect easily confused with timing or length calibration. Measure multiple cycles per release to reduce endpoint timing error while checking that damping does not appreciably move the amplitude. A 1 percent length error shifts all periods by roughly 0.5 percent; that common uncertainty belongs in the covariance.
+
+**Work:** Choose public video or record a safe tabletop pendulum. Save time stamps, angular calibration, length uncertainty and exclusions. Fit constant and nonlinear period models, hold out one amplitude, and repeat after omitting early cycles. Criticize the round-1 small-angle range using measured residuals and show how the revised claim changes under shared length error.
+
+**Continue:** [Relativity and gravitation](../../relativity-and-gravitation/Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW) · [Quantum mechanics](../../quantum-mechanics/Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2) · [Continuum and solid mechanics](../../continuum-and-solid-mechanics/Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
+
+**Subject entrance:** [Classical mechanics](../Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X).
+
+**Return:** [Classical mechanics](../Classical-mechanics.lingua#r_0SDRWJN2A6ZJ15JWQGQDPV932X).
+} r_5GVTFPRJ0AQ62BBB49Z26BJ2FS

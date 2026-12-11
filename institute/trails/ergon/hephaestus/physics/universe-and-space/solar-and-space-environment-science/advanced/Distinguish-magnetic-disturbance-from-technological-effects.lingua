@@ -1,0 +1,15 @@
+Import "../Solar-and-space-environment-science.lingua"
+Import "../sources/Space-weather-terrestrial-perspective-Pulkkinen.lingua"
+Import "Verify-the-May-2024-storm-watch.lingua"
+
+Distinguish magnetic disturbance from technological effects (@solarenv-distinguish-magnetic-disturbance-from-technological-effects: 0, is #chapter, #part-of @solar-and-space-environment-science, #source "../sources/Space-weather-terrestrial-perspective-Pulkkinen.lingua#r_2FNNZHGFHTVJ1F40D3TWEF0GC6", #solar-and-space-environment-science "Verify-the-May-2024-storm-watch.lingua#r_6S219DXGBF41TWM3QF1K756QWH") { r_16H64XQ9Q01JHPVZS2Z1BRF41R
+**Read:** [Space weather, terrestrial perspective — Tuija Pulkkinen, Living Reviews in Solar Physics](../sources/Space-weather-terrestrial-perspective-Pulkkinen.lingua#r_2FNNZHGFHTVJ1F40D3TWEF0GC6). Read the sections on geomagnetically induced currents, radiation belts and the disturbed ionosphere.
+
+A rapid regional change of horizontal field induces an electric field through a frequency-dependent Earth conductivity response. A satellite at the same time encounters charged particles and variable thermospheric drag; a receiver on the ground samples phase delays and scintillation. Distinct measurements support these three effects. For two co-located receivers, the same TEC changes first-order group delay in proportion to inverse frequency squared: at 1.2 GHz the delay is 1.72 times its value at 1.575 GHz. A high Kp cannot supply the local conductivity, particle spectrum or TEC.
+
+**Work:** Construct an attribution table for a published disruption. Pair an effect-specific observable with a plausible non-solar cause, a control site or period and the metadata needed to distinguish them. Mark reports for which only a geomagnetic index is available.
+
+**Continue:** [Verify the May 2024 storm watch](Verify-the-May-2024-storm-watch.lingua#r_6S219DXGBF41TWM3QF1K756QWH).
+
+**Return:** [Solar and space-environment science](../Solar-and-space-environment-science.lingua#r_0CMC1K21QVZ8EHEKQJJ8RDP7J7).
+} r_16H64XQ9Q01JHPVZS2Z1BRF41R

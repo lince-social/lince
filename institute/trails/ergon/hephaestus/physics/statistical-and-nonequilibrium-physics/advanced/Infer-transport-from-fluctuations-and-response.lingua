@@ -1,0 +1,15 @@
+Import "../Statistical-and-nonequilibrium-physics.lingua"
+Import "../sources/Kinetic-Theory-Tong.lingua"
+Import "Test-fluctuation-relations-against-irreversible-work.lingua"
+
+Infer transport from fluctuations and response (@statphys-infer-transport-from-fluctuations-and-response: 0, is #chapter, #part-of @statistical-and-nonequilibrium-physics, #source "../sources/Kinetic-Theory-Tong.lingua#r_6MVW9FAJB0Q85JR40NWSSCCFBQ", #statistical-and-nonequilibrium-physics "Test-fluctuation-relations-against-irreversible-work.lingua#r_3MSGD32HVT44WWCDPS7EV602NM") { r_437RXGRVAVRM48V9F7RBZ8N0DF
+**Read:** [Kinetic Theory, lecture notes — David Tong](../sources/Kinetic-Theory-Tong.lingua#r_6MVW9FAJB0Q85JR40NWSSCCFBQ). Read the transport and collision sections. Distinguish the mean-free-path estimate from a transport collision integral.
+
+In linear response an equilibrium velocity autocorrelation gives D=(1/d)∫⟨v(t)·v(0)⟩dt. If a one-component autocorrelation is C₀exp(−t/τ), its area is C₀τ. Truncating at 2τ misses 13.5 percent even if time samples are exact. In Chapman–Enskog theory the molecular interaction sets angle- and speed-dependent scattering weights: many grazing collisions can matter less for momentum relaxation than fewer large-angle ones. A guessed hard-sphere radius cannot generally reproduce viscosity at all temperatures.
+
+**Work:** Compare diffusion inferred from long-time mean-square displacement and a correlation integral on one trajectory. Block resample whole trajectory segments. Vary cutoffs and compare the temperature dependence of an argon transport coefficient with the NIST source.
+
+**Continue:** [Test fluctuation relations against irreversible work](Test-fluctuation-relations-against-irreversible-work.lingua#r_3MSGD32HVT44WWCDPS7EV602NM).
+
+**Return:** [Statistical and nonequilibrium physics](../Statistical-and-nonequilibrium-physics.lingua#r_2NCC3TE3GE2MNZB7B55QMM2JYW).
+} r_437RXGRVAVRM48V9F7RBZ8N0DF

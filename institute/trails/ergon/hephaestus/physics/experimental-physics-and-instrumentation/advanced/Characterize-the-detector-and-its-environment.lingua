@@ -1,0 +1,15 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+Import "../sources/Particle-Detectors-at-Accelerators-PDG.lingua"
+Import "Design-a-blind-waveform-analysis.lingua"
+
+Characterize the detector and its environment (@experphys-characterize-the-detector-and-its-environment: 0, is #chapter, #part-of @experimental-physics-and-instrumentation, #source "../sources/Particle-Detectors-at-Accelerators-PDG.lingua#r_1ECFSNZ1DK06R25P2TV780NQVT", #experimental-physics-and-instrumentation "Design-a-blind-waveform-analysis.lingua#r_6CHX5DJEE4HDCZ6CRWTA6BGXNK") { r_3T1JCCFFJ72HHVVQWEC6WRWHSD
+**Read:** [Particle Detectors at Accelerators — Review of Particle Physics, PDG 2024](../sources/Particle-Detectors-at-Accelerators-PDG.lingua#r_1ECFSNZ1DK06R25P2TV780NQVT). Read PDG detector sections on gaseous detectors, calorimeters and Cherenkov radiation. Compare observable carriers and response functions.
+
+A gas detector infers passage from ionization; a calorimeter measures deposited energy; a Cherenkov counter constrains speed above βn=1. For n=1.33 the threshold β≈0.752. Detector response includes inefficiency, finite resolution and backgrounds. At a synchrotron, telescope or neutron facility, timing and geometry also depend on infrastructure shared across many instruments. Cryogenic measurements add thermal links, parasitic loads and thermometer calibration below 4 K. A stable controller reading may lag the sample if its thermal contact is poor.
+
+**Work:** Draw a signal and heat-flow diagram for one published instrument, including cryostat, refrigerator, thermometers and readout. Request or locate calibration curves, record maintenance dates and compare one physical signal with an independent monitor. Mark common components whose failure invalidates multiple channels.
+
+**Continue:** [Design a blind waveform analysis](Design-a-blind-waveform-analysis.lingua#r_6CHX5DJEE4HDCZ6CRWTA6BGXNK).
+
+**Return:** [Experimental physics and instrumentation](../Experimental-physics-and-instrumentation.lingua#r_6B235FF0NQSETNXHKF6HTVYN2E).
+} r_3T1JCCFFJ72HHVVQWEC6WRWHSD

@@ -294,6 +294,8 @@ pub struct SurfaceProbe {
 /// A program window: a placement whose content is a surface tree (02d §9.1 `WindowContent`).
 #[derive(Debug)]
 pub(crate) struct WindowContent {
+    /// Before an operator mounted this program. Restoring is possible even in flat mode.
+    before_mount: Option<Pose>,
     pub row: Row,
     pub tree: Vec<TreeSurface>,
     /// The Surface prims, Stage-encoded; rebuilt only when the tree's geometry changes.
@@ -1767,6 +1769,7 @@ impl<H: Host> Stage<H> {
             .write(row, self.shell.placements.root(row));
         let id = self.surfaces.windows.len() as u32;
         self.surfaces.windows.push(WindowContent {
+            before_mount: None,
             row,
             tree: Vec::new(),
             chunk: ArenaRange::EMPTY,
@@ -1782,6 +1785,59 @@ impl<H: Host> Stage<H> {
         self.set_window_tree(id, size, tree);
         self.row_appeared(row);
         Some(id)
+    }
+
+    /// Move the actual surface tree, keeping the window id and the client input
+    /// and callback paths. The panel occupies 70% of the limiting dimension.
+    pub fn mount_window(&mut self, window: u32, turn: Option<i8>) {
+        use lince_world::math::{Quat, Vec3};
+        let Some(row) = self.window_row(window) else {
+            return;
+        };
+        let i = row as usize;
+        let workspace = self.shell.placements.workspace[i];
+        let current = self.shell.placements.resolved[i];
+        let half = self.shell.placements.half_ext[i];
+        let old = &mut self.surfaces.windows[window as usize].before_mount;
+        let pose = if let Some(steps) = turn {
+            let Some(camera) = self
+                .shell
+                .views
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.workspace == workspace)
+                .find_map(|(v, _)| self.spatial.view(v as u32).map(|s| s.camera))
+            else {
+                return;
+            };
+            let mut pose = current;
+            if old.is_none() || steps == 0 {
+                old.get_or_insert(current);
+                let distance = 150.0f64.max(4.0 * camera.near as f64);
+                pose.pos = (camera.pos + camera.forward().as_dvec3() * distance).to_array();
+                pose.rot = camera.orient.to_array();
+                pose.scale = 0.7 * distance as f32
+                    / (camera.focal() * half[1].max(half[0] / camera.aspect).max(1.));
+            }
+            let yaw = Quat::from_axis_angle(Vec3::Y, f32::from(steps) * std::f32::consts::PI / 12.);
+            pose.rot = (Quat::from_array(pose.rot) * yaw).normalize().to_array();
+            pose
+        } else {
+            let Some(pose) = old.take() else {
+                return;
+            };
+            pose
+        };
+        let bounds = self.surfaces.windows[window as usize].bounds;
+        self.hold_back_row(row);
+        self.damage_row(row, &bounds);
+        self.shell.placements.resolved[i] = pose;
+        self.shell.placements.refresh_bounds(row);
+        self.tables
+            .roots
+            .write(row, self.shell.placements.root(row));
+        self.shell.mark_placements_changed(workspace);
+        self.damage_row(row, &bounds);
     }
 
     /// Replaces a window's surface tree (a popup opened, a subsurface moved) and its size.
@@ -2970,7 +3026,6 @@ impl<H: Host> Stage<H> {
             }
         }
         self.note_window_facing(view, visible);
-        self.tell_window_outputs();
     }
 
     /// Which of the windows view `view` draws uncovered at Live show it their front, so their
@@ -3003,6 +3058,8 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
+        // Camera motion can change density without changing a visible row or LOD.
+        self.tell_window_outputs();
     }
 
     /// `SurfaceEvent::WindowOutputs` for each mapped window whose outputs or preferred scale
@@ -3027,10 +3084,14 @@ impl<H: Host> Stage<H> {
                 // Bound the requested buffer by the compositor's supported dimensions.
                 let h = self.shell.placements.half_ext[win.row as usize];
                 let extent = (2.0 * h[0].max(h[1])).max(1.0);
-                let placed = self.shell.placements.resolved[win.row as usize].scale;
-                let projected = views[v].camera.zoom as f32
-                    * placed
-                    * outputs.get(o).map_or(1.0, |out| out.desc.scale);
+                let pose = &self.shell.placements.resolved[win.row as usize];
+                let projected = if let Some(room) = self.spatial.view(v as u32) {
+                    room_density(&room.camera, views[v].target.height() as f32, pose)
+                } else {
+                    views[v].camera.zoom as f32
+                        * pose.scale
+                        * outputs.get(o).map_or(1.0, |out| out.desc.scale)
+                };
                 scale = scale.max(projected.min(16384.0 / extent));
             }
             let scale_120 = if on == 0 {
@@ -3084,4 +3145,25 @@ pub(crate) fn faces_viewer(
             to_eye.dot(n) > 0.0
         }
     }
+}
+
+/// Maximum device pixels per window pixel at the panel centre. Differentiate
+/// x/z and y/z along each rotated local axis and take the largest singular
+/// value. Target height is already in device pixels, including output scale.
+fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) -> f32 {
+    use lince_world::math::{DVec3, Quat, Vec3};
+    let [r, d, f] = camera.view_rows();
+    let rel = (DVec3::from_array(pose.pos) - camera.pos).as_vec3();
+    let z = rel.dot(f).max(camera.near).max(1e-6);
+    let rot = Quat::from_array(pose.rot).normalize();
+    let axis = |v| {
+        let a = rot.rotate(v);
+        let tangent = a - rel * (a.dot(f) / z);
+        [r.dot(tangent), d.dot(tangent)]
+    };
+    let [a, c] = axis(Vec3::X);
+    let [b, d] = axis(Vec3::Y);
+    let stretch = 0.5 * ((a + d).hypot(c - b) + (a - d).hypot(c + b));
+    let density = stretch * pose.scale * camera.focal_px(height) / z;
+    2.0_f32.powf((density.clamp(0.125, 8.0).log2() * 8.0).round() / 8.0)
 }

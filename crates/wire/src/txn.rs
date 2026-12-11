@@ -671,6 +671,12 @@ pub enum ShellRequest {
         offer: Vec<crate::drag::DragData>,
         actions: crate::drag::DragActions,
     },
+    /// Mount a program on a room surface facing the current camera (zero),
+    /// rotate it in 15-degree steps, or restore its previous pose (None).
+    MountWindow {
+        window: WindowId,
+        turn: Option<i8>,
+    },
     /// The user confirmed closing these program windows (the delete dialog's Delete for the
     /// windows of `UiEvent::DeleteRequest`): each program is asked to close; it may ask to save
     /// first, and its window goes when it unmaps. An unmapped window is ignored (stage DS-48).

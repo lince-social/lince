@@ -1152,6 +1152,14 @@ fn same_camera(a: &Camera, b: &Camera) -> bool {
 }
 
 impl<H: Host> Stage<H> {
+    /// Actual shared World allocation and camera targets, accounted separately.
+    /// Returns (sets allocated, WorldMemory bytes, cameras, camera target bytes).
+    pub fn scale_geometry_memory(&self) -> (u64, u64, usize, u64) {
+        let s = &self.spatial.scale;
+        let targets = s.views.values().map(|e| e.target_bytes).sum();
+        (s.allocations, s.bytes, s.views.len(), targets)
+    }
+
     /// Adds a world the Stage can draw (the World workstream's model and meshes); its index.
     pub fn add_world(&mut self, world: World, meshes: Meshes) -> usize {
         self.spatial.worlds.push(WorldScene::new(world, meshes));
@@ -1749,6 +1757,8 @@ impl<H: Host> Stage<H> {
             if spatial.scale.wait.is_some_and(|w| w.ticket == d.ticket) {
                 spatial.scale.wait = None;
                 if let Ok(memory::Made::World(m)) = d.made {
+                    spatial.scale.bytes = m.bytes();
+                    spatial.scale.allocations += 1;
                     spatial.scale.gpu =
                         WorldBuffers::from_memory(gpu, pipes, staging, empty, m).ok();
                 }
@@ -1763,6 +1773,7 @@ impl<H: Host> Stage<H> {
             {
                 entry.wait = None;
                 if let Ok(memory::Made::Layer(m)) = d.made {
+                    entry.target_bytes = m.bytes();
                     entry.layer = WorldLayerGpu::from_memory(&mut bindings.textures, m).ok();
                 }
                 self.publish_scale_layers();

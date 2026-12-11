@@ -1079,6 +1079,19 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
                     ..Default::default()
                 },
             );
+            if m1.is_spatial(w, workspace) {
+                for (caption, turn) in [
+                    ("Mount in front of camera", Some(0)),
+                    ("Turn left 15°", Some(-1)),
+                    ("Turn right 15°", Some(1)),
+                    ("Turn over", Some(12)),
+                ] {
+                    look::button(w, list, caption, move |w| w.mount_window(window, turn));
+                }
+            }
+            look::button(w, list, "Restore window to canvas", move |w| {
+                w.mount_window(window, None)
+            });
         }
         if wins.len() > SHOWN {
             look::label(

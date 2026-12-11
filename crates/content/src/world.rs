@@ -1175,6 +1175,11 @@ impl World {
         self.shell.push(ShellRequest::Highlight { target });
     }
 
+    /// Zero faces the room camera, signed steps turn in 15 degrees, None unmounts.
+    pub fn mount_window(&mut self, window: lince_wire::WindowId, turn: Option<i8>) {
+        self.shell.push(ShellRequest::MountWindow { window, turn });
+    }
+
     /// Closes these program windows, as the user confirmed (the delete dialog's Delete for the
     /// windows of `ShellEvent::DeleteRequest`): each program is asked to close and may ask to
     /// save first; its window goes when it unmaps (stage DS-48).

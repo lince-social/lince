@@ -84,6 +84,8 @@ The December 5 headless release run lasted only a second for H2. Cards, dense te
 
 ### 009 · Pin a second presentation of the same content
 
+**Coded.** The live model face and HUD share the readout, with separate presentation handles. Inspect the 10,000-row grid at one, two and eight views using `Stage::scale_geometry_memory`. Verify focus transfer, reuse and release of the last resident.
+
 `crates/interface/src/scene_doc/presentations.rs` already binds the two presentations. The memory tests in `crates/world/src/presentation/tests.rs` do not measure a second rendered view. Put one presentation on a model face and pin the other in HUD pixels, with separate layout and focus.
 
 - Opening the HUD preserves typing focus. Type x once on the face, observe one revision in both and one shared readout creation followed by reuse. Closing the input owner restores previous focus. Closing the HUD leaves one lease and one resident. Closing the face releases the last lease and resident bytes without another edit.
@@ -105,6 +107,8 @@ Reuse 008. `crates/world/src/scale/tests.rs` covers both routes mathematically, 
 Check the 40 mm ball within 1 µm and 7 mm die within 0.1 µm in their local frames, and drawn sizes within 0.1 %. Hold a second view at the distant structure. Its near plane and the first view's should follow their own units (about 0.39 µm and 5 µm). Moving the second camera must leave the first picture unchanged.
 
 ### 026 · Use a Park application on a surface
+
+**Coded.** Mount, turn and restore now use projected pixel density for the selected application. Exercise the offer and callback checks in a nested session. Physical behavior and guest grant revocation still need the owner and two machines.
 
 `crates/stage/tests/facing_null.rs` covers back-facing callbacks. The scale calculation in `tell_window_outputs` in `crates/stage/src/stage/windows.rs` follows flat zoom. Let the operator mount and rotate a program window in the room, then use its projected pixel density for the offered scale. Reuse the room's eighth-octave steps and range of 1/8 to 8.
 

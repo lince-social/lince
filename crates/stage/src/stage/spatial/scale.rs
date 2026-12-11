@@ -19,6 +19,8 @@ const CAP: [u64; 4] = [196608, 131072, 16384, 1];
 
 #[derive(Default)]
 pub(crate) struct Layers {
+    pub(super) bytes: u64,
+    pub(super) allocations: u64,
     pub(crate) views: HashMap<u32, Entry>,
     pub(super) gpu: Option<WorldBuffers>,
     pub(super) wait: Option<memory::Wait>,
@@ -26,6 +28,7 @@ pub(crate) struct Layers {
 }
 
 pub(crate) struct Entry {
+    pub(super) target_bytes: u64,
     pub(super) layer: Option<WorldLayerGpu>,
     pub(super) wait: Option<memory::Wait>,
     target: Arc<ScaleView>,
@@ -94,6 +97,7 @@ impl<H: Host> Stage<H> {
         self.gfx.want_world_pipelines();
         let layers = &mut self.spatial.scale;
         let e = layers.views.entry(slot).or_insert_with(|| Entry {
+            target_bytes: 0,
             layer: None,
             wait: None,
             target: view.clone(),

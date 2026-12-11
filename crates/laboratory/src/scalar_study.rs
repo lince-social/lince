@@ -31,6 +31,8 @@ pub trait Study {
     const LABELS: &'static str;
     const DEFAULT: &'static str;
     const SOURCE: &'static str;
+    /// Applies only to the revision that computed this result.
+    const DOMAIN: &'static str = "";
     fn admits_source(source: &str) -> bool {
         source == Self::SOURCE
     }
@@ -48,7 +50,12 @@ pub fn evaluate<S: Study>(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, St
     {
         return Err("unsupported source revision, parameters longer than 800 bytes, or subdivisions outside 4–128".into());
     }
-    let output = S::solve(&s)?;
+    let mut output = S::solve(&s)?;
+    if !S::DOMAIN.is_empty() {
+        output.push('\n');
+        output.push_str(S::DOMAIN);
+        output.push_str(" · 4–128 subdivisions");
+    }
     Ok(format!(
         "{} · {} · {} subdivisions\n{}",
         S::METHOD,

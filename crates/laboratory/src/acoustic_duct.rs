@@ -5,6 +5,7 @@ impl Study for Method {
     const TITLE: &'static str = "Acoustic duct response";
     const LABELS: &'static str = "length_m  receiver_fraction  phase_cycles";
     const DEFAULT: &'static str = "1 0.25 0.375";
+    const DOMAIN: &'static str = "AD-161/1 · rigid lossless 1-D duct · single longitudinal mode · c 343 m/s · length 0.1–10 m · 0.001–2 periods";
     const SOURCE: &'static str = "duct@1";
     fn solve(s: &Specimen) -> Result<String, String> {
         let [l, pos, cycles] = s.parse()?;
@@ -18,8 +19,15 @@ impl Study for Method {
         let duration = 2. * l / c * cycles;
         let pi = std::f64::consts::PI;
         let exact = (pi * pos).cos() * (2. * pi * cycles).cos();
+        // The discrete cosine mode advances by 2 asin(CFL sin(pi/2n)).
+        // Bound pressure error by phase lag plus linear interpolation error.
+        let cfl = c * duration * n as f64 / (l * steps as f64);
+        let phase = 2. * steps as f64 * (cfl * (pi / (2. * n as f64)).sin()).asin();
+        let limit = (phase - 2. * pi * cycles).abs() + pi.powi(2) / (8. * (n * n) as f64) + 1e-10;
+        let comparison =
+            crate::study_input::comparison("Receiver pressure", value - exact, limit, "Pa");
         Ok(format!(
-            "Rigid ends · cosine initial pressure 1 Pa · f {:.4} Hz · receiver x={:.5} m\nPressure {value:.8} Pa at {duration:.6} s · reference {exact:.8} Pa · error {:.3e} Pa\n{steps} time steps · {} pressure values in three layers\nCoarser {} cells, {coarse_steps} steps: error {:.3e} Pa",
+            "Rigid ends · cosine initial pressure 1 Pa · f {:.4} Hz · receiver x={:.5} m\nPressure {value:.8} Pa at {duration:.6} s · reference {exact:.8} Pa · error {:.3e} Pa\n{steps} time steps · {} pressure values in three layers\nCoarser {} cells, {coarse_steps} steps: error {:.3e} Pa\n{comparison}",
             c / (2. * l),
             l * pos,
             (value - exact).abs(),

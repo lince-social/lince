@@ -1,108 +1,16 @@
-use lince_content::{
-    reactive::{RtExt, Signal},
-    rows::NodeIdx,
-    world::World,
-};
-use lince_controls::look;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use super::instrument::{Instrument, Task};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub(super) const PANEL: Instrument = Instrument {
+    title: TITLE,
+    caption: CAPTION,
+    initial: INITIAL,
+    actions: &ACTIONS,
+    done: DONE,
+    task: Task::StreamAudio(run),
 };
 
-#[derive(Default)]
-pub(super) struct Bench {
-    input: Option<String>,
-    cancel: Option<Arc<AtomicBool>>,
-    lines: Vec<String>,
-}
-
-pub(super) fn show(
-    w: &mut World,
-    body: NodeIdx,
-    state: &Rc<RefCell<Bench>>,
-    revision: Signal<u64>,
-) {
-    let bench = state.borrow();
-    look::label(w, body, look::TITLE, look::INK, TITLE);
-    let field = look::field(
-        w,
-        body,
-        CAPTION,
-        bench.input.as_deref().unwrap_or(INITIAL),
-        65536,
-    );
-    if let Some(f) = w.fields.get_mut(&field) {
-        f.field.multiline = true;
-    }
-    let row = look::wrap_row(w, body);
-    for action in ACTIONS {
-        let state = state.clone();
-        look::button(w, row, action, move |w| {
-            if state.borrow().cancel.is_some() {
-                return;
-            }
-            let input = look::field_text(w, field);
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut b = state.borrow_mut();
-                b.input = Some(input.clone());
-                b.cancel = Some(cancel.clone());
-                b.lines = vec!["Running".into()];
-            }
-            let reply = Rc::downgrade(&state);
-            w.job(
-                move || {
-                    let start = std::time::Instant::now();
-                    let result = run(action, &input, &cancel);
-                    (result, start.elapsed(), cancel.load(Ordering::Relaxed))
-                },
-                move |w, (result, elapsed, stopped)| {
-                    let Some(reply) = reply.upgrade() else { return };
-                    let mut b = reply.borrow_mut();
-                    b.cancel = None;
-                    b.lines = if stopped {
-                        vec!["Paused. Device grants released.".into()]
-                    } else {
-                        match result {
-                            Ok(mut rows) => {
-                                rows.insert(
-                                    0,
-                                    if action == ACTIONS[0] {
-                                        DONE.into()
-                                    } else {
-                                        "Device grants released".into()
-                                    },
-                                );
-                                rows.push(format!(
-                                    "Elapsed {:.3} ms",
-                                    elapsed.as_secs_f64() * 1000.
-                                ));
-                                rows
-                            }
-                            Err(e) => vec![e],
-                        }
-                    };
-                    let n = w.get(revision);
-                    w.set(revision, n + 1);
-                },
-            );
-            let n = w.get(revision);
-            w.set(revision, n + 1);
-        });
-    }
-    if let Some(cancel) = bench.cancel.clone() {
-        look::button(w, row, "Pause and revoke", move |_| {
-            cancel.store(true, Ordering::Relaxed)
-        });
-    }
-    for line in &bench.lines {
-        look::label(w, body, look::BODY, look::INK, line);
-    }
-}
 const TITLE: &str = "Live audio circuit";
 const CAPTION: &str = "Device sample rate Hz, RC seconds";
 const INITIAL: &str = "48000 0.000030056146685";
@@ -111,14 +19,6 @@ const ACTIONS: [&str; 2] = [
     "Grant microphone and output for 5 s",
 ];
 const DONE: &str = "Audio preflight complete";
-
-impl Drop for Bench {
-    fn drop(&mut self) {
-        if let Some(cancel) = &self.cancel {
-            cancel.store(true, Ordering::Release);
-        }
-    }
-}
 
 fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, String> {
     use crate::media::devices;
@@ -151,6 +51,9 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
         return Err(
             "Live capture and mixer require 48000 Hz. No rate conversion is enabled.".into(),
         );
+    }
+    if cancel.load(Ordering::Acquire) {
+        return Err("Live capture cancelled".into());
     }
     let _lease = devices::claim_microphone("Live audio circuit")?;
     let audio = devices::audio()?;

@@ -164,7 +164,7 @@ fn solve(
         inputs,
         source,
         hash: lince_laboratory::specimen::identity(bytes),
-        result,
+        result: format!("{result}\n{}", limits.summary()),
         section_png,
         milliseconds: start.elapsed().as_millis(),
         peak: report.counters.worker_memory_peak,

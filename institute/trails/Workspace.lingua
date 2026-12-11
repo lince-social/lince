@@ -44,6 +44,10 @@ The December 2026 review follows the source and tests through `635d28273`. Commi
 
 Keep measurements with the revision, build profile, hardware, workload, counters and observed limits. Mark an unavailable device, dataset, provider or skipped check as unverified. Run in a fresh profile with scratch HOME and XDG directories. Use a nested window in an existing session and leave the owner's Park session and data alone. The owner checks physical Park behavior.
 
+## Coding pass
+
+Entries marked **Coded** describe source changes only. Every change still needs a build and the checks under its stage. **Partial** names the remaining implementation. **Verification** means the implementation already has a path for the requested behavior and the next step is to exercise it. Keep failures and any resulting fixes with the same stage. Unmarked entries still await a coding review.
+
 ## Budgets
 
 | Budget | Target |
@@ -138,6 +142,8 @@ Check six indices per atom in submitted data and compare the disc radius to its 
 
 ### 055 · Design an appearance controlled by a parameter
 
+**Verification.** The embedded-image test provides a starting point. Collect per-frame transfer and wake counters before deciding whether any renderer change is needed.
+
 The pulse preview can look correct while it repeatedly uploads the same item. Extend `an_embedded_effect_shows_in_its_image_slot` in `crates/stage/tests/gated_gpu.rs` to animate the embedded effect for several hundred frames. Confirm rendered values change while per-item upload bytes, Content requests and Content wake-ups stay at zero after initialization. Count shared time updates separately. Change the uniform path only if the counters show repeated item writes.
 ## Sharing, delegation and generated scenes
 
@@ -166,6 +172,8 @@ Use 012 for the room requests in `crates/interface/src/driver/furnish_room.rs`. 
 Place a sofa and table, cancel a queued lamp, move the table by hand, then reopen. Check both pieces against the granted box, the final table pose and each receipt's actor. A late lamp answer must leave the room unchanged.
 
 ### 057 · Bind a control to an object action
+
+**Verification.** The existing Fiote host and typed binding need a successful delegated run and a cold reopen.
 
 `typed_gain_and_cancel` in `crates/interface/src/driver/action_binding.rs` covers the typed map. The host connection already exists in `crates/interface/src/driver/action_binding/delegated.rs`. Exercise a successful Fiote reply of 0.25 through that connection and compare the resulting 200 lm with the inspector at its default 800 lm maximum. Retain the refusal and cancellation paths.
 
@@ -209,6 +217,8 @@ Exercise content-addressed prefix reuse under the worker memory cap. Record chec
 
 ### 101 · Author a repeated material structure
 
+**Verification.** Reopen a persisted layup in a fresh process and compare the regenerated plies.
+
 The layup arithmetic in `crates/world/src/laminate.rs` is separate from the form persistence in `crates/interface/src/driver/laminate.rs`. Change the core to 3 mm, save and open the saved form in a fresh process. Compare every ply's order, material and thickness after regeneration, with six plies measuring 100 × 50 × 7 mm overall. Check the saved inputs as well as the displayed total.
 
 ### 136 · Apply a derived property to a selected object
@@ -220,6 +230,8 @@ Recompute 268.43955 kg/m³ for Motor and rigid load and leave without pressing A
 ## Places, images and cameras
 
 ### 080 · Make a composed place walkable
+
+**Verification.** Measure the existing walk and span queries against the box dimensions below.
 
 `underpass_and_appearance_gap` in `crates/interface/src/composed_walk.rs` checks arrival and counts spans. Compare the queried clearances with the authored box boundaries within one 0.05 m cell. The bridge spans floor 0 to ceiling 2.4 m. The opening is 1.5 m wide and 2.7 m high above ground. Walk a 1.7 m capsule of radius 0.25 m through it, check feet at 0.2 m on the step, and keep imagery alone impassable.
 
@@ -236,6 +248,8 @@ Replace appearance with additive support, then reverse the roles. Compare suppor
 Open the fragment offline with the originals unavailable. Check both credits, material and texture references and collision support. Place it twice in a fictional world, edit a private copy and compare the other instance and source to their original revisions.
 
 ### 084 · Travel from a globe to a local place
+
+**Verification.** Exercise the existing globe renderer and query missing relief. Check the image before changing the camera.
 
 The pole and dateline test in `crates/interface/src/globe_place.rs` checks coordinates. Project the rendered ball silhouette back to physical size with the recorded camera and distance. Require 40 mm within 0.5 mm at sufficient resolution. Reading the configured diameter would bypass the projection.
 
@@ -279,6 +293,8 @@ Reconstruct connectivity from both copper layers and plated drills. Use TO.P to 
 With motion present all three light. Open the return and only the powered lamp goes dark. Clear motion and only the constant lamp remains lit. Repeat at reduced detail, edit and undo the powered housing, and check its wiring and both other shapes remain unchanged.
 
 ### 075 · Verify adaptation after an offline reopen
+
+**Verification.** The package reader, writer and admission rules are already in use. Exercise the serialized path and invalid archives.
 
 `crates/interface/src/driver/panel/adaptation.rs` already serializes and reopens the timer package. The test in `crates/network-solver/src/policy.rs` calls `restore` directly. Round-trip an actual archive through JSON and `Policy::reopen`. Compare writer, model, boundary state, pending event, dwell, demand, history and the next step to an uninterrupted run. Reject a wrong writer or profile and history beyond 32 entries.
 
@@ -324,6 +340,8 @@ Compare the authored, functional and wired representations of that device in one
 
 ### 140 · Verify the lightweight physics viewer through reconnect
 
+**Verification.** Follow the existing panel through a reconnect and count any viewer-side simulation work.
+
 `stale_and_duplicate_requests_never_repeat_an_area_action` in `crates/dynamics/src/shared_view.rs` already verifies host deduplication, denial, conflicts and epoch refusal. Cover only the missing viewer sequence in `crates/interface/src/driver/panel/shared_area.rs`. Cross once at epoch 1 and retry. Disconnect and retain the cached observation. Renew the host epoch and reconnect at epoch 2. Retry the old input and require epoch refusal. The action count must stay one throughout and the viewer must start zero simulation workers.
 
 ### 141 · Replace a detailed mechanism with an aggregate
@@ -340,6 +358,8 @@ Check exact and between-snapshot targets against sequential replay. Scrub backwa
 
 ### 145 · Check elastic deformation at two resolutions
 
+**Verification.** The panel runs both resolutions. Extend coverage to measure refinement and check the stale display.
+
 Despite its name, `cantilever_refinement_and_support_refusal` in `crates/world/src/elasticity/mod.rs` sets only `fine: true`. Solve both resolutions for Bricks and Reference on the 160 × 10 × 10 mm B12 cantilever with root clamp and end traction. Compare tip deflection and midpoint stress errors to the same reference. Require decreasing error, fine errors within 1 %, residual below 1e-6 and reaction balancing the load.
 
 Use Refinement study to show both rows. Check free degrees of freedom, bytes and elapsed time per tier against the run and mark the displayed result stale after changing a parameter.
@@ -351,6 +371,8 @@ Use Refinement study to show both rows. Check free degrees of freedom, bytes and
 For the existing 15 Å control, record the mode count, matched observations and measured Pearson correlation. Check the six rigid modes assumption for the chosen structure. Compare with an independent reference using a stated numerical tolerance and verify offline repeatability. A typical correlation range from other structures cannot serve as this file's expected value.
 
 ### 154–161 and 163–165 · Show where each method applies
+
+**Coded.** New results carry method-specific bounds, reference comparisons and the worker ceilings from the request. Prior receipts retain their original text. Review the numerical targets below against actual runs, including the 1 % full-settlement target in 157 and the 1 µK root and 1 % energy targets in 163. The energy target has a 1 nJ floor. These targets are provisional.
 
 The solvers already report results. A reader also needs the supported inputs, reference, error tolerance and worker limit beside that result. Use `crates/laboratory/src/scalar_study.rs` and the two report paths in `crates/interface/src/driver/specialist_study.rs` and `crates/interface/src/driver/science_study.rs`. Derive limits from the admitted request. Each run allows one core, four tasks and 30 s. Memory is 256 MiB for 154–161 and 128 MiB for 163–165. Scalar studies accept 4–128 subdivisions.
 
@@ -372,9 +394,13 @@ For each row check a reference result, the displayed limits and one input outsid
 
 ### 171 · Observe a calibrated growth model
 
+**Verification.** Exercise the existing treatment restrictions and appearance independence.
+
 `crates/laboratory/src/spruce_growth.rs` already restricts treatments and rejects unknown fields. Test that drought names ozone and control as the available treatments and that an extra co2_ppm field is refused. Hold the Sitka dataset digest, tree, treatment and day fixed. Change only the authored appearance outside the model input and rerun. Compare prediction and band, and retain the appearance disclosure.
 
 ### 175 · Locate a body at a specified epoch
+
+**Verification.** The reader and residual calculation exist. The authored segment, kernel comparison and worker refusal still need coverage.
 
 `crates/laboratory/src/planet_position.rs` computes three Horizons residuals when supplied the expected kernel. Test the SPK type-2 Chebyshev reader on a small authored segment with known coefficients and endpoint values. Check unsupported scales, epochs outside the reviewed interval and exhausted worker allowance.
 
@@ -385,17 +411,25 @@ These checks exercise existing tools through the controls in `crates/interface/s
 
 ### 183 · Measure a circuit's AC response
 
+**Coded.** The sweep reports separate gain and phase verdicts and rejects nonfinite responses.
+
 `crates/interface/src/driver/panel/ac_sweep.rs` computes maximum gain and phase errors. Give them pass limits. In `crates/network-solver/src/ac.rs` sweep 1,000 Ω and 1 µF at 0.1, 1 and 10 times the pole. Compare magnitudes 0.9950371902, 0.7071067812 and 0.0995037190 within 1e-7, and phases −5.710593°, −45° and −84.289407° within 1e-5°. Require ResourceLimit at 513 points and InvalidModel for the diode. Show both tolerances and the failing quantity if exceeded.
 
 ### 184 · Estimate noise over a frequency band
+
+**Coded.** The panel compares the solver with an independent midpoint integral and density formula. Doubling the band reports the RMS ratio.
 
 `crates/network-solver/src/noise.rs` separates density from integrated variance. At 1 kΩ and 300 K without capacitance check 1.6567788e-17 V²/Hz and 1.2871592e-7 V RMS over 0–1 kHz within 1e-5 relative. Double the band and expect √2 times the RMS. Add 1 µF and compare the 0–159.154943 Hz variance with π/4 of the flat variance over that same band. Show reference and relative error in `crates/interface/src/driver/panel/noise_band.rs` and verify 513 bins are refused.
 
 ### 185 · Inspect the spectrum of a captured signal
 
+**Coded.** The shared instrument panel keeps the last completed spectrum across cancellation or refusal. Verify the existing FFT against the bins below.
+
 For `crates/network-instruments/src/spectrum.rs` use the `crates/interface/src/driver/panel/capture_fft.rs` input of 1,024 samples spaced 125,000 ns apart. A 500 Hz, 0.75 V tone at 8 kHz must give 0.75 V peak in bin 64 within 1e-8 relative. Check coherent gain correction with periodic Hann and 0.375 V in bins 63 and 65. A 4,500 Hz tone aliases to bin 448 and must show the Nyquist warning. Refuse 65,537 samples and an in-range non-power-of-two count.
 
 ### 186 · Pass a saved audio signal through a circuit
+
+**Coded.** The conversion keeps the temporary receipt guarded until the WAVE is published. Check cancellation and reopen on disk.
 
 `crates/av/src/audio/circuit.rs` preflights the filter. Exercise the file path in `crates/interface/src/driver/panel/offline_circuit.rs` in a scratch directory. For a half-scale impulse at 48 kHz and RC = 1 / (48,000 × ln 2) seconds, read back PCM16 values [8192, 4096, 2048, 1024] with end-of-hold timing. Reopen the written experiment and compare method, source, rate and samples.
 
@@ -403,17 +437,23 @@ Reject stereo, 8-bit audio, duration over 10 s and an experiment over 8,000,000 
 
 ### 188 · Run firmware for another MCU architecture
 
+**Coded.** The instrument panel forwards cancellation to the confined worker and preserves the last trace. Exercise the existing assembly, ELF and quota paths.
+
 `crates/laboratory/src/avr_gpio.rs` self-checks the reference before execution. Independently compare assembly words, a minimal AVR ELF32 and execution. At 16 MHz PB0 starts at Z and changes to 0, 1 and 0 at 125, 250 and 437.5 ns. Compare two programs for trace isolation.
 
 Verify unsupported peripherals and opcodes are refused. Check the 1,024-edge retention limit and the 65,536-instruction limit with a looping program. Distinguish quota exhaustion from cancellation in the panel.
 
 ### 189 · Use an HDL-defined digital part
 
+**Coded.** The panel keeps the prior trace on cancellation or refusal. Exercise the existing logic and resource limits.
+
 `crates/mixed-signal/src/hdl.rs` already checks an AND gate and flip-flop hold. Drive conflicting values on one net and require X, then release both for Z. Reject unsupported behavioral syntax and combinational feedback such as `not a a`.
 
 Check the 64-net, 64-cell and 64 KiB source bounds. Test delivery and retained-trace quotas of 4,096 independently and exercise the 64-microstep causal depth guard. Preserve the first failing reason on the panel.
 
 ### 190 · Inspect a bounded RF circuit response
+
+**Coded.** A nonfinite response or an excessive complex error now fails the sweep. Verify the calibrated network and range refusals.
 
 `crates/interface/src/driver/panel/rf_ports.rs` already reports maximum complex error and solve count. Enforce an error limit of 1e-7. With equal 50 Ω ports, series 50 Ω and 1 µH at 7,957,747.154594767 Hz, require S21 = S12 = 0.6 − 0.2j and S11 = S22 = 0.4 + 0.2j. Verify both directions, two solves per frequency and elapsed time. Refuse 513 points and frequencies outside 1 kHz–100 MHz.
 
@@ -457,6 +497,8 @@ The ten workflows below come from the former core acceptance contracts. Run them
 Run with at least 1,000,000 postings and 100,000 occurrences. Include 10× and 100× workload results. Check each workflow's slowdown and the session memory peak against the chosen limits. Keep an unmeasured or failing row open with its owning stage. Compare against each isolated run to identify which concurrent activity caused a regression.
 
 ## Measurements and device checks
+
+**Verification.** All thirteen entries here need a reference run. Any added instrumentation is identified under its stage.
 
 These items need observations on the stated system. Use release builds for timing. Include any missing counters or assertions needed to distinguish success from a skipped test. Keep results separate from feature changes.
 
@@ -509,6 +551,8 @@ Run `cargo test --locked --release -p lince-ecad --test b43 b43_frame_budget -- 
 `crates/interface/src/driver/rigid.rs` checks that the two timing rows exist. In Laboratory's Jointed body use Measure step cost on the reference machine. Record µs per step over 120 steps for one hinged arm (two bodies) and ten (20 bodies, ten joints). Compare like-for-like simulation cost separately from rendering.
 
 ### 187 · Check live audio timing and release of device grants
+
+**Coded.** The panel checks cancellation before device acquisition and keeps the last completed reading on pause. The hardware grant, disconnect and queue measurements remain outstanding.
 
 `crates/interface/src/driver/panel/live_circuit.rs` can verify the 48 kHz step and impulse preflight within 1e-10 and refuse a live 44,100 Hz request before opening any device. Test those paths offline. With a five-second microphone and output grant at 48 kHz, record peak software queue delay and dropped, lost and starved frames. Pause and revoke must release the microphone. Disconnect the output during a separate run and check the diagnostic.
 } r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ

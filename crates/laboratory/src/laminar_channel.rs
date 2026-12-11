@@ -34,6 +34,7 @@ impl Study for Method {
     const LABELS: &'static str =
         "gap_m viscosity_Pa_s gradient_Pa/m density_kg/m³ [| no-slip relative_residual_limit]";
     const DEFAULT: &'static str = "0.002 0.01 100 1000";
+    const DOMAIN: &'static str = "PF-160/1 · fully developed incompressible flow · parallel no-slip plates · unit width · Re below 1000";
     const SOURCE: &'static str = "channel@1";
     fn solve(s: &Specimen) -> Result<String, String> {
         let mut input = s.clone();
@@ -81,8 +82,35 @@ impl Study for Method {
         let exact = g * h.powi(3) / (12. * mu);
         let peak = fine.u.iter().copied().fold(0., f64::max);
         let mass = rho * fine.flux;
+        let profile_error = fine
+            .u
+            .iter()
+            .enumerate()
+            .map(|(i, &value)| {
+                let x = h * i as f64 / n as f64;
+                (value - g * x * (h - x) / (2. * mu)).abs()
+            })
+            .fold(0., f64::max);
+        // Uniform trapezoidal integration of the parabola loses 1/n²
+        // of the exact flux. The momentum residual bounds the nodal error.
+        let comparison = [
+            crate::study_input::comparison("Momentum", fine.residual, g * tol, "Pa/m"),
+            crate::study_input::comparison(
+                "Profile",
+                profile_error,
+                g * h * h * (tol + 1e-12) / (8. * mu),
+                "m/s",
+            ),
+            crate::study_input::comparison(
+                "Flux",
+                fine.flux - exact,
+                exact * (1. / (n * n) as f64 + tol + 1e-12),
+                "m²/s",
+            ),
+        ]
+        .join("\n");
         Ok(format!(
-            "Unit-width flux {:.8e} m²/s · Poiseuille reference {exact:.8e} · peak {peak:.6} m/s\nFlux error at {} and {n} cells: {:.4e}, {:.4e} m²/s\nFully developed inlet and outlet mass flux both {mass:.8e} kg/(m·s), net 0 · momentum residual {:.3e} Pa/m · Re {re:.2}\nWall to wall velocities (m/s): {:?}",
+            "Unit-width flux {:.8e} m²/s · Poiseuille reference {exact:.8e} · peak {peak:.6} m/s\nFlux error at {} and {n} cells: {:.4e}, {:.4e} m²/s\nFully developed inlet and outlet mass flux both {mass:.8e} kg/(m·s), net 0 · momentum residual {:.3e} Pa/m · Re {re:.2}\nWall to wall velocities (m/s): {:?}\n{comparison}",
             fine.flux,
             n / 2,
             (coarse.flux - exact).abs(),

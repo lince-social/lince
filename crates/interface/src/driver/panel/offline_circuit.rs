@@ -1,105 +1,15 @@
-use lince_content::{
-    reactive::{RtExt, Signal},
-    rows::NodeIdx,
-    world::World,
-};
-use lince_controls::look;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use super::instrument::{Instrument, Task};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub(super) const PANEL: Instrument = Instrument {
+    title: TITLE,
+    caption: CAPTION,
+    initial: INITIAL,
+    actions: &ACTIONS,
+    done: DONE,
+    task: Task::ConvertAudio(run),
 };
 
-#[derive(Default)]
-pub(super) struct Bench {
-    input: Option<String>,
-    cancel: Option<Arc<AtomicBool>>,
-    lines: Vec<String>,
-}
-
-pub(super) fn show(
-    w: &mut World,
-    body: NodeIdx,
-    state: &Rc<RefCell<Bench>>,
-    revision: Signal<u64>,
-) {
-    let bench = state.borrow();
-    look::label(w, body, look::TITLE, look::INK, TITLE);
-    let field = look::field(
-        w,
-        body,
-        CAPTION,
-        bench.input.as_deref().unwrap_or(INITIAL),
-        65536,
-    );
-    if let Some(f) = w.fields.get_mut(&field) {
-        f.field.multiline = true;
-    }
-    let row = look::wrap_row(w, body);
-    for action in ACTIONS {
-        let state = state.clone();
-        look::button(w, row, action, move |w| {
-            if state.borrow().cancel.is_some() {
-                return;
-            }
-            let input = look::field_text(w, field);
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut b = state.borrow_mut();
-                b.input = Some(input.clone());
-                b.cancel = Some(cancel.clone());
-                b.lines = vec!["Running".into()];
-            }
-            let reply = state.clone();
-            w.job(
-                move || {
-                    let start = std::time::Instant::now();
-                    let result = run(action, &input, &cancel);
-                    (result, start.elapsed(), cancel.load(Ordering::Relaxed))
-                },
-                move |w, (result, elapsed, stopped)| {
-                    let mut b = reply.borrow_mut();
-                    b.cancel = None;
-                    b.lines = if stopped {
-                        vec!["Cancelled".into()]
-                    } else {
-                        match result {
-                            Ok(mut rows) => {
-                                if let Some(path) =
-                                    rows.iter().find_map(|s| s.strip_prefix("Experiment "))
-                                {
-                                    b.input = Some(format!("{path}\n"));
-                                }
-                                rows.insert(0, DONE.into());
-                                rows.push(format!(
-                                    "Elapsed {:.3} ms",
-                                    elapsed.as_secs_f64() * 1000.
-                                ));
-                                rows
-                            }
-                            Err(e) => vec![e],
-                        }
-                    };
-                    let n = w.get(revision);
-                    w.set(revision, n + 1);
-                },
-            );
-            let n = w.get(revision);
-            w.set(revision, n + 1);
-        });
-    }
-    if let Some(cancel) = bench.cancel.clone() {
-        look::button(w, row, "Cancel", move |_| {
-            cancel.store(true, Ordering::Relaxed)
-        });
-    }
-    for line in &bench.lines {
-        look::label(w, body, look::BODY, look::INK, line);
-    }
-}
 const TITLE: &str = "Saved audio circuit";
 const CAPTION: &str = "Input WAV path, output path, R Ω and C F on separate lines";
 const INITIAL: &str = "reference\n\n1000\n0.000000030056146685";
@@ -250,13 +160,16 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelled".into());
     }
+    // Publish the audio only after the record exists. Keep the temporary
+    // record guarded so a failed no-clobber rename leaves no orphan.
+    let record = manifest.into_temp_path();
     let file: PathBuf = if dest.is_empty() {
         output.keep().map_err(|e| e.to_string())?.1
     } else {
         output.persist_noclobber(dest).map_err(|e| e.to_string())?;
         dest.into()
     };
-    let (_, record) = manifest.keep().map_err(|e| e.to_string())?;
+    let record = record.keep().map_err(|e| e.to_string())?;
     Ok(vec![
         format!(
             "{} · {} Hz · {} mono samples · source {} · end-of-hold timing",

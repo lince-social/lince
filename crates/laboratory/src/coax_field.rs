@@ -49,13 +49,27 @@ fn evaluate(data: &[u8], p: &[u8], draw: bool) -> Answer {
     let n = integer(&n, "radial intervals", 8..=2048)? as usize;
     let coarse = solve(a, b, v, eps, n);
     let fine = solve(a, b, v, eps, 2 * n);
-    let exact = TAU * eps * v / (b / a).ln();
+    let log_ratio = ((b - a) / a).ln_1p();
+    let exact = TAU * eps * v / log_ratio;
+    // Bound the midpoint quadrature of 1/r using its maximum second
+    // derivative on each ring. Convert the resistance error to C/m via
+    // |Q_h - Q| = |Q_h| |R_h - R| / R, allowing for roundoff in the sum.
+    let cells = 2 * n;
+    let dr = (b - a) / cells as f64;
+    let bound = (0..cells)
+        .map(|i| (dr / (a + i as f64 * dr)).powi(3) / 12.)
+        .sum::<f64>();
+    let tolerance = fine.charge.abs() * (bound / log_ratio + 8. * cells as f64 * f64::EPSILON);
+    let check = comparison("Line charge", fine.charge - exact, tolerance, "C/m");
     let mut report = format!(
         "Inner conductor {v} V · outer conductor grounded · axial symmetry\nLine charge {:.9e} C/m · analytic {exact:.9e} C/m\nMax potential error at {n} and {} cells: {:.7e} and {:.7e} V",
         fine.charge,
         2 * n,
         coarse.max_error,
         fine.max_error
+    );
+    report += &format!(
+        "\nHomogeneous dielectric · perfect conductors · 1 < b/a ≤ 12 · no fringing or axial variation\n2πεV/ln(b/a) · midpoint allowance on {cells} rings\n{check}"
     );
     for k in 0..=4 {
         let i = 2 * n * k / 4;

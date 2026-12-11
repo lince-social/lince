@@ -37,6 +37,7 @@ impl Study for Method {
     const LABELS: &'static str =
         "final stress_Pa iterations tolerance [| step to interrupt and retry]";
     const DEFAULT: &'static str = "100 32 0.0000000001";
+    const DOMAIN: &'static str = "TC-159/1 · one reversible axial element, no heat flux · K 10000 Pa, β 20 Pa/K, C 50 J/m³K, T₀ 300 K · ±100 Pa";
     const SOURCE: &'static str = "thermoelastic@1";
     fn solve(s: &Specimen) -> Result<String, String> {
         let mut spec = s.clone();
@@ -96,8 +97,18 @@ impl Study for Method {
             accepted = next;
         }
         let exact = force / (K + BETA * BETA * INITIAL_K / CAPACITY);
+        // The accepted temperature mismatch bounds the constitutive stress
+        // error by beta * tol. Use the smaller uncoupled modulus for the bound.
+        let strain_check = crate::study_input::comparison(
+            "Axial strain",
+            accepted.strain - exact,
+            BETA * tol / K + 1e-14,
+            "",
+        );
+        let comparison =
+            format!("Convergence below {tol:.3e} K · cap {cap} iterations\n{strain_check}");
         Ok(format!(
-            "Ramp duration 1 s · final stress {force:.3} Pa · strain {:.8} · ΔT {:.8} K\nIndependent strain {exact:.8} · error {:.3e} · interface balance {max_balance:.3e} J/m³ · {iters} iterations{recovery}",
+            "Ramp duration 1 s · final stress {force:.3} Pa · strain {:.8} · ΔT {:.8} K\nIndependent strain {exact:.8} · error {:.3e} · interface balance {max_balance:.3e} J/m³ · {iters} iterations{recovery}\n{comparison}",
             accepted.strain,
             accepted.temperature_change,
             (accepted.strain - exact).abs()

@@ -78,6 +78,7 @@ mod draft_work;
 mod elasticity;
 mod fabrication;
 mod hdl_part;
+mod instrument;
 mod lamp_equivalent;
 mod live_circuit;
 pub(super) mod material_file;
@@ -1651,43 +1652,43 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, analysis_row, "AC response", move |w| {
             w.set(page, Page::AcSweep)
         });
-        let ac_sweep_state = Rc::new(RefCell::new(ac_sweep::Bench::default()));
+        let ac_sweep_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let ac_sweep_revision = w.signal(0u64);
         look::button(w, analysis_row, "Thermal noise", move |w| {
             w.set(page, Page::NoiseBand)
         });
-        let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
+        let noise_band_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let noise_band_revision = w.signal(0u64);
         look::button(w, analysis_row, "RF network", move |w| {
             w.set(page, Page::RfPorts)
         });
-        let rf_ports_state = Rc::new(RefCell::new(rf_ports::Bench::default()));
+        let rf_ports_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let rf_ports_revision = w.signal(0u64);
         look::button(w, analysis_row, "Capture spectrum", move |w| {
             w.set(page, Page::CaptureFft)
         });
-        let capture_fft_state = Rc::new(RefCell::new(capture_fft::Bench::default()));
+        let capture_fft_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let capture_fft_revision = w.signal(0u64);
         let firmware_row = look::wrap_row(w, shelf);
         look::button(w, firmware_row, "AVR GPIO", move |w| {
             w.set(page, Page::AvrGpio)
         });
-        let avr_gpio_state = Rc::new(RefCell::new(avr_gpio::Bench::default()));
+        let avr_gpio_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let avr_gpio_revision = w.signal(0u64);
         look::button(w, firmware_row, "HDL part", move |w| {
             w.set(page, Page::HdlPart)
         });
-        let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
+        let hdl_part_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let hdl_part_revision = w.signal(0u64);
         look::button(w, firmware_row, "Saved audio circuit", move |w| {
             w.set(page, Page::OfflineCircuit)
         });
-        let offline_circuit_state = Rc::new(RefCell::new(offline_circuit::Bench::default()));
+        let offline_circuit_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let offline_circuit_revision = w.signal(0u64);
         look::button(w, firmware_row, "Live audio circuit", move |w| {
             w.set(page, Page::LiveCircuit)
         });
-        let live_circuit_state = Rc::new(RefCell::new(live_circuit::Bench::default()));
+        let live_circuit_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let live_circuit_revision = w.signal(0u64);
         // The board revision's and the powered lamp's benches (stages 069-073) on a line of their
         // own, under the panel's 616 px: the benches' line above is already full.
@@ -2349,42 +2350,50 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
                 Page::AcSweep => {
                     w.get(ac_sweep_revision);
-                    w.untrack(|w| ac_sweep::show(w, body, &ac_sweep_state, ac_sweep_revision));
+                    w.untrack(|w| {
+                        ac_sweep::PANEL.show(w, body, &ac_sweep_state, ac_sweep_revision)
+                    });
                     return;
                 }
                 Page::NoiseBand => {
                     w.get(noise_band_revision);
                     w.untrack(|w| {
-                        noise_band::show(w, body, &noise_band_state, noise_band_revision)
+                        noise_band::PANEL.show(w, body, &noise_band_state, noise_band_revision)
                     });
                     return;
                 }
                 Page::CaptureFft => {
                     w.get(capture_fft_revision);
                     w.untrack(|w| {
-                        capture_fft::show(w, body, &capture_fft_state, capture_fft_revision)
+                        capture_fft::PANEL.show(w, body, &capture_fft_state, capture_fft_revision)
                     });
                     return;
                 }
                 Page::AvrGpio => {
                     w.get(avr_gpio_revision);
-                    w.untrack(|w| avr_gpio::show(w, body, &avr_gpio_state, avr_gpio_revision));
+                    w.untrack(|w| {
+                        avr_gpio::PANEL.show(w, body, &avr_gpio_state, avr_gpio_revision)
+                    });
                     return;
                 }
                 Page::HdlPart => {
                     w.get(hdl_part_revision);
-                    w.untrack(|w| hdl_part::show(w, body, &hdl_part_state, hdl_part_revision));
+                    w.untrack(|w| {
+                        hdl_part::PANEL.show(w, body, &hdl_part_state, hdl_part_revision)
+                    });
                     return;
                 }
                 Page::RfPorts => {
                     w.get(rf_ports_revision);
-                    w.untrack(|w| rf_ports::show(w, body, &rf_ports_state, rf_ports_revision));
+                    w.untrack(|w| {
+                        rf_ports::PANEL.show(w, body, &rf_ports_state, rf_ports_revision)
+                    });
                     return;
                 }
                 Page::OfflineCircuit => {
                     w.get(offline_circuit_revision);
                     w.untrack(|w| {
-                        offline_circuit::show(
+                        offline_circuit::PANEL.show(
                             w,
                             body,
                             &offline_circuit_state,
@@ -2396,7 +2405,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::LiveCircuit => {
                     w.get(live_circuit_revision);
                     w.untrack(|w| {
-                        live_circuit::show(w, body, &live_circuit_state, live_circuit_revision)
+                        live_circuit::PANEL.show(
+                            w,
+                            body,
+                            &live_circuit_state,
+                            live_circuit_revision,
+                        )
                     });
                     return;
                 }

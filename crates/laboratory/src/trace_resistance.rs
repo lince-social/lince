@@ -69,12 +69,13 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
     let reference = if id == 4 {
         let expected = 5e-3 / (58.0e6 * 0.30e-3 * t * 1e-6);
         let residual = ohms - expected;
+        let check = comparison("Track 4 resistance", residual, 1e-4 * expected, "Ω");
         format!(
-            "Drawing 5 mm × 0.30 mm · IACS 58.0 MS/m reference {expected:.9} Ω · residual {residual:.3e} Ω ({:.4} %, tolerance 0.01 %)",
+            "Drawing 5 mm × 0.30 mm · IACS 58.0 MS/m reference {expected:.9} Ω · residual {residual:.3e} Ω ({:.4} %, tolerance 0.01 %)\n{check}",
             100. * residual / expected
         )
     } else {
         "Independent drawing checkpoint belongs to track 4".into()
     };
-    Ok(format!("B{} rev {} · {net} · top track {id} · {:?} → {:?} nm\n20 °C · DC · {length} nm · {ohms:.9} Ω\n{reference}\nIdeal load {:.8} V · with trace {:.8} V · drop {:.8} V · current {current:.8} A",f.id,f.revision,c.at,end,supply,current*load,current*ohms).into_bytes())
+    Ok(format!("B{} rev {} · {net} · top track {id} · {:?} → {:?} nm\n20 °C · DC · top copper 10–100 µm · excludes vias, AC and bottom tracks\n{length} nm · {ohms:.9} Ω\n{reference}\nIdeal load {:.8} V · with trace {:.8} V · drop {:.8} V · current {current:.8} A",f.id,f.revision,c.at,end,supply,current*load,current*ohms).into_bytes())
 }

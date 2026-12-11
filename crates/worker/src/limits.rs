@@ -22,6 +22,17 @@ pub struct Limits {
 }
 
 impl Limits {
+    /// Record the requested resource ceiling separately from observed use.
+    pub fn summary(&self) -> String {
+        format!(
+            "Worker limits · {} core(s) · {} MiB · {} tasks · {} s wall",
+            self.cores,
+            self.memory / MIB,
+            self.processes,
+            self.wall.as_secs()
+        )
+    }
+
     /// The ceilings of the architecture's "Worker ceilings" table, by cluster. They are estimates:
     /// the first stage of each cluster replaces its ceiling with a measured cap; raising one is an
     /// owner decision. Task counts and wall times are this crate's starting values.

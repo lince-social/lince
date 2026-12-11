@@ -273,6 +273,8 @@ Replace appearance with additive support, then reverse the roles. Compare suppor
 
 ### 083 · Move a fragment into a different world
 
+**Coded.** Selection accepts two compatible offline packages. It previews boundary crossings per object and keeps whole intersecting objects. Compare expected tile primitives, textures, material bindings, credits and collision payloads against the reopened package. Opaque raw payloads are counted separately.
+
 `crates/interface/src/place_fragment.rs` covers offline reuse of one source. Place a selection box across two attributed sources. Clip crossing geometry or identify the cut boundary in the preview. Record expected source, primitive, texture and material counts from the input before extracting.
 
 Open the fragment offline with the originals unavailable. Check both credits, material and texture references and collision support. Place it twice in a fictional world, edit a private copy and compare the other instance and source to their original revisions.

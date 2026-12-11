@@ -2691,6 +2691,9 @@ impl<H: Host> Stage<H> {
                     pixels,
                 } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
+                ShellRequest::ScaleView { slot, view, timing } => {
+                    self.show_scale_view(slot, view, timing)
+                }
                 ShellRequest::Stream { slot, source } => self.attach_stream(slot, source),
                 ShellRequest::EffectPreview {
                     slot,

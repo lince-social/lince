@@ -62,6 +62,7 @@ mod motion;
 /// Orbit, Fly and Walk in a standalone room (Workspace stage 023).
 pub mod navigate;
 pub(crate) mod pick;
+pub(super) mod scale;
 mod volume;
 pub use camera::CameraProbe;
 pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
@@ -1043,6 +1044,7 @@ fn splat_log() -> bool {
 /// The Stage's worlds and spatial views.
 #[derive(Default)]
 pub(crate) struct Spatial {
+    pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
     /// Per row, the scale its face's demand last carried, in eighth octaves (round(8·log2), 1/8 to
@@ -1744,6 +1746,28 @@ impl<H: Host> Stage<H> {
             let _ = frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings);
             let staging = frames.staging_ring().buffer.handle;
             let empty = bindings.textures.empty_view();
+            if spatial.scale.wait.is_some_and(|w| w.ticket == d.ticket) {
+                spatial.scale.wait = None;
+                if let Ok(memory::Made::World(m)) = d.made {
+                    spatial.scale.gpu =
+                        WorldBuffers::from_memory(gpu, pipes, staging, empty, m).ok();
+                }
+                self.publish_scale_layers();
+                return true;
+            }
+            if let Some(entry) = spatial
+                .scale
+                .views
+                .values_mut()
+                .find(|e| e.wait.is_some_and(|w| w.ticket == d.ticket))
+            {
+                entry.wait = None;
+                if let Ok(memory::Made::Layer(m)) = d.made {
+                    entry.layer = WorldLayerGpu::from_memory(&mut bindings.textures, m).ok();
+                }
+                self.publish_scale_layers();
+                return true;
+            }
             let Spatial {
                 worlds,
                 views,

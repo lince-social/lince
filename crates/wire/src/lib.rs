@@ -82,6 +82,7 @@ pub mod magnify;
 pub mod mapped;
 pub mod media;
 pub mod overlay;
+pub mod scale;
 pub mod screen;
 pub mod stepping;
 pub mod sync;

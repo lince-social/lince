@@ -352,6 +352,12 @@ pub enum ShellRequest {
     DropImage {
         slot: u32,
     },
+    /// Replace the World picture of an embedded view. DropImage releases its layer.
+    ScaleView {
+        slot: u32,
+        view: std::sync::Arc<crate::scale::ScaleView>,
+        timing: Option<std::sync::Arc<crate::scale::ScaleDeadline>>,
+    },
     /// The frames of a media stream are shown in image slot `slot` from now on (a slot Content
     /// allocated, at or above `slots::SURFACE`, named by `Image` prims as a picture's is): the
     /// Stage takes the frame to show from `source` at each latch, by the source's clock, and

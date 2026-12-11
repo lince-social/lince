@@ -540,6 +540,7 @@ impl<H: Host> Stage<H> {
         let spatial_out = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]);
         if spatial_out
             || !self.spatial.flat.is_empty()
+            || !self.spatial.scale.views.is_empty()
             || self.spatial.worlds.iter().any(|w| w.gpu.is_some())
         {
             self.gfx.want_world_pipelines();
@@ -554,6 +555,7 @@ impl<H: Host> Stage<H> {
 
         let worlds = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o])
             || !self.spatial.flat.is_empty()
+            || !self.spatial.scale.views.is_empty()
             || self.spatial.worlds.iter().any(|w| w.gpu.is_some());
         if worlds && let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
             let vk = &mut **vk;
@@ -915,6 +917,7 @@ impl<H: Host> Stage<H> {
         (self.counters.fast_replays, self.counters.fast_records) = self.gfx.fast_counts();
         self.serial = serial;
         self.images_committed(serial);
+        self.spatial.scale.committed(serial);
         self.captures_committed(serial);
         self.status.submissions.fetch_add(1, Ordering::Relaxed);
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
@@ -2996,6 +2999,7 @@ impl<H: Host> Stage<H> {
         flush_table(&mut enc, &mut tables.curve_base, n)?;
         flush_table(&mut enc, &mut tables.curves, n)?;
 
+        super::spatial::scale::record(&mut enc, &mut spatial.scale)?;
         for vf in views.iter().flatten() {
             super::spatial::record_world(&mut enc, spatial, vf.id, vf.target)?;
         }

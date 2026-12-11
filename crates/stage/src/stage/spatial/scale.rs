@@ -1,0 +1,309 @@
+//! World cameras embedded in content. One set of geometry buffers serves the
+//! views in order, with a separate colour/depth target and origin per camera.
+
+use super::{Stage, WorldBuffers, WorldLayerGpu, memory};
+use crate::gpu::{CopyRegion, FrameEncoder, GpuResult};
+use crate::host::Host;
+use crate::scene::types::SurfaceGpu;
+use lince_wire::gpu::slots;
+use lince_wire::scale::{ScaleDeadline, ScaleView};
+use lince_world::camera::Camera;
+use lince_world::gpu::{DrawIndexed, ObjectGpu, Vertex};
+use lince_world::math::{DVec3, Vec3};
+use lince_world::world::{Light, Material, ViewParams, World};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+const CAP: [u64; 4] = [196608, 131072, 16384, 1];
+
+#[derive(Default)]
+pub(crate) struct Layers {
+    pub(crate) views: HashMap<u32, Entry>,
+    pub(super) gpu: Option<WorldBuffers>,
+    pub(super) wait: Option<memory::Wait>,
+    batch: Batch,
+}
+
+pub(crate) struct Entry {
+    pub(super) layer: Option<WorldLayerGpu>,
+    pub(super) wait: Option<memory::Wait>,
+    target: Arc<ScaleView>,
+    timing: Option<Arc<ScaleDeadline>>,
+    submitted: Option<Arc<ScaleView>>,
+    recording: Option<u64>,
+    serial: u64,
+    frames: u64,
+    dirty: bool,
+}
+
+impl Layers {
+    pub(crate) fn committed(&mut self, serial: u64) {
+        for e in self.views.values_mut() {
+            if e.recording.take() == Some(serial) {
+                e.dirty = false;
+                e.submitted = Some(e.target.clone());
+                e.serial = serial;
+                e.frames += 1;
+                if let Some(t) = e.timing.take()
+                    && std::time::Instant::now() <= t.deadline
+                    && !t.counted.swap(true, Ordering::AcqRel)
+                {
+                    t.on_time.fetch_add(1, Ordering::Release);
+                }
+            }
+        }
+    }
+}
+
+impl<H: Host> Stage<H> {
+    /// Submitted slot, frame serial, update count and exact inputs of the draw.
+    /// A pending replacement never changes the reported camera or instances.
+    pub fn submitted_scale_views(&self) -> impl Iterator<Item = (u32, u64, u64, &ScaleView)> {
+        self.spatial
+            .scale
+            .views
+            .iter()
+            .filter_map(|(&slot, e)| Some((slot, e.serial, e.frames, e.submitted.as_deref()?)))
+    }
+
+    pub(crate) fn show_scale_view(
+        &mut self,
+        slot: u32,
+        view: Arc<ScaleView>,
+        timing: Option<Arc<ScaleDeadline>>,
+    ) {
+        let size = view.size;
+        if !(slots::SURFACE..slots::SURFACE_END).contains(&slot)
+            || size.iter().any(|&x| !(1..=4096).contains(&x))
+            || view.instances.len() > CAP[2] as usize
+            || !(view.metres_per_unit.is_finite() && view.metres_per_unit > 0.)
+        {
+            self.counters.requests_ignored += 1;
+            return;
+        }
+        if self
+            .spatial
+            .scale
+            .views
+            .get(&slot)
+            .is_some_and(|e| e.target.size != size)
+        {
+            self.hide_scale_view(slot);
+        }
+        self.gfx.want_world_pipelines();
+        let layers = &mut self.spatial.scale;
+        let e = layers.views.entry(slot).or_insert_with(|| Entry {
+            layer: None,
+            wait: None,
+            target: view.clone(),
+            submitted: None,
+            timing: None,
+            recording: None,
+            serial: 0,
+            frames: 0,
+            dirty: true,
+        });
+        if timing.is_none() && Arc::ptr_eq(&view, &e.target) && !e.dirty {
+            return;
+        }
+        e.target = view;
+        e.timing = timing;
+        e.dirty = true;
+        if matches!(self.gfx, crate::stage::gfx::Gfx::Vulkan(_)) {
+            let memory = &mut self.spatial.memory;
+            let now = crate::time::now_ns();
+            if layers.gpu.is_none() && layers.wait.is_none() {
+                memory.want_ring();
+                layers.wait = Some(memory.ask(memory::Job::World(CAP), now));
+            }
+            if e.layer.is_none() && e.wait.is_none() {
+                e.wait = Some(memory.ask(memory::Job::Layer(size), now));
+            }
+            if !memory::worker_on() {
+                self.make_queued_now();
+            }
+        }
+        self.damage_image_slot(slot);
+    }
+
+    pub(super) fn publish_scale_layers(&mut self) {
+        if self.spatial.scale.gpu.is_none() {
+            return;
+        }
+        let mut damage = Vec::new();
+        for (&slot, e) in &self.spatial.scale.views {
+            if let Some(l) = &e.layer
+                && e.submitted.is_none()
+            {
+                self.tables.surfaces.write(
+                    slot,
+                    SurfaceGpu::new(l.tex_colour, 0, l.size, 1, SurfaceGpu::UV_IDENTITY),
+                );
+                damage.push(slot);
+            }
+        }
+        for slot in damage {
+            self.damage_image_slot(slot);
+        }
+    }
+
+    pub(crate) fn hide_scale_view(&mut self, slot: u32) {
+        let Some(e) = self.spatial.scale.views.remove(&slot) else {
+            return;
+        };
+        self.tables.surfaces.write(slot, SurfaceGpu::default());
+        if let Some(layer) = e.layer {
+            if let crate::stage::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
+                for tex in [layer.tex_colour, layer.tex_depth, layer.tex_over] {
+                    vk.bindings.textures.drop_texture(tex, self.serial);
+                }
+            }
+            self.spatial.retired.push((self.serial, Box::new(layer)));
+        }
+        if self.spatial.scale.views.is_empty() {
+            let old = std::mem::take(&mut self.spatial.scale);
+            if let Some(gpu) = old.gpu {
+                self.spatial.retired.push((self.serial, Box::new(gpu)));
+            }
+        }
+        self.damage_image_slot(slot);
+    }
+}
+
+#[derive(Default)]
+struct Batch {
+    vertices: Vec<Vertex>,
+    indices: Vec<u32>,
+    objects: Vec<ObjectGpu>,
+    commands: Vec<DrawIndexed>,
+    vertex_offsets: HashMap<usize, (i32, usize)>,
+    index_offsets: HashMap<usize, (u32, u32)>,
+}
+
+impl Batch {
+    /// Check a mesh once per unique allocation. Meshes of recurring occurrences
+    /// and the index grid for ellipsoid patches are uploaded only once per batch.
+    fn prepare(&mut self, view: &ScaleView) -> bool {
+        self.vertices.clear();
+        self.indices.clear();
+        self.objects.clear();
+        self.commands.clear();
+        self.vertex_offsets.clear();
+        self.index_offsets.clear();
+        for instance in view.instances.iter() {
+            let m = &instance.mesh;
+            let (vertex_offset, count) = *self
+                .vertex_offsets
+                .entry(m.vertices.as_ptr() as usize)
+                .or_insert_with(|| {
+                    let start = self.vertices.len();
+                    if m.vertices.len() <= CAP[0] as usize - start {
+                        self.vertices.extend_from_slice(&m.vertices);
+                    }
+                    (start as i32, self.vertices.len() - start)
+                });
+            if count == 0 || count != m.vertices.len() {
+                return false;
+            }
+            let (first_index, max) = *self
+                .index_offsets
+                .entry(m.indices.as_ptr() as usize)
+                .or_insert_with(|| {
+                    let start = self.indices.len();
+                    if m.indices.len() > CAP[1] as usize - start {
+                        return (0, u32::MAX);
+                    }
+                    self.indices.extend_from_slice(&m.indices);
+                    (
+                        start as u32,
+                        m.indices.iter().copied().max().unwrap_or(u32::MAX),
+                    )
+                });
+            if max as usize >= count {
+                return false;
+            }
+            self.commands.push(DrawIndexed {
+                index_count: m.indices.len() as u32,
+                instance_count: 1,
+                first_index,
+                vertex_offset,
+                first_instance: self.objects.len() as u32,
+            });
+            self.objects.push(ObjectGpu {
+                model: instance.model,
+                cell: instance.cell,
+                material_flags: 0,
+                lights: 0xffffff00,
+                tint: instance.tint,
+            });
+        }
+        true
+    }
+}
+
+pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResult<()> {
+    let Some(wb) = &mut layers.gpu else {
+        return Ok(());
+    };
+    let b = &mut layers.batch;
+    for entry in layers.views.values_mut().filter(|e| e.dirty) {
+        let Some(layer) = &mut entry.layer else {
+            continue;
+        };
+        let view = &entry.target;
+        entry.recording = None;
+        if !b.prepare(view) {
+            eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
+            continue;
+        }
+        let [w, h] = layer.size;
+        let mut world = World::new();
+        world.set_light(
+            0,
+            Some(Light::directional(Vec3::new(0.3, 0.4, -0.85), [1.; 3], 1.8)),
+        );
+        let camera =
+            Camera::from_yaw_pitch(DVec3::ZERO, 0., 0., 1., view.near, w as f32 / h as f32);
+        let mut params = ViewParams::new(camera, [0., 0., w as f32, h as f32]);
+        params.shadows_on = false;
+        params.ground = false;
+        let mut block = world.view_gpu(&params);
+        block.cell = view.cell;
+        block.off = view.off;
+        block.rel_to_clip = view.projection;
+        let view_off = enc.staging().push_pod(&[block], 256)?;
+        let material = [Material::lit([1.; 3], 0.8).gpu()];
+        for (dst, bytes) in [
+            (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
+            (&wb.indices, bytemuck::cast_slice(&b.indices)),
+            (&wb.objects, bytemuck::cast_slice(&b.objects)),
+            (&wb.materials, bytemuck::cast_slice(&material)),
+        ] {
+            if bytes.is_empty() {
+                continue;
+            }
+            let src = enc.staging().push_pod(bytes, 16)?;
+            enc.copy_into(
+                dst,
+                &[CopyRegion {
+                    src,
+                    dst: 0,
+                    len: bytes.len() as u32,
+                }],
+            )?;
+        }
+        let cmds = if b.commands.is_empty() {
+            0
+        } else {
+            enc.staging().push_pod(&b.commands, 4)?
+        };
+        if !wb.shadows_ready {
+            let rec = enc.world_recorder()?;
+            crate::gpu::world::shadow_maps_init(&rec, wb);
+        }
+        enc.world_pass(wb, layer, view_off, cmds, b.commands.len() as u32, [w, h])?;
+        entry.recording = Some(enc.serial());
+    }
+    Ok(())
+}

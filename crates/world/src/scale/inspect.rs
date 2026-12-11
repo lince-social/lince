@@ -72,7 +72,7 @@ pub struct Inspection {
 }
 
 /// The specimen's two views. The orthographic one looks straight down from 10 nm above the
-/// specimen's plane, 20 nm from its centre to its top edge, through a slab 50 nm deep each way;
+/// specimen's plane, 20 nm from its centre to its top edge, with its far plane at 50 nm and near plane at half a root unit;
 /// the perspective one looks from 50 nm above and 20 nm in front of the specimen at its middle.
 /// Positions are given in nanometres and written in the specimen frame's unit, whatever it
 /// declares; `nudge` (nm) moves both across their views (a render-origin shift).
@@ -164,6 +164,13 @@ pub fn inspect(doc: &Document, ids: &Specimen, views: &[ViewSpec]) -> Inspection
             &mut scratch,
             &mut picture,
         );
+        // A specimen is observed from outside. Clip the front of its slab at
+        // the same physical plane as this camera's ray and depth buffer.
+        if let Some(ortho) = &mut picture.ortho
+            && ortho.depth[1] > picture.camera.near
+        {
+            ortho.depth[0] = picture.camera.near;
+        }
         shots.push(Shot {
             name: v.name.clone(),
             lens,
@@ -214,6 +221,52 @@ pub fn pick(frames: &Frames, pic: &Picture, lens: Lens, at: [f32; 2]) -> Option<
 }
 
 impl Inspection {
+    /// Intersect the balls at their submitted split-cell positions. With a
+    /// forward component of one, ray t is camera depth in this root's units.
+    pub fn pick_ray(&self, view: usize, at: [f32; 2]) -> Option<SlotId> {
+        let pic = &self.shots.get(view)?.picture;
+        let cam = &pic.camera;
+        let [right, down, forward] = cam.view_rows();
+        let [x, y] = at.map(|u| 2. * u - 1.);
+        let (origin, ray, [near, far]) = if let Some(o) = &pic.ortho {
+            (
+                right * (x * o.half[0]) + down * (y * o.half[1]),
+                forward,
+                o.depth,
+            )
+        } else {
+            (
+                crate::math::Vec3::ZERO,
+                forward + (right * (x * cam.aspect) + down * y) * (1. / cam.focal()),
+                [cam.near, f32::INFINITY],
+            )
+        };
+        let direction = ray.as_dvec3();
+        let a = direction.length_squared();
+        self.marks
+            .iter()
+            .filter_map(|&(slot, key)| {
+                let d = pic.entry(key)?;
+                let Shape::Ball { radius } = self.frames.frames.element(key)?.1.shape else {
+                    return None;
+                };
+                let centre = d.gpu_point(pic.view, crate::math::Vec3::ZERO) - origin;
+                let t = centre.as_dvec3().dot(direction) / a;
+                let distance2 = (centre.as_dvec3() - direction * t).length_squared();
+                let chord = (radius * d.scale as f64).powi(2) - distance2;
+                if chord < 0. {
+                    return None;
+                }
+                let dt = (chord / a).sqrt();
+                let depth = [t - dt, t + dt]
+                    .into_iter()
+                    .find(|&z| z >= near as f64 && z <= far as f64)?;
+                Some((depth, slot))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, slot)| slot)
+    }
+
     /// The occurrence an element was drawn for.
     pub fn occurrence(&self, key: ElementKey) -> Option<SlotId> {
         self.marks

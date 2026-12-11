@@ -27,6 +27,7 @@ pub mod frame;
 pub mod inspect;
 pub mod navigation;
 pub mod route;
+pub mod render;
 pub mod unit;
 pub mod view;
 

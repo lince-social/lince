@@ -75,6 +75,8 @@ The December 5 headless release run lasted only a second for H2. Cards, dense te
 
 ### 008 · Inspect one model in flat and spatial views
 
+**Coded.** The two views submit independent World cameras and meshes. A pick uses the displayed view and document revision. Inspect the actual submissions with `Stage::submitted_scale_views` and verify sizing and selection after reopen.
+
 `crates/world/src/scale/inspect.rs` tests computed pictures. World already chooses a unit from the root in `crates/world/src/scale/view.rs`. Carry that unit through each Stage camera, instance transform, clipping plane and pick ray in `crates/stage/src/stage/spatial.rs`. Keep the document coordinates intact.
 
 - In the specimen at (0.25, 0.75, 1) m, a 1 nm root gives a 64 nm cell and 0.5 nm near plane. Read the submitted diameter of the 1 nm object to within 0.1 %. Re-express the frame in pm and check the same physical diameter with the new cell and near plane.
@@ -95,6 +97,8 @@ The December 5 headless release run lasted only a second for H2. Cards, dense te
 - Count obsolete completions, pool peaks and missed frames. Check refinement median below 1 ms and zero frames over 16.7 ms on the reference run. Keep the worst frame and the number of misses alongside the median.
 
 ### 019a · Travel a thin scale route
+
+**Coded.** Both routes now send timed pictures to Stage and can hold a second camera. The deadline counter measures submission. Collect presentation timestamps separately for both directions, including the widened route.
 
 Reuse 008. `crates/world/src/scale/tests.rs` covers both routes mathematically, including widening empty extent 1,000×. Fly them both ways in the Stage across the ellipsoid, house and 3,280-frame structure. Retain selection and measure at least 99 % on-time frames per direction.
 

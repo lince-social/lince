@@ -83,6 +83,7 @@ pub struct Store {
 /// One view, as the section shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewLines {
+    pub picture: Arc<lince_content::media::ScaleView>,
     /// "Orthographic view".
     pub name: Arc<str>,
     /// Its root, render unit, what it draws and where it draws the selection, a line each.
@@ -129,6 +130,11 @@ pub enum Action {
     Open,
     /// Opens the store again, reading nothing but it and the views' saved selection.
     Reopen,
+    PickAt {
+        view: usize,
+        at: [f32; 2],
+        revision: Arc<str>,
+    },
     /// Picks where view `view` draws occurrence `key`: what is drawn there is selected.
     Pick {
         view: usize,
@@ -204,7 +210,29 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     if v.can_redo {
         cx.button(w, page, REDO, Command::Views(Action::Redo));
     }
-    for view in &v.views {
+    for (i, view) in v.views.iter().enumerate() {
+        let node = w.scale_layer(page, view.picture.size);
+        w.update_scale_view(node, view.picture.clone());
+        w.semantics(
+            node,
+            lince_content::rows::Semantics {
+                role: lince_content::rows::Role::Image,
+                name: Some(view.name.clone()),
+                ..Default::default()
+            },
+        );
+        let cx = cx.clone();
+        let revision = store.revision.clone();
+        w.on_scale_pick(node, move |w, at| {
+            cx.send(
+                w,
+                Command::Views(Action::PickAt {
+                    view: i,
+                    at,
+                    revision: revision.clone(),
+                }),
+            );
+        });
         for line in &view.lines {
             look::label(w, page, SMALL, INK, line);
         }

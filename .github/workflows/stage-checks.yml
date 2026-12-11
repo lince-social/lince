@@ -45,7 +45,8 @@ jobs:
   stage:
     name: Stage crates (compile, clippy, tests)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # The full Ergon export and relocation exercise the complete research publication.
+    timeout-minutes: ${{ inputs.long_tests && inputs.packages == 'lince-resources' && 360 || 120 }}
     steps:
       - uses: actions/checkout@v4
         with:

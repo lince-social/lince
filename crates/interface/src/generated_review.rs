@@ -35,10 +35,10 @@ const FORM: Form = Form {
     apply,
 };
 #[derive(Default)]
-struct Review {
-    choices: BTreeMap<String, String>,
-    conflicts: Vec<String>,
-    lineage: BTreeMap<String, String>,
+pub(crate) struct Review {
+    pub(crate) choices: BTreeMap<String, String>,
+    pub(crate) conflicts: Vec<String>,
+    pub(crate) lineage: BTreeMap<String, String>,
 }
 impl Review {
     fn take<T: PartialEq + Clone>(&mut self, key: String, base: &T, new: &T, local: &T) -> T {
@@ -66,7 +66,7 @@ impl Review {
         }
     }
 }
-fn merge(
+pub(crate) fn merge(
     base: &Document,
     generated: &Document,
     local: &Document,

@@ -31,7 +31,7 @@ use tokio::{
     task::{AbortHandle, JoinSet},
 };
 
-struct Setup(Backend, PathBuf);
+pub(crate) struct Setup(pub(crate) Backend, pub(crate) PathBuf);
 pub(crate) fn install(w: &mut World, backend: Backend, dir: &Path) {
     w.set_ext(Rc::new(Setup(backend, dir.join("fiote-desks"))));
     w.set_ext(Rc::new(lince_workspace::scene::delegation::Live(controls)));
@@ -492,7 +492,7 @@ async fn run(host: Arc<Host>, root: PathBuf, mut actions: mpsc::Receiver<Action>
     }
 }
 
-fn controls(w: &mut World, page: NodeIdx) {
+pub(crate) fn controls(w: &mut World, page: NodeIdx) {
     let Some(settings) = w.ext::<Setup>() else {
         return;
     };

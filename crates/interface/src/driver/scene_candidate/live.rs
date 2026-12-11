@@ -1,0 +1,522 @@
+//! The model sees a generation Job only. Every preview is disposable. Accepted
+//! neighbourhoods have independent, reopenable stores and immutable baselines.
+use super::{
+    Capabilities, Coordinate, Desk, Job, ModelStore, Operation, Request, Text, Worker,
+    generation as gen_scene,
+};
+use crate::{
+    driver::furnish_room::live::Setup,
+    generated_review::{Review, merge},
+    scene_doc::network::Backend,
+};
+use cell::fiote::{Host, physical_workspace::WorkspaceModel};
+use lince_content::{
+    reactive::RtExt,
+    rows::NodeIdx,
+    style::{LayoutStyle, Sizing},
+    world::World,
+};
+use lince_controls::look;
+use lince_journal::model::delegation::room::Room;
+use lince_scene::{
+    Pid,
+    doc::{Document, Placement, Pose},
+    ids::{RevisionId, SlotId},
+};
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
+};
+use tokio::runtime::Handle;
+
+struct Fiote {
+    handle: Handle,
+    host: Arc<Host>,
+    model: WorkspaceModel,
+    person: String,
+}
+
+impl Worker for Fiote {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            model: self.model.provider.as_str().into(),
+            version: "recipe 1".into(),
+            modalities: vec!["prompt".into()],
+            operations: vec!["place".into()],
+            relations: gen_scene::RELATIONS
+                .iter()
+                .copied()
+                .map(Text::from)
+                .collect(),
+            max_objects: gen_scene::MAX_OBJECTS,
+            seeded: false,
+        }
+    }
+    fn generate(&mut self, job: &Job) -> Result<Text, Text> {
+        let input = json!({"prompt":job.prompt.as_ref(),"units":job.units,"target_box":job.size,
+            "assets":job.assets.iter().map(AsRef::as_ref).collect::<Vec<&str>>(),
+            "landmarks":job.landmarks.iter().map(|(key,p)|(key.as_ref(),p)).collect::<Vec<_>>(),
+            "seed":job.seed,"errors":job.failures.iter().map(AsRef::as_ref).collect::<Vec<&str>>()});
+        let prompt = format!(
+            "Produce plain recipe lines only. At most 32 objects and 8192 bytes. Each line has the syntax place ASSET as KEY size WIDTH HEIGHT DEPTH RELATION. Use unique stable lowercase keys with hyphens, numbers and letters. RELATION is at X Z, against north|east|south|west, near EARLIER_KEY clearance METRES, or on EARLIER_KEY. Keep the supplied landmarks unchanged and allow at least 0.5 m clearance. Use only the listed assets. {input}"
+        );
+        self.handle
+            .block_on(async {
+                self.host
+                    .workspace_delegator(&self.person, &self.model)
+                    .await?;
+                self.host.workspace_reply(&self.model, &prompt, &[]).await
+            })
+            .map(Text::from)
+            .map_err(Text::from)
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct Saved {
+    frame: String,
+    fountain: String,
+    assets: Vec<String>,
+    slots: BTreeMap<String, String>,
+    prior: Option<String>,
+    provider: String,
+    recipe: String,
+    attempts: u32,
+    lineage: BTreeMap<String, String>,
+}
+
+fn err(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+fn id(key: &str) -> Result<Pid, String> {
+    Pid::from_ulid(key).ok_or_else(|| "Invalid saved identity".into())
+}
+impl Saved {
+    fn grant(&self) -> Result<Room, String> {
+        Ok(Room {
+            frame: SlotId(id(&self.frame)?),
+            min: [0.; 3],
+            max: [
+                gen_scene::SQUARE_SIDE,
+                gen_scene::SQUARE_HEIGHT,
+                gen_scene::SQUARE_SIDE,
+            ],
+            assets: self
+                .assets
+                .iter()
+                .map(|asset| id(asset).map(RevisionId))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+struct Preview {
+    head: String,
+    candidate: gen_scene::Candidate,
+    generator: Document,
+    mappings: BTreeMap<String, String>,
+    conflicts: Vec<String>,
+    worker: Fiote,
+}
+
+struct Square {
+    root: PathBuf,
+    backend: Backend,
+    preview: Option<Preview>,
+}
+
+enum Action {
+    Generate {
+        person: String,
+        thread: String,
+        prompt: String,
+    },
+    Adopt(String),
+    Move(String, f64),
+    Undo,
+    Open,
+}
+
+fn path(root: &Path, key: &str) -> Result<PathBuf, String> {
+    if !nucleus::valid_uid(key, "square") {
+        return Err("Invalid neighbourhood identity".into());
+    }
+    Ok(root.join(key))
+}
+
+impl Square {
+    fn publish(&self, head: &str) -> Result<(), String> {
+        path(&self.root, head)?;
+        let temporary = self.root.join(nucleus::new_uid("pending"));
+        fs::write(&temporary, head).map_err(err)?;
+        fs::rename(temporary, self.root.join("current")).map_err(err)
+    }
+    fn head(&self) -> Result<String, String> {
+        let file = self.root.join("current");
+        if file.exists() {
+            return fs::read_to_string(file).map_err(err);
+        }
+        let uid = nucleus::new_uid("square");
+        let dir = path(&self.root, &uid)?;
+        let (doc, ids) = gen_scene::village_square();
+        let grant = gen_scene::square_grant(&ids);
+        ModelStore::create_dir(&dir.join("baseline"), doc.clone()).map_err(err)?;
+        ModelStore::create_dir(&dir.join("scene"), doc).map_err(err)?;
+        let meta = Saved {
+            frame: ids.square.pid().ulid(),
+            fountain: ids.fountain.pid().ulid(),
+            assets: grant.assets.iter().map(|a| a.pid().ulid()).collect(),
+            slots: BTreeMap::new(),
+            prior: None,
+            provider: String::new(),
+            recipe: String::new(),
+            attempts: 0,
+            lineage: BTreeMap::new(),
+        };
+        fs::write(
+            dir.join("review.json"),
+            serde_json::to_vec(&meta).map_err(err)?,
+        )
+        .map_err(err)?;
+        self.publish(&uid)?;
+        Ok(uid)
+    }
+
+    fn apply(&mut self, action: Action) -> Result<String, String> {
+        let head = self.head()?;
+        let dir = path(&self.root, &head)?;
+        let mut meta: Saved =
+            serde_json::from_slice(&fs::read(dir.join("review.json")).map_err(err)?)
+                .map_err(err)?;
+        let (mut store, _) = ModelStore::open_dir(&dir.join("scene")).map_err(err)?;
+        if self.head()? != head {
+            return Err("The neighbourhood changed. Reopen it.".into());
+        }
+        let room = meta.grant()?;
+        let landmark = gen_scene::Landmark {
+            slot: SlotId(id(&meta.fountain)?),
+            size: gen_scene::FOUNTAIN,
+        };
+        match action {
+            Action::Generate {
+                person,
+                thread,
+                prompt,
+            } => {
+                self.preview = None;
+                let (handle, host) = self.backend.provider()?;
+                let model = handle.block_on(host.workspace_model(&thread))?;
+                let mut worker = Fiote {
+                    handle,
+                    host,
+                    model,
+                    person,
+                };
+                let request = Request {
+                    prompt: &prompt,
+                    room: &room,
+                    landmarks: &[landmark],
+                    seed: None,
+                };
+                let candidate = gen_scene::generate(&store, Some(&mut worker), &request)
+                    .map_err(|e| format!("{} · {e}", worker.model.provider))?;
+                let preview = candidate
+                    .preview(&store)
+                    .map_err(|e| format!("Invalid preview {e:?}"))?;
+                if !candidate.landmarks_kept(preview.overlay.document()) {
+                    return Err("Preview changed the Fountain".into());
+                }
+                let (base, _) = ModelStore::open_dir(&dir.join("baseline")).map_err(err)?;
+                let mut generator = base.document().clone();
+                for old in meta.slots.values() {
+                    generator.placements.remove(&SlotId(id(old)?));
+                }
+                let mut mappings = BTreeMap::new();
+                for object in &candidate.objects {
+                    let slot = if let Some(old) = meta.slots.get(object.key.as_ref()) {
+                        SlotId(id(old)?)
+                    } else {
+                        SlotId::generate()
+                    };
+                    mappings.insert(object.key.to_string(), slot.pid().ulid());
+                    let mut placement = Placement::new(object.asset, Pose::at(object.at));
+                    placement.parent = Some(candidate.frame);
+                    generator.placements.insert(slot, placement);
+                }
+                let mut review = Review::default();
+                merge(base.document(), &generator, store.document(), &mut review)?;
+                let mut report = format!(
+                    "Preview · {} · attempt {} · Fountain retained · conflicts {:?}\n{}",
+                    worker.model.provider, candidate.attempts, review.conflicts, candidate.recipe
+                );
+                for object in &candidate.objects {
+                    let slot = SlotId(id(&mappings[object.key.as_ref()])?);
+                    if let Some(local) = store.document().placements.get(&slot) {
+                        report.push_str(&format!(
+                            "\n{} ({slot}) local {:?}, proposed {:?}",
+                            object.key,
+                            local.pose.metres(),
+                            object.at.map(|v| v.metres)
+                        ));
+                    }
+                }
+                self.preview = Some(Preview {
+                    head,
+                    candidate,
+                    generator,
+                    mappings,
+                    conflicts: review.conflicts,
+                    worker,
+                });
+                return Ok(report);
+            }
+            Action::Adopt(choice) => {
+                let preview = self.preview.as_ref().ok_or("Generate a preview first")?;
+                if preview.head != head
+                    || preview.candidate.target != store.revision()
+                    || preview.candidate.seen != store.seen()
+                {
+                    return Err("The document changed. Generate a fresh preview.".into());
+                }
+                let worker = &preview.worker;
+                worker
+                    .handle
+                    .block_on(worker.host.workspace_current(&worker.model))?;
+                worker.handle.block_on(
+                    worker
+                        .host
+                        .workspace_delegator(&worker.person, &worker.model),
+                )?;
+                let next = nucleus::new_uid("square");
+                let target = path(&self.root, &next)?;
+                let baseline = if meta.slots.is_empty() {
+                    let mut scene =
+                        ModelStore::create_dir(&target.join("scene"), store.document().clone())
+                            .map_err(err)?;
+                    let mut desk = Desk::default();
+                    let grant = desk
+                        .furnish(&scene, &worker.person, &worker.model.agent, room, 32)
+                        .map_err(err)?;
+                    let adopted = preview
+                        .candidate
+                        .adopt(&mut desk, &mut scene, &grant.id)
+                        .map_err(err)?;
+                    desk.save(&target.join("delegation")).map_err(err)?;
+                    meta.slots = adopted
+                        .slots
+                        .into_iter()
+                        .map(|(key, slot)| (key.to_string(), slot.pid().ulid()))
+                        .collect();
+                    scene.document().clone()
+                } else {
+                    let (base, _) = ModelStore::open_dir(&dir.join("baseline")).map_err(err)?;
+                    let mut review = Review::default();
+                    if choice == "local" || choice == "generated" {
+                        for field in &preview.conflicts {
+                            review.choices.insert(field.clone(), choice.clone());
+                        }
+                    } else {
+                        review.choices = serde_json::from_str(&choice).map_err(err)?;
+                    }
+                    let accepted = merge(
+                        base.document(),
+                        &preview.generator,
+                        store.document(),
+                        &mut review,
+                    )?;
+                    if !review.conflicts.is_empty() {
+                        return Err(format!("Choose each conflict once {:?}", review.conflicts));
+                    }
+                    if !preview.candidate.landmarks_kept(&accepted) {
+                        return Err("Adoption would alter the Fountain".into());
+                    }
+                    ModelStore::create_dir(&target.join("scene"), accepted).map_err(err)?;
+                    meta.lineage = review.lineage;
+                    meta.slots = preview.mappings.clone();
+                    preview.generator.clone()
+                };
+                ModelStore::create_dir(&target.join("baseline"), baseline).map_err(err)?;
+                meta.provider = worker.model.provider.clone();
+                meta.recipe = preview.candidate.recipe.to_string();
+                meta.attempts = preview.candidate.attempts;
+                meta.prior = Some(head.clone());
+                fs::write(
+                    target.join("review.json"),
+                    serde_json::to_vec(&meta).map_err(err)?,
+                )
+                .map_err(err)?;
+                if self.head()? != head {
+                    return Err("Neighbourhood changed during review".into());
+                }
+                self.publish(&next)?;
+                self.preview = None;
+                drop(store);
+                return self.apply(Action::Open);
+            }
+            Action::Move(key, delta) => {
+                let slot = SlotId(id(meta
+                    .slots
+                    .get(&key)
+                    .ok_or("Choose an adopted recipe key")?)?);
+                let mut at = store
+                    .document()
+                    .placements
+                    .get(&slot)
+                    .ok_or("Unknown generated slot")?
+                    .pose
+                    .metres();
+                at[0] += delta;
+                let to = at.map(Coordinate::binary);
+                if !room.contains(&to) {
+                    return Err("Move outside the target box".into());
+                }
+                Desk::default()
+                    .native(&mut store, &Operation::Move { target: slot, to })
+                    .map_err(err)?;
+            }
+            Action::Undo => {
+                let previous = meta.prior.as_deref().ok_or("No adoption to undo")?;
+                let prior = path(&self.root, previous)?;
+                ModelStore::open_dir(&prior.join("scene")).map_err(err)?;
+                self.publish(previous)?;
+                self.preview = None;
+                drop(store);
+                return self.apply(Action::Open);
+            }
+            Action::Open => {}
+        }
+        let mut report = format!(
+            "Saved square · {} · {} · attempt {} · Fountain at {:?} m",
+            store.revision().short(),
+            meta.provider,
+            meta.attempts,
+            store
+                .document()
+                .placements
+                .get(&landmark.slot)
+                .ok_or("Missing Fountain")?
+                .pose
+                .metres()
+        );
+        for (key, slot) in &meta.slots {
+            if let Some(p) = store.document().placements.get(&SlotId(id(slot)?)) {
+                report.push_str(&format!("\n{key} · {slot} · {:?} m", p.pose.metres()));
+            }
+        }
+        Ok(report)
+    }
+}
+
+pub(crate) fn show(w: &mut World, page: NodeIdx) {
+    let Some(setup) = w.ext::<Setup>() else {
+        return;
+    };
+    let mut square = Square {
+        root: setup.1.join("village"),
+        backend: setup.0.clone(),
+        preview: None,
+    };
+    let status = w.signal(Arc::<str>::from(
+        "Preview sends one bounded prompt job to the selected model.",
+    ));
+    let poster = w.poster();
+    let (tx, rx) = mpsc::sync_channel(4);
+    let start = std::thread::Builder::new()
+        .name("scene-recipes".into())
+        .spawn(move || {
+            while let Ok(action) = rx.recv() {
+                let result = square.apply(action).unwrap_or_else(|e| e);
+                poster.post(move |w| {
+                    if w.peek(status).is_some() {
+                        w.set(status, result.into());
+                    }
+                });
+            }
+        });
+    if start.is_err() {
+        look::label(
+            w,
+            page,
+            look::BODY,
+            look::INK,
+            "The generation worker could not start.",
+        );
+        return;
+    }
+    let field = |w: &mut World, name: &str, default: &str| {
+        look::input(
+            w,
+            page,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
+            name,
+            default,
+            1024,
+        )
+    };
+    look::paragraph(
+        w,
+        page,
+        look::SMALL,
+        look::MUTED,
+        "Fiote · prompt only · place with at, near, against or on · no deterministic seed · 32 objects · two repairs. Reuse recipe keys to compare authored poses.",
+    );
+    let person = field(w, "Person UID", "");
+    let thread = field(w, "Fiote conversation UID", "");
+    let prompt = field(w, "Prompt", super::PROMPT);
+    let key = field(w, "Object key", super::EDITED);
+    let choice = field(
+        w,
+        "Conflict choices, local, generated or JSON by field",
+        "{}",
+    );
+    let button = |w: &mut World, title: &str, action: Box<dyn Fn(&World) -> Action>| {
+        let tx = tx.clone();
+        look::button(w, page, title, move |w| {
+            let message = if tx.try_send(action(w)).is_ok() {
+                "Opening the requested scene operation…"
+            } else {
+                "Scene worker busy"
+            };
+            w.set(status, message.into());
+        });
+    };
+    button(
+        w,
+        "Preview or regenerate with Fiote",
+        Box::new(move |w| Action::Generate {
+            person: look::field_text(w, person),
+            thread: look::field_text(w, thread),
+            prompt: look::field_text(w, prompt),
+        }),
+    );
+    button(
+        w,
+        "Adopt reviewed square",
+        Box::new(move |w| Action::Adopt(look::field_text(w, choice))),
+    );
+    for (name, delta) in [("Move object +0.5 m", 0.5), ("Move object −0.5 m", -0.5)] {
+        button(
+            w,
+            name,
+            Box::new(move |w| Action::Move(look::field_text(w, key), delta)),
+        );
+    }
+    button(
+        w,
+        "Open accepted square offline",
+        Box::new(|_| Action::Open),
+    );
+    button(w, "Undo adoption", Box::new(|_| Action::Undo));
+    look::value_label(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::BODY,
+        look::INK,
+        "Scene review",
+        move |w| w.get(status),
+    );
+}

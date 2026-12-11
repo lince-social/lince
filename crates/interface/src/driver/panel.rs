@@ -475,6 +475,8 @@ enum Page {
     MixedLine,
     Reconcile,
     Ports,
+    Generate,
+    Furnish,
     Clocks,
     DevicePorts,
     SharedArea,
@@ -1833,6 +1835,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let furnish_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, furnish_row, super::furnish_room::TITLE, move |w| {
+            w.set(page, Page::Furnish)
+        });
+        look::button(w, furnish_row, "Scripted room", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::furnish_room::WORKING);
@@ -1856,6 +1861,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // refused, repaired, laid out around the fountain, previewed, adopted and edited by hand.
         let l = lab.clone();
         look::button(w, furnish_row, super::scene_candidate::TITLE, move |w| {
+            w.set(page, Page::Generate)
+        });
+        look::button(w, furnish_row, "Scripted square", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::scene_candidate::WORKING);
@@ -2262,6 +2270,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         motion_replay::show(w, body, &motion_replay_state, motion_replay_revision)
                     });
+                    return;
+                }
+                Page::Generate => {
+                    w.untrack(|w| super::scene_candidate::live::show(w, body));
+                    return;
+                }
+                Page::Furnish => {
+                    w.untrack(|w| super::furnish_room::live::controls(w, body));
                     return;
                 }
                 Page::Ports => {

@@ -201,11 +201,15 @@ Map k to at most 400 lm, hold it, lose focus and save. Reopen with a fresh bindi
 
 ### 092 · Generate an editable scene candidate from a prompt
 
+**Coded.** Generate a scene sends a bounded job to the chosen Fiote conversation. Deterministic seeding is unconfirmed. Inspect the actual payload, repair count, landmark and refusals with a configured provider.
+
 `crates/interface/src/driver/scene_candidate.rs` exercises `ScriptedWorker`. Supply a Fiote-backed `Worker` for Generate a scene using the existing job and validation in `crates/journal/src/model/generation.rs`. Report the provider's actual operations and seed support. Send only the prompt, units, target box, permitted assets, retained landmarks, seed and prior failures allowed for the job.
 
 Keep the two-repair, 32-object and 8 KiB recipe limits. In an opt-in provider run, preview a candidate that leaves the Fountain pose unchanged, adopt and edit one object manually. An invalid response after the repair limit must leave the document unchanged. Record the provider and observed result.
 
 ### 093 · Regenerate a scene while retaining authored changes
+
+**Coded.** The saved head keeps the slot map and manual moves for the next review. Check conflicting changes, stale-head rejection, offline reopen and undo after an actual regeneration.
 
 `crates/interface/src/generated_review.rs` compares a prepared package. Feed it 092's newly generated neighbourhood after a hand move. Preserve `Adopted::slots` so a recipe key still identifies the edited object. Check the conflicting pose is offered once, keep the local pose, adopt and reopen offline without the worker. Undo must restore the prior neighbourhood. Reject review against a changed base.
 

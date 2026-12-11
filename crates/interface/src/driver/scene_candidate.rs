@@ -11,6 +11,8 @@
 //! receipt an object; the operator moves one generated bench by hand. No model provider is
 //! contacted, and nothing is kept: the scratch directory goes with the run.
 
+pub(crate) mod live;
+
 use std::path::Path;
 
 use lince_journal::model::ModelStore;

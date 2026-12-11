@@ -21,31 +21,28 @@ I automate workflows, and I create scenarios on top of visualizations of the rea
 
 For that a system that allows for maximum control of the scenes, is needed, the freedom of Minecraft with real world data and tiny, tiny voxels or something better. That would be the end of the Lince's interface, nothing grater is justified to be built according to the philosophy. It would easily be able to display current web pages, launch other systems and games inside it. You open Lince, it has everything you should Need, and give you freedom to do anything you want in it's digital representation, connected completely with the real world if you want it.
 
-- [ ] Physics' "periodic table"
-- [ ] Proteins and cellular automata.
-- [ ] CAD with different materials, drinking from previous smaller scale fields. Modeling mechanical structures and electrical parts (from circuit to GPUs and beyond). Lince should support native parametric CAD for reusable, connectable parts, with dimensions, tolerances and build instructions linked to Records.
-- [ ] With the interface that has virtually limitless scale, we focus on centering the experience on the user's interest, Earth's globe as a 3D space with it's real topography, updateable in real time. The earth is default data, not a hardcoded place we need to make the user spend time on.
-- [ ] In any scale, one can take what is there as a point in which the components/widgets/sands/visual tools have at their disposal will be in a size it is good to work with, either locking things to the HUD with pinned sands, or putting them geographically in one region of the space: only in their house when they zoom in the map into their room, or the part of the room in space that is their desk, and inside they will see their widgets. In summary going from 3D to 2D, where you feel more productive with the dimensions you want.
-- [ ] Analyzing with Fiote what some part of the space we are seeing is, and the possible Needs/Contributions we care about.
-- [ ] View the future simulation of such world based on the possible Automations and Transfers that will happen, as transformations and scenarios of the Space, versions of it, mixed in a same scene, like if 50% transparency, some house that can be built, as if i'm planning a farm in a property and i'm putting down in the simulation where each resource will be, and after setting them, taking the unfinished work, exploding it into each tiny part and Assigning it to contrActors in Lince and doing it myself too.
-- [ ] Character modeling, edit mode with high realism and normal mode focusing on joints. Spore-like.
+## Direction
+
+- Physics' "periodic table"
+- Proteins and cellular automata.
+- CAD with different materials, drinking from previous smaller scale fields. Modeling mechanical structures and electrical parts (from circuit to GPUs and beyond). Lince should support native parametric CAD for reusable, connectable parts, with dimensions, tolerances and build instructions linked to Records.
+- With the interface that has virtually limitless scale, we focus on centering the experience on the user's interest, Earth's globe as a 3D space with it's real topography, updateable in real time. The earth is default data, not a hardcoded place we need to make the user spend time on.
+- In any scale, one can take what is there as a point in which the components/widgets/sands/visual tools have at their disposal will be in a size it is good to work with, either locking things to the HUD with pinned sands, or putting them geographically in one region of the space: only in their house when they zoom in the map into their room, or the part of the room in space that is their desk, and inside they will see their widgets. In summary going from 3D to 2D, where you feel more productive with the dimensions you want.
+- Analyzing with Fiote what some part of the space we are seeing is, and the possible Needs/Contributions we care about.
+- View the future simulation of such world based on the possible Automations and Transfers that will happen, as transformations and scenarios of the Space, versions of it, mixed in a same scene, like if 50% transparency, some house that can be built, as if i'm planning a farm in a property and i'm putting down in the simulation where each resource will be, and after setting them, taking the unfinished work, exploding it into each tiny part and Assigning it to contrActors in Lince and doing it myself too.
+- Character modeling, edit mode with high realism and normal mode focusing on joints. Spore-like.
 
 That and more is the scope of the Workspace work before we start dealing with Hardware in Ailuros, all of the crazy ideas of Dynamicware are not to be thought of in the plan of Workspace, they are some natural conclusion to Lince meeting Needs, with the least amount of moving parts, for now it should be focused on software of the tasks above. Later features of robotics will redefine the capabilities of the workspace, having even more integration with reality with projectors and cameras to sync actions in the real world with actions in Lince. For now we whould focus on having the best software experience we can with our Workspace integrating everything the user uses in a computer.
 
-## Already built
+## What remains
 
-The Workspace refactor was planned as 204 stages, and every one of them has code on main. On 2026-12-11 each stage was checked against its completion checks: 119 are built and covered by tests and driver cases that pass in CI (the `workspace-*` cases in `crates/interface/cases/`). Their cards and notes are no longer kept here; git history holds them (the trail folder institute/trails/workspace before this file replaced it).
+The ideas above describe the direction of Workspace. The numbered items below are the work still identifiable in the software. Keep their numbers so earlier discussions and tests can be followed. Remove an item when its remaining check passes. When only a check is missing, test the existing behavior before changing it.
 
-Done: 001, 002, 003, 004, 005, 005d, 006, 007, 011, 012a, 013, 014, 017, 020, 021, 022, 023, 024, 025, 028, 029, 030a, 031, 032, 032a, 033, 034, 035, 036, 037, 038, 039, 042, 043, 044, 044a, 047, 048, 050, 052, 053, 054, 058, 061, 062, 063, 064, 065, 066, 067, 070, 071, 073, 074, 076, 077, 078, 079, 081, 085, 088, 089, 091a, 096, 097, 098, 100, 102, 103, 105, 106, 107, 108, 111, 113, 114, 115, 117, 118, 119, 120, 121, 123, 124, 125, 127, 128, 129, 133, 134, 137, 138, 139, 142, 143, 146, 147, 148, 149, 150, 151, 152, 153, 162, 166, 167, 168, 169, 170, 172, 173, 174, 176, 177, 178, 179, 180, 181, 182.
+Use 075a for the physical domains table, 049 and 051 for molecular views, and 046a for cellular automata. Solids and materials meet at 059–060, 101 and 136. The globe and room meet at 008, 019a and 084. Pinning belongs to 009, local context for Fiote to 012, 041 and 095, scenario previews to 105a and character inspection to 040 and 110. These checks cover specific parts of the longer-term ideas above.
 
-72 stages still have work, listed below with what is left. 13 more are built and need only one check in a real Park session or on the reference hardware, listed at the end. Many built stages work on fixtures or a Laboratory bench and are not drawn in the live 3D view yet; that work belongs to the stages that own drawing (008, 009, 018, 019a, 026, 049, 105a).
+The December 2026 review follows the source and tests through `635d28273`. Commit `5ca9ec505` removed the Workspace driver cases and their CI job. Commit `635d28273` removed the fixture tree and workspace xtask. Earlier measurements describe the builds that produced them. Use the current modules and their Rust tests. For an interactive change, exercise the actual control and its result in Laboratory or Showoff (`lince --showoff`). For a rendering claim, inspect the submitted data or output pixels. For a reopen claim, drop the original state and read the persisted data afresh.
 
-## Finishing a stage
-
-- A stage is done when each completion check below is implemented, exercised by a driver case or test that runs in CI, and the stage's workflow is reachable from Laboratory → showoff workspace (`lince --showoff`), with a starting control, an action and a visible result. Keep earlier cases passing.
-- Measurements on real hardware are taken nested in a running session, in a fresh profile with a scratch HOME and scratch XDG folders, never taking the display. The owner checks Park in real sessions.
-- Hold the budgets below on the stage's showcase at its fixture size, and once at ten and a hundred times its counts.
-- When a stage is done, remove its section from this Record and add its number to the list above.
+Keep measurements with the revision, build profile, hardware, workload, counters and observed limits. Mark an unavailable device, dataset, provider or skipped check as unverified. Run in a fresh profile with scratch HOME and XDG directories. Use a nested window in an existing session and leave the owner's Park session and data alone. The owner checks physical Park behavior.
 
 ## Budgets
 
@@ -60,382 +57,458 @@ Done: 001, 002, 003, 004, 005, 005d, 006, 007, 011, 012a, 013, 014, 017, 020, 02
 | Scale | Each showcase also runs at 10 and 100 times its fixture's counts |
 | Geometry | About 400,000 triangles in a 60 Hz frame on the reference GPU, from the engine's calibration of 43,700 triangles per millisecond |
 
-These replace the frame, input, commit and memory limits of `institute/fixtures/workspace/stage01/profile.json`.
+The reference setup is Linux on the i7-1165G7 laptop with 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Record headless, nested and physical results separately. Apply scale factors to the workload counts. Where a study has a hard input bound, check refusal beyond that bound and report the largest admitted workload.
 
-## Open decisions
+## The scene and its views
 
-- [ ] The CAD kernel, chosen together with the IFC path (059, 060, 065).
-- [ ] The microcontroller architecture: keep the RV32 subset or emulate the ESP32-S3 that Ailuros builds for (122).
-- [ ] How Kamalie draws: through the Stage's World layer or a renderer of its own (027).
-- [ ] Owner decisions: the agreement required before any CAD worker (059); the anatomy atlas and its licence (040); fetching a deposited protein structure (135).
+### 005a · Measure the engine baseline and the Showoff gravity note
 
-## Stages left
+The December 5 headless release run lasted only a second for H2. Cards, dense text and ten windows reached 96.8 %, 78.4 % and 97.9 % on time. At 10×, cards fell to 58.1 % with 4.04 ms of Stage CPU per frame. These are starting points for investigation, recorded in the former `baseline_2026_12_05` profile at `5ca9ec505`.
 
-### 005a · Re-base the plan and its proofs on the engine
-Built: `cargo xtask workspace showcase`, `baseline` and `paths`; a nested baseline in `institute/fixtures/workspace/stage01/profile.json` (`baseline_2026_12_05`); the physics toggle case repaired.
-- Rebuild the Showoff gravity note ("Gravity / Raise Y and release.", elevation 80, depth 10 in `driver/showoff.rs`): under independent gravity it falls to about 10 canvas units (the old figure was 9.999808) and sleeps, the rest of the workspace unchanged. Prove it in `workspace-showoff.case` or a dynamics test on the Showoff fixture.
-- Finish the baseline: the fly-through (300k triangles, terrain, two shadowed lights, 1.5M splats) for 20 s at 1× and 10× with `stage-proof h2 --h2-scale` (measured for 1 s so far); the cards and the text-dense pan at 100×; the `--profile fast` comparison with the November figures. Record each result in profile.json against the budgets and give each failing target an owner.
-- Name the sources of the backend thread's roughly 2.8 wake-ups a second at rest (about 3.6 for the whole program).
-- Owner, real Park session on the reference laptop: `cargo xtask workspace baseline <dir>`, figures recorded beside the nested ones.
+- Use `crates/stage/src/bin/stage-proof.rs`. For `h1-synthetic` and `pan`, start with 1,000 items and 2,000 edges, add six body lines for the pan, and run at 1×, 10× and 100×. Repeat the one and ten window workloads. Run `h2 --seconds 20` with `--h2-scale 1` and `--h2-scale 10` for the flight over terrain with 300,000 triangles, two shadowed lights and 1.5 million splats at base size. Compare release with the fast build and use November figures only for matching workloads. Trace missed deadlines to the responsible pass and name its owner.
+- Separate idle Stage counters from whole-program wakes. The earlier null-host debug run counted about 3.6 wakes/s overall, 2.8 on the backend. Identify their sources after settling. Repeat the baseline in a nested session and record the owner's physical results separately.
+- The Showoff test in `crates/interface/src/driver/showoff.rs` checks the initial placement. Release the actual gravity note from elevation 80 with depth 10 under independent gravity. Assert that it settles near 10, sleeps and leaves the other placements unchanged.
 
 ### 008 · Inspect one model in flat and spatial views
-Built: inspection, unit conversion and picking on computed pictures (`crates/world/src/scale/inspect.rs`, `workspace-008-flat-and-spatial.case`). The Stage still draws with a fixed 1 cm unit.
-- Give each Stage spatial view a render unit from its root frame (`crates/stage/src/stage/spatial.rs`, `gpu/world.rs`, `scene/types.rs`, replacing `RenderUnit::FIXED`; the frame from `lince_world::scale::document::DocFrames`). Shared with 019a.
-- Fixture: a 1 nm specimen frame at (0.25, 0.75, 1) m, a point 1 nm across, probes at 0.4 nm and 0.40002 nm. With a 1 nm root: render unit 1 nm, GPU cell 64 nm, near plane 0.5 nm, drawn diameter within 1/1000 of 1 nm; still so after switching to 1 pm; the probes stay distinct in nm, pm, Å and m through undo and reopen.
-- Clicking the occurrence in a real orthographic and a real perspective view selects the same slot, and it survives a reopen. Prove with a Stage test reading the drawn size from instance data and a case that clicks two real views.
+
+`crates/world/src/scale/inspect.rs` tests computed pictures. World already chooses a unit from the root in `crates/world/src/scale/view.rs`. Carry that unit through each Stage camera, instance transform, clipping plane and pick ray in `crates/stage/src/stage/spatial.rs`. Keep the document coordinates intact.
+
+- In the specimen at (0.25, 0.75, 1) m, a 1 nm root gives a 64 nm cell and 0.5 nm near plane. Read the submitted diameter of the 1 nm object to within 0.1 %. Re-express the frame in pm and check the same physical diameter with the new cell and near plane.
+- Pick the same slot in both orthographic and perspective views. Check the 0.4 and 0.40002 nm probes remain distinct in nm, pm, Å and m after undo and reopen. Leave route timing to 019a.
 
 ### 009 · Pin a second presentation of the same content
-Built: an edit on the surface reads on the HUD, leases released, a second view of 10,000 occurrences allocates nothing, all on bindings and a counted copy of WorldMemory (`crates/world/src/presentation/tests.rs`).
-- Connect `lince_world::presentation::Presentations` to the Stage: a surface presentation draws on a World face anchored to a model frame; a HUD presentation is pinned to the view in logical pixels; each with its own layout and focus. Opening the HUD takes no typed input; closing the input owner returns input to the previous one.
-- An x typed on the surface is one accepted edit and the HUD shows that revision. One readout made once and reused once; closing the HUD leaves 1 lease and 1 resident; closing the surface leaves 0 leases and then 0 resident bytes; the store revision does not change.
-- With a 10,000-occurrence grid drawn by the real Stage, a 2nd and an 8th view leave `WorldMemory::bytes()` and the allocation count unchanged (per-view copies would add about 720,000 bytes each).
 
-### 010 · Invite someone to a tiny document
-Built: editor change, revoked requests, a reconnect after ten edits under 6 KiB, failed invitations (`crates/journal/src/model/share/tests.rs`, `workspace-010-invite.case`), in one process over loopback with a separate laboratory policy.
-- The Host (`crates/journal/src/model/share/host.rs`) takes each principal's role from `Engine::workspace_document_access` and recompiles grants when the workspace epoch moves.
-- Carry asks, answers and pushes over a real iroh ALPN (for example `lince/tiny-document/1`), sessions bound to the authenticated node id; invitation tokens from getrandom.
-- With two real endpoints: an editor moves Bracket assembly 1 and is refused on assembly 2; a visitor is admitted only when visitors are enabled and holds only the public projection; after revocation a delayed edit or fetch is refused with log and revision unchanged; a reconnect after ten edits on the 10,000-placement fixture receives only the 10 ops, under 6 KiB and under 1/50 of a full join. Add a test for an editor becoming a viewer at a new epoch.
+`crates/interface/src/scene_doc/presentations.rs` already binds the two presentations. The memory tests in `crates/world/src/presentation/tests.rs` do not measure a second rendered view. Put one presentation on a model face and pin the other in HUD pixels, with separate layout and focus.
 
-### 012 · Delegate a bounded edit to Fiote
-Built: create and move under delegation, revoked, superseded, cancelled and absent change nothing, a delayed answer lands only if unchanged (`crates/journal/src/model/delegation/tests.rs`, `workspace-012-delegated-edit.case`), with a scripted Actor only.
-- Implement `Actor` for a real Fiote conversation: Fiote reads `Desk::inspect` (targets, operations, its own receipts) as tools and its replies become operations through `Desk::answer`. Tie delegator and Actor to the engine's Actor and Agent Records.
-- With a configured Fiote on the bracket assembly: one authorised edit (scope Bracket assembly 1, budget 3) whose receipt names both; undone by hand; a second request cancelled; revoked or delayed answers refused with the document unchanged; native editing keeps working while the provider waits or fails.
-- Prove with an integration test using a stub provider behind the real Fiote host interface.
-
-### 015 · See another participant's pointer in your frame
-Built: datagrams under 64 bytes, the visitor's view independent, gone within 4 s, motion continuous with 1 in 100 dropped (`crates/journal/src/model/share/presence_tests.rs`), all inside one process.
-- Send the presence datagrams (`share/presence.rs`, `Host::datagram`, `expire`, `relay`) unreliably over a real session beside the reliable stream, between two processes.
-- Every datagram under 64 bytes; a killed visitor's pointer gone within 4 s (3 missed 1 s heartbeats); with 1 in 100 dropped, motion continuous about 150 ms behind.
-- Physics half of the check: with a dynamic body in the shared scene, body states are identical after the visitor's view moves and after it disconnects.
-- Prove with a two-process integration test of `crates/journal` that spawns and kills the visitor.
+- Opening the HUD preserves typing focus. Type x once on the face, observe one revision in both and one shared readout creation followed by reuse. Closing the input owner restores previous focus. Closing the HUD leaves one lease and one resident. Closing the face releases the last lease and resident bytes without another edit.
+- Draw the 10,000-occurrence grid. At two and eight views compare geometry allocations and `WorldMemory::bytes()` with one view. Both stay constant. Count per-view layout separately.
 
 ### 018 · Open a coarse scene and refine it on demand
-Built: open coarse, zoom in, reverse and edit on the admitted pool; 12-byte vertices (`crates/world/src/tileset`, `workspace-018-coarse-scene-refine.case`). The Stage does not draw tile products and frames on time are only printed.
-- Draw tile products on the Stage (vertex pull of PackedVertex in `gpu/world.rs`), uploading the 12-byte payloads through `lince_world::tileset::pool::shared()` within the per-frame upload cap; drive refinement (`select.rs`) from the real Stage camera; move terrain tile and splat sort jobs onto the shared pool.
-- At most 16 bytes a vertex, BC7 or BC5 textures, payloads under half the source; decode and upload only on lince-pool threads; refinement median under 1 ms and no frame over 16.7 ms through zoom in, reverse and edit.
-- Assert zero over-budget frames in the scenario test and add a stage-proof run on the 257 × 257 height grid and the displaced sphere, read in a real Park session.
+
+`crates/world/src/tileset` produces packed 12-byte vertices. Verify that the Stage consumes the selected tiles, including on a camera reversal while work is queued. Feed the real camera into selection, pull packed vertices in the World pass and account for terrain and splat sorting on the shared pool in `crates/world/src/tileset/pool.rs`.
+
+- On the 257 × 257 height grid and displaced sphere, open coarse, zoom, reverse and edit. Trace decoded and uploaded bytes against the per-frame cap. Keep vertices at most 16 bytes, BC7 or BC5 textures and packed payload below half the source. Verify decoding and upload preparation run on lince-pool threads.
+- Count obsolete completions, pool peaks and missed frames. Check refinement median below 1 ms and zero frames over 16.7 ms on the reference run. Keep the worst frame and the number of misses alongside the median.
 
 ### 019a · Travel a thin scale route
-Built: both routes both ways keep selection and precision, the ball and feature measure in their own frames, a 1000× wider empty extent changes nothing (`crates/world/src/scale/tests.rs`, `workspace-019a-scale-route.case`), with the Stage on a fixed 1 cm unit.
-- Per-view root frame and render unit on the Stage (GPU cell 64 units, near plane 0.5 units), shared with 008.
-- Fixture: the ellipsoid from its formula, the house with the 40 mm ball and 7 mm die, the 3,280-frame sparse structure. Ball 40 mm within 1 µm, die 7 mm within 0.1 µm, features drawn within 1/1000 of their size; at least 99 % of frames on time along both routes both ways; a second view at the far structure keeps its own unit (near plane about 0.39 µm against 5 µm) and leaves the first unchanged.
-- Prove with a stage-proof scenario flying the route on the real Stage, read in a real Park session.
+
+Reuse 008. `crates/world/src/scale/tests.rs` covers both routes mathematically, including widening empty extent 1,000×. Fly them both ways in the Stage across the ellipsoid, house and 3,280-frame structure. Retain selection and measure at least 99 % on-time frames per direction.
+
+Check the 40 mm ball within 1 µm and 7 mm die within 0.1 µm in their local frames, and drawn sizes within 0.1 %. Hold a second view at the distant structure. Its near plane and the first view's should follow their own units (about 0.39 µm and 5 µm). Moving the second camera must leave the first picture unchanged.
 
 ### 026 · Use a Park application on a surface
-Built: frame callbacks stop for a window seen from behind (`crates/stage/tests/facing_null.rs`), the offered scale follows flat zoom (`outputs_null`), popups work and the local capture grant is revoked while the host keeps the app (`guests_null`, nested-session check of 12-10).
-- Buffer scale only follows flat zoom: `tell_window_outputs` in `crates/stage/src/stage/windows.rs` multiplies view zoom, placement and output scale. Offer a scale from a surface's projected density in a 3D view as well, with the rule the room router already has in `reach.rs` (eighths of an octave from 1/8 to 8). Prove it by extending `outputs_null` with a 3D camera approaching a window.
-- There is no user path to put a program window on a surface or turn it in 3D: windows always map flat and the ground stops the 3D camera. Add the placement, like the mounted items of stage 022.
-- Real session: turn foot or the GTK widget factory away and see no frame callbacks and CPU at idle, come close and see the offered scale match; then a two-machine call where a guest sees and operates a shared window, media then input are revoked and the host keeps working. No part of the guest path (pictures, encoder, input through the Cell) has been seen working.
+
+`crates/stage/tests/facing_null.rs` covers back-facing callbacks. The scale calculation in `tell_window_outputs` in `crates/stage/src/stage/windows.rs` follows flat zoom. Let the operator mount and rotate a program window in the room, then use its projected pixel density for the offered scale. Reuse the room's eighth-octave steps and range of 1/8 to 8.
+
+Extend `outputs_null` with a camera approach and turn. With foot or GTK widget factory, record the offered scale, stopped callbacks and idle CPU when turned away. Separately, on two machines verify guest pictures and guest input through the Cell. Revoke media and input in turn and verify the host retains control throughout.
 
 ### 027 · Play inside a focused native Castle
-Built: focus, moves, restart, finish, Escape, two independent copies, drag and close (`workspace-027-kamalie-room.case`; the maze is `lince_workspace::kamalie_room`).
-- Capture frame cost separately for one Kamalie Castle focused and playing, placed but unfocused, and closed. Assert unfocused costs no more than an idle element and closed costs nothing; take the real numbers in a Park session on the reference GPU.
-- The game is text labels on the retained Content surface, with no bounded render target, world or schedule of its own. Decide how it draws (its entities on `bevy_ecs` drawn through the Stage's World layer is the plan's default, or a renderer of its own) and build that.
+
+`crates/workspace/src/kamalie_room.rs` owns the game rules. The Castle in `crates/interface/src/driver/kamalie.rs` presents labels. Choose how to draw the existing room, through Stage's World layer or a bounded renderer, and give each copy its own focus and schedule. Preserve movement, restart, finish, Escape and two independent copies.
+
+Measure incremental frame cost for one playing, unfocused and closed Castle on the same scene. Compare the unfocused copy to an idle element and require zero remaining work after close. Use the same room in 112.
 
 ### 030 · Edit a chosen group of mesh copies
-Built: scope counts, resizing the pair, the third copy keeping its source, one shared package for two groups, undo (`workspace-030-mesh-copies.case`). The live path is `crates/interface/src/canvas_host/topology/copies.rs`; `crates/world/src/mesh_variants.rs` is a model the live path does not use.
-- Reopen is never exercised: save after editing two of three copies, reopen, and compare all three placements' packages and settings (add to the case or test `copies.rs::edit`).
-- Nothing collects variant packages (`<assets>/<variant id>/source.glb|gltf`) once no placement or undo history refers to them. Add collection that honours undo, then test: the same edit on two groups makes one variant, delete both groups, collect, the variant directory is gone.
-- Only a uniform shape scale is live; the appearance edit (vertex colour, `Edit::Colour` in the World model) has no live path.
+
+The live edit in `crates/interface/src/canvas_host/topology/copies.rs` packages scaled glTF roots. Add vertex colour to this path, including it in variant identity. The separate World model alone cannot change the live copies.
+
+Edit two of three copies, save and reopen. Compare package IDs, scale, colour and placement for all three. Repeat the edit on a second group and check both groups share one variant. Delete both and collect. Undo history must still be able to restore the package. Once the last live and undo references expire, collect only the unused variant directory.
 
 ### 040 · Annotate a structure on an anatomical reference
-Built: find a structure in two views, annotate, hide detail, reopen and recover; pinned detail and structure-to-control map (`crates/world/src/anatomy/tests.rs`, `workspace-040-anatomy-reference.case`). The pack is five capsules generated in code.
-- Choose a real segmented atlas with a clear licence (owner decision; candidates BodyParts3D, Z-Anatomy), record the licence and convert one region (upper arm and forearm) into the `lince-anatomy 1` pack of `crates/world/src/anatomy.rs`, detail revision pinned, regions not covered declared missing.
-- Rerun the flow on it: find a named structure in the side and top views, hide detail, write, reopen and recover the annotation, Missing on an uncovered region and Ambiguous between two neighbours.
-- Annotations live in their own text file; move them to the one store.
 
-### 041 · Furnish a room with Fiote and continue by hand
-Built: the desk furnishes, cancels and hands over to the operator (`crates/journal/src/model/delegation/room/tests.rs`, `driver/furnish_room.rs`, `workspace-041-furnish-a-room.case`), all with a scripted Actor.
-- Route Fiote's live requests for a granted room through `Desk::furnish` and `Desk::queue` in `crates/journal/src/model/delegation.rs`; the canvas broker's Fiote scene requests still go through the first store.
-- Make a canvas drag of a created piece commit through the same command path (today "by hand" is an API call).
-- Real session with a model provider: Fiote places a sofa and a table, the lamp request is cancelled, the table is dragged by hand, reopen; receipts name the actor and the pieces stay in the room's box.
+`crates/interface/src/driver/anatomy_reference.rs` round-trips annotations through a temporary file against five generated capsules. Obtain the owner's atlas and licence choice before packaging a single segmented upper arm and forearm region. Pin the source, attribution, detail revision and structure-to-control mapping in the existing `lince-anatomy 1` format.
+
+Persist annotations in the shared store. Find the same structure from the side and top, annotate it, hide detail, pose the arm and reopen. Recover the note at its anchor, keep private notes out of Fiote's view, return Missing on uncovered anatomy and Ambiguous between neighbours.
 
 ### 046 · Choose the behavior detail of one occurrence
-Built: per-occurrence policy, only the edited occurrence re-resolved, identical timer sequences, pixel admission (`driver/behavior_detail.rs`, `workspace-046-behavior-detail.case`). Mesh detail is a flag shown as text and the camera's demand a number.
-- The "Lamp A mesh" control switches the lamp's real visible mesh to a lower level of detail in a 3D view, independent of its behavior policy.
-- Connect a functional camera occurrence to the Stage: with no image consumer it draws nothing (0 draws, 0 pixels); with one it is admitted up to 320 × 240 at 15 frames a second (1,152,000 px/s).
-- Prove: the drawn triangle count drops with the trace unchanged; a policy change leaves the mesh; an unconsumed camera counts no render work.
+
+`crates/interface/src/driver/behavior_detail.rs` tests policy and timers. Connect the mesh flag and camera demand to actual Stage work. Lowering Lamp A's mesh must reduce submitted triangles with the timer trace unchanged. Changing behavior policy must leave the chosen mesh intact.
+
+Measure camera draws and pixels with zero, one and then zero consumers. Idle demand must cost zero draws and pixels. Limit one consumer to 320 × 240 at 15 frames/s (1,152,000 pixels/s) and release demand on close.
 
 ### 049 · Edit a molecule as a structure
-Built: check 1, bond edit, export, reopen with reordered atoms, repair, refusals (`crates/specimen/tests/exchange.rs`, `workspace-049-molecule-structure.case`).
-- Check 2 has no renderer: add atom drawing to the Stage's spatial path, each atom a sphere impostor of one quad solved per fragment at its true radius in Å in the molecule's frame, fed from the specimen columns (species byte, three f32, flags).
-- Prove on the V2000 fixture with a null or virtual-GPU test: 6 indices per atom and a pixel probe showing the disc at the expected radius within a pixel or two.
+
+`crates/specimen/tests/exchange.rs` exercises molecular editing and exchange. Render the V2000 fixture from the existing species, position and flag columns. Draw one quad per atom and evaluate the spherical surface in the fragment shader using the radius in Å in the molecule's frame.
+
+Check six indices per atom in submitted data and compare the disc radius to its expected projection within two pixels on a rendering backend. Preserve atom selection and keep the renderer reusable by 051.
 
 ### 051 · Open a protein as its own workspace
-Built: check 1, sequence and atom selection, alternates, a residue note, offline reopen (`workspace-051-protein-workspace*.case`).
-- Check 2: draw every atom of a large PDBx structure through the Stage (reuse 049's impostor), under 16 bytes an atom on the GPU, with keys and source kept off the GPU path.
-- Add a generated one-million-atom mmCIF fixture and a test of bytes per atom; in a real Park session frames stay on time at 60 Hz while orbiting it.
+
+`protein_residue_and_alternate_identity_survive_source_reorder` in `crates/specimen/tests/exchange.rs` covers identity. Reuse 049 for large PDBx structures. Keep source text and selection keys off the GPU. Generate a million-atom mmCIF for the test and count actual GPU bytes including alignment and any per-atom auxiliary buffers. Require less than 16 bytes per atom. Orbit at 60 Hz on the reference machine, count visible atoms and missed frames, and check that residue selection still resolves to the source after reopen.
 
 ### 055 · Design an appearance controlled by a parameter
-Built: check 1, edit, preview, cancel, save, reopen, replay of captured time (`workspace-055-pulse-appearance*.case`).
-- Check 2 is unasserted: add a Stage test (beside `crates/stage/tests/gated_gpu.rs`) that animates an embedded effect for several hundred frames and asserts no per-frame upload for the item beyond a shared time value and no Content requests or wake-ups after the first. Move time into a shared uniform if the Stage writes per-item data each frame.
+
+The pulse preview can look correct while it repeatedly uploads the same item. Extend `an_embedded_effect_shows_in_its_image_slot` in `crates/stage/tests/gated_gpu.rs` to animate the embedded effect for several hundred frames. Confirm rendered values change while per-item upload bytes, Content requests and Content wake-ups stay at zero after initialization. Count shared time updates separately. Change the uniform path only if the counters show repeated item writes.
+## Sharing, delegation and generated scenes
+
+### 010 · Invite someone to a tiny document
+
+`crates/journal/src/model/share/host.rs` uses its own policy and derives invitations from a counter. Resolve roles through `Engine::workspace_document_access`, refresh grants when the workspace epoch changes, mint random tokens and bind the session to the authenticated node. Carry requests, responses and pushes over an iroh protocol between two endpoints.
+
+On 10,000 placements, allow an editor to move Bracket assembly 1 only. Admit a visitor only while enabled and expose just the public projection. Downgrade the editor to viewer, then revoke access. Refuse delayed edits and fetches without a revision or log change. Reconnect an authorized peer after ten edits and check that only those ten operations cross the wire, under 6 KiB and under 1/50 of a full join.
+
+### 015 · See another participant's pointer in your frame
+
+`crates/journal/src/model/share/presence_tests.rs` runs within one process. Use 010's authenticated session for unreliable pointer datagrams alongside reliable edits. Spawn a separate visitor and measure encoded payloads below 64 bytes. Drop one in 100, check continuous motion about 150 ms behind and kill the visitor without a clean leave. Expire the pointer within four seconds after missing three one-second heartbeats.
+
+Compare a dynamic body's state at identical simulation ticks with and without the visitor moving its camera and disconnecting. Only the pointer and view should change.
+
+### 012 · Delegate a bounded edit to Fiote
+
+The scripted Actor in `crates/journal/src/model/delegation/tests.rs` proves the Desk rules. Connect the Fiote host to `Desk::inspect` and `Desk::answer` with the delegator and acting Agent identified by engine Records. Expose only granted targets, operations and the Agent's own receipts.
+
+Through a stub provider behind the real host, grant three operations on Bracket assembly 1. Complete one edit with both identities on the receipt, undo manually and cancel a second request. Reject a revoked or stale reply without changing the document. A waiting or failed provider must leave manual editing responsive. Repeat with a configured conversation before claiming live use.
+
+### 041 · Furnish a room with Fiote and continue by hand
+
+Use 012 for the room requests in `crates/interface/src/driver/furnish_room.rs`. The desk tests in `crates/journal/src/model/delegation/room/tests.rs` exercise a scripted handover. Route granted provider requests through `Desk::furnish` and `Desk::queue`, and a real canvas drag through the same accepted command path.
+
+Place a sofa and table, cancel a queued lamp, move the table by hand, then reopen. Check both pieces against the granted box, the final table pose and each receipt's actor. A late lamp answer must leave the room unchanged.
 
 ### 057 · Bind a control to an object action
-Built: the inspector action, the proximity sensor, the remapped key k, focus loss clearing held input, a delegated Fiote action cancelled and refused without Fiote (`driver/action_binding.rs`, `workspace-057-action-binding.case`).
-- A Fiote delegation that completes and invokes the same brightness action through the same typed kernel map; the lamp shows the requested lumen value.
-- A saved and reopened case pair: hold k, lose focus, save; after reopen the lamp is off at 0 lm, nothing is held, and the mapping (key k, at most 400 lm) is intact.
 
-### 058a · Run foreign code inside a bounded worker
-Built: memory cap, guest fuel, fork limit, socket and read-outside probes, a 64 MiB sealed input with no copy, lease release and deadlines (`crates/worker`, `tests/b53.rs`, `workspace-058a-bounded-workers.case`). The tests skip where cgroup, Landlock or seccomp are missing, the frame meter measures Content and not the Stage, and the guest interpreter is an in-tree subset.
-- Add a real WebAssembly runtime behind `guest::GuestRuntime` with fuel and a memory cap; run a GLB importer as a guest against the B15 hostile files; it cannot read outside its inputs or open a socket and stops at its fuel limit.
-- Prove Stage frames stay on time while the greedy worker is ended at its memory cap.
-- On the owner's machine (delegated cgroup or `LINCE_WORKER_CGROUP`) run the b53 tests with none printing "not proved on this kernel": fork limit, socket and read denials, 64 MiB peak under a 48 MiB cap, lease back within 250 ms.
+`typed_gain_and_cancel` in `crates/interface/src/driver/action_binding.rs` covers the typed map. The host connection already exists in `crates/interface/src/driver/action_binding/delegated.rs`. Exercise a successful Fiote reply of 0.25 through that connection and compare the resulting 200 lm with the inspector at its default 800 lm maximum. Retain the refusal and cancellation paths.
 
-### 059 · Make a dimensioned solid from a sketch
-Built with an in-house bounded evaluator: the bracket's exact volume (3200 − 25π) × 8 mm³, an overconstrained sketch refused and recovered, slider preview, tolerance refusals, fillet, shell and loft history, STEP healing of the 10 mm tetrahedron (`workspace-059-dimensioned-solid.case`).
-- Run the kernel bake-off, each candidate in a bounded worker: OCCT (default), truck, monstertruck, SolidCraft with its truck patches, arris and brepkit, with OCCT as the oracle. Same operations for each: constrained sketch, extrusion and Boolean; fillet, shell and loft; a third-party STEP needing healing; generated, modified and deleted face maps per operation; a section and a hidden-line view; mass properties with an error estimate; refusal below a multiple of the absolute tolerance (OCCT's 1e-7); cancel and crash behaviour.
-- Record one row per candidate (supported, failed or missing per operation, timing), choose the kernel with the IFC path, and get the owner's agreement for the worker.
-
-### 060 · Keep solid face references through a rebuild
-Built: the bore found after a resize from 80 to 100 mm, the shell's split top named ambiguous and repaired with the rim, editing the last of ten features evaluates one (`driver/face_references.rs`, `workspace-060-face-references.case`), with face classes instead of a kernel's history.
-- Once 059 chooses a kernel, feed `lince_world::cad_history::trace` from its per-operation face maps and rebuild through the bounded worker with its content-addressed prefix cache (memory cap, checkpoints at a stride).
-- Prove: editing feature 10 of 10 starts exactly one evaluation in the worker; a cancelled or crashed worker keeps no product and leaves the accepted solid.
-
-### 069 · Export fabrication files for a board revision
-Built: `crates/ecad/tests/fabrication.rs` checks terminal nets from `netlist.d356`, one drill hit and one Gerber net attribute; `workspace-069-fabrication.case` asserts nothing.
-- Parse `plated.xnc` fully and compare every hole and drill size with the design's vias and lands, exact in micrometres; compare `bom.csv` and `placement.csv` with the six B43 packages (references, positions, quarter turns).
-- A design with a feature outside the profile (non-circular pad, a coordinate not exact to the micrometre) refuses the whole package and names the loss.
-- Rebuild the netlist from the exported copper alone (Gerber X2 `TO.N` and `TO.P` plus the drill file) with a reader independent of `fabrication.rs`, equal to the design's nets.
-- The case waits for the status line saying the nets match, with the hole count.
-
-### 072 · Light a lamp from a simulated power source
-Built: the supplied lamp reacts to its gate and goes dark when the return opens (`crates/ecad/src/powered.rs`, `workspace-072-powered_lamp.case`). The showcase does not exist.
-- In stage 045's sensor and lamp scene (`driver/sensor_lamp/`) place a third lamp housing with its "Lens brightness" bound to the B44 power-to-brightness output. All three lit with the sensor active; opening the return darkens only the powered lamp; clearing the sensor darkens the functional lamp too; the constant lamp stays lit. Same result at stage 046's lower detail.
-- Only the powered lamp takes part in an electrical solve; editing its housing alone and undoing keeps its wiring and the other two shapes.
-
-### 075 · Let a device adapt its simulation cost
-Built: dwell, hysteresis, pause over the peak budget, continuity (`crates/network-solver/src/policy.rs`), with in-memory restore only; `workspace-075-adaptation.case` has no expectations.
-- Test the offline package path (`Policy::archive`, JSON, `Policy::reopen`): model, writer, boundary, pending event, dwell and history (capped at 32) survive; a wrong writer or model is refused; observable state equal after reopen.
-- Make the case wait for the fidelity line after "High pressure" and "Step 5 ms", the viewer line after "Observe only", "Reopened timer package", "paused true" after "Peak budget one" and "Require detailed steps", and Detailed after "Peak budget five".
-
-### 075a · Open the table of physical domains
-Built: checks 2 to 4 (`crates/network-solver/tests/domains.rs`, `workspace-domains.case`). Check 1 fails: the Signal row is empty.
-- Register stage 045's functional models (movement sensor, threshold and latch, lamp signal; `crates/kernel/src/devices.rs`) in the Signal domain with their assumptions, analyses and reference checks.
-- Change `only_registered_models_fill_cells` to expect them, and add an expectation of the Signal row to the case.
-
-### 080 · Make a composed place walkable
-Built: walking under the bridge and through the opening, stopping at imagery with no support (`crates/interface/src/composed_walk.rs`, `workspace-080-composed-walk.case`); clearances only loosely matched.
-- Assert clearances against the fixture computed independently, within the 0.05 m SDF cell: under the bridge floor 0.0 and ceiling 2.4 m; through the opening about 2.7 m high and 1.5 m wide with the 1.7 m capsule of radius 0.25 fitting; feet on the step at 0.2 m.
-
-### 082 · Replace a selected region of a place
-Built: preview, cancel, commit, the bench mount kept, undo (`crates/world/src/region_clip.rs`, `crates/interface/src/region_review.rs`, `workspace-082-region-replace.case`); the coarse level is a hand-written list.
-- Overlapping home and neighbourhood revisions committed in both priority orders follow the order rule, and at the coarse level the replacement still covers the obsolete home in both orders.
-- Apply the region mask to the real splat level-of-detail products in `crates/world/src/splat` at every coarse level.
-- Replace appearance while support stays additive, and the reverse; report and assert the seam (open boundary edges) at lowered detail.
-
-### 083 · Move a fragment into a different world
-Built: extract, offline reopen, a shared instance and an edited copy, the source unchanged (`crates/interface/src/place_fragment.rs`, `workspace-083-place-fragment.case`), on a single-source scene.
-- A fixture with two attributed sources meeting inside the selection box; cut terrain, textures or meshes at the box, or report the cut boundary in the preview.
-- The fragment carries both attributions, the needed textures and materials and the collision product; two instances in a fictional world, one copy edited, the other and the source unchanged; exact counts in place of the case's wildcards.
-
-### 084 · Travel from a globe to a local place
-Built: in and out, the dateline, near the pole, the epoch's day side, flat versus curved (`crates/interface/src/globe_place.rs`, `workspace-084-globe-to-room.case`). "Ball diameter 40.000 mm" only prints the configured value.
-- Measure the ball from the rendered view (silhouette or counted pixels and camera distance): 40 mm within 0.5 mm.
-- Render frames across longitude ±180° and exactly over latitude 90°: no NaN, small frame-to-frame difference, a stable horizon.
-- Test that missing local relief outside the room is explicit, not only a label.
-
-### 087 · Find and revisit a place within a city budget
-Built: check 2, 100,000 features under 3.2 MB, memory-mapped name and box search, bookmarks, coarse fallback (`crates/world/src/city_index.rs`, `workspace-087-city-revisit.case`).
-- A saved route between bookmarked places followed offline, inspecting a missing tile and its fallback.
-- The 30-minute navigate, search and edit route (synthetic time in CI) with reversals and rapid cancellation under the default working-set cap; residency does not grow with history and is released after the last demand; record the peaks.
-- A disk-full failure during index publication or cache write discards the temporary file and keeps the previous index; an authorised delta shows in both the index and the map table.
-
-### 091 · Drape a registered image on terrain
-Built: 1824 triangles, no-data holes and edges, withheld residuals within 0.0 to 0.5 m, save without clobbering and reopen (`crates/interface/src/terrain_drape.rs`, `workspace-091-terrain-drape.case`).
-- `apply` passes a cancel callback that is always false: run preview and save off-thread with a real cancel flag and a Cancel control; on cancel write no file and report "Drape cancelled".
-- Overlay the draped candidate over the terrain in the scene so the withheld landmarks can be checked against the terrain and photographic candidates.
-- Prove both in the case: a preview large enough to still run is cancelled with no file written, and the overlay is present.
+Map k to at most 400 lm, hold it, lose focus and save. Reopen with a fresh binding. Check 0 lm and no held input, then press k again to verify the saved mapping. Persist the configuration alone.
 
 ### 092 · Generate an editable scene candidate from a prompt
-Built: landmark kept, one object edited by hand, refused operations and relations (`crates/journal/src/model/generation.rs`, `workspace-092-scene-candidate.case`), with only `ScriptedWorker`.
-- Implement a real `Worker` (in `generation.rs` or the Fiote crate) that sends the Job (prompt, units, target box, permitted assets, landmarks, seed, earlier failures) to Fiote's model invocation and reports honest Capabilities; offer it in the Laboratory "Generate a scene" bench (`driver/scene_candidate.rs`).
-- Keep the bounds: at most 2 repairs, 32 objects, 8 KiB recipe; the Fountain's pose unchanged.
-- Prove with an opt-in test against a configured provider and one recorded real session.
+
+`crates/interface/src/driver/scene_candidate.rs` exercises `ScriptedWorker`. Supply a Fiote-backed `Worker` for Generate a scene using the existing job and validation in `crates/journal/src/model/generation.rs`. Report the provider's actual operations and seed support. Send only the prompt, units, target box, permitted assets, retained landmarks, seed and prior failures allowed for the job.
+
+Keep the two-repair, 32-object and 8 KiB recipe limits. In an opt-in provider run, preview a candidate that leaves the Fountain pose unchanged, adopt and edit one object manually. An invalid response after the repair limit must leave the document unchanged. Record the provider and observed result.
 
 ### 093 · Regenerate a scene while retaining authored changes
-Built: three-way compare, pose conflict resolved locally, adopt, open offline without a worker, undo, stale review refused (`crates/interface/src/generated_review.rs`, `workspace-093-regenerated-scene.case`). The "regenerated" input is a pre-written package.
-- Regenerate the neighbourhood of a hand-moved object through stage 092's generator and feed it to the review, keeping the stable recipe-key-to-slot mapping (`Adopted::slots`).
-- Prove it end to end: move by hand, regenerate, resolve the conflict, adopt, undo, open with the worker unavailable.
 
-### 094 · Attach a live camera to a place
-Built: parent-frame moves and frustum, format change, stall, lease release on revoke, descriptors with no frames (`crates/av/src/feed.rs`, `workspace-094-camera-feeds.case`). Decoding is the `SurfaceDouble` stand-in and the ESP feed is read over `Loopback`.
-- Add a hardware `Decoder` (VA-API or Vulkan Video) in `crates/av/src/feed/decode.rs`: 1080p JPEG or H.264 into shared NV12 dmabuf surfaces (64-byte-aligned pitch, linear modifier), reporting a hardware path that is not modelled; keep refusing the pipe path.
-- Wire `EspWire` to the device's real iroh stream.
-- Real session with a camera: a 1080p feed on the hardware path, three viewers sharing one surface, no raw frame over a pipe, leases at 0 after revoke.
-
-### 095 · Let Fiote inspect a live frame
-Built: the scripted Fiote and the native control see the input change, revoke before inference is refused and releases the frame, expiry and budget (`crates/av/src/feed/vision.rs`, `workspace-095-frame-inspection.case`). The operator is a hand-written luma classifier.
-- Add a real vision path: an image-capable Fiote provider receiving the 64×48 thumbnail only when the grant lets pixels reach the provider, or a learned operator.
-- On doorway frames 1, 31 and 61 the light state (off, on, dim) matches the fixture and the object centre is within one sample step (30 × 22.5 px); revoke before inference is refused as Revoked and releases the surface.
-- Prove with an opt-in test or a recorded session.
-
-### 101 · Author a repeated material structure
-Built: 4 mm base, core to 3 mm giving 7 mm, three repeats giving 10.5 mm with 9 plies, malformed ply refused (`crates/world/src/laminate.rs`, `workspace-101-laminate-layup.case`).
-- Reopen is never exercised: add a saved and reopened case pair (like `workspace-156-coupon-press-saved/-reopened`) that changes the core, saves, reopens in a new process and asserts "100 × 50 × 7 mm · 6 generated plies" and each ply line; fix any gap it shows in `driver/laminate.rs`.
-
-### 104 · Track a delivery through inventory
-Built: the race of 61/61, yield 49 + 12 with rounding, delivery 7 of 20 retried once, offline 4 of 5, trace to the supplier lot (`crates/store/tests/inventory.rs`, `workspace-104-inventory-ledger.case`).
-- Add a restricted viewer's inventory table on stage 016's field policy: granted fields only (no receipts, prices or other owners' balances), refreshed when `accept_inventory` commits. `Engine::inventory_quantity` in `crates/engine/src/inventory.rs` is owner-only today. Prove with an engine test and a case step.
-- Native forms for receipt, reservation, production and partial delivery (only the Laboratory bench exists).
-- Run the ignored `million_postings` test (500,000 receipts, 1,000,000 postings) and record the commit time and the indexed balance read.
-
-### 105a · See a scenario's future in the scene
-Built: ghosted parts on their delivery dates, discard leaves the revision equal, keeping one part gives one receipt, a visitor without a grant sees nothing (`crates/interface/src/operations/scene.rs`, `workspace-105a-scenario-in-the-scene.case`). The styles exist only as listed lines.
-- Draw them in the 3D view through the renderer's material path: translucent ghost for Ghost, a removal marker for Removed, a link line between a Moved occurrence's two places, driven by `ScenarioScene::view` as the "Scenario time" slider moves, writing nothing to the store.
-- Prove: at slider positions 0 to 3 the scene holds 0, 2, 4 and 5 ghosted occurrences; take snapshots.
+`crates/interface/src/generated_review.rs` compares a prepared package. Feed it 092's newly generated neighbourhood after a hand move. Preserve `Adopted::slots` so a recipe key still identifies the edited object. Check the conflicting pose is offered once, keep the local pose, adopt and reopen offline without the worker. Undo must restore the prior neighbourhood. Reject review against a changed base.
 
 ### 109 · Work across two independently governed sources
-Built: drafts kept while disconnected, same receipt on retry, revoke narrows one principal, per-Organ credentials, version-vector badges, a late event merged once inside window 8 (`crates/interface/src/operations/federation.rs`, `workspace-109-two-sources.case`). Both Organs are in-memory stand-ins.
-- Run it over two real engine Cells in temporary directories with their own keys, through Protein sessions and transport (as stage 107's case does), with an engine-backed `Source`.
-- Keep every behaviour: Fiote furnishes at home under a narrowed delegation and the operator continues by hand; Ana files the city repair request; with the city offline it stays a draft and home keeps accepting; revoking Fiote's home grant removes the precise position from its replica while receipts stay; nothing replays on reconnect and a retry returns the same receipt.
 
-### 110 · Use the refactored desktop as one workspace
-Built: editor and restricted visitor, refusal, revoke and reconnect, orbit and back, room, mounted panel, offline package, an edit kept after reopen (`workspace-110-one-workspace-saved/-reopened.case`); the gate is `crates/xtask/src/workspace/acceptance.rs`.
-- Nothing produces the evidence the gate reads. Make each contributing case or bench write evidence JSON (profile, contract and fixture files with sha256; assertions with name, owner, passed; cold, warm and mixed ns) and a mixed session write the session JSON (profile, budget, memory peak, postings, occurrences, scales).
-- Commit a matrix of workflows 15.W01 to 15.W10 with owners, and a budget JSON (memory limit and maximum slowdown per workflow).
-- On the reference machine in a real Park session run the mixed session, then `cargo xtask workspace acceptance <matrix.json>`: every row passes and each failure names its owning stage.
+Replace the two in-memory sources used by `crates/interface/src/operations/federation.rs` in the integration test with two engine Cells in separate temporary directories, each with its own keys. Use engine-backed sources and Protein sessions. Keep the existing version-vector and late-event tests.
 
-### 112 · Play a run in an opt-in canvas Area
-Built: entering the Kamalie trial in the Showoff playground Area, arrow keys, a Dynamics pebble as an obstacle, a pinned title as HUD, Escape releases the run, the Area unchanged (`workspace-112-area-trial.case`).
-- Bind a mounted application's proxy as the obstacle and bump it; the trial sends that application no input.
-- Use a pinned live call panel as the HUD.
-- After leaving or discarding, assert desktop placements, an outside object and the mounted app's input unchanged.
-- Run the same seeded room (seed 27) in the Area and in stage 027's Castle; entity count and accepted edits match. Frame time and input response from a real Park session.
+Fiote furnishes at home under a narrowed grant and the operator continues by hand. Ana files a city repair request while the city is offline. Confirm the request stays a draft and home still accepts edits. Revoke Fiote's home grant and check the replica loses precise positions while retaining receipts. Reconnect without automatic replay, explicitly retry and verify one receipt with the same identity. A city credential must confer no home rights.
 
-### 116 · Find a wiring discrepancy on a prototype
-Built: an open from a missing jumper and a misplaced jumper end are located (`crates/ecad/src/wiring.rs`, `crates/ecad/tests/wiring.rs`, `workspace-116-wiring.case`). The fixture has one net, so a short cannot happen.
-- Add a return or ground net joining U1 and U2 to the fixture in `crates/ecad/src/prototype/fixture.rs`.
-- Test: seat U1 one hole off (bb.E2), the finding's probe names that contact, terminal and pad; reseat at bb.E1 and findings are empty. Detach the return: an Open on that net; reattach and it clears. Produce `Fault::Short` at least once.
-- Make the case assert the probe line and end on "Wiring discrepancies 0".
+## Workers, solids and materials
 
-### 122 · Run compiled firmware on a simulated device
-Built: an ESP32-C3 RV32I subset (integer code, UART0, GPIO2/3, 25 ns quantum) in a confined worker (`crates/laboratory/src/firmware_mcu.rs`, `workspace-122-firmware-devices.case`); the GDB stub `lince-firmware-debug` has no test.
-- Owner decision: the architecture. Ailuros builds for ESP32-S3 (Xtensa), which this emulator cannot run; adopt an emulator for it or record keeping RV32.
-- Map ADC, timers and PWM (LEDC) onto stage 120's mixed-signal circuit.
-- Add reset, power-cycle and snapshot/resume with per-occurrence RAM and flash; test each on two devices with no state shared.
-- Assert each GPIO edge reaches the circuit within the input's timing tolerance of the retiring instruction.
-- Drive the GDB stub over stdio in a test: register reads, a single step advancing PC, continue to a breakpoint.
+### 058a · Run an importer inside a bounded worker
 
-### 130 · Validate an imported electrical model
-Built: swapping pins 2 and 3 shows a terminal discrepancy with pin 1 at −2 V, repair gives 2 V and −1 V (`crates/laboratory/src/opamp.rs`, `workspace-130-imported-model.case`), on the Laboratory shelf only.
-- Place the catalogue OPA2-DIP8 on stage 115's prototype bench, bind its pins through the Sim.Pins map, run the confined SPICE worker from there and probe pins 1 and 7 (2 V and −1 V correct; −2 V and a discrepancy after the swap).
-- `crates/network-solver` has no VCVS stamp: add one and assert native equals external within 1e-9 V, or record that the comparison does not apply.
+`crates/worker/src/guest.rs` supplies an in-tree interpreter subset. Exercise an actual WebAssembly GLB importer through `GuestRuntime` under the existing memory and fuel limits. Reuse the malformed import samples and verify bounded refusal, input isolation and denied socket access. Keep the worker boundary independent of the importer.
 
-### 131 · Decode a firmware bus transaction
-Built: an ACKed write to 0x48 with 0xa5 and a STOP, a NACK at 0x49 (`crates/mixed-signal/src/i2c_fixture.rs`), VCD round trip on synthetic samples (`i2c.rs`); `workspace-131-bus_trace.case` asserts almost nothing.
-- Assert the missing pull-up: SDA never reaches high, no valid ACKed transaction.
-- Export the real 0x48/0xa5 capture, reopen it with `Capture::read_vcd`, and compare decoded events and edge times.
-- Make the case assert the decoded labels before export and after reopen.
-- Drive the bus from stage 122's firmware GPIO on the kernel clock instead of a pinned stimulus.
+Run `crates/worker/tests/b53.rs` with cgroup delegation, Landlock and seccomp available. Record any skipped probes. A 64 MiB sealed input must be mapped without copying under the 48 MiB worker cap. Record the worker's own peak separately. Check the process limit and lease return within 250 ms. Measure Stage frame deadlines while a memory-bound worker is stopped. Content timings alone miss compositor stalls.
 
-### 132 · Operate a complete programmable device
-Built only as a static DC composition (contact extractor plus DC solver, a sensor source, jumper and ADC input) in `crates/interface/src/driver/panel/device_ports.rs`; the panel says firmware and motor providers are unavailable, and the case asserts no values.
-- Couple the real providers in one bench: running firmware (stage 122/123) with ADC in and PWM out to a driver, and stage 129's motor with its rigid load, one exchange per mechanical step.
-- A sensor-voltage change visibly changes firmware state, PWM duty, load motion and motor current, each probed back to the design.
-- Show the authored, functional-module and wired-device representations in one scene; switch only between validated pairs, firmware pinned or explicitly restarted, reporting the differences in results, memory and CPU.
-- State the budgets: MCU real-time factor; unknowns, bytes and CPU per simulated ms per solve group.
-- Replay the whole electronics path offline against analytic references, and make the case wait on firmware output, PWM, motion and current labels.
+### 059 · Make a dimensioned solid from a sketch
 
-### 135 · Run an experiment on a standalone specimen
-Built: the Cα–Cα 3.80 Å reference, control and condition r, cancelling a 1,024-replica repeat, reopen with source and worker identity, export (`workspace-135-protein-study.case`, `crates/laboratory/tests/b18.rs`). The only specimen, `crates/laboratory/data/hairpin.mmcif`, has synthetic B-factors.
-- Add a CC0 wwPDB entry in mmCIF (1CRN or 1UBQ; fetching needs the owner's permission) and run the study at the 15 Å control cutoff: 6 zero modes and a Pearson r against the file's B-factors in the published ANM range of about 0.5 to 0.7, pinned exactly.
+The in-house bracket evaluator already covers the sketch and preview. Keep the existing overconstraint and tolerance refusals as controls. The open choice is a kernel with usable face history and IFC exchange. Obtain owner agreement before running a CAD worker. Compare OCCT, truck, monstertruck, SolidCraft with its truck patches, arris and brepkit against the same bracket and third-party STEP, using OCCT as the reference. Record unavailable operations explicitly.
+
+For each candidate record support, failure and elapsed time for sketch constraints, extrusion, Boolean, fillet, shell, loft, STEP healing, section and hidden lines. Check the bracket volume (3200 − 25π) × 8 mm³ against the mass-property error estimate. Record absolute tolerance and refusal near that limit, generated, modified and deleted faces, cancellation and crash behavior. Document the choice and its IFC limitations before 060.
+
+### 060 · Keep solid face references through a rebuild
+
+`crates/interface/src/driver/face_references.rs` uses face classes. Supply `lince_world::cad_history::trace` with 059's actual operation maps. Resize 80 to 100 mm and resolve the bore. A split top must remain ambiguous until repaired with the rim. An arbitrary matching face is a failure.
+
+Exercise content-addressed prefix reuse under the worker memory cap. Record checkpoint spacing and count one worker evaluation when only feature ten of ten changes. Cancel or crash the rebuild and verify no partial product enters the cache or replaces the accepted solid.
+
+### 101 · Author a repeated material structure
+
+The layup arithmetic in `crates/world/src/laminate.rs` is separate from the form persistence in `crates/interface/src/driver/laminate.rs`. Change the core to 3 mm, save and open the saved form in a fresh process. Compare every ply's order, material and thickness after regeneration, with six plies measuring 100 × 50 × 7 mm overall. Check the saved inputs as well as the displayed total.
 
 ### 136 · Apply a derived property to a selected object
-Built: a pending draft refuses Apply; recompute, apply to "Motor and rigid load", survive Refresh; invalid occupancy keeps the accepted value; a changed base refuses the stale candidate (`canvas_host/topology/controls.rs` `derived_property`, `workspace-136-derived-property.case`).
-- Leaving the micro editor with a ready, applicable candidate must apply it to the scope captured when editing began; leaving with a pending, invalid or cancelled one keeps the prior material and shows a pending or diagnostic state with a recovery action. A newer draft, a cancel or a changed generation, base or scope prevents late application; undo restores the previous binding.
-- Prove in the case: recompute to 268.43955 kg/m³ and leave without Apply; leave with an invalid and with a pending draft; undo.
 
-### 140 · Interact with shared physics from a lightweight viewer
-Built: duplicate requests return the prior acknowledgement, observe-only is denied, conflicts and an old epoch after renew are refused, actions stay at 1 (`crates/dynamics/src/shared_view.rs`). The case only asserts "Offline · cached observation" and "Refused Epoch".
-- Extend `workspace-140-shared_area.case`: after "Cross Area" wait for actions 1 at epoch 1; "Retry last input" keeps actions 1; offline the cached observation is unchanged; after "Renew host epoch" and reconnect, epoch 2 with actions 1; the old-epoch retry is refused and actions stay 1.
-- Show or test that the viewer starts no worker of its own.
+`derived_property` in `crates/interface/src/canvas_host/topology/controls.rs` exposes explicit Apply and Discard. Handle leaving the micro editor through the same adoption checks. Capture the occurrence, base and generation when editing starts. Apply a ready applicable candidate once to that scope on exit.
+
+Recompute 268.43955 kg/m³ for Motor and rigid load and leave without pressing Apply. Check the binding and undo it. Repeat with pending, invalid, cancelled and superseded drafts and a changed base or selection. Keep the previous material, expose recovery for unresolved drafts and ignore late results.
+
+## Places, images and cameras
+
+### 080 · Make a composed place walkable
+
+`underpass_and_appearance_gap` in `crates/interface/src/composed_walk.rs` checks arrival and counts spans. Compare the queried clearances with the authored box boundaries within one 0.05 m cell. The bridge spans floor 0 to ceiling 2.4 m. The opening is 1.5 m wide and 2.7 m high above ground. Walk a 1.7 m capsule of radius 0.25 m through it, check feet at 0.2 m on the step, and keep imagery alone impassable.
+
+### 082 · Replace a selected region of a place
+
+`crates/interface/src/region_review.rs` compares hand-supplied coarse and fine lists. Use generated splat levels from `crates/world/src/splat` and apply the same region mask during reduction. Overlap home and neighbourhood revisions, reverse their priority and check the winning source at each level. No obsolete home may reappear when zooming out.
+
+Replace appearance with additive support, then reverse the roles. Compare support queries, retained bench mount and open boundary edge counts at the seam before and after reducing detail. Undo must restore the original sources.
+
+### 083 · Move a fragment into a different world
+
+`crates/interface/src/place_fragment.rs` covers offline reuse of one source. Place a selection box across two attributed sources. Clip crossing geometry or identify the cut boundary in the preview. Record expected source, primitive, texture and material counts from the input before extracting.
+
+Open the fragment offline with the originals unavailable. Check both credits, material and texture references and collision support. Place it twice in a fictional world, edit a private copy and compare the other instance and source to their original revisions.
+
+### 084 · Travel from a globe to a local place
+
+The pole and dateline test in `crates/interface/src/globe_place.rs` checks coordinates. Project the rendered ball silhouette back to physical size with the recorded camera and distance. Require 40 mm within 0.5 mm at sufficient resolution. Reading the configured diameter would bypass the projection.
+
+Render adjacent steps across ±180° and through 90° latitude. Compare horizon position and pixel changes with equal-sized nearby steps, checking finite coordinates and no discontinuity. Query outside covered relief and verify the missing-data result reaches the view without inventing local terrain.
+
+### 087 · Find and revisit a place within a city budget
+
+`compact_city_queries_names_and_boxes` in `crates/world/src/city_index.rs` covers 100,000 features under 3.2 MB. Save a route between bookmarks, follow it offline and identify the coarse fallback for a missing tile. Replay 30 minutes of navigation, searches, edits, reversals and cancellations using simulated time.
+
+Record the configured working-set cap and peak residency over repeated loops. History must not accumulate resident tiles and closing the last view releases demand. Inject disk-full failure during index publication and cache writes. Verify temporary files disappear and the previous index still opens. An authorized delta must reach both the search index and map table.
+
+### 091 · Drape a registered image on terrain
+
+`crates/interface/src/terrain_drape.rs` tests lower-level cancellation, but the form passes a callback that always continues. Run preview and save off the UI thread and connect Cancel to both. Hold an in-flight job at a known point, cancel and verify the cancellation message, no new file, no overwritten prior output and no late overlay.
+
+On success draw the candidate over the terrain in the scene. Compare withheld landmarks against terrain and photographic candidates using the same registration. Keep the existing 1,824-triangle fixture, no-data holes and residuals within 0.5 m.
+
+### 094 · Attach a live camera to a place
+
+`crates/av/src/feed/decode.rs` uses `SurfaceDouble`. Connect `EspWire` to the real device stream over iroh and demonstrate one hardware decoder path (VA-API or Vulkan Video) for 1080p JPEG or H.264. Verify shared linear NV12 dma-buf surfaces with 64-byte-aligned pitch and report the actual backend.
+
+On a real camera, show that three viewers reference one decoded surface, no raw frame goes through a pipe and revoke leaves zero leases. Repeat through a format change and a stall. Keep descriptors free of frame data.
+
+### 095 · Let Fiote inspect a live frame
+
+The operator in `crates/av/src/feed/vision.rs` classifies luma locally. Exercise a learned operator or image-capable Fiote provider through the same grant and expiry checks. For external inference inspect the outgoing request and permit only the 64 × 48 thumbnail with an explicit pixel grant.
+
+Use doorway frames 1, 31 and 61. Expect off, on and dim respectively, with object centre within one sample step (30 × 22.5 pixels). Revoke just before inference. Require Revoked, no provider call and release of the surface. Record an opt-in run with the selected operator.
+## Boards, firmware and connected models
+
+### 069 · Export fabrication files for a board revision
+
+`pcb_export_roundtrip` in `crates/ecad/tests/fabrication.rs` checks the IPC netlist, one drill coordinate and a Gerber net attribute. Read the exported files independently of `crates/ecad/src/fabrication.rs`. Compare every plated hole and tool diameter against lands and vias in micrometres. Check the BOM groups and placement references, positions and quarter turns for all six B43 packages.
+
+Reconstruct connectivity from both copper layers and plated drills. Use TO.P to identify terminals and TO.N to cross-check the result. Matching net labels alone would miss a broken track. Compare the resulting terminal groups with the design and show the checked hole count and net result. An unsupported pad at import or an inexact micrometre coordinate at export must identify the loss and publish no partial package.
+
+### 072 · Light a lamp from a simulated power source
+
+`crates/ecad/src/powered.rs` tests the gate and return in isolation. Add one powered housing beside the functional and constant lamps in `crates/interface/src/driver/sensor_lamp.rs`. Bind Lens brightness to the B44 power output. Only this lamp incurs an electrical solve.
+
+With motion present all three light. Open the return and only the powered lamp goes dark. Clear motion and only the constant lamp remains lit. Repeat at reduced detail, edit and undo the powered housing, and check its wiring and both other shapes remain unchanged.
+
+### 075 · Verify adaptation after an offline reopen
+
+`crates/interface/src/driver/panel/adaptation.rs` already serializes and reopens the timer package. The test in `crates/network-solver/src/policy.rs` calls `restore` directly. Round-trip an actual archive through JSON and `Policy::reopen`. Compare writer, model, boundary state, pending event, dwell, demand, history and the next step to an uninterrupted run. Reject a wrong writer or profile and history beyond 32 entries.
+
+Drive High pressure through the 5 ms dwell and check Reduced. Check Observe only returns a cached voltage and time without changing the owner's state. Reopen offline and require detailed steps with one peak slot. The policy must pause without advancing. Five slots must admit Detailed without a discontinuity.
+
+### 075a · Open the table of physical domains
+
+`only_registered_models_fill_cells` in `crates/network-solver/tests/domains.rs` currently requires an empty Signal row. Add descriptors to `Registry::delivered` in `crates/network-solver/src/domains/mod.rs` for the working signal models. Use the proximity sensor and switched luminous flux in `crates/interface/src/driver/sensor_lamp.rs`, the 100 ms movement hold in `crates/ecad/src/functional.rs` and the 3.0 V on and 1.5 V off thresholds in `crates/ecad/src/powered.rs`. Document the assumptions and supported analyses. Check the hold expiry, hysteresis and emitted flux against those providers and assert the entries in the displayed row. Keep Rotation empty until it has its own registered provider.
+
+### 116 · Find a wiring discrepancy on a prototype
+
+The prototype in `crates/ecad/src/prototype/fixture.rs` has one net. Preserve the open and misplaced jumper checks in `crates/ecad/tests/wiring.rs` and add a distinct return between U1 and U2. Seat U1 at bb.E2 and verify the probe identifies the contact, terminal and pad. Reseat at bb.E1 and require a clean comparison.
+
+Disconnect the return to identify an Open on that net. Restore it, bridge the two nets and require `Fault::Short` with both nets identified. Remove the bridge and check the bench shows zero discrepancies.
+
+### 122 · Run compiled firmware on a simulated device
+
+`isolated_devices_and_restart` in `crates/laboratory/src/firmware_mcu.rs` checks fresh RV32I runs with GPIO and UART. Decide with the owner whether to retain the ESP32-C3 subset or support the Xtensa ESP32-S3 used by Ailuros. State the supported image target explicitly. S3 compatibility requires running an S3 image.
+
+- Connect ADC, timers and PWM to the mixed-signal clock. Record the instruction retirement and circuit timestamps for each GPIO edge and check the receiving input's timing tolerance against the 25 ns quantum.
+- On two devices with different state, verify reset, power cycle and snapshot/resume. Compare retained flash, cleared or restored RAM and subsequent traces independently.
+- Exercise `crates/laboratory/src/bin/lince-firmware-debug.rs` over stdio with the supported image. Check register values, one step advancing the PC and continue stopping at the requested breakpoint.
+
+### 130 · Validate an imported electrical model
+
+`crates/laboratory/src/opamp.rs` already checks an unloaded dual voltage-controlled voltage source independently. Place OPA2-DIP8 on the prototype bench and route its Sim.Pins mapping through the confined SPICE worker. Probe physical pins 1 and 7. Expect 2 V and −1 V. Swap 2 and 3 and check the discrepancy and −2 V on pin 1, then repair it.
+
+Compare the unloaded run with the independent evaluator to 1e-9 V. State which solver produced each reading. A native network-solver comparison requires a VCVS stamp. If unsupported, mark that comparison unavailable and keep the claim limited to the unloaded fixture.
+
+### 131 · Decode a firmware bus transaction
+
+`crates/mixed-signal/src/i2c_fixture.rs` checks an ACKed 0x48 write of 0xa5, STOP and a 0x49 NACK. Its stimulus is prescribed. Run the missing SDA pull-up variant and check the line never reaches high and no valid ACKed write decodes.
+
+Save the actual receiver capture and read it through `Capture::read_vcd`. Compare every edge time and decoded event including ACK and STOP before and after reopen, and verify the displayed transaction. Then drive the same bus from 122's GPIO on the kernel clock and compare the decoded payload and receiver timing.
+
+### 132 · Operate a complete programmable device
+
+`open_signal_and_offline_reopen` in `crates/interface/src/driver/panel/device_ports.rs` proves a static DC link. Close one loop using 122's ADC, firmware and PWM, a driver and 129's motor with a rigid load. Exchange once per mechanical step. Change sensor voltage and trace firmware state, duty, current and load motion to named design ports at recorded ticks.
+
+Compare the authored, functional and wired representations of that device in one scene. Permit only validated transitions and show whether firmware stays pinned or restarts. Report output differences, MCU real-time factor and per-group unknowns, memory and CPU per simulated ms against stated limits. Reopen offline and replay the same change against the component references.
+
+## Dynamics and study results
+
+### 140 · Verify the lightweight physics viewer through reconnect
+
+`stale_and_duplicate_requests_never_repeat_an_area_action` in `crates/dynamics/src/shared_view.rs` already verifies host deduplication, denial, conflicts and epoch refusal. Cover only the missing viewer sequence in `crates/interface/src/driver/panel/shared_area.rs`. Cross once at epoch 1 and retry. Disconnect and retain the cached observation. Renew the host epoch and reconnect at epoch 2. Retry the old input and require epoch refusal. The action count must stay one throughout and the viewer must start zero simulation workers.
 
 ### 141 · Replace a detailed mechanism with an aggregate
-Built: a compound keeps both momenta and thaws on contact (`crates/dynamics/src/aggregate.rs`, `workspace-141-mechanism.case`), but the detailed side never steps, the joint speed is supplied as 0 and contact is a point test.
-- Drive the dwell (1e-6 rad/s for 0.5 s) from the measured joint velocities of a stepped assembly in the rapier world (`crates/dynamics/src/world.rs`) and thaw on a real contact event; route the swap through a transition service with an explicit restart or refusal when fine state cannot be recovered.
-- Fixture: two 2 kg discs, radius 0.5 m, inertia 0.5 kg·m², at x ±1 m, v (1, ±1) m/s, spin 1 rad/s, compound inertia 5 kg·m². Switching at a known moving state preserves mass, inertia, momenta and member poses and velocities against the detailed reference; unlocking a joint or changing the revision refuses the swap; relative motion between members is refused ("relative motion requires detailed state").
+
+`crates/dynamics/src/aggregate.rs` accepts a supplied joint speed and a contact point. Step the detailed assembly in `crates/dynamics/src/world.rs`. Use measured relative joint speed at or below 1e-6 rad/s for 0.5 s while locked, then thaw on a real contact event. Refuse unlocked, moving or changed-revision assemblies. If detailed state cannot be recovered, report refusal or explicit restart.
+
+Use two 2 kg members of radius 0.5 m with specified inertia 0.5 kg·m² each, x = ±1 m, velocity (1, ±1) m/s and spin 1 rad/s. Compare the transition to the continuously stepped reference at the same tick. Check compound inertia 5 kg·m², mass, both momenta, member poses and velocities.
 
 ### 144 · Scrub a simulation recording without executing it
-Built: scrubbing restores inert poses from stride-8 frames and never replays a live command (`driver/panel/motion_replay.rs`, `workspace-144-motion_replay.case`); the recording of 143 has no seek.
-- Add seek to the recording in `crates/kernel/src/capture.rs`: restore the nearest snapshot into an inert copy and step the recorded commands to the target; use it from the Motion replay panel and for articulated captures.
-- Scrubbing back twice over the Area crossing leaves the live crossing count and state hash unchanged; a seek steps at most the stride (8) and takes at most stride × the measured step cost; assert the bytes per body-second.
 
-### 145 · Calculate elastic deformation of a part
-Built: both tiers reproduce the axial patch and the fine cantilever within 1 %, residual under 1e-6, supports refused (`crates/world/src/elasticity/mod.rs`, `workspace-145-elasticity.case`).
-- The refinement study is never asserted: solve the B12 cantilever (160 × 10 × 10 mm, root clamp, end traction) coarse and fine for each tier; the error falls, fine stays within 1 % tip deflection and midpoint stress, residual under 1e-6, reaction equal to −load.
-- Assert free DOFs, bytes and time per tier, click "Refinement study" in the case, and show the stale result after a parameter change.
+`crates/interface/src/driver/panel/motion_replay.rs` seeks within its own pose recording. The general recording in `crates/kernel/src/capture.rs` stores snapshots, hashes and commands. Seek in an inert copy from the nearest preceding snapshot. Wire that path to the panel and articulated captures without dispatching live commands.
 
-### 154–161 and 163–165 · Publish the method's bounds
-These studies run and pin their numbers in their cases, but their pages show only the method id, the result and the measured cost; the covered domain, reference, tolerance and worker limits lived only in notes. Add one published method line in `crates/interface/src/driver/specialist_study.rs` (154–161, for example a constant on `scalar_study::Study` in `crates/laboratory/src/scalar_study.rs`) and in `science_study.rs` (163–165), and assert it in each case. Worker limits are 1 core, 256 MiB, 4 tasks, 30 s for 154–161 and 1 core, 128 MiB, 4 tasks, 30 s for 163–165.
-- **154 · Evaluate a history-dependent material law.** `science.relaxation_cycle/1`; one isothermal coupon, strain up to 0.1, hold 0.01–3 s, 4–128 subdivisions; reference NSM-154/1 (E 1000, B 10000, H 400 Pa, τ 1 s).
-- **155 · Inspect failure under a selected material model.** `science.cohesive_opening/1`; monotonic mode-I opening up to 4 mm, secant unload and reload, no mixed mode or moving crack, 4–128 subdivisions; reference CZ-155/1 (1000 Pa, 1 mm peak, 4 mm separation, 2 J/m²).
-- **156 · Evaluate one manufacturing process.** `science.coupon_press/1`; isothermal flat blank, frictionless parallel platens, at most 10 % shortening, no tooling contact or plastic set; reference PRESS-156/1.
-- **157 · Evaluate a civil ground-response case.** `science.soil_settlement/1`; one surveyed section, uniform single-drained layer, instantaneous load, Tv 0.01–1, synthetic parameters; reference CONS-157/1 (Terzaghi series).
-- **158 · Apply a temperature field to a structural study.** `science.thermal_expansion/1`; a common 1-D metre axis, kelvin, 200–500 K, free expansion from one fixed datum; reference TE-158/1; transfer and displacement tolerances.
-- **159 · Run a two-way thermal and structural study.** `science.thermoelastic_step/1`; one axial linear reversible element, K 10000 Pa, β 20 Pa/K, C 50 J/m³K, T0 300 K, stress within 100 Pa, no heat flux; reference TC-159/1; convergence tolerance.
-- **160 · Inspect a bounded fluid-flow result.** `science.laminar_channel/1`; parallel plates, fully developed incompressible laminar flow, unit width, Re below 1000, no-slip walls; reference PF-160/1.
-- **161 · Inspect a bounded acoustic response.** `science.acoustic_duct/1`; lossless 1-D rigid-ended duct, single longitudinal mode, c 343 m/s, 0.001–2 periods; reference AD-161/1.
-- **163 · Feed a temperature change back into a circuit.** Covered range V 0–5, R 5–100 Ω, α 0–0.01 /K, t 0.001–40 s, 16–512 steps; tolerances for the root and the balance. Also add the worker-allowance refusal to its case, as in 164.
-- **164 · Measure a circuit's layout parasitics.** Covered inputs: top copper only, DC, 20 °C, 10–100 µm, no vias, AC or bottom layer.
-- **165 · Inspect an electromagnetic field on a device.** Covered inputs: homogeneous dielectric, perfectly conducting concentric cylinders, radius ratio up to 12, no axial variation or fringing; state and assert a line-charge tolerance.
+Check exact and between-snapshot targets against sequential replay. Scrub backwards twice across the Area crossing and verify live count and state hash remain unchanged. At stride eight require at most eight replay steps. Report restore time separately, compare replay time to eight measured steps and check reported bytes per body-second against actual recording size.
+
+### 145 · Check elastic deformation at two resolutions
+
+Despite its name, `cantilever_refinement_and_support_refusal` in `crates/world/src/elasticity/mod.rs` sets only `fine: true`. Solve both resolutions for Bricks and Reference on the 160 × 10 × 10 mm B12 cantilever with root clamp and end traction. Compare tip deflection and midpoint stress errors to the same reference. Require decreasing error, fine errors within 1 %, residual below 1e-6 and reaction balancing the load.
+
+Use Refinement study to show both rows. Check free degrees of freedom, bytes and elapsed time per tier against the run and mark the displayed result stale after changing a parameter.
+
+### 135 · Check the standalone study against deposited observations
+
+`crates/laboratory/tests/b18.rs` checks the synthetic hairpin control (r near 0.8535), cancellation and reopen. The remaining evidence is a comparison with independently deposited measurements. With owner permission to fetch, use one licensed, revision-pinned public mmCIF, record attribution and digest and identify which observations can be compared.
+
+For the existing 15 Å control, record the mode count, matched observations and measured Pearson correlation. Check the six rigid modes assumption for the chosen structure. Compare with an independent reference using a stated numerical tolerance and verify offline repeatability. A typical correlation range from other structures cannot serve as this file's expected value.
+
+### 154–161 and 163–165 · Show where each method applies
+
+The solvers already report results. A reader also needs the supported inputs, reference, error tolerance and worker limit beside that result. Use `crates/laboratory/src/scalar_study.rs` and the two report paths in `crates/interface/src/driver/specialist_study.rs` and `crates/interface/src/driver/science_study.rs`. Derive limits from the admitted request. Each run allows one core, four tasks and 30 s. Memory is 256 MiB for 154–161 and 128 MiB for 163–165. Scalar studies accept 4–128 subdivisions.
+
+For each row check a reference result, the displayed limits and one input outside the supported range. Use the solver's actual residual and units. Where no tolerance exists, justify it against the named reference before declaring success.
+
+| Stage and method | What the result must explain and check |
+| --- | --- |
+| 154 · `science.relaxation_cycle/1` | One isothermal coupon, strain 0.0001–0.1 and hold 0.01–3 s. Compare held stress, energy loss and restored history with NSM-154/1 (E 1000, B 10000, H 400 Pa, τ 1 s). |
+| 155 · `science.cohesive_opening/1` | Mode-I opening 0.01–4 mm with secant unloading and reloading. Check CZ-155/1 peak 1000 Pa at 1 mm and work 2 J/m² at 4 mm. Exclude mixed mode and moving cracks. |
+| 156 · `science.coupon_press/1` | Isothermal flat blank, frictionless parallel platens and 0.1–10 % shortening. Compare press and release with PRESS-156/1. Exclude tooling contact and plastic set. |
+| 157 · `science.soil_settlement/1` | One uniform single-drained layer with instantaneous load and synthetic parameters. Compare settlement to the CONS-157/1 Terzaghi series at Tv 0.01–1. |
+| 158 · `science.thermal_expansion/1` | Matching one-dimensional axes in metres, 200–500 K and one fixed datum. Check transferred temperatures and free displacement separately against TE-158/1. |
+| 159 · `science.thermoelastic_step/1` | One reversible axial element, ±100 Pa, no heat flux. For TC-159/1 use K 10000 Pa, β 20 Pa/K, C 50 J/m³K and T₀ 300 K. Report the chosen iteration tolerance and check a retried step. |
+| 160 · `science.laminar_channel/1` | Fully developed incompressible flow between no-slip plates of unit width with Re below 1000. Compare the profile and flow to PF-160/1 and distinguish solver residual from profile error. |
+| 161 · `science.acoustic_duct/1` | Lossless rigid-ended 1-D duct, one longitudinal mode, c 343 m/s and 0.001–2 periods. Compare pressure at the selected position and time to AD-161/1. |
+| 163 · `study.thermistor/1` | B44 load at 0–5 V, 5–100 Ω, α 0–0.01/K, 0.001–40 s and 16–512 steps. Check the quadratic steady root and energy balance separately. Exhaust the shared worker allowance and verify refusal before dispatch. |
+| 164 · `study.trace_resistance/1` | Top copper only, DC at 20 °C and 10–100 µm thickness. Track 4 already reports the independent 5 mm × 0.30 mm drawing and 0.01 % tolerance. Assert it and keep that reference specific to track 4. Refuse vias and bottom tracks. |
+| 165 · `study.coax_field/1` | Homogeneous dielectric, perfect concentric conductors, outer/inner radius ratio above 1 and at most 12. Exclude axial variation and fringing. Check line charge against 2πεV/ln(b/a) and report the coarse and fine potential errors separately. |
 
 ### 171 · Observe a calibrated growth model
-Built: held-out RMSE and band, both treatments, day 200, the day-259 refusal, the digest on reopen (`workspace-171-spruce-growth.case`, `crates/laboratory/src/spruce_growth.rs`).
-- Assert that unsupported environmental inputs and authored visual changes stay identifiable: a "drought" treatment refused with the available treatments named; an extra field such as co2_ppm refused as unknown; a changed appearance reruns with the same prediction and the appearance statement kept.
+
+`crates/laboratory/src/spruce_growth.rs` already restricts treatments and rejects unknown fields. Test that drought names ozone and control as the available treatments and that an extra co2_ppm field is refused. Hold the Sitka dataset digest, tree, treatment and day fixed. Change only the authored appearance outside the model input and rerun. Compare prediction and band, and retain the appearance disclosure.
 
 ### 175 · Locate a body at a specified epoch
-Built: kernel refusals and reopening without the dataset (`workspace-175-planetary-ephemeris.case`). `crates/laboratory/src/planet_position.rs` has no tests and the Horizons comparison has never run.
-- Unit-test the SPK type-2 Chebyshev reader on a small authored segment so it runs in CI.
-- A test gated on the real de440s.bsp (32,726,016 bytes, SHA-256 c1c7feea…49f2): three Earth–Moon barycentre vectors about the solar-system barycentre at JD 2451545–2451547 TDB (ICRF, km) within a declared residual bound per epoch, chosen from the DE440s against DE441 difference; out-of-range epochs and scales refused.
-- Add the worker-allowance refusal to the case.
+
+`crates/laboratory/src/planet_position.rs` computes three Horizons residuals when supplied the expected kernel. Test the SPK type-2 Chebyshev reader on a small authored segment with known coefficients and endpoint values. Check unsupported scales, epochs outside the reviewed interval and exhausted worker allowance.
+
+Separately, with the optional 32,726,016-byte DE440s kernel matching the source SHA-256, measure Earth–Moon barycentre relative to solar-system barycentre in ICRF km at JD 2451545, 2451546 and 2451547 TDB. Set justified bounds for the DE440s versus DE441 comparison before running. Record each residual separately from physical uncertainty and TAI conversion error.
+## Instrument and device checks
+
+These checks exercise existing tools through the controls in `crates/interface/src/driver/panel`. Check each numerical result before rounding, then compare the operator's display to it. Exercise cancellation during work and check that no partial output replaces a completed result. Keep these tests in the owning modules and panels.
 
 ### 183 · Measure a circuit's AC response
-Built: the m6-ac/1 sweep (`crates/network-solver/src/ac.rs`, `driver/panel/ac_sweep.rs`); the case only waits for "AC sweep complete".
-- Unit test, R 1000 Ω and C 1 µF at 0.1, 1 and 10 times the pole: magnitudes 0.9950371902, 0.7071067812, 0.0995037190 and phases −5.710593°, −45°, −84.289407°, within 1e-7 and 1e-5°; 513 points refused as ResourceLimit; a diode refused as InvalidModel.
-- The panel shows the tolerances with pass or fail; the case asserts the rows, the diode refusal, the 513-point refusal and a cancel.
+
+`crates/interface/src/driver/panel/ac_sweep.rs` computes maximum gain and phase errors. Give them pass limits. In `crates/network-solver/src/ac.rs` sweep 1,000 Ω and 1 µF at 0.1, 1 and 10 times the pole. Compare magnitudes 0.9950371902, 0.7071067812 and 0.0995037190 within 1e-7, and phases −5.710593°, −45° and −84.289407° within 1e-5°. Require ResourceLimit at 513 points and InvalidModel for the diode. Show both tolerances and the failing quantity if exceeded.
 
 ### 184 · Estimate noise over a frequency band
-Built: johnson-rc/1 (`crates/network-solver/src/noise.rs`, `driver/panel/noise_band.rs`); the case only waits for completion.
-- Unit test: 1 kΩ at 300 K gives 1.6567788e-17 V²/Hz and 1.2871592e-7 V RMS over 0–1 kHz within 1e-5 relative; doubling the band with C 0 multiplies RMS by √2; with C 1 µF the 0–159.154943 Hz variance is π/4 of the flat one.
-- The panel shows the reference and relative error; the case asserts density, RMS, the √2 step, the 513-bin refusal and a cancel.
+
+`crates/network-solver/src/noise.rs` separates density from integrated variance. At 1 kΩ and 300 K without capacitance check 1.6567788e-17 V²/Hz and 1.2871592e-7 V RMS over 0–1 kHz within 1e-5 relative. Double the band and expect √2 times the RMS. Add 1 µF and compare the 0–159.154943 Hz variance with π/4 of the flat variance over that same band. Show reference and relative error in `crates/interface/src/driver/panel/noise_band.rs` and verify 513 bins are refused.
 
 ### 185 · Inspect the spectrum of a captured signal
-Built: spectrum-radix2/1 (`crates/network-instruments/src/spectrum.rs`); the case only waits for completion.
-- Unit test with N 1024, Fs 8000 Hz: 0.75 V at 500 Hz gives bin 64 at 0.75 V peak within 1e-8 relative; periodic Hann puts 0.375 V in bins 63 and 65; 4500 Hz aliases to bin 448.
-- The case asserts those rows, the Nyquist note, the refusal of 65537 or a non-power-of-two count, and a cancel.
+
+For `crates/network-instruments/src/spectrum.rs` use the `crates/interface/src/driver/panel/capture_fft.rs` input of 1,024 samples spaced 125,000 ns apart. A 500 Hz, 0.75 V tone at 8 kHz must give 0.75 V peak in bin 64 within 1e-8 relative. Check coherent gain correction with periodic Hann and 0.375 V in bins 63 and 65. A 4,500 Hz tone aliases to bin 448 and must show the Nyquist warning. Refuse 65,537 samples and an in-range non-power-of-two count.
 
 ### 186 · Pass a saved audio signal through a circuit
-Built: the conversion with its step and impulse preflight at 1e-10 (`lince_av::audio::circuit`); the case only waits for completion.
-- The case asserts "First PCM16 output samples [8192, 4096, 2048, 1024]" for the half-scale impulse at 48 kHz and the end-of-hold timing; "Reopen input" on the written experiment gives the same method, rate, source and samples; stereo, 8-bit or longer than 10 s refused; an oversized experiment refused; cancel between blocks. Outputs go to a scratch directory.
+
+`crates/av/src/audio/circuit.rs` preflights the filter. Exercise the file path in `crates/interface/src/driver/panel/offline_circuit.rs` in a scratch directory. For a half-scale impulse at 48 kHz and RC = 1 / (48,000 × ln 2) seconds, read back PCM16 values [8192, 4096, 2048, 1024] with end-of-hold timing. Reopen the written experiment and compare method, source, rate and samples.
+
+Reject stereo, 8-bit audio, duration over 10 s and an experiment over 8,000,000 bytes. Interrupt a multi-block conversion between blocks and inspect the output directory for incomplete results.
 
 ### 188 · Run firmware for another MCU architecture
-Built: the AVR subset with its reference edges checked on each run (`crates/laboratory/src/avr_gpio.rs`).
-- The case asserts the reset and reference row and edges at 125, 250 and 437.5 ns; the peripheral refusal; "rjmp -1" stopped by the 65536-instruction quota; an unsupported opcode refused; independent traces for two programs; a cancel.
-- Unit-test assembly, execution and ELF words, with the 1024-edge retention quota and a minimal AVR ELF32.
+
+`crates/laboratory/src/avr_gpio.rs` self-checks the reference before execution. Independently compare assembly words, a minimal AVR ELF32 and execution. At 16 MHz PB0 starts at Z and changes to 0, 1 and 0 at 125, 250 and 437.5 ns. Compare two programs for trace isolation.
+
+Verify unsupported peripherals and opcodes are refused. Check the 1,024-edge retention limit and the 65,536-instruction limit with a looping program. Distinguish quota exhaustion from cancellation in the panel.
 
 ### 189 · Use an HDL-defined digital part
-Built: the AND truth table and the flip-flop hold checked before each evaluation (`crates/mixed-signal/src/hdl.rs`).
-- The case asserts contention resolving to X and Z at release, a behavioural construct refused, combinational feedback ("not a a") refused.
-- Unit-test the limits (64 nets, 64 cells, 4096 retained changes, 64 microsteps a timestamp, 64 KiB source) and cancellation.
+
+`crates/mixed-signal/src/hdl.rs` already checks an AND gate and flip-flop hold. Drive conflicting values on one net and require X, then release both for Z. Reject unsupported behavioral syntax and combinational feedback such as `not a a`.
+
+Check the 64-net, 64-cell and 64 KiB source bounds. Test delivery and retained-trace quotas of 4,096 independently and exercise the 64-microstep causal depth guard. Preserve the first failing reason on the panel.
 
 ### 190 · Inspect a bounded RF circuit response
-Built: the two-port solve (`driver/panel/rf_ports.rs`); no tolerance checked, no unit test.
-- 50 Ω ports, series 50 Ω + 1 µH at 7957747.154594767 Hz: S21 = S12 = 0.6 − 0.2j and S11 = S22 = 0.4 + 0.2j within 1e-7; report the maximum error, solve count and time.
-- Unit-test it; the case asserts the rows, the 513-point refusal, the range refusal below 1 kHz or above 100 MHz, and a cancel.
 
-## Built, one real-session check left
+`crates/interface/src/driver/panel/rf_ports.rs` already reports maximum complex error and solve count. Enforce an error limit of 1e-7. With equal 50 Ω ports, series 50 Ω and 1 µH at 7,957,747.154594767 Hz, require S21 = S12 = 0.6 − 0.2j and S11 = S22 = 0.4 + 0.2j. Verify both directions, two solves per frequency and elapsed time. Refuse 513 points and frequencies outside 1 kHz–100 MHz.
 
-- **005b · Save an edit as one small operation.** Run `cargo test -p lince-journal --features measure -- --ignored measure_acknowledging` on the reference laptop's disk: p95 under 5 ms and the largest record under 300 B over 200 moves in a 10,000-placement document; record p50, p95 and max.
-- **005c · Give every placement a full pose and a parent.** In the Showoff's Scene document link the Bracket to a Room member and drag it for 10 s: "copies since the link" stays 0 and at least 99 % of frames are on time.
-- **016 · Query only the authorized part of a scene.** Run `cargo test -p lince-journal --features measure -- --ignored measure_query_latency`: the median after adding 10,000 hidden annotations stays within the before range plus noise, for editor and visitor; record them.
-- **019 · Share geometry within a bounded working set.** `stage-proof h2 --population 100000 --seconds 20`, then 10,000: at least 99 % of frames on time, median Stage CPU at most 1 ms, no instance rows dropped (capacity 131,072).
-- **045 · Wire a functional sensor to a lamp.** With the B42 scene placed and idle, 60 s with no wake-ups or redraws from the sensor and both lamp housings.
-- **046a · Grow a pattern in a field of cells.** Run the ignored release test `a_region_of_256_by_256_steps_inside_the_frame_budget` in lince-automata: median of 61 generations under 16.67 ms; watch the timing line at 60 generations a second.
-- **056 · Add a bounded transient visual effect.** Ten trails at capacity 64 (640 instances) inside the 16.667 ms frame on the reference GPU with no dropped frames.
-- **068 · Find a board design error.** `cargo test --locked --release -p lince-ecad --test b43 b43_frame_budget -- --ignored --nocapture`: record times for 1 and 10 copies of the B43 board, under 16.667 ms at 1.
-- **086 · Download a chosen city region for offline use.** With the real tile provider, fetch the Florianópolis box at zoom 0 to 14, interrupt and resume: only missing or damaged tiles fetched again, the pack opens offline; record tiles, bytes and B/km².
-- **090 · Build a mesh from supplied photographs.** On the reference laptop reconstruct `crates/interface/src/photo_fixture/views.json` without CUDA; 1722 faces and withheld depth errors under 0.07 m; record time and peak memory.
-- **099 · Reconstruct changing geometry from live cameras.** Built and replayed from depth windows (`crates/interface/src/depth_changes.rs`, `workspace-099-changing-geometry.case`); the live stereo path in `reconstruction_task.rs` has never run on devices. With a calibrated rectified stereo pair (frames paired within 20 ms): an unchanged scene adds 0 bricks, two changes stay within the 5 cm control, a misaligned rig is refused, cancel releases both camera taps and keeps no frame.
-- **126 · Run a rigid body with a joint.** Built and tested (`crates/dynamics/src/jointed.rs`, `workspace-126-jointed-body.case`). In the Laboratory "Jointed body" Castle press "Measure step cost" on the reference machine and record µs per step for 2 bodies and for 20 bodies with 10 joints.
-- **187 · Use live audio with a simulated circuit.** Grant microphone and output for 5 s and record peak queue delay and dropped, lost and starved frames; "Pause and revoke" releases the microphone; unplugging the output shows its diagnostic. In CI the case can already assert the preflight line and the 44100 Hz refusal.
+## Operations and the shared desktop
+
+### 104 · Track a delivery through inventory
+
+`crates/engine/src/inventory.rs` already signals changes on commit and restricts `inventory_quantity` to the owner. Add a field-authorized projection for the restricted table and refresh it using the existing signal. Test with the owner and a restricted viewer before and after commit and revoke. Exclude receipts, prices and other owners' balances from the returned data.
+
+Connect native receipt, reservation, production and partial-delivery forms to the accepted operations. Retry delivery of 7 of 20 and verify one effect and traceability to the supplier lot. Run the ignored `million_postings` measurement in `crates/store/tests/inventory.rs` and record elapsed time for 500,000 receipts, 1,000,000 postings and the indexed balance read.
+
+### 105a · See a scenario's future in the scene
+
+`crates/interface/src/operations/scene.rs` already checks scenario counts, access and receipts. Drive the 3D material and line passes from `ScenarioScene::view`. Use translucency for future parts, a removal marker for the old fence and a line between the water tank's old and new positions.
+
+Capture slider positions 0 through 3 and verify 0, 2, 4 and 5 rendered ghosts. Scrubbing and discarding must keep the accepted revision. A visitor without a grant must see no overlay. Keeping one part produces one ordinary occurrence and one receipt.
+
+### 112 · Play a run in an opt-in canvas Area
+
+`crates/workspace/src/areas/game.rs` uses member IDs for obstacles and the HUD. Bind a mounted application proxy, bump it and verify zero application input. Pin a live call panel and verify it remains live. On both exit and discard, compare desktop placements, an outside object, focus and application input to the pre-run state.
+
+Run seed 27 with the same inputs and equivalent obstacles here and in 027's Castle. Compare room entities and accepted moves separately from the Area's desktop proxies. Record frame times and input response in Park.
+
+### 110 · Measure ten workflows in the same workspace
+
+The ten workflows below come from the former core acceptance contracts. Run them together in a reference Park session to find interference between features. Use one profile, a named owner per row and the same input revisions for isolated and mixed measurements. Record input and contract digests, the actual observations, cold, warm and mixed times, peak memory and each failed assertion. Define a memory limit and maximum mixed/warm slowdown for each workflow before measuring.
+
+| Workflow | What to check while other work continues |
+| --- | --- |
+| 15.W01 · Personal place | Travel out from the ball and back, edit a landmark and reopen with the same selection, dimensions and placement. |
+| 15.W02 · Shared place | Edit and visit with separate grants, work offline, revoke and reconnect. Check restricted data and duplicate edits stay absent. |
+| 15.W03 · Specimen and operations | Edit a specimen and accept an inventory change independently. Reopen each and verify its own revision and receipt. |
+| 15.W04 · Delegation and focus | Continue Fiote's edit by hand, focus the pinned view and reconcile the resulting edit with its receipt. |
+| 15.W05 · Character | Pose, annotate, simplify and walk the same character. Verify the anchor and private annotation policy survive the transition. |
+| 15.W06 · Functional devices and board | Repair a layout and check terminals, 3D housing, sensor and lamp against the same revision. |
+| 15.W07 · Exploration | Enter, operate and leave an object. Check relative motion, camera, restored focus and unchanged outside objects. |
+| 15.W08 · Reusable objects | Reuse a lamp, hatch and pulse appearance. Edit an exposed control and compare the unchanged copies. |
+| 15.W09 · Observation | Place two camera sources, inspect one under a restricted grant and revoke. Check attribution and resource release. |
+| 15.W10 · World data | Align and replace a region, reuse a fragment and reopen offline with both sources credited and edits intact. |
+
+Run with at least 1,000,000 postings and 100,000 occurrences. Include 10× and 100× workload results. Check each workflow's slowdown and the session memory peak against the chosen limits. Keep an unmeasured or failing row open with its owning stage. Compare against each isolated run to identify which concurrent activity caused a regression.
+
+## Measurements and device checks
+
+These items need observations on the stated system. Use release builds for timing. Include any missing counters or assertions needed to distinguish success from a skipped test. Keep results separate from feature changes.
+
+### 005b · Measure the cost of one saved move
+
+Run `cargo test --release -p lince-journal --features measure -- --ignored measure_acknowledging --nocapture` on the reference SSD. For 200 moves among 10,000 placements record p50, p95, maximum acknowledgement time and largest record. Require p95 under 5 ms and the largest record under 300 B. Acknowledgement and durable flush are separate measurements.
+
+### 005c · Measure dragging a linked placement
+
+The linked drag counter lives in `crates/interface/src/scene_doc/assembly.rs`. In Showoff's Scene document link the Bracket to a Room member and drag continuously for 10 s. Check the linked placement follows, desktop-scene copies since link remain zero and at least 99 % of frames arrive on time during the drag.
+
+### 016 · Measure query latency with hidden annotations
+
+Run `cargo test --release -p lince-journal --features measure -- --ignored measure_query_latency --nocapture`. For editor and visitor separately compare nine rounds of 200 queries before and after adding 10,000 hidden annotations. Record the before range and after median. Allow the before range expanded at both ends by its measured width. Keep the visible result equal.
+
+### 019 · Measure a large population sharing one mesh
+
+Use `stage-proof h2 --population 100000 --seconds 20` and repeat with 10,000. `crates/stage/src/proof/h2.rs` inserts one instance table. Verify actual uploaded and retained rows against the requested count after staged uploads settle. Distinguish culling from lost rows at the 131,072 capacity. Require no lost rows, at least 99 % on-time frames and median Stage CPU at most 1 ms.
+
+### 045 · Check that the sensor and lamps sleep at rest
+
+`trigger_clear_and_quiesce` in `crates/interface/src/driver/sensor_lamp.rs` covers logical quiescence. Trigger and clear the B42 sensor, leave the scene placed for 60 s and compare wake and redraw counters with idle. Attribute zero extra wakes or redraws to the sensor and two lamp housings. Keep 072's powered lamp out of this measurement.
+
+### 046a · Time a 256 × 256 cellular automaton
+
+Run the ignored release test `a_region_of_256_by_256_steps_inside_the_frame_budget` in `crates/automata/tests/b52.rs`. The median of 61 generations must be below 1/60 s. Check the visible 60 generations/s timing line separately. Report simulation and display timing separately.
+
+### 056 · Measure ten full trails on the GPU
+
+`crates/interface/src/driver/trail_effect.rs` times another sample and expiry while all ten trails are full. Verify the renderer actually draws all 640 instances, 64 per trail, and measure complete GPU frames on the reference machine. Require no dropped frames or frames over 16.667 ms while at capacity.
+
+### 068 · Time the board design checks
+
+Run `cargo test --locked --release -p lince-ecad --test b43 b43_frame_budget -- --ignored --nocapture` in isolation. Record one and ten copies with the same design rules. Both workloads must pass the design checks. The 16.667 ms limit applies to the single-board check.
+
+### 086 · Verify interrupted region downloads with a provider
+
+`crates/interface/src/driver/city_region.rs` serves tiles locally. With a permitted provider, use the same Florianópolis box (−48.5600 to −48.5300 longitude, −27.6000 to −27.5800 latitude), zoom 0–14. Interrupt, damage one scratch checkpoint and resume. Compare requested tile IDs against missing and damaged tiles. Open offline with no requests, distinguish missing detail and record tile count, bytes and B/km² by level.
+
+### 090 · Measure the two-photo reconstruction on CPU
+
+`supplied_pair_recovers_scale_and_keeps_holes_visible` in `crates/interface/src/photo_reconstruction.rs` checks for some faces and three controls. Reconstruct `crates/interface/src/photo_fixture/views.json` on CPU without CUDA. Compare the face count with 1,722 and each absolute withheld depth error with 0.07 m. Investigate missing controls or changed counts. Record elapsed time and peak memory.
+
+### 099 · Check changing geometry with a physical stereo pair
+
+`crates/interface/src/depth_changes.rs` checks recorded depth windows. Use a calibrated rectified stereo pair in its live collection path, recording actual timestamp differences within 20 ms. An unchanged scene adds zero bricks. Capture two changes and check withheld errors below 5 cm. Refuse a misaligned rig. Cancel during collection and verify both camera taps release with no retained frame.
+
+### 126 · Measure the cost of stepping one and ten joints
+
+`crates/interface/src/driver/rigid.rs` checks that the two timing rows exist. In Laboratory's Jointed body use Measure step cost on the reference machine. Record µs per step over 120 steps for one hinged arm (two bodies) and ten (20 bodies, ten joints). Compare like-for-like simulation cost separately from rendering.
+
+### 187 · Check live audio timing and release of device grants
+
+`crates/interface/src/driver/panel/live_circuit.rs` can verify the 48 kHz step and impulse preflight within 1e-10 and refuse a live 44,100 Hz request before opening any device. Test those paths offline. With a five-second microphone and output grant at 48 kHz, record peak software queue delay and dropped, lost and starved frames. Pause and revoke must release the microphone. Disconnect the output during a separate run and check the diagnostic.
 } r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ

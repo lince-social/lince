@@ -1,0 +1,11 @@
+Import "../Genetics-and-genomics.lingua"
+
+Linkage disequilibrium and ancestry structure (@genetics-and-genomics-methods-linkage-disequilibrium-and-ancestry-structure: 0, is #chapter, #part-of @genetics-and-genomics, #source "../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44", #genetics-and-genomics "Quantitative-traits-and-the-unit-of-prediction.lingua#r_6RYNAP8F1QDRYSQG5Z4WR7TNED") { r_3P4WNB7CYR1CD1XQYD4BZV0Z9N
+**Read:** [Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004](../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44). A haplotype with frequency 0.30 and marginal allele frequencies 0.5 and 0.4 has D=0.10. Under random mating and recombination fraction 0.2, D declines to 0.08 in one generation absent other processes. Population structure can generate associations without a local physical mechanism.
+
+**Work:** Reconstruct all four haplotype frequencies and compute the squared correlation. Compare pooling two populations with within-population estimates.
+
+**Continue:** [Quantitative traits and the unit of prediction](Quantitative-traits-and-the-unit-of-prediction.lingua#r_6RYNAP8F1QDRYSQG5Z4WR7TNED).
+
+**Return:** [Genetics and genomics](../Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC).
+} r_3P4WNB7CYR1CD1XQYD4BZV0Z9N

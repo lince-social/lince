@@ -1,0 +1,11 @@
+Import "../Botany-and-plant-science.lingua"
+
+Scaling leaf physiology to the canopy (@botany-and-plant-science-research-scaling-leaf-physiology-to-the-canopy: 0, is #chapter, #part-of @botany-and-plant-science, #source "../sources/Plants-in-Action.lingua#r_6DPPEGJFAC79DF8Z6WQK3AJVA3", #botany-and-plant-science "Taxon-concepts-and-regional-occurrence-evidence.lingua#r_4M12R0AS5GWW7DX0NZA0584TQE") { r_3E1YS6V80TPKS5JQ6QBT2BXN9B
+**Read:** [Plants in Action — ASPS, NZSPB and NZIAHS plant physiology textbook](../sources/Plants-in-Action.lingua#r_6DPPEGJFAC79DF8Z6WQK3AJVA3). Compare a uniform-light leaf model with a two-layer canopy using saturating response A = I/(100+I) in relative units. Two equal leaf areas at light levels 50 and 350 average (1/3+7/9)/2 = 5/9. Assigning each the mean 200 gives 2/3. Aggregating irradiance before applying a nonlinear response inflates predicted assimilation.
+
+**Work:** Derive the sign from the curvature and test another light contrast at constant mean. Give an ecological reason why the layer parameters could also differ.
+
+**Continue:** [Taxon concepts and regional occurrence evidence](Taxon-concepts-and-regional-occurrence-evidence.lingua#r_4M12R0AS5GWW7DX0NZA0584TQE).
+
+**Return:** [Botany and plant science](../Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+} r_3E1YS6V80TPKS5JQ6QBT2BXN9B

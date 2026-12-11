@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Thermal emission and emissivity (@remote-sensing-and-earth-observation-methods-thermal-emission-and-emissivity: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3", #remote-sensing-and-earth-observation "Spectral-mixture-and-hyperspectral-discrimination.lingua#r_0C70CMBVEKF9Y0H7YMEAKEZPET") { r_0BXSHY293SKSXAWWMADWB3K8G1
+**Read:** [Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey](../sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3). Read the Level-2 surface temperature documentation. For a broadband idealisation with no atmospheric or reflected radiation, brightness temperature obeys Tb = ε^(1/4) Ts. A 300 K surface at ε = 0.96 appears about 297 K. A satellite thermal band samples part of the spectrum and requires its own spectral response and atmospheric correction.
+
+**Work:** Compute the analogous result at ε = 0.92. Explain how two materials at equal kinetic temperature can be assigned different brightness temperatures. State the assumptions needed to retrieve a land surface temperature.
+
+**Continue:** [Spectral mixture and hyperspectral discrimination](Spectral-mixture-and-hyperspectral-discrimination.lingua#r_0C70CMBVEKF9Y0H7YMEAKEZPET).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_0BXSHY293SKSXAWWMADWB3K8G1

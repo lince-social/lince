@@ -1,0 +1,11 @@
+Import "../Botany-and-plant-science.lingua"
+
+Taxon concepts and regional occurrence evidence (@botany-and-plant-science-research-taxon-concepts-and-regional-occurrence-evidence: 0, is #chapter, #part-of @botany-and-plant-science, #source "../sources/Flora-e-Funga-do-Brasil.lingua#r_6VT0MF0A6DB1CRFTB8AY2TH6SW", #botany-and-plant-science "Independent-comparison-of-growth-models-and-vegetation-evidence.lingua#r_1VX3YB2EVAQVPDJM7DRA89QGMY") { r_4M12R0AS5GWW7DX0NZA0584TQE
+**Read:** [Flora e Funga do Brasil — Lista Oficial, Jardim Botânico do Rio de Janeiro](../sources/Flora-e-Funga-do-Brasil.lingua#r_6VT0MF0A6DB1CRFTB8AY2TH6SW). Use a versioned Brazilian flora entry to trace one accepted name, synonym and distribution. An herbarium record under an old synonym can add a locality to the evidence without adding a species. An absence of digitised specimens is weaker evidence where collection effort is low.
+
+**Work:** Document authority, specimen identifier, municipality and determination date. Tabulate counts before and after synonym reconciliation. Independently inspect two questionable identifications without disclosing a precise sensitive location.
+
+**Continue:** [Independent comparison of growth models and vegetation evidence](Independent-comparison-of-growth-models-and-vegetation-evidence.lingua#r_1VX3YB2EVAQVPDJM7DRA89QGMY).
+
+**Return:** [Botany and plant science](../Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+} r_4M12R0AS5GWW7DX0NZA0584TQE

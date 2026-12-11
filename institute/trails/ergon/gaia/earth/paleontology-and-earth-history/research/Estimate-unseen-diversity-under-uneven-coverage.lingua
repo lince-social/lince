@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+Estimate unseen diversity under uneven coverage (@paleontology-and-earth-history-research-estimate-unseen-diversity-under-uneven-coverage: 0, is #chapter, #part-of @paleontology-and-earth-history, #source "../sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK", #paleontology-and-earth-history "Test-a-mass-extinction-inference.lingua#r_5B5Y6GG2Z7PQZ3NBR3EJ3DTTK1") { r_6D3JHRT28H58847XBWN0Z0WD4Q
+**Read:** [The Paleobiology Database and its data service](../sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK). Use the occurrence and collection definitions. Rarefaction asks how many taxa an equal-sized sample would contain. For observed counts 3, 2 and 1, drawing two without replacement gives expected richness equal to the sum over taxa of one minus the chance of missing each. Those chances are 3/15, 6/15 and 10/15, so expected richness is 26/15. This standardizes sample size but does not remove facies bias.
+
+**Work:** Enumerate the 15 possible pairs to check the calculation. Split the same specimens into two collecting localities. Compare specimen-level and locality-level resampling, then identify the sampling design behind each inference.
+
+**Continue:** [Test a mass extinction inference](Test-a-mass-extinction-inference.lingua#r_5B5Y6GG2Z7PQZ3NBR3EJ3DTTK1).
+
+**Return:** [Paleontology and Earth history](../Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_6D3JHRT28H58847XBWN0Z0WD4Q

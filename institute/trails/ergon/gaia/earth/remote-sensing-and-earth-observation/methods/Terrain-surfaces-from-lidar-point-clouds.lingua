@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Terrain surfaces from lidar point clouds (@remote-sensing-and-earth-observation-methods-terrain-surfaces-from-lidar-point-clouds: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Earth-Observation-Data-Basics-NASA.lingua#r_1G2VZP8405TQ53PMP78H5TRBQB", #remote-sensing-and-earth-observation "Investigation-estimating-changed-area-from-a-validation-sample.lingua#r_7TNPBWME0Z0CX0S1TY07X35Y0W") { r_00NS38AWRGA9V2Z64S0V24Z48N
+**Read:** [Earth Observation Data Basics — NASA Earthdata](../sources/Earth-Observation-Data-Basics-NASA.lingua#r_1G2VZP8405TQ53PMP78H5TRBQB). Read the distinction between measured signals and derived products. On a sloping wooded plot, canopy and ground returns may be separated horizontally. If the ground rises 0.2 m per horizontal metre, subtracting ground from 5 m downhill inflates canopy height by 1 m. A finer output grid can hide that mismatch.
+
+**Work:** Calculate height when canopy elevation is 116 m and the downhill ground is 101 m. Correct for slope. Compare using the nearest return and fitting a local ground plane near a bank.
+
+**Continue:** [Investigation estimating changed area from a validation sample](Investigation-estimating-changed-area-from-a-validation-sample.lingua#r_7TNPBWME0Z0CX0S1TY07X35Y0W).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_00NS38AWRGA9V2Z64S0V24Z48N

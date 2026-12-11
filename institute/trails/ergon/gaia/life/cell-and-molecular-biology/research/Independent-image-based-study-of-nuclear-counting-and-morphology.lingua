@@ -1,0 +1,11 @@
+Import "../Cell-and-molecular-biology.lingua"
+
+Independent image-based study of nuclear counting and morphology (@cell-and-molecular-biology-research-independent-image-based-study-of-nuclear-counting-and-morphology: 0, is #chapter, #part-of @cell-and-molecular-biology, #source "../sources/Atlas-Biologia-Celular-UFRGS.lingua#r_95YXXETCE3B2N1XJDB6WR8RVC1", #cell-and-molecular-biology "Completion-and-further-study.lingua#r_3S5MW1H3B2N6JD4WY12D9YRQMH") { r_77MSAT3FPA924PWWAGWN98WNNM
+**Read:** [Biologia Celular – Atlas Digital — Lothhammer, Matte, Cruz, Sehn, and Fernandes, UFRGS/UFCSPA](../sources/Atlas-Biologia-Celular-UFRGS.lingua#r_95YXXETCE3B2N1XJDB6WR8RVC1). Use the archived [Broad BBBC001v1 images and reference counts](https://bbbc.broadinstitute.org/BBBC001). Prespecify criteria for a nucleus, contact between neighbours and image boundaries. Keep the field as a sampling unit. Compare two independent annotations or a blinded repeat against the published count range.
+
+**Work:** Archive field identifiers, annotated overlays, counts and disagreement classifications. Estimate how boundary policy changes area-normalised counts and decide whether apparent density differences could be acquisition effects. Revise one mechanistic inference after reading the image acquisition metadata and identify evidence still needed to infer a change of cell-cycle duration.
+
+**Continue:** [Complete the cell and molecular biology investigation](Completion-and-further-study.lingua#r_3S5MW1H3B2N6JD4WY12D9YRQMH).
+
+**Return:** [Cell and molecular biology](../Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
+} r_77MSAT3FPA924PWWAGWN98WNNM

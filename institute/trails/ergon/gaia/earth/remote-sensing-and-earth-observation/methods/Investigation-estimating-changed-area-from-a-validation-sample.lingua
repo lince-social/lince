@@ -1,0 +1,25 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Investigation estimating changed area from a validation sample (@remote-sensing-and-earth-observation-methods-investigation-estimating-changed-area-from-a-validation-sample: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Landsat-9-USGS.lingua#r_3WZ54GWXCSNRJ5TNW2S1AVZ3VY", #remote-sensing-and-earth-observation "../research/Propagating-covariance-through-an-image-index.lingua#r_6QGT6FWNR1RVV8A05QGSZAXBMN") { r_7TNPBWME0Z0CX0S1TY07X35Y0W
+**Read:** [Landsat 9 — U.S. Geological Survey Landsat Missions](../sources/Landsat-9-USGS.lingua#r_3WZ54GWXCSNRJ5TNW2S1AVZ3VY). Draw independent reference points by mapped class. In a teaching region of 1,000 km² the mapped-change stratum occupies 100 km² and stable occupies 900. Reference interpretation confirms change at 40/50 points in the first and 5/100 in the second. Area adjusted for classification error is 100×0.80 + 900×0.05 = 125 km². The second term is easy to miss and dominates uncertainty because its weight is large.
+
+**Reproduce the worked comparison.** The two printed quantities are km² of change and an approximate binomial standard error in km² under independent validation points. The latter does not cover shared reference-label error.
+
+```python
+from math import sqrt
+weights = [0.1, 0.9]
+reference = [(40,50),(5,100)]
+p = [hits/n for hits,n in reference]
+mean = sum(w*x for w,x in zip(weights,p))
+variance = sum(w*w*x*(1-x)/n for w,x,(_,n) in zip(weights,p,reference))
+print(round(1000*mean,2), round(1000*sqrt(variance),2))
+```
+
+The expected output is `125.0 20.41`.
+
+**Work:** Compute a stratified standard error using independent binomial draws with replacement. Compare with the unweighted sample proportion and mapped 100 km². Produce a sampling ledger including ambiguous points and propose a second design under the same 150-point budget. Explain how neighbouring points or date-mismatched reference imagery alter the result.
+
+**Continue:** [Propagating covariance through an image index](../research/Propagating-covariance-through-an-image-index.lingua#r_6QGT6FWNR1RVV8A05QGSZAXBMN).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_7TNPBWME0Z0CX0S1TY07X35Y0W

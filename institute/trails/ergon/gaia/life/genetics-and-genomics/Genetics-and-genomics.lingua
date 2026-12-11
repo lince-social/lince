@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Identifiability-of-additive-and-shared-environment-effects.lingua"
+Import "research/Simpson-reversals-in-pooled-genetic-associations.lingua"
+Import "research/Independent-replication-of-a-published-plant-segregation-analysis.lingua"
+
+Import "methods/From-transcript-evidence-to-a-plant-gene-model.lingua"
+Import "methods/Mendelian-segregation-and-tetrad-evidence.lingua"
+Import "methods/Chromosome-complements-and-dosage.lingua"
+Import "methods/Extranuclear-inheritance-and-reciprocal-crosses.lingua"
+Import "methods/Migration-selection-and-allele-frequencies.lingua"
+Import "methods/Linkage-disequilibrium-and-ancestry-structure.lingua"
+Import "methods/Quantitative-traits-and-the-unit-of-prediction.lingua"
+Import "methods/Investigation-testing-a-published-inheritance-claim.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Genes-alleles-and-heredity.lingua"
 Import "foundations/Chromosomes-and-meiosis.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Mutation-and-chromosome-change.lingua"
 Import "foundations/Quantitative-traits-and-heritability.lingua"
 Import "foundations/Genomes-and-sequencing.lingua"
 
-Genetics and genomics (@genetics-and-genomics: 0, is #chapter, #outline, #genetics-and-genomics "foundations/Genes-alleles-and-heredity.lingua#r_5JSF88S3DP17B74FKSW753CVNM") { r_5FHJTH4A2QRDPQHAH8KJQPKNWC
+Genetics and genomics (@genetics-and-genomics: 0, is #chapter, #genetics-and-genomics "foundations/Genes-alleles-and-heredity.lingua#r_5JSF88S3DP17B74FKSW753CVNM") { r_5FHJTH4A2QRDPQHAH8KJQPKNWC
 Genetics studies heredity and variation; genomics studies genomes and their organisation and function. The material connects inheritance, mutation, gene expression, population variation, sequencing, and analysis with experimental evidence, breeding, evolution, biotechnology, and the interpretation of genetic information.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -37,6 +51,31 @@ Genetics studies heredity and variation; genomics studies genomes and their orga
 *Next breadth-first step.* Molecular genetics and gene regulation from the genetic point of view, then population and quantitative genetics in more depth.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 17 .lingua file(s)` with no errors; the link and identity script over this folder and over `gaia/life` reported 0 faults, and over `institute/trails/ergon` it reported 513 faults, none in this folder (they are duplicate Record definitions already present on main elsewhere, for example in `gaia/nutrition/`); every new `@ggn-` slug (16) was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10, with exact fractions where probabilities are involved: 2²³ = 8 388 608 gametes and 7.0 × 10¹³ parental combinations; F2 chi-square 1.33 for 290 : 110 and 21.3 for 260 : 140; aabbcc 1/64, A_bbC_ 9/64, 9 : 3 : 3 : 1 counts 90, 30, 30, 10 of 160; carrier probability 2/3 and affected-child probability 1/6; recombination frequency 0.17 (and 0.23 in the exercise), expected double crossovers 13.6 per 1000, coefficient of coincidence 0.44 and interference 0.56; translations Met-Ala-Phe-Lys-Gly-stop and, after the insertion, Met-Gly-Ile-Gln-Arg-Leu, with the exercise's silent, nonsense, and in-frame-deletion outcomes; about 74 new mutations for 1.2 × 10⁻⁸ per base pair over 6.2 × 10⁹ base pairs; H² 0.375 and response 3 (and 0.33 and 1.5 in the exercise); 6.2 × 10⁸ reads for 30-fold coverage, 8.3 × 10⁸ for 40-fold, 1.0 × 10⁶ for a 5-megabase bacterial genome; uncovered fractions e⁻¹ = 0.37, e⁻⁵ = 0.0067 (about 21 million bases), e⁻¹⁰ = 4.5 × 10⁻⁵. Sources inspected on 2026-12-10: the *Online Open Genetics* chapter list, the sections of chapters 1–7 and 11, and its licence; OpenStax Biology 2e chapter and section titles for chapters 11–14 and 17 and its licence notice; the MIT 7.03 lecture list and licence; the MedlinePlus handbook's chapter list and reuse terms; the *Genética na Escola* home page, e-ISSN, and search listing; the LibreTexts Portuguese unit III page and licence line. Not inspected: the texts of the assigned articles and chapters in full, the sections of *Online Open Genetics* chapters 8–10 and 12–13, and a licence statement for *Genética na Escola*. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [From transcript evidence to a plant gene model](methods/From-transcript-evidence-to-a-plant-gene-model.lingua#r_4XW23Q0XXDGARY179GY5JXKYYZ) | Biology 2e, unit 3 Genetics — Clark, Douglas, and Choi, OpenStax |
+| [Mendelian segregation and tetrad evidence](methods/Mendelian-segregation-and-tetrad-evidence.lingua#r_66ZBBMP9TM5RTKCMC9P8B2J9QJ) | Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts |
+| [Chromosome complements and dosage](methods/Chromosome-complements-and-dosage.lingua#r_5GVF5D2TB4TW5FA0VN1W2TD2AA) | Biology 2e, unit 3 Genetics — Clark, Douglas, and Choi, OpenStax |
+| [Extranuclear inheritance and reciprocal crosses](methods/Extranuclear-inheritance-and-reciprocal-crosses.lingua#r_20CGE0ABCE4TQJEXJQM2BXHJ3B) | Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts |
+| [Migration selection and allele frequencies](methods/Migration-selection-and-allele-frequencies.lingua#r_31ABD8RXZWNK76HD0QQPV4WS97) | Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004 |
+| [Linkage disequilibrium and ancestry structure](methods/Linkage-disequilibrium-and-ancestry-structure.lingua#r_3P4WNB7CYR1CD1XQYD4BZV0Z9N) | Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004 |
+| [Quantitative traits and the unit of prediction](methods/Quantitative-traits-and-the-unit-of-prediction.lingua#r_6RYNAP8F1QDRYSQG5Z4WR7TNED) | Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts |
+| [Investigation testing a published inheritance claim](methods/Investigation-testing-a-published-inheritance-claim.lingua#r_4VRJRN1GN62P64NZEPE6EQB2HD) | Genética na Escola — Sociedade Brasileira de Genética, selected articles |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Identifiability of additive and shared-environment effects](research/Identifiability-of-additive-and-shared-environment-effects.lingua#r_3QPE0JP1Z7VRPD5WCECHV4D8WG) | Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts |
+| [Simpson reversals in pooled genetic associations](research/Simpson-reversals-in-pooled-genetic-associations.lingua#r_75XHWA3NDWXDBK8NF9KEGBRR9X) | Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004 |
+| [Independent replication of a published plant segregation analysis](research/Independent-replication-of-a-published-plant-segregation-analysis.lingua#r_0573WHF0AZ7Z6065AJZ7QV2AGR) | Genética na Escola — Sociedade Brasileira de Genética, selected articles |
+
+**Completion and further work.** [Complete the genetics and genomics investigation](research/Completion-and-further-study.lingua#r_3RJ96EKD6W3PF7PX4QH18AW0S8) links the project evidence to [Evolution, biodiversity, and systematics](../evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM), [Botany and plant science](../botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF). Compare the family likelihood with a documented public plant genome association or annotation release. Reproduce one reported aggregate statistic, correct for the number of comparisons and distinguish functional annotation from experimentally demonstrated effect. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_5FHJTH4A2QRDPQHAH8KJQPKNWC
 
 Extension @genetics-and-genomics "lince.vocabulary" {

@@ -1,0 +1,11 @@
+Import "../Developmental-and-regenerative-biology.lingua"
+
+Reading histological sections as sampled three-dimensional tissue (@developmental-and-regenerative-biology-research-reading-histological-sections-as-sampled-three-dimensional-tissue: 0, is #chapter, #part-of @developmental-and-regenerative-biology, #source "../sources/Histologia-e-Embriologia-UECE.lingua#r_JRXJ1A3M94Q6SVS7652YBVEH53", #developmental-and-regenerative-biology "Independent-study-of-developmental-growth-timing.lingua#r_3BFSHN0FAVM61MKDHC9FS5NYNA") { r_6CS7S3D64PP441GJBVNXFKRAPC
+**Read:** [Histologia e Embriologia Animal Comparada — Carminda Sandra B. Salmito Vanderley and Isabel Cristina Higino Santana, UECE](../sources/Histologia-e-Embriologia-UECE.lingua#r_JRXJ1A3M94Q6SVS7652YBVEH53). A sphere of radius 5 units cut parallel to its equator at offset 3 produces a circle of radius 4. Comparing that section with an equatorial cut gives an apparent 20% radius change without any growth. Developmental staging, fixation and section orientation each influence comparisons.
+
+**Work:** Derive the radius-offset relation. Blind image labels, define landmarks and compare serial sections from published teaching material. Explain which association survives reorientation and which requires a volume series.
+
+**Continue:** [Independent study of developmental growth timing](Independent-study-of-developmental-growth-timing.lingua#r_3BFSHN0FAVM61MKDHC9FS5NYNA).
+
+**Return:** [Developmental and regenerative biology](../Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG).
+} r_6CS7S3D64PP441GJBVNXFKRAPC

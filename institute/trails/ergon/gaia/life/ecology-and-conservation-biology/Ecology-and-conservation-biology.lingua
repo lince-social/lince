@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Separating-observation-and-ecological-processes.lingua"
+Import "research/Spatial-autocorrelation-and-reserve-validation.lingua"
+Import "research/Independent-Brazilian-conservation-evidence-audit.lingua"
+
+Import "methods/Detection-and-repeated-surveys.lingua"
+Import "methods/Age-structure-and-population-projection.lingua"
+Import "methods/Colonisation-extinction-and-patch-occupancy.lingua"
+Import "methods/Competition-and-phase-plane-reasoning.lingua"
+Import "methods/Food-webs-and-disturbance-recovery.lingua"
+Import "methods/Ecosystem-budgets-and-harvest.lingua"
+Import "methods/Assessing-extinction-risk-from-evidence.lingua"
+Import "methods/Investigation-prioritising-habitat-under-uncertainty.lingua"
+
 Import "Sources.lingua"
 Import "foundations/An-ecological-question-and-its-scale.lingua"
 Import "foundations/Climate-biomes-and-where-species-live.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Measuring-biodiversity.lingua"
 Import "foundations/Threats-and-extinction-risk.lingua"
 Import "foundations/Conserving-populations-and-protected-areas.lingua"
 
-Ecology and conservation biology (@ecology-and-conservation-biology: 0, is #chapter, #outline, #ecology-and-conservation-biology "foundations/An-ecological-question-and-its-scale.lingua#r_0VJB4438A6Y51F59Z4QCKHBKS1") { r_6S5VD9BZ6D6MBHHXY7DF8VX5G3
+Ecology and conservation biology (@ecology-and-conservation-biology: 0, is #chapter, #ecology-and-conservation-biology "foundations/An-ecological-question-and-its-scale.lingua#r_0VJB4438A6Y51F59Z4QCKHBKS1") { r_6S5VD9BZ6D6MBHHXY7DF8VX5G3
 Ecology studies relationships between organisms and their environments; conservation biology investigates persistence and loss of biological diversity. The material connects populations, communities, ecosystems, disturbance, field methods, and ecological models with the evidence needed to understand and maintain living systems.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -38,6 +52,31 @@ Ecology studies relationships between organisms and their environments; conserva
 *Next breadth-first step.* Field methods and sampling designs, then age-structured population models, which deepen the two quantitative threads of this block.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 18 .lingua file(s)` with no errors; the link and identity script over this folder and over `gaia/life` reported 0 faults, and over `institute/trails/ergon` it reported 513 faults, none in this folder (they are duplicate Record definitions already present on main elsewhere, for example in `gaia/nutrition/`); every new `@ecb-` slug (17) was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: quadrat mean 10.5 plants m⁻², 210 000 plants on 2 ha, standard deviation 3.9 and standard error 1.9; mark–recapture 250 (Lincoln–Petersen) and 238 (Chapman); life-table qₓ 0.40, 0.30, 0.29, 0.70, 1.0; exponential 369 after 5 years and doubling time 1.73 years at r = 0.4; logistic 225 and 429 after 5 and 10 years with K = 500, maximum growth 50 per year; discrete growth 124 with λ = 1.2; doubling time 34.7 years at r = 0.02; Lotka–Volterra equilibria 500 prey and 100 predators, and 1000 prey with d = 1.0; trophic production 10 000, 1000, 100, 10 kJ m⁻² yr⁻¹ and NPP 9000 kJ m⁻² yr⁻¹; Shannon 1.28 and 0.59, e^H′ 3.6 and 1.8, Gini–Simpson 0.70 and 0.27, evenness 0.92 and 0.42, and 1.39, 4, 0.75, 1 for the even community; species–area losses 29%, 44%, 55% for 90% habitat loss and retention 0.90, 0.84, 0.78 for halving; effective size 32 with 85% heterozygosity after 10 generations, 50 with 90%, and 14.7 with 71% and 18% after 10 and 50 generations. Sources inspected on 2026-12-10: OpenStax Biology 2e chapter and section titles (chapters 44–47) and preface licence; the LibreTexts Portuguese unit VIII page and licence line; the OpenEdition copy of Wilson and Primack with contents, ISBN, and licence; the MIT 1.018J home page and calendar; the IUCN library record; the ICMBio red-book pages; the Embrapa Alice record and the SciELO summary article. Not inspected: the Open Book Publishers site (browser verification page), the IUCN Red List website (HTTP 403), the IUCN thresholds, the red-book volume texts, and the full texts of the textbooks. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Detection and repeated surveys](methods/Detection-and-repeated-surveys.lingua#r_05QDPA2CCCGKYM562VTJCB2QBS) | Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009 |
+| [Age structure and population projection](methods/Age-structure-and-population-projection.lingua#r_31X2T818ECACA2XQKPXYZCXBJ8) | Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax |
+| [Colonisation extinction and patch occupancy](methods/Colonisation-extinction-and-patch-occupancy.lingua#r_7DWZ50MXJRMFB4Y0494TQ29T5T) | Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009 |
+| [Competition and phase-plane reasoning](methods/Competition-and-phase-plane-reasoning.lingua#r_36BDFCRJCX77C770MG3EPC74BH) | Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax |
+| [Food webs and disturbance recovery](methods/Food-webs-and-disturbance-recovery.lingua#r_315VNN2RERAX10BF3R4ZVD9YME) | Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax |
+| [Ecosystem budgets and harvest](methods/Ecosystem-budgets-and-harvest.lingua#r_6FWKG2KS11X2MAT170GCFBZBVA) | Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009 |
+| [Assessing extinction risk from evidence](methods/Assessing-extinction-risk-from-evidence.lingua#r_7WMKPC43C5SA6X2ETE59KXKAJJ) | IUCN Red List Categories and Criteria, version 3.1, second edition — IUCN Species Survival Commission |
+| [Investigation prioritising habitat under uncertainty](methods/Investigation-prioritising-habitat-under-uncertainty.lingua#r_4RK9TJ5196PPQ3FN467QS0FBSE) | Livro Vermelho da Fauna Brasileira Ameaçada de Extinção 2018 — ICMBio |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Separating observation and ecological processes](research/Separating-observation-and-ecological-processes.lingua#r_7FWGB1P7MBNR6F2KK8MJCW8T9R) | Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009 |
+| [Spatial autocorrelation and reserve validation](research/Spatial-autocorrelation-and-reserve-validation.lingua#r_4ENVSDPW1C8VRPMTVR0D1S9CVT) | Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax |
+| [Independent Brazilian conservation evidence audit](research/Independent-Brazilian-conservation-evidence-audit.lingua#r_5236K2PN64XEC18C4DKSC55RZM) | Livro Vermelho da Fauna Brasileira Ameaçada de Extinção 2018 — ICMBio |
+
+**Completion and further work.** [Complete the ecology and conservation biology investigation](research/Completion-and-further-study.lingua#r_2RK4S0R857564G7H027GM3G870) links the project evidence to [Environmental systems science](../../earth/environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6), [Botany and plant science](../botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF). Simulate independent and shared environmental shocks, publish random seeds and compare extinction frequencies with the exact one-interval result. Evaluate a protected-area proposal against its Brazilian legal designation, community knowledge and uncertainty in habitat suitability. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_6S5VD9BZ6D6MBHHXY7DF8VX5G3
 
 Extension @ecology-and-conservation-biology "lince.vocabulary" {

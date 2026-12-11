@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Radiative transfer and physical atmospheric correction (@remote-sensing-and-earth-observation-methods-radiative-transfer-and-physical-atmospheric-correction: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Processamento-de-Imagens-de-Sensoriamento-Remoto-Meneses.lingua#r_1CXYTQ0RPY05YTT7T5GMTFYPJ7", #remote-sensing-and-earth-observation "Change-detection-with-a-Landsat-time-series.lingua#r_0J80HF9KNVFMC539Q6RPJQ9MK0") { r_34Q95A7GDECP49GH82KQXXNZ9P
+**Read:** [Processamento de imagens de sensoriamento remoto — Meneses, Almeida and Sano, editors](../sources/Processamento-de-Imagens-de-Sensoriamento-Remoto-Meneses.lingua#r_1CXYTQ0RPY05YTT7T5GMTFYPJ7). In the atmospheric correction passage identify the path term and the attenuated ground term. In a single-band approximation the apparent reflectance is p + T r. With p = 0.03, T = 0.8 and apparent reflectance 0.19, the retrieved ground reflectance is 0.20. A path error of +0.01 biases it by −0.0125. Multiple scattering and adjacent bright fields complicate this inversion.
+
+**Work:** Derive the sensitivity to T. Compare an uncertainty of 0.04 in T to one of 0.01 in p. Which dominates over a darker surface?
+
+**Continue:** [Change detection with a Landsat time series](Change-detection-with-a-Landsat-time-series.lingua#r_0J80HF9KNVFMC539Q6RPJQ9MK0).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_34Q95A7GDECP49GH82KQXXNZ9P

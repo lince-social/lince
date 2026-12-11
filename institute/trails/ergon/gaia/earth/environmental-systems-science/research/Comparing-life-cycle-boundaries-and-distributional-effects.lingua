@@ -1,0 +1,11 @@
+Import "../Environmental-systems-science.lingua"
+
+Comparing life-cycle boundaries and distributional effects (@environmental-systems-science-research-comparing-life-cycle-boundaries-and-distributional-effects: 0, is #chapter, #part-of @environmental-systems-science, #source "../sources/Life-Cycle-Assessment-EPA-2006.lingua#r_9C2Q3QCJN6Y85XNHGHG2BZSDS2", #environmental-systems-science "Independent-comparison-of-public-water-use-scenarios.lingua#r_1VJ2ZR9JRBG6A6TEQCZX7S5P4G") { r_09G99EZH30ZFNJWATFQJ0XJVDT
+**Read:** [Life Cycle Assessment: Principles and Practice — US EPA](../sources/Life-Cycle-Assessment-EPA-2006.lingua#r_9C2Q3QCJN6Y85XNHGHG2BZSDS2). Compare two teaching supplies delivering the same 1 m³ of usable water. One uses 0.5 kWh upstream and 0.1 locally, the other 0.2 upstream and 0.3 locally. At a uniform emission factor the latter has lower energy-related emissions. If the upstream factor is one third of the local factor, the ordering reverses.
+
+**Work:** Derive the break-even ratio, add a delivery-loss scenario and specify a non-carbon effect a regional decision would need to consider. Keep impact categories separate before deciding whether to weight them.
+
+**Continue:** [Independent comparison of public water-use scenarios](Independent-comparison-of-public-water-use-scenarios.lingua#r_1VJ2ZR9JRBG6A6TEQCZX7S5P4G).
+
+**Return:** [Environmental systems science](../Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
+} r_09G99EZH30ZFNJWATFQJ0XJVDT

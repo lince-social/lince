@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Scaling the horizontal momentum balance (@ocean-and-cryosphere-sciences-methods-scaling-the-horizontal-momentum-balance: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP", #ocean-and-cryosphere-sciences "Wind-stress-curl-and-gyre-transport.lingua#r_07E2M2CQZF26JEZH0RATXWR1RW") { r_1HVN7B1PZ52GEMBT6WMD8JY6F1
+**Read:** [Introduction to Physical Oceanography — Robert H. Stewart](../sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP). Read the horizontal equations of motion. For velocity 0.2 m/s, scale 100 km and Coriolis parameter 0.0001/s, Rossby number U/(fL) = 0.02. Rotation dominates the advective scale. Holding velocity constant at a 1 km front raises the ratio to 2.
+
+**Work:** Scale the acceleration and pressure-gradient terms separately. Explain why surface stress, the equator and fronts each limit geostrophic inference.
+
+**Continue:** [Wind stress curl and gyre transport](Wind-stress-curl-and-gyre-transport.lingua#r_07E2M2CQZF26JEZH0RATXWR1RW).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_1HVN7B1PZ52GEMBT6WMD8JY6F1

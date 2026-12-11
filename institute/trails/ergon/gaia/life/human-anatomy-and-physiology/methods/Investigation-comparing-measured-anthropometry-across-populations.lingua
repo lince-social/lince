@@ -1,0 +1,23 @@
+Import "../Human-anatomy-and-physiology.lingua"
+
+Investigation comparing measured anthropometry across populations (@human-anatomy-and-physiology-methods-investigation-comparing-measured-anthropometry-across-populations: 0, is #chapter, #part-of @human-anatomy-and-physiology, #source "../sources/Anatomia-e-Fisiologia-Portugues.lingua#r_6DJWF5R8GFS8BH1W2DY0CG7600", #human-anatomy-and-physiology "../research/Identifying-physiological-feedback-from-a-time-series.lingua#r_3Y84551XD81RCQ0WPBFNB05JGN") { r_65VDTM4QCZPADERYQDAWPET9AQ
+**Read:** [Anatomia e Fisiologia 2e, tradução da OpenStax — LibreTexts](../sources/Anatomia-e-Fisiologia-Portugues.lingua#r_6DJWF5R8GFS8BH1W2DY0CG7600). Use the [IBGE PNS 2019 anthropometry release](https://www.ibge.gov.br/estatisticas/sociais/saude/9160-pesquisa-nacional-de-saude.html?edicao=29078&t=resultados) and its measurement notes. A teaching person at 72 kg and 1.8 m has BMI 22.2 kg/m². Averaging individual ratios need not give the ratio computed from average weight and height.
+
+**Reproduce the worked comparison.** Two teaching observations are enough to show the difference between mean individual BMI and BMI calculated from means. The national survey also requires its published sampling weights and target population.
+
+```python
+pairs = [(72,1.80),(50,1.50)]
+individual = [w/h**2 for w,h in pairs]
+mw = sum(w for w,h in pairs)/2
+mh = sum(h for w,h in pairs)/2
+print(round(sum(individual)/2,2),round(mw/mh**2,2))
+```
+
+The expected output is `22.22 22.41`.
+
+**Work:** Reproduce one published group estimate at the original age definition, measurement basis and weighting. Compare raw with age-standardised differences using the same target. Report uncertainty, missing measurements and the inference the aggregate measure permits about anatomy.
+
+**Continue:** [Identifying physiological feedback from a time series](../research/Identifying-physiological-feedback-from-a-time-series.lingua#r_3Y84551XD81RCQ0WPBFNB05JGN).
+
+**Return:** [Human anatomy and physiology](../Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ).
+} r_65VDTM4QCZPADERYQDAWPET9AQ

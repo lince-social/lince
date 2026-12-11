@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Drift ancestry and inbreeding (@evolution-biodiversity-and-systematics-methods-drift-ancestry-and-inbreeding: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Understanding-Evolution-UCMP.lingua#r_2GCBRRKTJA6Q07VMZ3SVJ7AX02", #evolution-biodiversity-and-systematics "Trait-covariance-and-response-to-selection.lingua#r_4FT8TR8FCFKYS86H7T2628B8A8") { r_2J8H156F5K7RQZ48H4HXTNJYB8
+**Read:** [Understanding Evolution, Evolution 101 — University of California Museum of Paleontology](../sources/Understanding-Evolution-UCMP.lingua#r_2GCBRRKTJA6Q07VMZ3SVJ7AX02). Under an ideal diploid population of size Ne=50, two sampled copies coalesce one generation back with probability 1/100. Expected heterozygosity retained per generation is 0.99. After ten generations the expected fraction retained is about 0.904.
+
+**Work:** Derive both quantities from sampling with replacement and compare a bottleneck of the same arithmetic mean size. Identify biological processes that violate the model.
+
+**Continue:** [Trait covariance and response to selection](Trait-covariance-and-response-to-selection.lingua#r_4FT8TR8FCFKYS86H7T2628B8A8).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_2J8H156F5K7RQZ48H4HXTNJYB8

@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Separating observation and ecological processes (@ecology-and-conservation-biology-research-separating-observation-and-ecological-processes: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA", #ecology-and-conservation-biology "Spatial-autocorrelation-and-reserve-validation.lingua#r_4ENVSDPW1C8VRPMTVR0D1S9CVT") { r_7FWGB1P7MBNR6F2KK8MJCW8T9R
+**Read:** [Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009](../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA). Counts rise from 40 to 60 while independent observation effort doubles. If detectability scales with effort at low coverage, relative abundance could actually fall to 0.75 of baseline. Saturation would produce a different conclusion.
+
+**Work:** Fit rival effort models to a repeated public transect series, hold out sites and compare prediction intervals. State where occupancy and detectability are unidentifiable.
+
+**Continue:** [Spatial autocorrelation and reserve validation](Spatial-autocorrelation-and-reserve-validation.lingua#r_4ENVSDPW1C8VRPMTVR0D1S9CVT).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_7FWGB1P7MBNR6F2KK8MJCW8T9R

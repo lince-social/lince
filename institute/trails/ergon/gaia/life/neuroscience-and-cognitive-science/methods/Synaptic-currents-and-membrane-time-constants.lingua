@@ -1,0 +1,11 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Synaptic currents and membrane time constants (@neuroscience-and-cognitive-science-methods-synaptic-currents-and-membrane-time-constants: 0, is #chapter, #part-of @neuroscience-and-cognitive-science, #source "../sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G", #neuroscience-and-cognitive-science "Auditory-coding-and-frequency-discrimination.lingua#r_6CXQCX0Z4DP8WCHB8Y2QQC2XER") { r_2Y61F39VGAMAAR2PWTKWTMC06X
+**Read:** [Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition](../sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G). For passive membrane resistance 100 MΩ and capacitance 100 pF, the time constant is 10 ms. A step reaches 1−exp(−1) ≈ 63% of its final displacement after one time constant. Conductance changes can alter both gain and timescale.
+
+**Work:** Compare exact exponential decay with a time-stepped passive model. Double conductance and determine what changes in amplitude and latency for a fixed current input.
+
+**Continue:** [Auditory coding and frequency discrimination](Auditory-coding-and-frequency-discrimination.lingua#r_6CXQCX0Z4DP8WCHB8Y2QQC2XER).
+
+**Return:** [Neuroscience and cognitive science](../Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_2Y61F39VGAMAAR2PWTKWTMC06X

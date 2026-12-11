@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Covariance ellipses and coordinate frame uncertainty (@geodesy-and-surveying-research-covariance-ellipses-and-coordinate-frame-uncertainty: 0, is #chapter, #part-of @geodesy-and-surveying, #source "../sources/Principles-of-GPS-MIT-12-540.lingua#r_PHZ7118783EBDNMAGSQA8CEQMP", #geodesy-and-surveying "Transforming-a-datum-under-a-stated-accuracy-limit.lingua#r_0TYP8MY519ERKM2NRW7B3A7HAG") { r_11YJFW60H4JYQCWRR60ZVQVV0F
+**Read:** [Principles of the Global Positioning System — MIT OpenCourseWare 12.540](../sources/Principles-of-GPS-MIT-12-540.lingua#r_PHZ7118783EBDNMAGSQA8CEQMP). Read the GPS error analysis passage. For a horizontal covariance with diagonals 4 and 4 m² and covariance 3 m², the principal variances are 7 and 1 m² at ±45°. Under a bivariate Gaussian model the joint 95% ellipse scales both standard deviations by sqrt(5.991). Reporting separate 95% intervals gives a different region.
+
+**Work:** Calculate the two semiaxes and plot them. Rotate the coordinates by 45° and verify that the ellipse area is invariant. Add a common reference-station error and state why averaging repeated field sessions cannot remove it.
+
+**Continue:** [Transforming a datum under a stated accuracy limit](Transforming-a-datum-under-a-stated-accuracy-limit.lingua#r_0TYP8MY519ERKM2NRW7B3A7HAG).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_11YJFW60H4JYQCWRR60ZVQVV0F

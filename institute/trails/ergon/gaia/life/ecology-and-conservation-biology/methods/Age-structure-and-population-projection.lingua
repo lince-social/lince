@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Age structure and population projection (@ecology-and-conservation-biology-methods-age-structure-and-population-projection: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/Biology-2e-Ecology-OpenStax.lingua#r_09QRNVHDXRKS3KNMQPDSMEH54C", #ecology-and-conservation-biology "Colonisation-extinction-and-patch-occupancy.lingua#r_7DWZ50MXJRMFB4Y0494TQ29T5T") { r_31X2T818ECACA2XQKPXYZCXBJ8
+**Read:** [Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Ecology-OpenStax.lingua#r_09QRNVHDXRKS3KNMQPDSMEH54C). A juvenile-adult matrix with first row [0,2] and second row [0.4,0.7] maps [100,50] to [100,75]. Its dominant eigenvalue describes asymptotic growth, while the initial ratio can produce different short-run growth.
+
+**Work:** Derive the characteristic polynomial and compare changes after altering juvenile survival versus adult fertility. Distinguish census timing and survival from counts.
+
+**Continue:** [Colonisation extinction and patch occupancy](Colonisation-extinction-and-patch-occupancy.lingua#r_7DWZ50MXJRMFB4Y0494TQ29T5T).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_31X2T818ECACA2XQKPXYZCXBJ8

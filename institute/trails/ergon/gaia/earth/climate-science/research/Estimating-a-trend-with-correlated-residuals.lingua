@@ -1,0 +1,11 @@
+Import "../Climate-science.lingua"
+
+Estimating a trend with correlated residuals (@climate-science-research-estimating-a-trend-with-correlated-residuals: 0, is #chapter, #part-of @climate-science, #source "../sources/GISTEMP-NASA-GISS.lingua#r_7D1Z1N4X3VARHRQH44NDKZGX9P", #climate-science "Independent-comparison-of-Brazilian-and-global-climate-records.lingua#r_25PX28PX4NAJ3J9R50RDX2PAZQ") { r_2S1CH9QDKB4AN7S6TSTGQRHFEJ
+**Read:** [GISS Surface Temperature Analysis, version 4 — NASA Goddard Institute for Space Studies](../sources/GISTEMP-NASA-GISS.lingua#r_7D1Z1N4X3VARHRQH44NDKZGX9P). Download the global land–ocean annual means, preserve the release and use annual anomalies for 1971–2020. Fit anomaly = intercept + slope × year. An additive change of baseline shifts the intercept while leaving the slope unchanged. Residual persistence can widen slope uncertainty even when the least-squares estimate is unchanged.
+
+**Work:** Compare residual autocorrelation, decade-block resampling and independent-year resampling. Report slopes per decade and interval widths. Hold the last ten years out for prediction and explain why extrapolation uncertainty and trend uncertainty differ.
+
+**Continue:** [Independent comparison of Brazilian and global climate records](Independent-comparison-of-Brazilian-and-global-climate-records.lingua#r_25PX28PX4NAJ3J9R50RDX2PAZQ).
+
+**Return:** [Climate science](../Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+} r_2S1CH9QDKB4AN7S6TSTGQRHFEJ

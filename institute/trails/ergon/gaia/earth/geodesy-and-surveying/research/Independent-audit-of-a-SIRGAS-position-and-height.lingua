@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Independent audit of a SIRGAS position and height (@geodesy-and-surveying-research-independent-audit-of-a-sirgas-position-and-height: 0, is #chapter, #part-of @geodesy-and-surveying, #source "../sources/IBGE-PPP-Servico-Online.lingua#r_705CKERRN3P4474WQGQXAWJ547", #geodesy-and-surveying "Completion-and-further-study.lingua#r_2KAE2JPE26S9VVM4NNDTTJB3EE") { r_78ZKK16EFBVC43ZZT8FFFPX0W8
+**Read:** [IBGE-PPP, serviço online para pós-processamento de dados GNSS — IBGE](../sources/IBGE-PPP-Servico-Online.lingua#r_705CKERRN3P4474WQGQXAWJ547). Choose a public Brazilian RBMC observation day with antenna information, IBGE station description and published reference coordinates. Compare a PPP result with the reference at a common epoch. Keep ellipsoidal height distinct from the height derived by applying the Brazilian height conversion model. A regional datum or epoch mismatch can move every point in the same direction.
+
+**Work:** Archive station, observation date, solution settings, velocity model, height conversion model and covariance. Plot horizontal residual against the 95% ellipse. Repeat on a second day and test whether the independence assumption holds. Revise the accuracy claim when model or datum uncertainty dominates day-to-day scatter.
+
+**Continue:** [Complete the geodesy and surveying investigation](Completion-and-further-study.lingua#r_2KAE2JPE26S9VVM4NNDTTJB3EE).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_78ZKK16EFBVC43ZZT8FFFPX0W8

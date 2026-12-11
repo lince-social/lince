@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Mapping transport with an incomplete section (@ocean-and-cryosphere-sciences-research-mapping-transport-with-an-incomplete-section: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP", #ocean-and-cryosphere-sciences "Comparing-sea-ice-area-extent-and-trend.lingua#r_2Z3EF2Z6RQK0MWWD5VMA7H1JYF") { r_6WHMAH6MEKMZ3W9ZB06QG43WJ4
+**Read:** [Introduction to Physical Oceanography — Robert H. Stewart](../sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP). The section integral of along-stream velocity over area is sensitive to reference velocity. A constant 0.01 m/s offset across a 500 km wide, 1000 m deep section shifts inferred transport by 5 Sv. Opposing bands may cancel a much larger gross transport.
+
+**Work:** Reconstruct transport with three plausible reference velocities and carry a shared offset as a systematic uncertainty. Explain the extra constraints supplied by moorings or independent bottom pressure.
+
+**Continue:** [Comparing sea-ice area extent and trend](Comparing-sea-ice-area-extent-and-trend.lingua#r_2Z3EF2Z6RQK0MWWD5VMA7H1JYF).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_6WHMAH6MEKMZ3W9ZB06QG43WJ4

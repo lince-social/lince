@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Structural-uncertainty-in-a-watershed-budget.lingua"
+Import "research/Comparing-life-cycle-boundaries-and-distributional-effects.lingua"
+Import "research/Independent-comparison-of-public-water-use-scenarios.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Systems-boundaries-and-an-environmental-question.lingua"
 Import "foundations/Stocks-flows-and-residence-time.lingua"
@@ -18,7 +23,7 @@ Import "assessment/Environmental-impact-assessment-and-Brazilian-licensing.lingu
 Import "assessment/Life-cycle-inventory-characterisation-and-uncertainty.lingua"
 Import "assessment/Monitoring-network-design-and-statistics.lingua"
 
-Environmental systems science (@environmental-systems-science: 0, is #chapter, #outline, #environmental-systems-science "foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF") { r_52CP06B7XRSDSDAA5CW1A7ZHX6
+Environmental systems science (@environmental-systems-science: 0, is #chapter, #environmental-systems-science "foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF") { r_52CP06B7XRSDSDAA5CW1A7ZHX6
 Environmental systems science studies interactions between physical environments, living systems, and human activity. This material connects material cycles, ecosystem processes, pollution, resource use, environmental monitoring, and system assessment, helping readers follow effects across boundaries that individual disciplines often separate.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -65,6 +70,16 @@ Environmental systems science studies interactions between physical environments
 *Verification.* `check.sh` on this folder: `checked 35 .lingua file(s)` with no error lines. `links.py` on this folder alone: `35 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5263 files, 0 faults`. Slug uniqueness grep for the seventeen new `envs-` slugs: one definition each. Calculations checked with independent `python3 -I` runs: lake steady states 25.7 and 8.57 t (sediment 171.4 and 57.1 t), Euler values 15.27, 11.10 and 9.03 t at years 1, 5 and 20 against exact 15.276, 11.096 and 9.028 t, time constants 0.65 and 8.8 years, recovery within 10 % in year 15 against about 2.0 years without sediment release; logistic MSY 100 t yr⁻¹, equilibria 723.6 and 276.4 t, collapse after 25.7 and 21.6 years (analytic and numerical); basin flow 15.8 m³ s⁻¹, load 600 t yr⁻¹ and 6.0 kg ha⁻¹ yr⁻¹; nitrogen residual 67 kg ha⁻¹ yr⁻¹ (59 %), mixing fractions 0.53 and 0.27; river decay 0.65 and 0.42, retardation 3.67, survival 0.001 and 0.15; NUE 0.69, surplus 53 kg ha⁻¹, rational peaks 12.5 and 4.2 m³ s⁻¹; present values R$ 17 292, 11 258 and 30 000; matrix total −78; LCA 2.54–2.57 kg CO₂e, uncertainties 0.19 and 0.22 kg, P(A > B) = 0.76; sample sizes 62, effective 40 and 112. Sources inspected on 2026-12-10: the USGS record of Helsel and colleagues, the USGS page of Kendall and McDonnell, the MIT 1.77 course home, the MEA synthesis page and Portuguese summary draft, the EPA GWP page, the Planalto text of Lei 6.938 and the CONAMA PDF of Resolution 237. Not inspected: the PDFs of Helsel and colleagues and of the isotope book (only free excerpts are assigned), MIT 1.77's lecture notes, and ANA's Produtor de Água pages beyond their outline. No sensitive stop applies.
 
 **Continue:** [Begin with a system, its boundary, and an environmental question](foundations/Systems-boundaries-and-an-environmental-question.lingua#r_AN04GBAW894N9HPART5EXXV6EF).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Structural uncertainty in a watershed budget](research/Structural-uncertainty-in-a-watershed-budget.lingua#r_2RCCS66JY0BJF9SKQ1EXG9B3FK) | Introduction to System Dynamics — MIT OpenCourseWare 15.871 |
+| [Comparing life-cycle boundaries and distributional effects](research/Comparing-life-cycle-boundaries-and-distributional-effects.lingua#r_09G99EZH30ZFNJWATFQJ0XJVDT) | Life Cycle Assessment: Principles and Practice — US EPA |
+| [Independent comparison of public water-use scenarios](research/Independent-comparison-of-public-water-use-scenarios.lingua#r_1VJ2ZR9JRBG6A6TEQCZX7S5P4G) | Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico |
+
+**Completion and further work.** [Complete the environmental systems science investigation](research/Completion-and-further-study.lingua#r_78T1KTTVCDJ5HRTS4BRP8HNCRZ) links the project evidence to [Hydrology and water science](../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25), [Ecology and conservation biology](../../life/ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3). Identify all stationary states and their stability. Compare the threshold hypothesis with a smooth response model against the water-use data and trace who bears upstream and downstream costs under each scenario. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_52CP06B7XRSDSDAA5CW1A7ZHX6
 
 Extension @environmental-systems-science "lince.vocabulary" {

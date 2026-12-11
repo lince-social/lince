@@ -1,0 +1,23 @@
+Import "../Microbiology-and-virology.lingua"
+
+Investigation tracing a changing microbial biodiversity count (@microbiology-and-virology-methods-investigation-tracing-a-changing-microbial-biodiversity-count: 0, is #chapter, #part-of @microbiology-and-virology, #source "../sources/ICTV-Report.lingua#r_2VZWNPK1296E8XDT9V60QSKW79", #microbiology-and-virology "../research/Identifiability-in-environmental-microbiome-summaries.lingua#r_5ZRFCP6Y2PHKQHA8SC1QCQGC3B") { r_62RCM27DEV5JSVQZSQTKAJHTC6
+**Read:** [The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses](../sources/ICTV-Report.lingua#r_2VZWNPK1296E8XDT9V60QSKW79). Download two named public ICTV taxonomy releases and their release notes. Work exclusively with taxon names, ranks, identifiers and status. A simple row count can mix parent and descendant ranks and count a renamed entity twice.
+
+**Reproduce the worked comparison.** This teaching catalogue contains one split of B and one rename from C to D. Raw added and retired name counts differ from the net change in recognised entities. Use a versioned catalogue crosswalk before counting.
+
+```python
+old = {"A","B","C"}
+new = {"A","B1","B2","D"}
+replacement = {"C":"D"}
+translated = {replacement.get(x,x) for x in old}
+print(len(new)-len(old),sorted(new-translated),sorted(translated-new))
+```
+
+The expected output is `1 ['B1', 'B2'] ['B']`.
+
+**Work:** Select one rank before counting, preserve both files and map old and new names. Reconcile observed change as additions, merges, splits and unresolved cases. Repeat under a second admissible synonym rule and report which counts describe taxonomic practice rather than incidence or pathogenicity.
+
+**Continue:** [Identifiability in environmental microbiome summaries](../research/Identifiability-in-environmental-microbiome-summaries.lingua#r_5ZRFCP6Y2PHKQHA8SC1QCQGC3B).
+
+**Return:** [Microbiology and virology](../Microbiology-and-virology.lingua#r_4WZAZDGHQ51KHDK4RG81E6XEXV).
+} r_62RCM27DEV5JSVQZSQTKAJHTC6

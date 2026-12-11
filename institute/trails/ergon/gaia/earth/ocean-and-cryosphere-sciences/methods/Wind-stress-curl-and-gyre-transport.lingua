@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Wind stress curl and gyre transport (@ocean-and-cryosphere-sciences-methods-wind-stress-curl-and-gyre-transport: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP", #ocean-and-cryosphere-sciences "Equatorial-adjustment-and-upper-ocean-waves.lingua#r_1BC106FA4BCE6CY45ZP75NNH54") { r_07E2M2CQZF26JEZH0RATXWR1RW
+**Read:** [Introduction to Physical Oceanography — Robert H. Stewart](../sources/Introduction-to-Physical-Oceanography-Stewart.lingua#r_0X2MZDTGK7MZNHBWZD77VHHRZP). In an ideal ocean interior the vertically integrated meridional flow V responds to wind stress curl divided by density and the gradient of planetary vorticity. For curl 2×10⁻⁷ N/m³, density 1000 kg/m³ and beta 2×10⁻¹¹ /(m s), V = 10 m²/s. Across 1000 km that is 10 Sv.
+
+**Work:** Check the dimensions and the sign on each side of a subtropical gyre. Explain why the boundaries must return transport in steady state.
+
+**Continue:** [Equatorial adjustment and upper-ocean waves](Equatorial-adjustment-and-upper-ocean-waves.lingua#r_1BC106FA4BCE6CY45ZP75NNH54).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_07E2M2CQZF26JEZH0RATXWR1RW

@@ -1,3 +1,6 @@
+Import "synthesis/Reconstruct-a-plant-from-cells-to-a-landscape.lingua"
+Import "synthesis/Distinguish-inherited-differences-from-developmental-change.lingua"
+Import "synthesis/Defend-a-biological-interpretation-across-independent-evidence.lingua"
 Import "general-biology/General-biology.lingua"
 Import "cell-and-molecular-biology/Cell-and-molecular-biology.lingua"
 Import "developmental-and-regenerative-biology/Developmental-and-regenerative-biology.lingua"
@@ -13,7 +16,7 @@ Import "neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.li
 Import "biotechnology-and-bioprocess-science/Biotechnology-and-bioprocess-science.lingua"
 Import "bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua"
 
-Life and evolution (@life-and-evolution: 0, is #chapter, #outline, #contains "general-biology/General-biology.lingua#r_3D807AMV509WERNJZ45QABKASV", #contains "cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS", #contains "developmental-and-regenerative-biology/Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG", #contains "genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC", #contains "microbiology-and-virology/Microbiology-and-virology.lingua#r_4WZAZDGHQ51KHDK4RG81E6XEXV", #contains "immunology-and-hostpathogen-interactions/Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ", #contains "evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM", #contains "ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3", #contains "botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF", #contains "zoology-and-animal-physiology/Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY", #contains "human-anatomy-and-physiology/Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ", #contains "neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ", #contains "biotechnology-and-bioprocess-science/Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B", #contains "bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC") { r_72CYF6F3ZBTDEZ07QGWVYVPBRB
+Life and evolution (@life-and-evolution: 0, is #chapter, #life-and-evolution "synthesis/Reconstruct-a-plant-from-cells-to-a-landscape.lingua#r_0VKNTQRGKJQP1W83PM06BNJEE4", #contains "general-biology/General-biology.lingua#r_3D807AMV509WERNJZ45QABKASV", #contains "cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS", #contains "developmental-and-regenerative-biology/Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG", #contains "genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC", #contains "microbiology-and-virology/Microbiology-and-virology.lingua#r_4WZAZDGHQ51KHDK4RG81E6XEXV", #contains "immunology-and-hostpathogen-interactions/Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ", #contains "evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM", #contains "ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3", #contains "botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF", #contains "zoology-and-animal-physiology/Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY", #contains "human-anatomy-and-physiology/Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ", #contains "neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ", #contains "biotechnology-and-bioprocess-science/Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B", #contains "bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC") { r_72CYF6F3ZBTDEZ07QGWVYVPBRB
 Understand an organism and its interactions; investigate cells, heredity, development, or evolution. There are observational, historical, molecular, and quantitative entrances. A first ecology route need not wait for complete molecular biology or computational biology.
 
 **Parent:** [Gaia — Earth, living systems, and their relationships](../Nature.lingua#r_5DAMNRQZX9M2PRPHVJB673XX21).
@@ -35,7 +38,7 @@ Understand an organism and its interactions; investigate cells, heredity, develo
 - [Biotechnology and bioprocess science](biotechnology-and-bioprocess-science/Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B)
 - [Bioinformatics and computational biology](bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC)
 
-**Round 2 starting points — 10 December 2026.** Five subjects have their major branches: after a subject's foundation route, continue at its first round-2 lesson. The other nine children receive round 2 later, from Codex, which adds their rows here.
+**Round 2 starting points — 10 December 2026.** Five subjects have their major branches: after a subject's foundation route, continue at its first round-2 lesson. The nine further starting points below were added on 11 December 2026.
 
 | Subject | First round-2 lesson |
 | --- | --- |
@@ -44,6 +47,15 @@ Understand an organism and its interactions; investigate cells, heredity, develo
 | Botany and plant science | [Read secondary growth and wood in anatomical sections](botany-and-plant-science/physiology/Secondary-growth-wood-and-plant-anatomy-under-the-microscope.lingua#r_04QXH92HEQBN4G8E64HGR44QBR) |
 | Cell and molecular biology | [Connect protein structure with function, and read what a structure model shows](cell-and-molecular-biology/molecules/Protein-structure-function-and-what-a-model-shows.lingua#r_4NFDHQYS1NWR7HJRCR0MXZDR29) |
 | Developmental and regenerative biology | [Compare model organisms and the tools that revealed development](developmental-and-regenerative-biology/mechanisms/Model-organisms-and-the-tools-that-revealed-development.lingua#r_3SE8CFV9JACR78RQM45PC9Q1J9) |
+| General biology | [Surveying cellular and acellular diversity](general-biology/methods/Surveying-cellular-and-acellular-diversity.lingua#r_7BRB6J18ZNW5AX7EAJ0Q61Q226) |
+| Genetics and genomics | [From transcript evidence to a plant gene model](genetics-and-genomics/methods/From-transcript-evidence-to-a-plant-gene-model.lingua#r_4XW23Q0XXDGARY179GY5JXKYYZ) |
+| Microbiology and virology | [Cell diversity in archival images](microbiology-and-virology/methods/Cell-diversity-in-archival-images.lingua#r_288C7C4SMP6Q1QC8Q7699R6WDP) |
+| Immunology and host–pathogen interactions | [Lymphoid tissue and the interpretation of cell counts](immunology-and-hostpathogen-interactions/methods/Lymphoid-tissue-and-the-interpretation-of-cell-counts.lingua#r_2CNFMV7YNZTQVNTH20C9CFME9C) |
+| Evolution, biodiversity, and systematics | [Diploid selection and dominance](evolution-biodiversity-and-systematics/methods/Diploid-selection-and-dominance.lingua#r_3S3Q1NQD19S7H633WC4Z17E91B) |
+| Ecology and conservation biology | [Detection and repeated surveys](ecology-and-conservation-biology/methods/Detection-and-repeated-surveys.lingua#r_05QDPA2CCCGKYM562VTJCB2QBS) |
+| Zoology and animal physiology | [Comparing invertebrate body plans](zoology-and-animal-physiology/methods/Comparing-invertebrate-body-plans.lingua#r_0MKYAV8XGD6RBJFF3PH8562HEW) |
+| Human anatomy and physiology | [Reading tissues in section](human-anatomy-and-physiology/methods/Reading-tissues-in-section.lingua#r_20N0QR3XW929X549FSF5J3DM1N) |
+| Neuroscience and cognitive science | [Localising a signal in sensory and motor pathways](neuroscience-and-cognitive-science/methods/Localising-a-signal-in-sensory-and-motor-pathways.lingua#r_3BY7A9ACFFQ823FMMKD61V32MZ) |
 
 **Connected opening:** [Observe and explain a local living environment](../earth/Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH); its scope and development work are kept in that entrance.
 
@@ -67,4 +79,34 @@ Understand an organism and its interactions; investigate cells, heredity, develo
 *Next breadth-first step.* Update the reading table with the first lessons of general biology, ecology, evolution, genetics, and human anatomy, then write the area's first cross-subject route.
 
 *Verification evidence.* `lince lingua check` (CI-built binary through `check.sh`) reported `checked 1 .lingua file(s)` for this file and `checked 164 .lingua file(s)` for the whole `gaia/life` folder, with no errors; the link and identity script reported 0 faults over this file and over `gaia/life` (164 files), and over the whole `institute/trails/ergon` tree no fault involving `gaia/life` (its 513 faults are duplicate Record definitions already present on main, in `gaia/nutrition/`). Each linked first lesson was read from the `#`-predicate assertion of its subject's entrance on 2026-12-10.
+
+**Round 3 cross-subject investigations — 2026-12-11.**
+
+- [Reconstruct a plant from cells to a landscape](synthesis/Reconstruct-a-plant-from-cells-to-a-landscape.lingua#r_0VKNTQRGKJQP1W83PM06BNJEE4)
+- [Distinguish inherited differences from developmental change](synthesis/Distinguish-inherited-differences-from-developmental-change.lingua#r_59125QW89G0DRSWQ4V9FBE99P9)
+- [Defend a biological interpretation across independent evidence](synthesis/Defend-a-biological-interpretation-across-independent-evidence.lingua#r_2NXGETYN648VWD7TZGXTVZA0WQ)
+
+Completion of the authored area route requires a reproducible comparison linking two biological scales, criticism from an independent reader and a revision that follows from the evidence. Each subject below ends with its own advanced project.
+
+- General biology — [Independent natural-history study of a Brazilian organism](general-biology/research/Independent-natural-history-study-of-a-Brazilian-organism.lingua#r_042BFX59VS6N4T7HCE7X93Q9XX)
+- Cell and molecular biology — [Independent image-based study of nuclear counting and morphology](cell-and-molecular-biology/research/Independent-image-based-study-of-nuclear-counting-and-morphology.lingua#r_77MSAT3FPA924PWWAGWN98WNNM)
+- Developmental and regenerative biology — [Independent study of developmental growth timing](developmental-and-regenerative-biology/research/Independent-study-of-developmental-growth-timing.lingua#r_3BFSHN0FAVM61MKDHC9FS5NYNA)
+- Genetics and genomics — [Independent replication of a published plant segregation analysis](genetics-and-genomics/research/Independent-replication-of-a-published-plant-segregation-analysis.lingua#r_0573WHF0AZ7Z6065AJZ7QV2AGR)
+- Microbiology and virology — [Independent historical audit of a public classification claim](microbiology-and-virology/research/Independent-historical-audit-of-a-public-classification-claim.lingua#r_1Y78HEQ4NARTWMTVN3M30E7PWC)
+- Immunology and host–pathogen interactions — [Independent audit of a national immunisation claim](immunology-and-hostpathogen-interactions/research/Independent-audit-of-a-national-immunisation-claim.lingua#r_0AXHH7PVWCR8J5A6MFWA6WSM5R)
+- Evolution, biodiversity, and systematics — [Independent taxonomic revision audit](evolution-biodiversity-and-systematics/research/Independent-taxonomic-revision-audit.lingua#r_14RXNNH78S1J0K3P01046M4G0H)
+- Ecology and conservation biology — [Independent Brazilian conservation evidence audit](ecology-and-conservation-biology/research/Independent-Brazilian-conservation-evidence-audit.lingua#r_5236K2PN64XEC18C4DKSC55RZM)
+- Botany and plant science — [Independent comparison of growth models and vegetation evidence](botany-and-plant-science/research/Independent-comparison-of-growth-models-and-vegetation-evidence.lingua#r_1VX3YB2EVAQVPDJM7DRA89QGMY)
+- Zoology and animal physiology — [Independent comparison of Brazilian animal form and ecology](zoology-and-animal-physiology/research/Independent-comparison-of-Brazilian-animal-form-and-ecology.lingua#r_5YHRJ9514GQJYV4JR9048P1V74)
+- Human anatomy and physiology — [Independent audit of an IBGE physiological comparison](human-anatomy-and-physiology/research/Independent-audit-of-an-IBGE-physiological-comparison.lingua#r_05F50D6T9D5N682MNB01RVY2VC)
+- Neuroscience and cognitive science — [Independent criticism of a behavioural inference](neuroscience-and-cognitive-science/research/Independent-criticism-of-a-behavioural-inference.lingua#r_66NV3XBXHQQV8P3HK4QMSQEVSN)
+- Biotechnology and bioprocess science — [Independent audit of resource and price assumptions in a public design](biotechnology-and-bioprocess-science/research/Independent-audit-of-resource-and-price-assumptions-in-a-public-design.lingua#r_27MSNPEKDF22RZJ2HAT58Q2WDY)
+- Bioinformatics and computational biology — [Independent reanalysis of a public microscopy benchmark](bioinformatics-and-computational-biology/research/Independent-reanalysis-of-a-public-microscopy-benchmark.lingua#r_34T4K5X2G79B3AVAZ28XXJ3TVV)
+
 } r_72CYF6F3ZBTDEZ07QGWVYVPBRB
+
+Extension @life-and-evolution "lince.vocabulary" {
+ definitions {
+  life-and-evolution "A cross-subject investigation connecting biological observations at different scales."
+ }
+}

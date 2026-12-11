@@ -1,0 +1,11 @@
+Import "../Natural-hazards-and-disaster-science.lingua"
+
+Choosing a decision threshold under unequal losses (@natural-hazards-and-disaster-science-research-choosing-a-decision-threshold-under-unequal-losses: 0, is #chapter, #part-of @natural-hazards-and-disaster-science, #source "../sources/Understanding-and-Addressing-Disaster-Risk-Wisner.lingua#r_66A1D1DRHHGEMM6G9CJPCEDFDY", #natural-hazards-and-disaster-science "Disaster-inventory-completeness-and-historical-comparability.lingua#r_7D44QRKVG9AQEQFCYHCVBK6D88") { r_3QSAMWBW4NBEM9WDRYBEXMD7BP
+**Read:** [Understanding and Addressing Disaster Risk: Who Speaks? Who Suffers? — Wisner, Alcántara-Ayala, Gaillard, Kelman and Marchezini](../sources/Understanding-and-Addressing-Disaster-Risk-Wisner.lingua#r_66A1D1DRHHGEMM6G9CJPCEDFDY). For a binary teaching decision with action cost 2 units and preventable loss 20 units, action has lower expected loss for p > 0.1 under perfect protection. If only half the loss is preventable, the threshold doubles. These are conditional decision calculations, not operational warning limits.
+
+**Work:** Draw the expected-loss curves and compare two groups with different action costs. Test whether the same decision remains preferable under uncertain probabilities and unequal access to protection.
+
+**Continue:** [Disaster inventory completeness and historical comparability](Disaster-inventory-completeness-and-historical-comparability.lingua#r_7D44QRKVG9AQEQFCYHCVBK6D88).
+
+**Return:** [Natural hazards and disaster science](../Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_3QSAMWBW4NBEM9WDRYBEXMD7BP

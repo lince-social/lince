@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Transforming a datum under a stated accuracy limit (@geodesy-and-surveying-research-transforming-a-datum-under-a-stated-accuracy-limit: 0, is #chapter, #part-of @geodesy-and-surveying, #source "../sources/SAD69-to-SIRGAS2000-EPSG-15485.lingua#r_6T3D59DB34K16CNK00389V4GKP", #geodesy-and-surveying "Independent-audit-of-a-SIRGAS-position-and-height.lingua#r_78ZKK16EFBVC43ZZT8FFFPX0W8") { r_0TYP8MY519ERKM2NRW7B3A7HAG
+**Read:** [SAD69 to SIRGAS 2000 variant 1, EPSG transformation 15485 — IOGP registry](../sources/SAD69-to-SIRGAS2000-EPSG-15485.lingua#r_6T3D59DB34K16CNK00389V4GKP). Read the three translations in EPSG:15485 with its stated 5 m accuracy and scope. Their Euclidean norm is approximately 77.5 m. This is an Earth-centred translation magnitude, not a predicted horizontal shift at every point. Resolve the translation into local east, north and up on the equator at longitude 0° as a mathematical check outside the operational extent.
+
+**Work:** Repeat the projection at a Brazilian coordinate, compute inverse translation and distinguish numerical round-trip error from disagreement with physical control. Explain why an excellent round trip cannot establish centimetre accuracy.
+
+**Continue:** [Independent audit of a SIRGAS position and height](Independent-audit-of-a-SIRGAS-position-and-height.lingua#r_78ZKK16EFBVC43ZZT8FFFPX0W8).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_0TYP8MY519ERKM2NRW7B3A7HAG

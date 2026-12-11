@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Speciation-uncertainty-and-activity-corrections.lingua"
+Import "research/Censoring-and-baseline-choice-in-regional-surveys.lingua"
+Import "research/Independent-investigation-of-a-Rio-Doce-geochemical-anomaly.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Composition-units-and-a-geochemical-question.lingua"
 Import "foundations/Reservoirs-element-abundances-and-residence-time.lingua"
@@ -18,7 +23,7 @@ Import "isotopes/Stable-isotope-systems-and-isotope-thermometry.lingua"
 Import "practice/Analytical-methods-quality-control-and-a-rock-analysis.lingua"
 Import "practice/Geochemical-surveys-background-and-anomaly.lingua"
 
-Geochemistry (@geochemistry: 0, is #chapter, #outline, #geochemistry "foundations/Composition-units-and-a-geochemical-question.lingua#r_HQF3D11SBKF7338SJDBYYQN3HA") { r_4E66G7A511KVVFHFH52AKSDXQE
+Geochemistry (@geochemistry: 0, is #chapter, #geochemistry "foundations/Composition-units-and-a-geochemical-question.lingua#r_HQF3D11SBKF7338SJDBYYQN3HA") { r_4E66G7A511KVVFHFH52AKSDXQE
 Geochemistry explains geological and planetary systems through elemental composition, chemical reactions, and isotopic evidence. The material covers weathering, fractionation, mineral and fluid equilibria, dating, and elemental cycles through rocks, waters, and sediments, connecting laboratory analysis with field samples and questions about resources, environments, and planetary history.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -63,6 +68,16 @@ Geochemistry explains geological and planetary systems through elemental composi
 *Verification.* `check.sh` on this folder: `checked 31 .lingua file(s)` with no error lines. `links.py` on this folder alone: `31 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5276 files, 0 faults`. Slug uniqueness grep for the thirteen new `gch-` slugs: one definition each. Calculations checked with independent `python3 -I` runs: ionic strength 0.00915 mol kg⁻¹, Davies γ 0.906 and 0.673 (limiting law 0.639), charge balance −0.8 %; carbonate system at pH 7.5 and 2.0 meq L⁻¹: HCO₃⁻ 1.994, CO₃²⁻ 0.0029, CO₂ 0.141, DIC 2.138 mmol L⁻¹, log pCO₂ −2.38; program results I = 0.00916, DIC 4.315 mmol L⁻¹, log pCO₂ −2.02, SI +0.24 (ideal +0.45, other database +0.21), with equilibrium, alkalinity and ionic-strength residuals closed; albite–kaolinite equation balanced by atom count; CEC 2.0 g Ca kg⁻¹ and 5.2 t ha⁻¹; albite rates 8.0 × 10⁻¹², 2.09 × 10⁻¹² and 7.7 × 10⁻¹³ mol m⁻² s⁻¹ at pH 3, 5 and 7, grain lifetime 4.8 × 10¹² s (150 000 years), Arrhenius factor 2.5 per 10 K; Redfield 276 µmol kg⁻¹ O₂, estuarine removal 23 %; Sr mixture 0.70955 against 0.71425, εNd −1.0; 1000 ln α 29.56 and 19.61, teaching thermometer 18.1 °C and −0.44 K per 0.1; LOD 0.06 µg L⁻¹, E_n −0.98, Mg# 0.555; anomaly thresholds 74, 22.1 and 31.7 mg kg⁻¹. Sources inspected on 2026-12-10: Palandri and Kharaka's record and Table 1 in the PDF, the USGS isotope-fundamentals page, and the Eurachem guide page. Not inspected: the Eurachem PDF, the primary albite kinetics papers, PHREEQC's individual examples, and any published isotope-thermometer calibration. No sensitive stop applies.
 
 **Continue:** [Begin with composition, units, and a geochemical question](foundations/Composition-units-and-a-geochemical-question.lingua#r_HQF3D11SBKF7338SJDBYYQN3HA).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Speciation uncertainty and activity corrections](research/Speciation-uncertainty-and-activity-corrections.lingua#r_018YA9JCBTKFQJFXP7GXHF3V57) | PHREEQC version 3 — Parkhurst and Appelo, USGS |
+| [Censoring and baseline choice in regional surveys](research/Censoring-and-baseline-choice-in-regional-surveys.lingua#r_2GTKJ3CSZEGW3VP1RJP5E4EYTD) | The Fitness for Purpose of Analytical Methods, third edition — Eurachem |
+| [Independent investigation of a Rio Doce geochemical anomaly](research/Independent-investigation-of-a-Rio-Doce-geochemical-anomaly.lingua#r_2NHJNHB65Z2K8TKJ1JFHMEJ5F1) | Atlas geoquímico da bacia do rio Doce — Viglio and Cunha, Serviço Geológico do Brasil |
+
+**Completion and further work.** [Complete the geochemistry investigation](research/Completion-and-further-study.lingua#r_121WEEYN993CQYDQP09R707TMN) links the project evidence to [Geophysics](../geophysics/Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF), [Soil science](../soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK). Compute the two-path sensitivity, then derive the mantle concentration for core mass fraction 0.3 and core-to-mantle partition coefficient 5. State which assumptions about equilibrium and transport are admissible in the Rio Doce case. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_4E66G7A511KVVFHFH52AKSDXQE
 
 Extension @geochemistry "lince.vocabulary" {

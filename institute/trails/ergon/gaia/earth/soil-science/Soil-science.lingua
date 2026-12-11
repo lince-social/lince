@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Inverse-inference-from-a-retention-curve.lingua"
+Import "research/Correlating-Brazilian-and-international-soil-classifications.lingua"
+Import "research/Independent-audit-of-carbon-storage-in-published-profiles.lingua"
+
+Import "methods/Describing-horizons-before-assigning-a-soil-group.lingua"
+Import "methods/Water-retention-and-accessible-storage.lingua"
+Import "methods/Hydraulic-gradients-and-restrictive-layers.lingua"
+Import "methods/Variable-charge-on-weathered-mineral-surfaces.lingua"
+Import "methods/Redox-patterns-in-a-seasonally-wet-soil.lingua"
+Import "methods/Salinity-sodicity-and-exchange.lingua"
+Import "methods/Carbon-stocks-on-a-common-soil-mass.lingua"
+Import "methods/Investigation-comparing-two-profiles-for-classification-and-water-storage.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Soil-as-a-natural-body-and-a-four-phase-system.lingua"
 Import "foundations/Soil-forming-factors-processes-and-horizons.lingua"
@@ -8,7 +22,7 @@ Import "processes-and-classes/Colloids-cation-exchange-and-base-saturation.lingu
 Import "processes-and-classes/Soil-pH-acidity-and-liming.lingua"
 Import "processes-and-classes/Soil-classification-WRB-and-SiBCS.lingua"
 
-Soil science (@soil-science: 0, is #chapter, #outline, #soil-science "foundations/Soil-as-a-natural-body-and-a-four-phase-system.lingua#r_3P25XJE44BAWTR3C6HDV66HKFV") { r_0584H12JAENF0M2AJR1TX2NFFK
+Soil science (@soil-science: 0, is #chapter, #soil-science "foundations/Soil-as-a-natural-body-and-a-four-phase-system.lingua#r_3P25XJE44BAWTR3C6HDV66HKFV") { r_0584H12JAENF0M2AJR1TX2NFFK
 Soil science investigates soils as evolving mineral, organic, physical, chemical, and biological systems. This material covers formation, structure, nutrients, water, organisms, classification, and degradation, connecting field and laboratory observations to agriculture, construction, ecosystems, and long-term land stewardship.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -37,6 +51,31 @@ Soil science investigates soils as evolving mineral, organic, physical, chemical
 *Verification.* `check.sh` on this folder: `checked 15 .lingua file(s)` with no error lines. `links.py` on this folder alone: 0 faults; on the clone's whole `institute/trails/ergon`: no fault involving this folder (the tree's other faults are pre-existing duplicate-id reports elsewhere). Slug uniqueness grep for every new `sls-` slug: one definition each. Calculations checked with independent `python3 -I -c` runs: idealized-soil bulk density 1.26 g cm⁻³ and 95 % mineral mass; erosion of 10 t ha⁻¹ a⁻¹ as 0.77 mm a⁻¹, 15 times formation, 260 years for 20 cm; Stokes settling 2.2 × 10⁻³ and 3.6 × 10⁻⁶ m s⁻¹ and 45 s and 7.7 h to fall 10 cm; core volume 100 cm³, bulk density 1.35 g cm⁻³, water contents 0.22 and 0.30, porosity 0.49, 61 % of pores filled, carbon stock 58.5 t ha⁻¹; available water 102 mm, 20 and 10 days; S 8.5, T 15.0, V 57 % and 1.20 g kg⁻¹ calcium; 2.4 t CaCO₃ ha⁻¹; Brazilian soil areas 5.96 and 4.94 million km². Sources inspected on their official pages: all five; full passages read in the laboratory manual's texture and density chapters and the textbook's bulk-density chapter. Not inspected: the WRB and SiBCS PDFs themselves, the Embrapa subpages, and the textbook's other chapter texts beyond their titles and terms; assignments to them name only what the Records state. The USDA Soil Survey Manual was not used because the NRCS site refused automated requests. No sensitive stop applies.
 
 **Continue:** [Begin with soil as a natural body and a four-phase system](foundations/Soil-as-a-natural-body-and-a-four-phase-system.lingua#r_3P25XJE44BAWTR3C6HDV66HKFV).
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Describing horizons before assigning a soil group](methods/Describing-horizons-before-assigning-a-soil-group.lingua#r_2SS9EBPXC1C23XBBH0CVYYF5A2) | World Reference Base for Soil Resources, fourth edition — IUSS Working Group WRB |
+| [Water retention and accessible storage](methods/Water-retention-and-accessible-storage.lingua#r_4C1S4JBFR0Y7K7NGEYFAF75R5E) | Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel |
+| [Hydraulic gradients and restrictive layers](methods/Hydraulic-gradients-and-restrictive-layers.lingua#r_6P1YGFHTRHDJEAFJER375DNWCH) | Soils Laboratory Manual, K-State Edition — Colby J. Moorberg and David A. Crouse |
+| [Variable charge on weathered mineral surfaces](methods/Variable-charge-on-weathered-mineral-surfaces.lingua#r_1FRVCYRJ3CX7TDDQTAGJ8GMG42) | Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel |
+| [Redox patterns in a seasonally wet soil](methods/Redox-patterns-in-a-seasonally-wet-soil.lingua#r_17Z4VKPX6WRJWSKE47ZTN7N6XV) | World Reference Base for Soil Resources, fourth edition — IUSS Working Group WRB |
+| [Salinity sodicity and exchange](methods/Salinity-sodicity-and-exchange.lingua#r_1XS8RX1X1RJVEB6NR8V87DCKFC) | Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel |
+| [Carbon stocks on a common soil mass](methods/Carbon-stocks-on-a-common-soil-mass.lingua#r_1RMFRJMS9NSKZ530V7KDJVER21) | Soils Laboratory Manual, K-State Edition — Colby J. Moorberg and David A. Crouse |
+| [Investigation comparing two profiles for classification and water storage](methods/Investigation-comparing-two-profiles-for-classification-and-water-storage.lingua#r_3WNJWM7YJKJSJ48TJQFZY4VG4C) | Sistema Brasileiro de Classificação de Solos, sexta edição — Embrapa Solos |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Inverse inference from a retention curve](research/Inverse-inference-from-a-retention-curve.lingua#r_2G5QAYB8CH168AF5R6J66J0FYP) | Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel |
+| [Correlating Brazilian and international soil classifications](research/Correlating-Brazilian-and-international-soil-classifications.lingua#r_602XKKX83BKY59RE4763YM2AY2) | Sistema Brasileiro de Classificação de Solos, sexta edição — Embrapa Solos |
+| [Independent audit of carbon storage in published profiles](research/Independent-audit-of-carbon-storage-in-published-profiles.lingua#r_3WT14ZWHPSQ5QG8PS0T11JT9Y9) | Soils Laboratory Manual, K-State Edition — Colby J. Moorberg and David A. Crouse |
+
+**Completion and further work.** [Complete the soil science investigation](research/Completion-and-further-study.lingua#r_6JJ4QANSZNBPR4NVE3MEJP3NFZ) links the project evidence to [Geochemistry](../geochemistry/Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE), [Hydrology and water science](../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25). Reconcile two published Brazilian pedon descriptions with measured horizons. Compare what evidence would support construction, remediation and carbon-stock decisions on those soils. Identify a missing property that would reverse a proposed decision. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_0584H12JAENF0M2AJR1TX2NFFK
 
 Extension @soil-science "lince.vocabulary" {

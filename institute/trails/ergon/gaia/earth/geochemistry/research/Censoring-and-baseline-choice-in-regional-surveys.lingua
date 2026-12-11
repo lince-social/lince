@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+Censoring and baseline choice in regional surveys (@geochemistry-research-censoring-and-baseline-choice-in-regional-surveys: 0, is #chapter, #part-of @geochemistry, #source "../sources/Fitness-for-Purpose-of-Analytical-Methods-Eurachem.lingua#r_7G78YVQZ3VCAKP2H262Y4NZ5P8", #geochemistry "Independent-investigation-of-a-Rio-Doce-geochemical-anomaly.lingua#r_2NHJNHB65Z2K8TKJ1JFHMEJ5F1") { r_2GTKJ3CSZEGW3VP1RJP5E4EYTD
+**Read:** [The Fitness for Purpose of Analytical Methods, third edition — Eurachem](../sources/Fitness-for-Purpose-of-Analytical-Methods-Eurachem.lingua#r_7G78YVQZ3VCAKP2H262Y4NZ5P8). A laboratory reports concentrations <2, <2, 3, 5 and 12 µg/L. With nonnegative concentrations the mean lies from 4 to below 4.8 µg/L. Substituting half the limit gives 4.4 but does not measure either missing value. A regional anomaly threshold trained on mixed lithologies may flag natural variation.
+
+**Work:** Compute the median without substitution. Stratify a published survey by medium and lithology, identify groups with too few observations, and show how changing a reporting limit changes any baseline estimate.
+
+**Continue:** [Independent investigation of a Rio Doce geochemical anomaly](Independent-investigation-of-a-Rio-Doce-geochemical-anomaly.lingua#r_2NHJNHB65Z2K8TKJ1JFHMEJ5F1).
+
+**Return:** [Geochemistry](../Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+} r_2GTKJ3CSZEGW3VP1RJP5E4EYTD

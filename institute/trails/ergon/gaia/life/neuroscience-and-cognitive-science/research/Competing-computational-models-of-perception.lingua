@@ -1,0 +1,11 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Competing computational models of perception (@neuroscience-and-cognitive-science-research-competing-computational-models-of-perception: 0, is #chapter, #part-of @neuroscience-and-cognitive-science, #source "../sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G", #neuroscience-and-cognitive-science "Repeated-observations-and-individual-variation.lingua#r_11K6TPDPTAJ2899GWFHAP74PS1") { r_5N9PJH38AX60QZSD05HHNNAQ6A
+**Read:** [Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition](../sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G). Two models can fit average accuracy while predicting different response distributions. For example, a 50:50 mixture of 400 and 800 ms trials and a constant 600 ms response share a mean but differ in spread and tails. Parameter recovery requires data at levels where predictions diverge.
+
+**Work:** Simulate both models, compare likelihoods on withheld participants and select a stimulus contrast that maximises predicted disagreement. Describe what neither model establishes about anatomy.
+
+**Continue:** [Repeated observations and individual variation](Repeated-observations-and-individual-variation.lingua#r_11K6TPDPTAJ2899GWFHAP74PS1).
+
+**Return:** [Neuroscience and cognitive science](../Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_5N9PJH38AX60QZSD05HHNNAQ6A

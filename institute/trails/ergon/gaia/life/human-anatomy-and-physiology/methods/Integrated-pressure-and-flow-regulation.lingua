@@ -1,0 +1,11 @@
+Import "../Human-anatomy-and-physiology.lingua"
+
+Integrated pressure and flow regulation (@human-anatomy-and-physiology-methods-integrated-pressure-and-flow-regulation: 0, is #chapter, #part-of @human-anatomy-and-physiology, #source "../sources/Biology-2e-Animal-Physiology-OpenStax.lingua#r_6RC35B5Y58J6B3X2AN112X1ZFY", #human-anatomy-and-physiology "Investigation-comparing-measured-anthropometry-across-populations.lingua#r_65VDTM4QCZPADERYQDAWPET9AQ") { r_30QNKKHNKENXK8SM3RQ7EDSCD2
+**Read:** [Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Animal-Physiology-OpenStax.lingua#r_6RC35B5Y58J6B3X2AN112X1ZFY). For a simple systemic circuit ΔP = QR. At 5 L/min and 18 mmHg·min/L the pressure difference is 90 mmHg. Raising resistance by 20% while flow falls by 10% gives 97.2 mmHg. Simultaneous feedback prevents attribution from either factor in isolation.
+
+**Work:** Calculate pressure under each change separately. Compare a short baroreflex timescale with kidney-mediated volume adjustment and state the assumptions behind the circuit approximation.
+
+**Continue:** [Investigation comparing measured anthropometry across populations](Investigation-comparing-measured-anthropometry-across-populations.lingua#r_65VDTM4QCZPADERYQDAWPET9AQ).
+
+**Return:** [Human anatomy and physiology](../Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ).
+} r_30QNKKHNKENXK8SM3RQ7EDSCD2

@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Identifiability-of-feedback-and-ocean-heat-uptake.lingua"
+Import "research/Estimating-a-trend-with-correlated-residuals.lingua"
+Import "research/Independent-comparison-of-Brazilian-and-global-climate-records.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Weather-climate-and-statistics-of-a-defined-interval.lingua"
 Import "foundations/Observations-records-and-the-carbon-dioxide-curve.lingua"
@@ -18,7 +23,7 @@ Import "variability/Aerosols-volcanic-forcing-and-short-lived-forcers.lingua"
 Import "variability/Detection-and-attribution-with-fingerprints.lingua"
 Import "models/A-two-box-energy-balance-model-investigation.lingua"
 
-Climate science (@climate-science: 0, is #chapter, #outline, #climate-science "foundations/Weather-climate-and-statistics-of-a-defined-interval.lingua#r_2XPQXDK6JHN8GJ8Z7ESPZWNKEF") { r_0BYK3NE79KP7V11207TWTDMN35
+Climate science (@climate-science: 0, is #chapter, #climate-science "foundations/Weather-climate-and-statistics-of-a-defined-interval.lingua#r_2XPQXDK6JHN8GJ8Z7ESPZWNKEF") { r_0BYK3NE79KP7V11207TWTDMN35
 Climate science investigates the statistics, mechanisms, variability, and long-term evolution of Earth's coupled environment. The material connects atmosphere, ocean, land, ice, biogeochemical cycles, observations, paleoclimate evidence, and models, emphasising how different sources constrain explanations and projections.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -63,6 +68,16 @@ Climate science investigates the statistics, mechanisms, variability, and long-t
 *Verification.* `check.sh` on this folder: `checked 32 .lingua file(s)` with no error lines. `links.py` on this folder alone: `32 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5246 files, 0 faults`. Slug uniqueness grep for the fourteen new `clim-` slugs: one definition each. Calculations checked with independent `python3 -I` runs: emission level 5.1 km, its 150 m rise for 3.71 W m⁻², grey-gas rise 5.5 km and 36 K; N-layer surface temperatures 302.7, 335.0 and 360.0 K, Γ_d = 9.77 K km⁻¹; latent heat 79 W m⁻², Clausius–Clapeyron 6.5 % K⁻¹ and e_s 16.88 and 18.00 hPa; angular-momentum wind 134 m s⁻¹ at 30°, tropical transport 7.7 PW and 3.8 PW per hemisphere; expansion 7 cm, 1.43 × 10⁹ J m⁻², 5.2 × 10²³ J, 46 years, 361 Gt per mm; area weights and global anomaly 0.91 K against 0.97 K, a −0.62 K break; 12 ONI seasons for 2023–24; volcanic pulse minimum −0.24 K at 2.3 years (analytic and numerical); regression β₁ = 0.898 ± 0.019 and β₂ = 1.186 ± 0.195; two-box ECS 3.09 K, TCR 1.97 K, abrupt-4× 0.83, 3.57 and 5.54 K, matched by the exact solution within 0.001 K, with time constants 4.16 and 228.7 years. Sources inspected on 2026-12-10: GISTEMP page and FAQ, the CPC ONI v6 table, Rose's repository (table of contents, licence and notebook headings), the Berlato record, and the IPCC chapter list on Cambridge Core. Not inspected: the Lenssen and others GISTEMP paper, the PDF of the Berlato book, CPTEC/INPE ENOS pages and a CEMADEN technical note (its PDF was an image without text). No sensitive stop applies.
 
 **Continue:** [Begin with weather, climate, and the statistics of a defined interval](foundations/Weather-climate-and-statistics-of-a-defined-interval.lingua#r_2XPQXDK6JHN8GJ8Z7ESPZWNKEF).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Identifiability of feedback and ocean heat uptake](research/Identifiability-of-feedback-and-ocean-heat-uptake.lingua#r_0E5JEBP98TJZEZAS9PSX04TMGD) | Introduction to climate dynamics and climate modelling — Goosse and colleagues |
+| [Estimating a trend with correlated residuals](research/Estimating-a-trend-with-correlated-residuals.lingua#r_2S1CH9QDKB4AN7S6TSTGQRHFEJ) | GISS Surface Temperature Analysis, version 4 — NASA Goddard Institute for Space Studies |
+| [Independent comparison of Brazilian and global climate records](research/Independent-comparison-of-Brazilian-and-global-climate-records.lingua#r_25PX28PX4NAJ3J9R50RDX2PAZQ) | Normais Climatológicas do Brasil — Instituto Nacional de Meteorologia |
+
+**Completion and further work.** [Complete the climate science investigation](research/Completion-and-further-study.lingua#r_3CW36JDXZCZQ8V59VWXYSFKMBK) links the project evidence to [Meteorology and atmospheric science](../meteorology-and-atmospheric-science/Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH), [Ocean and cryosphere sciences](../ocean-and-cryosphere-sciences/Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M). Calibrate both corrections on an early station period and compare withheld warm extremes. Match a palaeoclimate proxy to the model’s season and scale before arguing for an independent sensitivity constraint. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_0BYK3NE79KP7V11207TWTDMN35
 
 Extension @climate-science "lince.vocabulary" {

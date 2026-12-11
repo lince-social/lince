@@ -1,0 +1,11 @@
+Import "../Botany-and-plant-science.lingua"
+
+Independent comparison of growth models and vegetation evidence (@botany-and-plant-science-research-independent-comparison-of-growth-models-and-vegetation-evidence: 0, is #chapter, #part-of @botany-and-plant-science, #source "../sources/Manual-da-Vegetacao-Brasileira-IBGE.lingua#r_5SHA4N08QS9BZXXMHK5CJ0A4Q1", #botany-and-plant-science "Completion-and-further-study.lingua#r_1E3H89P5J5YQ4XQSZWNYTW6F9H") { r_1VX3YB2EVAQVPDJM7DRA89QGMY
+**Read:** [Manual técnico da vegetação brasileira — IBGE, partially inspected](../sources/Manual-da-Vegetacao-Brasileira-IBGE.lingua#r_5SHA4N08QS9BZXXMHK5CJ0A4Q1). Use the [five-tree orange growth series](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Orange.html). Extract 35 repeated circumference observations in millimetres and age in days. Compare a linear growth model with a saturating curve using entire trees as validation units. Tree identifiers are ordered by maximum diameter, which would leak outcome information if used as numeric predictors.
+
+**Work:** Report hold-one-tree-out errors, plot residuals and compare results from a random row split. Test model sensitivity to the first measurement. Use a Brazilian vegetation description to decide which proposed ecological interpretation would require independent local evidence.
+
+**Continue:** [Complete the botany and plant science investigation](Completion-and-further-study.lingua#r_1E3H89P5J5YQ4XQSZWNYTW6F9H).
+
+**Return:** [Botany and plant science](../Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+} r_1VX3YB2EVAQVPDJM7DRA89QGMY

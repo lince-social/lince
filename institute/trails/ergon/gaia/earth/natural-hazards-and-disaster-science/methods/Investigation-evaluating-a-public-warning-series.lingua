@@ -1,0 +1,20 @@
+Import "../Natural-hazards-and-disaster-science.lingua"
+
+Investigation evaluating a public warning series (@natural-hazards-and-disaster-science-methods-investigation-evaluating-a-public-warning-series: 0, is #chapter, #part-of @natural-hazards-and-disaster-science, #source "../sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG", #natural-hazards-and-disaster-science "../research/Choosing-a-decision-threshold-under-unequal-losses.lingua#r_3QSAMWBW4NBEM9WDRYBEXMD7BP") { r_7M314863BMMXNHDMY55648RD4E
+**Read:** [Cemaden — Centro Nacional de Monitoramento e Alertas de Desastres Naturais](../sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG). Pair published CEMADEN alerts with dated official municipality-level event records under a fixed spatial and temporal matching rule. Distinguish a day without a verified event from a day with no reporting coverage. In a teaching series with 12 matched event days, 4 missed and 18 unmatched alerts, hit rate is 0.75 and alert precision is 0.40.
+
+**Reproduce the worked comparison.** The second row is a hypothetical window change reclassifying two unmatched warning–event pairs as matches. The same underlying archive can yield better scores under a looser matching rule.
+
+```python
+for matched,missed,unmatched in [(12,4,18),(14,2,16)]:
+    print(round(matched/(matched+missed),3),round(matched/(matched+unmatched),3))
+```
+
+The expected output is `0.75 0.4, 0.875 0.467`.
+
+**Work:** Build a dated case ledger with event definitions and code. Repeat after changing the matching window by one day, then split by season and commune. Estimate uncertainty and discuss the spatial burden of unmatched alerts without inferring individual behaviour.
+
+**Continue:** [Choosing a decision threshold under unequal losses](../research/Choosing-a-decision-threshold-under-unequal-losses.lingua#r_3QSAMWBW4NBEM9WDRYBEXMD7BP).
+
+**Return:** [Natural hazards and disaster science](../Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_7M314863BMMXNHDMY55648RD4E

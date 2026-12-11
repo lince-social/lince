@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Independent investigation validating a Brazilian landscape change (@remote-sensing-and-earth-observation-research-independent-investigation-validating-a-brazilian-landscape-change: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Sentinel-2-Mission-ESA.lingua#r_4TKS0YPHM45B2X0X0CCN02N7TN", #remote-sensing-and-earth-observation "Completion-and-further-study.lingua#r_6FWGVQ6CBAVDKH8A0MV4HWYZXZ") { r_165BZRFWZP1T1J2E6GF4QCWSEA
+**Read:** [S2 Mission — European Space Agency SentiWiki](../sources/Sentinel-2-Mission-ESA.lingua#r_4TKS0YPHM45B2X0X0CCN02N7TN). Select one public Landsat or Sentinel-2 scene pair within a named PRODES tile. Register the acquisition times, spatial reference, units, mask version, processing level, field reference dates and inclusion probabilities before classifying pixels. Publish cropped figures at landscape scale and omit precise locations of sensitive communities. Compare a spectral-change estimate with a field-validated or independently interpreted estimate. Document whether the second source actually supplies field evidence.
+
+**Work:** Deliver the two scene identifiers, reproducible transformations, sampling frame, reference labels, area estimate with uncertainty and one failed interpretation. Inspect seasonal water, cloud shadows and boundary pixels separately. Repeat with a changed threshold using held-out reference points and explain any reversal. When field observations are unavailable, label the result imagery-validated and specify the observations required for field validation.
+
+**Continue:** [Complete the remote sensing and earth observation investigation](Completion-and-further-study.lingua#r_6FWGVQ6CBAVDKH8A0MV4HWYZXZ).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_165BZRFWZP1T1J2E6GF4QCWSEA

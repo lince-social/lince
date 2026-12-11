@@ -1,0 +1,11 @@
+Import "../Genetics-and-genomics.lingua"
+
+Complete the genetics and genomics investigation (@genetics-and-genomics-completion: 0, is #chapter, #part-of @genetics-and-genomics) { r_3RJ96EKD6W3PF7PX4QH18AW0S8
+**Review:** [Independent replication of a published plant segregation analysis](Independent-replication-of-a-published-plant-segregation-analysis.lingua#r_0573WHF0AZ7Z6065AJZ7QV2AGR). For a teaching plant family with 8 parental and 2 recombinant offspring, the log10 likelihood ratio for recombination 0.2 versus 0.5 is log10[(0.8^8×0.2²)/(0.5^10)]≈0.837. A single family provides limited evidence. Genome-wide searches create multiple-testing and population-structure problems absent in a prespecified family comparison.
+
+**Demonstrate:** Compare the family likelihood with a documented public plant genome association or annotation release. Reproduce one reported aggregate statistic, correct for the number of comparisons and distinguish functional annotation from experimentally demonstrated effect.
+
+**Continue:** [Evolution, biodiversity, and systematics](../../evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM), [Botany and plant science](../../botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+
+**Return:** [Genetics and genomics](../Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC).
+} r_3RJ96EKD6W3PF7PX4QH18AW0S8

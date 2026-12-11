@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Covariance-ellipses-and-coordinate-frame-uncertainty.lingua"
+Import "research/Transforming-a-datum-under-a-stated-accuracy-limit.lingua"
+Import "research/Independent-audit-of-a-SIRGAS-position-and-height.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Position-reference-systems-and-datums.lingua"
 Import "foundations/Ellipsoid-geodetic-and-geocentric-coordinates.lingua"
@@ -17,7 +22,7 @@ Import "practice/Instrument-errors-calibration-and-field-checks.lingua"
 Import "practice/Setting-out-curves-and-earthwork-volumes.lingua"
 Import "practice/Cadastral-surveying-and-rural-property-georeferencing.lingua"
 
-Geodesy and surveying (@geodesy-and-surveying: 0, is #chapter, #outline, #geodesy-and-surveying "foundations/Position-reference-systems-and-datums.lingua#r_REEARA14NTFWFS8FZABHJ37AYY") { r_6GBPZ19JAZBNEFE3TGJGADQ159
+Geodesy and surveying (@geodesy-and-surveying: 0, is #chapter, #geodesy-and-surveying "foundations/Position-reference-systems-and-datums.lingua#r_REEARA14NTFWFS8FZABHJ37AYY") { r_6GBPZ19JAZBNEFE3TGJGADQ159
 Geodesy studies Earth's shape, orientation, gravity, and reference systems, while surveying establishes positions and dimensions for practical work. The material connects coordinates, instruments, satellite positioning, uncertainty, and field methods with mapping, construction, navigation, and monitoring of deformation.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -64,6 +69,16 @@ Geodesy studies Earth's shape, orientation, gravity, and reference systems, whil
 *Verification.* `check.sh` on this folder: `checked 31 .lingua file(s)` with no error lines. `links.py` on this folder alone: `31 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5289 files, 0 faults`. Slug uniqueness grep for the thirteen new `gds-` slugs: one definition each. Calculations checked with independent `python3 -I` runs: SAD69 point at −30.0°, −51.2° moved to −30.000498°, −51.200519°, h +2.80 m, shifts 55.2 m south and 50.1 m west (74.5 m); IGc20 changes −2.8, −4.9 and −9.5 mm with scale part +2.6, −3.2 and −2.4 mm; 1 mas = 3.1 cm; geopotential number 783.311 m² s⁻², normal height 80.0048 m and orthometric 80.0040 m, Bruns N = 5.01 m, half-wavelengths 56 and 9 km; k = 0.999723, elevation factor 0.999874, combined 0.999598, 0.402 m per km, 99.920 ha for 100 ha; traverse misclosure +10″, linear 0.0130 m, 1:89 400, adjusted points within 1 cm of the generating polygon; levelling network heights 105.0113, 108.1144 and 102.4817 m, chi-square 0.214 against 5.991, blunder case 19.5 with standardised residuals −4.39 on both B–C and C–D (exact-fraction check agreeing); wavelengths 0.1903, 0.2442 and 0.8619 m, ionosphere-free coefficients 2.546 and −1.546, ratio 1.647, noise factor 2.98; two-peg −0.1 mm m⁻¹ (21″), two-face −10″, EDM constant −0.007 m; curve T 109.191, L 209.440, chord 205.212, E 19.253, M 18.092 m, deflections 0°52′39.7″ and 1°54′35.5″, volumes 1250 and 1233 m³; parcel 16.685 ha, UTM-derived 134 m² smaller, precision 0.32 m. Sources inspected on 2026-12-10: the EPSG transformation 15485 and ellipsoid 7050 records, the IBGE-PPP page, the INCRA norm (PDF kept outside the repository) and Lei 10.267 on the Planalto portal. Not inspected: INCRA's manuals, IBGE's RBMC page (refused), and the TU Delft book's contents. No sensitive stop applies.
 
 **Continue:** [Begin with position: reference systems, frames, and datums](foundations/Position-reference-systems-and-datums.lingua#r_REEARA14NTFWFS8FZABHJ37AYY).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Covariance ellipses and coordinate frame uncertainty](research/Covariance-ellipses-and-coordinate-frame-uncertainty.lingua#r_11YJFW60H4JYQCWRR60ZVQVV0F) | Principles of the Global Positioning System — MIT OpenCourseWare 12.540 |
+| [Transforming a datum under a stated accuracy limit](research/Transforming-a-datum-under-a-stated-accuracy-limit.lingua#r_0TYP8MY519ERKM2NRW7B3A7HAG) | SAD69 to SIRGAS 2000 variant 1, EPSG transformation 15485 — IOGP registry |
+| [Independent audit of a SIRGAS position and height](research/Independent-audit-of-a-SIRGAS-position-and-height.lingua#r_78ZKK16EFBVC43ZZT8FFFPX0W8) | IBGE-PPP, serviço online para pós-processamento de dados GNSS — IBGE |
+
+**Completion and further work.** [Complete the geodesy and surveying investigation](research/Completion-and-further-study.lingua#r_2KAE2JPE26S9VVM4NNDTTJB3EE) links the project evidence to [Geophysics](../geophysics/Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF), [Remote sensing and Earth observation](../remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782). Compare a published InSAR estimate with a GNSS time series in the same frame and epoch. Resolve tide-gauge relative sea level into ocean and land contributions where a colocated independent station allows it. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_6GBPZ19JAZBNEFE3TGJGADQ159
 
 Extension @geodesy-and-surveying "lince.vocabulary" {

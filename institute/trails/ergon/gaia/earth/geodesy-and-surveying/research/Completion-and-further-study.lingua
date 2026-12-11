@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+Complete the geodesy and surveying investigation (@geodesy-and-surveying-completion: 0, is #chapter, #part-of @geodesy-and-surveying) { r_2KAE2JPE26S9VVM4NNDTTJB3EE
+**Review:** [Independent audit of a SIRGAS position and height](Independent-audit-of-a-SIRGAS-position-and-height.lingua#r_78ZKK16EFBVC43ZZT8FFFPX0W8). Opposing radar looks with negligible north sensitivity can be modelled as 0.866U±0.5E. Measurements 12 and 8 mm yield vertical displacement about 11.55 mm and east displacement 4 mm. A single line of sight leaves a component unconstrained.
+
+**Demonstrate:** Compare a published InSAR estimate with a GNSS time series in the same frame and epoch. Resolve tide-gauge relative sea level into ocean and land contributions where a colocated independent station allows it.
+
+**Continue:** [Geophysics](../../geophysics/Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF), [Remote sensing and Earth observation](../../remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+
+**Return:** [Geodesy and surveying](../Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159).
+} r_2KAE2JPE26S9VVM4NNDTTJB3EE

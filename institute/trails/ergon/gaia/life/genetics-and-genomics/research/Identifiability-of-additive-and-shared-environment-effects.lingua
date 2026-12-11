@@ -1,0 +1,11 @@
+Import "../Genetics-and-genomics.lingua"
+
+Identifiability of additive and shared-environment effects (@genetics-and-genomics-research-identifiability-of-additive-and-shared-environment-effects: 0, is #chapter, #part-of @genetics-and-genomics, #source "../sources/Online-Open-Genetics.lingua#r_55X1G844J3PH0GXCVCTQCRQQAV", #genetics-and-genomics "Simpson-reversals-in-pooled-genetic-associations.lingua#r_75XHWA3NDWXDBK8NF9KEGBRR9X") { r_3QPE0JP1Z7VRPD5WCECHV4D8WG
+**Read:** [Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts](../sources/Online-Open-Genetics.lingua#r_55X1G844J3PH0GXCVCTQCRQQAV). Relatives that share a greenhouse bench share both ancestry and environment. Covariance between siblings may include both components. If the observed covariance is 3, a model with additive contribution 2 and shared environment 1 fits this statistic as well as 1 and 2.
+
+**Work:** Construct an additional comparison separating these terms and identify unavoidable assumptions. Explain why a larger sample in the original confounded layout cannot settle the decomposition.
+
+**Continue:** [Simpson reversals in pooled genetic associations](Simpson-reversals-in-pooled-genetic-associations.lingua#r_75XHWA3NDWXDBK8NF9KEGBRR9X).
+
+**Return:** [Genetics and genomics](../Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC).
+} r_3QPE0JP1Z7VRPD5WCECHV4D8WG

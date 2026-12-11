@@ -1,0 +1,11 @@
+Import "../Climate-science.lingua"
+
+Identifiability of feedback and ocean heat uptake (@climate-science-research-identifiability-of-feedback-and-ocean-heat-uptake: 0, is #chapter, #part-of @climate-science, #source "../sources/Climate-Dynamics-and-Modelling-Goosse.lingua#r_17S4YG779D8RNSFKRFQGZ3PHR1", #climate-science "Estimating-a-trend-with-correlated-residuals.lingua#r_2S1CH9QDKB4AN7S6TSTGQRHFEJ") { r_0E5JEBP98TJZEZAS9PSX04TMGD
+**Read:** [Introduction to climate dynamics and climate modelling — Goosse and colleagues](../sources/Climate-Dynamics-and-Modelling-Goosse.lingua#r_17S4YG779D8RNSFKRFQGZ3PHR1). Read the discussion of model evaluation alongside the preceding two-box energy budget. For a mixed layer with uptake H, the transient observation C dT/dt = F − λT − H constrains the sum λT + H. With F = 3, storage tendency 0.5 W/m² and warming 1 K, (λ,H) = (1,1.5) and (1.5,1) fit exactly. Their equilibrium temperatures under the same forcing differ by 1 K.
+
+**Work:** Derive both equilibria assuming uptake vanishes in equilibrium. Explain which ocean observations could distinguish these histories and why a second surface-temperature record alone might not.
+
+**Continue:** [Estimating a trend with correlated residuals](Estimating-a-trend-with-correlated-residuals.lingua#r_2S1CH9QDKB4AN7S6TSTGQRHFEJ).
+
+**Return:** [Climate science](../Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+} r_0E5JEBP98TJZEZAS9PSX04TMGD

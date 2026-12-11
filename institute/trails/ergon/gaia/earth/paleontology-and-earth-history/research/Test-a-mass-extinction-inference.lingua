@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+Test a mass extinction inference (@paleontology-and-earth-history-research-test-a-mass-extinction-inference: 0, is #chapter, #part-of @paleontology-and-earth-history, #source "../sources/Digital-Encyclopedia-of-Ancient-Life-PRI.lingua#r_0YBWBVZBYWNPWM3CP6G7P070NY", #paleontology-and-earth-history "Defend-a-regional-fossil-history.lingua#r_3AZ3B82X0S9PEGW49JC61GFT4S") { r_5B5Y6GG2Z7PQZ3NBR3EJ3DTTK1
+**Read:** [Digital Encyclopedia of Ancient Life — Paleontological Research Institution](../sources/Digital-Encyclopedia-of-Ancient-Life-PRI.lingua#r_0YBWBVZBYWNPWM3CP6G7P070NY). Read Completeness of the fossil record and the macroevolution discussion. If a surviving taxon has probability 0.3 of appearing in each independently sampled bed, the probability of missing it in four successive beds is 0.7 to the fourth, about 0.2401. Unequal effort and shared depositional gaps make this toy bound optimistic. A last observed occurrence can precede the actual extinction.
+
+**Work:** Compare three models of a range ending: extinction, facies change and a gap in collecting. Predict each model's pattern across two basins, reserve one sequence for validation and state which observations would force a revision.
+
+**Continue:** [Defend a regional fossil history](Defend-a-regional-fossil-history.lingua#r_3AZ3B82X0S9PEGW49JC61GFT4S).
+
+**Return:** [Paleontology and Earth history](../Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_5B5Y6GG2Z7PQZ3NBR3EJ3DTTK1

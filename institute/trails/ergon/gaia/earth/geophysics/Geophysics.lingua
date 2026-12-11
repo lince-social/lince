@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Model-resolution-and-the-null-space-of-an-inversion.lingua"
+Import "research/Station-coverage-and-interpretation-of-a-Brazilian-event.lingua"
+Import "research/Independent-waveform-inference-with-rival-source-models.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-geophysical-question-properties-and-signals.lingua"
 Import "foundations/Gravity-field-potential-and-the-geoid.lingua"
@@ -20,7 +25,7 @@ Import "methods/Electromagnetic-induction-magnetotellurics-and-radar.lingua"
 Import "methods/Borehole-geophysics-and-well-logs.lingua"
 Import "methods/Flexure-post-glacial-rebound-and-mantle-convection.lingua"
 
-Geophysics (@geophysics: 0, is #chapter, #outline, #geophysics "foundations/A-geophysical-question-properties-and-signals.lingua#r_1BDZBAB5ZA1R0Z5ARBB1NK260S") { r_5MNCAE58SMN0ASJ3H3K7WGA2KF
+Geophysics (@geophysics: 0, is #chapter, #geophysics "foundations/A-geophysical-question-properties-and-signals.lingua#r_1BDZBAB5ZA1R0Z5ARBB1NK260S") { r_5MNCAE58SMN0ASJ3H3K7WGA2KF
 Geophysics investigates Earth through physical measurements and models. This material covers seismic, gravitational, magnetic, electrical, and thermal methods, connecting instruments, signals, inverse problems, and field surveys with knowledge of the subsurface, planetary structure, natural processes, and resource-bearing formations.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -67,6 +72,16 @@ Geophysics investigates Earth through physical measurements and models. This mat
 *Verification.* `check.sh` on this folder: `checked 31 .lingua file(s)` with no error lines. `links.py` on this folder alone: `31 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5618 files, 0 faults`. Slug uniqueness grep for the fifteen new `gphys-` slugs: one definition each. The `#geophysics` route was followed from the entrance through all twenty lessons with a script, every target resolving. Calculations checked with independent pure-Python `python3 -I` runs: refraction least squares slope 3.410 × 10⁻⁴ s m⁻¹, v₂ 2930 ± 140 m s⁻¹, tᵢ 23.7 ± 1.0 ms, correlation −0.97, h 9.9 ± 0.4 m; two-cell problem singular values 2.05 and 0.049, exact noisy solution (0.15, 0.30), damped (0.207, 0.245) with resolution rows (0.575, 0.402) and (0.402, 0.615), and (0.19, 0.27) for the contrasting truth; gravity investigation best z 204 m, ΔM 2.113 × 10⁹ kg, χ² 19.7, range 196–214 m, cylinder χ² 27.6, with noise-free, brute-force and denser-grid checks; continuation factors 0.533, 0.081, 0.882 and 3.51, spectral depth 1000 m, Euler depths 200, 182 and 218 m; moveout 118 ms, residual 10 ms, Dix 2553 m s⁻¹, fold 60, tuning 21 m; location (30.30, 20.09) km with rms 0.0068 s, 0.0066 s at 5 km depth and 0.0097 s at 15 km, Wadati slope 0.714; M₀ 6.0 × 10¹⁸ N m and Mw 6.45, Mw 7 slip 1.1 m, axis plunges 15° and 75°; tomographic delay 1.26 s, ray parameter 549.2 s rad⁻¹ and 9.10 km s⁻¹; skin depths 5.0 km, 159 m and 1.6 km, MT ρₐ 2.0 Ω m, radar wavelength 1.0 m; density porosity 0.20, S_w 0.79, gamma-ray index 0.40; D 4.98 × 10²² N m, α 54.5, 19.3 and 91.7 km, zero crossing 128 km, bulge 171 km, rebound τ 4100 and 12 300 years, Ra 4.3 × 10⁶. Sources inspected on 2026-12-10: the MIT 12.510 course and lecture-notes pages, four pages of the Centro de Sismologia da USP, the USGS record and the contents pages of Keys' report, and the Samizdat landing page and terms. Not inspected: the MIT 12.510 lecture PDFs (assigned by lecture title), the body of the Scales, Smith and Treitel book, and Keys' method chapters beyond samples. No sensitive stop applies.
 
 **Continue:** [Begin with a geophysical question, a physical property, and a signal](foundations/A-geophysical-question-properties-and-signals.lingua#r_1BDZBAB5ZA1R0Z5ARBB1NK260S).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Model resolution and the null space of an inversion](research/Model-resolution-and-the-null-space-of-an-inversion.lingua#r_7XME62QBAG49TE6KKGGVNCMEF6) | Geophysical Inverse Theory — John Scales, Martin Smith and Sven Treitel, Samizdat Press |
+| [Station coverage and interpretation of a Brazilian event](research/Station-coverage-and-interpretation-of-a-Brazilian-event.lingua#r_4MPD885HJ8SNZ31QRP9MBMVRS9) | Centro de Sismologia da USP — terremotos, Boletim Sísmico Brasileiro e Rede Sismográfica Brasileira |
+| [Independent waveform inference with rival source models](research/Independent-waveform-inference-with-rival-source-models.lingua#r_03J9NZ8WRNBJ27VJ7BZGAR1N4G) | Introduction to Seismology — Robert van der Hilst and Scott Burdick, MIT OpenCourseWare 12.510 |
+
+**Completion and further work.** [Complete the geophysics investigation](research/Completion-and-further-study.lingua#r_0YDYZH4CFT9XNF25GFCDAK2Q37) links the project evidence to [Geodesy and surveying](../geodesy-and-surveying/Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159), [Geochemistry](../geochemistry/Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE). Construct paired density and velocity scenarios that fit the same gravity and travel time. Distinguish uncertainty within a chosen model from ambiguity between models, and identify the strongest independent instrument constraint. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_5MNCAE58SMN0ASJ3H3K7WGA2KF
 
 Extension @geophysics "lince.vocabulary" {

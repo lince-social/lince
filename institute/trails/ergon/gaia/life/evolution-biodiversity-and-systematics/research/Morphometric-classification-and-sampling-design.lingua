@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Morphometric classification and sampling design (@evolution-biodiversity-and-systematics-research-morphometric-classification-and-sampling-design: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ", #evolution-biodiversity-and-systematics "Independent-taxonomic-revision-audit.lingua#r_14RXNNH78S1J0K3P01046M4G0H") { r_06TEYSED5W846ZCCBZRB3Z1MVA
+**Read:** [Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ). The [iris dataset](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/iris.html) records four floral dimensions from 50 flowers in each of three species. Morphometric separation measures a particular sample. It need not define a species boundary under a reproductive or phylogenetic concept.
+
+**Work:** Build a held-out classification using floral variables, inspect confusion between overlapping species, and identify which collection metadata would be required to infer geographic robustness.
+
+**Continue:** [Independent taxonomic revision audit](Independent-taxonomic-revision-audit.lingua#r_14RXNNH78S1J0K3P01046M4G0H).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_06TEYSED5W846ZCCBZRB3Z1MVA

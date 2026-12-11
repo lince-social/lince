@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Water retention and accessible storage (@soil-science-methods-water-retention-and-accessible-storage: 0, is #chapter, #part-of @soil-science, #source "../sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G", #soil-science "Hydraulic-gradients-and-restrictive-layers.lingua#r_6P1YGFHTRHDJEAFJER375DNWCH") { r_4C1S4JBFR0Y7K7NGEYFAF75R5E
+**Read:** [Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel](../sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G). Read the soil water chapter. At volumetric water contents 0.31 after drainage and 0.15 near wilting, a uniform 0.6 m rooted layer supplies at most 96 mm of extractable water. Roots occupying only the upper 0.4 m limit the inventory to 64 mm. A retention curve also describes energy per unit weight and its slope controls storage changes.
+
+**Work:** Plot storage against depth for a two-layer profile with a lower clay lens. Explain why equal total storage need not yield equal uptake rates.
+
+**Continue:** [Hydraulic gradients and restrictive layers](Hydraulic-gradients-and-restrictive-layers.lingua#r_6P1YGFHTRHDJEAFJER375DNWCH).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_4C1S4JBFR0Y7K7NGEYFAF75R5E

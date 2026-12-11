@@ -1,0 +1,22 @@
+Import "../Soil-science.lingua"
+
+Investigation comparing two profiles for classification and water storage (@soil-science-methods-investigation-comparing-two-profiles-for-classification-and-water-storage: 0, is #chapter, #part-of @soil-science, #source "../sources/Sistema-Brasileiro-de-Classificacao-de-Solos.lingua#r_1NFNYVYWYJ79MDVABCSN4YACHS", #soil-science "../research/Inverse-inference-from-a-retention-curve.lingua#r_2G5QAYB8CH168AF5R6J66J0FYP") { r_3WNJWM7YJKJSJ48TJQFZY4VG4C
+**Read:** [Sistema Brasileiro de Classificação de Solos, sexta edição — Embrapa Solos](../sources/Sistema-Brasileiro-de-Classificacao-de-Solos.lingua#r_1NFNYVYWYJ79MDVABCSN4YACHS). Use the Brazilian classification volume to locate diagnostic criteria and the WRB key for an independent comparison. Teaching profiles A and B both have a 0.3 m surface layer. A has available-water fraction 0.12 and 0.5 m subsoil at 0.08. B has 0.16 and 0.2 m subsoil at 0.14. Their accessible inventories are both 76 mm despite different morphology.
+
+**Reproduce the worked comparison.** Both profiles tie at full rooting depth. Restricting the subsoil roots makes the second profile more accessible in this teaching comparison. Report how uncertain depths would affect that ranking.
+
+```python
+for subroot in (1.0,0.5):
+    storage = [1000*(0.3*top+subroot*z*lower) for top,z,lower in
+               [(0.12,0.5,0.08),(0.16,0.2,0.14)]]
+    print(tuple(round(v,1) for v in storage))
+```
+
+The expected output is `(76.0, 76.0), (56.0, 62.0)`.
+
+**Work:** Build keyed profile descriptions, state missing diagnostic observations and refrain from assigning a class where criteria are missing. Repeat the inventory if roots reach only half the subsoil thickness. Report which ranking changes and whether either classification implies that ranking.
+
+**Continue:** [Inverse inference from a retention curve](../research/Inverse-inference-from-a-retention-curve.lingua#r_2G5QAYB8CH168AF5R6J66J0FYP).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_3WNJWM7YJKJSJ48TJQFZY4VG4C

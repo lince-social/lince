@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Surface waves and tidal phase (@ocean-and-cryosphere-sciences-methods-surface-waves-and-tidal-phase: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Introduction-to-Oceanography-Webb.lingua#r_0TJQYWVDFMZS481XBEE4C2ZJMZ", #ocean-and-cryosphere-sciences "Density-compensation-and-overturning-transport.lingua#r_5M9D4SESQ3G8CJKCMTGJVC41Y4") { r_0CN056CN4BBRRCNJQHGJTX5H67
+**Read:** [Introduction to Oceanography — Paul Webb](../sources/Introduction-to-Oceanography-Webb.lingua#r_0TJQYWVDFMZS481XBEE4C2ZJMZ). In water shallow relative to wavelength, speed approaches sqrt(g h). A tidal signal at 25 m depth travels about 15.7 m/s, giving a 12 h wavelength near 677 km. Individual water particles need not travel that distance.
+
+**Work:** Repeat at 100 m and test the shallow-water assumption with your predicted wavelength. Explain why local basin resonance can alter amplitude without altering the forcing period.
+
+**Continue:** [Density compensation and overturning transport](Density-compensation-and-overturning-transport.lingua#r_5M9D4SESQ3G8CJKCMTGJVC41Y4).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_0CN056CN4BBRRCNJQHGJTX5H67

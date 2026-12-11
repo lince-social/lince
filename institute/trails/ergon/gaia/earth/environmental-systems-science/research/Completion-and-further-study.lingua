@@ -1,0 +1,11 @@
+Import "../Environmental-systems-science.lingua"
+
+Complete the environmental systems science investigation (@environmental-systems-science-completion: 0, is #chapter, #part-of @environmental-systems-science) { r_78T1KTTVCDJ5HRTS4BRP8HNCRZ
+**Review:** [Independent comparison of public water-use scenarios](Independent-comparison-of-public-water-use-scenarios.lingua#r_1VJ2ZR9JRBG6A6TEQCZX7S5P4G). In a teaching wetland model dS/dt=S(1−S)(S−0.4). At S=0.3 the derivative is −0.021, at 0.5 it is +0.025. Changing conditions across 0.4 can send the system toward a different long-run state even when the perturbation stops.
+
+**Demonstrate:** Identify all stationary states and their stability. Compare the threshold hypothesis with a smooth response model against the water-use data and trace who bears upstream and downstream costs under each scenario.
+
+**Continue:** [Hydrology and water science](../../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25), [Ecology and conservation biology](../../../life/ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+
+**Return:** [Environmental systems science](../Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
+} r_78T1KTTVCDJ5HRTS4BRP8HNCRZ

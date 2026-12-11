@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Hydraulic gradients and restrictive layers (@soil-science-methods-hydraulic-gradients-and-restrictive-layers: 0, is #chapter, #part-of @soil-science, #source "../sources/Soils-Laboratory-Manual-Moorberg-Crouse.lingua#r_0SZCCMN5DZ5P9JTQ9GS0E5Z5G9", #soil-science "Variable-charge-on-weathered-mineral-surfaces.lingua#r_1FRVCYRJ3CX7TDDQTAGJ8GMG42") { r_6P1YGFHTRHDJEAFJER375DNWCH
+**Read:** [Soils Laboratory Manual, K-State Edition — Colby J. Moorberg and David A. Crouse](../sources/Soils-Laboratory-Manual-Moorberg-Crouse.lingua#r_0SZCCMN5DZ5P9JTQ9GS0E5Z5G9). Read the permeability exercise. In steady vertical saturated flow the effective conductivity of equal thickness layers is their harmonic mean. For 2 and 18 mm/h it is 3.6 mm/h. A parallel path under the same gradient instead gives an arithmetic mean of 10 mm/h. Unsaturated conductivity varies during drainage.
+
+**Work:** Derive each result by conserving flux or head loss. Compare a horizontal lens with connected macropores. Identify a measurement that discriminates them.
+
+**Continue:** [Variable charge on weathered mineral surfaces](Variable-charge-on-weathered-mineral-surfaces.lingua#r_1FRVCYRJ3CX7TDDQTAGJ8GMG42).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_6P1YGFHTRHDJEAFJER375DNWCH

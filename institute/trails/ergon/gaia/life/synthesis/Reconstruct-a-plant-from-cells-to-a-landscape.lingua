@@ -1,0 +1,13 @@
+Import "../Life-and-evolution.lingua"
+
+Reconstruct a plant from cells to a landscape (@life-area-reconstruct-a-plant-from-cells-to-a-landscape: 0, is #chapter, #part-of @life-and-evolution, #life-and-evolution "Distinguish-inherited-differences-from-developmental-change.lingua#r_59125QW89G0DRSWQ4V9FBE99P9") { r_0VKNTQRGKJQP1W83PM06BNJEE4
+**Read:** [Distinguishing spatial colocalisation from shared compartments](../cell-and-molecular-biology/research/Distinguishing-spatial-colocalisation-from-shared-compartments.lingua#r_416354MZKEQA91HZ6VVP1R1MJP), [Taxon concepts and regional occurrence evidence](../botany-and-plant-science/research/Taxon-concepts-and-regional-occurrence-evidence.lingua#r_4M12R0AS5GWW7DX0NZA0584TQE), [Spatial autocorrelation and reserve validation](../ecology-and-conservation-biology/research/Spatial-autocorrelation-and-reserve-validation.lingua#r_4ENVSDPW1C8VRPMTVR0D1S9CVT).
+
+Choose a publicly documented common Brazilian plant from a dated flora. Start with scaled tissue images, then move to a voucher-backed name and a spatially replicated habitat comparison. A count of ten fields of view from one leaf, ten leaves on one plant and ten independent sites gives three different units of replication. Draw the sampling hierarchy before pooling any counts.
+
+**Work:** Deliver a specimen-level description, a tissue measurement with units and uncertainty and a habitat map with sensitive locations aggregated. Indicate where the evidence crosses scales. Revise an apparent association after excluding one collection site.
+
+**Continue:** [Distinguish inherited differences from developmental change](Distinguish-inherited-differences-from-developmental-change.lingua#r_59125QW89G0DRSWQ4V9FBE99P9).
+
+**Return:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
+} r_0VKNTQRGKJQP1W83PM06BNJEE4

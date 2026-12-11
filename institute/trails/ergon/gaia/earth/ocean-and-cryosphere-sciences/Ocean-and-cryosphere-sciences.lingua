@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Mapping-transport-with-an-incomplete-section.lingua"
+Import "research/Comparing-sea-ice-area-extent-and-trend.lingua"
+Import "research/Independent-South-Atlantic-float-study.lingua"
+
+Import "methods/Scaling-the-horizontal-momentum-balance.lingua"
+Import "methods/Wind-stress-curl-and-gyre-transport.lingua"
+Import "methods/Equatorial-adjustment-and-upper-ocean-waves.lingua"
+Import "methods/Surface-waves-and-tidal-phase.lingua"
+Import "methods/Density-compensation-and-overturning-transport.lingua"
+Import "methods/Ocean-nutrients-and-vertical-mixing.lingua"
+Import "methods/Glacier-mass-balance-and-sea-level-equivalent.lingua"
+Import "methods/Investigation-comparing-a-float-profile-with-a-frontal-hypothesis.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Ocean-and-ice-as-reservoirs-with-scales.lingua"
 Import "foundations/Seawater-salinity-temperature-and-density.lingua"
@@ -8,7 +22,7 @@ Import "foundations/Water-masses-mixing-and-deep-circulation.lingua"
 Import "cryosphere/Sea-ice-growth-brine-and-extent.lingua"
 Import "cryosphere/Glaciers-ice-sheets-mass-balance-and-sea-level.lingua"
 
-Ocean and cryosphere sciences (@ocean-and-cryosphere-sciences: 0, is #chapter, #outline, #ocean-and-cryosphere-sciences "foundations/Ocean-and-ice-as-reservoirs-with-scales.lingua#r_233M9QGBHJJV39Y9TSV2JAYBHD") { r_420J99N8348VC7TXPVN3M9KN8M
+Ocean and cryosphere sciences (@ocean-and-cryosphere-sciences: 0, is #chapter, #ocean-and-cryosphere-sciences "foundations/Ocean-and-ice-as-reservoirs-with-scales.lingua#r_233M9QGBHJJV39Y9TSV2JAYBHD") { r_420J99N8348VC7TXPVN3M9KN8M
 This material studies oceans, sea ice, glaciers, and other frozen-water systems as physical, chemical, and biological environments. It connects circulation, heat, salinity, ice dynamics, marine processes, and observation methods with climate, ecosystems, navigation, and global material cycles.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -38,6 +52,31 @@ This material studies oceans, sea ice, glaciers, and other frozen-water systems 
 *Verification.* `check.sh` on this folder: `checked 17 .lingua file(s)` with no error lines. `links.py` on this folder alone: 0 faults; on the clone's whole `institute/trails/ergon`: no fault involving this folder (the tree's other faults are pre-existing duplicate-id reports elsewhere). Slug uniqueness grep for every new `ocn-` slug: one definition each. Calculations checked with independent `python3 -I -c` runs: mean ocean depth 3698 m, ocean fraction 0.708 and ice-to-ocean volume 2.46 %; linear-equation densities 1023.9 and 1028.4 kg m⁻³ and α/β = 0.26 g kg⁻¹ K⁻¹; pressure at 4000 m 4.03 × 10⁷ Pa (4030 dbar), 1.007 dbar per metre, N = 9.8 × 10⁻³ s⁻¹ with a period of 643 s, and 146–183 Argo profiles; heat capacities 2.87 × 10⁹ and 1.04 × 10⁷ J m⁻² K⁻¹, ratio 277, equivalent depth 2.5 m, 1.0 × 10²³ J and 6.4 years at 1 W m⁻²; Coriolis parameter 7.29 × 10⁻⁵ s⁻¹, Ekman transport 1370 kg m⁻¹ s⁻¹ and 1.34 Sv per 1000 km, geostrophic speed 1.17 m s⁻¹; mixing fraction 0.6, predicted salinity 34.80 and residence time 2115 years; 3.06 × 10⁸ J m⁻² and 118 days for 1 m of ice, sea-ice fraction 9.4 %; sea-level equivalents 7.37 m and 76.2 m, glacier loss 8.0 × 10⁶ m³ water and 8.7 × 10⁶ m³ ice. Sources inspected on their official pages: all seven, Webb through the LibreTexts mirror because the Pressbooks site refused automated requests. Not inspected: the TEOS-10 PDFs themselves, the Argo data-centre terms, NSIDC's citation policy and data documentation, the glossary's entries, and the IPCC ocean and cryosphere report; none of these is assigned beyond what the Records state. No sensitive stop applies.
 
 **Continue:** [Begin with the ocean and the frozen Earth as measured reservoirs](foundations/Ocean-and-ice-as-reservoirs-with-scales.lingua#r_233M9QGBHJJV39Y9TSV2JAYBHD).
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Scaling the horizontal momentum balance](methods/Scaling-the-horizontal-momentum-balance.lingua#r_1HVN7B1PZ52GEMBT6WMD8JY6F1) | Introduction to Physical Oceanography — Robert H. Stewart |
+| [Wind stress curl and gyre transport](methods/Wind-stress-curl-and-gyre-transport.lingua#r_07E2M2CQZF26JEZH0RATXWR1RW) | Introduction to Physical Oceanography — Robert H. Stewart |
+| [Equatorial adjustment and upper-ocean waves](methods/Equatorial-adjustment-and-upper-ocean-waves.lingua#r_1BC106FA4BCE6CY45ZP75NNH54) | Introduction to Physical Oceanography — Robert H. Stewart |
+| [Surface waves and tidal phase](methods/Surface-waves-and-tidal-phase.lingua#r_0CN056CN4BBRRCNJQHGJTX5H67) | Introduction to Oceanography — Paul Webb |
+| [Density compensation and overturning transport](methods/Density-compensation-and-overturning-transport.lingua#r_5M9D4SESQ3G8CJKCMTGJVC41Y4) | TEOS-10, the International Thermodynamic Equation of Seawater 2010 — IOC, SCOR and IAPSO |
+| [Ocean nutrients and vertical mixing](methods/Ocean-nutrients-and-vertical-mixing.lingua#r_2BVWE4M05FAE90G8DN39N919VC) | Introduction to Oceanography — Paul Webb |
+| [Glacier mass balance and sea-level equivalent](methods/Glacier-mass-balance-and-sea-level-equivalent.lingua#r_5PJSTSSYN2TYD0CCQ64AK1KHZZ) | An introduction to Glacier Mass Balance — Bethan Davies, AntarcticGlaciers.org |
+| [Investigation comparing a float profile with a frontal hypothesis](methods/Investigation-comparing-a-float-profile-with-a-frontal-hypothesis.lingua#r_4MJHXWYJDPP0RF9V49TM6Y21BX) | How do floats work — the Argo programme |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Mapping transport with an incomplete section](research/Mapping-transport-with-an-incomplete-section.lingua#r_6WHMAH6MEKMZ3W9ZB06QG43WJ4) | Introduction to Physical Oceanography — Robert H. Stewart |
+| [Comparing sea-ice area extent and trend](research/Comparing-sea-ice-area-extent-and-trend.lingua#r_2Z3EF2Z6RQK0MWWD5VMA7H1JYF) | Parts of the Cryosphere — National Snow and Ice Data Center |
+| [Independent South Atlantic float study](research/Independent-South-Atlantic-float-study.lingua#r_7VR8Y1W4TX3P8DWF9EJ6BT64ZV) | How do floats work — the Argo programme |
+
+**Completion and further work.** [Complete the ocean and cryosphere sciences investigation](research/Completion-and-further-study.lingua#r_5BKV3XGZG3Z0STQXEXSX4X24MQ) links the project evidence to [Climate science](../climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35), [Geodesy and surveying](../geodesy-and-surveying/Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159). Reconcile units and periods in a published sea-level budget and compare with a withheld interval. Evaluate a separately dated Antarctic or Andean record with an age uncertainty and distinguish local evidence from global ice-volume claims. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_420J99N8348VC7TXPVN3M9KN8M
 
 Extension @ocean-and-cryosphere-sciences "lince.vocabulary" {

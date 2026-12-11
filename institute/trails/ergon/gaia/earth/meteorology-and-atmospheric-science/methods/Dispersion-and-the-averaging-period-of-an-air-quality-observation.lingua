@@ -1,0 +1,13 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Dispersion and the averaging period of an air-quality observation (@meteorology-and-atmospheric-science-methods-dispersion-and-the-averaging-period-of-an-air-quality-observation: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N", #meteorology-and-atmospheric-science "Investigation-integrating-signed-parcel-buoyancy.lingua#r_7EGSBYW3KFFPYF2J2Q8JA8VJ6M") { r_1G0NR29PPDXMDV37482Z658ESV
+**Read:** [Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull](../sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N). Read Stull 19.2 and 19.6. For a passive tracer in an ideal steady Gaussian cross section the normalised flux distribution has central value proportional to 1/(σy σz). Doubling both spreads divides the peak by four with fixed integrated flux. A monitoring value must match the pollutant, averaging time and dated standard. [CONAMA 506/2024, annex and scope](https://conama.mma.gov.br/index.php?id=756&option=com_sisconama&view=atonormativo) replaced the 2018 Annex I.
+
+**Additional reading:** [CONAMA air quality standards and amendments](../sources/CONAMA-506-and-513.lingua#r_6RSANZSZTKPY8AFEKHQX0FN2AD).
+
+**Work:** Compare the footprint of an isolated reading with an annual mean. List assumptions about stationarity and removal and describe when terrain or changing winds invalidate the idealisation.
+
+**Continue:** [Investigation integrating signed parcel buoyancy](Investigation-integrating-signed-parcel-buoyancy.lingua#r_7EGSBYW3KFFPYF2J2Q8JA8VJ6M).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_1G0NR29PPDXMDV37482Z658ESV

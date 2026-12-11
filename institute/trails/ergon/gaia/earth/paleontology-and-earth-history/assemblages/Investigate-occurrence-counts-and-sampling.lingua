@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+Investigate occurrence counts and sampling (@paleontology-and-earth-history-assemblages-investigate-occurrence-counts-and-sampling: 0, is #chapter, #part-of @paleontology-and-earth-history, #source "../sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK", #paleontology-and-earth-history "../research/Estimate-unseen-diversity-under-uneven-coverage.lingua#r_6D3JHRT28H58847XBWN0Z0WD4Q") { r_0FC9Z7KFDZ30B2G6AMWAWZT8V2
+**Read:** [The Paleobiology Database and its data service](../sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK). Revisit the documented Mesosaurus query, which reported 30 occurrences across four countries on the recorded access date. Its 14, 7, 5 and 4 occurrences sum to 30. Country shares reflect sampling, publication and collection boundaries as well as preservation. Neither country count nor occurrence count is a count of living animals.
+
+**Work:** Reconstruct the published proportions and concentration index using the sum of squared shares. Compare with equal sampling in four countries. Repeat after pooling two records attributed to the same hypothetical collection. Record the changed unit and limitations, credit original collections and publications, and revise the geographic claim after a second reader audits the provenance.
+
+**Continue:** [Estimate unseen diversity under uneven coverage](../research/Estimate-unseen-diversity-under-uneven-coverage.lingua#r_6D3JHRT28H58847XBWN0Z0WD4Q).
+
+**Return:** [Paleontology and Earth history](../Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_0FC9Z7KFDZ30B2G6AMWAWZT8V2

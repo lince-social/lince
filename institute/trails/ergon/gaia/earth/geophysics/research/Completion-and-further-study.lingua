@@ -1,0 +1,11 @@
+Import "../Geophysics.lingua"
+
+Complete the geophysics investigation (@geophysics-completion: 0, is #chapter, #part-of @geophysics) { r_0YDYZH4CFT9XNF25GFCDAK2Q37
+**Review:** [Independent waveform inference with rival source models](Independent-waveform-inference-with-rival-source-models.lingua#r_03J9NZ8WRNBJ27VJ7BZGAR1N4G). Broad-slab gravity trades density contrast against thickness. Doubling density and halving thickness leaves the external anomaly unchanged. An independent travel time h/v constrains the thickness only as well as its velocity assumption. This applies also to planetary crust models inferred from orbit.
+
+**Demonstrate:** Construct paired density and velocity scenarios that fit the same gravity and travel time. Distinguish uncertainty within a chosen model from ambiguity between models, and identify the strongest independent instrument constraint.
+
+**Continue:** [Geodesy and surveying](../../geodesy-and-surveying/Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159), [Geochemistry](../../geochemistry/Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+
+**Return:** [Geophysics](../Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
+} r_0YDYZH4CFT9XNF25GFCDAK2Q37

@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Comparing sea-ice area extent and trend (@ocean-and-cryosphere-sciences-research-comparing-sea-ice-area-extent-and-trend: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Parts-of-the-Cryosphere-NSIDC.lingua#r_1AA75A1NA79XSTNVJZ7SPZJJKF", #ocean-and-cryosphere-sciences "Independent-South-Atlantic-float-study.lingua#r_7VR8Y1W4TX3P8DWF9EJ6BT64ZV") { r_2Z3EF2Z6RQK0MWWD5VMA7H1JYF
+**Read:** [Parts of the Cryosphere — National Snow and Ice Data Center](../sources/Parts-of-the-Cryosphere-NSIDC.lingua#r_1AA75A1NA79XSTNVJZ7SPZJJKF). A 100 km² grid cell with ice concentration 0.2 contributes 20 km² to area and 100 km² to extent at a 15% threshold. At concentration 0.14 the cell contributes 14 km² to unthresholded area and disappears from thresholded extent. Edge uncertainty can therefore move a trend even if interior concentration barely changes.
+
+**Work:** Compare two NSIDC monthly ice series with identical months and product versions. Repeat after excluding a short baseline, quantify the trend shift and identify instrument or retrieval discontinuities.
+
+**Continue:** [Independent South Atlantic float study](Independent-South-Atlantic-float-study.lingua#r_7VR8Y1W4TX3P8DWF9EJ6BT64ZV).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_2Z3EF2Z6RQK0MWWD5VMA7H1JYF

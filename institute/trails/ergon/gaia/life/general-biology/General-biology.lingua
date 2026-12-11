@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Testing-alternative-explanations-across-levels-of-organisation.lingua"
+Import "research/Working-from-real-morphological-measurements.lingua"
+Import "research/Independent-natural-history-study-of-a-Brazilian-organism.lingua"
+
+Import "methods/Surveying-cellular-and-acellular-diversity.lingua"
+Import "methods/Protists-fungi-and-the-evolution-of-multicellularity.lingua"
+Import "methods/Plant-transport-in-a-Brazilian-landscape.lingua"
+Import "methods/Comparing-animal-body-plans-and-internal-transport.lingua"
+Import "methods/Reproduction-development-and-life-cycles.lingua"
+Import "methods/Host-defences-and-population-level-observations.lingua"
+Import "methods/Behaviour-and-ecological-sampling.lingua"
+Import "methods/Investigation-calibrating-a-microscopy-comparison.lingua"
+
 Import "Sources.lingua"
 Import "foundations/What-is-alive-and-levels-of-organisation.lingua"
 Import "foundations/How-biological-knowledge-is-tested.lingua"
@@ -8,7 +22,7 @@ Import "foundations/Heredity-from-cells-to-DNA.lingua"
 Import "foundations/Evolution-and-the-diversity-of-life.lingua"
 Import "foundations/Organisms-and-ecosystems.lingua"
 
-General biology (@general-biology: 0, is #chapter, #outline, #general-biology "foundations/What-is-alive-and-levels-of-organisation.lingua#r_47P6HX03QASG9GH832KHGH3X8J") { r_3D807AMV509WERNJZ45QABKASV
+General biology (@general-biology: 0, is #chapter, #general-biology "foundations/What-is-alive-and-levels-of-organisation.lingua#r_47P6HX03QASG9GH832KHGH3X8J") { r_3D807AMV509WERNJZ45QABKASV
 Biology studies living systems, their organisation, functions, diversity, and interactions. This material introduces cells, heredity, evolution, organisms, ecosystems, and biological investigation, providing a common framework for connecting molecular explanations with life at larger scales and longer times.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -38,6 +52,31 @@ Biology studies living systems, their organisation, functions, diversity, and in
 *Next breadth-first step.* The survey of the diversity of life, group by group, then plant and animal form and function at survey level.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 15 .lingua file(s)` with no errors; the link and identity script over this folder and over `gaia/life` reported 0 faults, and over `institute/trails/ergon` it reported 513 faults, none in this folder (they are duplicate Record definitions already present on main elsewhere, for example in `gaia/nutrition/`); every new `@gbio-` slug (14) was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: scale ratios 2 × 10⁵ (atom to cell, 10^5.3) and 8.5 × 10⁵ (bacterium to human, 10^5.9); germination chi-square 12.0 and, in the exercise, 1.33; water 55.5 mol L⁻¹; hydrogen-ion concentrations 39.8 nM at pH 7.4, 158 nM at pH 6.8, 100 and 10 nM at pH 7 and 8; image sizes 30 µm and 2 µm; surface-to-volume 0.6 and 0.06 µm⁻¹ for spheres of radius 5 and 50 µm, and 6, 3, 1.2, 0.6 cm⁻¹ for cubes of 1, 2, 5, 10 cm; respiration efficiency 32% and 34% for 30 and 32 ATP, 38% for 36; 2.9 mol or 525 g of glucose for 2000 kcal; at least one aa child in three 0.578, exactly one 0.422; one calendar day = 12.4 million years, life at day 68, dinosaur extinction 5.3 days and our species 35 minutes before the year's end; complementary strand TACCGTAAG. Sources inspected on 2026-12-10: OpenStax Concepts of Biology chapter list, selected section titles, authors, date, and licence notice; Biology 2e unit and chapter lists and licence notice; the LibreTexts Conceitos em Biologia chapter list and licence line; the MIT 7.012 home page and calendar; Understanding Science 101's section list, its translations page, and the Saber Ciência home page. Not inspected: section texts in full, the MIT videos, and the Saber Ciência copyright page. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Surveying cellular and acellular diversity](methods/Surveying-cellular-and-acellular-diversity.lingua#r_7BRB6J18ZNW5AX7EAJ0Q61Q226) | Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax |
+| [Protists fungi and the evolution of multicellularity](methods/Protists-fungi-and-the-evolution-of-multicellularity.lingua#r_6QC44ZYC993GVNQYYY5DNJCCGG) | Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax |
+| [Plant transport in a Brazilian landscape](methods/Plant-transport-in-a-Brazilian-landscape.lingua#r_5FXJMD46W6GPS88QR2YQ897P8V) | Conceitos em Biologia, tradução de Concepts of Biology da OpenStax — LibreTexts |
+| [Comparing animal body plans and internal transport](methods/Comparing-animal-body-plans-and-internal-transport.lingua#r_7R0G1Q0PY4PTTPKT544S024T8C) | Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax |
+| [Reproduction development and life cycles](methods/Reproduction-development-and-life-cycles.lingua#r_3Q30PTAE9J936AJMH1ECETV7MM) | Conceitos em Biologia, tradução de Concepts of Biology da OpenStax — LibreTexts |
+| [Host defences and population-level observations](methods/Host-defences-and-population-level-observations.lingua#r_55AYW8X2JM58FK0CHRXZAHVABB) | Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax |
+| [Behaviour and ecological sampling](methods/Behaviour-and-ecological-sampling.lingua#r_3P782VJTJY9SKYRC4SG5151ZJM) | Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax |
+| [Investigation calibrating a microscopy comparison](methods/Investigation-calibrating-a-microscopy-comparison.lingua#r_6Z6E5A7FPC6TYZAFZZ76K2Y4NX) | Understanding Science 101, and its Portuguese translation Saber Ciência — UCMP and Instituto Superior Técnico |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Testing alternative explanations across levels of organisation](research/Testing-alternative-explanations-across-levels-of-organisation.lingua#r_6D89JFZ6V6CGNZD9WKXQF8JJS5) | Understanding Science 101, and its Portuguese translation Saber Ciência — UCMP and Instituto Superior Técnico |
+| [Working from real morphological measurements](research/Working-from-real-morphological-measurements.lingua#r_7XZFZ4V99EK8YG4BZGDYN59G82) | Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax |
+| [Independent natural-history study of a Brazilian organism](research/Independent-natural-history-study-of-a-Brazilian-organism.lingua#r_042BFX59VS6N4T7HCE7X93Q9XX) | Conceitos em Biologia, tradução de Concepts of Biology da OpenStax — LibreTexts |
+
+**Completion and further work.** [Complete the general biology investigation](research/Completion-and-further-study.lingua#r_5D3PH0CR7HJGVJ58NJFPHWKW29) links the project evidence to [Botany and plant science](../botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF), [Zoology and animal physiology](../zoology-and-animal-physiology/Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY). Deliver one measured comparison, a rival explanation, a source-backed public-facing revision and a continuation chosen from the fourteen subjects in the Life and evolution entrance. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_3D807AMV509WERNJZ45QABKASV
 
 Extension @general-biology "lince.vocabulary" {

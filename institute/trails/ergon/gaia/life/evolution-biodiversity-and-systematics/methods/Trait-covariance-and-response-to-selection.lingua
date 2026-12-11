@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Trait covariance and response to selection (@evolution-biodiversity-and-systematics-methods-trait-covariance-and-response-to-selection: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ", #evolution-biodiversity-and-systematics "Sexual-selection-and-social-fitness.lingua#r_2QQP0K0YG71FYVNP9TZHHAR57N") { r_4FT8TR8FCFKYS86H7T2628B8A8
+**Read:** [Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ). A teaching population has trait variance 16 and additive genetic variance 4, giving narrow-sense heritability 0.25. A selection differential of 2 units predicts response 0.5 under the breeder’s equation for this environment.
+
+**Work:** Recalculate after environmental variance doubles while additive variance stays fixed. Explain why transferring the original estimate to a different population can fail.
+
+**Continue:** [Sexual selection and social fitness](Sexual-selection-and-social-fitness.lingua#r_2QQP0K0YG71FYVNP9TZHHAR57N).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_4FT8TR8FCFKYS86H7T2628B8A8

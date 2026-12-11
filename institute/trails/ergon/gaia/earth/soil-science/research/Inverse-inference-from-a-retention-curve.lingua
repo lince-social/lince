@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Inverse inference from a retention curve (@soil-science-research-inverse-inference-from-a-retention-curve: 0, is #chapter, #part-of @soil-science, #source "../sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G", #soil-science "Correlating-Brazilian-and-international-soil-classifications.lingua#r_602XKKX83BKY59RE4763YM2AY2") { r_2G5QAYB8CH168AF5R6J66J0FYP
+**Read:** [Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel](../sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G). Compare a single-domain smooth retention curve with drainage from two pore domains. Inflection and hysteresis can leave different curves consistent with the same two measured water contents. Three replicates at one suction improve precision there but supply no independent axis position.
+
+**Work:** Specify competing curves that share two points and diverge at an intermediate pressure. Choose the next measurement to separate them and estimate its required precision.
+
+**Continue:** [Correlating Brazilian and international soil classifications](Correlating-Brazilian-and-international-soil-classifications.lingua#r_602XKKX83BKY59RE4763YM2AY2).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_2G5QAYB8CH168AF5R6J66J0FYP

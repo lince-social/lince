@@ -1,0 +1,11 @@
+Import "../Zoology-and-animal-physiology.lingua"
+
+Allometry and the choice of comparative unit (@zoology-and-animal-physiology-research-allometry-and-the-choice-of-comparative-unit: 0, is #chapter, #part-of @zoology-and-animal-physiology, #source "../sources/Comparative-Anatomy-and-Physiology-of-Animals-LibreTexts.lingua#r_2FBYH2F4F00KH537NRA0XKAXEN", #zoology-and-animal-physiology "Lifespan-sampling-and-survival-inference.lingua#r_0P0FYKZG65MNS7Z4ER3PZZJXG2") { r_42BBTD0R0ESN78ZAF8X89T8FRM
+**Read:** [Comparative Anatomy and Physiology of Animals — Hanover College course book remixed from OpenStax, LibreTexts](../sources/Comparative-Anatomy-and-Physiology-of-Animals-LibreTexts.lingua#r_2FBYH2F4F00KH537NRA0XKAXEN). A power-law relation Y=aM^b becomes linear in logarithms. If Y quadruples as mass increases eightfold, b=ln(4)/ln(8)=2/3. Similar slopes can arise from geometry, physiological limitation or species composition. Phylogenetic relatedness changes uncertainty.
+
+**Work:** Fit log–log and original-scale models to a published comparative table, declare the assumed error scale and repeat after holding out a major clade. Explain any difference in predicted large-animal values.
+
+**Continue:** [Lifespan sampling and survival inference](Lifespan-sampling-and-survival-inference.lingua#r_0P0FYKZG65MNS7Z4ER3PZZJXG2).
+
+**Return:** [Zoology and animal physiology](../Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY).
+} r_42BBTD0R0ESN78ZAF8X89T8FRM

@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Segmentation uncertainty and the evidence in a benchmark (@bioinformatics-and-computational-biology-research-segmentation-uncertainty-and-the-evidence-in-a-benchmark: 0, is #chapter, #part-of @bioinformatics-and-computational-biology, #source "../sources/Introduction-to-Bioimage-Analysis-Bankhead.lingua#r_69QMCDF3RNXQBJVDP49EMM8FVT", #bioinformatics-and-computational-biology "Controlling-dependence-and-leakage-in-biological-prediction.lingua#r_7A7WHB4K4S4V0J5CHCDH6NCRRH") { r_0JKERQ3ME6PQRP30MWRMG3TMVK
+**Read:** [Introduction to Bioimage Analysis — Pete Bankhead](../sources/Introduction-to-Bioimage-Analysis-Bankhead.lingua#r_69QMCDF3RNXQBJVDP49EMM8FVT). Read the image segmentation and measurement selections. Counting connected foreground components conflates touching nuclei and fragments large ones when their centres are dim. In a teaching field with 40 true objects, four merged pairs and four split objects leave the total count unchanged. A correct image-level count therefore permits substantial object error.
+
+**Work:** Draw a matching table and compare count bias with object-level precision and recall under one declared overlap threshold. Report how border objects and ambiguous overlaps affect the assessment.
+
+**Continue:** [Controlling dependence and leakage in biological prediction](Controlling-dependence-and-leakage-in-biological-prediction.lingua#r_7A7WHB4K4S4V0J5CHCDH6NCRRH).
+
+**Return:** [Bioinformatics and computational biology](../Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC).
+} r_0JKERQ3ME6PQRP30MWRMG3TMVK

@@ -1,0 +1,21 @@
+Import "../Zoology-and-animal-physiology.lingua"
+
+Investigation analysing repeated growth measurements (@zoology-and-animal-physiology-methods-investigation-analysing-repeated-growth-measurements: 0, is #chapter, #part-of @zoology-and-animal-physiology, #source "../sources/Biology-2e-OpenStax.lingua#r_1YDEG48WAT257WSB816T2BXB82", #zoology-and-animal-physiology "../research/Allometry-and-the-choice-of-comparative-unit.lingua#r_42BBTD0R0ESN78ZAF8X89T8FRM") { r_3K289G8K0YWR98QYC9BC95H1YB
+**Read:** [Biology 2e, chapters 27–29, 33–34, 38–41, 43, and 45 — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-OpenStax.lingua#r_1YDEG48WAT257WSB816T2BXB82). Use the [ChickWeight data](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/ChickWeight.html), which record body weight in grams on successive days for individually identified chicks. A gain from 50 to 75 g over five days gives 5 g/day absolute growth or ln(1.5)/5 ≈ 0.081 per day as relative growth.
+
+**Reproduce the worked comparison.** One animal gains more grams per day and the other has the higher relative growth rate. Carry both scales into the repeated-measures analysis and report the question each answers.
+
+```python
+from math import log
+for start,finish,days in [(50,75,5),(100,130,5)]:
+    print(round((finish-start)/days,2),round(log(finish/start)/days,4))
+```
+
+The expected output is `5.0 0.0811, 6.0 0.0525`.
+
+**Work:** Compute both metrics for prespecified ages, account for repeated animals and compare diet groups using animal-level uncertainty. Inspect missing follow-up, fit an alternative time interval and explain how differing hatch weights could reverse a comparison of absolute gains.
+
+**Continue:** [Allometry and the choice of comparative unit](../research/Allometry-and-the-choice-of-comparative-unit.lingua#r_42BBTD0R0ESN78ZAF8X89T8FRM).
+
+**Return:** [Zoology and animal physiology](../Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY).
+} r_3K289G8K0YWR98QYC9BC95H1YB

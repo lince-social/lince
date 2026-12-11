@@ -1,0 +1,11 @@
+Import "../Genetics-and-genomics.lingua"
+
+Quantitative traits and the unit of prediction (@genetics-and-genomics-methods-quantitative-traits-and-the-unit-of-prediction: 0, is #chapter, #part-of @genetics-and-genomics, #source "../sources/Online-Open-Genetics.lingua#r_55X1G844J3PH0GXCVCTQCRQQAV", #genetics-and-genomics "Investigation-testing-a-published-inheritance-claim.lingua#r_4VRJRN1GN62P64NZEPE6EQB2HD") { r_6RYNAP8F1QDRYSQG5Z4WR7TNED
+**Read:** [Online Open Genetics — Todd Nickle and Isabelle Barrette-Ng, LibreTexts](../sources/Online-Open-Genetics.lingua#r_55X1G844J3PH0GXCVCTQCRQQAV). A variance decomposition in a common garden gives additive variance 3 and total variance 12, so narrow-sense heritability is 0.25 there. The value describes population variation under that design. It cannot partition one individual’s phenotype into inherited and environmental fractions.
+
+**Work:** Compare two gardens with differing environmental variance. Derive expected response under a selection differential of 4 units and give a reason that the prediction could fail across environments.
+
+**Continue:** [Investigation testing a published inheritance claim](Investigation-testing-a-published-inheritance-claim.lingua#r_4VRJRN1GN62P64NZEPE6EQB2HD).
+
+**Return:** [Genetics and genomics](../Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC).
+} r_6RYNAP8F1QDRYSQG5Z4WR7TNED

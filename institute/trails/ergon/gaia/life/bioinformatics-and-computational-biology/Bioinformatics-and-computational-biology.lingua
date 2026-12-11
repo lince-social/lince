@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Segmentation-uncertainty-and-the-evidence-in-a-benchmark.lingua"
+Import "research/Controlling-dependence-and-leakage-in-biological-prediction.lingua"
+Import "research/Independent-reanalysis-of-a-public-microscopy-benchmark.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-biological-question-in-data.lingua"
 Import "foundations/Sequences-alphabets-and-files.lingua"
@@ -19,7 +24,7 @@ Import "practice/Population-genetics-and-genome-wide-association.lingua"
 Import "practice/Biological-image-analysis-segmentation-and-measurement.lingua"
 Import "practice/Investigation-coverage-gaps-and-assembly-from-simulated-reads.lingua"
 
-Bioinformatics and computational biology (@bioinformatics-and-computational-biology: 0, is #chapter, #outline, #bioinformatics-and-computational-biology "foundations/A-biological-question-in-data.lingua#r_D29DRVWQRGWN1AQD0KFH1AYX74") { r_2Y3XSGGJZVH3NHFQ5A94BB26KC
+Bioinformatics and computational biology (@bioinformatics-and-computational-biology: 0, is #chapter, #bioinformatics-and-computational-biology "foundations/A-biological-question-in-data.lingua#r_D29DRVWQRGWN1AQD0KFH1AYX74") { r_2Y3XSGGJZVH3NHFQ5A94BB26KC
 Computational biology investigates biological questions through data, algorithms, and models. The material connects sequence analysis, structures, networks, evolution, imaging, and systems biology with statistics, computation, and experimental validation, showing how digital methods depend on biological provenance and meaningful measurements.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -64,6 +69,16 @@ Computational biology investigates biological questions through data, algorithms
 *Next breadth-first step.* Round 3 begins with the probabilistic-model theory behind the HMM, profile, and phylogeny lessons, then the independent dataset study.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 31 .lingua file(s)` with no errors; the link and identity script reported `31 files, 0 faults` on this folder and `5246 files, 0 faults` on the whole `institute/trails/ergon` tree of the working clone; every new `@bcb-` slug was confirmed unique across `institute/`, and only files in this subject's folder changed. Calculations checked independently with Python 3 on 2026-12-10: coverage 32.6 and uncovered fractions 6.9 × 10⁻¹⁵ and 0.050 (about 229,000 bases at c = 3); 0.15 expected errors per Q30 read; the 8 3-mers of ATGGCGTGCA and the second string ATGCGTGGCA with the same 3-mers; N50 80 kb; 4²¹ ≈ 4.4 × 10¹²; the Viterbi path ++++++-------- for CGCGCGATATATAT (probability 6.75 × 10⁻¹⁰), confirmed by enumerating all 2¹⁴ paths; (61/64)¹⁰⁰ ≈ 0.0082 and 64/3 codons; Nussinov maxima 2 and 3 for GGGAAAUCC; profile scores 3.58, 2.58, 1.00, 2.22, and −0.58 bits; RMSD √3 ≈ 1.73 Å; 3¹⁰⁰ ≈ 5.2 × 10⁴⁷ and 1.6 × 10²⁷ years; Euclidean distances 5.48 and 4.47 against correlations +1 and −1; sensitivity 0.80, specificity 0.90, precision 0.89, accuracy 0.85; steady state 100 nM, half-time 6.9 min, 90 % at 23 min; Hardy–Weinberg 0.09, 0.42, 0.49; odds ratio 1.29 (1.12–1.48), chi-square 12.5, P ≈ 4 × 10⁻⁴; 0.65 µm pixels, 50.7 µm², 8.0 µm, 4096 levels, sampling limit 0.61 µm; the Lander–Waterman table, whose island-length formula was also derived by hand, and an independent three-seed simulation. Sources inspected on 2026-12-10: the PDB-101 guide's section list and the RCSB usage policy; the Coop repository, licence, release statement, and chapter titles from its LaTeX sources; the Bankhead book's contents and licence; the MIT 7.91J calendar; the Kellis contents. Not inspected: the SBBq book (host unreachable), the compiled Coop PDF's numbering, full chapter and lecture texts. Learner-demonstrated work: none yet.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Segmentation uncertainty and the evidence in a benchmark](research/Segmentation-uncertainty-and-the-evidence-in-a-benchmark.lingua#r_0JKERQ3ME6PQRP30MWRMG3TMVK) | Introduction to Bioimage Analysis — Pete Bankhead |
+| [Controlling dependence and leakage in biological prediction](research/Controlling-dependence-and-leakage-in-biological-prediction.lingua#r_7A7WHB4K4S4V0J5CHCDH6NCRRH) | Population and Quantitative Genetics notes — Graham Coop |
+| [Independent reanalysis of a public microscopy benchmark](research/Independent-reanalysis-of-a-public-microscopy-benchmark.lingua#r_34T4K5X2G79B3AVAZ28XXJ3TVV) | Introduction to Bioimage Analysis — Pete Bankhead |
+
+**Completion and further work.** [Complete the bioinformatics and computational biology investigation](research/Completion-and-further-study.lingua#r_46NE5KB709NA1B9V47CDVMEXA7) links the project evidence to [Cell and molecular biology](../cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS), [Evolution, biodiversity, and systematics](../evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM). Show the prior shift numerically and compare benchmark calibration with held-out counting errors. Describe an independent validation using a new archived set of annotated images and distinguish a planned test from observed confirmation. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_2Y3XSGGJZVH3NHFQ5A94BB26KC
 
 Extension @bioinformatics-and-computational-biology "lince.vocabulary" {

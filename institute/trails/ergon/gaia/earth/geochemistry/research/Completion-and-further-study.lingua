@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+Complete the geochemistry investigation (@geochemistry-completion: 0, is #chapter, #part-of @geochemistry) { r_121WEEYN993CQYDQP09R707TMN
+**Review:** [Independent investigation of a Rio Doce geochemical anomaly](Independent-investigation-of-a-Rio-Doce-geochemical-anomaly.lingua#r_2NHJNHB65Z2K8TKJ1JFHMEJ5F1). With first-order decay k=0.1/day, a plume travelling 100 m at 5 m/day retains exp(−2)≈0.135 of its starting concentration in the plug-flow approximation. Mixing two paths of different residence times generally changes that result at equal mean time. In planetary differentiation, bulk composition instead closes as a mass-weighted sum of core and mantle compositions.
+
+**Demonstrate:** Compute the two-path sensitivity, then derive the mantle concentration for core mass fraction 0.3 and core-to-mantle partition coefficient 5. State which assumptions about equilibrium and transport are admissible in the Rio Doce case.
+
+**Continue:** [Geophysics](../../geophysics/Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF), [Soil science](../../soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+
+**Return:** [Geochemistry](../Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+} r_121WEEYN993CQYDQP09R707TMN

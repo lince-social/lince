@@ -1,0 +1,11 @@
+Import "../Natural-hazards-and-disaster-science.lingua"
+
+Disaster inventory completeness and historical comparability (@natural-hazards-and-disaster-science-research-disaster-inventory-completeness-and-historical-comparability: 0, is #chapter, #part-of @natural-hazards-and-disaster-science, #source "../sources/EM-DAT-CRED.lingua#r_67B5SXM3E1H5EY1Q76ARQHRXPB", #natural-hazards-and-disaster-science "Independent-Brazilian-assessment-of-warning-reach-and-loss.lingua#r_64B3209P8MR6DX3Y1T3MHTXJMR") { r_7D44QRKVG9AQEQFCYHCVBK6D88
+**Read:** [EM-DAT, the international disaster database — Centre for Research on the Epidemiology of Disasters, UCLouvain](../sources/EM-DAT-CRED.lingua#r_67B5SXM3E1H5EY1Q76ARQHRXPB). EM-DAT records follow inclusion and reporting rules that can change the composition of a time series. Rising counts may reflect improved reporting, population growth or a real hazard change. Treat country-event-year as an observation unit and separate missing losses from documented zero losses.
+
+**Work:** Download an attributed, dated public extract under its access terms. Compare distributions by era and event type with a second inventory. Write a sensitivity analysis that changes the inclusion threshold.
+
+**Continue:** [Independent Brazilian assessment of warning reach and loss](Independent-Brazilian-assessment-of-warning-reach-and-loss.lingua#r_64B3209P8MR6DX3Y1T3MHTXJMR).
+
+**Return:** [Natural hazards and disaster science](../Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_7D44QRKVG9AQEQFCYHCVBK6D88

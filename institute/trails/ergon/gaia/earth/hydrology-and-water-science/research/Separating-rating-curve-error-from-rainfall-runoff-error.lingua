@@ -1,0 +1,11 @@
+Import "../Hydrology-and-water-science.lingua"
+
+Separating rating-curve error from rainfall-runoff error (@hydrology-and-water-science-research-separating-rating-curve-error-from-rainfall-runoff-error: 0, is #chapter, #part-of @hydrology-and-water-science, #source "../sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P", #hydrology-and-water-science "Independent-reconstruction-of-a-Brazilian-catchment-water-budget.lingua#r_5NKH2KX0WP9F51NRX65JQSJD5A") { r_4B9KPKSTRM7CBDC028262VNEEC
+**Read:** [Índices e Estatísticas Hidrometeorológicas, cartilha de uso — Agência Nacional de Águas e Saneamento Básico](../sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P). At a gauge, a model Q = a(h−h0)^b maps stage to discharge. With b = 2 and h−h0 = 1 m an unrecognised 0.05 m offset increases computed discharge by 10.25%. Low stages are especially sensitive. A good rainfall–runoff fit against biased published discharges can preserve this error.
+
+**Work:** Compare fractional errors at effective depths 0.25 m and 2 m. Draw the residuals expected from a shifted datum versus a constant multiplicative rain-gauge bias and identify independent evidence to distinguish them.
+
+**Continue:** [Independent reconstruction of a Brazilian catchment water budget](Independent-reconstruction-of-a-Brazilian-catchment-water-budget.lingua#r_5NKH2KX0WP9F51NRX65JQSJD5A).
+
+**Return:** [Hydrology and water science](../Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+} r_4B9KPKSTRM7CBDC028262VNEEC

@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Reading policy claims against a revised mapped series (@remote-sensing-and-earth-observation-research-reading-policy-claims-against-a-revised-mapped-series: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Earth-Observation-Data-Basics-NASA.lingua#r_1G2VZP8405TQ53PMP78H5TRBQB", #remote-sensing-and-earth-observation "Independent-investigation-validating-a-Brazilian-landscape-change.lingua#r_165BZRFWZP1T1J2E6GF4QCWSEA") { r_2HV0TQNSCYEQ573S37Z25QP1TD
+**Read:** [Earth Observation Data Basics — NASA Earthdata](../sources/Earth-Observation-Data-Basics-NASA.lingua#r_1G2VZP8405TQ53PMP78H5TRBQB). Compare the [MMA November 2024 release](https://www.gov.br/mma/pt-br/composicao/smc/departamento-de-instrumentos-de-mercado-e-redd/redd/central-de-conteudos/noticias/desmatamento-cai-30-6-na-amazonia-e-25-7-no-cerrado-em-2024/) with the [Acre environment department series, page 9](https://sema.ac.gov.br/wp-content/uploads/2025/11/Relatorio-Desmatamento-PRODES-2023_2024.pdf#page=9). Relative to 9,064 km² in 2023, the 2024 preliminary 6,288 gives a 30.6% fall. The consolidated 6,518 gives a 28.1% fall. The 230 km² revision concerns the same monitoring year. Neither comparison isolates a policy effect.
+
+**Work:** Verify both percentages from the original table. Repeat the calculation separately for Acre and Roraima. Preserve the original policy claim alongside your corrected scope, geography, vintage and causal language.
+
+**Continue:** [Independent investigation validating a Brazilian landscape change](Independent-investigation-validating-a-Brazilian-landscape-change.lingua#r_165BZRFWZP1T1J2E6GF4QCWSEA).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_2HV0TQNSCYEQ573S37Z25QP1TD

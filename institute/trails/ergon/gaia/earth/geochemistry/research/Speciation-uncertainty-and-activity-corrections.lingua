@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+Speciation uncertainty and activity corrections (@geochemistry-research-speciation-uncertainty-and-activity-corrections: 0, is #chapter, #part-of @geochemistry, #source "../sources/PHREEQC-Parkhurst-Appelo-USGS.lingua#r_H4Y257QBSQREK8EJMFGCKKRR3R", #geochemistry "Censoring-and-baseline-choice-in-regional-surveys.lingua#r_2GTKJ3CSZEGW3VP1RJP5E4EYTD") { r_018YA9JCBTKFQJFXP7GXHF3V57
+**Read:** [PHREEQC version 3 — Parkhurst and Appelo, USGS](../sources/PHREEQC-Parkhurst-Appelo-USGS.lingua#r_H4Y257QBSQREK8EJMFGCKKRR3R). Read the equilibrium and solution speciation examples. For a 1:1 association with total dissolved metal 10 micromolar and conditional product K × free ligand = 4, the free metal fraction is 1/(1+4) = 0.20. A changed activity model that halves this product raises the free fraction to one third despite constant total metal.
+
+**Work:** Derive the formula from mass action and the metal balance. Compare two published equilibrium databases at a stated temperature and ionic strength, checking charge balance. Distinguish model-dependent free ion activity from a reported total concentration.
+
+**Continue:** [Censoring and baseline choice in regional surveys](Censoring-and-baseline-choice-in-regional-surveys.lingua#r_2GTKJ3CSZEGW3VP1RJP5E4EYTD).
+
+**Return:** [Geochemistry](../Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+} r_018YA9JCBTKFQJFXP7GXHF3V57

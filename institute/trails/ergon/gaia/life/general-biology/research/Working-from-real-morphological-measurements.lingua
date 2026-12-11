@@ -1,0 +1,11 @@
+Import "../General-biology.lingua"
+
+Working from real morphological measurements (@general-biology-research-working-from-real-morphological-measurements: 0, is #chapter, #part-of @general-biology, #source "../sources/Biology-2e-OpenStax.lingua#r_3W2MCHNX82V5GDKQWJ5CMB8N1A", #general-biology "Independent-natural-history-study-of-a-Brazilian-organism.lingua#r_042BFX59VS6N4T7HCE7X93Q9XX") { r_7XZFZ4V99EK8YG4BZGDYN59G82
+**Read:** [Biology 2e, the whole book — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-OpenStax.lingua#r_3W2MCHNX82V5GDKQWJ5CMB8N1A). The published [iris observations](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/iris.html) contain four measurements for each flower with centimetres as the unit. Comparing species means without individual variation hides overlap and uncertain classification.
+
+**Work:** Calculate within-species ranges, draw paired petal dimensions and plot errors from a measurement perturbed by one recording unit. Compare the inferences a taxonomist and a field ecologist could draw.
+
+**Continue:** [Independent natural-history study of a Brazilian organism](Independent-natural-history-study-of-a-Brazilian-organism.lingua#r_042BFX59VS6N4T7HCE7X93Q9XX).
+
+**Return:** [General biology](../General-biology.lingua#r_3D807AMV509WERNJZ45QABKASV).
+} r_7XZFZ4V99EK8YG4BZGDYN59G82

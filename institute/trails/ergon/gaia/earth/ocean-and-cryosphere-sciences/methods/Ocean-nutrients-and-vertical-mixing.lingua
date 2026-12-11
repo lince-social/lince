@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Ocean nutrients and vertical mixing (@ocean-and-cryosphere-sciences-methods-ocean-nutrients-and-vertical-mixing: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Introduction-to-Oceanography-Webb.lingua#r_0TJQYWVDFMZS481XBEE4C2ZJMZ", #ocean-and-cryosphere-sciences "Glacier-mass-balance-and-sea-level-equivalent.lingua#r_5PJSTSSYN2TYD0CCQ64AK1KHZZ") { r_2BVWE4M05FAE90G8DN39N919VC
+**Read:** [Introduction to Oceanography — Paul Webb](../sources/Introduction-to-Oceanography-Webb.lingua#r_0TJQYWVDFMZS481XBEE4C2ZJMZ). Mixing a 20 m layer containing 1 µmol/L nitrate with 5 m of underlying water at 11 µmol/L gives 3 µmol/L after complete mixing. The inventory is conserved even though the surface concentration triples. Uptake and lateral supply can produce different inventory changes.
+
+**Work:** Compare inventories before and after, in mmol/m². Add a known export sink and quantify the concentration discrepancy from pure mixing alone.
+
+**Continue:** [Glacier mass balance and sea-level equivalent](Glacier-mass-balance-and-sea-level-equivalent.lingua#r_5PJSTSSYN2TYD0CCQ64AK1KHZZ).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_2BVWE4M05FAE90G8DN39N919VC

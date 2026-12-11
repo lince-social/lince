@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Nonstationarity-and-the-meaning-of-a-return-period.lingua"
+Import "research/Separating-rating-curve-error-from-rainfall-runoff-error.lingua"
+Import "research/Independent-reconstruction-of-a-Brazilian-catchment-water-budget.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Water-cycle-stores-fluxes-and-residence-time.lingua"
 Import "foundations/Catchments-and-the-water-balance.lingua"
@@ -19,7 +24,7 @@ Import "systems/Flood-routing-in-reservoirs-and-rivers.lingua"
 Import "systems/Wells-pumping-tests-and-recharge.lingua"
 Import "systems/A-conceptual-rainfall-runoff-model-calibrated-and-tested.lingua"
 
-Hydrology and water science (@hydrology-and-water-science: 0, is #chapter, #outline, #hydrology-and-water-science "foundations/Water-cycle-stores-fluxes-and-residence-time.lingua#r_3FH2RD20QBWR9E0XYF4QZ3EJTW") { r_54WB3G2TZZMH1E36ZR5SBGWV25
+Hydrology and water science (@hydrology-and-water-science: 0, is #chapter, #hydrology-and-water-science "foundations/Water-cycle-stores-fluxes-and-residence-time.lingua#r_3FH2RD20QBWR9E0XYF4QZ3EJTW") { r_54WB3G2TZZMH1E36ZR5SBGWV25
 Hydrology studies water moving and being stored across land, subsurface, rivers, lakes, and the atmosphere. The material connects precipitation, infiltration, runoff, groundwater, catchments, and water quality with measurements and models supporting ecosystems, settlements, agriculture, and water infrastructure.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -65,6 +70,16 @@ Hydrology studies water moving and being stored across land, subsurface, rivers,
 *Verification.* `check.sh` on this folder: `checked 30 .lingua file(s)` with no error lines. `links.py` on this folder alone: `30 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5632 files, 0 faults`. Slug uniqueness grep for the fourteen new `hydro-` slugs: one definition each. The `#hydrology-and-water-science` route was followed from the entrance through all nineteen lessons with a script. Two round-1 link texts that did not match their target's title were corrected. Calculations checked with independent `python3 -I` runs: Gumbel mean 339.1 and standard deviation 108.9 m³ s⁻¹, α 84.9, u 290.0, quantiles 481, 621 and 681 m³ s⁻¹, fitted return period of the largest flood 44 years, lifetime risk 39.5 % and 475 years for 10 %; specific discharges 22.5 and 6.0 L s⁻¹ km⁻², log-normal Q7,10 2.55 m³ s⁻¹; double-mass slopes 1.009 and 0.879, factor 1.147 and adjusted totals; Green–Ampt F 21.6, 32.7 and 50.7 mm, ponding 16.5 mm at 0.55 h, 27.8 mm infiltrated and 2.2 mm runoff in the first hour; Penman–Monteith P 92.2 kPa, γ 0.0613, es 3.154, ea 1.818, Δ 0.179, terms 3.63 and 1.76, ETo 5.39 mm (4.87 and 6.22 for other winds); degree-day melt 20 mm per day, 77 W m⁻², rain-on-snow 2.5 mm; curve number Q 26.9, 53.9 and 9.9 mm, unit-hydrograph peak 12.5 m³ s⁻¹ and volume 150 000 m³; Muskingum coefficients 0.0476, 0.4286 and 0.5238, routed peak 45.8 m³ s⁻¹ delayed 12 h, level-pool peak 72.3 m³ s⁻¹ at 9.5 h with 2.35 m head and step-halving agreement; Theis u 2.5 × 10⁻⁴, W 7.717, drawdowns 0.74, 1.06 and 1.38 m, Cooper–Jacob 0.317 m per cycle, Thiem 502 m² per day, recharge 80 mm; investigation residual −1.2 × 10⁻¹¹ mm, calibrated S_max 150 mm and β 2.0, NSE 0.976 and 0.974, noise-free NSE 1.000, 36 near-equivalent sets. Sources inspected on 2026-12-10: ANA's metadata record and the full cartilha text, the Bulletin 17C record and contents, the NRCS Part 630 chapter index, the Groundwater Project book page, and the contents of the Portuguese Freeze and Cherry edition. Not inspected: the Bulletin 17C report body, the NRCS chapter texts, the hydraulic-testing book text and ANA's shapefiles. No sensitive stop applies.
 
 **Continue:** [Account for the water cycle with stores, fluxes, and residence times](foundations/Water-cycle-stores-fluxes-and-residence-time.lingua#r_3FH2RD20QBWR9E0XYF4QZ3EJTW).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Nonstationarity and the meaning of a return period](research/Nonstationarity-and-the-meaning-of-a-return-period.lingua#r_3QTVEQ1077WMBQV25ZFGYXK8Y2) | Guidelines for determining flood flow frequency, Bulletin 17C — England and others, USGS Techniques and Methods 4-B5 |
+| [Separating rating-curve error from rainfall-runoff error](research/Separating-rating-curve-error-from-rainfall-runoff-error.lingua#r_4B9KPKSTRM7CBDC028262VNEEC) | Índices e Estatísticas Hidrometeorológicas, cartilha de uso — Agência Nacional de Águas e Saneamento Básico |
+| [Independent reconstruction of a Brazilian catchment water budget](research/Independent-reconstruction-of-a-Brazilian-catchment-water-budget.lingua#r_5NKH2KX0WP9F51NRX65JQSJD5A) | Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico |
+
+**Completion and further work.** [Complete the hydrology and water science investigation](research/Completion-and-further-study.lingua#r_41AR3H6CRGYP95NK13RTVG44VC) links the project evidence to [Environmental systems science](../environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6), [Remote sensing and Earth observation](../remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782). Compare the public gauge budget against independent satellite storage and perturb the rainfall scenario. Present the two spatial supports and a defensible interval for groundwater variation before interpreting downstream water-management consequences. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_54WB3G2TZZMH1E36ZR5SBGWV25
 
 Extension @hydrology-and-water-science "lince.vocabulary" {

@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Identifiability-in-environmental-microbiome-summaries.lingua"
+Import "research/Surveillance-denominators-and-standardisation.lingua"
+Import "research/Independent-historical-audit-of-a-public-classification-claim.lingua"
+
+Import "methods/Cell-diversity-in-archival-images.lingua"
+Import "methods/Energetic-roles-in-natural-communities.lingua"
+Import "methods/Biofilms-as-structured-environmental-communities.lingua"
+Import "methods/The-changing-taxonomy-of-viruses-in-published-catalogues.lingua"
+Import "methods/Fermented-foods-and-the-interpretation-of-product-labels.lingua"
+Import "methods/Comparing-microbial-community-summaries.lingua"
+Import "methods/Interpreting-public-antimicrobial-resistance-summaries.lingua"
+Import "methods/Investigation-tracing-a-changing-microbial-biodiversity-count.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-microbial-question-and-the-invisible-world.lingua"
 Import "foundations/Microscopy-staining-and-counting-microbes.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Gene-transfer-and-antimicrobial-resistance.lingua"
 Import "foundations/Viruses-structure-replication-and-classification.lingua"
 Import "foundations/Microbes-hosts-ecosystems-and-public-health.lingua"
 
-Microbiology and virology (@microbiology-and-virology: 0, is #chapter, #outline, #microbiology-and-virology "foundations/A-microbial-question-and-the-invisible-world.lingua#r_1GZ40FM7HM785J7YYXSHKYR7Q8") { r_4WZAZDGHQ51KHDK4RG81E6XEXV
+Microbiology and virology (@microbiology-and-virology: 0, is #chapter, #microbiology-and-virology "foundations/A-microbial-question-and-the-invisible-world.lingua#r_1GZ40FM7HM785J7YYXSHKYR7Q8") { r_4WZAZDGHQ51KHDK4RG81E6XEXV
 Microbiology studies microscopic organisms, while virology investigates viruses and their interactions with hosts. This material connects microbial diversity, physiology, growth, ecology, infection, and experimental methods with food, soil, industrial processes, health, and the maintenance of biological research materials.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -39,6 +53,31 @@ Microbiology studies microscopic organisms, while virology investigates viruses 
 *Next breadth-first step.* Biofilms, communication, and the microbiota, which join cell biology to ecology, then food and soil microbiology as the first applied branches.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 18 .lingua file(s)` with no errors; the link and identity script reported 0 faults over this folder and, over the whole `institute/trails/ergon` tree, no fault involving this folder (its 513 faults are duplicate Record definitions already present on main, in `gaia/nutrition/`); every new `@mic-` slug was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: 10¹² cells per gram at 1 pg per cell; chamber volume 2.5 × 10⁻⁷ mL and 3.2 × 10⁷ cells per mL, relative counting uncertainty 0.071 for 200 cells; about 4050 genes for 4.6 Mb at 88 % coding and 1620 for the exercise genome; ATP ratio 15; square-root model factors 0.22, 0.61, and 0.098 with doubling times about 137, 49, and 307 minutes and about 1230 minutes at 10 °C; 100 expected mutants, e⁻¹⁰⁰ ≈ 3.7 × 10⁻⁴⁴, 0.095 for 10⁷ cells, and an expected 10⁻⁶ double mutants; 10⁶ phages after three bursts; prevalence 25 and about 11.5 per 100 000. Sources inspected on 2026-12-10: the OpenStax *Microbiology* preface and the outlines of chapters 1–6, 8, 9, 11, 14, and 16; *Biology 2e* chapter 21 and 22 outlines; the MIT 20.106J syllabus and calendar; the ICTV Report chapter list and About page; the WHO fact sheet; the ARCA records of the Fiocruz volume and bacteriology chapter, with the headings of the virology, bacteriology, and mycology chapters; the LibreTexts Portuguese chapter 21 and 22 section lists. Not inspected: ICTV family chapters, MIT lecture files, full section texts, NCBI Bookshelf books. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Cell diversity in archival images](methods/Cell-diversity-in-archival-images.lingua#r_288C7C4SMP6Q1QC8Q7699R6WDP) | General Biology, OpenStax, tradução para o português, capítulos 21 Vírus e 22 Procariontes — LibreTexts |
+| [Energetic roles in natural communities](methods/Energetic-roles-in-natural-communities.lingua#r_1W11N5561725H39ET1NV458QJE) | Biology 2e, chapters 21 Viruses and 22 Prokaryotes — Clark, Douglas, and Choi, OpenStax |
+| [Biofilms as structured environmental communities](methods/Biofilms-as-structured-environmental-communities.lingua#r_17VD3J1HRCJ3NEKQQF269VB5P9) | General Biology, OpenStax, tradução para o português, capítulos 21 Vírus e 22 Procariontes — LibreTexts |
+| [The changing taxonomy of viruses in published catalogues](methods/The-changing-taxonomy-of-viruses-in-published-catalogues.lingua#r_3FMZD9KXZ6P6RCDGRQX27A0AZX) | The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses |
+| [Fermented foods and the interpretation of product labels](methods/Fermented-foods-and-the-interpretation-of-product-labels.lingua#r_07Z6BECB56KT5PYYNVM3DXYM57) | Biology 2e, chapters 21 Viruses and 22 Prokaryotes — Clark, Douglas, and Choi, OpenStax |
+| [Comparing microbial community summaries](methods/Comparing-microbial-community-summaries.lingua#r_6S98KT0JFJ7GTGC78ZAYQJBFNT) | General Biology, OpenStax, tradução para o português, capítulos 21 Vírus e 22 Procariontes — LibreTexts |
+| [Interpreting public antimicrobial-resistance summaries](methods/Interpreting-public-antimicrobial-resistance-summaries.lingua#r_64CMABHVBNBPKAXKEJFGM37GK8) | Antimicrobial resistance, fact sheet — World Health Organization |
+| [Investigation tracing a changing microbial biodiversity count](methods/Investigation-tracing-a-changing-microbial-biodiversity-count.lingua#r_62RCM27DEV5JSVQZSQTKAJHTC6) | The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Identifiability in environmental microbiome summaries](research/Identifiability-in-environmental-microbiome-summaries.lingua#r_5ZRFCP6Y2PHKQHA8SC1QCQGC3B) | General Biology, OpenStax, tradução para o português, capítulos 21 Vírus e 22 Procariontes — LibreTexts |
+| [Surveillance denominators and standardisation](research/Surveillance-denominators-and-standardisation.lingua#r_2HYZ1292J940N04DASDFBV29V7) | Antimicrobial resistance, fact sheet — World Health Organization |
+| [Independent historical audit of a public classification claim](research/Independent-historical-audit-of-a-public-classification-claim.lingua#r_1Y78HEQ4NARTWMTVN3M30E7PWC) | The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses |
+
+**Completion and further work.** [Complete the microbiology and virology investigation](research/Completion-and-further-study.lingua#r_3B0B1K8CDGZ1R7E6ZN5JNN1MN8) links the project evidence to [Ecology and conservation biology](../ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3), [Environmental systems science](../../earth/environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6). Compare an archived ecological time series or published descriptive account of microbial evolution against a rival sampling explanation. Reproduce a public surveillance statistic and keep observed trends distinct from population mechanisms. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_4WZAZDGHQ51KHDK4RG81E6XEXV
 
 Extension @microbiology-and-virology "lince.vocabulary" {

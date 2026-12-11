@@ -1,0 +1,11 @@
+Import "../Developmental-and-regenerative-biology.lingua"
+
+Independent study of developmental growth timing (@developmental-and-regenerative-biology-research-independent-study-of-developmental-growth-timing: 0, is #chapter, #part-of @developmental-and-regenerative-biology, #source "../sources/Embryo-Project-Encyclopedia.lingua#r_DSMZZW419QYMPQ3MYG914DM4RQ", #developmental-and-regenerative-biology "Completion-and-further-study.lingua#r_36E0HV2HG2ZQ2CRXGRBA5AGY0K") { r_3BFSHN0FAVM61MKDHC9FS5NYNA
+**Read:** [The Embryo Project Encyclopedia — Arizona State University](../sources/Embryo-Project-Encyclopedia.lingua#r_DSMZZW419QYMPQ3MYG914DM4RQ). Use the published [ChickWeight longitudinal observations](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/ChickWeight.html), with body weight in grams and age in days. Separate individual differences at birth from differences in later growth. Develop and compare age-dependent models using individual chicks as units and make explicit which records drop out.
+
+**Work:** Archive the data version and scripts. Estimate slopes over two prespecified windows, repeat with only chicks observed at both endpoints and compare uncertainty by chick-level resampling. Relate the observed timing to a historical developmental claim and distinguish growth evidence from evidence for a regenerative mechanism.
+
+**Continue:** [Complete the developmental and regenerative biology investigation](Completion-and-further-study.lingua#r_36E0HV2HG2ZQ2CRXGRBA5AGY0K).
+
+**Return:** [Developmental and regenerative biology](../Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG).
+} r_3BFSHN0FAVM61MKDHC9FS5NYNA

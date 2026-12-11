@@ -1,0 +1,11 @@
+Import "../Human-anatomy-and-physiology.lingua"
+
+Identifying physiological feedback from a time series (@human-anatomy-and-physiology-research-identifying-physiological-feedback-from-a-time-series: 0, is #chapter, #part-of @human-anatomy-and-physiology, #source "../sources/Anatomy-and-Physiology-2e-OpenStax.lingua#r_6CKWPT05R8769F428YT0NE9YJ8", #human-anatomy-and-physiology "Measurement-error-and-anatomical-scaling.lingua#r_54JMS01N6P9YBX1Q83VVYEYHWS") { r_3Y84551XD81RCQ0WPBFNB05JGN
+**Read:** [Anatomy and Physiology 2e — Betts, Young, Wise, and colleagues, OpenStax](../sources/Anatomy-and-Physiology-2e-OpenStax.lingua#r_6CKWPT05R8769F428YT0NE9YJ8). Equal steady-state outputs can arise from different gains and delays. A first-order response reaches about 63% of a step amplitude after one time constant; two coupled compartments can yield the same apparent early slope but different recovery. A feedback gain inferred from spontaneous fluctuations may be confounded by changing inputs.
+
+**Work:** Fit one- and two-time-constant descriptions to a published educational time course. Compare recovery predictions and specify which extra observation would constrain the input.
+
+**Continue:** [Measurement error and anatomical scaling](Measurement-error-and-anatomical-scaling.lingua#r_54JMS01N6P9YBX1Q83VVYEYHWS).
+
+**Return:** [Human anatomy and physiology](../Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ).
+} r_3Y84551XD81RCQ0WPBFNB05JGN

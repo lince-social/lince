@@ -1,0 +1,11 @@
+Import "../Immunology-and-hostpathogen-interactions.lingua"
+
+Independent audit of a national immunisation claim (@immunology-and-hostpathogen-interactions-research-independent-audit-of-a-national-immunisation-claim: 0, is #chapter, #part-of @immunology-and-hostpathogen-interactions, #source "../sources/Vacinacao-Ministerio-da-Saude.lingua#r_2GJHF32GWCVRZWTR5SDWKRXH37", #immunology-and-hostpathogen-interactions "Completion-and-further-study.lingua#r_2KFYM678R0QNRBMY19T4RJQPQ7") { r_0AXHH7PVWCR8J5A6MFWA6WSM5R
+**Read:** [Vacinação — Ministério da Saúde, Brasil](../sources/Vacinacao-Ministerio-da-Saude.lingua#r_2GJHF32GWCVRZWTR5SDWKRXH37). Use Brazil’s WHO/UNICEF profile and two dated WUENIC releases. Match years, antigen, dose and denominator definition, identify revisions to previously published observations and preserve explanatory notes. Keep national coverage and individual immunity as separate quantities.
+
+**Work:** Deliver a reproducible series, version comparison, evidence ledger and an independent check against a survey or public administrative series. Evaluate one proposed access disparity at an appropriate aggregation level, document uncertainty and revise the claim where the available population or geographic detail is insufficient.
+
+**Continue:** [Complete the immunology and host–pathogen interactions investigation](Completion-and-further-study.lingua#r_2KFYM678R0QNRBMY19T4RJQPQ7).
+
+**Return:** [Immunology and host–pathogen interactions](../Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ).
+} r_0AXHH7PVWCR8J5A6MFWA6WSM5R

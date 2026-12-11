@@ -1,0 +1,11 @@
+Import "../Hydrology-and-water-science.lingua"
+
+Nonstationarity and the meaning of a return period (@hydrology-and-water-science-research-nonstationarity-and-the-meaning-of-a-return-period: 0, is #chapter, #part-of @hydrology-and-water-science, #source "../sources/Bulletin-17C-Flood-Flow-Frequency-USGS.lingua#r_753DAN8ZYHPJ7D99VNJED88VS0", #hydrology-and-water-science "Separating-rating-curve-error-from-rainfall-runoff-error.lingua#r_4B9KPKSTRM7CBDC028262VNEEC") { r_3QTVEQ1077WMBQV25ZFGYXK8Y2
+**Read:** [Guidelines for determining flood flow frequency, Bulletin 17C — England and others, USGS Techniques and Methods 4-B5](../sources/Bulletin-17C-Flood-Flow-Frequency-USGS.lingua#r_753DAN8ZYHPJ7D99VNJED88VS0). Read the flood-frequency source and separate annual exceedance probability from waiting time. With independent annual probability 0.01 the chance of at least one exceedance in 30 years is 1−0.99³⁰ ≈ 0.260. With ten years at 0.01 followed by twenty at 0.02, it rises to about 0.396. Neither describes a periodic clock.
+
+**Work:** Derive the product for changing probabilities and describe how serial dependence alters its interpretation. Compare effects of censored historical peaks and a changing gauge datum.
+
+**Continue:** [Separating rating-curve error from rainfall-runoff error](Separating-rating-curve-error-from-rainfall-runoff-error.lingua#r_4B9KPKSTRM7CBDC028262VNEEC).
+
+**Return:** [Hydrology and water science](../Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+} r_3QTVEQ1077WMBQV25ZFGYXK8Y2

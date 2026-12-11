@@ -1,0 +1,11 @@
+Import "../Natural-hazards-and-disaster-science.lingua"
+
+Coastal water levels and joint extremes (@natural-hazards-and-disaster-science-methods-coastal-water-levels-and-joint-extremes: 0, is #chapter, #part-of @natural-hazards-and-disaster-science, #source "../sources/Lei-12608-Protecao-e-Defesa-Civil.lingua#r_6AXEPENH1861D8BQSVKR458FZF", #natural-hazards-and-disaster-science "Interpreting-volcanic-and-tsunami-proxies.lingua#r_5Q0FK9MDKPJYCMEAPV6MMP5G0F") { r_6SZCZHZ5DDFCY14A3RF8HCFR9R
+**Read:** [Lei nº 12.608, de 10 de abril de 2012 — Política Nacional de Proteção e Defesa Civil](../sources/Lei-12608-Protecao-e-Defesa-Civil.lingua#r_6AXEPENH1861D8BQSVKR458FZF). Tide, surge, wave effects and relative sea level contribute to coastal impacts. Multiplying marginal probabilities assumes independence. With probabilities 0.1 for high tide and 0.2 for high surge, joint probability ranges from 0 to 0.1, with 0.02 under independence.
+
+**Work:** Derive the bounds and compare them with a published coastal tide gauge’s coincident storm observations. Discuss vertical datum, seasonal coverage and thresholds before applying a joint estimate.
+
+**Continue:** [Interpreting volcanic and tsunami proxies](Interpreting-volcanic-and-tsunami-proxies.lingua#r_5Q0FK9MDKPJYCMEAPV6MMP5G0F).
+
+**Return:** [Natural hazards and disaster science](../Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_6SZCZHZ5DDFCY14A3RF8HCFR9R

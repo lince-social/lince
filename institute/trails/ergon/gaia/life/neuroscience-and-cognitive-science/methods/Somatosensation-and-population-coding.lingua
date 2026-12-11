@@ -1,0 +1,11 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Somatosensation and population coding (@neuroscience-and-cognitive-science-methods-somatosensation-and-population-coding: 0, is #chapter, #part-of @neuroscience-and-cognitive-science, #source "../sources/Neuroscience-Online-UTHealth.lingua#r_2X4617FA3CSH7V3VVJ7MPQD8V5", #neuroscience-and-cognitive-science "Vision-and-ambiguous-sensory-evidence.lingua#r_1364PV6H00ZQNJ45Q7GZQAK5RJ") { r_200BDVHSHMYXVQND9G334F0FC4
+**Read:** [Neuroscience Online, an electronic textbook for the neurosciences — Department of Neurobiology and Anatomy, McGovern Medical School at UTHealth Houston](../sources/Neuroscience-Online-UTHealth.lingua#r_2X4617FA3CSH7V3VVJ7MPQD8V5). For two independent equal-noise receptors sensing the same scalar input, averaging lowers noise standard deviation by sqrt(2). With perfectly correlated noise it confers no reduction. Receptive-field overlap can therefore improve coverage without a matching gain in precision.
+
+**Work:** Derive the variance including correlation. Compare pooled firing rates with receptive-field centre patterns and identify when a mean conceals location information.
+
+**Continue:** [Vision and ambiguous sensory evidence](Vision-and-ambiguous-sensory-evidence.lingua#r_1364PV6H00ZQNJ45Q7GZQAK5RJ).
+
+**Return:** [Neuroscience and cognitive science](../Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_200BDVHSHMYXVQND9G334F0FC4

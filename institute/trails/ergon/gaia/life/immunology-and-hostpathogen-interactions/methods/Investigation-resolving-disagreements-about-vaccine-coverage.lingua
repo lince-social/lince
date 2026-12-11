@@ -1,0 +1,22 @@
+Import "../Immunology-and-hostpathogen-interactions.lingua"
+
+Investigation resolving disagreements about vaccine coverage (@immunology-and-hostpathogen-interactions-methods-investigation-resolving-disagreements-about-vaccine-coverage: 0, is #chapter, #part-of @immunology-and-hostpathogen-interactions, #source "../sources/Vacinacao-Ministerio-da-Saude.lingua#r_2GJHF32GWCVRZWTR5SDWKRXH37", #immunology-and-hostpathogen-interactions "../research/Bayesian-interpretation-and-the-choice-of-reference-population.lingua#r_6A3XYE4G6RCJDQHNFQ6HFWN4M5") { r_0HF8RHA7SNSHP5726ZZX0K811D
+**Read:** [Vacinação — Ministério da Saúde, Brasil](../sources/Vacinacao-Ministerio-da-Saude.lingua#r_2GJHF32GWCVRZWTR5SDWKRXH37). Compare official, survey and WHO/UNICEF coverage estimates for one Brazilian year and antigen. The [UNICEF files](https://data.unicef.org/resources/dataset/immunization/) expose both estimates and inputs. A survey at 86% with sampling error and a programme report at 91% do not necessarily describe the same ages, years or recording rules.
+
+**Reproduce the worked comparison.** The survey estimate is held at 86% while the administrative population denominator changes. The second column is the discrepancy in percentage points, not a relative discrepancy.
+
+```python
+admin = 9100
+for target in (10000,10500):
+    coverage = admin/target
+    print(round(100*coverage,2),round(100*(coverage-0.86),2))
+```
+
+The expected output is `91.0 5.0, 86.67 0.67`.
+
+**Work:** Record each series, revision, target age, numerator and denominator. Calculate differences in percentage points, inspect the source notes and repeat for two adjacent years. Test one alternative denominator and revise the original comparison in the light of survey and administrative uncertainty.
+
+**Continue:** [Bayesian interpretation and the choice of reference population](../research/Bayesian-interpretation-and-the-choice-of-reference-population.lingua#r_6A3XYE4G6RCJDQHNFQ6HFWN4M5).
+
+**Return:** [Immunology and host–pathogen interactions](../Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ).
+} r_0HF8RHA7SNSHP5726ZZX0K811D

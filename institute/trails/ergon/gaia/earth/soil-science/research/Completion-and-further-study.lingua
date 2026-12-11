@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Complete the soil science investigation (@soil-science-completion: 0, is #chapter, #part-of @soil-science) { r_6JJ4QANSZNBPR4NVE3MEJP3NFZ
+**Review:** [Independent audit of carbon storage in published profiles](Independent-audit-of-carbon-storage-in-published-profiles.lingua#r_3WT14ZWHPSQ5QG8PS0T11JT9Y9). Use the diagnostic key to contrast a Latossolo with an Argissolo. A classification alone cannot predict foundation settlement or contaminant transport. A 2 m layer experiencing 1% vertical strain settles 20 mm, but drainage, loading history and material structure affect whether that strain is plausible.
+
+**Demonstrate:** Reconcile two published Brazilian pedon descriptions with measured horizons. Compare what evidence would support construction, remediation and carbon-stock decisions on those soils. Identify a missing property that would reverse a proposed decision.
+
+**Continue:** [Geochemistry](../../geochemistry/Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE), [Hydrology and water science](../../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_6JJ4QANSZNBPR4NVE3MEJP3NFZ

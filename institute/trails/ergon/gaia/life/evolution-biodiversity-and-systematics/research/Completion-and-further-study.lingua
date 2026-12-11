@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Complete the evolution, biodiversity, and systematics investigation (@evolution-biodiversity-and-systematics-completion: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics) { r_4GMD9RBHR89M962SA3K7Y0DC4N
+**Review:** [Independent taxonomic revision audit](Independent-taxonomic-revision-audit.lingua#r_14RXNNH78S1J0K3P01046M4G0H). A crown clade growing from N0 to Nt by a constant net diversification rate r gives log(Nt/N0)/t = r under a simple deterministic approximation. Present richness constrains net change and alone does not identify separate speciation and extinction rates. Missing fossil lineages and incomplete sampling further weaken this inference.
+
+**Demonstrate:** Compare two diversification histories consistent with one observed richness. Reconstruct a small published flowering-plant tree from a public chloroplast alignment using only archival data, compare its splits with a morphology tree, and show how a revised concept affects a crop-domestication claim.
+
+**Continue:** [Genetics and genomics](../../genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC), [Paleontology and Earth history](../../../earth/paleontology-and-earth-history/Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_4GMD9RBHR89M962SA3K7Y0DC4N

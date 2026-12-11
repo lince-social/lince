@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Choosing-a-decision-threshold-under-unequal-losses.lingua"
+Import "research/Disaster-inventory-completeness-and-historical-comparability.lingua"
+Import "research/Independent-Brazilian-assessment-of-warning-reach-and-loss.lingua"
+
+Import "methods/From-exceedance-frequency-to-risk-over-time.lingua"
+Import "methods/Reading-rainfall-thresholds-as-uncertain-classifications.lingua"
+Import "methods/Estimating-exposure-from-intersecting-inventories.lingua"
+Import "methods/Coastal-water-levels-and-joint-extremes.lingua"
+Import "methods/Interpreting-volcanic-and-tsunami-proxies.lingua"
+Import "methods/Heat-exposure-mortality-and-confounding.lingua"
+Import "methods/Cascades-and-access-to-essential-services.lingua"
+Import "methods/Investigation-evaluating-a-public-warning-series.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Hazard-exposure-vulnerability-and-risk.lingua"
 Import "foundations/Vulnerability-and-the-construction-of-risk.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Storms-droughts-fires-and-compound-events.lingua"
 Import "foundations/Disaster-data-losses-and-their-biases.lingua"
 Import "foundations/Monitoring-early-warning-and-preparedness.lingua"
 
-Natural hazards and disaster science (@natural-hazards-and-disaster-science: 0, is #chapter, #outline, #natural-hazards-and-disaster-science "foundations/Hazard-exposure-vulnerability-and-risk.lingua#r_6M68W47YRMKZA8BQ9B640S28SA") { r_7KMZES106VYJCENNKXGCYBV0KY
+Natural hazards and disaster science (@natural-hazards-and-disaster-science: 0, is #chapter, #natural-hazards-and-disaster-science "foundations/Hazard-exposure-vulnerability-and-risk.lingua#r_6M68W47YRMKZA8BQ9B640S28SA") { r_7KMZES106VYJCENNKXGCYBV0KY
 Disaster science investigates hazardous processes, exposure, vulnerability, and the conditions producing severe consequences. The material connects earthquakes, floods, storms, landslides, fires, monitoring, modelling, and preparedness with infrastructure and community systems, treating risk as more than a physical event alone.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -39,6 +53,31 @@ Disaster science investigates hazardous processes, exposure, vulnerability, and 
 *Verification.* `check.sh` on this folder: `checked 16 .lingua file(s)` with no error lines. `links.py` on this folder: 0 faults; on the clone's `institute/trails/ergon`: no fault involves these files (the whole-tree run keeps the 513 earlier duplicate-id faults in `gaia/nutrition`). Slug uniqueness grep for every new `haz-` slug: one definition each. Calculations checked with independent `python3 -I -c` runs: expected damaged houses 300; expected deaths 1 and 6 for warning coverage 90 and 40 per cent; Gutenberg–Richter rates 1 and 0.1 per year, Poisson probabilities 0.63 in 10 years and 0.993 in 50 years, 0.26 for a 1 per cent annual flood over 30 years; energy factor 31.6 per magnitude unit and 1000 for two units; flood-wave travel 8.3 hours; infinite-slope factors of safety 1.39, 1.11 and 0.83; dynamic pressures 540 and 1215 Pa, ratio 2.25, and rainfall 45 per cent of normal; mortality 15 per 100 000; warning scores 0.90 and 0.63 against 0.60 and 0.33. Sources inspected on their official pages: all five, within the limits each Record states. Not inspected: the Wisner chapters and the EM-DAT documentation and data (assigned by title only), the UNDRR terminology, the Sendai Framework, the PreventionWeb copy of At Risk, the Atlas Brasileiro de Desastres Naturais and open hazards textbooks on Pressbooks hosts, all of which refused automated access or had no official copy found. No sensitive stop applies: the subject concerns natural processes, monitoring and preparedness, and contains no operational detail that could cause harm.
 
 **Continue:** [Separate hazard, exposure, vulnerability, risk, and disaster](foundations/Hazard-exposure-vulnerability-and-risk.lingua#r_6M68W47YRMKZA8BQ9B640S28SA).
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [From exceedance frequency to risk over time](methods/From-exceedance-frequency-to-risk-over-time.lingua#r_25G7W44WYJA0GP7VHY01AEDQ5G) | Understanding and Addressing Disaster Risk: Who Speaks? Who Suffers? — Wisner, Alcántara-Ayala, Gaillard, Kelman and Marchezini |
+| [Reading rainfall thresholds as uncertain classifications](methods/Reading-rainfall-thresholds-as-uncertain-classifications.lingua#r_3JEXBJ0B8THFQ2K2G6KRYBH4HA) | Cemaden — Centro Nacional de Monitoramento e Alertas de Desastres Naturais |
+| [Estimating exposure from intersecting inventories](methods/Estimating-exposure-from-intersecting-inventories.lingua#r_0WPB4GFH4MQBSKXQ356JY4KZ17) | Lei nº 12.608, de 10 de abril de 2012 — Política Nacional de Proteção e Defesa Civil |
+| [Coastal water levels and joint extremes](methods/Coastal-water-levels-and-joint-extremes.lingua#r_6SZCZHZ5DDFCY14A3RF8HCFR9R) | Lei nº 12.608, de 10 de abril de 2012 — Política Nacional de Proteção e Defesa Civil |
+| [Interpreting volcanic and tsunami proxies](methods/Interpreting-volcanic-and-tsunami-proxies.lingua#r_5Q0FK9MDKPJYCMEAPV6MMP5G0F) | EM-DAT, the international disaster database — Centre for Research on the Epidemiology of Disasters, UCLouvain |
+| [Heat exposure mortality and confounding](methods/Heat-exposure-mortality-and-confounding.lingua#r_1FZQHG42P4ZETTKPHVE9P9SJRW) | Lei nº 12.608, de 10 de abril de 2012 — Política Nacional de Proteção e Defesa Civil |
+| [Cascades and access to essential services](methods/Cascades-and-access-to-essential-services.lingua#r_4NT8VPCMWQYQJVM804N2R64G0J) | Understanding and Addressing Disaster Risk: Who Speaks? Who Suffers? — Wisner, Alcántara-Ayala, Gaillard, Kelman and Marchezini |
+| [Investigation evaluating a public warning series](methods/Investigation-evaluating-a-public-warning-series.lingua#r_7M314863BMMXNHDMY55648RD4E) | Cemaden — Centro Nacional de Monitoramento e Alertas de Desastres Naturais |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Choosing a decision threshold under unequal losses](research/Choosing-a-decision-threshold-under-unequal-losses.lingua#r_3QSAMWBW4NBEM9WDRYBEXMD7BP) | Understanding and Addressing Disaster Risk: Who Speaks? Who Suffers? — Wisner, Alcántara-Ayala, Gaillard, Kelman and Marchezini |
+| [Disaster inventory completeness and historical comparability](research/Disaster-inventory-completeness-and-historical-comparability.lingua#r_7D44QRKVG9AQEQFCYHCVBK6D88) | EM-DAT, the international disaster database — Centre for Research on the Epidemiology of Disasters, UCLouvain |
+| [Independent Brazilian assessment of warning reach and loss](research/Independent-Brazilian-assessment-of-warning-reach-and-loss.lingua#r_64B3209P8MR6DX3Y1T3MHTXJMR) | Cemaden — Centro Nacional de Monitoramento e Alertas de Desastres Naturais |
+
+**Completion and further work.** [Complete the natural hazards and disaster science investigation](research/Completion-and-further-study.lingua#r_48GRR75E952JJKC44FFZXQ71JC) links the project evidence to [Meteorology and atmospheric science](../meteorology-and-atmospheric-science/Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH), [Hydrology and water science](../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25). Run the finite model below, derive valid bounds on j and compare mean and tail loss. Distinguish the factual-to-counterfactual probability ratio in a climate attribution study from the contribution of exposure, vulnerability and historical reporting. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_7KMZES106VYJCENNKXGCYBV0KY
 
 Extension @natural-hazards-and-disaster-science "lince.vocabulary" {

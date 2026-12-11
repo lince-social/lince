@@ -1,0 +1,11 @@
+Import "../Hydrology-and-water-science.lingua"
+
+Complete the hydrology and water science investigation (@hydrology-and-water-science-completion: 0, is #chapter, #part-of @hydrology-and-water-science) { r_41AR3H6CRGYP95NK13RTVG44VC
+**Review:** [Independent reconstruction of a Brazilian catchment water budget](Independent-reconstruction-of-a-Brazilian-catchment-water-budget.lingua#r_5NKH2KX0WP9F51NRX65JQSJD5A). Equal-area subregions with +20 and −20 mm storage anomalies average to zero. A satellite gravity observation with that footprint can miss a major change at a local gauge. A climate-impact or allocation scenario adds another scale mismatch if regional precipitation is allocated uniformly.
+
+**Demonstrate:** Compare the public gauge budget against independent satellite storage and perturb the rainfall scenario. Present the two spatial supports and a defensible interval for groundwater variation before interpreting downstream water-management consequences.
+
+**Continue:** [Environmental systems science](../../environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6), [Remote sensing and Earth observation](../../remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+
+**Return:** [Hydrology and water science](../Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+} r_41AR3H6CRGYP95NK13RTVG44VC

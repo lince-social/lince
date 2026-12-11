@@ -1,0 +1,11 @@
+Import "../Microbiology-and-virology.lingua"
+
+Interpreting public antimicrobial-resistance summaries (@microbiology-and-virology-methods-interpreting-public-antimicrobial-resistance-summaries: 0, is #chapter, #part-of @microbiology-and-virology, #source "../sources/WHO-Antimicrobial-resistance.lingua#r_3HVN7FFRNPBWWTB8E09VS5D7XP", #microbiology-and-virology "Investigation-tracing-a-changing-microbial-biodiversity-count.lingua#r_62RCM27DEV5JSVQZSQTKAJHTC6") { r_64CMABHVBNBPKAXKEJFGM37GK8
+**Read:** [Antimicrobial resistance, fact sheet — World Health Organization](../sources/WHO-Antimicrobial-resistance.lingua#r_3HVN7FFRNPBWWTB8E09VS5D7XP). A public surveillance report may describe the fraction resistant among reported isolates, a selected denominator. In a teaching table, 18/60 observations and 30/150 yield 30% and 20%; the pooled proportion is 48/210 ≈ 22.9%. Changes of reporting centre mix can alter the pooled value.
+
+**Work:** Tabulate denominator definitions, repeat-report policy and geographic coverage for an aggregate published series. Use fixed centre weights, compare to the crude change and avoid drawing conclusions about an individual infection.
+
+**Continue:** [Investigation tracing a changing microbial biodiversity count](Investigation-tracing-a-changing-microbial-biodiversity-count.lingua#r_62RCM27DEV5JSVQZSQTKAJHTC6).
+
+**Return:** [Microbiology and virology](../Microbiology-and-virology.lingua#r_4WZAZDGHQ51KHDK4RG81E6XEXV).
+} r_64CMABHVBNBPKAXKEJFGM37GK8

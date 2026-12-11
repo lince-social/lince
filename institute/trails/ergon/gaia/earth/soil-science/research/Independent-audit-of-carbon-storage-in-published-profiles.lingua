@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Independent audit of carbon storage in published profiles (@soil-science-research-independent-audit-of-carbon-storage-in-published-profiles: 0, is #chapter, #part-of @soil-science, #source "../sources/Soils-Laboratory-Manual-Moorberg-Crouse.lingua#r_0SZCCMN5DZ5P9JTQ9GS0E5Z5G9", #soil-science "Completion-and-further-study.lingua#r_6JJ4QANSZNBPR4NVE3MEJP3NFZ") { r_3WT14ZWHPSQ5QG8PS0T11JT9Y9
+**Read:** [Soils Laboratory Manual, K-State Edition — Colby J. Moorberg and David A. Crouse](../sources/Soils-Laboratory-Manual-Moorberg-Crouse.lingua#r_0SZCCMN5DZ5P9JTQ9GS0E5Z5G9). Use public Embrapa profile descriptions or a published soil survey containing measured organic carbon, depth, bulk density and coarse fragments. Select three profiles before calculating stocks, identify changes of method and compare observed stocks at equivalent fine-earth mass. An imputed density is an additional source of model error.
+
+**Work:** Archive survey pages, numerical transcription, units, exclusions and code. Recalculate under plausible density bounds and with one horizon held out. Revise the landscape claim if the ordering changes, and describe where new measurements would most reduce uncertainty.
+
+**Continue:** [Complete the soil science investigation](Completion-and-further-study.lingua#r_6JJ4QANSZNBPR4NVE3MEJP3NFZ).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_3WT14ZWHPSQ5QG8PS0T11JT9Y9

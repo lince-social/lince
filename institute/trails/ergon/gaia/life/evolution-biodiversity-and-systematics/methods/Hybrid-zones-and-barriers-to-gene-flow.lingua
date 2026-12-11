@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Hybrid zones and barriers to gene flow (@evolution-biodiversity-and-systematics-methods-hybrid-zones-and-barriers-to-gene-flow: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Understanding-Evolution-UCMP.lingua#r_2GCBRRKTJA6Q07VMZ3SVJ7AX02", #evolution-biodiversity-and-systematics "Inferring-trees-from-characters.lingua#r_1AP4JMRSBSTZJZSTC9Z8C2DKFV") { r_3H8S3X6P2PERKN4MH9DAMB0EKH
+**Read:** [Understanding Evolution, Evolution 101 — University of California Museum of Paleontology](../sources/Understanding-Evolution-UCMP.lingua#r_2GCBRRKTJA6Q07VMZ3SVJ7AX02). A narrow trait cline can reflect limited dispersal, selection or historical contact. If frequencies across three distances are 0.1,0.5,0.9, the middle value alone distinguishes none of these. An independently measured dispersal scale constrains the possibilities.
+
+**Work:** Plot clines with identical midpoints and different widths. Compare independent morphological traits and ancestry data, and identify conditions under which concordance supports a barrier.
+
+**Continue:** [Inferring trees from characters](Inferring-trees-from-characters.lingua#r_1AP4JMRSBSTZJZSTC9Z8C2DKFV).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_3H8S3X6P2PERKN4MH9DAMB0EKH

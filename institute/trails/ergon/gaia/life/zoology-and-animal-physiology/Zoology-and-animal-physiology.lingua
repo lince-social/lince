@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Allometry-and-the-choice-of-comparative-unit.lingua"
+Import "research/Lifespan-sampling-and-survival-inference.lingua"
+Import "research/Independent-comparison-of-Brazilian-animal-form-and-ecology.lingua"
+
+Import "methods/Comparing-invertebrate-body-plans.lingua"
+Import "methods/Molluscs-arthropods-and-locomotor-support.lingua"
+Import "methods/Comparative-digestive-strategies-and-assimilation.lingua"
+Import "methods/Sensory-ecology-and-stimulus-detection.lingua"
+Import "methods/Comparative-respiration-and-circulation.lingua"
+Import "methods/Osmoregulation-and-water-balance.lingua"
+Import "methods/Life-cycles-and-allocation-tradeoffs.lingua"
+Import "methods/Investigation-analysing-repeated-growth-measurements.lingua"
+
 Import "Sources.lingua"
 Import "foundations/An-animal-question-form-function-and-environment.lingua"
 Import "foundations/Animal-body-plans-and-phylogeny.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Osmoregulation-and-excretion.lingua"
 Import "foundations/Skeletons-muscles-and-locomotion.lingua"
 Import "foundations/Behaviour-reproduction-and-life-histories.lingua"
 
-Zoology and animal physiology (@zoology-and-animal-physiology: 0, is #chapter, #outline, #zoology-and-animal-physiology "foundations/An-animal-question-form-function-and-environment.lingua#r_1E026JKNV48NHRCX49BQCVXJZ4") { r_3V7DRSGZ0Z5K1R2FR5BZPC75VY
+Zoology and animal physiology (@zoology-and-animal-physiology: 0, is #chapter, #zoology-and-animal-physiology "foundations/An-animal-question-form-function-and-environment.lingua#r_1E026JKNV48NHRCX49BQCVXJZ4") { r_3V7DRSGZ0Z5K1R2FR5BZPC75VY
 Zoology studies animal diversity and biology, including how animal bodies function and behave. The material connects anatomy, development, physiology, behaviour, reproduction, and adaptation with comparative methods, explaining relationships between organisms, environments, and the demands of maintaining animal life.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -37,6 +51,31 @@ Zoology studies animal diversity and biology, including how animal bodies functi
 *Next breadth-first step.* Comparative nutrition and the endocrine system, which complete the physiological problems of this block, then the functional anatomy of arthropods and vertebrates.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 16 .lingua file(s)` with no errors; the link and identity script reported 0 faults over this folder and, over the whole `institute/trails/ergon` tree, no fault involving this folder (its 513 faults are duplicate Record definitions already present on main, in `gaia/nutrition/`); every new `@zoo-` slug was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: surface ×4 and volume ×8 for doubled lengths, surface-to-volume ratio ×1/3 and ×1/10 for the exercise factors; 102 989 arthropod species and 22 149 others in the 2024 catalogue; basal metabolic rates about 1690 kcal/day (24.2 per kg) at 70 kg, 5.05 (168 per kg) at 30 g, 35 200 (8.8 per kg) at 4 t, 234 (46.8 per kg) at 5 kg, and 7400 (14.8 per kg) at 500 kg, with a per-kilogram ratio of 6.95 between mouse and human; convective loss 252 W and 630 W, insulation 60 and 30 W m⁻²; cardiac output 4.9 L/min, oxygen content 197 mL/L, delivery 965 mL/min and about 2960 mL/min in the exercise case; osmotic pressures 7.73 bar, 23.5 bar, and 7.19 bar for the pond exercise; walk–run speeds 2.10, 0.70, and 2.71 m/s. Sources inspected on 2026-12-10: *Biology 2e* chapter titles and the outlines of chapters 27–29, 33–34, 38–41, 43, and 45, with the headings of section 33.1; the Hanover book's chapter list and licence; the Animal Diversity Web home and About pages; the Boeger and colleagues article in SciELO and the 2025 note's counts; the LibreTexts Portuguese section lists for the animal chapters. Not inspected: fauna.jbrj.gov.br (bot check), Kleiber's paper, the eCampusOntario books, full section texts. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Comparing invertebrate body plans](methods/Comparing-invertebrate-body-plans.lingua#r_0MKYAV8XGD6RBJFF3PH8562HEW) | Animal Diversity Web — University of Michigan |
+| [Molluscs arthropods and locomotor support](methods/Molluscs-arthropods-and-locomotor-support.lingua#r_6J2F5TC014M66W1DD5CSBR7ZDV) | Animal Diversity Web — University of Michigan |
+| [Comparative digestive strategies and assimilation](methods/Comparative-digestive-strategies-and-assimilation.lingua#r_5RXH55XKBV90HWB60V30BW6149) | Comparative Anatomy and Physiology of Animals — Hanover College course book remixed from OpenStax, LibreTexts |
+| [Sensory ecology and stimulus detection](methods/Sensory-ecology-and-stimulus-detection.lingua#r_2MESW32NADRSQJCCJ24MAPYWZS) | Comparative Anatomy and Physiology of Animals — Hanover College course book remixed from OpenStax, LibreTexts |
+| [Comparative respiration and circulation](methods/Comparative-respiration-and-circulation.lingua#r_2T82AR0H0JD60RQ2ST7BTCXWBC) | Biology 2e, chapters 27–29, 33–34, 38–41, 43, and 45 — Clark, Douglas, and Choi, OpenStax |
+| [Osmoregulation and water balance](methods/Osmoregulation-and-water-balance.lingua#r_58A5J0YVZ91TRKEDNB8NJFD547) | Biology 2e, chapters 27–29, 33–34, 38–41, 43, and 45 — Clark, Douglas, and Choi, OpenStax |
+| [Life cycles and allocation tradeoffs](methods/Life-cycles-and-allocation-tradeoffs.lingua#r_67P28RZA3TQKBBKAW09MC1ZMFV) | Animal Diversity Web — University of Michigan |
+| [Investigation analysing repeated growth measurements](methods/Investigation-analysing-repeated-growth-measurements.lingua#r_3K289G8K0YWR98QYC9BC95H1YB) | Biology 2e, chapters 27–29, 33–34, 38–41, 43, and 45 — Clark, Douglas, and Choi, OpenStax |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Allometry and the choice of comparative unit](research/Allometry-and-the-choice-of-comparative-unit.lingua#r_42BBTD0R0ESN78ZAF8X89T8FRM) | Comparative Anatomy and Physiology of Animals — Hanover College course book remixed from OpenStax, LibreTexts |
+| [Lifespan sampling and survival inference](research/Lifespan-sampling-and-survival-inference.lingua#r_0P0FYKZG65MNS7Z4ER3PZZJXG2) | Animal Diversity Web — University of Michigan |
+| [Independent comparison of Brazilian animal form and ecology](research/Independent-comparison-of-Brazilian-animal-form-and-ecology.lingua#r_5YHRJ9514GQJYV4JR9048P1V74) | Catálogo Taxonômico da Fauna do Brasil: setting the baseline knowledge on the animal diversity in Brazil — Boeger, Valim, and about 625 co-authors, Zoologia 2024 |
+
+**Completion and further work.** [Complete the zoology and animal physiology investigation](research/Completion-and-further-study.lingua#r_0GQGQ7BFTFATF4AZYD5S5DEWA5) links the project evidence to [Ecology and conservation biology](../ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3), [Evolution, biodiversity, and systematics](../evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM). Compare a Brazilian biome field observation with a size-adjusted public physiological dataset. Reanalyse within sister groups, identify an unmeasured exposure, and revise the causal limit of the original biogeographic interpretation. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_3V7DRSGZ0Z5K1R2FR5BZPC75VY
 
 Extension @zoology-and-animal-physiology "lince.vocabulary" {

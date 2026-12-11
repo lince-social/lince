@@ -1,0 +1,11 @@
+Import "../Biotechnology-and-bioprocess-science.lingua"
+
+Distinguishing a design benchmark from operating data (@biotechnology-and-bioprocess-science-research-distinguishing-a-design-benchmark-from-operating-data: 0, is #chapter, #part-of @biotechnology-and-bioprocess-science, #source "../sources/MIT-10-442-Biochemical-Engineering.lingua#r_1M82DYSN5TPCZBGF4K3C8JCNRD", #biotechnology-and-bioprocess-science "Independent-audit-of-resource-and-price-assumptions-in-a-public-design.lingua#r_27MSNPEKDF22RZJ2HAT58Q2WDY") { r_6EX01QTG9H0JDKTM1MN6BWZNQB
+**Read:** [Biochemical Engineering — Kristala L. Jones Prather, MIT 10.442, Spring 2005](../sources/MIT-10-442-Biochemical-Engineering.lingua#r_1M82DYSN5TPCZBGF4K3C8JCNRD). The [2011 NREL corn-stover economic design](https://research-hub.nlr.gov/en/publications/process-design-and-economics-for-biochemical-conversion-of-lignoc/) pairs 2,205 dry US tons per day with 79 US gallons per dry ton, implying 174,195 gallons per operating day. The reported $2.15 per gallon is a modelled selling price in 2007 dollars. Neither number is a measured market return.
+
+**Work:** Convert the daily result to an annual figure at two stated operating fractions. Separate unit conversion, interpolation, process assumptions and financial assumptions. Give the independent production evidence required to call a figure measured.
+
+**Continue:** [Independent audit of resource and price assumptions in a public design](Independent-audit-of-resource-and-price-assumptions-in-a-public-design.lingua#r_27MSNPEKDF22RZJ2HAT58Q2WDY).
+
+**Return:** [Biotechnology and bioprocess science](../Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B).
+} r_6EX01QTG9H0JDKTM1MN6BWZNQB

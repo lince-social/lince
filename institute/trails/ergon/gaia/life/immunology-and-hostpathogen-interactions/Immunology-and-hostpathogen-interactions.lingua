@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Bayesian-interpretation-and-the-choice-of-reference-population.lingua"
+Import "research/Time-since-observation-and-imperfect-immune-correlates.lingua"
+Import "research/Independent-audit-of-a-national-immunisation-claim.lingua"
+
+Import "methods/Lymphoid-tissue-and-the-interpretation-of-cell-counts.lingua"
+Import "methods/Immune-signals-and-tissue-context.lingua"
+Import "methods/Complement-and-regulated-host-protection.lingua"
+Import "methods/Antigen-recognition-and-presentation-as-evidence.lingua"
+Import "methods/Mucosal-immunity-and-the-microbiota.lingua"
+Import "methods/Vaccine-coverage-and-a-denominator-that-changes.lingua"
+Import "methods/Immune-mediated-disorders-and-comparative-evidence.lingua"
+Import "methods/Investigation-resolving-disagreements-about-vaccine-coverage.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-host-its-microbes-and-a-question.lingua"
 Import "foundations/Barriers-innate-recognition-and-complement.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Memory-vaccination-and-population-immunity.lingua"
 Import "foundations/Host-pathogen-balance-and-immune-dysfunction.lingua"
 Import "foundations/Antibody-tests-and-immunological-evidence.lingua"
 
-Immunology and host–pathogen interactions (@immunology-and-hostpathogen-interactions: 0, is #chapter, #outline, #immunology-and-hostpathogen-interactions "foundations/A-host-its-microbes-and-a-question.lingua#r_0VNQ04GTT5ZW806W6Z79JEM0S8") { r_0R6YM4J47VRR2MSX43T1HT8EVZ
+Immunology and host–pathogen interactions (@immunology-and-hostpathogen-interactions: 0, is #chapter, #immunology-and-hostpathogen-interactions "foundations/A-host-its-microbes-and-a-question.lingua#r_0VNQ04GTT5ZW806W6Z79JEM0S8") { r_0R6YM4J47VRR2MSX43T1HT8EVZ
 Immunology studies biological recognition, defence, and regulation, including interactions between hosts, microbes, and their environments. This material connects innate and adaptive immunity, inflammation, immune memory, host–pathogen relationships, vaccines, and experimental methods with infection biology and the evidence used to investigate protective responses, immune dysfunction, and biological interventions.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -39,6 +53,31 @@ Immunology studies biological recognition, defence, and regulation, including in
 *Next breadth-first step.* Lymphoid organs, lymphocyte traffic, and cytokine signalling, which deepen the adaptive-immunity block, then mucosal immunity and the microbiota, which connect to microbiology.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 18 .lingua file(s)` with no errors; the link and identity script reported 0 faults over this folder and, over the whole `institute/trails/ergon` tree, no fault involving this folder (its 513 faults are duplicate Record definitions already present on main, in `gaia/nutrition/`); every new `@imm-` slug was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: growth 100 × 2²⁴ ≈ 1.68 × 10⁹; cascade 10³; fever factor 2^0.2 ≈ 1.149; 5520 heavy chains, 320 light chains, about 1.77 × 10⁶ pairs; 20⁹ ≈ 5.12 × 10¹¹ peptides and about 5120 per receptor for 10⁸ receptors; bound fractions 0.091, 0.5, and 0.909; immunity thresholds 0.917–0.944 and coverage 0.945–0.974, and 0.5, 0.75, 0.875 for R₀ = 2, 4, 8; positive predictive values 0.492 at 2 % prevalence and 0.922 at 20 %, negative predictive value 0.999, and 0.193, 0.795, and 0.488 for the exercise variants. Sources inspected on 2026-12-10: OpenStax *Microbiology* preface and the outlines of chapters 15 and 17–20; *Biology 2e* chapter 42 outline and licence; the HST.176 course home and lecture-notes table; the ARCA records of the Fiocruz chapter and volume and the chapter's headings; the WHO page; the Ministry of Health page and its licence; the LibreTexts Portuguese chapter 42 section list. Not inspected: *Anatomy and Physiology 2e* chapter 21 beyond its first section, HST.176 note files, NCBI Bookshelf books, full section texts. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Lymphoid tissue and the interpretation of cell counts](methods/Lymphoid-tissue-and-the-interpretation-of-cell-counts.lingua#r_2CNFMV7YNZTQVNTH20C9CFME9C) | Imunologia — Teva, Fernandez, and Silva, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz |
+| [Immune signals and tissue context](methods/Immune-signals-and-tissue-context.lingua#r_7AV1PBZM6WBFBZJQ38GS2EX4CM) | Imunologia — Teva, Fernandez, and Silva, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz |
+| [Complement and regulated host protection](methods/Complement-and-regulated-host-protection.lingua#r_32N9VAZHAARMK8944666NRC6S8) | Biology 2e, chapter 42 The Immune System — Clark, Douglas, and Choi, OpenStax |
+| [Antigen recognition and presentation as evidence](methods/Antigen-recognition-and-presentation-as-evidence.lingua#r_2P5TXWABZMMJ4Z13XY2WGDCFDS) | Biology 2e, chapter 42 The Immune System — Clark, Douglas, and Choi, OpenStax |
+| [Mucosal immunity and the microbiota](methods/Mucosal-immunity-and-the-microbiota.lingua#r_0RF3QRK79ASRAY0H3JY4GFW4M8) | Imunologia — Teva, Fernandez, and Silva, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz |
+| [Vaccine coverage and a denominator that changes](methods/Vaccine-coverage-and-a-denominator-that-changes.lingua#r_1XF70Q7ZEXY7EMABRS4NFDQC40) | Vacinação — Ministério da Saúde, Brasil |
+| [Immune-mediated disorders and comparative evidence](methods/Immune-mediated-disorders-and-comparative-evidence.lingua#r_4NZ1K6K76YCP4FDVZAPQAAJXNZ) | Imunologia — Teva, Fernandez, and Silva, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz |
+| [Investigation resolving disagreements about vaccine coverage](methods/Investigation-resolving-disagreements-about-vaccine-coverage.lingua#r_0HF8RHA7SNSHP5726ZZX0K811D) | Vacinação — Ministério da Saúde, Brasil |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Bayesian interpretation and the choice of reference population](research/Bayesian-interpretation-and-the-choice-of-reference-population.lingua#r_6A3XYE4G6RCJDQHNFQ6HFWN4M5) | Biology 2e, chapter 42 The Immune System — Clark, Douglas, and Choi, OpenStax |
+| [Time since observation and imperfect immune correlates](research/Time-since-observation-and-imperfect-immune-correlates.lingua#r_0EWRVP14834RS6WJHEXACA2SRE) | Imunologia — Teva, Fernandez, and Silva, in Conceitos e métodos para formação de profissionais em laboratórios de saúde, volume 4, Fiocruz |
+| [Independent audit of a national immunisation claim](research/Independent-audit-of-a-national-immunisation-claim.lingua#r_0AXHH7PVWCR8J5A6MFWA6WSM5R) | Vacinação — Ministério da Saúde, Brasil |
+
+**Completion and further work.** [Complete the immunology and host–pathogen interactions investigation](research/Completion-and-further-study.lingua#r_2KFYM678R0QNRBMY19T4RJQPQ7) links the project evidence to [Human anatomy and physiology](../human-anatomy-and-physiology/Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ), [Environmental systems science](../../earth/environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6). Connect an anonymised published aggregate distribution to the coverage evidence without treating diversity, uptake and protection as interchangeable outcomes. Evaluate one alternative grouping and show what it does to the numerical result. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_0R6YM4J47VRR2MSX43T1HT8EVZ
 
 Extension @immunology-and-hostpathogen-interactions "lince.vocabulary" {

@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Independent Brazilian conservation evidence audit (@ecology-and-conservation-biology-research-independent-brazilian-conservation-evidence-audit: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/Livro-Vermelho-ICMBio-2018.lingua#r_0J8C2WWJDJW75YXJJGQWP9JW9N", #ecology-and-conservation-biology "Completion-and-further-study.lingua#r_2RK4S0R857564G7H027GM3G870") { r_5236K2PN64XEC18C4DKSC55RZM
+**Read:** [Livro Vermelho da Fauna Brasileira Ameaçada de Extinção 2018 — ICMBio](../sources/Livro-Vermelho-ICMBio-2018.lingua#r_0J8C2WWJDJW75YXJJGQWP9JW9N). Choose one public ICMBio taxon assessment and a separate dated occurrence dataset for a common, nonsensitive species. Resolve synonyms, remove spatial duplicates and retain coarse public locations. Compare the assessment’s stated evidence with your reproducible occupancy and habitat trend estimates.
+
+**Work:** Deliver a citation ledger, map at a privacy-preserving scale, code, observation-effort analysis and an independent held-out region. Revise the strongest risk claim after testing grid size and incomplete monitoring. Distinguish your interpretation from an official reassessment.
+
+**Continue:** [Complete the ecology and conservation biology investigation](Completion-and-further-study.lingua#r_2RK4S0R857564G7H027GM3G870).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_5236K2PN64XEC18C4DKSC55RZM

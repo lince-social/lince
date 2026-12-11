@@ -1,0 +1,11 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Convective organisation and tropical cyclone energy (@meteorology-and-atmospheric-science-methods-convective-organisation-and-tropical-cyclone-energy: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N", #meteorology-and-atmospheric-science "Observing-systems-represent-different-atmospheric-volumes.lingua#r_14F012069B0HMNDMDNKMDTJ88T") { r_5WQKVVY4AJ68DA0D3XASBYACDC
+**Read:** [Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull](../sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N). Stull chapters 14 and 16 distinguish parcel buoyancy, shear and storm-scale organisation. If CAPE is 1000 J/kg, the frictionless upper bound sqrt(2 CAPE) is 44.7 m/s. Entrainment, water loading and pressure perturbations prevent this bound from predicting actual local winds.
+
+**Work:** Explain how equal CAPE with different vertical shear can produce different organisation. Contrast a local updraft energy budget with a tropical cyclone’s surface enthalpy and dissipation budgets.
+
+**Continue:** [Observing systems represent different atmospheric volumes](Observing-systems-represent-different-atmospheric-volumes.lingua#r_14F012069B0HMNDMDNKMDTJ88T).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_5WQKVVY4AJ68DA0D3XASBYACDC

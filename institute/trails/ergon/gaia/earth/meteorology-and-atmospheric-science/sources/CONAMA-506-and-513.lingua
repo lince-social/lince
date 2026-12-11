@@ -1,0 +1,7 @@
+Import "../Sources.lingua"
+
+CONAMA air quality standards and amendments (@atmo-conama-506-and-513: 0, is #reference, #part-of @atmo-sources) { r_6RSANZSZTKPY8AFEKHQX0FN2AD
+Portuguese. The [official 506/2024 entry](https://conama.mma.gov.br/index.php?id=756&option=com_sisconama&view=atonormativo) identifies the national standards and the sections and Annex I it replaces in Resolution 491/2018. The [CONAMA acts register](https://conama.mma.gov.br/atos-normativos-sistema) reports that 513/2026 also revokes article 9 and Annex II of 491. Consult the dated act and annex matching the observation. Compare the averaging period before comparing an observed concentration. Checked 2026-12-11. The register identifies partial revocations; it does not justify treating every clause of 491 as current.
+
+**Return:** [Meteorology sources](../Sources.lingua#r_46GN75SHCPDTVKXR8NZGZHHW6W).
+} r_6RSANZSZTKPY8AFEKHQX0FN2AD

@@ -1,0 +1,11 @@
+Import "../Genetics-and-genomics.lingua"
+
+From transcript evidence to a plant gene model (@genetics-and-genomics-methods-from-transcript-evidence-to-a-plant-gene-model: 0, is #chapter, #part-of @genetics-and-genomics, #source "../sources/Biology-2e-Genetics-OpenStax.lingua#r_58CEAS2BWWWX2CGGNKKM5J89DZ", #genetics-and-genomics "Mendelian-segregation-and-tetrad-evidence.lingua#r_66ZBBMP9TM5RTKCMC9P8B2J9QJ") { r_4XW23Q0XXDGARY179GY5JXKYYZ
+**Read:** [Biology 2e, unit 3 Genetics — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Genetics-OpenStax.lingua#r_58CEAS2BWWWX2CGGNKKM5J89DZ). A plant transcript represented by three exons can have multiple mature forms. If exons A, B and C are 90,60 and 120 bases long, ABC and AC mature transcripts are 270 and 210 bases before accounting for untranslated ends outside the model. Transcript proportions distinguish usage from total gene abundance.
+
+**Work:** Build two hypothetical tissue summaries with identical total counts but different isoform ratios. Identify evidence needed to distinguish alternative processing from ambiguous annotation.
+
+**Continue:** [Mendelian segregation and tetrad evidence](Mendelian-segregation-and-tetrad-evidence.lingua#r_66ZBBMP9TM5RTKCMC9P8B2J9QJ).
+
+**Return:** [Genetics and genomics](../Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC).
+} r_4XW23Q0XXDGARY179GY5JXKYYZ

@@ -1,0 +1,19 @@
+Import "../Natural-hazards-and-disaster-science.lingua"
+
+Complete the natural hazards and disaster science investigation (@natural-hazards-and-disaster-science-completion: 0, is #chapter, #part-of @natural-hazards-and-disaster-science) { r_48GRR75E952JJKC44FFZXQ71JC
+**Review:** [Independent Brazilian assessment of warning reach and loss](Independent-Brazilian-assessment-of-warning-reach-and-loss.lingua#r_64B3209P8MR6DX3Y1T3MHTXJMR). A teaching asset valued at 100 units loses 10% under hazard A, 30% under B and 50% under both. With marginal event probabilities 0.2 and 0.1 and joint probability j, expected loss is 5+10j. Independence gives 5.2 units. No event, A alone, B alone and both exhaust the possible outcomes.
+
+**Demonstrate:** Run the finite model below, derive valid bounds on j and compare mean and tail loss. Distinguish the factual-to-counterfactual probability ratio in a climate attribution study from the contribution of exposure, vulnerability and historical reporting.
+
+```python
+for joint in (0.0,0.02,0.05,0.1):
+    probabilities = [0.7+joint, 0.2-joint, 0.1-joint, joint]
+    losses = [0, 10, 30, 50]
+    assert abs(sum(probabilities)-1)<1e-12 and min(probabilities)>=0
+    print(joint, sum(p*x for p,x in zip(probabilities,losses)), probabilities[-1])
+```
+
+**Continue:** [Meteorology and atmospheric science](../../meteorology-and-atmospheric-science/Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH), [Hydrology and water science](../../hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+
+**Return:** [Natural hazards and disaster science](../Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_48GRR75E952JJKC44FFZXQ71JC

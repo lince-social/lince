@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Competing-computational-models-of-perception.lingua"
+Import "research/Repeated-observations-and-individual-variation.lingua"
+Import "research/Independent-criticism-of-a-behavioural-inference.lingua"
+
+Import "methods/Localising-a-signal-in-sensory-and-motor-pathways.lingua"
+Import "methods/Synaptic-currents-and-membrane-time-constants.lingua"
+Import "methods/Auditory-coding-and-frequency-discrimination.lingua"
+Import "methods/Somatosensation-and-population-coding.lingua"
+Import "methods/Vision-and-ambiguous-sensory-evidence.lingua"
+Import "methods/Motor-feedback-prediction-and-delay.lingua"
+Import "methods/Learning-memory-and-the-unit-of-evidence.lingua"
+Import "methods/Investigation-measuring-sensitivity-and-response-criterion.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-question-about-mind-brain-and-levels.lingua"
 Import "foundations/Neurons-glia-and-the-resting-potential.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Learning-and-plasticity.lingua"
 Import "foundations/Memory-systems-and-the-hippocampus.lingua"
 Import "foundations/Cognition-representation-and-models.lingua"
 
-Neuroscience and cognitive science (@neuroscience-and-cognitive-science: 0, is #chapter, #outline, #neuroscience-and-cognitive-science "foundations/A-question-about-mind-brain-and-levels.lingua#r_1H3V3NHGJPH46TRYX2DC3VWKJY") { r_13CGJGRFBS2ACJ69T0KCP7GZAQ
+Neuroscience and cognitive science (@neuroscience-and-cognitive-science: 0, is #chapter, #neuroscience-and-cognitive-science "foundations/A-question-about-mind-brain-and-levels.lingua#r_1H3V3NHGJPH46TRYX2DC3VWKJY") { r_13CGJGRFBS2ACJ69T0KCP7GZAQ
 Neuroscience investigates nervous systems; cognitive science studies processes such as perception, learning, memory, language, and reasoning. The material connects neural biology, behaviour, psychology, computation, and experimental methods, exploring how different explanatory levels contribute to understanding cognition.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -37,6 +51,31 @@ Neuroscience investigates nervous systems; cognitive science studies processes s
 *Next breadth-first step.* Motor systems and the autonomic nervous system, which close the loop from sensation to action and connect to zoology and human physiology, then attention and executive function.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 18 .lingua file(s)` with no errors; the link and identity script reported 0 faults over this folder and, over the whole `institute/trails/ergon` tree, no fault involving this folder (its 513 faults are duplicate Record definitions already present on main, in `gaia/nutrition/`); every new `@ncs-` slug was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: 2000 kcal/day ≈ 96.9 W and 19.4 W for 20 %; RT/F ≈ 26.7 mV at 310.15 K; Goldman–Hodgkin–Katz −67.3 mV, −58.8 mV with doubled sodium permeability, +54.4 mV with sodium at 20 times potassium; τ = 20 ms; conduction 17 ms against 1 s over 1 m, and 18.75 ms against 0.75 s over 1.5 m; integrate-and-fire intervals 27.7 ms (36 Hz) and 13.9 ms (72 Hz), and 18, 55, and 140 Hz for the exercise inputs; Weber steps 2 g, 20 g, 1 and 100 units; Rescorla–Wagner sequences 0.3, 0.51, 0.657, 0.760, 0.832 and 0.7, 0.49, 0.343, and 0.1 to 0.410 for the slower rate; retention 0.61, 0.03, 0.50, and 0.22, 0.55, 0.74 at three days; cue weights 0.2 and 0.8, estimate 13.2 cm, σ 0.89 cm, and 0.69, 11.2 cm, 1.66 cm with blurring; Nyquist 125 Hz. Sources inspected on 2026-12-10: the *Psychology 2e* preface and outlines of chapters 3 and 5–8; *Biology 2e* outlines of chapters 35 and 36; the *Neuroscience Online* home page and table of contents; the *Neuronal Dynamics* index and Part I section list; the encyclopedia entry's metadata and headings; the LibreTexts Portuguese section lists for chapters 35 and 36; the USP catalogue page. Not inspected: the USP book's chapters, full section and chapter texts, MIT neuroscience courses, NCBI Bookshelf books. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Localising a signal in sensory and motor pathways](methods/Localising-a-signal-in-sensory-and-motor-pathways.lingua#r_3BY7A9ACFFQ823FMMKD61V32MZ) | Neuroscience Online, an electronic textbook for the neurosciences — Department of Neurobiology and Anatomy, McGovern Medical School at UTHealth Houston |
+| [Synaptic currents and membrane time constants](methods/Synaptic-currents-and-membrane-time-constants.lingua#r_2Y61F39VGAMAAR2PWTKWTMC06X) | Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition |
+| [Auditory coding and frequency discrimination](methods/Auditory-coding-and-frequency-discrimination.lingua#r_6CXQCX0Z4DP8WCHB8Y2QQC2XER) | Neuroscience Online, an electronic textbook for the neurosciences — Department of Neurobiology and Anatomy, McGovern Medical School at UTHealth Houston |
+| [Somatosensation and population coding](methods/Somatosensation-and-population-coding.lingua#r_200BDVHSHMYXVQND9G334F0FC4) | Neuroscience Online, an electronic textbook for the neurosciences — Department of Neurobiology and Anatomy, McGovern Medical School at UTHealth Houston |
+| [Vision and ambiguous sensory evidence](methods/Vision-and-ambiguous-sensory-evidence.lingua#r_1364PV6H00ZQNJ45Q7GZQAK5RJ) | Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax |
+| [Motor feedback prediction and delay](methods/Motor-feedback-prediction-and-delay.lingua#r_6P9JJG2Z7TXRTT3CMP4J5PVSQ7) | Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition |
+| [Learning memory and the unit of evidence](methods/Learning-memory-and-the-unit-of-evidence.lingua#r_274CJJTDWQDRY408H6CYBQ47JH) | Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax |
+| [Investigation measuring sensitivity and response criterion](methods/Investigation-measuring-sensitivity-and-response-criterion.lingua#r_2B1E79MCKG5RZ8NQZRAQZDNF6E) | Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Competing computational models of perception](research/Competing-computational-models-of-perception.lingua#r_5N9PJH38AX60QZSD05HHNNAQ6A) | Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition |
+| [Repeated observations and individual variation](research/Repeated-observations-and-individual-variation.lingua#r_11K6TPDPTAJ2899GWFHAP74PS1) | Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax |
+| [Independent criticism of a behavioural inference](research/Independent-criticism-of-a-behavioural-inference.lingua#r_66NV3XBXHQQV8P3HK4QMSQEVSN) | Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax |
+
+**Completion and further work.** [Complete the neuroscience and cognitive science investigation](research/Completion-and-further-study.lingua#r_3GX8M5BXN2199V8WDTQYE8A601) links the project evidence to [Human anatomy and physiology](../human-anatomy-and-physiology/Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ), [Bioinformatics and computational biology](../bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC). Compare a published single-neuron trace against a passive and active model. Explain how coding, a learned association and a cognitive task description operate at different explanatory levels, and compare predictions on held-out behavioural observations. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_13CGJGRFBS2ACJ69T0KCP7GZAQ
 
 Extension @neuroscience-and-cognitive-science "lince.vocabulary" {

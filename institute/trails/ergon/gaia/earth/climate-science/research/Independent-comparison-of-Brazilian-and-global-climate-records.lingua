@@ -1,0 +1,11 @@
+Import "../Climate-science.lingua"
+
+Independent comparison of Brazilian and global climate records (@climate-science-research-independent-comparison-of-brazilian-and-global-climate-records: 0, is #chapter, #part-of @climate-science, #source "../sources/Normais-Climatologicas-INMET.lingua#r_2K9MCMB191Q1BFR6JCK3ZERCRX", #climate-science "Completion-and-further-study.lingua#r_3CW36JDXZCZQ8V59VWXYSFKMBK") { r_25PX28PX4NAJ3J9R50RDX2PAZQ
+**Read:** [Normais Climatológicas do Brasil — Instituto Nacional de Meteorologia](../sources/Normais-Climatologicas-INMET.lingua#r_2K9MCMB191Q1BFR6JCK3ZERCRX). Choose an INMET station with published normals for two overlapping or successive periods and a continuous station series with documented relocation history. Aggregate GISTEMP annual anomalies over matching periods. A station and the global field have different spatial support and baseline. A difference between their trends can arise from circulation, coverage or local development.
+
+**Work:** Archive station identifier, original tables, units, missing-year masks and baseline. Recalculate against common years, inspect an independent neighbouring series and test one documented break. Deliver original and revised claims with a graph and code. Return to climate variability if the result changes sign under a different period.
+
+**Continue:** [Complete the climate science investigation](Completion-and-further-study.lingua#r_3CW36JDXZCZQ8V59VWXYSFKMBK).
+
+**Return:** [Climate science](../Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+} r_25PX28PX4NAJ3J9R50RDX2PAZQ

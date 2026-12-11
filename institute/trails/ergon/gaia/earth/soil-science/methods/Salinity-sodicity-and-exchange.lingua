@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Salinity sodicity and exchange (@soil-science-methods-salinity-sodicity-and-exchange: 0, is #chapter, #part-of @soil-science, #source "../sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G", #soil-science "Carbon-stocks-on-a-common-soil-mass.lingua#r_1RMFRJMS9NSKZ530V7KDJVER21") { r_1XS8RX1X1RJVEB6NR8V87DCKFC
+**Read:** [Introduction to Soil Science, second edition — Amber Anderson and Rivka Fidel](../sources/Introduction-to-Soil-Science-Anderson-Fidel.lingua#r_0PXD0Z7BGXX8RTV39GV6J8D67G). Use the salinity and exchange discussion. In exchange units, Na = 3 and total exchange capacity = 20 cmol charge/kg give an exchangeable sodium percentage of 15. Electrical conductivity measures dissolved ionic charge transport and cannot be derived from this percentage.
+
+**Work:** Compare two soils with equal exchange percentages but different solution conductivities. Predict the direction of dispersion when electrolyte concentration changes and specify the assumptions.
+
+**Continue:** [Carbon stocks on a common soil mass](Carbon-stocks-on-a-common-soil-mass.lingua#r_1RMFRJMS9NSKZ530V7KDJVER21).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_1XS8RX1X1RJVEB6NR8V87DCKFC

@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Propagating covariance through an image index (@remote-sensing-and-earth-observation-research-propagating-covariance-through-an-image-index: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3", #remote-sensing-and-earth-observation "Reading-policy-claims-against-a-revised-mapped-series.lingua#r_2HV0TQNSCYEQ573S37Z25QP1TD") { r_6QGT6FWNR1RVV8A05QGSZAXBMN
+**Read:** [Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey](../sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3). For D = (N−R)/(N+R), the derivatives are 2R/(N+R)² and −2N/(N+R)². At N = 0.5 and R = 0.1 these are 0.556 and −2.778. Independent uncertainties of 0.02 each give a first-order standard uncertainty near 0.057. Positive cross-band covariance lowers it because the derivatives have opposite signs.
+
+**Work:** Derive the full covariance expression. Test it against equal multiplicative gain errors analytically. Evaluate low-signal water pixels and decide when a linear approximation is unreliable.
+
+**Continue:** [Reading policy claims against a revised mapped series](Reading-policy-claims-against-a-revised-mapped-series.lingua#r_2HV0TQNSCYEQ573S37Z25QP1TD).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_6QGT6FWNR1RVV8A05QGSZAXBMN

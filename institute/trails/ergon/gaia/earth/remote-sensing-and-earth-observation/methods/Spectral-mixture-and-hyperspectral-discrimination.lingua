@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Spectral mixture and hyperspectral discrimination (@remote-sensing-and-earth-observation-methods-spectral-mixture-and-hyperspectral-discrimination: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Processamento-de-Imagens-de-Sensoriamento-Remoto-Meneses.lingua#r_1CXYTQ0RPY05YTT7T5GMTFYPJ7", #remote-sensing-and-earth-observation "Terrain-surfaces-from-lidar-point-clouds.lingua#r_00NS38AWRGA9V2Z64S0V24Z48N") { r_0C70CMBVEKF9Y0H7YMEAKEZPET
+**Read:** [Processamento de imagens de sensoriamento remoto — Meneses, Almeida and Sano, editors](../sources/Processamento-de-Imagens-de-Sensoriamento-Remoto-Meneses.lingua#r_1CXYTQ0RPY05YTT7T5GMTFYPJ7). Read the hyperspectral selection in chapter 15. If endmember reflectances in a band are 0.1 for shade and 0.5 for sunlit vegetation, an observed 0.34 implies a vegetation fraction (0.34−0.1)/0.4 = 0.60 under linear areal mixing. A second band constrains whether those endmembers suffice.
+
+**Work:** For a second band with endmembers 0.05 and 0.25 predict the mixture. The observation is 0.21. Calculate the residual and propose an extra endmember or a physical alternative. Identify the observation that distinguishes them.
+
+**Continue:** [Terrain surfaces from lidar point clouds](Terrain-surfaces-from-lidar-point-clouds.lingua#r_00NS38AWRGA9V2Z64S0V24Z48N).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_0C70CMBVEKF9Y0H7YMEAKEZPET

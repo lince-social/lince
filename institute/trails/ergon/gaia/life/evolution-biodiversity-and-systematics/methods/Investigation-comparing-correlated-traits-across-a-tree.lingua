@@ -1,0 +1,22 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Investigation comparing correlated traits across a tree (@evolution-biodiversity-and-systematics-methods-investigation-comparing-correlated-traits-across-a-tree: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Phylogenetic-Comparative-Methods-Harmon.lingua#r_2J1MK0WBWXDRA2TVY45BM1JJ2M", #evolution-biodiversity-and-systematics "../research/Incomplete-lineage-sorting-and-gene-tree-discordance.lingua#r_7RFZFSYRNTXAFTRZ3DFMZ8J7ZN") { r_17861RC2BVBPT2NZ511FQEG34J
+**Read:** [Phylogenetic Comparative Methods: learning from trees — Luke J. Harmon](../sources/Phylogenetic-Comparative-Methods-Harmon.lingua#r_2J1MK0WBWXDRA2TVY45BM1JJ2M). Two sister pairs have body sizes [1,2] and [8,9] and trait values [4,3] and [10,9]. Pooling species suggests a positive trend, while within both pairs the larger species has the lower value. Relatedness changes the inferential unit.
+
+**Reproduce the worked comparison.** The sample covariance uses n−1. The two sister-pair slopes have the opposite sign. A single phylogeny with these four tips supplies only two independent within-pair comparisons of this type.
+
+```python
+from statistics import covariance
+size,trait = [1,2,8,9],[4,3,10,9]
+print(round(covariance(size,trait),3))
+print(tuple((trait[i+1]-trait[i])/(size[i+1]-size[i]) for i in (0,2)))
+```
+
+The expected output is `13.667, (-1.0, -1.0)`.
+
+**Work:** Calculate pooled covariance and the two within-pair differences. Repeat on a published tree with branch lengths and compare independent contrasts to the ordinary regression. Evaluate uncertainty in topology and interpretation.
+
+**Continue:** [Incomplete lineage sorting and gene-tree discordance](../research/Incomplete-lineage-sorting-and-gene-tree-discordance.lingua#r_7RFZFSYRNTXAFTRZ3DFMZ8J7ZN).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_17861RC2BVBPT2NZ511FQEG34J

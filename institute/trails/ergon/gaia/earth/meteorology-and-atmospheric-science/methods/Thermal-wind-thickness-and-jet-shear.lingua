@@ -1,0 +1,13 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Thermal wind thickness and jet shear (@meteorology-and-atmospheric-science-methods-thermal-wind-thickness-and-jet-shear: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/Atmosphere-Ocean-and-Climate-Dynamics-MIT-12-003.lingua#r_7CY3YN3KEJZTD21RQGHTAQ4MBF", #meteorology-and-atmospheric-science "Vorticity-advection-and-Rossby-propagation.lingua#r_1TEDETGR8WW0XB3826H2CH881Z") { r_7B87JR0ZS8YJ6J7PEDG7J0M8HZ
+**Read:** [Atmosphere, Ocean and Climate Dynamics — Raffaele Ferrari, MIT OpenCourseWare 12.003](../sources/Atmosphere-Ocean-and-Climate-Dynamics-MIT-12-003.lingua#r_7CY3YN3KEJZTD21RQGHTAQ4MBF). The hypsometric equation gives thickness proportional to mean virtual temperature times ln(p1/p2). A 5 K difference between two 1000–500 hPa columns gives a thickness contrast of (287/9.81)×5×ln 2 ≈ 101 m. Horizontal gradients in thickness therefore change geostrophic wind with height.
+
+**Additional reading:** [Atmospheric and oceanic fluid dynamics reading guide](../sources/Vallis-Geophysical-Fluid-Dynamics.lingua#r_2FZ9FM7G22S2HNBR998JJCEBW5).
+
+**Work:** Calculate the shear across 1000 km with f = 0.0001/s. Check the direction in each hemisphere and distinguish vertical wind shear from the wind itself.
+
+**Continue:** [Vorticity advection and Rossby propagation](Vorticity-advection-and-Rossby-propagation.lingua#r_1TEDETGR8WW0XB3826H2CH881Z).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_7B87JR0ZS8YJ6J7PEDG7J0M8HZ

@@ -1,3 +1,19 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Assimilation-weights-and-correlated-errors.lingua"
+Import "research/Comparing-a-numerical-forecast-with-climatology.lingua"
+Import "research/Independent-reconstruction-of-a-Brazilian-convective-episode.lingua"
+
+Import "methods/Cloud-activation-collision-and-ice-processes.lingua"
+Import "methods/The-atmospheric-boundary-layer-and-turbulent-fluxes.lingua"
+Import "methods/Curvature-acceleration-and-the-gradient-wind.lingua"
+Import "methods/Thermal-wind-thickness-and-jet-shear.lingua"
+Import "methods/Vorticity-advection-and-Rossby-propagation.lingua"
+Import "methods/The-South-American-monsoon-and-moisture-convergence.lingua"
+Import "methods/Convective-organisation-and-tropical-cyclone-energy.lingua"
+Import "methods/Observing-systems-represent-different-atmospheric-volumes.lingua"
+Import "methods/Dispersion-and-the-averaging-period-of-an-air-quality-observation.lingua"
+Import "methods/Investigation-integrating-signed-parcel-buoyancy.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Composition-and-vertical-structure.lingua"
 Import "foundations/Pressure-hydrostatic-balance-and-scale-height.lingua"
@@ -9,7 +25,7 @@ Import "foundations/Forces-winds-and-geostrophic-balance.lingua"
 Import "foundations/Air-masses-fronts-cyclones-and-forecasts.lingua"
 Import "thermodynamics/Thermodynamic-diagrams-potential-temperature-and-convective-energy.lingua"
 
-Meteorology and atmospheric science (@meteorology-and-atmospheric-science: 0, is #chapter, #outline, #meteorology-and-atmospheric-science "foundations/Composition-and-vertical-structure.lingua#r_4Y5X0X5806NC2QTRTGZ44P0VGK") { r_0PDR5YA2K07ZYX6QZ552Q50PDH
+Meteorology and atmospheric science (@meteorology-and-atmospheric-science: 0, is #chapter, #meteorology-and-atmospheric-science "foundations/Composition-and-vertical-structure.lingua#r_4Y5X0X5806NC2QTRTGZ44P0VGK") { r_0PDR5YA2K07ZYX6QZ552Q50PDH
 Atmospheric science studies the structure, motion, composition, and physical and chemical behaviour of the atmosphere. This material connects weather, clouds, aerosols, radiation, circulation, atmospheric reactions, transport, observation networks, and forecasting models, explaining how measurements and models investigate changing conditions and exchanges with land, water, and living systems.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -56,6 +72,33 @@ Atmospheric science studies the structure, motion, composition, and physical and
 *Verification.* `check.sh` on this folder: `checked 19 .lingua file(s)` with no error lines. `links.py` on this folder alone: `19 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5636 files, 0 faults`. Slug uniqueness grep for the four new `atmo-` slugs: one definition each. The route was followed by script from the entrance to the round-2 lesson, and no file refers to an unwritten lesson. Calculations in the written lesson checked with `python3 -I`: θ 307.1 K at 850 hPa and 20 °C, 320.8 K at 500 hPa and −10 °C; CAPE 845 J kg⁻¹ for a 3 K excess from 800 to 300 hPa; CIN −48 J kg⁻¹; updraft bound 41 m s⁻¹. No sensitive stop applies.
 
 **Continue:** [Describe the atmosphere’s composition and vertical structure](foundations/Composition-and-vertical-structure.lingua#r_4Y5X0X5806NC2QTRTGZ44P0VGK).
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Cloud activation collision and ice processes](methods/Cloud-activation-collision-and-ice-processes.lingua#r_2WHXHB6PF82MDZPA225GZFFB7X) | Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull |
+| [The atmospheric boundary layer and turbulent fluxes](methods/The-atmospheric-boundary-layer-and-turbulent-fluxes.lingua#r_33ZRWKRXPQQD4A8J5K8RXQTX20) | Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull |
+| [Curvature acceleration and the gradient wind](methods/Curvature-acceleration-and-the-gradient-wind.lingua#r_741SHEVQJX510AXTQS8T5M1F4P) | Atmosphere, Ocean and Climate Dynamics — Raffaele Ferrari, MIT OpenCourseWare 12.003 |
+| [Thermal wind thickness and jet shear](methods/Thermal-wind-thickness-and-jet-shear.lingua#r_7B87JR0ZS8YJ6J7PEDG7J0M8HZ) | Atmosphere, Ocean and Climate Dynamics — Raffaele Ferrari, MIT OpenCourseWare 12.003 |
+| [Vorticity advection and Rossby propagation](methods/Vorticity-advection-and-Rossby-propagation.lingua#r_1TEDETGR8WW0XB3826H2CH881Z) | Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull |
+| [The South American monsoon and moisture convergence](methods/The-South-American-monsoon-and-moisture-convergence.lingua#r_42AKHGQYNPHJ3X81Z99E59ZWRK) | Regimes de precipitação na América do Sul: uma revisão bibliográfica — Reboita, Gan, Rocha e Ambrizzi |
+| [Convective organisation and tropical cyclone energy](methods/Convective-organisation-and-tropical-cyclone-energy.lingua#r_5WQKVVY4AJ68DA0D3XASBYACDC) | Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull |
+| [Observing systems represent different atmospheric volumes](methods/Observing-systems-represent-different-atmospheric-volumes.lingua#r_14F012069B0HMNDMDNKMDTJ88T) | JetStream — the National Weather Service online weather school, NOAA |
+| [Dispersion and the averaging period of an air-quality observation](methods/Dispersion-and-the-averaging-period-of-an-air-quality-observation.lingua#r_1G0NR29PPDXMDV37482Z658ESV) | Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull |
+| [Investigation integrating signed parcel buoyancy](methods/Investigation-integrating-signed-parcel-buoyancy.lingua#r_7EGSBYW3KFFPYF2J2Q8JA8VJ6M) | Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Assimilation weights and correlated errors](research/Assimilation-weights-and-correlated-errors.lingua#r_3J1GV9F5ZPRRNVR0DA8C7W8J3E) | Atmosphere, Ocean and Climate Dynamics — Raffaele Ferrari, MIT OpenCourseWare 12.003 |
+| [Comparing a numerical forecast with climatology](research/Comparing-a-numerical-forecast-with-climatology.lingua#r_7M5F8J6CSJVZ40RY42JWA6M6J6) | JetStream — the National Weather Service online weather school, NOAA |
+| [Independent reconstruction of a Brazilian convective episode](research/Independent-reconstruction-of-a-Brazilian-convective-episode.lingua#r_7RNVG9F0BCXC5SGTFQB0NDPAW0) | Regimes de precipitação na América do Sul: uma revisão bibliográfica — Reboita, Gan, Rocha e Ambrizzi |
+
+**Completion and further work.** [Complete the meteorology and atmospheric science investigation](research/Completion-and-further-study.lingua#r_02N9DFJ6NB2BGKCTPNS9SV0B08) links the project evidence to [Climate science](../climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35), [Natural hazards and disaster science](../natural-hazards-and-disaster-science/Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY). Run the reproducible model below, refine the grid at fixed travel time and compare numerical diffusion with ensemble spread. Return to the Brazilian sounding and explain which source of forecast error finer resolution can reduce. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_0PDR5YA2K07ZYX6QZ552Q50PDH
 
 Extension @meteorology-and-atmospheric-science "lince.vocabulary" {

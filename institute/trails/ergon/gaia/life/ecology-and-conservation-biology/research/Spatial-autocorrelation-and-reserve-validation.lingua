@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Spatial autocorrelation and reserve validation (@ecology-and-conservation-biology-research-spatial-autocorrelation-and-reserve-validation: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/Biology-2e-Ecology-OpenStax.lingua#r_09QRNVHDXRKS3KNMQPDSMEH54C", #ecology-and-conservation-biology "Independent-Brazilian-conservation-evidence-audit.lingua#r_5236K2PN64XEC18C4DKSC55RZM") { r_4ENVSDPW1C8VRPMTVR0D1S9CVT
+**Read:** [Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Ecology-OpenStax.lingua#r_09QRNVHDXRKS3KNMQPDSMEH54C). A monitoring network samples clusters in the same forest patch. If ten observations have equal pairwise correlation 0.3, their mean has the variance of about 2.7 independent observations at the same marginal variance.
+
+**Work:** Derive the design effect and compare site-level resampling with patch-level resampling. Show how a random train/test split can overstate transfer to a different patch.
+
+**Continue:** [Independent Brazilian conservation evidence audit](Independent-Brazilian-conservation-evidence-audit.lingua#r_5236K2PN64XEC18C4DKSC55RZM).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_4ENVSDPW1C8VRPMTVR0D1S9CVT

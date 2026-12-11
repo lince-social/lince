@@ -1,0 +1,11 @@
+Import "../Zoology-and-animal-physiology.lingua"
+
+Lifespan sampling and survival inference (@zoology-and-animal-physiology-research-lifespan-sampling-and-survival-inference: 0, is #chapter, #part-of @zoology-and-animal-physiology, #source "../sources/Animal-Diversity-Web.lingua#r_1HRJYHMY695HCH8XDW4DJ4SMM2", #zoology-and-animal-physiology "Independent-comparison-of-Brazilian-animal-form-and-ecology.lingua#r_5YHRJ9514GQJYV4JR9048P1V74") { r_0P0FYKZG65MNS7Z4ER3PZZJXG2
+**Read:** [Animal Diversity Web — University of Michigan](../sources/Animal-Diversity-Web.lingua#r_1HRJYHMY695HCH8XDW4DJ4SMM2). In a three-animal teaching cohort one is last seen before the end. Treating its disappearance as death or complete survival gives extreme estimates. A survival curve with censoring assumes disappearance does not depend on the unobserved outcome after accounting for covariates.
+
+**Work:** Build a time-at-risk ledger and compare the bounds with a censoring-based estimate. Identify a natural-history feature such as seasonal migration that could invalidate independent censoring.
+
+**Continue:** [Independent comparison of Brazilian animal form and ecology](Independent-comparison-of-Brazilian-animal-form-and-ecology.lingua#r_5YHRJ9514GQJYV4JR9048P1V74).
+
+**Return:** [Zoology and animal physiology](../Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY).
+} r_0P0FYKZG65MNS7Z4ER3PZZJXG2

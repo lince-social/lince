@@ -1,0 +1,11 @@
+Import "../Remote-sensing-and-Earth-observation.lingua"
+
+Change detection with a Landsat time series (@remote-sensing-and-earth-observation-methods-change-detection-with-a-landsat-time-series: 0, is #chapter, #part-of @remote-sensing-and-earth-observation, #source "../sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3", #remote-sensing-and-earth-observation "SAR-intensity-and-interferometric-phase.lingua#r_3Z1PQAVD158GCXHR4S9XX7NMWB") { r_0J80HF9KNVFMC539Q6RPJQ9MK0
+**Read:** [Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey](../sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3). Read the documentation on scaled surface reflectance and QA flags. Compare only the intersection of usable clear land at both dates. A 10 km² footprint with 8 km² jointly clear and 0.8 km² classified as loss gives a clear-area proportion of 0.10. Extending that estimate to all 10 assumes the cloudy fraction has the same loss rate.
+
+**Work:** Bound total loss if the cloudy fraction could be entirely stable or entirely lost. Select comparable seasonal windows for an Amazonian tile and explain the effect of an earlier dry season.
+
+**Continue:** [SAR intensity and interferometric phase](SAR-intensity-and-interferometric-phase.lingua#r_3Z1PQAVD158GCXHR4S9XX7NMWB).
+
+**Return:** [Remote sensing and Earth observation](../Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+} r_0J80HF9KNVFMC539Q6RPJQ9MK0

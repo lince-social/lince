@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Complete the bioinformatics and computational biology investigation (@bioinformatics-and-computational-biology-completion: 0, is #chapter, #part-of @bioinformatics-and-computational-biology) { r_46NE5KB709NA1B9V47CDVMEXA7
+**Review:** [Independent reanalysis of a public microscopy benchmark](Independent-reanalysis-of-a-public-microscopy-benchmark.lingua#r_34T4K5X2G79B3AVAZ28XXJ3TVV). A two-class probabilistic classifier with prevalence 0.1 and class-conditional likelihood ratio 4 has posterior odds 4/9, hence probability 4/13. The same image with a different training-set prevalence yields a different posterior. In a tree likelihood, unobserved ancestral states are summed over, while a most-parsimonious reconstruction selects a minimum-change assignment.
+
+**Demonstrate:** Show the prior shift numerically and compare benchmark calibration with held-out counting errors. Describe an independent validation using a new archived set of annotated images and distinguish a planned test from observed confirmation.
+
+**Continue:** [Cell and molecular biology](../../cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS), [Evolution, biodiversity, and systematics](../../evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+
+**Return:** [Bioinformatics and computational biology](../Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC).
+} r_46NE5KB709NA1B9V47CDVMEXA7

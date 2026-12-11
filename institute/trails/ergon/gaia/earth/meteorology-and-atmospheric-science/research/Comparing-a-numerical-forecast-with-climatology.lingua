@@ -1,0 +1,11 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Comparing a numerical forecast with climatology (@meteorology-and-atmospheric-science-research-comparing-a-numerical-forecast-with-climatology: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/JetStream-NOAA.lingua#r_4HKAMJRXDJPDN7JE97S4ZYR67X", #meteorology-and-atmospheric-science "Independent-reconstruction-of-a-Brazilian-convective-episode.lingua#r_7RNVG9F0BCXC5SGTFQB0NDPAW0") { r_7M5F8J6CSJVZ40RY42JWA6M6J6
+**Read:** [JetStream — the National Weather Service online weather school, NOAA](../sources/JetStream-NOAA.lingua#r_4HKAMJRXDJPDN7JE97S4ZYR67X). Use time-matched airport observations and a declared forecast issue time. For probabilities 0.8, 0.6, 0.2 and outcomes 1,0,0, the Brier score is (0.04+0.36+0.04)/3 ≈ 0.147. A reference forecast must be available before each event to give an honest skill comparison.
+
+**Work:** Decompose a longer verification sample by probability bin and lead time. Compare errors for two Brazilian seasons with different base rates and explain how missing forecasts affect reliability.
+
+**Continue:** [Independent reconstruction of a Brazilian convective episode](Independent-reconstruction-of-a-Brazilian-convective-episode.lingua#r_7RNVG9F0BCXC5SGTFQB0NDPAW0).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_7M5F8J6CSJVZ40RY42JWA6M6J6

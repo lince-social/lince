@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+Complete the paleontology and earth history investigation (@paleontology-and-earth-history-completion: 0, is #chapter, #part-of @paleontology-and-earth-history) { r_1PQT23ZS6WR3PMGCAPDBBHN539
+**Review:** [Defend a regional fossil history](Defend-a-regional-fossil-history.lingua#r_3AZ3B82X0S9PEGW49JC61GFT4S). In a fossil matrix character [1,1,0,?], resolving the missing fourth tip as 0 supports the first two as a group by a one-change character history. Resolving it as 1 instead leaves the third taxon exceptional and the character uninformative about the split.
+
+**Demonstrate:** Score five characters from a published fossil matrix on two plausible trees, retaining unknowns. Compare the sensitivity to historical sampling bias in a conservation baseline and state which uncertainty changes the interpretation of the Brazilian locality.
+
+**Continue:** [Evolution, biodiversity, and systematics](../../../life/evolution-biodiversity-and-systematics/Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM), [Ecology and conservation biology](../../../life/ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+
+**Return:** [Paleontology and Earth history](../Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_1PQT23ZS6WR3PMGCAPDBBHN539

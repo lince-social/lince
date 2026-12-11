@@ -1,0 +1,11 @@
+Import "../Cell-and-molecular-biology.lingua"
+
+Complete the cell and molecular biology investigation (@cell-and-molecular-biology-completion: 0, is #chapter, #part-of @cell-and-molecular-biology) { r_3S5MW1H3B2N6JD4WY12D9YRQMH
+**Review:** [Independent image-based study of nuclear counting and morphology](Independent-image-based-study-of-nuclear-counting-and-morphology.lingua#r_77MSAT3FPA924PWWAGWN98WNNM). A teaching population N with net growth rate b−d=0.1/day fits identical total counts under (b,d)=(0.2,0.1) and (0.4,0.3). An image series of a cancer cell line therefore does not alone distinguish division, death, migration and segmentation errors.
+
+**Demonstrate:** Reconcile the published images with a population-balance model, quantify an alternative count interpretation and identify the independently published time-resolved measurement needed to distinguish the two rates.
+
+**Continue:** [Bioinformatics and computational biology](../../bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC), [Developmental and regenerative biology](../../developmental-and-regenerative-biology/Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG).
+
+**Return:** [Cell and molecular biology](../Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
+} r_3S5MW1H3B2N6JD4WY12D9YRQMH

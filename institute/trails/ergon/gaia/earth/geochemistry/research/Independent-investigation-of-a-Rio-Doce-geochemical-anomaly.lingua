@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+Independent investigation of a Rio Doce geochemical anomaly (@geochemistry-research-independent-investigation-of-a-rio-doce-geochemical-anomaly: 0, is #chapter, #part-of @geochemistry, #source "../sources/Atlas-Geoquimico-Bacia-do-Rio-Doce-SGB.lingua#r_HJS957BQGGMHRZS25EC5CVVFA8", #geochemistry "Completion-and-further-study.lingua#r_121WEEYN993CQYDQP09R707TMN") { r_2NHJNHB65Z2K8TKJ1JFHMEJ5F1
+**Read:** [Atlas geoquímico da bacia do rio Doce — Viglio and Cunha, Serviço Geológico do Brasil](../sources/Atlas-Geoquimico-Bacia-do-Rio-Doce-SGB.lingua#r_HJS957BQGGMHRZS25EC5CVVFA8). Use the SGB atlas methods and one element’s maps and summary tables. Record page, medium, digestion or filtration, concentration units, detection limit and catchment setting. Compare water and sediment as distinct media. Map proximity to a source hypothesis alongside a competing natural-lithology explanation.
+
+**Work:** Export a small cited table or reproducible manual transcription with double entry. Fit a robust within-medium baseline, report interval bounds for censored values and hold out one locality. Reinterpret the anomaly with and without the high-leverage sample. Identify independent evidence needed to attribute an origin.
+
+**Continue:** [Complete the geochemistry investigation](Completion-and-further-study.lingua#r_121WEEYN993CQYDQP09R707TMN).
+
+**Return:** [Geochemistry](../Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+} r_2NHJNHB65Z2K8TKJ1JFHMEJ5F1

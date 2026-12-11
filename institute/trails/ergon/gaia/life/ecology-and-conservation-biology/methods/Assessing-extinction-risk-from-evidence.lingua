@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Assessing extinction risk from evidence (@ecology-and-conservation-biology-methods-assessing-extinction-risk-from-evidence: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/IUCN-Red-List-Categories.lingua#r_0H8TWHXVTKNKPSERY3AHJTBR99", #ecology-and-conservation-biology "Investigation-prioritising-habitat-under-uncertainty.lingua#r_4RK9TJ5196PPQ3FN467QS0FBSE") { r_7WMKPC43C5SA6X2ETE59KXKAJJ
+**Read:** [IUCN Red List Categories and Criteria, version 3.1, second edition — IUCN Species Survival Commission](../sources/IUCN-Red-List-Categories.lingua#r_0H8TWHXVTKNKPSERY3AHJTBR99). Read the criteria definitions and distinguish occurrence points, area of occupancy and extent of occurrence. Twelve occupied 2×2 km grid cells yield 48 km² area of occupancy regardless of the bounding polygon. Sparse sampling and incorrectly merged taxon names affect interpretation.
+
+**Work:** Repeat with a shifted grid and record which sites change cells. Explain why this arithmetic alone cannot assign a Red List category and identify supporting evidence required for the chosen criterion.
+
+**Continue:** [Investigation prioritising habitat under uncertainty](Investigation-prioritising-habitat-under-uncertainty.lingua#r_4RK9TJ5196PPQ3FN467QS0FBSE).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_7WMKPC43C5SA6X2ETE59KXKAJJ

@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Product-system-boundaries-and-material-accounting.lingua"
+Import "research/Distinguishing-a-design-benchmark-from-operating-data.lingua"
+Import "research/Independent-audit-of-resource-and-price-assumptions-in-a-public-design.lingua"
+
 Import "Sources.lingua"
 Import "foundations/What-biotechnology-makes-and-needs.lingua"
 Import "foundations/Molecular-tools-as-measurements-and-constructions.lingua"
@@ -19,7 +24,7 @@ Import "products/Agricultural-biotechnology-tissue-culture-and-oversight.lingua"
 Import "products/Bioprocess-economics-and-resource-accounting.lingua"
 Import "products/Investigation-design-a-fed-batch-process-under-oxygen-and-heat-limits.lingua"
 
-Biotechnology and bioprocess science (@biotechnology-and-bioprocess-science: 0, is #chapter, #outline, #biotechnology-and-bioprocess-science "foundations/What-biotechnology-makes-and-needs.lingua#r_8N1B404CQHAGMDXPEW4TCCYZHB") { r_10K65MX01R9C26JZVWQFGPMY8B
+Biotechnology and bioprocess science (@biotechnology-and-bioprocess-science: 0, is #chapter, #biotechnology-and-bioprocess-science "foundations/What-biotechnology-makes-and-needs.lingua#r_8N1B404CQHAGMDXPEW4TCCYZHB") { r_10K65MX01R9C26JZVWQFGPMY8B
 Biotechnology uses biological systems and their components to produce useful functions or materials. This material connects molecular methods, cell culture, fermentation, synthetic biology, downstream processing, and characterisation with the supplies, facilities, quality systems, and skills needed for dependable biological production.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -69,6 +74,16 @@ Biotechnology uses biological systems and their components to produce useful fun
 *Next breadth-first step.* Metabolic flux analysis, then the single-product design study, because both build directly on round 2's balances and the investigation.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 30 .lingua file(s)` with no errors, after it caught one duplicate slug, which was renamed; the link and identity script reported `30 files, 0 faults` on this folder and `5258 files, 0 faults` on the whole `institute/trails/ergon` tree of the working clone; every new `@bpt-` slug was confirmed unique across `institute/`, and only files in this subject's folder changed. Calculations checked independently with Python 3 on 2026-12-10: apparent K_m 6 mM and rates 5.0, 2.5, 7.7, 9.1, and 1.7 mM min⁻¹ for the competitive and non-competitive cases; deactivation half-life 69 h and 0.07 % activity after 30 days; Thiele moduli 10 and 2.5 with effectiveness factors 0.27 and 0.74; the glucose balance a ≈ 2.16, b ≈ 0.73, c ≈ 3.66, d ≈ 2.34, e ≈ 3.81 with RQ ≈ 1.08, yield on oxygen 1.30 g g⁻¹, the electron balance 15.4 + 8.6 = 24.0, and heat 993 kJ per mole of glucose, 35 % of glucose's 2803 kJ mol⁻¹ heat of combustion; μ = 0.22 h⁻¹, ∫X dt ≈ 36.4 g h L⁻¹, and product 17.8 g L⁻¹ for Luedeking–Piret, with the ethanol ceiling 0.511 g g⁻¹; heat 64 kW, 84 kW with agitation, 1.5 kg s⁻¹ of cooling water and 11 m² of area at 10 m³, against 840 kW and 112 m² at 100 m³, with wall areas 21.6 and 100 m² and area-to-volume 2.2 and 1.0 m⁻¹; the off-gas balance with outlet flow 44.65 mol min⁻¹, OUR 38.4 and CER 40.5 mmol L⁻¹ h⁻¹, RQ 1.05, and the 1 % error of the uncorrected calculation; log₂ 20 ≈ 4.3 doublings and 104 h at a 24-hour doubling time; 5.7 g L⁻¹ of ammonium sulfate for 1.2 g L⁻¹ of nitrogen at 21.2 % N; diafiltration ln 100 ≈ 4.6 diavolumes and 5 % after three; purification yield 0.55 over four steps and a purification factor of 9.5; 5⁶ = 15,625 shoots and 12,500 plants at 80 % survival; plasmid retention 0.951 over 50 generations and a plasmid-free share rising from 1 % to 10 % in 24 h and 55 % in 48 h at a 0.1 h⁻¹ growth advantage; the economics example 3000 kg of biomass, 6000 kg of sugar, 4000 mol O₂ h⁻¹, 511 kW, 36,800 kWh of cooling and 10,800 kWh of agitation per 72-hour batch, 91 batches and 274 t a year; and the investigation's S\* = 0.060 g L⁻¹, F₀ = 0.0600 L h⁻¹, oxygen-limited 20.0 g L⁻¹, t ≈ 4.91 h, V ≈ 10.44 L, 209 g of biomass, and 9.2 kW m⁻³ of heat, with a fourth-order Runge–Kutta integration giving 20.0255 g L⁻¹ at t = 4.914 h against the analytical 20.0248. Sources inspected on 2026-12-10: the University of Houston book's contents, editors, publisher, date, and licence pages; the Embrapa Infoteca record of the tissue-culture leaflet; the full NPTEL lecture list and licence footer; the MIT 10.442 calendar. Learner-demonstrated work: none yet.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Product system boundaries and material accounting](research/Product-system-boundaries-and-material-accounting.lingua#r_0WDQR5K85XDWMYC3QWPKSJD9WN) | Biotecnologia: estado da arte e aplicações na agropecuária — Faleiro, Andrade, and Reis Junior |
+| [Distinguishing a design benchmark from operating data](research/Distinguishing-a-design-benchmark-from-operating-data.lingua#r_6EX01QTG9H0JDKTM1MN6BWZNQB) | Biochemical Engineering — Kristala L. Jones Prather, MIT 10.442, Spring 2005 |
+| [Independent audit of resource and price assumptions in a public design](research/Independent-audit-of-resource-and-price-assumptions-in-a-public-design.lingua#r_27MSNPEKDF22RZJ2HAT58Q2WDY) | Biotecnologia: estado da arte e aplicações na agropecuária — Faleiro, Andrade, and Reis Junior |
+
+**Completion and further work.** [Complete the biotechnology and bioprocess science investigation](research/Completion-and-further-study.lingua#r_7KG9MJQM05YQ334W2K4XTMGXNK) links the project evidence to [Environmental systems science](../../earth/environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6), [Botany and plant science](../botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF). Submit a product-accounting dossier for the published agricultural product case. Include scale-dependent utility uncertainty, independent quality evidence, investigation of an inconsistent ledger entry and a reproducible revision to the claimed selling price. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_10K65MX01R9C26JZVWQFGPMY8B
 
 Extension @biotechnology-and-bioprocess-science "lince.vocabulary" {

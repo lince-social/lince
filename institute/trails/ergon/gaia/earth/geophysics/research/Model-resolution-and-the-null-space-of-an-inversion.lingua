@@ -1,0 +1,11 @@
+Import "../Geophysics.lingua"
+
+Model resolution and the null space of an inversion (@geophysics-research-model-resolution-and-the-null-space-of-an-inversion: 0, is #chapter, #part-of @geophysics, #source "../sources/Geophysical-Inverse-Theory-Scales-Smith-Treitel.lingua#r_7YSRBTR0Y4WWY1N1YF2YW513FN", #geophysics "Station-coverage-and-interpretation-of-a-Brazilian-event.lingua#r_4MPD885HJ8SNZ31QRP9MBMVRS9") { r_7XME62QBAG49TE6KKGGVNCMEF6
+**Read:** [Geophysical Inverse Theory — John Scales, Martin Smith and Sven Treitel, Samizdat Press](../sources/Geophysical-Inverse-Theory-Scales-Smith-Treitel.lingua#r_7YSRBTR0Y4WWY1N1YF2YW513FN). A travel-time observation t = s1 + s2 for two equal path lengths leaves the difference s1 − s2 unconstrained. For t = 0.6, slownesses (0.2,0.4) and (0.3,0.3) fit equally. Damping toward equality selects the latter by assumption. Changing the reference model need not change the residual.
+
+**Work:** Write the design matrix and its null vector. Add a crossing ray with path lengths 2 and 1 and measured time 0.8. Recover both slownesses and propagate a small timing error through the two equations.
+
+**Continue:** [Station coverage and interpretation of a Brazilian event](Station-coverage-and-interpretation-of-a-Brazilian-event.lingua#r_4MPD885HJ8SNZ31QRP9MBMVRS9).
+
+**Return:** [Geophysics](../Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
+} r_7XME62QBAG49TE6KKGGVNCMEF6

@@ -1,0 +1,11 @@
+Import "../Hydrology-and-water-science.lingua"
+
+Independent reconstruction of a Brazilian catchment water budget (@hydrology-and-water-science-research-independent-reconstruction-of-a-brazilian-catchment-water-budget: 0, is #chapter, #part-of @hydrology-and-water-science, #source "../sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_36SWJNDD0Y4J5DP05P9RER1NX6", #hydrology-and-water-science "Completion-and-further-study.lingua#r_41AR3H6CRGYP95NK13RTVG44VC") { r_5NKH2KX0WP9F51NRX65JQSJD5A
+**Read:** [Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico](../sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_36SWJNDD0Y4J5DP05P9RER1NX6). Choose one ANA HidroWeb gauge with a basin area, discharge series and at least one rainfall station with overlapping years. Preserve gauge codes, retrieval date and qualification flags. Integrate flow by actual seconds per month, divide by drainage area and compare runoff depth with areal rainfall. Consider groundwater exchange and missing storm days when interpreting closure.
+
+**Work:** Archive the raw records, code, unit checks and complete-year definition. Calibrate a storage model on the earlier period, test on the later years and compare dry-season bias with flood peaks. Repeat with an alternative rainfall weighting or gap policy. Revise the budget with a defensible discrepancy range and report which unobserved storage remains unconstrained.
+
+**Continue:** [Complete the hydrology and water science investigation](Completion-and-further-study.lingua#r_41AR3H6CRGYP95NK13RTVG44VC).
+
+**Return:** [Hydrology and water science](../Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+} r_5NKH2KX0WP9F51NRX65JQSJD5A

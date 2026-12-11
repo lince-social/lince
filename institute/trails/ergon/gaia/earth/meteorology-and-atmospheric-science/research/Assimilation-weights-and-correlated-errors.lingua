@@ -1,0 +1,11 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Assimilation weights and correlated errors (@meteorology-and-atmospheric-science-research-assimilation-weights-and-correlated-errors: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/Atmosphere-Ocean-and-Climate-Dynamics-MIT-12-003.lingua#r_7CY3YN3KEJZTD21RQGHTAQ4MBF", #meteorology-and-atmospheric-science "Comparing-a-numerical-forecast-with-climatology.lingua#r_7M5F8J6CSJVZ40RY42JWA6M6J6") { r_3J1GV9F5ZPRRNVR0DA8C7W8J3E
+**Read:** [Atmosphere, Ocean and Climate Dynamics — Raffaele Ferrari, MIT OpenCourseWare 12.003](../sources/Atmosphere-Ocean-and-Climate-Dynamics-MIT-12-003.lingua#r_7CY3YN3KEJZTD21RQGHTAQ4MBF). For independent unbiased Gaussian observations of one temperature with standard errors 1 and 2 K, inverse-variance weights are 0.8 and 0.2. Estimates 290 and 295 K yield 291 K. A common 1 K bias passes through unchanged even though the formal variance falls.
+
+**Work:** Derive the weighted estimate by minimising squared residuals, add a shared calibration component to the covariance matrix and evaluate an observation withheld from fitting.
+
+**Continue:** [Comparing a numerical forecast with climatology](Comparing-a-numerical-forecast-with-climatology.lingua#r_7M5F8J6CSJVZ40RY42JWA6M6J6).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_3J1GV9F5ZPRRNVR0DA8C7W8J3E

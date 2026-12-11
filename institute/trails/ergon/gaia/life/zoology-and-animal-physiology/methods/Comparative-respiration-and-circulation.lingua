@@ -1,0 +1,11 @@
+Import "../Zoology-and-animal-physiology.lingua"
+
+Comparative respiration and circulation (@zoology-and-animal-physiology-methods-comparative-respiration-and-circulation: 0, is #chapter, #part-of @zoology-and-animal-physiology, #source "../sources/Biology-2e-OpenStax.lingua#r_1YDEG48WAT257WSB816T2BXB82", #zoology-and-animal-physiology "Osmoregulation-and-water-balance.lingua#r_58A5J0YVZ91TRKEDNB8NJFD547") { r_2T82AR0H0JD60RQ2ST7BTCXWBC
+**Read:** [Biology 2e, chapters 27–29, 33–34, 38–41, 43, and 45 — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-OpenStax.lingua#r_1YDEG48WAT257WSB816T2BXB82). Fick’s relation gives oxygen uptake as flow times arteriovenous content difference. At 2 L/min and a 40 mL/L difference the result is 80 mL/min. Countercurrent exchange preserves a gradient along a surface but needs independent flow measurements to quantify uptake.
+
+**Work:** Reconstruct two combinations of flow and extraction giving 80 mL/min. Compare gill and lung geometry, state the limits of the lumped calculation and identify an independently measurable constraint.
+
+**Continue:** [Osmoregulation and water balance](Osmoregulation-and-water-balance.lingua#r_58A5J0YVZ91TRKEDNB8NJFD547).
+
+**Return:** [Zoology and animal physiology](../Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY).
+} r_2T82AR0H0JD60RQ2ST7BTCXWBC

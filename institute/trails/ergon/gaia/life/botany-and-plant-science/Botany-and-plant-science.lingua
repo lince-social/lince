@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Scaling-leaf-physiology-to-the-canopy.lingua"
+Import "research/Taxon-concepts-and-regional-occurrence-evidence.lingua"
+Import "research/Independent-comparison-of-growth-models-and-vegetation-evidence.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-plant-question.lingua"
 Import "foundations/Plant-cells-tissues-and-meristems.lingua"
@@ -19,7 +24,7 @@ Import "diversity/Plant-diversity-group-by-group.lingua"
 Import "diversity/Brazilian-vegetation-types-and-a-regional-flora.lingua"
 Import "diversity/Investigation-a-quantitative-growth-and-vegetation-study.lingua"
 
-Botany and plant science (@botany-and-plant-science: 0, is #chapter, #outline, #botany-and-plant-science "foundations/A-plant-question.lingua#r_FCNMV5D5GV6RWWKZ7RJ552B959") { r_6R1EW9T0XEFH1F3W7GR02P5VCF
+Botany and plant science (@botany-and-plant-science: 0, is #chapter, #botany-and-plant-science "foundations/A-plant-question.lingua#r_FCNMV5D5GV6RWWKZ7RJ552B959") { r_6R1EW9T0XEFH1F3W7GR02P5VCF
 Plant science studies plant structure, function, development, diversity, and environmental interactions. This material connects anatomy, photosynthesis, nutrition, reproduction, growth, and stress responses with field and laboratory observations, supporting agriculture, forestry, ecosystem science, and investigation of plant-based materials.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -62,6 +67,16 @@ Plant science studies plant structure, function, development, diversity, and env
 *Next breadth-first step.* Photosynthesis as a fitted biochemical model, then plant breeding and quantitative genetics, because both convert the descriptive physiology of round 2 into measured parameters.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 32 .lingua file(s)` with no errors; the link and identity script reported `32 files, 0 faults` on this folder and `5272 files, 0 faults` on the whole `institute/trails/ergon` tree of the working clone; every new `@bot-` slug was confirmed unique across `institute/`, and only files in this subject's folder changed. Calculations checked independently with Python 3 on 2026-12-10: ring areas π(10.5² − 10²) ≈ 32.2 cm² and π(5.5² − 5²) ≈ 16.5 cm²; sucrose 0.5 mol L⁻¹ ≈ 171 g L⁻¹ with an osmotic pressure of 1.24 MPa, phloem speed 5.0 × 10⁻⁴ m s⁻¹ = 1.8 m h⁻¹ for r = 10 µm, L = 10 m, η = 1.5 × 10⁻³ Pa s and ΔP = 0.6 MPa, and ΔP ≈ 0.17 MPa for 0.5 m h⁻¹; RGR = ln 4 / 14 ≈ 0.0990 d⁻¹ with a doubling time of 7.0 days, LAR 50.0 and 43.8 with mean 46.9 cm² g⁻¹, NAR 2.11 mg cm⁻² d⁻¹ and 2.15 by the logarithmic formula, and maintenance 1.5 g of sugar a day for a 100 g plant at 0.015 g g⁻¹ d⁻¹; osmotic adjustment −0.74 MPa for 0.3 mol L⁻¹ of solutes at 298 K; the defence allocation 74 mg d⁻¹ against 665 mg d⁻¹ and about 1.0 g of growth over 14 days; fixation 105 kg N ha⁻¹ of 150, equivalent to 225 kg ha⁻¹ of urea at 46.6 % N, costing about 630 kg ha⁻¹ of carbohydrate and 252 kg ha⁻¹ of carbon at the stated coefficients; germination 42/50 = 0.84 ± 0.052 with an interval of 0.74 to 0.94, against 36/50 = 0.72 ± 0.063; the synonym model 500 accepted names plus 700 synonyms, a 140 % overstatement; basal areas 0.0314 and 0.00785 m² for 20 and 10 cm stems, 600 stems ha⁻¹ and 19 m² ha⁻¹ from 60 stems and 1.9 m² in 0.1 ha, with relative density 20 % and relative dominance 40 %. Sources inspected on 2026-12-10: the *Plants in Action* landing page with both editions' chapter lists; the Editora UFPE catalogue page with metadata and licence; the Embrapa Infoteca record of *Fisiologia vegetal*; the LibreTexts contents and licence of Ha, Morrow and Algiers; the Biology 2e botany chapter list already recorded in round 1. Not inspected, with the attempts recorded above: the IBGE manual's text, the IBGE catalogue and Educa pages. Learner-demonstrated work: none yet.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Scaling leaf physiology to the canopy](research/Scaling-leaf-physiology-to-the-canopy.lingua#r_3E1YS6V80TPKS5JQ6QBT2BXN9B) | Plants in Action — ASPS, NZSPB and NZIAHS plant physiology textbook |
+| [Taxon concepts and regional occurrence evidence](research/Taxon-concepts-and-regional-occurrence-evidence.lingua#r_4M12R0AS5GWW7DX0NZA0584TQE) | Flora e Funga do Brasil — Lista Oficial, Jardim Botânico do Rio de Janeiro |
+| [Independent comparison of growth models and vegetation evidence](research/Independent-comparison-of-growth-models-and-vegetation-evidence.lingua#r_1VX3YB2EVAQVPDJM7DRA89QGMY) | Manual técnico da vegetação brasileira — IBGE, partially inspected |
+
+**Completion and further work.** [Complete the botany and plant science investigation](research/Completion-and-further-study.lingua#r_1E3H89P5J5YQ4XQSZWNYTW6F9H) links the project evidence to [Genetics and genomics](../genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC), [Ecology and conservation biology](../ecology-and-conservation-biology/Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3). Compare a public garden or herbarium series with the independent growth model. Identify a published plant genetic association and distinguish locus evidence from physiological mechanism. Propose a field prediction that a future holdout season could falsify. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_6R1EW9T0XEFH1F3W7GR02P5VCF
 
 Extension @botany-and-plant-science "lince.vocabulary" {

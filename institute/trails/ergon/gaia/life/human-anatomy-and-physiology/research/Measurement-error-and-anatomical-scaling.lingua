@@ -1,0 +1,11 @@
+Import "../Human-anatomy-and-physiology.lingua"
+
+Measurement error and anatomical scaling (@human-anatomy-and-physiology-research-measurement-error-and-anatomical-scaling: 0, is #chapter, #part-of @human-anatomy-and-physiology, #source "../sources/Biology-2e-Animal-Physiology-OpenStax.lingua#r_6RC35B5Y58J6B3X2AN112X1ZFY", #human-anatomy-and-physiology "Independent-audit-of-an-IBGE-physiological-comparison.lingua#r_05F50D6T9D5N682MNB01RVY2VC") { r_54JMS01N6P9YBX1Q83VVYEYHWS
+**Read:** [Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Animal-Physiology-OpenStax.lingua#r_6RC35B5Y58J6B3X2AN112X1ZFY). Body surface and volume scale approximately with length squared and cubed for geometrically similar forms, while human proportions vary. A 2% systematic error in stature implies about a 4% relative error opposite in sign in BMI at fixed weight to first order.
+
+**Work:** Derive the derivative, compare its prediction with exact calculation, and apply it to two strata with different measurement methods. Distinguish measurement variation from body-composition variation.
+
+**Continue:** [Independent audit of an IBGE physiological comparison](Independent-audit-of-an-IBGE-physiological-comparison.lingua#r_05F50D6T9D5N682MNB01RVY2VC).
+
+**Return:** [Human anatomy and physiology](../Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ).
+} r_54JMS01N6P9YBX1Q83VVYEYHWS

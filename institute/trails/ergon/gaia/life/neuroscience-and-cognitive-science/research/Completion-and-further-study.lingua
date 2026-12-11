@@ -1,0 +1,11 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Complete the neuroscience and cognitive science investigation (@neuroscience-and-cognitive-science-completion: 0, is #chapter, #part-of @neuroscience-and-cognitive-science) { r_3GX8M5BXN2199V8WDTQYE8A601
+**Review:** [Independent criticism of a behavioural inference](Independent-criticism-of-a-behavioural-inference.lingua#r_66NV3XBXHQQV8P3HK4QMSQEVSN). The Hodgkin–Huxley current balance includes a capacitance term and sodium, potassium and leak currents. At fixed voltage increasing a potassium activation gate from 0.5 to 0.6 multiplies a fourth-power conductance by (0.6/0.5)^4≈2.07. Matching one firing rate cannot identify all channel and network parameters.
+
+**Demonstrate:** Compare a published single-neuron trace against a passive and active model. Explain how coding, a learned association and a cognitive task description operate at different explanatory levels, and compare predictions on held-out behavioural observations.
+
+**Continue:** [Human anatomy and physiology](../../human-anatomy-and-physiology/Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ), [Bioinformatics and computational biology](../../bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC).
+
+**Return:** [Neuroscience and cognitive science](../Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_3GX8M5BXN2199V8WDTQYE8A601

@@ -1,0 +1,11 @@
+Import "../Immunology-and-hostpathogen-interactions.lingua"
+
+Antigen recognition and presentation as evidence (@immunology-and-hostpathogen-interactions-methods-antigen-recognition-and-presentation-as-evidence: 0, is #chapter, #part-of @immunology-and-hostpathogen-interactions, #source "../sources/Biology-2e-OpenStax.lingua#r_1ZQ90QYBXSB17N53J4WE4VJS1X", #immunology-and-hostpathogen-interactions "Mucosal-immunity-and-the-microbiota.lingua#r_0RF3QRK79ASRAY0H3JY4GFW4M8") { r_2P5TXWABZMMJ4Z13XY2WGDCFDS
+**Read:** [Biology 2e, chapter 42 The Immune System — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-OpenStax.lingua#r_1ZQ90QYBXSB17N53J4WE4VJS1X). Antibody binding, a tissue marker and an immune-cell response are distinct forms of evidence. Agreement between two observations is less informative if both share the same specimen or measurement bias. Two readings each with error variance 1 and correlation 0.8 have average variance 0.9.
+
+**Work:** Derive the variance and contrast independent errors. Draw an evidence table for a published teaching example without treating an observational readout as proof of a complete causal pathway.
+
+**Continue:** [Mucosal immunity and the microbiota](Mucosal-immunity-and-the-microbiota.lingua#r_0RF3QRK79ASRAY0H3JY4GFW4M8).
+
+**Return:** [Immunology and host–pathogen interactions](../Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ).
+} r_2P5TXWABZMMJ4Z13XY2WGDCFDS

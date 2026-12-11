@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Independent reanalysis of a public microscopy benchmark (@bioinformatics-and-computational-biology-research-independent-reanalysis-of-a-public-microscopy-benchmark: 0, is #chapter, #part-of @bioinformatics-and-computational-biology, #source "../sources/Introduction-to-Bioimage-Analysis-Bankhead.lingua#r_69QMCDF3RNXQBJVDP49EMM8FVT", #bioinformatics-and-computational-biology "Completion-and-further-study.lingua#r_46NE5KB709NA1B9V47CDVMEXA7") { r_34T4K5X2G79B3AVAZ28XXJ3TVV
+**Read:** [Introduction to Bioimage Analysis — Pete Bankhead](../sources/Introduction-to-Bioimage-Analysis-Bankhead.lingua#r_69QMCDF3RNXQBJVDP49EMM8FVT). Download [BBBC001v1 from Broad](https://bbbc.broadinstitute.org/BBBC001), a six-image benchmark with separate human counts. Preserve original files and citation. Use an interpretable image-intensity method for counting nuclei, locking its settings on a designated subset before evaluating the remaining fields. Compare results to each human and their mean.
+
+**Work:** Archive preprocessing, counts by field, absolute and relative errors, and a visual record of merges and splits. Repeat with image-level resampling and a different border policy. Revise the conclusion if rank order depends on the reference rater. Document why six fields give limited evidence about other image collections.
+
+**Continue:** [Complete the bioinformatics and computational biology investigation](Completion-and-further-study.lingua#r_46NE5KB709NA1B9V47CDVMEXA7).
+
+**Return:** [Bioinformatics and computational biology](../Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC).
+} r_34T4K5X2G79B3AVAZ28XXJ3TVV

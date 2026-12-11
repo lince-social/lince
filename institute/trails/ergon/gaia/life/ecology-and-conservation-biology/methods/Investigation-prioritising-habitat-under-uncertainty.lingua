@@ -1,0 +1,21 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Investigation prioritising habitat under uncertainty (@ecology-and-conservation-biology-methods-investigation-prioritising-habitat-under-uncertainty: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/Livro-Vermelho-ICMBio-2018.lingua#r_0J8C2WWJDJW75YXJJGQWP9JW9N", #ecology-and-conservation-biology "../research/Separating-observation-and-ecological-processes.lingua#r_7FWGB1P7MBNR6F2KK8MJCW8T9R") { r_4RK9TJ5196PPQ3FN467QS0FBSE
+**Read:** [Livro Vermelho da Fauna Brasileira Ameaçada de Extinção 2018 — ICMBio](../sources/Livro-Vermelho-ICMBio-2018.lingua#r_0J8C2WWJDJW75YXJJGQWP9JW9N). Compare two hypothetical reserve additions. One adds 40 ha with occupancy probability 0.6 and the other 25 ha at 0.9. Under uniform habitat quality, expected occupied areas are 24 and 22.5 ha. Connectivity, tenure and correlations among sites alter the value of these scores.
+
+**Reproduce the worked comparison.** The final number is the occupancy probability at which the larger parcel breaks even with the smaller one. It applies only under the model of equally valuable occupied hectares.
+
+```python
+for pa,pb in [(0.6,0.9),(0.5,0.9)]:
+    print(round(40*pa,1),round(25*pb,1))
+print(round(25*0.9/40,4))
+```
+
+The expected output is `24.0 22.5, 20.0 22.5, 0.5625`.
+
+**Work:** Build a decision table using a published Brazilian conservation assessment. Add uncertainty bounds, consultation and opportunity costs. Show a preference reversal and a scenario in which neither site is a credible substitute for the other.
+
+**Continue:** [Separating observation and ecological processes](../research/Separating-observation-and-ecological-processes.lingua#r_7FWGB1P7MBNR6F2KK8MJCW8T9R).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_4RK9TJ5196PPQ3FN467QS0FBSE

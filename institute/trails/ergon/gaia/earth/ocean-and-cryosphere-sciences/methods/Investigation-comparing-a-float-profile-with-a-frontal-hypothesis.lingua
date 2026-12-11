@@ -1,0 +1,22 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Investigation comparing a float profile with a frontal hypothesis (@ocean-and-cryosphere-sciences-methods-investigation-comparing-a-float-profile-with-a-frontal-hypothesis: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Argo-How-Floats-Work.lingua#r_14GJ1EHZHJXX3FP5PFQNCXZ5BT", #ocean-and-cryosphere-sciences "../research/Mapping-transport-with-an-incomplete-section.lingua#r_6WHMAH6MEKMZ3W9ZB06QG43WJ4") { r_4MJHXWYJDPP0RF9V49TM6Y21BX
+**Read:** [How do floats work — the Argo programme](../sources/Argo-How-Floats-Work.lingua#r_14GJ1EHZHJXX3FP5PFQNCXZ5BT). Find the profile identifiers, time, pressure, temperature, salinity and QC descriptions in the Argo material. For a teaching cross-section, a 60 m mixed layer adjacent to a 20 m layer over the same area and heat flux warms one third as fast. Changed water masses or sampling season can mimic the result.
+
+**Reproduce the worked comparison.** At equal surface heat flux of 100 W/m² these are one-day temperature rises in kelvin with density in kg/m³ and specific heat in J/(kg K). Advection and entrainment are held at zero.
+
+```python
+q = 100
+rho, cp = 1025, 3990
+for h in (20,60):
+    print(round(q*86400/(rho*cp*h),4))
+```
+
+The expected output is `0.1056, 0.0352`.
+
+**Work:** Derive the heat budget, compare two quality-controlled profiles across the South Atlantic confluence and report which profile supports the deeper-layer prediction. Repeat with two mixed-layer thresholds and discuss advection and instrument uncertainty.
+
+**Continue:** [Mapping transport with an incomplete section](../research/Mapping-transport-with-an-incomplete-section.lingua#r_6WHMAH6MEKMZ3W9ZB06QG43WJ4).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_4MJHXWYJDPP0RF9V49TM6Y21BX

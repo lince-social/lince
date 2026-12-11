@@ -1,0 +1,11 @@
+Import "../Environmental-systems-science.lingua"
+
+Independent comparison of public water-use scenarios (@environmental-systems-science-research-independent-comparison-of-public-water-use-scenarios: 0, is #chapter, #part-of @environmental-systems-science, #source "../sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_AJ0NER80RP46PKF865PD890FRM", #environmental-systems-science "Completion-and-further-study.lingua#r_78T1KTTVCDJ5HRTS4BRP8HNCRZ") { r_1VJ2ZR9JRBG6A6TEQCZX7S5P4G
+**Read:** [Conjuntura dos Recursos Hídricos no Brasil — Agência Nacional de Águas e Saneamento Básico](../sources/Conjuntura-dos-Recursos-Hidricos-ANA.lingua#r_AJ0NER80RP46PKF865PD890FRM). Choose a named Brazilian hydrographic region and an ANA report edition. Extract one table of withdrawals, consumptive use and available flow at a common scale. Trace definitions, reference years and whether values represent estimates, permits or observations. Derive a dry-season scenario using an explicitly sourced flow statistic and compare it to the annual account.
+
+**Work:** Submit the unmodified inputs, units, allocation assumptions, model and reconciliation residual. Test a changed land-use or irrigation demand against a second ANA release. Report which population bears the projected shortfall and revise the management claim when a plausible return-flow assumption changes its direction.
+
+**Continue:** [Complete the environmental systems science investigation](Completion-and-further-study.lingua#r_78T1KTTVCDJ5HRTS4BRP8HNCRZ).
+
+**Return:** [Environmental systems science](../Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
+} r_1VJ2ZR9JRBG6A6TEQCZX7S5P4G

@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Independent South Atlantic float study (@ocean-and-cryosphere-sciences-research-independent-south-atlantic-float-study: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Argo-How-Floats-Work.lingua#r_14GJ1EHZHJXX3FP5PFQNCXZ5BT", #ocean-and-cryosphere-sciences "Completion-and-further-study.lingua#r_5BKV3XGZG3Z0STQXEXSX4X24MQ") { r_7VR8Y1W4TX3P8DWF9EJ6BT64ZV
+**Read:** [How do floats work — the Argo programme](../sources/Argo-How-Floats-Work.lingua#r_14GJ1EHZHJXX3FP5PFQNCXZ5BT). Prespecify a geographic box crossing the Brazil–Malvinas Confluence and a season. Retrieve adjusted Argo profiles with their identifiers, cycle numbers, processing modes and quality flags. Examine vertical profiles as observations along moving trajectories, grouping by float to avoid treating adjacent cycles as independent.
+
+**Work:** Publish the selections, reproducible depth interpolation and conservative-temperature or density calculations with units. Hold out an entire float, evaluate a rival seasonal explanation and revise the inferred water-mass boundary. Separate unsupported transport claims from hydrographic evidence.
+
+**Continue:** [Complete the ocean and cryosphere sciences investigation](Completion-and-further-study.lingua#r_5BKV3XGZG3Z0STQXEXSX4X24MQ).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_7VR8Y1W4TX3P8DWF9EJ6BT64ZV

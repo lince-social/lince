@@ -1,0 +1,11 @@
+Import "../Cell-and-molecular-biology.lingua"
+
+Inferring cell-cycle timing from fixed images (@cell-and-molecular-biology-research-inferring-cell-cycle-timing-from-fixed-images: 0, is #chapter, #part-of @cell-and-molecular-biology, #source "../sources/Basic-Cell-and-Molecular-Biology-Bergtrom.lingua#r_5BKM4N42YEV526CW58HFR035Q9", #cell-and-molecular-biology "Distinguishing-spatial-colocalisation-from-shared-compartments.lingua#r_416354MZKEQA91HZ6VVP1R1MJP") { r_2VM773WNM6E3Y7YFYJ40V8FRRQ
+**Read:** [Basic Cell and Molecular Biology — Gerald Bergtrom, LibreTexts](../sources/Basic-Cell-and-Molecular-Biology-Bergtrom.lingua#r_5BKM4N42YEV526CW58HFR035Q9). A static image records occupancy, which combines dwell time, entry rate and sampling. In a teaching sample of 120 nuclei, 18 meet a morphology criterion for mitosis. The fraction is 0.15. Converting that into 3.6 h of a 24 h cycle assumes a uniform age distribution and unbiased detection, both problematic in an exponentially growing population.
+
+**Work:** Derive the estimate under uniform occupancy. Bound it if four images are ambiguous, explain the bias from asynchronous growth and propose an independently observed timing variable.
+
+**Continue:** [Distinguishing spatial colocalisation from shared compartments](Distinguishing-spatial-colocalisation-from-shared-compartments.lingua#r_416354MZKEQA91HZ6VVP1R1MJP).
+
+**Return:** [Cell and molecular biology](../Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
+} r_2VM773WNM6E3Y7YFYJ40V8FRRQ

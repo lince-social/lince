@@ -1,0 +1,11 @@
+Import "../Environmental-systems-science.lingua"
+
+Structural uncertainty in a watershed budget (@environmental-systems-science-research-structural-uncertainty-in-a-watershed-budget: 0, is #chapter, #part-of @environmental-systems-science, #source "../sources/Introduction-to-System-Dynamics-MIT-15-871.lingua#r_8NZE3CABR7THH9RDXY9A403VJ9", #environmental-systems-science "Comparing-life-cycle-boundaries-and-distributional-effects.lingua#r_09G99EZH30ZFNJWATFQJ0XJVDT") { r_2RCCS66JY0BJF9SKQ1EXG9B3FK
+**Read:** [Introduction to System Dynamics — MIT OpenCourseWare 15.871](../sources/Introduction-to-System-Dynamics-MIT-15-871.lingua#r_8NZE3CABR7THH9RDXY9A403VJ9). Compare an instantaneous runoff fraction with a routed groundwater reservoir. A basin receiving 120 units of rain, losing 70 to evapotranspiration and exporting 40 in a year has residual 10. Storage gain and net groundwater export can share that residual in infinitely many combinations. Rainfall and outlet discharge alone cannot distinguish them.
+
+**Work:** Build two budget closures and predict the direction of a dry-season water-table change under each. Select an observation that discriminates between the models and check whether its precision would suffice.
+
+**Continue:** [Comparing life-cycle boundaries and distributional effects](Comparing-life-cycle-boundaries-and-distributional-effects.lingua#r_09G99EZH30ZFNJWATFQJ0XJVDT).
+
+**Return:** [Environmental systems science](../Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6).
+} r_2RCCS66JY0BJF9SKQ1EXG9B3FK

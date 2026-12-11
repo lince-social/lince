@@ -1,0 +1,11 @@
+Import "../Cell-and-molecular-biology.lingua"
+
+Distinguishing spatial colocalisation from shared compartments (@cell-and-molecular-biology-research-distinguishing-spatial-colocalisation-from-shared-compartments: 0, is #chapter, #part-of @cell-and-molecular-biology, #source "../sources/Atlas-Biologia-Celular-UFRGS.lingua#r_95YXXETCE3B2N1XJDB6WR8RVC1", #cell-and-molecular-biology "Independent-image-based-study-of-nuclear-counting-and-morphology.lingua#r_77MSAT3FPA924PWWAGWN98WNNM") { r_416354MZKEQA91HZ6VVP1R1MJP
+**Read:** [Biologia Celular – Atlas Digital — Lothhammer, Matte, Cruz, Sehn, and Fernandes, UFRGS/UFCSPA](../sources/Atlas-Biologia-Celular-UFRGS.lingua#r_95YXXETCE3B2N1XJDB6WR8RVC1). Read the public atlas image descriptions. Two channels concentrated in the same region can be correlated without specific molecular association. In a four-region mask, raising both signals in the two cytoplasmic regions yields positive whole-image covariance even if each channel is uniform inside each compartment.
+
+**Work:** Construct numerical examples with matched whole-image correlations but different within-compartment associations. Compare translation of one channel, random reassignment within masks and exclusion of background as distinct null models.
+
+**Continue:** [Independent image-based study of nuclear counting and morphology](Independent-image-based-study-of-nuclear-counting-and-morphology.lingua#r_77MSAT3FPA924PWWAGWN98WNNM).
+
+**Return:** [Cell and molecular biology](../Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS).
+} r_416354MZKEQA91HZ6VVP1R1MJP

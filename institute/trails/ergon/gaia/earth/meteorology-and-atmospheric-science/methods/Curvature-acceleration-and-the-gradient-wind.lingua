@@ -1,0 +1,11 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Curvature acceleration and the gradient wind (@meteorology-and-atmospheric-science-methods-curvature-acceleration-and-the-gradient-wind: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/Atmosphere-Ocean-and-Climate-Dynamics-MIT-12-003.lingua#r_7CY3YN3KEJZTD21RQGHTAQ4MBF", #meteorology-and-atmospheric-science "Thermal-wind-thickness-and-jet-shear.lingua#r_7B87JR0ZS8YJ6J7PEDG7J0M8HZ") { r_741SHEVQJX510AXTQS8T5M1F4P
+**Read:** [Atmosphere, Ocean and Climate Dynamics — Raffaele Ferrari, MIT OpenCourseWare 12.003](../sources/Atmosphere-Ocean-and-Climate-Dynamics-MIT-12-003.lingua#r_7CY3YN3KEJZTD21RQGHTAQ4MBF). Read sessions 18–22 on rotation and the horizontal momentum equation. For midlatitude wind 15 m/s on radius 300 km with f = 0.0001/s, curvature acceleration is 0.00075 m/s² against a Coriolis scale 0.0015 m/s². Neglecting curvature can therefore matter even where rotation is important.
+
+**Work:** Sketch forces for cyclonic and anticyclonic flow in each hemisphere. Compute how decreasing radius changes the curvature ratio and explain the breakdown of geostrophic balance.
+
+**Continue:** [Thermal wind thickness and jet shear](Thermal-wind-thickness-and-jet-shear.lingua#r_7B87JR0ZS8YJ6J7PEDG7J0M8HZ).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_741SHEVQJX510AXTQS8T5M1F4P

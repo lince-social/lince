@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Incomplete-lineage-sorting-and-gene-tree-discordance.lingua"
+Import "research/Morphometric-classification-and-sampling-design.lingua"
+Import "research/Independent-taxonomic-revision-audit.lingua"
+
+Import "methods/Diploid-selection-and-dominance.lingua"
+Import "methods/Drift-ancestry-and-inbreeding.lingua"
+Import "methods/Trait-covariance-and-response-to-selection.lingua"
+Import "methods/Sexual-selection-and-social-fitness.lingua"
+Import "methods/Hybrid-zones-and-barriers-to-gene-flow.lingua"
+Import "methods/Inferring-trees-from-characters.lingua"
+Import "methods/Named-species-and-evidence-for-boundaries.lingua"
+Import "methods/Investigation-comparing-correlated-traits-across-a-tree.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Evidence-for-evolution.lingua"
 Import "foundations/Natural-selection-and-adaptation.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Building-trees-from-characters.lingua"
 Import "foundations/Taxonomy-and-nomenclature.lingua"
 Import "foundations/Macroevolution-and-deep-time.lingua"
 
-Evolution, biodiversity, and systematics (@evolution-biodiversity-and-systematics: 0, is #chapter, #outline, #evolution-biodiversity-and-systematics "foundations/Evidence-for-evolution.lingua#r_2PASAR77QKTCMAFGHQQF3DP68Z") { r_75WTMQ60HG47XB0S0Y6EPJE7RM
+Evolution, biodiversity, and systematics (@evolution-biodiversity-and-systematics: 0, is #chapter, #evolution-biodiversity-and-systematics "foundations/Evidence-for-evolution.lingua#r_2PASAR77QKTCMAFGHQQF3DP68Z") { r_75WTMQ60HG47XB0S0Y6EPJE7RM
 This material studies how life changes, diversifies, and is classified. It connects natural selection, drift, speciation, ancestry, population processes, taxonomy, and phylogenetic inference, explaining how fossils, organisms, molecular evidence, and collections contribute to accounts of biological relationships.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -37,6 +51,31 @@ This material studies how life changes, diversifies, and is classified. It conne
 *Next breadth-first step.* Quantitative population genetics (selection with dominance, mutation, and inbreeding), then phylogenetic methods with a small open dataset.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 17 .lingua file(s)` with no errors; the link and identity script over this folder and over `gaia/life` reported 0 faults, and over `institute/trails/ergon` it reported 513 faults, none in this folder (they are duplicate Record definitions already present on main elsewhere, for example in `gaia/nutrition/`); every new `@ebs-` slug (16) was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: haploid selection p′ = 0.110 from 0.10 with fitness 0.9, 21 generations to reach 0.5 (ln 9 / ln(1/0.9) = 20.9) and 44 more to 0.99; Hardy–Weinberg p = 0.7 with expected 490, 420, 90, and p = 0.6 with expected 36, 48, 16 and chi-square 14.06; carrier frequency 0.0392 (1 in 26) for q = 0.02; heterozygosity retained 0.605 after 50 generations at N = 50 and 0.951 at N = 500, fixation probability 0.01; allopolyploid 2n = 30; rooted trees 3, 15, 105, 34 459 425, and 8.2 × 10²¹ for 3, 4, 5, 10, 20 species, unrooted 3 and 2 027 025 for 4 and 10; parsimony scores 5, 8, 7 by enumeration (6, 9, 8 with the exercise's fifth character); molecular clock 10 million years (30 and 5 million in the exercise); diversification e⁵ ≈ 148, doubling 6.9 million years, net rates 0.138 and 0.190 per million years. Sources inspected on 2026-12-10: OpenStax Biology 2e chapter and section titles (chapters 18–20 and 27), section 19.2 subheadings, and the preface licence; the LibreTexts Portuguese unit IV page and licence line; the Understanding Evolution Evolution 101 index, translations page, and use policy; the Project Gutenberg 1859 edition's title page and contents and the Darwin Online editions introduction; Harmon's book site, chapter list, and licence; the ICZN Code's front page. Not inspected: the USP Portuguese Evolution 101 (HTTP 403), *Flora e Funga do Brasil* (bot protection), the Code's articles, and the full texts of the sources. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Diploid selection and dominance](methods/Diploid-selection-and-dominance.lingua#r_3S3Q1NQD19S7H633WC4Z17E91B) | Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax |
+| [Drift ancestry and inbreeding](methods/Drift-ancestry-and-inbreeding.lingua#r_2J8H156F5K7RQZ48H4HXTNJYB8) | Understanding Evolution, Evolution 101 — University of California Museum of Paleontology |
+| [Trait covariance and response to selection](methods/Trait-covariance-and-response-to-selection.lingua#r_4FT8TR8FCFKYS86H7T2628B8A8) | Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax |
+| [Sexual selection and social fitness](methods/Sexual-selection-and-social-fitness.lingua#r_2QQP0K0YG71FYVNP9TZHHAR57N) | Understanding Evolution, Evolution 101 — University of California Museum of Paleontology |
+| [Hybrid zones and barriers to gene flow](methods/Hybrid-zones-and-barriers-to-gene-flow.lingua#r_3H8S3X6P2PERKN4MH9DAMB0EKH) | Understanding Evolution, Evolution 101 — University of California Museum of Paleontology |
+| [Inferring trees from characters](methods/Inferring-trees-from-characters.lingua#r_1AP4JMRSBSTZJZSTC9Z8C2DKFV) | Phylogenetic Comparative Methods: learning from trees — Luke J. Harmon |
+| [Named species and evidence for boundaries](methods/Named-species-and-evidence-for-boundaries.lingua#r_0RZGAGMCMZ3XVGXX6BMY7N0BTC) | International Code of Zoological Nomenclature, fourth edition — International Commission on Zoological Nomenclature |
+| [Investigation comparing correlated traits across a tree](methods/Investigation-comparing-correlated-traits-across-a-tree.lingua#r_17861RC2BVBPT2NZ511FQEG34J) | Phylogenetic Comparative Methods: learning from trees — Luke J. Harmon |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Incomplete lineage sorting and gene-tree discordance](research/Incomplete-lineage-sorting-and-gene-tree-discordance.lingua#r_7RFZFSYRNTXAFTRZ3DFMZ8J7ZN) | Phylogenetic Comparative Methods: learning from trees — Luke J. Harmon |
+| [Morphometric classification and sampling design](research/Morphometric-classification-and-sampling-design.lingua#r_06TEYSED5W846ZCCBZRB3Z1MVA) | Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax |
+| [Independent taxonomic revision audit](research/Independent-taxonomic-revision-audit.lingua#r_14RXNNH78S1J0K3P01046M4G0H) | International Code of Zoological Nomenclature, fourth edition — International Commission on Zoological Nomenclature |
+
+**Completion and further work.** [Complete the evolution, biodiversity, and systematics investigation](research/Completion-and-further-study.lingua#r_4GMD9RBHR89M962SA3K7Y0DC4N) links the project evidence to [Genetics and genomics](../genetics-and-genomics/Genetics-and-genomics.lingua#r_5FHJTH4A2QRDPQHAH8KJQPKNWC), [Paleontology and Earth history](../../earth/paleontology-and-earth-history/Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C). Compare two diversification histories consistent with one observed richness. Reconstruct a small published flowering-plant tree from a public chloroplast alignment using only archival data, compare its splits with a morphology tree, and show how a revised concept affects a crop-domestication claim. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_75WTMQ60HG47XB0S0Y6EPJE7RM
 
 Extension @evolution-biodiversity-and-systematics "lince.vocabulary" {

@@ -1,0 +1,11 @@
+Import "../Geophysics.lingua"
+
+Independent waveform inference with rival source models (@geophysics-research-independent-waveform-inference-with-rival-source-models: 0, is #chapter, #part-of @geophysics, #source "../sources/Introduction-to-Seismology-MIT-12-510.lingua#r_47F1CZV9Q76JFEGQVBYSEAJA7K", #geophysics "Completion-and-further-study.lingua#r_0YDYZH4CFT9XNF25GFCDAK2Q37") { r_03J9NZ8WRNBJ27VJ7BZGAR1N4G
+**Read:** [Introduction to Seismology — Robert van der Hilst and Scott Burdick, MIT OpenCourseWare 12.510](../sources/Introduction-to-Seismology-MIT-12-510.lingua#r_47F1CZV9Q76JFEGQVBYSEAJA7K). Choose an accessible, documented RSBR waveform for a catalogued Brazilian event. Preserve network, station, channel, UTC window, response and data-use conditions. Pick P and S arrivals independently on separate copies before consulting the catalogue. With a uniform medium, distance inferred from their separation depends on both assumed velocities.
+
+**Work:** Deliver a reproducible plot of raw counts and calibrated traces, picks with uncertainty and a velocity sensitivity table. Reserve one station to test the solution. Compare location residuals and plausible origins against the agency bulletin. Identify which conclusions the available waveforms can support and revise the strongest unsupported claim.
+
+**Continue:** [Complete the geophysics investigation](Completion-and-further-study.lingua#r_0YDYZH4CFT9XNF25GFCDAK2Q37).
+
+**Return:** [Geophysics](../Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
+} r_03J9NZ8WRNBJ27VJ7BZGAR1N4G

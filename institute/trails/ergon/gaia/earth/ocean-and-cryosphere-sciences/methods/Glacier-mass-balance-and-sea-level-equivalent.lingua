@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Glacier mass balance and sea-level equivalent (@ocean-and-cryosphere-sciences-methods-glacier-mass-balance-and-sea-level-equivalent: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/Glacier-Mass-Balance-AntarcticGlaciers.lingua#r_1CR7N68Q0788D3CWV1GR3B9MG8", #ocean-and-cryosphere-sciences "Investigation-comparing-a-float-profile-with-a-frontal-hypothesis.lingua#r_4MJHXWYJDPP0RF9V49TM6Y21BX") { r_5PJSTSSYN2TYD0CCQ64AK1KHZZ
+**Read:** [An introduction to Glacier Mass Balance — Bethan Davies, AntarcticGlaciers.org](../sources/Glacier-Mass-Balance-AntarcticGlaciers.lingua#r_1CR7N68Q0788D3CWV1GR3B9MG8). Read the mass balance and area integration discussion. If 8 km² loses 0.5 m water equivalent and 2 km² gains 0.3 m, net change is −3.4 million m³ water equivalent. Its impact on downstream flow depends on storage and routing.
+
+**Work:** Propagate independent measurement errors of 0.1 m on both sector means and repeat if a common calibration offset dominates. Explain why floating sea ice needs different accounting.
+
+**Continue:** [Investigation comparing a float profile with a frontal hypothesis](Investigation-comparing-a-float-profile-with-a-frontal-hypothesis.lingua#r_4MJHXWYJDPP0RF9V49TM6Y21BX).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_5PJSTSSYN2TYD0CCQ64AK1KHZZ

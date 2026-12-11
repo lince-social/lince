@@ -1,0 +1,11 @@
+Import "../Climate-science.lingua"
+
+Complete the climate science investigation (@climate-science-completion: 0, is #chapter, #part-of @climate-science) { r_3CW36JDXZCZQ8V59VWXYSFKMBK
+**Review:** [Independent comparison of Brazilian and global climate records](Independent-comparison-of-Brazilian-and-global-climate-records.lingua#r_25PX28PX4NAJ3J9R50RDX2PAZQ). Downscaling a mean by adding 2 K raises each quantile by the same amount and leaves variability unchanged. Multiplying deviations by a variance ratio changes extremes. Agreement with a present-day mean therefore provides little constraint on rare-event performance or equilibrium sensitivity.
+
+**Demonstrate:** Calibrate both corrections on an early station period and compare withheld warm extremes. Match a palaeoclimate proxy to the model’s season and scale before arguing for an independent sensitivity constraint.
+
+**Continue:** [Meteorology and atmospheric science](../../meteorology-and-atmospheric-science/Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH), [Ocean and cryosphere sciences](../../ocean-and-cryosphere-sciences/Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+
+**Return:** [Climate science](../Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+} r_3CW36JDXZCZQ8V59VWXYSFKMBK

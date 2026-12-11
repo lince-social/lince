@@ -1,0 +1,11 @@
+Import "../Geophysics.lingua"
+
+Station coverage and interpretation of a Brazilian event (@geophysics-research-station-coverage-and-interpretation-of-a-brazilian-event: 0, is #chapter, #part-of @geophysics, #source "../sources/Centro-de-Sismologia-USP-RSBR.lingua#r_6MVDES75E3Z8ZZFEDWPX64VDSW", #geophysics "Independent-waveform-inference-with-rival-source-models.lingua#r_03J9NZ8WRNBJ27VJ7BZGAR1N4G") { r_4MPD885HJ8SNZ31QRP9MBMVRS9
+**Read:** [Centro de Sismologia da USP — terremotos, Boletim Sísmico Brasileiro e Rede Sismográfica Brasileira](../sources/Centro-de-Sismologia-USP-RSBR.lingua#r_6MVDES75E3Z8ZZFEDWPX64VDSW). Read the USP station-network description and Barretos bulletin. The four reported subnetworks contain 24, 26, 16 and 16 broadband stations, or 82 total. Their national count alone does not determine the azimuthal gap at an individual source. The bulletin leaves the cause of shallow events open.
+
+**Work:** Retrieve one event and station coordinates with timestamps. Sort event-to-station azimuths circularly and measure the largest gap including the wrap through north. Recalculate after excluding the nearest station and explain consequences for horizontal and depth resolution.
+
+**Continue:** [Independent waveform inference with rival source models](Independent-waveform-inference-with-rival-source-models.lingua#r_03J9NZ8WRNBJ27VJ7BZGAR1N4G).
+
+**Return:** [Geophysics](../Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
+} r_4MPD885HJ8SNZ31QRP9MBMVRS9

@@ -1,0 +1,7 @@
+Import "../Sources.lingua"
+
+Brazilian upper-air meteorological observations (@atmo-decea-gen-3-5: 0, is #reference, #part-of @atmo-sources) { r_62A2ZYWZDQWAGTYNDR8RPNVPH3
+DECEA. [Brazilian AIP, GEN 3.5, 1 October 2026 edition](https://aisweb.decea.mil.br/eaip/A%2019-2026_2026_10_01/eAIP/GEN%203.5-pt-BR.html). Portuguese. The section describing upper-air stations lists temperature, humidity, pressure, wind direction and speed observed by radiosonde, including TEMP and PILOT reports. Use the observation definition when comparing an ascending balloon with a model column or satellite footprint. Section identified on 2026-12-11. The edition describes observing services; it does not supply the historical sounding used in an independent project.
+
+**Return:** [Meteorology sources](../Sources.lingua#r_46GN75SHCPDTVKXR8NZGZHHW6W).
+} r_62A2ZYWZDQWAGTYNDR8RPNVPH3

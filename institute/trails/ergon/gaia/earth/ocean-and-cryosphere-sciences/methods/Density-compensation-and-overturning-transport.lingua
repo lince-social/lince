@@ -1,0 +1,11 @@
+Import "../Ocean-and-cryosphere-sciences.lingua"
+
+Density compensation and overturning transport (@ocean-and-cryosphere-sciences-methods-density-compensation-and-overturning-transport: 0, is #chapter, #part-of @ocean-and-cryosphere-sciences, #source "../sources/TEOS-10-Seawater-Standard.lingua#r_11ZQQC0J60FFD15VV0RV7XN6ZP", #ocean-and-cryosphere-sciences "Ocean-nutrients-and-vertical-mixing.lingua#r_2BVWE4M05FAE90G8DN39N919VC") { r_5M9D4SESQ3G8CJKCMTGJVC41Y4
+**Read:** [TEOS-10, the International Thermodynamic Equation of Seawater 2010 — IOC, SCOR and IAPSO](../sources/TEOS-10-Seawater-Standard.lingua#r_11ZQQC0J60FFD15VV0RV7XN6ZP). Use the seawater standard's distinction between salinity, temperature and density. In a linearised parcel model fractional density change is −αΔT + βΔS. With α=0.0002/K and β=0.0008 per salinity unit, warming by 2 K offsets a salinity rise of 0.5 units to first order.
+
+**Work:** Test unequal changes and discuss why real coefficients depend on pressure and water properties. Explain the observation needed to turn a hydrographic section into an absolute transport estimate.
+
+**Continue:** [Ocean nutrients and vertical mixing](Ocean-nutrients-and-vertical-mixing.lingua#r_2BVWE4M05FAE90G8DN39N919VC).
+
+**Return:** [Ocean and cryosphere sciences](../Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M).
+} r_5M9D4SESQ3G8CJKCMTGJVC41Y4

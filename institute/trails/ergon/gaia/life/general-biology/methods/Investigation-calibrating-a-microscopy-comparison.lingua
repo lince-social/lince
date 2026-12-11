@@ -1,0 +1,20 @@
+Import "../General-biology.lingua"
+
+Investigation calibrating a microscopy comparison (@general-biology-methods-investigation-calibrating-a-microscopy-comparison: 0, is #chapter, #part-of @general-biology, #source "../sources/Understanding-Science-UCMP.lingua#r_42WA6WEK0M0FRDB5WAA956Q4KX", #general-biology "../research/Testing-alternative-explanations-across-levels-of-organisation.lingua#r_6D89JFZ6V6CGNZD9WKXQF8JJS5") { r_6Z6E5A7FPC6TYZAFZZ76K2Y4NX
+**Read:** [Understanding Science 101, and its Portuguese translation Saber Ciência — UCMP and Instituto Superior Técnico](../sources/Understanding-Science-UCMP.lingua#r_42WA6WEK0M0FRDB5WAA956Q4KX). On a published image a 20 µm scale bar spans 80 pixels, so the conversion is 0.25 µm/pixel. An object 48 pixels long measures 12 µm. If the image is rescaled but its original scale bar remains embedded, the ratio is preserved unless axes are distorted independently.
+
+**Reproduce the worked comparison.** The first two readings reproduce a length in micrometres before and after a uniform twofold image rescaling. The third shifts one boundary by one pixel, a different source of uncertainty.
+
+```python
+for bar,feature in [(80,48),(160,96),(80,49)]:
+    print(round(20*feature/bar,3))
+```
+
+The expected output is `12.0, 12.0, 12.25`.
+
+**Work:** Use two cited teaching micrographs with scale bars. Blind the labels, define inclusion criteria, measure multiple objects per field and estimate field-to-field variation. Distinguish structural observations from taxonomic or functional claims and revise one after checking the original captions.
+
+**Continue:** [Testing alternative explanations across levels of organisation](../research/Testing-alternative-explanations-across-levels-of-organisation.lingua#r_6D89JFZ6V6CGNZD9WKXQF8JJS5).
+
+**Return:** [General biology](../General-biology.lingua#r_3D807AMV509WERNJZ45QABKASV).
+} r_6Z6E5A7FPC6TYZAFZZ76K2Y4NX

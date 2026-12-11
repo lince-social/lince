@@ -1,0 +1,13 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Observing systems represent different atmospheric volumes (@meteorology-and-atmospheric-science-methods-observing-systems-represent-different-atmospheric-volumes: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/JetStream-NOAA.lingua#r_4HKAMJRXDJPDN7JE97S4ZYR67X", #meteorology-and-atmospheric-science "Dispersion-and-the-averaging-period-of-an-air-quality-observation.lingua#r_1G0NR29PPDXMDV37482Z658ESV") { r_14F012069B0HMNDMDNKMDTJ88T
+**Read:** [JetStream — the National Weather Service online weather school, NOAA](../sources/JetStream-NOAA.lingua#r_4HKAMJRXDJPDN7JE97S4ZYR67X). Compare the upper-air observing remit in [DECEA GEN 3.5](https://aisweb.decea.mil.br/eaip/A%2019-2026_2026_10_01/eAIP/GEN%203.5-pt-BR.html) with radar volume sampling and satellite weighting functions. A balloon rising at 5 m/s requires 2000 s to reach 10 km. A 15 m/s mean horizontal wind can displace it 30 km.
+
+**Additional reading:** [Brazilian upper-air meteorological observations](../sources/DECEA-GEN-3-5.lingua#r_62A2ZYWZDQWAGTYNDR8RPNVPH3).
+
+**Work:** Draw the resulting sampling track beside fixed-grid model levels. Identify two causes of apparent model disagreement that persist with a perfectly calibrated thermometer.
+
+**Continue:** [Dispersion and the averaging period of an air-quality observation](Dispersion-and-the-averaging-period-of-an-air-quality-observation.lingua#r_1G0NR29PPDXMDV37482Z658ESV).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_14F012069B0HMNDMDNKMDTJ88T

@@ -1,0 +1,11 @@
+Import "../Natural-hazards-and-disaster-science.lingua"
+
+Reading rainfall thresholds as uncertain classifications (@natural-hazards-and-disaster-science-methods-reading-rainfall-thresholds-as-uncertain-classifications: 0, is #chapter, #part-of @natural-hazards-and-disaster-science, #source "../sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG", #natural-hazards-and-disaster-science "Estimating-exposure-from-intersecting-inventories.lingua#r_0WPB4GFH4MQBSKXQ356JY4KZ17") { r_3JEXBJ0B8THFQ2K2G6KRYBH4HA
+**Read:** [Cemaden — Centro Nacional de Monitoramento e Alertas de Desastres Naturais](../sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG). Historical rainfall alerts define a threshold in rainfall-duration space. In a teaching inventory 8 of 10 events exceed a threshold but 32 additional exceedances have no recorded event. Sensitivity is 0.8, while the positive predictive fraction is 8/40. Missing event reports alter both denominators.
+
+**Work:** Construct the partial contingency table and identify the missing denominator for the false-positive rate. Compare neighbouring districts only after reconciling inventory and gauge coverage.
+
+**Continue:** [Estimating exposure from intersecting inventories](Estimating-exposure-from-intersecting-inventories.lingua#r_0WPB4GFH4MQBSKXQ356JY4KZ17).
+
+**Return:** [Natural hazards and disaster science](../Natural-hazards-and-disaster-science.lingua#r_7KMZES106VYJCENNKXGCYBV0KY).
+} r_3JEXBJ0B8THFQ2K2G6KRYBH4HA

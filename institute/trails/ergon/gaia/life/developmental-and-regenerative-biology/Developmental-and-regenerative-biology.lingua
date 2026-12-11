@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Separating-heterochrony-from-a-change-of-developmental-trajectory.lingua"
+Import "research/Reading-histological-sections-as-sampled-three-dimensional-tissue.lingua"
+Import "research/Independent-study-of-developmental-growth-timing.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-developmental-question.lingua"
 Import "foundations/Fertilisation-cleavage-and-the-early-embryo.lingua"
@@ -19,7 +24,7 @@ Import "renewal/Regeneration-across-organisms.lingua"
 Import "renewal/Plant-embryogenesis-meristems-and-flower-development.lingua"
 Import "renewal/Investigation-a-quantitative-developmental-study.lingua"
 
-Developmental and regenerative biology (@developmental-and-regenerative-biology: 0, is #chapter, #outline, #developmental-and-regenerative-biology "foundations/A-developmental-question.lingua#r_PWWTEW70EZG5PMTHPXQGAYEN65") { r_6GS132ZZM329DPZH0ZQSN84KPG
+Developmental and regenerative biology (@developmental-and-regenerative-biology: 0, is #chapter, #developmental-and-regenerative-biology "foundations/A-developmental-question.lingua#r_PWWTEW70EZG5PMTHPXQGAYEN65") { r_6GS132ZZM329DPZH0ZQSN84KPG
 Developmental biology studies how organisms acquire organised form and function; regenerative biology investigates how living systems replace or restore structures. The material connects cell fate, signalling, gene regulation, embryogenesis, growth, morphogenesis, tissue organisation, stem cells, and regeneration across organisms, relating molecular mechanisms and experimental evidence to development, reproduction, and repair.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -68,6 +73,16 @@ Developmental biology studies how organisms acquire organised form and function;
 *Next breadth-first step.* Physical models of morphogenesis, measured against published mechanics, then evolutionary developmental biology as an advanced branch.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 29 .lingua file(s)` with no errors; the link and identity script reported `29 files, 0 faults` on this folder and `5295 files, 0 faults` on the whole `institute/trails/ergon` tree of the working clone; every new `@drb-` slug was confirmed unique across `institute/`, and only files in this subject's folder changed. Calculations checked independently with Python 3 or by hand on 2026-12-10: the ablation model 1/6 ≈ 17 % per cell of a six-cell structure, and the 10³ against 10⁶ cell comparison; exponential-gradient thresholds 13.9, 32.2, and 46.1 µm at λ = 20 µm for the half, fifth, and tenth of the source, and the unchanged positions when the field doubles, with λ scaled to 40 µm if the pattern is to scale; somites of 180 µm and 16 per day at a 2 µm min⁻¹ front and a 90-minute clock, 65 somites in 97.5 hours, and 360 µm with 12 per day at 3 µm min⁻¹ and 120 minutes; crest migration 2000 µm at 50 µm h⁻¹ = 40 hours against a 24-hour window allowing 1.2 mm; limb thresholds 20.8, 48.3, and 89.9 µm at λ = 30 µm, with the most posterior identity lost when the source is halved; germ-cell expansion log₂ 400 ≈ 8.64 doublings and about 5.8 days at a 16-hour cycle, with the 30-to-10⁴ and 100-to-10⁵ variants 8.38 and 9.97 doublings; risk arithmetic 0.1 % to 0.3 % for a risk ratio of 3, 2 additional cases per 1000, and about 5000 exposed pregnancies before the expected extra count exceeds 10, with expected counts of 3 against 1 in a 1000-against-1000 study; liver recovery 1.74 doublings from 30 % of mass and 2.32 from 20 %, and a blastema 3.32 doublings from 10⁵ to 10⁶ cells, about 40 hours at a 12-hour cycle; the floral model's four organ regions from three overlapping classes and n + 1 regions from n classes, with the mutant organ sequences written out. Sources inspected on 2026-12-10: the LibreTexts contents and licence of Rivera; the Arkansas course shell's undeclared licence; the MIT 7.22 calendar, Kimball unit 14, and the OpenStax chapter 43 and 32 section lists already recorded in round 1, re-read for the round-2 assignments; the UFRGS embryology pages, which refused access. Not inspected: Gilbert on NCBI Bookshelf, the UECE book's contents, full chapter texts. Learner-demonstrated work: none yet.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Separating heterochrony from a change of developmental trajectory](research/Separating-heterochrony-from-a-change-of-developmental-trajectory.lingua#r_1JPNEMXTJ5QASG7Y4YYWFGN9N8) | Evolutionary Developmental Biology — Ajna Rivera, LibreTexts |
+| [Reading histological sections as sampled three-dimensional tissue](research/Reading-histological-sections-as-sampled-three-dimensional-tissue.lingua#r_6CS7S3D64PP441GJBVNXFKRAPC) | Histologia e Embriologia Animal Comparada — Carminda Sandra B. Salmito Vanderley and Isabel Cristina Higino Santana, UECE |
+| [Independent study of developmental growth timing](research/Independent-study-of-developmental-growth-timing.lingua#r_3BFSHN0FAVM61MKDHC9FS5NYNA) | The Embryo Project Encyclopedia — Arizona State University |
+
+**Completion and further work.** [Complete the developmental and regenerative biology investigation](research/Completion-and-further-study.lingua#r_36E0HV2HG2ZQ2CRXGRBA5AGY0K) links the project evidence to [Cell and molecular biology](../cell-and-molecular-biology/Cell-and-molecular-biology.lingua#r_3CDBT06ZS2RAY4X8K9DBNB7JTS), [Zoology and animal physiology](../zoology-and-animal-physiology/Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY). Relate the growth inference to a published tissue-level model, derive a discriminating time-course prediction and compare the scope of two model-organism accounts. Use the ISSCR source in the subject index to document the ethical distinction relevant to a cited model. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_6GS132ZZM329DPZH0ZQSN84KPG
 
 Extension @developmental-and-regenerative-biology "lince.vocabulary" {

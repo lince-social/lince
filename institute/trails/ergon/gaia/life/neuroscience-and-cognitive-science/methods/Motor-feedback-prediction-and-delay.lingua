@@ -1,0 +1,11 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Motor feedback prediction and delay (@neuroscience-and-cognitive-science-methods-motor-feedback-prediction-and-delay: 0, is #chapter, #part-of @neuroscience-and-cognitive-science, #source "../sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G", #neuroscience-and-cognitive-science "Learning-memory-and-the-unit-of-evidence.lingua#r_274CJJTDWQDRY408H6CYBQ47JH") { r_6P9JJG2Z7TXRTT3CMP4J5PVSQ7
+**Read:** [Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition — Gerstner, Kistler, Naud, and Paninski, online edition](../sources/Neuronal-Dynamics-Gerstner.lingua#r_2N7DGGXCDB2D4QWVCMG6A9MF6G). A controller using delayed sensory feedback corrects an old state. At hand speed 0.5 m/s a 100 ms delay corresponds to 5 cm travel. Prediction reduces lag but introduces model error when the load changes.
+
+**Work:** Sketch predicted and observed movement for an unexpected load. Compare feedback-only and predictive hypotheses without equating an observed trajectory to a particular neural circuit.
+
+**Continue:** [Learning memory and the unit of evidence](Learning-memory-and-the-unit-of-evidence.lingua#r_274CJJTDWQDRY408H6CYBQ47JH).
+
+**Return:** [Neuroscience and cognitive science](../Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_6P9JJG2Z7TXRTT3CMP4J5PVSQ7

@@ -1,0 +1,11 @@
+Import "../Soil-science.lingua"
+
+Describing horizons before assigning a soil group (@soil-science-methods-describing-horizons-before-assigning-a-soil-group: 0, is #chapter, #part-of @soil-science, #source "../sources/World-Reference-Base-for-Soil-Resources-2022.lingua#r_1M4BBQ349WAKACF2RBJ54WQCMP", #soil-science "Water-retention-and-accessible-storage.lingua#r_4C1S4JBFR0Y7K7NGEYFAF75R5E") { r_2SS9EBPXC1C23XBBH0CVYYF5A2
+**Read:** [World Reference Base for Soil Resources, fourth edition — IUSS Working Group WRB](../sources/World-Reference-Base-for-Soil-Resources-2022.lingua#r_1M4BBQ349WAKACF2RBJ54WQCMP). Read the diagnostic horizon descriptions. A profile from 0–20 cm has granular structure and roots, 20–70 cm has clay films on ped faces and 70–100 cm retains rock fabric. Boundaries are observations, while eluviation and illuviation are explanations. A 50 cm subsurface interval can include a lithologic discontinuity that mimics a clay increase.
+
+**Work:** Construct a horizon sheet with depth, texture, colour, boundary and confidence. Which field evidence would distinguish transported material from clay migration?
+
+**Continue:** [Water retention and accessible storage](Water-retention-and-accessible-storage.lingua#r_4C1S4JBFR0Y7K7NGEYFAF75R5E).
+
+**Return:** [Soil science](../Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
+} r_2SS9EBPXC1C23XBBH0CVYYF5A2

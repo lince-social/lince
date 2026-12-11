@@ -1,3 +1,8 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Inferring-cell-cycle-timing-from-fixed-images.lingua"
+Import "research/Distinguishing-spatial-colocalisation-from-shared-compartments.lingua"
+Import "research/Independent-image-based-study-of-nuclear-counting-and-morphology.lingua"
+
 Import "Sources.lingua"
 Import "foundations/A-cell-question-and-the-scale-of-cells.lingua"
 Import "foundations/Microscopy-resolution-and-what-an-image-shows.lingua"
@@ -19,7 +24,7 @@ Import "genome/RNA-processing-non-coding-RNAs-and-post-transcriptional-control.l
 Import "genome/Signalling-networks-cell-cycle-control-and-cell-death.lingua"
 Import "genome/Investigation-test-a-quantitative-cell-claim.lingua"
 
-Cell and molecular biology (@cell-and-molecular-biology: 0, is #chapter, #outline, #cell-and-molecular-biology "foundations/A-cell-question-and-the-scale-of-cells.lingua#r_E8A8PY0JW3S1DSDE10FY0SXWS8") { r_3CDBT06ZS2RAY4X8K9DBNB7JTS
+Cell and molecular biology (@cell-and-molecular-biology: 0, is #chapter, #cell-and-molecular-biology "foundations/A-cell-question-and-the-scale-of-cells.lingua#r_E8A8PY0JW3S1DSDE10FY0SXWS8") { r_3CDBT06ZS2RAY4X8K9DBNB7JTS
 Cell and molecular biology study how cells organise and sustain life through interacting structures and molecules. This material connects membranes, organelles, molecular machinery, signalling, gene regulation, metabolism, and cell division with microscopy and experimental methods, linking molecular interactions to cellular function and the foundations of larger biological systems.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -64,6 +69,16 @@ Cell and molecular biology study how cells organise and sustain life through int
 *Next breadth-first step.* Single-cell methods and what they change about every population average in this trail, then quantitative models of the cell cycle fitted to data.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 29 .lingua file(s)` with no errors; the link and identity script reported `29 files, 0 faults` on this folder, after it caught 24 wrong relative paths into the shared foundations, which were corrected, and `5284 files, 0 faults` on the whole `institute/trails/ergon` tree of the working clone; every new `@cmb-` slug was confirmed unique across `institute/`, and only files in this subject's folder changed. Calculations checked independently with Python 3 on 2026-12-10: 50 kDa / 110 Da ≈ 455 residues and about 136 buried at 30 %; unfolded fractions 12.6 %, 2.0 %, and 0.043 % for ΔG of 5, 10, and 20 kJ mol⁻¹ at 37 °C, with the 25 °C series 11.7 %, 1.7 %, 0.031 %; degradation constants 1.39, 0.116, and 0.0289 h⁻¹ for half-lives of 0.5, 6, and 24 h, with 6 % and 94 % remaining after 2 h; 2.303RT/F = 61.5 mV per pH unit at 37 °C, Δp ≈ −206 mV from Δψ = −160 mV and ΔpH = 0.75, 19.9 kJ mol⁻¹ per proton and 79.6 kJ mol⁻¹ for four; the ATP yield 10 × 2.5 + 2 × 1.5 + 4 = 32 per glucose; the Goldman potential −67.3 mV for the stated concentrations and permeabilities, +39.0 mV when sodium permeability rises to 10, with Nernst values −89.0 and +60.6 mV; carrier rates 16.7, 50.0, and 90.9 at S = 1, 5, and 50 with K_m = 5; diffusion times 0.017 s, 1.7 s, 167 s, and 4.6 h for 1 µm to 1 mm at D = 10 µm² s⁻¹ against motor times of 1 to 1000 s at 1 µm s⁻¹, with the equal-time distance 6D/v, and a kinesin step of 8 nm against 5 pN giving 4 × 10⁻²⁰ J, about 9.3 kT at 37 °C; adhesion 5 nN for 100 bonds of 50 pN and 50 nN for 1000; 1.05 m of DNA per haploid genome and 2.1 m per diploid cell, a compaction of about 2 × 10⁵ in a 10 µm nucleus, 1.6 × 10⁷ nucleosomes at 200 bp each, and 1.56 mm of DNA in a 1 µm bacterium; splicing 8 × 170 = 1360 nucleotides of 30,000, over 95 % discarded; RNA turnover k = 0.0347 min⁻¹ for a 20-minute half-life, 3.5 copies per minute at 100 copies, and 66 minutes to 90 % of a new steady level; signalling amplification 10 × 100 = 1000 and 10⁶ over three stages; counting 42 of 200 giving 0.210 ± 0.0288 against 0.210 ± 0.0576 for 50, and a mitotic index of 5 % over a 20-hour cycle giving about 1 hour of mitosis. Sources inspected on 2026-12-10: the PDB-101 guide's section list and the RCSB usage policy; the eduCAPES record of the Ferreira practical book; the Bergtrom contents and the MIT 7.016 calendar already recorded in round 1, re-read for the round-2 assignments. Not inspected: the NCBI Bookshelf classics, the PDFs of the two Portuguese practical books, full chapter and lecture texts. Learner-demonstrated work: none yet.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Inferring cell-cycle timing from fixed images](research/Inferring-cell-cycle-timing-from-fixed-images.lingua#r_2VM773WNM6E3Y7YFYJ40V8FRRQ) | Basic Cell and Molecular Biology — Gerald Bergtrom, LibreTexts |
+| [Distinguishing spatial colocalisation from shared compartments](research/Distinguishing-spatial-colocalisation-from-shared-compartments.lingua#r_416354MZKEQA91HZ6VVP1R1MJP) | Biologia Celular – Atlas Digital — Lothhammer, Matte, Cruz, Sehn, and Fernandes, UFRGS/UFCSPA |
+| [Independent image-based study of nuclear counting and morphology](research/Independent-image-based-study-of-nuclear-counting-and-morphology.lingua#r_77MSAT3FPA924PWWAGWN98WNNM) | Biologia Celular – Atlas Digital — Lothhammer, Matte, Cruz, Sehn, and Fernandes, UFRGS/UFCSPA |
+
+**Completion and further work.** [Complete the cell and molecular biology investigation](research/Completion-and-further-study.lingua#r_3S5MW1H3B2N6JD4WY12D9YRQMH) links the project evidence to [Bioinformatics and computational biology](../bioinformatics-and-computational-biology/Bioinformatics-and-computational-biology.lingua#r_2Y3XSGGJZVH3NHFQ5A94BB26KC), [Developmental and regenerative biology](../developmental-and-regenerative-biology/Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG). Reconcile the published images with a population-balance model, quantify an alternative count interpretation and identify the independently published time-resolved measurement needed to distinguish the two rates. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_3CDBT06ZS2RAY4X8K9DBNB7JTS
 
 Extension @cell-and-molecular-biology "lince.vocabulary" {

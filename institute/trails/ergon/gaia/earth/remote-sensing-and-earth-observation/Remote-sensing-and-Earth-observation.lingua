@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Propagating-covariance-through-an-image-index.lingua"
+Import "research/Reading-policy-claims-against-a-revised-mapped-series.lingua"
+Import "research/Independent-investigation-validating-a-Brazilian-landscape-change.lingua"
+
+Import "methods/Radiative-transfer-and-physical-atmospheric-correction.lingua"
+Import "methods/Change-detection-with-a-Landsat-time-series.lingua"
+Import "methods/SAR-intensity-and-interferometric-phase.lingua"
+Import "methods/Sensor-blur-and-the-modulation-transfer-function.lingua"
+Import "methods/Thermal-emission-and-emissivity.lingua"
+Import "methods/Spectral-mixture-and-hyperspectral-discrimination.lingua"
+Import "methods/Terrain-surfaces-from-lidar-point-clouds.lingua"
+Import "methods/Investigation-estimating-changed-area-from-a-validation-sample.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Signal-sensor-and-the-remote-sensing-chain.lingua"
 Import "foundations/Electromagnetic-spectrum-sources-and-atmospheric-windows.lingua"
@@ -8,7 +22,7 @@ Import "analysis/Atmospheric-and-geometric-correction.lingua"
 Import "analysis/Radar-lidar-and-active-sensing.lingua"
 Import "analysis/Classification-and-accuracy-assessment.lingua"
 
-Remote sensing and Earth observation (@remote-sensing-and-earth-observation: 0, is #chapter, #outline, #remote-sensing-and-earth-observation "foundations/Signal-sensor-and-the-remote-sensing-chain.lingua#r_50SX4PVTS632Y13W7CTHJQV65S") { r_7X3J1RYQ2MCDDY7QQS9KGTH782
+Remote sensing and Earth observation (@remote-sensing-and-earth-observation: 0, is #chapter, #remote-sensing-and-earth-observation "foundations/Signal-sensor-and-the-remote-sensing-chain.lingua#r_50SX4PVTS632Y13W7CTHJQV65S") { r_7X3J1RYQ2MCDDY7QQS9KGTH782
 Remote sensing infers properties of distant objects and environments from measured signals. This material connects imaging, spectra, radar, lidar, satellites, airborne instruments, calibration, and interpretation, explaining how observation systems produce evidence about land, water, atmosphere, vegetation, and infrastructure.
 
 **Parent:** [Earth — materials, processes, and geological history](../Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH).
@@ -37,6 +51,31 @@ Remote sensing infers properties of distant objects and environments from measur
 *Verification.* `check.sh` on this folder: `checked 16 .lingua file(s)` with no error lines. `links.py` on this folder alone: 0 faults; on the clone's whole `institute/trails/ergon`: no fault involving this folder (the tree's other faults are pre-existing duplicate-id reports elsewhere). Slug uniqueness grep for every new `rs-` slug: one definition each. Calculations checked with independent `python3 -I -c` runs: light travel 2.35 ms and a pixel angle of 4.3 × 10⁻⁵ rad (8.8 arcsec); Wien peaks 0.50 µm and 10.1 µm and a 5.6 cm C-band wavelength; orbital periods 98.9 and 100.6 minutes, 14.6 orbits per day, 29 000 pixels across the Sentinel-2 swath; reflectances 0.075 and 0.625 and a surface temperature of 299.4 K from Collection 2 factors; NDVI 0.78, 0.17, −0.50 and 0.71 with haze; dark-object result 0.07 and RMSE 3.4 m; antenna length 4250 m, range resolution 3.0 m and lidar range 1000 m; overall accuracy 0.883, producer's and user's accuracies, chance agreement 0.333 and kappa 0.825. Sources inspected on their official pages: all six. Not inspected: the chapter texts of the UnB book, NASA's media guidelines and SAR Handbook, the Copernicus data terms, and ARSET's training; assignments to them name only what the Records state. No sensitive stop applies.
 
 **Continue:** [Begin with a signal, a sensor, and a question about the ground](foundations/Signal-sensor-and-the-remote-sensing-chain.lingua#r_50SX4PVTS632Y13W7CTHJQV65S).
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Radiative transfer and physical atmospheric correction](methods/Radiative-transfer-and-physical-atmospheric-correction.lingua#r_34Q95A7GDECP49GH82KQXXNZ9P) | Processamento de imagens de sensoriamento remoto — Meneses, Almeida and Sano, editors |
+| [Change detection with a Landsat time series](methods/Change-detection-with-a-Landsat-time-series.lingua#r_0J80HF9KNVFMC539Q6RPJQ9MK0) | Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey |
+| [SAR intensity and interferometric phase](methods/SAR-intensity-and-interferometric-phase.lingua#r_3Z1PQAVD158GCXHR4S9XX7NMWB) | Synthetic Aperture Radar — NASA Earthdata |
+| [Sensor blur and the modulation transfer function](methods/Sensor-blur-and-the-modulation-transfer-function.lingua#r_41S7MEB4EXKG2G2F2146Q6SD4T) | Processamento de imagens de sensoriamento remoto — Meneses, Almeida and Sano, editors |
+| [Thermal emission and emissivity](methods/Thermal-emission-and-emissivity.lingua#r_0BXSHY293SKSXAWWMADWB3K8G1) | Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey |
+| [Spectral mixture and hyperspectral discrimination](methods/Spectral-mixture-and-hyperspectral-discrimination.lingua#r_0C70CMBVEKF9Y0H7YMEAKEZPET) | Processamento de imagens de sensoriamento remoto — Meneses, Almeida and Sano, editors |
+| [Terrain surfaces from lidar point clouds](methods/Terrain-surfaces-from-lidar-point-clouds.lingua#r_00NS38AWRGA9V2Z64S0V24Z48N) | Earth Observation Data Basics — NASA Earthdata |
+| [Investigation estimating changed area from a validation sample](methods/Investigation-estimating-changed-area-from-a-validation-sample.lingua#r_7TNPBWME0Z0CX0S1TY07X35Y0W) | Landsat 9 — U.S. Geological Survey Landsat Missions |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Propagating covariance through an image index](research/Propagating-covariance-through-an-image-index.lingua#r_6QGT6FWNR1RVV8A05QGSZAXBMN) | Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey |
+| [Reading policy claims against a revised mapped series](research/Reading-policy-claims-against-a-revised-mapped-series.lingua#r_2HV0TQNSCYEQ573S37Z25QP1TD) | Earth Observation Data Basics — NASA Earthdata |
+| [Independent investigation validating a Brazilian landscape change](research/Independent-investigation-validating-a-Brazilian-landscape-change.lingua#r_165BZRFWZP1T1J2E6GF4QCWSEA) | S2 Mission — European Space Agency SentiWiki |
+
+**Completion and further work.** [Complete the remote sensing and earth observation investigation](research/Completion-and-further-study.lingua#r_6FWGVQ6CBAVDKH8A0MV4HWYZXZ) links the project evidence to [Ocean and cryosphere sciences](../ocean-and-cryosphere-sciences/Ocean-and-cryosphere-sciences.lingua#r_420J99N8348VC7TXPVN3M9KN8M), [Geodesy and surveying](../geodesy-and-surveying/Geodesy-and-surveying.lingua#r_6GBPZ19JAZBNEFE3TGJGADQ159). Construct two profiles with equal weighted brightness and test a second channel. Document where independent field validation resolves an ambiguity and where observation scale, location confidentiality or consent limits a publicly reproducible map. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_7X3J1RYQ2MCDDY7QQS9KGTH782
 
 Extension @remote-sensing-and-earth-observation "lince.vocabulary" {

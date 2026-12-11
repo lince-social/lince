@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+Compare a microfossil assemblage (@paleontology-and-earth-history-assemblages-compare-a-microfossil-assemblage: 0, is #chapter, #part-of @paleontology-and-earth-history, #source "../sources/Digital-Encyclopedia-of-Ancient-Life-PRI.lingua#r_0YBWBVZBYWNPWM3CP6G7P070NY", #paleontology-and-earth-history "Read-exceptional-preservation-at-Araripe.lingua#r_7HCQV03Y14MV697FZV9RVJ0A2D") { r_5C5R72RZ5Y6FF98XBMR2TS2EF3
+**Read:** [Digital Encyclopedia of Ancient Life — Paleontological Research Institution](../sources/Digital-Encyclopedia-of-Ancient-Life-PRI.lingua#r_0YBWBVZBYWNPWM3CP6G7P070NY). Read Completeness of the fossil record. In a slide count, a taxon represented by 30 of 100 identifiable specimens has an observed proportion 0.30. Another 20 unidentifiable fragments could raise or lower its fraction of all counted items. Small size, breakage and preparation history affect which specimens enter the counting frame.
+
+**Work:** Compute the minimum and maximum proportion if each fragment counts once. Design a blind repeat count and report how a changed identification key affects the inferred environment.
+
+**Continue:** [Read exceptional preservation at Araripe](Read-exceptional-preservation-at-Araripe.lingua#r_7HCQV03Y14MV697FZV9RVJ0A2D).
+
+**Return:** [Paleontology and Earth history](../Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_5C5R72RZ5Y6FF98XBMR2TS2EF3

@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Colonisation extinction and patch occupancy (@ecology-and-conservation-biology-methods-colonisation-extinction-and-patch-occupancy: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA", #ecology-and-conservation-biology "Competition-and-phase-plane-reasoning.lingua#r_36BDFCRJCX77C770MG3EPC74BH") { r_7DWZ50MXJRMFB4Y0494TQ29T5T
+**Read:** [Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009](../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA). In a Levins model dp/dt = cp(1−p)−ep. At c=0.4 and e=0.1 per year the internal equilibrium is 0.75. Removing a source patch could lower colonisation across the whole network.
+
+**Work:** Determine equilibria and their stability. Compare predictions under equal habitat area arranged in isolated or connected patches.
+
+**Continue:** [Competition and phase-plane reasoning](Competition-and-phase-plane-reasoning.lingua#r_36BDFCRJCX77C770MG3EPC74BH).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_7DWZ50MXJRMFB4Y0494TQ29T5T

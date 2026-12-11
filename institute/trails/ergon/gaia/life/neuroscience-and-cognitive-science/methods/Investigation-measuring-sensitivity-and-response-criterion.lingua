@@ -1,0 +1,23 @@
+Import "../Neuroscience-and-cognitive-science.lingua"
+
+Investigation measuring sensitivity and response criterion (@neuroscience-and-cognitive-science-methods-investigation-measuring-sensitivity-and-response-criterion: 0, is #chapter, #part-of @neuroscience-and-cognitive-science, #source "../sources/Psychology-2e-OpenStax.lingua#r_2YXW8NVRQ3G58RSRFKJCYQZCQE", #neuroscience-and-cognitive-science "../research/Competing-computational-models-of-perception.lingua#r_5N9PJH38AX60QZSD05HHNNAQ6A") { r_2B1E79MCKG5RZ8NQZRAQZDNF6E
+**Read:** [Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax](../sources/Psychology-2e-OpenStax.lingua#r_2YXW8NVRQ3G58RSRFKJCYQZCQE). In a teaching recognition task 80 of 100 targets and 20 of 100 distractors are called old. With equal-variance signal detection assumptions d′ = Φ⁻¹(.8)−Φ⁻¹(.2) ≈ 1.68. Changing criterion can alter the hit rate without changing sensitivity.
+
+**Reproduce the worked comparison.** The first reported value is sensitivity and the second is criterion under equal-variance Gaussian assumptions. A higher hit fraction can accompany a larger false-alarm fraction and a shifted criterion.
+
+```python
+from statistics import NormalDist
+normal = NormalDist()
+for hit,false_alarm in [(0.8,0.2),(0.9,0.3)]:
+    print(round(normal.inv_cdf(hit)-normal.inv_cdf(false_alarm),3),
+          round(-0.5*(normal.inv_cdf(hit)+normal.inv_cdf(false_alarm)),3))
+```
+
+The expected output is `1.683 -0.0, 1.806 -0.379`.
+
+**Work:** Reconstruct the full table, compare two criteria via ROC points and state how zero cells would be handled. Use held-out public recognition trials, report uncertainty by participant, and test whether accuracy rankings reverse after a criterion adjustment.
+
+**Continue:** [Competing computational models of perception](../research/Competing-computational-models-of-perception.lingua#r_5N9PJH38AX60QZSD05HHNNAQ6A).
+
+**Return:** [Neuroscience and cognitive science](../Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
+} r_2B1E79MCKG5RZ8NQZRAQZDNF6E

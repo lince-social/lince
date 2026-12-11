@@ -1,0 +1,11 @@
+Import "../Paleontology-and-Earth-history.lingua"
+
+Place a turnover on a time axis (@paleontology-and-earth-history-assemblages-place-a-turnover-on-a-time-axis: 0, is #chapter, #part-of @paleontology-and-earth-history, #source "../sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK", #paleontology-and-earth-history "Investigate-occurrence-counts-and-sampling.lingua#r_0FC9Z7KFDZ30B2G6AMWAWZT8V2") { r_1F26EJGBMS6H654TCPVARHHX0T
+**Read:** [The Paleobiology Database and its data service](../sources/Paleobiology-Database.lingua#r_1WV48V6S4EGHHPEGE5S5426NSK). Read the versioned interval table described in the source Record. A 2-million-year bin containing eight first appearances yields four observed appearances per million years, while an 8-million-year bin with 16 yields two. Counting only totals inverts the rate comparison. Dating uncertainty can move occurrences between adjacent bins.
+
+**Work:** Build an annotated Precambrian-to-Quaternary timeline. Separate appearance, diversification and last occurrence. Reassign one uncertain occurrence across a boundary and show how each rate changes.
+
+**Continue:** [Investigate occurrence counts and sampling](Investigate-occurrence-counts-and-sampling.lingua#r_0FC9Z7KFDZ30B2G6AMWAWZT8V2).
+
+**Return:** [Paleontology and Earth history](../Paleontology-and-Earth-history.lingua#r_6X35H9K5RCNYDB8NFB2570CZ4C).
+} r_1F26EJGBMS6H654TCPVARHHX0T

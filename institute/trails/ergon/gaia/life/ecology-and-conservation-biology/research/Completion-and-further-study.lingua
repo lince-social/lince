@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Complete the ecology and conservation biology investigation (@ecology-and-conservation-biology-completion: 0, is #chapter, #part-of @ecology-and-conservation-biology) { r_2RK4S0R857564G7H027GM3G870
+**Review:** [Independent Brazilian conservation evidence audit](Independent-Brazilian-conservation-evidence-audit.lingua#r_5236K2PN64XEC18C4DKSC55RZM). An ideal finite population can go extinct by chance even with positive expected growth. If each of three founders independently leaves zero surviving descendants with probability 0.4 in one interval, the chance all three fail is 0.064. Shared drought changes independence and can increase joint failure.
+
+**Demonstrate:** Simulate independent and shared environmental shocks, publish random seeds and compare extinction frequencies with the exact one-interval result. Evaluate a protected-area proposal against its Brazilian legal designation, community knowledge and uncertainty in habitat suitability.
+
+**Continue:** [Environmental systems science](../../../earth/environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6), [Botany and plant science](../../botany-and-plant-science/Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_2RK4S0R857564G7H027GM3G870

@@ -1,0 +1,11 @@
+Import "../Ecology-and-conservation-biology.lingua"
+
+Competition and phase-plane reasoning (@ecology-and-conservation-biology-methods-competition-and-phase-plane-reasoning: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/Biology-2e-Ecology-OpenStax.lingua#r_09QRNVHDXRKS3KNMQPDSMEH54C", #ecology-and-conservation-biology "Food-webs-and-disturbance-recovery.lingua#r_315VNN2RERAX10BF3R4ZVD9YME") { r_36BDFCRJCX77C770MG3EPC74BH
+**Read:** [Biology 2e, unit 8 Ecology — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Ecology-OpenStax.lingua#r_09QRNVHDXRKS3KNMQPDSMEH54C). In a two-species competition model, the zero-growth isocline N1+0.5N2=100 intersects 0.5N1+N2=100 at about 66.7 each. Each species can invade the other at its single-species equilibrium under the stated competition coefficients.
+
+**Work:** Draw nullclines and arrows. Replace both competition coefficients with 2 and show how invasion tests and stability change despite a positive intersection.
+
+**Continue:** [Food webs and disturbance recovery](Food-webs-and-disturbance-recovery.lingua#r_315VNN2RERAX10BF3R4ZVD9YME).
+
+**Return:** [Ecology and conservation biology](../Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
+} r_36BDFCRJCX77C770MG3EPC74BH

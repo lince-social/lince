@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Inferring trees from characters (@evolution-biodiversity-and-systematics-methods-inferring-trees-from-characters: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Phylogenetic-Comparative-Methods-Harmon.lingua#r_2J1MK0WBWXDRA2TVY45BM1JJ2M", #evolution-biodiversity-and-systematics "Named-species-and-evidence-for-boundaries.lingua#r_0RZGAGMCMZ3XVGXX6BMY7N0BTC") { r_1AP4JMRSBSTZJZSTC9Z8C2DKFV
+**Read:** [Phylogenetic Comparative Methods: learning from trees — Luke J. Harmon](../sources/Phylogenetic-Comparative-Methods-Harmon.lingua#r_2J1MK0WBWXDRA2TVY45BM1JJ2M). For the binary character 0,0,1,1 at tips A,B,C,D, the split AB versus CD requires one change under parsimony. The split AC versus BD needs at least two. Convergence and unequal rates can make minimum-change reasoning misleading.
+
+**Work:** Trace states on both trees, add a conflicting character and score the alternatives. Compare resampling characters with claiming independent confirmation of the inferred topology.
+
+**Continue:** [Named species and evidence for boundaries](Named-species-and-evidence-for-boundaries.lingua#r_0RZGAGMCMZ3XVGXX6BMY7N0BTC).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_1AP4JMRSBSTZJZSTC9Z8C2DKFV

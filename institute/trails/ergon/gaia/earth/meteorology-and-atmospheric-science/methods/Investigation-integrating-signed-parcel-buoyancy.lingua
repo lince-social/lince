@@ -1,0 +1,103 @@
+Import "../Meteorology-and-atmospheric-science.lingua"
+
+Investigation integrating signed parcel buoyancy (@meteorology-and-atmospheric-science-methods-investigation-integrating-signed-parcel-buoyancy: 0, is #chapter, #part-of @meteorology-and-atmospheric-science, #source "../sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N", #meteorology-and-atmospheric-science "../research/Assimilation-weights-and-correlated-errors.lingua#r_3J1GV9F5ZPRRNVR0DA8C7W8J3E") { r_7EGSBYW3KFFPYF2J2Q8JA8VJ6M
+**Read:** [Practical Meteorology: An Algebra-based Survey of Atmospheric Science — Roland Stull](../sources/Practical-Meteorology-Stull.lingua#r_46M6V8S4GT48H9MKRCBS10650N). Use the preceding thermodynamics lesson for parcel physics. As an exactly checkable teaching case set buoyancy at heights [0,500,1000,2000,3000] m to [−0.2,0,0.4,0.2,0] m/s² and interpolate linearly. Trapezoids give CIN −50 J/kg and CAPE 500 J/kg. Assign crossings by interpolating through zero before integrating, including when no grid point lies at the crossing.
+
+The program uses hPa and kelvin, integrates the pseudoadiabatic derivative in log pressure, and computes signed buoyancy work as Rd times the virtual-temperature excess integrated over decreasing log pressure. It compares midpoint and fourth-order Runge–Kutta integration. It uses a liquid-water saturation approximation throughout, omits ice and entrainment, and follows only the first buoyant layer above the LCL.
+
+```python
+from math import exp, log
+
+rd, cp, epsilon, latent = 287.0, 1004.0, 0.622, 2.5e6
+p0, t0, td0 = 1000.0, 300.0, 291.0
+sounding = [(1000, 300, 291), (900, 294, 288), (800, 287, 280),
+            (700, 278, 270), (500, 257, 246), (300, 233, 223),
+            (200, 217, 207), (150, 216, 206)]
+
+def saturation_ratio(p, t):
+    e = 6.112 * exp(17.67 * (t-273.15) / (t-29.65))
+    return epsilon * e / (p-e)
+
+r0 = saturation_ratio(p0, td0)
+
+def dry(p):
+    return t0 * (p/p0)**(rd/cp)
+
+lo, hi = 300.0, p0
+for _ in range(64):
+    mid = (lo+hi)/2
+    if saturation_ratio(mid, dry(mid)) > r0:
+        hi = mid
+    else:
+        lo = mid
+lcl = (lo+hi)/2
+
+def moist(x, t):
+    r = saturation_ratio(exp(x), t)
+    return (rd*t+latent*r)/(cp+latent**2*r*epsilon/(rd*t*t))
+
+def environment(p):
+    for (pa,ta,da),(pb,tb,db) in zip(sounding,sounding[1:]):
+        if pb-1e-8 <= p <= pa+1e-8:
+            w = log(p/pa)/log(pb/pa)
+            return ta+w*(tb-ta), da+w*(db-da)
+    raise ValueError(p)
+
+def virtual(t,r):
+    return t*(1+r/epsilon)/(1+r)
+
+def integrate(n, rk4):
+    points = sorted({log(p0),log(lcl),log(150.0),
+                     *(log(p) for p,_,_ in sounding),
+                     *(log(p0)+i*log(150/p0)/n for i in range(1,n))},reverse=True)
+    t = t0
+    previous = None
+    cin = cape = 0.0
+    lfc = el = None
+    for i,x in enumerate(points):
+        p = exp(x)
+        if p >= lcl-1e-8:
+            t = dry(p)
+        else:
+            a = points[i-1]
+            h = x-a
+            k1 = moist(a,t)
+            k2 = moist(a+h/2,t+h*k1/2)
+            if rk4:
+                k3 = moist(a+h/2,t+h*k2/2)
+                k4 = moist(x,t+h*k3)
+                t += h*(k1+2*k2+2*k3+k4)/6
+            else:
+                t += h*k2
+        te,de = environment(p)
+        difference = virtual(t,min(r0,saturation_ratio(p,t))) - virtual(te,saturation_ratio(p,de))
+        if previous is not None:
+            xa,da = previous
+            spans = [(xa,da),(x,difference)]
+            if da*difference < 0:
+                xc = xa+(x-xa)*da/(da-difference)
+                spans.insert(1,(xc,0.0))
+            for (left,dl),(right,dr) in zip(spans,spans[1:]):
+                area = rd*(left-right)*(dl+dr)/2
+                if area > 0 and exp(left) <= lcl+1e-6 and el is None:
+                    if lfc is None:
+                        lfc = exp(left)
+                    cape += area
+                elif area < 0 and lfc is None:
+                    cin += area
+                elif area < 0 and el is None:
+                    el = exp(left)
+        previous = x,difference
+    return lcl,lfc,el,cape,cin
+
+for count in (80,160,320):
+    for method in (False, True):
+        print(count, method, tuple(round(v,2) for v in integrate(count, method)))
+```
+
+**Work:** Implement the parcel calculation below and compare against the signed-area check. Repeat with two vertical resolutions and two choices of initial parcel. Report LCL, first LFC, EL and each integration convention. Analyse differences from the historic entrance draft only for identical soundings.
+
+**Continue:** [Assimilation weights and correlated errors](../research/Assimilation-weights-and-correlated-errors.lingua#r_3J1GV9F5ZPRRNVR0DA8C7W8J3E).
+
+**Return:** [Meteorology and atmospheric science](../Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH).
+} r_7EGSBYW3KFFPYF2J2Q8JA8VJ6M

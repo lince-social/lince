@@ -1,3 +1,17 @@
+Import "research/Completion-and-further-study.lingua"
+Import "research/Identifying-physiological-feedback-from-a-time-series.lingua"
+Import "research/Measurement-error-and-anatomical-scaling.lingua"
+Import "research/Independent-audit-of-an-IBGE-physiological-comparison.lingua"
+
+Import "methods/Reading-tissues-in-section.lingua"
+Import "methods/Skin-barrier-and-heat-transfer.lingua"
+Import "methods/Skeleton-joints-and-muscle-leverage.lingua"
+Import "methods/Motor-units-sensation-and-autonomic-regulation.lingua"
+Import "methods/Endocrine-feedback-and-clearance.lingua"
+Import "methods/Blood-lymph-and-circulatory-exchange.lingua"
+Import "methods/Integrated-pressure-and-flow-regulation.lingua"
+Import "methods/Investigation-comparing-measured-anthropometry-across-populations.lingua"
+
 Import "Sources.lingua"
 Import "foundations/Body-organisation-and-anatomical-language.lingua"
 Import "foundations/Homeostasis-and-feedback-control.lingua"
@@ -9,7 +23,7 @@ Import "foundations/Breathing-and-gas-exchange.lingua"
 Import "foundations/Kidneys-filtration-and-fluid-balance.lingua"
 Import "foundations/Digestion-absorption-and-energy-balance.lingua"
 
-Human anatomy and physiology (@human-anatomy-and-physiology: 0, is #chapter, #outline, #human-anatomy-and-physiology "foundations/Body-organisation-and-anatomical-language.lingua#r_6S0QHK0EZA30QF0SBT6MGQCAEE") { r_268GXQW6R4AHP8HW3JX0M2FSNJ
+Human anatomy and physiology (@human-anatomy-and-physiology: 0, is #chapter, #human-anatomy-and-physiology "foundations/Body-organisation-and-anatomical-language.lingua#r_6S0QHK0EZA30QF0SBT6MGQCAEE") { r_268GXQW6R4AHP8HW3JX0M2FSNJ
 Anatomy studies bodily structure; physiology explains how bodily systems function and interact. This material connects tissues, organs, circulation, respiration, digestion, movement, regulation, and reproduction with biological evidence, providing foundations for health sciences, ergonomics, and biomedical technology.
 
 **Parent:** [Life and evolution](../Life-and-evolution.lingua#r_72CYF6F3ZBTDEZ07QGWVYVPBRB).
@@ -37,6 +51,31 @@ Anatomy studies bodily structure; physiology explains how bodily systems functio
 *Next breadth-first step.* The nervous and endocrine systems as the body's two control systems, then blood, immunity, and the regulation of blood pressure.
 
 *Verification evidence.* `lince lingua check` on this folder (CI-built binary through `check.sh`) reported `checked 16 .lingua file(s)` with no errors; the link and identity script over this folder and over `gaia/life` reported 0 faults, and over `institute/trails/ergon` it reported 513 faults, none in this folder (they are duplicate Record definitions already present on main elsewhere, for example in `gaia/nutrition/`); every new `@hap-` slug (15) was confirmed unique across `institute/`. Calculations checked independently with Python 3 on 2026-12-10: 100 800 heartbeats per day, 3.7 × 10⁷ per year, 2.8 × 10⁹ in 75 years; 82 W for 1700 kcal per day and 121 W for 2500 (97 and 169 W in the exercise); body water 42 L, ICF 28 L, ECF 14 L, interstitial 10.5 L, plasma 3.5 L (33, 22, 11, 8.25, 2.75 L in the exercise); 0.9% saline 154 mmol L⁻¹, 308 mOsm L⁻¹ ideal and about 286 with an osmotic coefficient of 0.93; 5% glucose 278 mOsm L⁻¹; conduction delays 20 ms and 1 s (13 and 400 ms in the exercise); cardiac output 4.9, 18, and 4.95 L per minute, ejection fraction 58%, mean arterial pressure 93 mmHg, stroke volume 83 mL for 5 L per minute at 60; resistance factor 1.52 and flow 0.66 for a 10% narrowing, 16 for half the radius, 0.48 and 2.07 for a 20% widening, total peripheral resistance 19 mmHg·min per litre; net filtration +11 and −6 mmHg (+18 and +1 with an oncotic pressure of 18); oxygen partial pressures 159, 149, 100, and 116 mmHg; minute and alveolar ventilation 6.0 and 4.2, 6.0 and 2.4, 9.0 and 6.75 L per minute; filtrate 180 L per day with 0.8% of water excreted, 130 L and 98.5% reabsorbed in the exercise; filtered glucose 180 g per day; clearances 125 and 180 mL per minute; meals 455 kcal (1.9 MJ) and 665 kcal (2.8 MJ, 34% from fat); 15 days for a 7700 kcal deficit at 500 kcal per day. Sources inspected on 2026-12-10: OpenStax Anatomy and Physiology 2e chapter list, section titles for chapters 1–4, 10, 12, 17–20, and 22–26, authors, date, and licence notice; the LibreTexts Portuguese translation's units, chapter lists for units 1, 4, and 5, and licence line; the Terminologia Anatomica front matter (citation, licence, preface, contents); the SEER module index; OpenStax Biology 2e chapter and section titles for chapters 33, 34, and 39–41. Not inspected: the UFRGS histology book (host unreachable), a Portuguese edition of the anatomical terminology, the SEER unit pages, and the full texts of the textbooks. Learner-demonstrated work: none yet.
+
+**Round 2 major branches — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Reading tissues in section](methods/Reading-tissues-in-section.lingua#r_20N0QR3XW929X549FSF5J3DM1N) | Anatomy and Physiology 2e — Betts, Young, Wise, and colleagues, OpenStax |
+| [Skin barrier and heat transfer](methods/Skin-barrier-and-heat-transfer.lingua#r_6A0Z957ND2VXNAQ2M34B28NE00) | Anatomy and Physiology 2e — Betts, Young, Wise, and colleagues, OpenStax |
+| [Skeleton joints and muscle leverage](methods/Skeleton-joints-and-muscle-leverage.lingua#r_2E9AMJH3ZT05D7BT47QNBD1BD7) | Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax |
+| [Motor units sensation and autonomic regulation](methods/Motor-units-sensation-and-autonomic-regulation.lingua#r_4YDM2G1SETT309KGPCBZSH8WJR) | Anatomy and Physiology 2e — Betts, Young, Wise, and colleagues, OpenStax |
+| [Endocrine feedback and clearance](methods/Endocrine-feedback-and-clearance.lingua#r_3PK2P4M9GP23R9MV643ZE36SG8) | Anatomy and Physiology 2e — Betts, Young, Wise, and colleagues, OpenStax |
+| [Blood lymph and circulatory exchange](methods/Blood-lymph-and-circulatory-exchange.lingua#r_5BDRBP7XZ926NDVVKCV6TCZTJD) | Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax |
+| [Integrated pressure and flow regulation](methods/Integrated-pressure-and-flow-regulation.lingua#r_30QNKKHNKENXK8SM3RQ7EDSCD2) | Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax |
+| [Investigation comparing measured anthropometry across populations](methods/Investigation-comparing-measured-anthropometry-across-populations.lingua#r_65VDTM4QCZPADERYQDAWPET9AQ) | Anatomia e Fisiologia 2e, tradução da OpenStax — LibreTexts |
+
+**Scope and next step.** The major branches above end in the worked investigation. Continue to the advanced studies below for model criticism, independent data and revision. The worked teaching values are distinguished from observed data in the lessons.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+| Study | Reading |
+|---|---|
+| [Identifying physiological feedback from a time series](research/Identifying-physiological-feedback-from-a-time-series.lingua#r_3Y84551XD81RCQ0WPBFNB05JGN) | Anatomy and Physiology 2e — Betts, Young, Wise, and colleagues, OpenStax |
+| [Measurement error and anatomical scaling](research/Measurement-error-and-anatomical-scaling.lingua#r_54JMS01N6P9YBX1Q83VVYEYHWS) | Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax |
+| [Independent audit of an IBGE physiological comparison](research/Independent-audit-of-an-IBGE-physiological-comparison.lingua#r_05F50D6T9D5N682MNB01RVY2VC) | Anatomia e Fisiologia 2e, tradução da OpenStax — LibreTexts |
+
+**Completion and further work.** [Complete the human anatomy and physiology investigation](research/Completion-and-further-study.lingua#r_5PZ45X41MFTJWB5Z6YJ7DHWMJT) links the project evidence to [Neuroscience and cognitive science](../neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ), [Zoology and animal physiology](../zoology-and-animal-physiology/Zoology-and-animal-physiology.lingua#r_3V7DRSGZ0Z5K1R2FR5BZPC75VY). Compare a published resting and exercise dataset with the flow and leverage models, state uncertainties and avoid individual prescriptions. Submit a physiological claim calibrated to the measured population and observations. The project is an assignment. No completed learner investigation or independent field validation is claimed.
 } r_268GXQW6R4AHP8HW3JX0M2FSNJ
 
 Extension @human-anatomy-and-physiology "lince.vocabulary" {

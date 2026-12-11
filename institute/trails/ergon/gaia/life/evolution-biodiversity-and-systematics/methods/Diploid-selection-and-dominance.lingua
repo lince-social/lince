@@ -1,0 +1,11 @@
+Import "../Evolution-biodiversity-and-systematics.lingua"
+
+Diploid selection and dominance (@evolution-biodiversity-and-systematics-methods-diploid-selection-and-dominance: 0, is #chapter, #part-of @evolution-biodiversity-and-systematics, #source "../sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ", #evolution-biodiversity-and-systematics "Drift-ancestry-and-inbreeding.lingua#r_2J8H156F5K7RQZ48H4HXTNJYB8") { r_3S3Q1NQD19S7H633WC4Z17E91B
+**Read:** [Biology 2e, unit 4 Evolutionary Processes — Clark, Douglas, and Choi, OpenStax](../sources/Biology-2e-Evolution-OpenStax.lingua#r_20HKCYBZJDK3Z1ATY9N2PVJ1XJ). In a teaching wildflower population with p=0.5 and genotype fitnesses 1,1,0.8, mean fitness is 0.95 under random mating and the favoured allele frequency after selection is 0.5/0.95 ≈ 0.526. Dominance changes how readily a rare allele is exposed to selection.
+
+**Work:** Derive the update from genotype counts. Reverse the heterozygote’s fitness and compare the direction and rate of change near p=0.1.
+
+**Continue:** [Drift ancestry and inbreeding](Drift-ancestry-and-inbreeding.lingua#r_2J8H156F5K7RQZ48H4HXTNJYB8).
+
+**Return:** [Evolution, biodiversity, and systematics](../Evolution-biodiversity-and-systematics.lingua#r_75WTMQ60HG47XB0S0Y6EPJE7RM).
+} r_3S3Q1NQD19S7H633WC4Z17E91B

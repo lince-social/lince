@@ -30,7 +30,24 @@ fn models(w: &mut World) -> Rc<Models> {
         return existing;
     }
     let root = w.rt.root();
-    let state = w.within(root, |w| w.signal(Rc::new(Registry::delivered())));
+    let mut registry = Registry::delivered();
+    let lamp = registry
+        .models(Domain::Signal)
+        .find(|m| m.id == "lamp")
+        .copied();
+    if let Some(lamp) = lamp {
+        registry.register(Descriptor {
+            exhibits: &[Exhibit {
+                title: "Sensor and lamp",
+                setup: "Cross at 0 ns · check the hold at 100 ms, the two switching thresholds and an 800 lm lamp",
+                primary: true,
+                sample_ns: 100_000_000,
+                sample: super::sensor_lamp::sample,
+            }],
+            ..lamp
+        });
+    }
+    let state = w.within(root, |w| w.signal(Rc::new(registry)));
     let models = Rc::new(Models(state));
     w.set_ext(models.clone());
     models

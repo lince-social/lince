@@ -12,7 +12,7 @@ pub(crate) const ENTRY: Entry = Entry {
     kind: KIND,
     name: "Lamp housing",
     description: "Place a lens with constant luminous flux or bind it to a sensor and lamp.",
-    size: [480., 330.],
+    size: [510., 420.],
     group: StoreGroup::Castles,
 };
 const KEY: &str = "lamp.lens-binding.v1";
@@ -20,6 +20,7 @@ const KEY: &str = "lamp.lens-binding.v1";
 enum Binding {
     Constant(f64),
     Driven(String),
+    Powered(String),
 }
 
 #[derive(Clone, Copy)]
@@ -28,6 +29,7 @@ struct Source {
     ws: u8,
     pid: Pid,
     flux: Signal<f64>,
+    gate: Signal<bool>,
 }
 struct Bus {
     sources: RefCell<Vec<Source>>,
@@ -50,10 +52,16 @@ fn announce(w: &mut World, b: &Bus) {
     let next = w.get(b.revision).wrapping_add(1);
     w.set(b.revision, next)
 }
-pub(super) fn register(w: &mut World, item: ItemId, ws: u8, pid: Pid) -> Signal<f64> {
+pub(super) fn register(
+    w: &mut World,
+    item: ItemId,
+    ws: u8,
+    pid: Pid,
+) -> (Signal<f64>, Signal<bool>) {
     let b = bus(w);
     let scope = w.kept_scope(item);
     let flux = w.within(scope, |w| w.signal(0.));
+    let gate = w.within(scope, |w| w.signal(false));
     let mut sources = b.sources.borrow_mut();
     sources.retain(|s| s.item != item && (s.ws != ws || s.pid != pid));
     sources.push(Source {
@@ -61,10 +69,11 @@ pub(super) fn register(w: &mut World, item: ItemId, ws: u8, pid: Pid) -> Signal<
         ws,
         pid,
         flux,
+        gate,
     });
     drop(sources);
     announce(w, &b);
-    flux
+    (flux, gate)
 }
 pub(super) fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(b) = w.ext::<Bus>() {
@@ -78,6 +87,72 @@ pub(super) fn forget(w: &mut World, items: &[ItemId]) {
         }
     }
 }
+/// Add ordinary editable placements in one undo group on the sensor's workspace.
+pub(super) fn place(
+    w: &mut World,
+    owner: ItemId,
+    ws: u8,
+    pid: Pid,
+    constant: f64,
+) -> Result<(), String> {
+    use crate::adding::{NewItem, Request, new_placement};
+    let placing = w
+        .ext::<crate::store::Placing>()
+        .ok_or("No active workspace")?;
+    let adder = placing.adder.clone().ok_or("Placement unavailable")?;
+    let workspace = crate::workspace::pid_of_stage(w, ws).ok_or("Sensor workspace closed")?;
+    let mut items = Vec::new();
+    for (y, name, binding) in [
+        (-440., "Constant lamp", Binding::Constant(constant)),
+        (0., "Functional lamp", Binding::Driven(pid.ulid())),
+        (440., "Powered lamp", Binding::Powered(pid.ulid())),
+    ] {
+        let value = serde_json::to_string(&binding).map_err(|e| e.to_string())?;
+        items.push(NewItem {
+            placement: new_placement(
+                lince_scene::Content::Native { kind: KIND.into() },
+                [0., y],
+                ENTRY.size,
+                name,
+            ),
+            settings: vec![(KEY.into(), Value::Text(value.into()))],
+            area: None,
+        });
+    }
+    let added = items.clone();
+    let request = Request {
+        items,
+        groups: Vec::new(),
+        world: Default::default(),
+        view: placing.view,
+        poster: w.poster(),
+        done: Box::new(move |w, ids| {
+            for (&id, n) in ids.iter().zip(&added) {
+                if let Some(id) = id {
+                    crate::store::declare_in(w, id, n, Some(ws));
+                }
+            }
+            if ids.iter().flatten().count() != added.len() {
+                w.notices
+                    .push("Some lamp housings could not be placed.".into());
+            }
+        }),
+    };
+    if !adder.add_from(request, owner, workspace, true) {
+        return Err("Unable to place lamp housings".into());
+    }
+    Ok(())
+}
+
+const SHAPE: &str = "lamp.square";
+const RETURN: &str = "lamp.closed-return";
+#[derive(Clone, Copy)]
+struct Housing {
+    binding: Signal<Binding>,
+    square: Signal<bool>,
+    closed: Signal<bool>,
+}
+
 pub(super) fn declare(
     w: &mut World,
     item: ItemId,
@@ -95,16 +170,41 @@ pub(super) fn declare(
         .unwrap_or(Binding::Constant(120.));
     let scope = w.kept_scope(item);
     let binding = w.within(scope, |w| w.signal(saved));
+    let setting = |key: &str, default| {
+        settings
+            .iter()
+            .find_map(|(k, v)| {
+                if k.as_ref() == key
+                    && let Value::Bool(n) = v
+                {
+                    Some(*n)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(default)
+    };
+    let square = w.within(scope, |w| w.signal(setting(SHAPE, false)));
+    let closed = w.within(scope, |w| w.signal(setting(RETURN, true)));
+    let housing = Housing {
+        binding,
+        square,
+        closed,
+    };
     crate::saving::watch(
         w,
         item,
         pid,
         settings,
         Rc::new(move |w, _| {
-            w.peek(binding)
-                .and_then(|b| serde_json::to_string(&b).ok())
-                .map(|s| vec![(KEY.into(), Value::Text(s.into()))])
-                .unwrap_or_default()
+            let Some(binding) = w.peek(binding).and_then(|b| serde_json::to_string(&b).ok()) else {
+                return Vec::new();
+            };
+            vec![
+                (KEY.into(), Value::Text(binding.into())),
+                (SHAPE.into(), Value::Bool(w.peek(square).unwrap_or(false))),
+                (RETURN.into(), Value::Bool(w.peek(closed).unwrap_or(true))),
+            ]
         }),
     );
     let b = bus(w);
@@ -114,19 +214,18 @@ pub(super) fn declare(
         title,
         Rc::new(move |w, _, root| {
             let panel = look::castle_frame(w, root, &title_text);
-            panel_body(w, panel, item, ws, binding, &b)
+            panel_body(w, panel, item, ws, housing, &b)
         }),
     );
 }
-fn panel_body(
-    w: &mut World,
-    panel: NodeIdx,
-    item: ItemId,
-    ws: u8,
-    binding: Signal<Binding>,
-    b: &Rc<Bus>,
-) {
-    let visual = |lm: f64| {
+fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Housing, b: &Rc<Bus>) {
+    let Housing {
+        binding,
+        square,
+        closed,
+    } = housing;
+    let reduced = w.signal(false);
+    let visual = |lm: f64, square: bool, reduced: bool| {
         let level = (lm.max(0.) / (lm.max(0.) + 200.)).sqrt();
         let channel = |dark: f64, light: f64| (dark + (light - dark) * level).round() as u8;
         Visual {
@@ -136,9 +235,15 @@ fn panel_body(
                 channel(37., 159.),
                 255,
             ),
-            border: 4.,
+            border: if reduced { 0. } else { 4. },
             border_colour: look::BORDER,
-            radius: 28.,
+            radius: if reduced {
+                0.
+            } else if square {
+                2.
+            } else {
+                28.
+            },
             ..Visual::NONE
         }
     };
@@ -146,30 +251,81 @@ fn panel_body(
         panel,
         NodeKind::Box,
         LayoutStyle::default().fixed(64., 56.),
-        visual(0.),
+        visual(0., false, false),
     );
     let reading = w.signal(Arc::<str>::from(""));
+    let brightness = w.signal(0.);
     let sources = b.clone();
+    let version = Rc::new(std::cell::Cell::new(0u64));
     w.effect(move |w| {
-        let v = match w.get(binding) {
+        let serial = version.get().wrapping_add(1);
+        version.set(serial);
+        let chosen = w.get(binding);
+        let find = |w: &mut World, id: &str| {
+            w.get(sources.revision);
+            sources
+                .sources
+                .borrow()
+                .iter()
+                .find(|s| s.ws == ws && Some(s.pid) == Pid::from_ulid(id))
+                .copied()
+        };
+        let v = match chosen {
             Binding::Constant(lm) => (Some(lm), String::from("Constant")),
-            Binding::Driven(id) => {
-                w.get(sources.revision);
-                let source = sources
-                    .sources
-                    .borrow()
-                    .iter()
-                    .find(|s| s.ws == ws && Some(s.pid) == Pid::from_ulid(&id))
-                    .copied();
-                (source.map(|s| w.get(s.flux)), format!("Lamp {id}"))
+            Binding::Driven(id) => (find(w, &id).map(|s| w.get(s.flux)), format!("Lamp {id}")),
+            Binding::Powered(id) => {
+                if let Some(source) = find(w, &id) {
+                    let active = w.get(source.gate);
+                    let connected = w.get(closed);
+                    let current = version.clone();
+                    w.set(reading, "Solving powered lamp".into());
+                    w.job(
+                        move || power(active, connected),
+                        move |w, result| {
+                            if current.get() != serial || w.peek(reading).is_none() {
+                                return;
+                            }
+                            match result {
+                                Ok(sample) => {
+                                    let lm = 800. * sample.brightness;
+                                    w.set(brightness, lm);
+                                    w.set(
+                                        reading,
+                                        format!(
+                                            "B44 · {lm:.1} lm · {:.4} W · {:.3} mA · return {}",
+                                            sample.watts,
+                                            sample.amps * 1000.,
+                                            if connected { "closed" } else { "open" },
+                                        )
+                                        .into(),
+                                    );
+                                }
+                                Err(e) => {
+                                    w.set(brightness, 0.);
+                                    w.set(
+                                        reading,
+                                        format!("Powered lamp unavailable · {e:?}").into(),
+                                    );
+                                }
+                            }
+                        },
+                    );
+                    return;
+                }
+                (None, format!("Powered lamp {id}"))
             }
         };
-        w.set_visual(lens, visual(v.0.unwrap_or(0.)));
+        w.set(brightness, v.0.unwrap_or(0.));
         let message = match v.0 {
             Some(lm) => format!("{} · {lm:.1} lm", v.1),
             None => format!("{} · source unavailable", v.1),
         };
         w.set(reading, Arc::from(message));
+    });
+    // Shape changes never trigger a circuit solve or affect another lamp.
+    w.effect(move |w| {
+        let paint = visual(w.get(brightness), w.get(square), w.get(reduced));
+        w.set_visual(lens, paint);
     });
     look::status(w, panel, "Lens brightness", move |w| w.get(reading));
     if w.is_inert(item) {
@@ -181,7 +337,7 @@ fn panel_body(
         _ => "120".into(),
     };
     let id = match &current {
-        Binding::Driven(id) => id.as_str(),
+        Binding::Driven(id) | Binding::Powered(id) => id.as_str(),
         _ => "",
     };
     let constant = look::input(
@@ -214,26 +370,75 @@ fn panel_body(
             w.set(message, Arc::from("Enter 0 to 1 billion lumens."));
         }
     });
-    let b = b.clone();
-    look::button(w, row, "Bind driver", move |w| {
-        let id = look::field_text(w, driver).trim().to_owned();
-        let sources = b.sources.borrow();
-        let mut same = sources.iter().filter(|s| s.ws == ws);
-        let pid = if id.is_empty() {
-            let first = same.next().map(|s| s.pid);
-            if same.next().is_some() { None } else { first }
-        } else {
-            Pid::from_ulid(&id).filter(|pid| same.any(|s| s.pid == *pid))
-        };
-        if let Some(pid) = pid {
-            w.set(binding, Binding::Driven(pid.ulid()));
+    for (label, powered) in [("Bind driver", false), ("Bind B44", true)] {
+        let b = b.clone();
+        look::button(w, row, label, move |w| {
+            let id = look::field_text(w, driver).trim().to_owned();
+            let sources = b.sources.borrow();
+            let mut same = sources.iter().filter(|s| s.ws == ws);
+            let pid = if id.is_empty() {
+                let first = same.next().map(|s| s.pid);
+                if same.next().is_some() { None } else { first }
+            } else {
+                Pid::from_ulid(&id).filter(|pid| same.any(|s| s.pid == *pid))
+            };
+            if let Some(pid) = pid {
+                w.set(
+                    binding,
+                    if powered {
+                        Binding::Powered(pid.ulid())
+                    } else {
+                        Binding::Driven(pid.ulid())
+                    },
+                );
+                w.set(message, Arc::from(""));
+            } else {
+                w.set(
+                    message,
+                    Arc::from("Choose the ID of a sensor and lamp in this workspace."),
+                );
+            }
+        });
+    }
+    let row = look::wrap_row(w, panel);
+    look::button(w, row, "Toggle lens detail", move |w| {
+        let next = !w.get(reduced);
+        w.set(reduced, next);
+    });
+    let previous = w.signal(None::<bool>);
+    look::button(w, row, "Change housing shape", move |w| {
+        let before = w.get(square);
+        w.set(previous, Some(before));
+        w.set(square, !before);
+    });
+    look::button(w, row, "Undo shape", move |w| {
+        if let Some(before) = w.get(previous) {
+            w.set(square, before);
+            w.set(previous, None);
+        }
+    });
+    look::button(w, row, "Open or close return", move |w| {
+        if matches!(w.get(binding), Binding::Powered(_)) {
+            let next = !w.get(closed);
+            w.set(closed, next);
             w.set(message, Arc::from(""));
         } else {
-            w.set(
-                message,
-                Arc::from("Choose the ID of a sensor and lamp in this workspace."),
-            );
+            w.set(message, Arc::from("Only the B44 lamp has a return."));
         }
     });
     look::status(w, panel, "Binding status", move |w| w.get(message));
+}
+
+// Read 20 ms after the input is set, the same observation boundary as
+// the B44 bench. This is an on-demand sample with no periodic idle work.
+fn power(
+    active: bool,
+    connected: bool,
+) -> Result<lince_ecad::powered::Reading, lince_network_solver::Error> {
+    let mut lamp = lince_ecad::powered::Lamp::new(72)?;
+    lamp.return_path(connected)?;
+    for i in 0..20 {
+        lamp.step(active && i == 0)?;
+    }
+    lamp.read()
 }

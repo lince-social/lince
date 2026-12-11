@@ -20,7 +20,7 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     use lince_mixed_signal::{Logic, hdl};
     hdl::reference(cancel)?;
     let source = if action == ACTIONS[1] {
-        "@0 bus 1 0\n@1 bus 0 1\n@2 bus Z 1"
+        "@0 bus 1 0\n@1 bus 0 1\n@2 bus Z 1\n@3 bus Z 0"
     } else {
         input
     };
@@ -32,6 +32,9 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
             .any(|(s, _, v)| s.time == 1 && *v == Logic::X)
     {
         return Err("Expected opposing drivers to resolve to X".into());
+    }
+    if action == ACTIONS[1] && result.part.level(0) != Some(Logic::Z) {
+        return Err("The bus stayed driven after both outputs released".into());
     }
     let mut rows = vec![format!(
         "{} · truth table and rising-edge hold matched · {} terminals · {} transitions",

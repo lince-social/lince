@@ -288,6 +288,8 @@ Reconstruct connectivity from both copper layers and plated drills. Use TO.P to 
 
 ### 072 · Light a lamp from a simulated power source
 
+**Coded.** The sensor can place three separately editable housings in one action. The powered binding samples B44 after 20 ms when the gate or return changes. Check that reducing lens detail and undoing a shape change leave the saved bindings intact.
+
 `crates/ecad/src/powered.rs` tests the gate and return in isolation. Add one powered housing beside the functional and constant lamps in `crates/interface/src/driver/sensor_lamp.rs`. Bind Lens brightness to the B44 power output. Only this lamp incurs an electrical solve.
 
 With motion present all three light. Open the return and only the powered lamp goes dark. Clear motion and only the constant lamp remains lit. Repeat at reduced detail, edit and undo the powered housing, and check its wiring and both other shapes remain unchanged.
@@ -301,6 +303,8 @@ With motion present all three light. Open the return and only the powered lamp g
 Drive High pressure through the 5 ms dwell and check Reduced. Check Observe only returns a cached voltage and time without changing the owner's state. Reopen offline and require detailed steps with one peak slot. The policy must pause without advancing. Five slots must admit Detailed without a discontinuity.
 
 ### 075a · Open the table of physical domains
+
+**Coded.** The four Signal descriptors now lead to executable samples. Update the old empty-row assertion in the test pass and keep its check for an empty Rotation row.
 
 `only_registered_models_fill_cells` in `crates/network-solver/tests/domains.rs` currently requires an empty Signal row. Add descriptors to `Registry::delivered` in `crates/network-solver/src/domains/mod.rs` for the working signal models. Use the proximity sensor and switched luminous flux in `crates/interface/src/driver/sensor_lamp.rs`, the 100 ms movement hold in `crates/ecad/src/functional.rs` and the 3.0 V on and 1.5 V off thresholds in `crates/ecad/src/powered.rs`. Document the assumptions and supported analyses. Check the hold expiry, hysteresis and emitted flux against those providers and assert the entries in the displayed row. Keep Rotation empty until it has its own registered provider.
 
@@ -445,7 +449,7 @@ Verify unsupported peripherals and opcodes are refused. Check the 1,024-edge ret
 
 ### 189 · Use an HDL-defined digital part
 
-**Coded.** The panel keeps the prior trace on cancellation or refusal. Exercise the existing logic and resource limits.
+**Coded.** The panel releases both drivers for the high-impedance sample and keeps the prior trace on cancellation or refusal. Exercise the logic and resource limits.
 
 `crates/mixed-signal/src/hdl.rs` already checks an AND gate and flip-flop hold. Drive conflicting values on one net and require X, then release both for Z. Reject unsupported behavioral syntax and combinational feedback such as `not a a`.
 

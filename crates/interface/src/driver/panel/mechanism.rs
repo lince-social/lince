@@ -4,21 +4,12 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
-use lince_dynamics::aggregate::{self, Assembly, project};
+use lince_dynamics::{aggregate::project, world::mechanism::Mechanism};
 use std::{cell::RefCell, rc::Rc};
+#[derive(Default)]
 pub struct Bench {
-    a: Assembly,
-    quiet: bool,
+    a: Mechanism,
     status: String,
-}
-impl Default for Bench {
-    fn default() -> Self {
-        Self {
-            a: aggregate::fixture(),
-            quiet: true,
-            status: String::new(),
-        }
-    }
 }
 pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signal<u64>) {
     let s = b.borrow();
@@ -55,31 +46,30 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
             &format!("Disc {} · centre {:.3}, {:.3} m", l.id, l.xy[0], l.xy[1]),
         );
     }
+    match s.a.comparison() {
+        Ok(details) => look::paragraph(w, body, look::BODY, look::INK, &details),
+        Err(e) => look::paragraph(w, body, look::BODY, look::INK, e),
+    };
     if !s.status.is_empty() {
         look::paragraph(w, body, look::BODY, look::INK, &s.status);
     }
     let row = look::wrap_row(w, body);
-    for label in ["Sample 250 ms", "Touch first disc", "Toggle joint lock"] {
+    for label in [
+        "Sample 250 ms",
+        "Touch first disc",
+        "Toggle joint lock",
+        "Restart mechanism",
+    ] {
         let b = b.clone();
         look::button(w, row, label, move |w| {
             let mut s = b.borrow_mut();
-            let locked = s.quiet;
             let result = match label {
-                "Sample 250 ms" => {
-                    if s.a.frozen() {
-                        s.a.advance_free(0.25)
-                    } else {
-                        s.a.sample(1, 0.25, locked, 0.).map(|_| ())
-                    }
-                }
-                "Touch first disc" => {
-                    let p = s.a.members()[0].xy;
-                    s.a.contact(p);
-                    Ok(())
-                }
+                "Sample 250 ms" => (0..30).try_for_each(|_| s.a.step(1, false)),
+                "Touch first disc" => s.a.step(1, true),
+                "Toggle joint lock" => s.a.toggle(),
                 _ => {
-                    s.quiet = !locked;
-                    s.a.sample(1, 0.001, !locked, 0.).map(|_| ())
+                    *s = Bench::default();
+                    Ok(())
                 }
             };
             s.status = result.err().unwrap_or("").into();

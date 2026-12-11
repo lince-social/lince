@@ -396,11 +396,15 @@ Compare the authored, functional and wired representations of that device in one
 
 ### 141 · Replace a detailed mechanism with an aggregate
 
+**Coded.** The planar pair runs at 120 Hz. A contact trial restores detailed response at the same tick. Verify the 0.5 s dwell, the joint rate, contact and reference drift. Review the additional 0.005 m/s discrete velocity tolerance.
+
 `crates/dynamics/src/aggregate.rs` accepts a supplied joint speed and a contact point. Step the detailed assembly in `crates/dynamics/src/world.rs`. Use measured relative joint speed at or below 1e-6 rad/s for 0.5 s while locked, then thaw on a real contact event. Refuse unlocked, moving or changed-revision assemblies. If detailed state cannot be recovered, report refusal or explicit restart.
 
 Use two 2 kg members of radius 0.5 m with specified inertia 0.5 kg·m² each, x = ±1 m, velocity (1, ±1) m/s and spin 1 rad/s. Compare the transition to the continuously stepped reference at the same tick. Check compound inertia 5 kg·m², mass, both momenta, member poses and velocities.
 
 ### 144 · Scrub a simulation recording without executing it
+
+**Coded.** General recordings can seek in an isolated domain from stride-eight snapshots. Compare articulated and Area playback with sequential replay. Inspect live event counts, measured storage, restore time and replay time.
 
 `crates/interface/src/driver/panel/motion_replay.rs` seeks within its own pose recording. The general recording in `crates/kernel/src/capture.rs` stores snapshots, hashes and commands. Seek in an inert copy from the nearest preceding snapshot. Wire that path to the panel and articulated captures without dispatching live commands.
 

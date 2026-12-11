@@ -10,6 +10,8 @@
 //! with the feature `measure`, are only reported); every iteration that feeds a sum runs in a fixed order (rows ascending, Areas by
 //! id, grid cells by key); the solver runs on one thread. [`World::record_log`] keeps the log.
 
+pub mod mechanism;
+
 use crate::areas::{Areas, Effect, SortItem, Who, affects};
 use crate::engine::{BodyHandle, Engine, EngineSettings, Motion};
 use crate::geom::V2;

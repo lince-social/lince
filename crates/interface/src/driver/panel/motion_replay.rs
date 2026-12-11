@@ -1,5 +1,7 @@
-//! Read-only playback of recorded per-body pose commands. Seeking has no access
-//! to the dynamics world. One full snapshot starts every fixed-stride block.
+//! Area membership and horizontal position from one selected row, stored in
+//! the same kernel command and checkpoint format as articulated recordings.
+mod crossing;
+use crossing::{Crossing, Sample};
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -7,127 +9,59 @@ use lince_content::{
 };
 use lince_controls::look;
 use lince_dynamics::{AreaSpec, BodySpec, DynamicsDomain, Pose, TICK_NS, WorldCmd, WorldSettings};
-use lince_wire::stepping::Stepping;
-use serde::{Deserialize, Serialize};
-use std::{
-    cell::RefCell,
-    io::{Read, Write},
-    path::PathBuf,
-    rc::Rc,
-};
-const LIMIT: usize = 8 * 1024 * 1024;
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct Motion {
-    position: [f64; 3],
-    rotation: [f32; 4],
-    scale: f32,
-}
-impl From<Pose> for Motion {
-    fn from(p: Pose) -> Self {
-        Self {
-            position: p.pos,
-            rotation: p.rot,
-            scale: p.scale,
-        }
-    }
-}
-#[derive(Serialize, Deserialize)]
-struct Frame {
-    /// None marks a coverage gap.
-    changes: Option<Vec<(usize, Option<Motion>)>>,
-}
-#[derive(Serialize, Deserialize)]
+use lince_kernel::capture::{Capture, Plan, Recording as Archive};
+use lince_wire::stepping::{Stepping, Value};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+
+const FRAMES: usize = 65;
+
 struct Recording {
-    version: u8,
-    source: String,
-    world: u32,
-    interval_ns: u64,
-    start_ns: u64,
-    stride: usize,
-    rows: Vec<u32>,
-    frames: Vec<Frame>,
+    archive: Archive,
+    eight: Duration,
+    bytes: u64,
+    rate: f64,
 }
 impl Recording {
-    fn check(&self) -> Result<(), String> {
-        if self.version != 1
-            || self.interval_ns == 0
-            || self.stride == 0
-            || self.stride > 256
-            || self.rows.is_empty()
-            || self.rows.len() > 256
-            || self.rows.windows(2).any(|p| p[0] >= p[1])
-            || self.frames.is_empty()
-            || self.frames.len() > 16384
+    fn open(archive: Archive) -> Result<Self, String> {
+        if archive.stride != 8
+            || archive.clock != TICK_NS
+            || archive.coverage() != (TICK_NS, FRAMES as u64 * TICK_NS)
+            || !archive.missing.is_empty()
+            || archive.bodies != 1
+            || archive.commands.len() != 3 * (FRAMES - 1)
         {
-            return Err("unsupported recording geometry".into());
+            return Err("Unexpected crossing archive geometry or missing chunks".into());
         }
-        for (k, f) in self.frames.iter().enumerate() {
-            let Some(c) = &f.changes else { continue };
-            if c.len() > self.rows.len()
-                || c.windows(2).any(|p| p[0].0 >= p[1].0)
-                || c.iter().any(|(n, p)| {
-                    *n >= self.rows.len()
-                        || p.is_some_and(|p| {
-                            !p.position.iter().all(|x| x.is_finite())
-                                || !p.rotation.iter().all(|x| x.is_finite())
-                                || !p.scale.is_finite()
-                        })
-                })
-            {
-                return Err("invalid pose command".into());
-            }
-            if k % self.stride == 0 && c.len() != self.rows.len() {
-                return Err("incomplete checkpoint".into());
-            }
-        }
-        self.start_ns
-            .checked_add(
-                (self.frames.len() as u64 - 1)
-                    .checked_mul(self.interval_ns)
-                    .ok_or("time overflow")?,
-            )
-            .ok_or("time overflow")?;
-        Ok(())
+        let eight = archive
+            .sequential(9 * TICK_NS, Crossing::new)
+            .map_err(|e| e.to_string())?
+            .replay;
+        Ok(Self {
+            bytes: archive.stored_bytes().map_err(|e| e.to_string())?,
+            rate: archive.bytes_per_body_second().map_err(|e| e.to_string())?,
+            archive,
+            eight,
+        })
     }
-    fn seek(&self, k: usize) -> Option<(Vec<Option<Motion>>, usize)> {
-        if k >= self.frames.len() {
+    fn seek(&self, k: usize) -> Option<(Sample, usize)> {
+        if k >= FRAMES {
             return None;
         }
-        let base = k - k % self.stride;
-        let mut pose = vec![None; self.rows.len()];
-        for f in &self.frames[base..=k] {
-            for &(slot, change) in f.changes.as_ref()? {
-                pose[slot] = change;
-            }
-        }
-        Some((pose, k - base))
-    }
-    fn bytes(&self) -> Result<Vec<u8>, String> {
-        let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
-        if bytes.len() > LIMIT {
-            return Err("recording size limit".into());
-        }
-        Ok(bytes)
-    }
-    fn open(path: &std::path::Path) -> Result<Self, String> {
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .map_err(|e| e.to_string())?
-            .take(LIMIT as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
-        if bytes.len() > LIMIT {
-            return Err("recording size limit".into());
-        }
-        let r: Self = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        r.check()?;
-        Ok(r)
+        let slot = self
+            .archive
+            .seek((k as u64 + 1) * TICK_NS, Crossing::new)
+            .ok()?;
+        slot.domain
+            .sample
+            .covered
+            .then_some((slot.domain.sample, slot.steps as usize))
     }
 }
 struct Session {
     live: DynamicsDomain,
+
     record: Recording,
-    size: usize,
+    _scratch: tempfile::TempDir,
     at: usize,
     playing: bool,
     serial: u64,
@@ -143,46 +77,126 @@ impl Session {
             row: 1,
             spec: BodySpec::card(-160., 0., 10., 10.),
         });
-        let mut r = Recording {
-            version: 1,
-            source: "Area crossing / selected row 1".into(),
-            world: 144,
-            interval_ns: TICK_NS,
-            start_ns: TICK_NS,
-            stride: 8,
-            rows: vec![1],
-            frames: Vec::new(),
-        };
-        let mut previous = None;
-        for k in 0..65 {
-            if k == 1 {
-                live.push(WorldCmd::Hold {
-                    row: 1,
-                    target: Pose::flat(150., 0.),
-                });
-            }
-            live.advance_to((k as u64 + 1) * TICK_NS);
-            let current = live.world().pose(1).map(Motion::from);
-            let changes = if k == 32 {
-                None
-            } else if k % r.stride == 0 || current != previous {
-                Some(vec![(0, current)])
-            } else {
-                Some(Vec::new())
-            };
-            r.frames.push(Frame { changes });
-            previous = current;
+        let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let mut inert = Crossing::new();
+        live.advance_to(TICK_NS);
+        for (port, value) in [
+            (
+                0,
+                Value::Real(live.world().pose(1).ok_or("row removed")?.pos[0]),
+            ),
+            (
+                1,
+                Value::Bool(
+                    live.world()
+                        .inside(1)
+                        .ok_or("missing membership")?
+                        .contains(&1),
+                ),
+            ),
+            (2, Value::Bool(true)),
+        ] {
+            inert.set_input(port, value).map_err(|e| e.to_string())?;
         }
-        r.check()?;
-        let size = r.bytes()?.len();
+        inert.advance_to(TICK_NS);
+        let mut cap = Capture::start(
+            scratch.path(),
+            Plan {
+                selection: "Row 1 horizontal position and Area membership".into(),
+                source: "Area crossing".into(),
+                stride: 8,
+                observe: vec![],
+                observe_stride: 1,
+                bodies: 1,
+                max_bytes: 8 * 1024 * 1024,
+                max_duration: 2_000_000_000,
+            },
+            &inert,
+        )
+        .map_err(|e| e.to_string())?;
+        for k in 1..FRAMES {
+            let now = (k as u64 + 1) * TICK_NS;
+            live.push(WorldCmd::Move {
+                row: 1,
+                pose: Pose::flat(-160. + 5. * k as f64, 0.),
+            });
+            live.advance_to(now);
+            let x = live.world().pose(1).ok_or("row removed")?.pos[0];
+            let inside = live
+                .world()
+                .inside(1)
+                .ok_or("missing membership")?
+                .contains(&1);
+
+            let covered = !(32..40).contains(&k);
+            for (port, value) in [
+                (0, Value::Real(if covered { x } else { 0. })),
+                (1, Value::Bool(covered && inside)),
+                (2, Value::Bool(covered)),
+            ] {
+                cap.input(&mut inert, port, value)
+                    .map_err(|e| e.to_string())?;
+            }
+            cap.advance(&mut inert, now).map_err(|e| e.to_string())?;
+        }
+        let record = Recording::open(cap.stop(&inert).map_err(|e| e.to_string())?)?;
         Ok(Self {
             live,
-            record: r,
-            size,
+
+            record,
+            _scratch: scratch,
             at: 0,
             playing: false,
             serial: 0,
         })
+    }
+
+    fn compare(&self) -> Result<String, String> {
+        let before = (
+            self.live.state_hash(),
+            self.live.world().tick(),
+            self.live.crossings(),
+        );
+        let mut steps = 0u32;
+        let mut restore = Duration::ZERO;
+        let mut replay = Duration::ZERO;
+        let mut crossed = false;
+        for tick in [65, 56, 31, 17, 65, 56, 31, 17] {
+            let instant = tick * TICK_NS;
+            let archive = &self.record.archive;
+            let s = archive
+                .seek(instant, Crossing::new)
+                .map_err(|e| e.to_string())?;
+            let reference = archive
+                .sequential(instant, Crossing::new)
+                .map_err(|e| e.to_string())?;
+            if s.hash != reference.hash || s.steps > 8 || !s.domain.sample.covered {
+                return Err(format!(
+                    "Seek differs from sequential replay at tick {tick}"
+                ));
+            }
+            crossed |= s.domain.sample.inside;
+            steps = steps.max(s.steps);
+            restore = restore.max(s.restore);
+            replay = replay.max(s.replay);
+        }
+        if !crossed
+            || self.live.crossings() == 0
+            || before
+                != (
+                    self.live.state_hash(),
+                    self.live.world().tick(),
+                    self.live.crossings(),
+                )
+        {
+            return Err("Missing crossing or live state changed".into());
+        }
+        Ok(format!(
+            "Two backward scrubs · checkpoint and intermediate hashes match sequential replay · live count {} and hash {:016x} unchanged · max {steps} steps · restore {restore:?} · replay {replay:?} vs eight measured {:?}",
+            self.live.crossings(),
+            before.0,
+            self.record.eight
+        ))
     }
 }
 #[derive(Default)]
@@ -200,8 +214,8 @@ fn tick(w: &mut World, b: Rc<RefCell<Bench>>, changed: Signal<u64>, serial: u64)
         if !s.playing || s.serial != serial {
             return;
         }
-        s.at = (s.at + 1).min(s.record.frames.len() - 1);
-        s.playing = s.at + 1 < s.record.frames.len();
+        s.at = (s.at + 1).min(FRAMES - 1);
+        s.playing = s.at + 1 < FRAMES;
         let again = s.playing;
         drop(state);
         let n = w.get(changed);
@@ -216,42 +230,44 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
     look::label(w, body, look::TITLE, look::INK, "Motion replay");
     let row = look::wrap_row(w, body);
     if let Some(s) = &state.session {
-        let ns = s.record.start_ns + s.at as u64 * s.record.interval_ns;
-        let rate = s.size as f64
-            / (s.record.rows.len() as f64
-                * ((s.record.frames.len() - 1) as f64 * s.record.interval_ns as f64 * 1e-9));
+        let ns = (s.at as u64 + 1) * TICK_NS;
         look::paragraph(
             w,
             body,
             look::BODY,
             look::INK,
             &format!(
-                "{} · {} ns · {} bytes · {:.0} bytes/body-second · live tick {}",
-                s.record.source,
-                ns,
-                s.size,
-                rate,
-                s.live.world().tick()
+                "Area crossing · {ns} ns · {} bytes · {:.0} bytes/body-second · live tick {} · {} crossings · hash {:016x}",
+                s.record.bytes,
+                s.record.rate,
+                s.live.world().tick(),
+                s.live.crossings(),
+                s.live.state_hash()
             ),
         );
         match s.record.seek(s.at) {
-            None => {
-                look::label(w, body, look::BODY, look::INK, "Coverage gap");
+            Some((sample, steps)) => {
+                look::label(
+                    w,
+                    body,
+                    look::BODY,
+                    look::INK,
+                    &format!(
+                        "Row 1 · recorded x {:.2} · inside {} · live {:?} · {steps} replay steps",
+                        sample.x,
+                        sample.inside,
+                        s.live.world().pose(1).map(|p| p.pos)
+                    ),
+                );
             }
-            Some((rows, steps)) => {
-                for (id, p) in s.record.rows.iter().zip(rows) {
-                    look::label(
-                        w,
-                        body,
-                        look::BODY,
-                        look::INK,
-                        &format!(
-                            "Row {id} · recorded {:?} · live {:?} · {steps} delta steps",
-                            p.map(|p| p.position),
-                            s.live.world().pose(*id).map(|p| p.pos)
-                        ),
-                    );
-                }
+            None => {
+                look::label(
+                    w,
+                    body,
+                    look::BODY,
+                    look::INK,
+                    "Coverage gap or invalid snapshot",
+                );
             }
         }
     }
@@ -263,6 +279,7 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         "Back",
         "Forward",
         "Seek gap",
+        "Compare two backward scrubs",
         "Rewind",
         "Play",
         "Pause",
@@ -287,26 +304,35 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                 s.playing = a == "Play";
                 match a {
                     "Back" => s.at = s.at.saturating_sub(1),
-                    "Forward" => s.at = (s.at + 1).min(s.record.frames.len() - 1),
-                    "Seek gap" => s.at = 32.min(s.record.frames.len() - 1),
+                    "Forward" => s.at = (s.at + 1).min(FRAMES - 1),
+                    "Seek gap" => s.at = 32.min(FRAMES - 1),
                     "Rewind" => s.at = 0,
                     "Play" => tick(w, b.clone(), changed, s.serial),
+                    "Compare two backward scrubs" => bench.status = s.compare()?,
                     "Export recording" => {
-                        let mut file = tempfile::Builder::new()
+                        let export = tempfile::Builder::new()
                             .prefix("lince-motion-")
-                            .suffix(".json")
-                            .tempfile()
+                            .tempdir()
                             .map_err(|e| e.to_string())?;
-                        file.write_all(&s.record.bytes()?)
+                        let src = &s.record.archive.dir;
+                        let dest = export.path();
+                        std::fs::create_dir(dest.join("chunks")).map_err(|e| e.to_string())?;
+                        for chunk in &s.record.archive.chunks {
+                            let file = PathBuf::from("chunks").join(&chunk.hash);
+                            std::fs::copy(src.join(&file), dest.join(&file))
+                                .map_err(|e| e.to_string())?;
+                        }
+                        std::fs::copy(src.join("manifest"), dest.join("manifest"))
                             .map_err(|e| e.to_string())?;
-                        let (_, path) = file.keep().map_err(|e| e.to_string())?;
+                        let path = export.keep();
                         bench.status = format!("Exported {}", path.display());
                         bench.path = Some(path);
                     }
                     "Reopen export" => {
-                        s.record = Recording::open(&path.ok_or("Export the recording first")?)?;
+                        let archive = Archive::open(&path.ok_or("Export the recording first")?)
+                            .map_err(|e| e.to_string())?;
+                        s.record = Recording::open(archive)?;
                         s.at = 0;
-                        s.size = s.record.bytes()?.len();
                     }
                     _ => {}
                 }

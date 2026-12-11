@@ -1,0 +1,11 @@
+Import "../Radiation-and-medical-physics.lingua"
+
+Técnicas quantitativas de imagens por ressonância magnética — Castellano e Salmon, Revista Brasileira de Física Médica (@rmp-castellano: 0, is #reference, #part-of @rmp-sources) { r_5BBAAXMVKGXZV8SC2BY7THSKXK
+Gabriela Castellano (UNICAMP) e Carlos Ernesto Garrido Salmon (USP Ribeirão Preto). Técnicas quantitativas de imagens por ressonância magnética. Revista Brasileira de Física Médica, v. 13, n. 1, p. 57–65, 2019, artigo de revisão. DOI 10.29384/rbfm.2019.v13.n1.p57-65. Português brasileiro. [Article page](https://rbfm.emnuvens.com.br/rbfm/article/view/511).
+
+A Brazilian review, written by medical physicists at UNICAMP and USP, of the MRI methods that measure a physical quantity rather than only produce a weighted picture: relaxometry (mapping T1 and T2), diffusion-weighted imaging, diffusion tensor imaging, susceptibility imaging, spectroscopy and spectroscopic imaging. In round 2 it is the Portuguese reading for the magnetic resonance lesson: read its relaxometry part after the lesson's spin-echo contrast model, to see how the same signal equation is inverted to map T1 and T2 tissue by tissue.
+
+The journal page states publication under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 (CC BY-NC-ND 4.0); authors keep copyright. Inspected on 2026-12-10: the article page with title, authors and affiliations, issue, pages, DOI, keywords, abstract and licence. The PDF body was not opened, so its section titles are not quoted; lessons assign it by the topics named in its abstract.
+
+**Return:** [Radiation and medical physics sources — textbooks, attenuation data, dosimetry and protection](../Sources.lingua#r_MQY3MRAV3M9PNWQAAF94EW5Q2J).
+} r_5BBAAXMVKGXZV8SC2BY7THSKXK

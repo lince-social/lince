@@ -4,6 +4,9 @@ Import "sources/MIT-22-611J-Introduction-to-Plasma-Physics.lingua"
 Import "sources/Plasma-Physics-Fitzpatrick.lingua"
 Import "sources/NRL-Plasma-Formulary-2023.lingua"
 Import "sources/Fusion-Physics-IAEA.lingua"
+Import "sources/Fusao-Nuclear-em-Plasma-Cruz-Marinelli-Moraes.lingua"
+Import "sources/Grad-Shafranov-RBEF-Nunes-dos-Santos.lingua"
+Import "sources/Plasma-Roadmap-2022-Adamovich.lingua"
 
 Plasma physics sources — online texts, a formulary, and a fusion reference (@pla-sources: 0, is #chapter, #part-of @plasma-physics) { r_EVBB2B23915TKXV5KFK8QWVG39
 Hutchinson’s online text is the round-1 reading spine, with its openly licensed OpenCourseWare transcription; Fitzpatrick’s notes give a second account of the same foundations; the NRL formulary checks every estimate; the IAEA book orients the fusion branch. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the plasma learning selection.
@@ -14,7 +17,13 @@ Hutchinson’s online text is the round-1 reading spine, with its openly license
 - [NRL Plasma Formulary, 2023 edition — US Naval Research Laboratory](sources/NRL-Plasma-Formulary-2023.lingua#r_BHECQBW8RZH0HYMHQV4PYM7TX2)
 - [Fusion Physics — Kikuchi, Lackner, and Tran, IAEA](sources/Fusion-Physics-IAEA.lingua#r_BK924HM70A54WMRC9FVSHMEMM1)
 
-All sources were checked on 10 December 2026; the NRL and IAEA official pages refused automated reading and were read through public web-archive snapshots. No Portuguese-language source has been inspected yet: the search for one could not be completed in this round, and finding a Brazilian introductory plasma text (for example from INPE, USP, UNICAMP, ITA or the Revista Brasileira de Ensino de Física) is the first source task of round 2. Books, notes and PDFs remain external links.
+**Round 2 additions.** A Portuguese teaching article on fusion in plasmas from UFSC, which closes the round-1 gap; a Brazilian teaching series on the Grad–Shafranov equation from Univap, as stretch reading for MHD equilibrium; and the open-access 2022 roadmap of low-temperature plasma science for the processing lesson.
+
+- [Fusão nuclear em plasma — Cruz, Marinelli, and Moraes](sources/Fusao-Nuclear-em-Plasma-Cruz-Marinelli-Moraes.lingua#r_3WA4XQ97YGR96VF23H33R54JTA)
+- [Enhancing learning of the Grad-Shafranov equation, part 2 — Nunes dos Santos and colleagues](sources/Grad-Shafranov-RBEF-Nunes-dos-Santos.lingua#r_5YM7D0WNAG0HW9977EQ5M5941P)
+- [The 2022 Plasma Roadmap: low temperature plasma science and technology — Adamovich and colleagues](sources/Plasma-Roadmap-2022-Adamovich.lingua#r_6BRN4JRRRK14WTTZG8EJ5TVHVV)
+
+All sources were checked on 10 December 2026; the NRL and IAEA official pages refused automated reading and were read through public web-archive snapshots. In round 1 no Portuguese-language source had been inspected. *Closed in round 2:* the UFSC article Fusão nuclear em plasma is the Portuguese companion, and the Univap Grad–Shafranov series is a Brazilian stretch reading; a Brazilian introductory plasma textbook with an open licence has still not been found. The MIT 22.611J lecture-notes page was read in full in round 2, so round-2 lessons cite its numbered sections. Books, notes and PDFs remain external links.
 
 **Return:** [Plasma physics](Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
 } r_EVBB2B23915TKXV5KFK8QWVG39

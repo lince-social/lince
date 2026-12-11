@@ -6,6 +6,7 @@ Import "sources/Stellar-Atmospheres-Tatum.lingua"
 Import "sources/MIT-Astrophysics-I.lingua"
 Import "sources/Degenerescencia-do-gas-de-eletrons-RBEF.lingua"
 Import "sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua"
+Import "sources/MIT-Astrophysics-II.lingua"
 
 Astrophysics sources — open books, courses, and Portuguese texts (@aph-sources: 0, is #chapter, #part-of @astrophysics) { r_02SWJ3N4JECM5MGX27DRDKC2VP
 OpenStax Astronomy 2e is the accessible reading spine for stars from light to compact objects. The UFRGS text by Oliveira Filho and Saraiva is the Portuguese companion and supplies the quantitative steps OpenStax leaves out. Collins's public-domain book carries the interior physics, Tatum's book the radiation and excitation physics, and MIT 8.901 marks the graduate end and the order of round 2. Two Revista Brasileira de Ensino de Física articles by Horvath treat electron degeneracy and the maximum mass of neutron stars in Portuguese. Source links do not add a Record to the subject's learning selection.
@@ -17,8 +18,11 @@ OpenStax Astronomy 2e is the accessible reading spine for stars from light to co
 - [Astrophysics I — Deepto Chakrabarty, MIT 8.901](sources/MIT-Astrophysics-I.lingua#r_2XCKFPP6WPFWRBJJQ5HRGQE4H5) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
 - [A degenerescência do gás de elétrons e sua importância em Astrofísica — J. E. Horvath](sources/Degenerescencia-do-gas-de-eletrons-RBEF.lingua#r_3SZ9D2J5YMSC40QF0P4N7N8KE3) — Portuguese, CC BY.
 - [A massa máxima das estrelas de nêutrons, uma abordagem didática — J. E. Horvath](sources/Massa-maxima-das-estrelas-de-neutrons-RBEF.lingua#r_4C0JC2Y3NK59FHK5R6KWDW8AD0) — Portuguese, CC BY.
+- [Astrophysics II — Paul Schechter, MIT 8.902](sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY) — MIT OpenCourseWare, CC BY-NC-SA 4.0; added in round 2.
 
 All seven were opened on 2026-12-10 through their official pages, and their bibliographic data, contents, and terms were read there; each Record says what was and was not seen. Onno Pols's Utrecht notes were considered and left out because no licence is stated and their contents are only inside PDFs. MIT 8.282J, Introduction to Astronomy, was seen and kept in reserve for round 2. Books, PDFs, and course media stay external to this repository.
+
+*Round 2, 2026-12-10.* MIT 8.902 was added for accretion, galaxies, and active nuclei, and the OpenStax, Collins, Tatum, and UFRGS Records now list the further sections opened for the round-2 branches. The subject already had Portuguese reading, so the round-2 Portuguese assignments come from further UFRGS chapters, Via Láctea and Galáxias, and further pages of Evolução e Interiores Estelares. MIT 8.282J stays in reserve.
 
 **Return:** [Astrophysics](Astrophysics.lingua#r_1JY0RVDDS0SYCX3BXSQNX5EXE7).
 } r_02SWJ3N4JECM5MGX27DRDKC2VP

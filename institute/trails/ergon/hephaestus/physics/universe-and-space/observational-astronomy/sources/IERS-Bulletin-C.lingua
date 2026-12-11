@@ -1,0 +1,11 @@
+Import "../Observational-astronomy.lingua"
+
+IERS Bulletin C — International Earth Rotation and Reference Systems Service (@obs-iers-bulletin-c: 0, is #reference, #part-of @obs-sources) { r_7KPH9F3AV9TN77F0TVMT9TM6E5
+International Earth Rotation and Reference Systems Service, Earth Orientation Center, Paris Observatory. Bulletin C 72, Paris, 6 July 2026. English. [Latest Bulletin C](https://datacenter.iers.org/data/latestVersion/bulletinC.txt).
+
+The bulletin that announces leap seconds. Bulletin C 72 states that no leap second will be introduced at the end of December 2026 and that UTC − TAI = −37 s from 1 January 2017, 0 h UTC, until further notice. Assigned in the time-scales lesson; the reader should open the latest bulletin, since the link always shows the current one.
+
+A public notice of an international service; no licence is stated in the text. Bulletin number, date, and statements checked on 2026-12-10.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_7KPH9F3AV9TN77F0TVMT9TM6E5

@@ -1,0 +1,13 @@
+Import "../Game-theory-and-decision-theory.lingua"
+
+Uma Introdução à Teoria dos Jogos — Sartini, Garbugio, Bortolossi and collaborators (@gtd-src-sartini: 0, is #reference, #part-of @gtd-sources) { r_6RXXZFA5944YG0TR9SJ7C6E41K
+Brígida Alexandre Sartini, Gilmar Garbugio and Humberto José Bortolossi, with Polyane Alves Santos and Larissa Santana Barreto (listed in search records; the title page read names the first three). *Uma Introdução a Teoria dos Jogos* (spelled without the grave accent on the title page). Course text for the II Bienal da Sociedade Brasileira de Matemática, Universidade Federal da Bahia, 25–29 October 2004. Português brasileiro. About 64 pages. [Copy hosted on a USP Institute of Mathematics and Statistics personal page](https://users.ime.usp.br/~rvicente/IntroTeoriaDosJogos.pdf).
+
+**Passages used.** Contents as printed: chapter 1 *Descrição informal da teoria dos jogos* (1.1 Introdução, 1.2 História, 1.3 O que é um jogo?, 1.4 Soluções de um jogo, 1.5 Estratégias mistas, 1.6 Soluções em estratégias mistas, 1.7 Existência de soluções); chapter 2 *O teorema minimax de von Neumann* (2.1 Jogos de soma constante com dois jogadores, 2.2 Equilíbrio de Nash em estratégias puras, 2.3 Equilíbrio de Nash em estratégias mistas, 2.4 O teorema minimax de von Neumann); chapter 3 *O teorema de equilíbrio de Nash*; chapter 4 *A forma extensa de um jogo* (4.1 Representação de um jogo via alfabetos e árvores, 4.2 Conversão entre as formas normal e extensa). It is a short, careful Portuguese introduction with proofs of the two existence theorems, used beside Karlin and Peres for the minimax, Nash-existence and extensive-form lessons. Its opening distinguishes the economic theory of games from combinatorial game theory, a distinction this trail also keeps.
+
+**Access terms.** Free to read at the address above. No licence statement was seen in the front matter, and the host is the personal page of a USP lecturer who is not one of the authors; no page of the authors, UFBA or the SBM offering the text was found. Treat it as a free-to-read copyrighted course text: link to it, do not copy it.
+
+**Inspection, 10 December 2026:** the PDF's title page and table of contents, and the opening paragraphs of chapter 1, were read as extracted text. The rest of the body was not audited; assignments are by section title. This closes the round-1 gap of a missing Portuguese source, with the hosting caveat above.
+
+**Return:** [Game theory and decision theory sources — open books, recorded lectures, and encyclopedia surveys](../Sources.lingua#r_6JTH62E5XJS08DK5YVCEWJ0E5V).
+} r_6RXXZFA5944YG0TR9SJ7C6E41K

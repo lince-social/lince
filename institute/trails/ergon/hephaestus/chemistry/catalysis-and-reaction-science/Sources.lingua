@@ -2,6 +2,7 @@ Import "sources/Benchmarking-in-Catalysis-Bligaard.lingua"
 Import "sources/Surface-Science-Nix.lingua"
 Import "sources/Quimica-OpenStax-Catalise.lingua"
 Import "sources/Tipos-de-Catalise-em-Sintese-Organica-Dias.lingua"
+Import "sources/IZA-Database-of-Zeolite-Structures.lingua"
 
 Catalysis sources — benchmarking, surface kinetics and Portuguese introductions (@crs-sources: 0, is #chapter, #part-of @catalysis-and-reaction-science) { r_4RGPQS67CB5Y4J0G9DKAT1GKTJ
 A benchmarking perspective sets how catalytic performance should be reported, an open surface-science text gives the Langmuir treatment of adsorption and surface rates, and two Portuguese sources, an OpenStax section and a Brazilian review, give the introduction and the synthetic setting. The shared reaction-engineering and general-chemistry sources carry the kinetic and transport background. Source links and discovery imports do not add a Record to the catalysis learning selection.
@@ -10,6 +11,10 @@ A benchmarking perspective sets how catalytic performance should be reported, an
 - [Surface Science — Roger Nix, LibreTexts](sources/Surface-Science-Nix.lingua#r_4YEGCTM9PJRK1P3KDTQ8JA1T68)
 - [Química, seção 12.7 Catálise — OpenStax em português, LibreTexts](sources/Quimica-OpenStax-Catalise.lingua#r_53DQXH38SPYQYRSWCAMSR0TTAS)
 - [Uma visão geral dos diferentes tipos de catálise em síntese orgânica — Dias, Ferreira and Cunha](sources/Tipos-de-Catalise-em-Sintese-Organica-Dias.lingua#r_551777QT02P99CV9NA5BHA91ER)
+
+Round 2, the major branches, adds:
+
+- [Database of Zeolite Structures — Structure Commission of the International Zeolite Association](sources/IZA-Database-of-Zeolite-Structures.lingua#r_6H5KEP3193CE6XRE870R2CHC9R)
 
 Shared sources reused: [Chemical and Biological Reaction Engineering — MIT 10.37](../industrial-chemistry/sources/Reaction-Engineering-MIT-10-37.lingua#r_67AEXD9K1DJ46SV942PAZHZ4BZ); on 2026-12-10 its course page, Wittrup and Green, Spring 2007, CC BY-NC-SA 4.0, with a description covering enzymatic and heterogeneous catalysis and diffusion to and within catalyst particles, was inspected. Also [Chemical Reactor Analysis and Design Fundamentals — Rawlings and Ekerdt](../industrial-chemistry/sources/Chemical-Reactor-Analysis-Rawlings-Ekerdt.lingua#r_7YQAV27Y3J0B537Z6K5HDN8H0A), [Chemistry 2e — Flowers, Theopold, Langley, and Robinson](../general-chemistry/sources/Chemistry-OpenStax.lingua#r_02Y5N2VMTTPBDSNYPD4Z26EZ94), [Chem1 General Chemistry Virtual Textbook — Stephen Lower](../general-chemistry/sources/Chem1-Lower.lingua#r_0NFQA43WZVMECZY6SKZJMRXWBZ) and, for enzymes, [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../biochemistry/sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN).
 

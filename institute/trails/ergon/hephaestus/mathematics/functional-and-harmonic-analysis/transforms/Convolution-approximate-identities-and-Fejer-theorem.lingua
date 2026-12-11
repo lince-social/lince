@@ -1,0 +1,32 @@
+Import "../Functional-and-harmonic-analysis.lingua"
+
+Smooth with convolution and approximate identities, and prove Fejér's theorem (@fha-fejer: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua#r_3132K4ADR5FKFT1VCDP2WNSCND", #source "../sources/Measure-Integration-and-Real-Analysis-Axler.lingua#r_6K02E3CHAHXDEFQFZHX6FZZNP2", #source "../sources/Basic-Analysis-II-Lebl.lingua#r_2XF5RZG8TTST3F9Z8GG0YQ0DAM", #source "../sources/Analise-de-Fourier-REAMAT-UFRGS.lingua#r_6M6K6EZC74Q41CKYPFF09KJEMD", #functional-and-harmonic-analysis "The-Fourier-transform-on-the-line.lingua#r_230VWTXYWVE86TM6EQM50A84V7") { r_1QJGR42GPJBWY9B88QCCRS8RQX
+**Read:** [Introduction to Functional Analysis — MIT 18.102](../sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua#r_3132K4ADR5FKFT1VCDP2WNSCND), Lecture 16 *Fejer's Theorem and Convergence of Fourier Series*, now read in full for its proof; [Measure, Integration & Real Analysis — Sheldon Axler](../sources/Measure-Integration-and-Real-Analysis-Axler.lingua#r_6K02E3CHAHXDEFQFZHX6FZZNP2), chapter 11 *Fourier Analysis*, the sections on Fourier series in Lᵖ of the unit circle and convolution on the unit circle; [Basic Analysis II — Jiří Lebl](../sources/Basic-Analysis-II-Lebl.lingua#r_2XF5RZG8TTST3F9Z8GG0YQ0DAM), section 11.8 *Fourier series* (the Dirichlet and Fejér kernels); [Análise de Fourier — REAMAT UFRGS](../sources/Analise-de-Fourier-REAMAT-UFRGS.lingua#r_6M6K6EZC74Q41CKYPFF09KJEMD), *Propriedades das Séries de Fourier*, for computed comparisons in Portuguese.
+
+The *convolution* of two 2π-periodic integrable functions is (f ∗ g)(x) = (1/2π)∫_{−π}^{π} f(x − t)g(t) dt. It averages translated copies of f with weights g. Two facts make it central. First, it turns into multiplication of Fourier coefficients: the k-th coefficient of f ∗ g is f̂(k)ĝ(k), because e^{ik(x−t)} = e^{ikx}e^{−ikt} splits the integral. Second, Young's inequality ‖f ∗ g‖_p ≤ ‖f‖_p‖g‖₁ shows that convolving with an integrable g is a bounded operator on every Lᵖ, with norm at most ‖g‖₁.
+
+**Partial sums are convolutions.** S_N f = f ∗ D_N with the Dirichlet kernel D_N(t) = Σ_{|k|≤N} e^{ikt} = sin((N + ½)t)/sin(t/2). Its integral (with the 1/2π factor) is 1, but it changes sign and its L¹ norm, the Lebesgue constant of the previous lesson, grows like ln N. That growth is exactly why partial sums can misbehave. The *Fejér kernel* is the average of the first N Dirichlet kernels, F_N = (D₀ + … + D_{N−1})/N = (1/N)(sin(Nt/2)/sin(t/2))², and σ_N f = f ∗ F_N is the Fejér (Cesàro) mean of round 1.
+
+**Approximate identities.** A sequence of kernels Kₙ is an *approximate identity* if (i) each has integral 1, (ii) their L¹ norms are bounded, and (iii) for each δ > 0 the mass outside (−δ, δ) tends to 0. Theorem: if (Kₙ) is an approximate identity, then f ∗ Kₙ → f uniformly for continuous periodic f, and in Lᵖ for f in Lᵖ, 1 ≤ p < ∞. The proof splits the integral of |f(x − t) − f(x)|Kₙ(t) into a part near t = 0, small by uniform continuity, and a part far from 0, small by (iii). The Fejér kernel is nonnegative, so (ii) holds with bound 1, and F_N(t) ≤ 1/(N sin²(δ/2)) away from 0 gives (iii). The Dirichlet kernel fails (ii). **Fejér's theorem** follows: σ_N f → f uniformly for every continuous periodic f.
+
+**Consequences.** Trigonometric polynomials are dense in C(𝕋) in the sup norm, hence in L²(𝕋) (continuous functions being dense there, by the Lebesgue lesson). Therefore the system e^{ikx} is an orthonormal *basis* of L²(𝕋), and Parseval's identity, which round 1 checked for the square wave, holds for every square-integrable function. Uniqueness follows too: two integrable functions with the same Fourier coefficients are equal almost everywhere.
+
+**Worked example: positivity costs speed.** For the square wave of round 1, positivity of F_N keeps σ_N between −1 and 1, so there is no Gibbs overshoot (round 1 found a maximum near 0.978 for σ₅₀). But averaging also slows convergence where the partial sums were already good. For f(x) = |x| on [−π, π], f(0) = 0 and the series is π/2 − (4/π)Σ_{k odd} cos(kx)/k². Computed at x = 0 (Python, 2026-12-10):
+
+| N | S_N f(0) | σ_N f(0) |
+| --- | --- | --- |
+| 5 | 0.1052 | 0.4956 |
+| 10 | 0.0635 | 0.2910 |
+| 50 | 0.0127 | 0.0787 |
+| 100 | 0.0064 | 0.0438 |
+
+The partial-sum error decays like 1/N (the tail of Σ1/k² over odd k), the Fejér error only about like (ln N)/N, so the Fejér mean is several times worse here. The lesson is not that one method is better: Fejér means are bounded on every continuous function and never overshoot, partial sums are optimal in L² and fast for smooth functions, and the choice depends on which error matters.
+
+**Work:** (1) Prove the closed form of F_N from the sum of Dirichlet kernels. (2) Show that the heat kernel on the circle, H_t(x) = Σ e^{−k²t}e^{ikx}, is an approximate identity as t → 0⁺, and state what f ∗ H_t means physically. (3) Reproduce the table, extend it to N = 1000, and estimate the decay rates by a log-log fit. (4) Criticism: an audio library smooths spectra with a "sharp cut-off window" and reports ringing near transients. Explain the ringing with the Dirichlet kernel and propose a window with nonnegative kernel; name what is lost.
+
+Compare [Investigate periodic states exact rotations and sampling ambiguity](../../core/Investigate-periodic-states-exact-rotations-and-sampling-ambiguity.lingua#r_001D348AE25C32431381761409) and [Keep the order of a conditionally convergent account explicit](../../core/Keep-the-order-of-a-conditionally-convergent-account-explicit.lingua#r_002B005B310DF8E3F22C2466D7), and the round-1 lesson [Distinguish the ways a Fourier series can converge](../foundations/Modes-of-convergence-for-Fourier-series.lingua#r_TEJM8WJJ2MPKZ9YHTK1VBF710E).
+
+**Continue:** [Define the Fourier transform on the line and compute its basic pairs](The-Fourier-transform-on-the-line.lingua#r_230VWTXYWVE86TM6EQM50A84V7).
+
+**Return:** [Functional and harmonic analysis](../Functional-and-harmonic-analysis.lingua#r_1H74W8BF6ZVMKCG68HEP4ABYBC).
+} r_1QJGR42GPJBWY9B88QCCRS8RQX

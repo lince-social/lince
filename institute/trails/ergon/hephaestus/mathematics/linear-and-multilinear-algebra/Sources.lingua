@@ -5,6 +5,7 @@ Import "sources/First-Course-in-Linear-Algebra-Beezer.lingua"
 Import "sources/MIT-18-06-Linear-Algebra-Strang.lingua"
 Import "sources/Tensor-Products-Conrad.lingua"
 Import "sources/Algebra-Linear-REAMAT-UFRGS.lingua"
+Import "sources/Minimal-Polynomial-Bilinear-Forms-Exterior-Powers-Conrad.lingua"
 
 Linear and multilinear algebra sources — open books, a course, and expository notes (@lma-sources: 0, is #chapter, #part-of @linear-and-multilinear-algebra) { r_01XGF2GR6H04WYX0GKCX4Q23J5
 The books below are the sustained reading for the foundation block. The lessons add original explanations, worked examples and exercises, and point to exact chapters and sections. Licences differ: some books allow adaptation, some only free reading, and one set of expository notes states no licence at all. Each Record says which. All books, notes and course media stay external; nothing is copied into this repository.
@@ -17,10 +18,13 @@ The following new source Records belong to this subject:
 - [MIT OpenCourseWare 18.06 Linear Algebra — Gilbert Strang](sources/MIT-18-06-Linear-Algebra-Strang.lingua#r_18PS9J0RHK6N83Y96AGQGWYSGR)
 - [Tensor Products, parts I and II — Keith Conrad](sources/Tensor-Products-Conrad.lingua#r_1AS3RE76R85QHJHR69N8XN75KM)
 - [Álgebra Linear — Um Livro Colaborativo — REAMAT, UFRGS](sources/Algebra-Linear-REAMAT-UFRGS.lingua#r_1B6RBZ6P219GESAEFTCVZHSY6R)
+- [The Minimal Polynomial, Bilinear Forms and Exterior Powers — Keith Conrad](sources/Minimal-Polynomial-Bilinear-Forms-Exterior-Powers-Conrad.lingua#r_0BNTKSE8KR0A6ZDBN6PKCGYCJ4), added in round 2
 
 Shared mathematics source used here, kept in its own Record: [Linear Algebra Done Right by Sheldon Axler](../sources/Linear-Algebra-Done-Right-by-Sheldon-Axler.lingua#r_00F8D5FB7EBA74EA7A7E1AEA27). Its fourth edition is the main proof-based reading for this subject, especially chapters 2, 3, 5, 6, 7 and 9.
 
-All entries were checked on 10 December 2026 by opening the official landing pages and, where offered, the authorized PDF or HTML edition. Two candidate Portuguese books by Reginaldo J. Santos (UFMG) were not added: the author's official page could not be opened on that date, and copies found on other hosts are not an authorized distribution that could be checked.
+Round 2 also reads the numerical-analysis subject's [Fundamentals of Numerical Computation — Tobin A. Driscoll and Richard J. Braun](../numerical-analysis/sources/Fundamentals-of-Numerical-Computation-Driscoll-Braun.lingua#r_TGDKF17K3NMB22KKP6YDSJD8C5) for QR factorization and eigenvalue computation, without duplicating its Record. For round 2 the Treil, Hefferon and REAMAT Records record additional inspected chapters, and the Axler sections 3E, 5A–5E, 6C, 7C–7F, 8A–8D and 9A–9B were checked against the HTML edition's contents, where they are numbered 3.5, 5.1–5.5, 6.3, 7.3–7.6, 8.1–8.4 and 9.1–9.2.
+
+All entries were checked on 10 December 2026 by opening the official landing pages and, where offered, the authorized PDF or HTML edition. Two candidate Portuguese books by Reginaldo J. Santos (UFMG) were not added: the author's official page could not be opened on that date, and copies found on other hosts are not an authorized distribution that could be checked. A second attempt for round 2 on 10 December 2026 reached the author's new site at regijs.github.io, but it showed only a frameset with his name and contact details, and its book menu page returned "Page not found"; the books remain out.
 
 **Return:** [Linear and multilinear algebra](Linear-and-multilinear-algebra.lingua#r_4C8YDS3J7HYQNE68NZX2EEFHGN).
 } r_01XGF2GR6H04WYX0GKCX4Q23J5

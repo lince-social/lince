@@ -7,7 +7,9 @@ The course builds current, voltage and resistance up from atoms: basic quantum m
 
 Use the course and its textbook for the confinement, density-of-states and conductance lessons of this subject, and as the main text of the round-2 branch on mesoscopic transport. It is written for electrical-engineering students who have had introductory physics; the quantum mechanics it needs is developed inside it.
 
-OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page (instructor, description, list of materials, licence) was inspected on 2026-12-10. The textbook PDF and its chapter titles were not inspected — the readings and textbook subpages returned "not found" when fetched — so the lessons assign it by topic rather than by chapter number.
+The course calendar, inspected for round 2, lists 26 lectures, among them L5 Schrödinger equation and particle in a box, L6 piecewise potentials and tunneling, L8–L9 density of states in 0-d to 3-d structures, L11 capacitance models of electrostatics, L13 Charging, L14 current flow in quantum wires and the quantum limit of conductance, L15 Landauer theory, L16 Ohm's law and the Drude model, L18 ballistic quantum wire FETs, L22–L25 tight binding and Bloch functions, and L26 Carbon nanotubes. The round-2 transport and graphene lessons assign these lectures by number. The open textbook is linked from the course navigation as a PDF resource.
+
+OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page (instructor, description, list of materials, licence) was inspected on 2026-12-10. The textbook PDF and its chapter titles were not inspected — the readings subpage returned "not found" in both rounds — so the lessons assign the textbook by topic and the lectures by their calendar numbers, which were inspected on 2026-12-10.
 
 **Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
 } r_9AMVB3M1Z5E8MHPVHPDM303XZ7

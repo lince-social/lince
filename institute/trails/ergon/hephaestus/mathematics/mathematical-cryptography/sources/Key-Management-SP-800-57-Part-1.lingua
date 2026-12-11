@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+NIST SP 800-57 Part 1 Rev. 5 Recommendation for Key Management — Elaine Barker, 2020 (@mcr-sp80057: 0, is #reference, #part-of @mcr-sources) { r_0F5Z8TQNJ6BBMVE6NSQGXQKQAB
+Elaine Barker, National Institute of Standards and Technology. **NIST Special Publication 800-57 Part 1 Revision 5: Recommendation for Key Management — Part 1: General**, published May 2020; supersedes Part 1 Rev. 4 of 28 January 2016. DOI 10.6028/NIST.SP.800-57pt1r5. English. [Publication page](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final) · [Free PDF](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf).
+
+**Access:** a free federal publication; the PDF states that it is available free of charge.
+
+**Inspected on 10 December 2026:** the publication page (date, author, abstract, supersession) and, as extracted text, the table of contents entries for section 5.6.1 "Comparable Algorithm Strengths" with 5.6.1.1 "Security Strengths of Symmetric Block Cipher and Asymmetric-Key Algorithms" and 5.6.1.2 on hash functions, and Table 2 "Comparable security strengths of symmetric block cipher and asymmetric-key algorithms" on printed pages 54–55. Table 2 pairs security strength 128 with AES-128, finite-field groups with L = 3072 and N = 256, RSA moduli of k = 3072 bits and elliptic-curve group orders of f = 256–383 bits; strength 112 with k = 2048 and f = 224–255; strength 192 with k = 7680 and f = 384–511; strength 256 with k = 15360 and f = 512 and above. Its footnote says the estimates will be significantly affected when quantum computing becomes practical. The rest of the document was not read.
+
+**How to use it:** this is the reference for the parameter-size comparisons in the discrete-logarithm and factoring lessons and in the investigation. Read section 5.6.1.1 and Table 2, and notice that the table is an expert estimate from the best known attacks, not a theorem.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_0F5Z8TQNJ6BBMVE6NSQGXQKQAB

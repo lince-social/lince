@@ -1,6 +1,6 @@
 Import "../Graphs-networks-and-discrete-relationships.lingua"
 
-Compute maximum flows and minimum cuts in a network (@gnd-flows: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD", #source "../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D") { r_YGZ63JQYRD8HY0EQ2M60CATV6F
+Compute maximum flows and minimum cuts in a network (@gnd-flows: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD", #source "../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D", #graphs-networks-and-discrete-relationships "../structure/Planar-graphs-Euler-formula-and-Kuratowski.lingua#r_163P11C3R0REE2DZ321A4CTG4Y") { r_YGZ63JQYRD8HY0EQ2M60CATV6F
 **Read:** [Applied Combinatorics — Keller and Trotter](../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD), chapter 13 *Network Flows* and chapter 14 *Combinatorial Applications of Network Flows*; [Networks, Crowds, and Markets — Easley and Kleinberg](../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D), chapter 1 *Overview*, for the range of networks in which flows and cuts matter.
 
 A *flow network* is a directed graph with a *source* s, a *sink* t, and a *capacity* c(u, v) ≥ 0 on each arc: pipes with maximum flow rates, roads with maximum traffic, production steps with maximum throughput. A *flow* assigns each arc an amount f(u, v) between 0 and its capacity such that at every vertex other than s and t the inflow equals the outflow (conservation). The *value* of the flow is the net amount leaving s. The *maximum flow problem* asks for the largest possible value.
@@ -15,7 +15,7 @@ Flows connect several earlier lessons. A bipartite matching problem becomes a fl
 
 Conservation at internal vertices parallels the balance laws of [Localize an integral balance with explicit regularity and domain](../../core/Localize-an-integral-balance-with-explicit-regularity-and-domain.lingua#r_0083DE48564035390466617B57); linear-programming duality, which generalises max-flow min-cut, belongs to [Optimisation and operations research](../../optimisation-and-operations-research/Optimisation-and-operations-research.lingua#r_7C57C37F6Z004CPC870K3CTNPT).
 
-**Continue:** the round-1 block ends here. Return to [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17) for the unfinished scope and the next breadth-first step.
+**Continue:** the round-2 major branches begin with [Draw graphs without crossings with Euler's formula and Kuratowski's theorem](../structure/Planar-graphs-Euler-formula-and-Kuratowski.lingua#r_163P11C3R0REE2DZ321A4CTG4Y); flows return in the round-2 lesson on Menger's theorem.
 
 **Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
 } r_YGZ63JQYRD8HY0EQ2M60CATV6F

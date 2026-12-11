@@ -1,0 +1,13 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+Deterministic Chaos Theory: Basic Concepts — Cattani, Caldas, de Souza and Iarosz, Revista Brasileira de Ensino de Física (@nlp-cattani: 0, is #reference, #part-of @nlp-sources) { r_14YYC3GB4E0M087WKQZDT2PCF4
+Mauro Cattani, Iberê Luiz Caldas, Silvio Luiz de Souza and Kelly Cristiane Iarosz. Deterministic Chaos Theory: Basic Concepts (Teoria do Caos Determinístico: Conceitos Básicos). Revista Brasileira de Ensino de Física, vol. 39, no. 1, 2017. DOI 10.1590/1806-9126-RBEF-2016-0185. Full text in English, abstract also in Portuguese; a Brazilian journal. [SciELO article page](https://scielo.br/j/rbef/a/NgKvzrGrXWhhSrYtV8sMQ4n).
+
+A tutorial review written for students of mathematics, physics and engineering (the authors' affiliations were not checked). Its inspected sections are 2 Definition of Deterministic Systems and Chaos (with a conservative Duffing Hamiltonian and the double pendulum), 3 Random or Stochastic Process, 4 Deterministic Chaos (4.1 Duffing Equation, with phase portraits, Poincaré sections and sensitivity; 4.2 Chaos in damped and driven pendulum, with basins of attraction), 5 Mapping (5.1 Logistic Equation and Logistic Map, 5.2 Hénon Map), 6 Lyapunov Exponents (for the logistic and triangular maps) and 7 Turbulent Processes.
+
+It is the Brazilian source for round 2's Duffing investigation and Hénon lesson, and it partly answers round 1's recorded gap: no Portuguese-language text on chaos was found, but this one appears in the Brazilian Physical Society's teaching journal, with a Portuguese abstract.
+
+Open access under CC BY 4.0. The article page, authors, DOI, licence, language and section headings were inspected on 2026-12-10; the figures and equations were not audited.
+
+**Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
+} r_14YYC3GB4E0M087WKQZDT2PCF4

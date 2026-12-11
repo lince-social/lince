@@ -7,5 +7,7 @@ A book made almost entirely of carefully sequenced problems, for readers who lea
 
 The Dartmouth page offers the book under the GNU Free Documentation Licence; no version number is stated. Section numbers were not shown on the pages inspected, so the trail cites chapters only. Inspected on 2026-12-10: the Dartmouth page (last modified 1 March 2019) and the PreTeXt front matter.
 
+Round 2, with section titles read from the PreTeXt edition's contents on 2026-12-10: chapter 3 Distribution Problems (3.1 The idea of a distribution, 3.2 Partitions and Stirling Numbers, 3.3 Partitions of Integers); chapter 4 Generating Functions (4.1 The Idea of Generating Functions, 4.2 Generating functions for integer partitions, 4.3 Generating Functions and Recurrence Relations); chapter 6 Groups acting on sets (6.1 Permutation Groups, 6.2 Groups Acting on Sets, 6.3 Pólya-Redfield Enumeration Theory). Each chapter also has Supplementary Problems. This closes the round-1 gap on section numbers for these three chapters.
+
 **Return:** [Discrete mathematics and combinatorics sources — open books and Brazilian olympiad material](../Sources.lingua#r_T86ZH3R9JH7FBR1PTF2ERAZBBS).
 } r_V5NCX8C6Z24NFVPNPGFCPEZDEA

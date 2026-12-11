@@ -1,0 +1,66 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+Investigate a matrix effect with external calibration, standard additions and an internal standard (@acq-matrix-investigation: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality, #source "../../general-chemistry/sources/Analytical-Chemistry-Harvey.lingua#r_0XMY75E3FRXRGR3BK28V3JAC0T", #source "../sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua#r_7JRMW2B8EF2FKBENS6EZZRR13V", #source "../../../inquiry/metrology/calibration/Regression-uncertainty-and-inversion.lingua#r_33VGQWJCXFMMX2TJ245VDMHS4N", #analytical-chemistry-and-chemical-quality "Chemometrics-multivariate-calibration-and-control-charts.lingua#r_49RVXA156F4VPWTKRG6ES1T34S") { r_42Q1TNYWEK5JKVWM4F0G88P750
+**Read:** [Analytical Chemistry 2.1 — David Harvey](../../general-chemistry/sources/Analytical-Chemistry-Harvey.lingua#r_0XMY75E3FRXRGR3BK28V3JAC0T), chapter 5, Standardizing Analytical Methods, its treatment of external standards, standard additions and internal standards; [RDC 166 of 24 July 2017 — validation of analytical methods, Anvisa](../sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua#r_7JRMW2B8EF2FKBENS6EZZRR13V), chapter IV, Section III, Matrix Effect, for how a Brazilian regulation requires the matrix effect to be assessed; [Use a fitted calibration without discarding coefficient uncertainty](../../../inquiry/metrology/calibration/Regression-uncertainty-and-inversion.lingua#r_33VGQWJCXFMMX2TJ245VDMHS4N) for the uncertainty of a value read from a fitted line.
+
+This is the round's investigation. A sample's matrix, everything in it except the analyte, can change the signal per unit of analyte. If it does, an external calibration prepared in pure solvent gives a biased result however carefully it is fitted. You will analyse an invented but realistic data set three ways, compare the results with their uncertainties, and decide which to report. The data: a solvent calibration at 0 to 10 µg L⁻¹; the sample measured directly; five equal aliquots of the sample spiked with 0, 2, 4, 6 and 8 µg L⁻¹ and made to the same volume; and an internal standard added at the same concentration to every solution, whose signal in the sample is 75 % of its signal in the standards.
+
+Standard addition calibrates inside the sample: the slope of signal against added concentration is the sensitivity in that matrix, and extrapolating the line to zero signal gives the original concentration as the intercept divided by the slope. Its cost is precision, because the answer is an extrapolation outside the calibrated range, with the standard uncertainty u = (s/b) √(1/n + ȳ²/(b² Σ(x_i − x̄)²)), where s is the residual standard deviation, b the slope and ȳ the mean signal. An internal standard corrects instead by dividing the analyte signal by the relative internal-standard signal; that works only if the matrix affects both in the same proportion. The ratio of the standard-addition slope to the solvent slope measures the matrix effect directly.
+
+```python file=std_additions.py
+import math
+from statistics import mean
+
+# Invented data. External calibration in pure solvent (concentration in ug/L, signal in counts/1e4):
+CAL_X = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]
+CAL_Y = [0.002, 0.201, 0.399, 0.602, 0.798, 1.001]
+SAMPLE_SIGNAL = 0.601            # the same sample measured directly
+# Standard additions: equal aliquots of sample, spiked with 0..8 ug/L, made to the same volume.
+ADD_X = [0.0, 2.0, 4.0, 6.0, 8.0]
+ADD_Y = [0.601, 0.748, 0.903, 1.048, 1.199]
+# Internal standard: same IS concentration in every solution; IS signal relative to solvent standards.
+IS_RECOVERY_IN_SAMPLE = 0.75     # the IS is suppressed like the analyte (case A)
+IS_RECOVERY_DIFFERENT = 0.85     # an IS that is suppressed less than the analyte (case B)
+
+def fit(x, y):
+    n = len(x); mx, my = mean(x), mean(y)
+    sxx = sum((a - mx) ** 2 for a in x)
+    b = sum((a - mx) * (c - my) for a, c in zip(x, y)) / sxx
+    a = my - b * mx
+    s = math.sqrt(sum((c - (a + b * xi)) ** 2 for xi, c in zip(x, y)) / (n - 2))
+    return a, b, s, sxx, mx, my, n
+
+# 1. External calibration and inverse prediction with its standard uncertainty (one reading)
+a, b, s, sxx, mx, my, n = fit(CAL_X, CAL_Y)
+x_ext = (SAMPLE_SIGNAL - a) / b
+u_ext = (s / b) * math.sqrt(1 + 1 / n + (SAMPLE_SIGNAL - my) ** 2 / (b * b * sxx))
+print("external: slope %.4f, result %.2f ug/L, u %.3f" % (b, x_ext, u_ext))
+
+# 2. Standard additions: extrapolate to zero signal; x = a/b, uncertainty of the extrapolation
+a2, b2, s2, sxx2, mx2, my2, n2 = fit(ADD_X, ADD_Y)
+x_add = a2 / b2
+u_add = (s2 / b2) * math.sqrt(1 / n2 + my2 ** 2 / (b2 * b2 * sxx2))
+print("additions: slope %.4f (matrix/solvent %.3f), result %.2f ug/L, u %.3f" % (b2, b2 / b, x_add, u_add))
+
+# 3. Internal standard: divide the analyte signal by the relative IS signal
+for label, rec in (("IS suppressed equally", IS_RECOVERY_IN_SAMPLE), ("IS suppressed less", IS_RECOVERY_DIFFERENT)):
+    corrected = SAMPLE_SIGNAL / rec
+    print("%s: result %.2f ug/L" % (label, (corrected - a) / b))
+
+# Checks: the additions fit reproduces its own data; the extrapolated point lies on the line
+assert abs(a2 + b2 * (-x_add)) < 1e-12
+assert max(abs(y - (a2 + b2 * x)) for x, y in zip(ADD_X, ADD_Y)) < 3 * s2
+```
+
+**Results, run on 2026-12-10 with Python 3.14.** External calibration: slope 0.0998 per µg L⁻¹ and a result of 6.01 µg L⁻¹ with a standard uncertainty of 0.019. Standard additions: slope 0.0748, a matrix-to-solvent ratio of 0.749, that is a 25 % suppression, and a result of 8.03 µg L⁻¹ with a standard uncertainty of 0.063. Internal standard suppressed equally: 8.01 µg L⁻¹. Internal standard suppressed only 15 %: 7.07 µg L⁻¹. The external result is precise and wrong by about a quarter; standard addition is right and three times less precise; the internal standard is right only when its suppression matches the analyte's.
+
+**Checks.** An independent calculation with the closed-form normal equations, written separately, gives the same slopes, 0.07480 and 0.09984, intercepts 0.6006 and 0.00129, and results 8.029 and 6.007 µg L⁻¹. The program asserts that the extrapolated point lies on the fitted line and that every residual of the addition fit is within three residual standard deviations. The data were generated from a true concentration of 8.0 µg L⁻¹ with a 25 % suppression and small perturbations, so the standard-addition and matched internal-standard results recover the known answer. These checks confirm the arithmetic; they cannot show that a real matrix suppresses the analyte uniformly across the added range, which a standard-addition design must assume.
+
+**Work:** run the program and reproduce the results. Repeat the standard-addition analysis using only the additions 0, 4 and 8 µg L⁻¹ and compare the uncertainty with the five-point result. Add a sixth addition of 16 µg L⁻¹ whose signal shows curvature, 1.72 instead of the linear 1.80, and report how the result moves; say how you would detect curvature in a real study. Write the paragraph of a validation report that states the matrix effect, how RDC 166/2017 asks it to be evaluated, and which calibration strategy you adopted and why.
+
+Shared preparation: [Fit a response relation and inspect what the residuals say](../../../inquiry/metrology/calibration/Response-and-regression.lingua#r_182XY9TP839DMYS0DM3ZEGQ3BH), [Infer a regression slope and check its residuals](../../../mathematics/statistics-and-inference/foundations/Infer-a-regression-slope-and-check-its-residuals.lingua#r_3NENN8TD8D7HD0PB5370MY4YDD) and [Test against independently justified answers and failure cases](../../../inquiry/reproducible-computation/software/Independent-checks-and-tests.lingua#r_6WTYYA5977HEF4T6CEH6CKKQCR). It applies [Build a calibration and read a result from it with its uncertainty](../foundations/Calibration-and-a-result-with-its-uncertainty.lingua#r_27D81Q9H5DBEHKND7H32JM3FV8), [Determine elements by atomic absorption, plasma emission and plasma mass spectrometry](../methods/Atomic-spectrometry-flame-ICP-OES-and-ICP-MS.lingua#r_14SN8D12B1ZT7X9DHPRYMVMN1P) and [Measure with electrodes by potentiometry, ion-selective electrodes and voltammetry](../methods/Electroanalysis-potentiometry-and-voltammetry.lingua#r_20987NVNW08FPQHEVEVCS3HPY9).
+
+**Continue:** [Use chemometrics for multicomponent calibration and control charts](Chemometrics-multivariate-calibration-and-control-charts.lingua#r_49RVXA156F4VPWTKRG6ES1T34S).
+
+**Return:** [Analytical chemistry and chemical quality](../Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1).
+} r_42Q1TNYWEK5JKVWM4F0G88P750

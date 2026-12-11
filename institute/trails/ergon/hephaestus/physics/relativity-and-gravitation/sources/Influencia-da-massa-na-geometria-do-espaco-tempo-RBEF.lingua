@@ -1,0 +1,13 @@
+Import "../Relativity-and-gravitation.lingua"
+
+Influência da massa na geometria do espaço-tempo — Garms, Grime e Caldas, RBEF (@rg-garms: 0, is #reference, #part-of @rg-sources) { r_666QMXXPNS43VNES9BEV2AN2Q6
+Marco A. Garms, Gabriel C. Grime e Iberê L. Caldas, Instituto de Física da Universidade de São Paulo. Influência da massa na geometria do espaço-tempo. Revista Brasileira de Ensino de Física 46 (2024), e20240083, publicado em 29 de julho de 2024; DOI 10.1590/1806-9126-RBEF-2024-0083. Português, com resumos em português e inglês. [SciELO](https://www.scielo.br/scielo.php?script=sci_arttext&pid=S1806-11172024000100454&tlng=pt) · [Cópia no portal do IF-USP](https://portal.if.usp.br/controle/sites/portal.if.usp.br.ifusp/files/19.%20Garms%20RBEF%202024.pdf).
+
+A Brazilian teaching article that obtains the Schwarzschild metric coefficients without tensor calculus, using only calculus, analytic geometry, special relativity and mechanics. Its sections, read from the PDF outline: 1 Introdução; 2 Geometria (2.1 Métrica e coeficientes que a definem, 2.2 Geodésica, 2.3 Curvatura de Gauss e espaços não euclidianos, 2.4 Teorema Egregio de Gauss, 2.5 Fórmula de Gauss para a curvatura, 2.6 Espaço-tempo de Schwarzschild); 3 Obtenção dos Coeficientes Métricos (3.1 Curvatura e o coeficiente radial, 3.2 Energia total e o coeficiente temporal); 4 Métrica Resultante; 5 Considerações Finais; Apêndice A Análise da Mecânica pela Relatividade Geral; Apêndice B Triângulo Esférico Geodésico. According to the SciELO full text, the radial coefficient comes from a heuristic Gaussian-curvature ansatz and the temporal one from energy conservation along geodesics with the Newtonian limit, and the appendix compares the approach with the full field equations.
+
+It is this subject's second Portuguese source, after the RBEF article on GPS, and the Brazilian companion to the Riemann-curvature and Schwarzschild-derivation lessons: the lessons ask the reader to compare its assumptions with those of the tensor derivation. The same group published a companion RBEF article in 2023 on the precession of the star S2 around Sagittarius A*, seen only in a search summary and not inspected.
+
+The journal states CC BY 4.0. Inspected on 2026-12-10: the SciELO full-text page (bibliographic data, licence, abstract and the argument of each section) and the section outline of the IF-USP PDF copy; the equations were not checked line by line.
+
+**Return:** [Relativity and gravitation sources — lecture notes, courses, textbook, timing and gravitational-wave evidence](../Sources.lingua#r_30S8X0E16CB2XVSXQE0P044991).
+} r_666QMXXPNS43VNES9BEV2AN2Q6

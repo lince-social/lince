@@ -1,0 +1,33 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Investigate how networks degrade under random failure and targeted attack (@gnd-robustness-investigation: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Network-Science-Barabasi.lingua#r_7N19SAWXF56A8Z4NNQ6R7AGC8F", #source "../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D") { r_71CJG3Q5DR4BA5FDDPAXVQ1YST
+**Read:** before starting, read [Network Science — Barabási](../sources/Network-Science-Barabasi.lingua#r_7N19SAWXF56A8Z4NNQ6R7AGC8F), chapter 5 on the Barabási–Albert model (5.2 *Growth and Preferential Attachment*, 5.3 *The Barabási-Albert Model*) and chapter 8 on robustness (8.2 *Percolation Theory*, 8.3 *Robustness of Scale-free Networks*, 8.4 *Attack Tolerance*, 8.5 *Cascading Failures*); and [Networks, Crowds, and Markets — Easley and Kleinberg](../sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D), sections 18.2 *Power Laws* and 18.3 *Rich-Get-Richer Models*.
+
+This investigation compares how two kinds of network fall apart when vertices are removed, at random (failures) or in order of degree (attacks), and tests a simple theory against the simulations. It uses the random-graph, centrality and connectivity tools of this round. Write your own code, fix your random seeds, and keep a record that someone else could rerun. The reference values were computed in plain Python on 2026-12-10 with the seeds stated; your own runs will differ by sampling noise, which is part of what you should measure.
+
+**Part 1: two networks with the same mean degree.** Build an Erdős–Rényi graph with n = 1000 and p = 4/999, and a Barabási–Albert graph with n = 1000 grown from a triangle, each new vertex attaching to m = 2 distinct existing vertices chosen with probability proportional to degree. Reference (seeds 11 and 12): ER has 2048 edges, mean degree 4.10, largest degree 13 and a largest component of 981 vertices; BA has 1997 edges, mean degree 3.99, largest degree 77 and is connected. Plot both degree distributions on logarithmic axes and describe the difference: the BA graph has hubs that the ER graph lacks.
+
+**Part 2: a theoretical prediction.** For random removal in a network with given degree distribution, a giant component survives while κ = ⟨k²⟩/⟨k⟩ exceeds 2 (the Molloy–Reed criterion), and the critical fraction of removed vertices is f_c = 1 − 1/(κ₀ − 1), where κ₀ is computed before removal. Reference: ER has ⟨k²⟩ = 21.02, κ₀ = 5.13 and f_c ≈ 0.76; BA has ⟨k²⟩ = 43.13, κ₀ = 10.8 and f_c ≈ 0.90. Derive the criterion in outline (a vertex reached along an edge must have, on average, at least one further edge) and say which assumptions (no degree correlations, large n) your networks may violate.
+
+**Part 3: failures and attacks.** Remove a fraction f of vertices, either uniformly at random (average over 10 removals) or in decreasing order of original degree, and record the largest component as a fraction of n. Reference:
+
+| f | ER random | ER attack | BA random | BA attack |
+| --- | --- | --- | --- | --- |
+| 0 | 0.981 | 0.981 | 1.000 | 1.000 |
+| 0.05 | 0.928 | 0.916 | 0.949 | 0.852 |
+| 0.1 | 0.874 | 0.847 | 0.896 | 0.617 |
+| 0.2 | 0.765 | 0.688 | 0.782 | 0.032 |
+| 0.4 | 0.531 | 0.017 | 0.528 | 0.004 |
+| 0.6 | 0.264 | 0.004 | 0.243 | 0.001 |
+| 0.8 | 0.017 | 0.003 | 0.049 | 0.001 |
+
+Under random removal the two networks behave similarly at this size, with the BA graph keeping a remnant longer, as its larger f_c predicts. Under attack the BA graph collapses after removing about a fifth of its vertices, while the ER graph survives until between a fifth and two fifths: hubs make a network tolerant of failures and fragile to attacks. Repeat the attack with degrees recomputed after each removal and with removal by betweenness instead of degree, and compare.
+
+**Part 4: connection with Menger and the spectrum.** For both networks, compute the algebraic connectivity λ₂ before removal (an iterative method is enough), and find, for one pair of distant vertices, the number of vertex-disjoint paths. Discuss whether these small-scale measures predict the large-scale behaviour of Part 3.
+
+**Report and criticism.** Write a short report: the two models, the theory, your tables against the references with the spread across seeds, and your extra experiments. Then criticise: real infrastructure networks are spatial (long links are costly), have capacities, and fail by cascades in which load shifts to neighbours (Barabási 8.5). Which conclusions of this investigation would survive in a power grid or a water network, and which would not? What data would you need to test them? Compare with [Count disjoint paths with Menger's theorem](../structure/Connectivity-and-Menger-theorem.lingua#r_2TQB8PNV223J82PX2WEPWEY9MD), [Generate random graphs and watch the giant component appear](Random-graphs-and-the-giant-component.lingua#r_605MZVZM0QWBXFKMXWCZP6DS8V) and [Rank vertices by centrality and PageRank](Centrality-and-PageRank.lingua#r_6M9GWS79QMHXYW6PCCPFF04GFD), and with infrastructure practice in [Utilities — water, energy and the services that sustain other work](../../../utilities/Utilities.lingua#r_23Z5YYXGRA1JDFD4BAM955JMNX).
+
+**Continue:** round 2 ends here. Return to [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17) for the unfinished scope and the next step into round 3.
+
+**Return:** [Graphs, networks, and discrete relationships](../Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
+} r_71CJG3Q5DR4BA5FDDPAXVQ1YST

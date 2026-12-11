@@ -7,6 +7,8 @@ Import "sources/WHO-Guidelines-for-drinking-water-quality.lingua"
 Import "sources/Scientific-Assessment-of-Ozone-Depletion-2022.lingua"
 Import "sources/CONAMA-Resolucao-357-2005.lingua"
 Import "sources/Cadernos-Tematicos-Quimica-Ambiental-QNEsc.lingua"
+Import "sources/Relatorio-anual-qualidade-do-ar-2025-MMA.lingua"
+Import "sources/WHO-global-air-quality-guidelines-2021.lingua"
 
 Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles (@envc-sources: 0, is #chapter, #part-of @environmental-chemistry) { r_07JRPGQ49X2AF73T0J61N6J0GV
 Van Gestel's open book carries chemical fate and partitioning; Lower's gives budgets, waters and the atmosphere; MIT 1.725J is the quantitative spine for water and fate, MIT 1.84J for atmospheric chemistry; the WHO guidelines and the WMO ozone assessment are primary international syntheses; CONAMA 357 and the Química Nova na Escola thematic issue give the Brazilian legal frame and vocabulary in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
@@ -20,7 +22,12 @@ Van Gestel's open book carries chemical fate and partitioning; Lower's gives bud
 - [Resolução CONAMA nº 357, de 17 de março de 2005 — Conselho Nacional do Meio Ambiente](sources/CONAMA-Resolucao-357-2005.lingua#r_430KN4FYXBNRGYWVSWA69M30JT) — classificação dos corpos de água e padrões de qualidade, em português; Brazilian federal law.
 - [Cadernos Temáticos de Química Nova na Escola nº 1, Química Ambiental — Sociedade Brasileira de Química](sources/Cadernos-Tematicos-Quimica-Ambiental-QNEsc.lingua#r_4FS73VFXK1RPQKPMZBHCKSVZ6T) — química ambiental para professores, em português; free PDFs.
 
-All eight were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the section bodies of both LibreTexts books, the MIT lecture notes, the WHO PDF tables and numerical values, the ozone assessment PDFs, the amendments to CONAMA 357, and the bodies of the QNEsc articles. The IPCC AR6 chapter 5, cited in one Work task, was seen only on Cambridge Core (open access, CC BY-NC-ND 4.0) because ipcc.ch refused automated access, so it is not a source Record. Every document stays external to the repository.
+Added in round 2, for the major branches:
+
+- [Relatório anual de acompanhamento da qualidade do ar 2025, sumário executivo — Ministério do Meio Ambiente e Mudança do Clima](sources/Relatorio-anual-qualidade-do-ar-2025-MMA.lingua#r_6JJRTM5TGBHRXF9JGZCV7HWHFY) — rede de monitoramento e padrões da Resolução CONAMA 506/2024, em português; Brazilian federal publication.
+- [WHO global air quality guidelines: particulate matter, ozone, nitrogen dioxide, sulfur dioxide and carbon monoxide — World Health Organization, 2021](sources/WHO-global-air-quality-guidelines-2021.lingua#r_7HS13VF00KATQSRV8Y49AZ9V5A) — health-based guideline levels for the classical air pollutants; CC BY-NC-SA 3.0 IGO.
+
+All ten were inspected on 2026-12-10 at the level stated in each Record. Round 2 also read the section lists of van Gestel chapters 3, 4 and 6 and the headings of sections 3.3 and 4.7, the MIT 1.725J calendar and the MIT 1.84J lecture list, recorded in those Records. Not inspected: the section bodies of both LibreTexts books beyond the headings named, the body of the WHO air-quality guidelines, the data chapters of the federal air-quality report and the text of Resolução CONAMA 506/2024 at its official source, the MIT lecture notes, the WHO PDF tables and numerical values, the ozone assessment PDFs, the amendments to CONAMA 357, and the bodies of the QNEsc articles. The IPCC AR6 chapter 5, cited in one Work task, was seen only on Cambridge Core (open access, CC BY-NC-ND 4.0) because ipcc.ch refused automated access, so it is not a source Record. Every document stays external to the repository.
 
 **Return:** [Environmental chemistry](Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
 } r_07JRPGQ49X2AF73T0J61N6J0GV

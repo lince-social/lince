@@ -1,0 +1,66 @@
+Import "../Biochemistry.lingua"
+
+Investigate an enzyme inhibitor by fitting rate data and diagnosing its mechanism (@bch-kinetics-investigation: 0, is #chapter, #part-of @biochemistry, #source "../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN", #source "../../../inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8", #biochemistry "../metabolism/Glycolysis-gluconeogenesis-and-the-pentose-phosphate-pathway.lingua#r_2CMQ12CR46JQC79NE1V7XW96HJ") { r_1KTH10WDGAN2R36GNW9B5QJZS9
+**Read:** [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN), Unit I, chapter 6, sections 6.3 Kinetics with Enzymes and 6.4 Enzyme Inhibition, again, now with data in hand; [Infer a regression slope and check its residuals](../../../mathematics/statistics-and-inference/foundations/Infer-a-regression-slope-and-check-its-residuals.lingua#r_3NENN8TD8D7HD0PB5370MY4YDD); [Build a numerical validation argument across several kinds of evidence](../../../inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8) for arguing that a computed answer is right.
+
+This is the round's investigation. Initial rates of an enzyme-catalysed reaction were measured at six substrate concentrations, once without and once with 0.50 mmol L⁻¹ of an inhibitor, at constant enzyme concentration and temperature. The data are invented but realistic, with the scatter of a careful spectrophotometric assay: rates in µmol L⁻¹ min⁻¹ of 24.6, 45.1, 67.9, 84.2, 104.8 and 110.0 without inhibitor and 9.0, 21.3, 34.6, 55.8, 79.6 and 98.1 with it, at 0.2, 0.5, 1, 2, 5 and 10 mmol L⁻¹ of substrate. You will fit the Michaelis–Menten equation to each set, compare the linearized and the direct fits, decide which kind of inhibition the data support, and estimate K_i.
+
+The double-reciprocal or Lineweaver–Burk plot, 1/v against 1/[S], turns the hyperbola into a straight line with intercept 1/V_max and slope K_M/V_max. It was invented for graph paper and remains useful for seeing inhibition patterns, but it distorts errors badly: the slowest rates, measured at low substrate and least precise in relative terms, become the largest reciprocals and dominate the fit. A direct non-linear least-squares fit of v against [S] weights the measurements as they were made. The program starts from the Lineweaver–Burk estimates and refines them by Gauss–Newton iterations.
+
+```python file=inhibition.py
+# Initial rates (invented, realistic): v in umol L-1 min-1 at substrate S in mmol L-1,
+# without inhibitor and with 0.50 mmol L-1 of an inhibitor; same enzyme concentration.
+S = [0.2, 0.5, 1.0, 2.0, 5.0, 10.0]
+V_NO_I = [24.6, 45.1, 67.9, 84.2, 104.8, 110.0]
+V_WITH_I = [9.0, 21.3, 34.6, 55.8, 79.6, 98.1]
+INHIBITOR = 0.50
+
+def mm(s, vmax, km):
+    return vmax * s / (km + s)
+
+def fit_mm(s, v):
+    # start from the Lineweaver-Burk line 1/v = (Km/Vmax)(1/s) + 1/Vmax, then Gauss-Newton on v
+    x = [1 / a for a in s]; y = [1 / b for b in v]
+    n = len(x); mx = sum(x) / n; my = sum(y) / n
+    slope = sum((a - mx) * (b - my) for a, b in zip(x, y)) / sum((a - mx) ** 2 for a in x)
+    icpt = my - slope * mx
+    lb = (1 / icpt, slope / icpt)
+    vmax, km = lb
+    for _ in range(100):
+        a11 = a12 = a22 = g1 = g2 = 0.0
+        for si, vi in zip(s, v):
+            d_vmax = si / (km + si)
+            d_km = -vmax * si / (km + si) ** 2
+            r = vi - mm(si, vmax, km)
+            a11 += d_vmax * d_vmax; a12 += d_vmax * d_km; a22 += d_km * d_km
+            g1 += d_vmax * r; g2 += d_km * r
+        det = a11 * a22 - a12 * a12
+        dv = (a22 * g1 - a12 * g2) / det
+        dk = (a11 * g2 - a12 * g1) / det
+        vmax += dv; km += dk
+        if abs(dv) < 1e-10 and abs(dk) < 1e-12:
+            break
+    rss = sum((vi - mm(si, vmax, km)) ** 2 for si, vi in zip(s, v))
+    return lb, (vmax, km), rss
+
+for label, v in (("no inhibitor", V_NO_I), ("with inhibitor", V_WITH_I)):
+    lb, nl, rss = fit_mm(S, v)
+    print("%s: Lineweaver-Burk Vmax %.1f Km %.3f; non-linear Vmax %.1f Km %.3f, RSS %.2f" % (label, lb[0], lb[1], nl[0], nl[1], rss))
+
+(_, (v0, k0), _), (_, (v1, k1), _) = fit_mm(S, V_NO_I), fit_mm(S, V_WITH_I)
+print("Vmax ratio %.3f, Km ratio %.2f" % (v1 / v0, k1 / k0))
+print("competitive reading: Ki = [I]/(Km_app/Km - 1) = %.3f mmol/L" % (INHIBITOR / (k1 / k0 - 1)))
+```
+
+**Results, run on 2026-12-10 with Python 3.14.** Without inhibitor, the Lineweaver–Burk line gives V_max = 117.4 and K_M = 0.760 mmol L⁻¹, and the non-linear fit V_max = 119.7 and K_M = 0.796, with a residual sum of squares of 8.20. With inhibitor, Lineweaver–Burk gives V_max = 127.6 and K_M = 2.618, and the non-linear fit V_max = 120.8 and K_M = 2.425, residual sum 6.18. The non-linear V_max values agree within 1 %, while the apparent K_M rises by a factor of 3.05: the pattern of competitive inhibition. Reading it that way, K_i = 0.50/(3.05 − 1) = 0.244 mmol L⁻¹. The linearized fit would have suggested a 9 % rise in V_max, an artefact of its weighting, and could have led to the wrong mechanism.
+
+**Checks.** A separate grid search over V_max and K_M finds the least residual sums, 8.21 at V_max = 119.6 and K_M = 0.795 without inhibitor and 6.18 at 120.8 and 2.425 with it, matching the Gauss–Newton fits. The data were generated from V_max = 120, K_M = 0.80 and a competitive inhibitor with K_i = 0.25 mmol L⁻¹, then perturbed by about 2 %; the fit recovers K_i within 3 %. Two data sets at one inhibitor concentration cannot exclude a weak mixed component, and this program gives no parameter uncertainties; both belong to round 3's quantitative kinetics study.
+
+**Work:** run the program and reproduce the results. Fit an uncompetitive model to the inhibited data with V_max and K_M both divided by a common factor and compare its residual sum with the competitive reading. Estimate the uncertainty of K_M by refitting with each point left out in turn. Design the additional experiment, with substrate and inhibitor concentrations, that would distinguish competitive from mixed inhibition with K_i′ ten times K_i.
+
+Shared preparation: [Fit a response relation and inspect what the residuals say](../../../inquiry/metrology/calibration/Response-and-regression.lingua#r_182XY9TP839DMYS0DM3ZEGQ3BH), [Test against independently justified answers and failure cases](../../../inquiry/reproducible-computation/software/Independent-checks-and-tests.lingua#r_6WTYYA5977HEF4T6CEH6CKKQCR) and [Read a concentration–response curve, occupancy, and inhibition constants](../../medicinal-and-pharmaceutical-chemistry/foundations/Read-concentration-response-occupancy-and-inhibition.lingua#r_5X4B16Y85T28JYK7RJNNGJBKWY). It applies [Read enzyme mechanisms, inhibition and regulation as chemistry](Enzyme-mechanisms-inhibition-and-regulation.lingua#r_1ESM7CXGMXPY8YGEW6ZJ571156).
+
+**Continue:** [Follow glucose through glycolysis, gluconeogenesis and the pentose phosphate pathway](../metabolism/Glycolysis-gluconeogenesis-and-the-pentose-phosphate-pathway.lingua#r_2CMQ12CR46JQC79NE1V7XW96HJ).
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+} r_1KTH10WDGAN2R36GNW9B5QJZS9

@@ -5,7 +5,7 @@ CERN and the CMS Collaboration. CERN Open Data portal, CMS guide for education (
 
 The guide has three levels: visualise collisions with the CMS event display and classroom worksheets; make histograms with the histogram visualiser, masterclass exercises, spreadsheets, Python or R notebooks and CSV datasets; and dive deeper with further exercises and tutorials, including a Higgs re-discovery example. Use the histogram level in the detector and final lessons: real collision records with muon pairs whose invariant masses can be computed.
 
-The terms state that metadata and datasets are released under the CC0 waiver; software is usually GPL and other content follows the licence on its own page. Guide, about page and terms were checked checked on 10 December 2026; the education search loads by script and was not inspected. Datasets stay external; download them into your own study storage, never into this repository.
+The terms state that metadata and datasets are released under the CC0 waiver; software is usually GPL and other content follows the licence on its own page. Guide, about page and terms were checked on 10 December 2026; the education search loads by script and was not inspected. Datasets stay external; download them into your own study storage, never into this repository.
 
 **Return:** [Particle physics sources — beginner tours, open texts, data compilations, and collision records](../Sources.lingua#r_A4YYDCGWPKRARG8NPQSC684RWG).
 } r_5HM33V73CK2CG72N8B5BW5589B

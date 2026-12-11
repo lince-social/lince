@@ -1,0 +1,13 @@
+Import "../Information-and-coding-theory.lingua"
+
+Elementos da Teoria dos Códigos Corretores de Erros — Wanderson Gustavo Jacó de Resende, UFU (@ict-src-resende-ufu: 0, is #reference, #part-of @ict-sources) { r_6AVBW7BCND52JAA8ZDTSC5NQ3D
+Wanderson Gustavo Jacó de Resende. *Elementos da Teoria dos Códigos Corretores de Erros*. Trabalho de conclusão de curso (Bacharelado em Matemática), Faculdade de Matemática, Universidade Federal de Uberlândia, Uberlândia-MG, 2023; advisor Cícero Fernandes de Carvalho. 53 pages. Português brasileiro. [Repository record, UFU](https://repositorio.ufu.br/handle/123456789/39782) · [PDF](https://repositorio.ufu.br/bitstreams/399f7cfb-717b-48d6-9023-01a6a00eb0de/download).
+
+**Passages used.** Contents as printed: 1 *Introdução*; 2 *Corpos Finitos* (2.1 *Características de um Corpo*, 2.2 *Potências da Característica*, 2.3 *Polinômios Irredutíveis*, 2.4 *Classificação dos Corpos Finitos*); 3 *Códigos Lineares* (3.1 *Matriz Geradora de um Código*, 3.2 *Códigos Duais*, 3.3 *Código de Hamming*, 3.4 *Decodificação*); 4 *Códigos Cíclicos* (4.1 *Introdução*, 4.2 *Códigos cíclicos*, 4.3 *Decodificação em Códigos Cíclicos*). It is a short, self-contained Portuguese account of the algebra behind linear and cyclic codes, at the level of a final-year mathematics undergraduate, and accompanies the finite-field, cyclic-code and Reed–Solomon lessons. It is a student work, not a textbook: read it beside the course notes and check its statements against them.
+
+**Licence.** The repository record states open access under Creative Commons Attribution-NonCommercial-NoDerivatives 3.0 United States (CC BY-NC-ND 3.0 US): it may be shared with attribution for noncommercial purposes but not adapted. Nothing is copied here.
+
+**Inspection, 10 December 2026:** the repository record (author, advisor, date, type, licence) and the PDF's title page, examining board, abstract and table of contents were read, the PDF as extracted text. Chapter bodies were not audited. This closes the round-1 gap of a missing Portuguese source for this subject, for its coding-theory half.
+
+**Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
+} r_6AVBW7BCND52JAA8ZDTSC5NQ3D

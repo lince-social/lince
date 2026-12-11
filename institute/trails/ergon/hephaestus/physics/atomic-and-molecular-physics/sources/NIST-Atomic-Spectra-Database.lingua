@@ -5,6 +5,8 @@ A. Kramida, Yu. Ralchenko, J. Reader, and the NIST ASD Team. NIST Atomic Spectra
 
 The database holds evaluated energy levels, line wavelengths, transition probabilities, and ionization energies. Values used in round 1, read on 2026-12-10 from the ionization-energy form: H I 13.598434599702 eV, He I 24.587389011 eV, He II 54.4177655282 eV, Na I 5.13907696 eV. The companion NIST Handbook of Basic Atomic Spectroscopic Data, table of strong hydrogen lines, lists H-alpha at 6562.8518 Å in air.
 
+Values used in round 2, read on 2026-12-10 from the levels and lines forms in cm⁻¹ and nm. H I: 2p ²P₁/₂ 82 258.9191133, 2s ²S₁/₂ 82 258.9543992821, 2p ²P₃/₂ 82 259.2850014 cm⁻¹. He I: 1s2s ³S₁ 159 855.971776, 1s2s ¹S₀ 166 277.437635, 1s2p ³P₁ 169 086.84033581, 1s2p ¹P₁ 171 134.894441 cm⁻¹, all marked as derived values in brackets. C I: 2s²2p² ³P₀ 0, ³P₁ 16.4167130 with Landé g 1.5010623, ³P₂ 43.4134567 with g 1.5010469, ¹D₂ 10 192.657, ¹S₀ 21 648.030 cm⁻¹. Na I: 3p ²P₁/₂ 16 956.17025 and ²P₃/₂ 16 973.36619 cm⁻¹; D2 at 588.995095 nm and D1 at 589.592424 nm in air, with A = 6.16 × 10⁷ and 6.14 × 10⁷ s⁻¹, accuracy grade AA.
+
 Use the database as the measured reference against which simple models are tested. Record the version and the access date with every value, because evaluated data are revised.
 
 The site states that the data are copyright by the U.S. Department of Commerce on behalf of the United States, with all rights reserved, and that NIST may charge for the data in the future. Cite values with the citation NIST gives; do not mirror the database. Version, citation, terms, and the listed values checked on 2026-12-10.

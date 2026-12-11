@@ -6,6 +6,10 @@ Import "sources/Biology-2e-OpenStax.lingua"
 Import "sources/Flora-e-Funga-do-Brasil.lingua"
 Import "sources/Fisiologia-Vegetal-Praticas-Prado.lingua"
 Import "sources/Identificacao-Botanica-Embrapa.lingua"
+Import "sources/Plants-in-Action.lingua"
+Import "sources/Anatomia-Vegetal-UFPE.lingua"
+Import "sources/Fisiologia-Vegetal-Embrapa.lingua"
+Import "sources/Manual-da-Vegetacao-Brasileira-IBGE.lingua"
 
 Botany sources — open textbooks, a Brazilian flora, and practical guides (@bot-sources: 0, is #chapter, #part-of @botany-and-plant-science) { r_03SYF1BCM0WZCHZCQNDZQBFBZ1
 The LibreTexts *Botany* by Ha, Morrow, and Algiers is the main textbook; Shipunov's *Introduction to Botany* gives a second, evolution-centred reading; *The Science of Plants* and OpenStax Biology 2e add horticultural examples and a general-biology treatment of plant form, nutrition, and photosynthesis. Three Brazilian sources in Portuguese connect the route to local practice: the official list of Brazil's flora, a UFSCar book of plant-physiology practicals, and an Embrapa guide to botanical identification. Source links and discovery imports do not add a Record to the botany learning selection.
@@ -17,8 +21,12 @@ The LibreTexts *Botany* by Ha, Morrow, and Algiers is the main textbook; Shipuno
 - [Flora e Funga do Brasil — Lista Oficial, Jardim Botânico do Rio de Janeiro](sources/Flora-e-Funga-do-Brasil.lingua#r_6VT0MF0A6DB1CRFTB8AY2TH6SW) — Portuguese and English, dataset CC BY 4.0.
 - [Fisiologia vegetal: práticas em relações hídricas, fotossíntese e nutrição mineral — Carlos Henrique Britto de Assis Prado](sources/Fisiologia-Vegetal-Praticas-Prado.lingua#r_6X4XKXMZH85WBAX3FBCBMQDH03) — Portuguese, CC BY 4.0.
 - [Noções morfológicas e taxonômicas para identificação botânica — Martins-da-Silva and colleagues, Embrapa](sources/Identificacao-Botanica-Embrapa.lingua#r_7Y7VJMGGN7H53TQB67WRDNJT6J) — Portuguese, CC BY-NC-ND 4.0.
+- [Plants in Action — ASPS, NZSPB and NZIAHS](sources/Plants-in-Action.lingua#r_6DPPEGJFAC79DF8Z6WQK3AJVA3) — free to read, no licence stated. Added in round 2 as the physiology spine.
+- [Guia teórico-prático de anatomia vegetal — Emília Cristina Pereira de Arruda, Editora UFPE](sources/Anatomia-Vegetal-UFPE.lingua#r_6ZWHZ3DGX7TFGGX5WK7T0MK47F) — Portuguese, CC BY-NC-ND 4.0. Added in round 2.
+- [Fisiologia vegetal: definições e conceitos — Cid and Teixeira, Embrapa](sources/Fisiologia-Vegetal-Embrapa.lingua#r_54TD75MFXSZTB8S58FPDP4G5AN) — Portuguese, CC BY-NC-ND 4.0. Added in round 2.
+- [Manual técnico da vegetação brasileira — IBGE, partially inspected](sources/Manual-da-Vegetacao-Brasileira-IBGE.lingua#r_5SHA4N08QS9BZXXMHK5CJ0A4Q1) — official Brazilian agency publication, free to download, text not inspectable. Added in round 2 with its limits recorded.
 
-Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: IBGE's *Manual Técnico da Vegetação Brasileira* (2nd edition, 2012), whose official pages refused automated access; the Flora e Funga site's own pages; the tables of contents of the two PDF-only Brazilian books. Books, datasets, and images stay external links.
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Round 2 (2026-12-10) added four sources, two of them Portuguese, and partly closed the round-1 IBGE gap: the manual's PDF was located and is now cited, but its text could not be decoded in the inspection environment and its catalogue and Educa pages still returned HTTP 403, so its Record carries that limit and the vegetation lesson asks the reader to verify every class name in the volume. Still not inspected: the Flora e Funga site's own pages; the tables of contents of the two PDF-only Brazilian books. Books, datasets, and images stay external links.
 
 **Return:** [Botany and plant science](Botany-and-plant-science.lingua#r_6R1EW9T0XEFH1F3W7GR02P5VCF).
 } r_03SYF1BCM0WZCHZCQNDZQBFBZ1

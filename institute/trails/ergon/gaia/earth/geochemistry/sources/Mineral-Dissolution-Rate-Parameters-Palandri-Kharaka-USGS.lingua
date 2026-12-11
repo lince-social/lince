@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+A compilation of rate parameters of water–mineral interaction kinetics — Palandri and Kharaka, USGS (@gch-palandri: 0, is #reference, #part-of @gch-sources) { r_6D0W9S7C2XMW0XKEA9J0XXWG2X
+James L. Palandri and Yousif K. Kharaka. A compilation of rate parameters of water-mineral interaction kinetics for application to geochemical modeling. US Geological Survey Open-File Report 2004-1068; 70 pages; DOI 10.3133/ofr20041068. English. [USGS Publications Warehouse record](https://pubs.usgs.gov/publication/ofr20041068) and [report index page](https://pubs.usgs.gov/of/2004/1068/) with the PDF.
+
+The kinetics reading. The abstract, read on 2026-12-10, says the report compiles parameters for a general Arrhenius-type rate equation for over 70 minerals, from all major silicate classes, most carbonates and many other non-silicates, with far-from-equilibrium rate constants at 25 °C and near-neutral pH ranging from −0.21 log mol m⁻² s⁻¹ for halite to −17.44 for kyanite; it warns that natural rates are expected to be much slower than batch-reactor predictions because of flow through porous media, concentration gradients near surfaces, grain size, heterogeneity, coatings and secondary minerals. Table 1, Albite Dissolution Rate Parameters, read in the PDF (kept outside the repository): from non-linear regression, acid mechanism log k = −10.16 (25 °C, pH 0) with activation energy 65.0 kJ mol⁻¹ and reaction order 0.317 in H⁺; neutral mechanism log k = −12.56 with 65.0 kJ mol⁻¹; base mechanism log k = −15.60 with 66.5 kJ mol⁻¹ and order −0.356. The linear-regression row gives −9.87, −12.04 and −16.98 with orders 0.457 and −0.572; the kinetics lesson uses the non-linear set and says so. Figure 1 credits the 25 °C albite data to Chou and Wollast (1985) and the higher-temperature data to Hellmann (1994); those papers were not inspected.
+
+Terms: a USGS report; the record states no licence. Not copied here beyond the parameters cited.
+
+**Return:** [Geochemistry sources — books, survey reports, software, courses, and reference scales](../Sources.lingua#r_DZKZ7MJFN79B8EG9HW732DKVDW).
+} r_6D0W9S7C2XMW0XKEA9J0XXWG2X

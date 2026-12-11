@@ -7,6 +7,8 @@ Jim Hefferon. **Linear Algebra**, fourth edition. Preface signed 26 April 2020, 
 
 **Inspected on 10 December 2026:** the author page, the licence sentence, the PDF title page and its table of contents. The contents used here are Chapter Two "Vector Spaces" (I Definition of Vector Space; II Linear Independence; III Basis and Dimension), Chapter Three "Maps Between Spaces" (I Isomorphisms; II Homomorphisms, including II.2 Range Space and Null Space; III Computing Linear Maps; V Change of Basis; VI Projection), Chapter Four "Determinants" (I Definition, including I.3 The Permutation Expansion; II Geometry of Determinants, II.1 Determinants as Size Functions) and Chapter Five "Similarity" (II Similarity, including II.2 Diagonalizability and II.3 Eigenvalues and Eigenvectors). The full text of these chapters was not audited line by line.
 
+**Round 2 inspection, 10 December 2026:** the PDF table of contents again, for Chapter Five: III "Nilpotence" (III.1 Self-Composition, III.2 Strings), IV "Jordan Form" (IV.1 Polynomials of Maps and Matrices, IV.2 Jordan Canonical Form), and the Topics "Method of Powers" and "Linear Recurrences". The starred subsections are marked optional by the author. The text was not audited line by line.
+
 **How to use it:** Hefferon is the gentlest complete route in this list and suits a first pass. It has many exercises with worked answers in a separate volume. It has no chapter on the spectral theorem, the singular value decomposition, dual spaces or tensors; those come from Treil, Axler and Conrad.
 
 **Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).

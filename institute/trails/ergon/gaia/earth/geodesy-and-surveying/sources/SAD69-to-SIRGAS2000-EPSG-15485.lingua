@@ -1,0 +1,11 @@
+Import "../Geodesy-and-surveying.lingua"
+
+SAD69 to SIRGAS 2000 variant 1, EPSG transformation 15485 — IOGP registry (@gds-epsg-15485: 0, is #reference, #part-of @gds-sources) { r_6T3D59DB34K16CNK00389V4GKP
+International Association of Oil & Gas Producers (IOGP). EPSG Geodetic Parameter Dataset, coordinate transformation EPSG:15485, "SAD69 to SIRGAS 2000 (1)", record revised 17 January 2023. English. [EPSG API record](https://apps.epsg.org/api/v1/Transformation/15485/), with the source datum's ellipsoid at [EPSG:7050, GRS 1967 Modified](https://apps.epsg.org/api/v1/Ellipsoid/7050/).
+
+The real datum shift used in the Helmert lesson. Read on 2026-12-10 through the registry's public API: method "Geocentric translations (geog2D domain)" (EPSG method 9603); parameters tX = −67.35 m, tY = +3.88 m, tZ = −38.22 m; source CRS SAD69 (EPSG:4618, South American Datum 1969) and target CRS SIRGAS 2000 (EPSG:4674); version label "IBGE-Bra 5m 1994"; stated accuracy 5 m; extent Brazil; scope "transformation of coordinates obtained independently of the classical geodetic network (GPS observations conducted after 1994)". The remark says accuracy is generally better than 1 m except in the Amazon basin, where it degrades to 5 m, and that the transformation was used by Petrobras and ANP throughout Brazil from 1994; the information source is IBGE resolution 01/05 of 25 February 2005, the resolution recorded in this subject's SIRGAS2000 source. The SAD69 ellipsoid, GRS 1967 Modified, has a = 6 378 160 m and 1/f = 298.25 exactly, according to its EPSG record.
+
+This partly closes the round-1 gap of the unreadable resolution annex: the annex's PDF is a scanned image without text, but the registry reproduces the transformation it defines. Terms: IOGP sets terms of use for the dataset on epsg.org; they were not re-read in this round, so follow the registry's own statement. Not copied beyond the parameters cited.
+
+**Return:** [Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards](../Sources.lingua#r_N0JMZ0TBWMZ5NT3TC12CJRPDPY).
+} r_6T3D59DB34K16CNK00389V4GKP

@@ -1,0 +1,11 @@
+Import "../Bioinformatics-and-computational-biology.lingua"
+
+Introduction to Bioimage Analysis — Pete Bankhead (@bcb-src-bankhead: 0, is #reference, #part-of @bcb-sources) { r_69QMCDF3RNXQBJVDP49EMM8FVT
+Pete Bankhead. *Introduction to Bioimage Analysis*. Open online book, copyright 2022–2025, no numbered edition; English. [Book home with contents, licence, and changelog](https://bioimagebook.github.io/).
+
+The table of contents was inspected. Parts: Before we begin (Preface; How to read this book); Introducing images (Images & pixels; Measurements & histograms; Types & bit-depths; Channels & colors; Pixel size & dimensions; Files & file formats, each with ImageJ and Python versions); Processing & analysis (Image processing & analysis; Point operations; Thresholding; Filters; Morphological operations; Image transforms; Multidimensional processing); Fluorescence microscopy (From photons to pixels; Blur & the PSF; Noise; Microscopes & detectors); appendices with a Python primer and ImageJ macros. The image-analysis lesson of this trail assigns the first two parts and the Blur and Noise chapters. Chapter texts were not read in full during the check.
+
+The book states that it is licensed CC BY 4.0 except where noted otherwise; check the notice on any figure before reusing it. Contents, licence statement, and copyright years checked on 2026-12-10. Nothing is copied into this repository.
+
+**Return:** [Bioinformatics sources — open courses, books, documentation, and practice](../Sources.lingua#r_14ABH0CDYNYS6MQHW6V11PKPSX).
+} r_69QMCDF3RNXQBJVDP49EMM8FVT

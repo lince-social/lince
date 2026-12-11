@@ -1,6 +1,6 @@
 Import "../Biochemistry.lingua"
 
-Investigate biomolecules through purification, separation, spectroscopy and assays (@bch-methods: 0, is #chapter, #part-of @biochemistry, #source "../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN", #source "../sources/MIT-5-07SC-Biological-Chemistry-I.lingua#r_425T4N51FXMG2TV6SQ56JDPVEW", #biochemistry "../../industrial-chemistry/reactors/Biological-conversion-growth-and-product-formation.lingua#r_4EYZCGRS2W6887Y0YMPS6YW4SM") { r_3SG2M9Q33EJQGJXA8JXFXEASXS
+Investigate biomolecules through purification, separation, spectroscopy and assays (@bch-methods: 0, is #chapter, #part-of @biochemistry, #source "../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN", #source "../sources/MIT-5-07SC-Biological-Chemistry-I.lingua#r_425T4N51FXMG2TV6SQ56JDPVEW", #biochemistry "../proteins/Ligand-binding-allostery-and-hemoglobin.lingua#r_175GCSNNKR88JNYWCFSRMZEVES") { r_3SG2M9Q33EJQGJXA8JXFXEASXS
 **Read:** [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN), chapter 3, Amino Acids, Peptides, and Proteins, and chapter 9, Investigating DNA, the sections on experimental methods, located through the chapter menus; [Biological Chemistry I — MIT 5.07SC, Fall 2013](../sources/MIT-5-07SC-Biological-Chemistry-I.lingua#r_425T4N51FXMG2TV6SQ56JDPVEW), the Module I problem sets that involve experimental data.
 
 Biochemical claims rest on experiments with purified or partly purified molecules. Purifying a protein separates it from thousands of others by exploiting differences: solubility in salt solutions, size in gel filtration, charge in ion-exchange chromatography, specific binding in affinity chromatography. After each step one measures two things, the total protein and the total activity of the protein wanted, because purity is shown by function per mass, not by mass alone.
@@ -15,7 +15,9 @@ Worked example, checked in Python: a pure protein with molar absorption coeffici
 
 Shared preparation: [Account for what a separation distributes, removes, and leaves behind](../../general-chemistry/measurement/Separations-and-distribution.lingua#r_7AKDFABRZJJ53MR6EQQZ8GAW2G), [Use a spectrum as chemical evidence with an observation model](../../general-chemistry/measurement/Spectroscopic-evidence-and-calibration.lingua#r_5KF8FB97G6AMW8SNB4Y21E2ZHZ) and [Judge a chemical method for a specified use and specimen](../../general-chemistry/measurement/Validate-a-chemical-method.lingua#r_35SBSG78BYDMNMGSEKHB7PGZBR); calibration and validation in depth are in [Analytical chemistry and chemical quality](../../analytical-chemistry-and-chemical-quality/Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1). Biological production at scale continues in the next record.
 
-**Continue:** [Connect biological production with feed, growth, reaction and downstream recovery](../../industrial-chemistry/reactors/Biological-conversion-growth-and-product-formation.lingua#r_4EYZCGRS2W6887Y0YMPS6YW4SM).
+For biological production at scale, read [Connect biological production with feed, growth, reaction and downstream recovery](../../industrial-chemistry/reactors/Biological-conversion-growth-and-product-formation.lingua#r_4EYZCGRS2W6887Y0YMPS6YW4SM); the subject route continues with the major branches of round 2.
+
+**Continue:** [Explain ligand binding, cooperativity and allostery with myoglobin and hemoglobin](../proteins/Ligand-binding-allostery-and-hemoglobin.lingua#r_175GCSNNKR88JNYWCFSRMZEVES).
 
 **Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
 } r_3SG2M9Q33EJQGJXA8JXFXEASXS

@@ -1,0 +1,78 @@
+Import "../Geophysics.lingua"
+
+Invert a gravity profile for a buried body and map what the data cannot decide (@gphys-gravity-inversion: 0, is #chapter, #part-of @geophysics, #source "../sources/Geophysics-for-Practicing-Geoscientists.lingua#r_052AV3DFXGE4RTCHH3AWS04R7Z", #source "../sources/MIT-Essentials-of-Geophysics.lingua#r_07YS4099S0PHQY2B52AB90YJ4K", #source "../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8", #geophysics "Potential-field-transformations-and-depth-estimates.lingua#r_109YFVW3SP291C0XKMYAG1PVKH") { r_0M8APS32YABYB0AC58W4X6JT7Q
+**Read:** [Geophysics for Practicing Geoscientists — Oldenburg, Jones, Heagy and the GeoSci developers](../sources/Geophysics-for-Practicing-Geoscientists.lingua#r_052AV3DFXGE4RTCHH3AWS04R7Z), Gravity — Gravity example and Other aspects of gravity surveying, with Foundations — Inversion Outline; [Essentials of Geophysics — Robert van der Hilst, MIT OpenCourseWare 12.201](../sources/MIT-Essentials-of-Geophysics.lingua#r_07YS4099S0PHQY2B52AB90YJ4K), chapter 2, section 2.7 Gravity Anomalies and the Reduction of Gravity Data; [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8), for how to argue that a program's answer is right.
+
+This is the round's investigation. You will write and run a small inversion of a residual gravity profile, then use it to say exactly what the profile decides and what it leaves open. The data are synthetic so that the truth is known: the buried sphere of round 1 — radius 100 m, density contrast 500 kg m⁻³, centre 200 m deep — observed at 21 stations every 50 m from −500 to +500 m, with Gaussian noise of 0.01 mGal from a fixed random seed. Real residual anomalies arrive after the reductions of round 1 and a regional-field removal, and carry those errors too; the method is the same.
+
+The model has three parameters: horizontal position x₀, depth z and excess mass ΔM. The data depend non-linearly on x₀ and z but linearly on ΔM. The program exploits that split: for every trial (x₀, z) on a grid it solves for the best ΔM in closed form, records χ², and keeps the whole table rather than only the minimum. The table is the answer: its minimum is the best model, and the set of rows with χ² within a chosen margin of the minimum is the range of acceptable models. The same program then fits a second, different body — an infinite horizontal cylinder, a two-dimensional source — to test whether the profile can tell a compact body from an elongated one.
+
+```python file=gravity_inversion.py
+import math
+import random
+
+G = 6.674e-11          # m^3 kg^-1 s^-2
+MGAL = 1e-5            # m s^-2 per mGal
+
+def sphere(x, x0, z, dm):
+    """Vertical attraction in mGal of a point excess mass dm (kg) at (x0, z)."""
+    r2 = (x - x0) ** 2 + z ** 2
+    return G * dm * z / r2 ** 1.5 / MGAL
+
+def cylinder(x, x0, z, lam):
+    """Vertical attraction in mGal of an infinite horizontal line mass lam (kg/m) at (x0, z)."""
+    return 2 * G * lam * z / ((x - x0) ** 2 + z ** 2) / MGAL
+
+# synthetic survey: the round-1 sphere, 21 stations, Gaussian noise of 0.01 mGal
+true = dict(x0=0.0, z=200.0, dm=(4 / 3) * math.pi * 100.0 ** 3 * 500.0)
+xs = [-500.0 + 50.0 * i for i in range(21)]
+sigma = 0.01
+rng = random.Random(2026)
+data = [sphere(x, true["x0"], true["z"], true["dm"]) + rng.gauss(0.0, sigma) for x in xs]
+
+def best_amplitude(kernel):
+    """For fixed geometry the data are linear in the amplitude: closed-form least squares."""
+    num = sum(k * d for k, d in zip(kernel, data))
+    den = sum(k * k for k in kernel)
+    amp = num / den
+    chi2 = sum(((d - amp * k) / sigma) ** 2 for k, d in zip(kernel, data))
+    return amp, chi2
+
+def scan(model):
+    rows = []
+    for x0 in [-50.0 + 5.0 * i for i in range(21)]:
+        for z in [100.0 + 2.0 * j for j in range(151)]:
+            kernel = [model(x, x0, z, 1.0) for x in xs]
+            amp, chi2 = best_amplitude(kernel)
+            rows.append((chi2, x0, z, amp))
+    rows.sort()
+    return rows
+
+sph = scan(sphere)
+cyl = scan(cylinder)
+chi2, x0, z, dm = sph[0]
+print(f"sphere   best: x0 = {x0:.0f} m, z = {z:.0f} m, dm = {dm:.3e} kg, chi2 = {chi2:.1f} for {len(xs) - 3} dof")
+within = [r for r in sph if r[0] <= chi2 + 4.0 and r[1] == x0]
+print(f"sphere   depth range with chi2 <= min + 4 (x0 fixed): {min(r[2] for r in within):.0f}-{max(r[2] for r in within):.0f} m,"
+      f" dm {min(r[3] for r in within):.3e}-{max(r[3] for r in within):.3e} kg")
+c2, cx0, cz, lam = cyl[0]
+print(f"cylinder best: x0 = {cx0:.0f} m, z = {cz:.0f} m, lambda = {lam:.3e} kg/m, chi2 = {c2:.1f}")
+# radius-density trade-off for the best excess mass
+for drho in (250.0, 500.0, 1000.0):
+    a = (3 * dm / (4 * math.pi * drho)) ** (1 / 3)
+    print(f"  drho = {drho:.0f} kg/m3 -> radius {a:.0f} m")
+print("peak data", round(max(data), 3), "true peak", round(sphere(0, 0, 200, true["dm"]), 3))
+```
+
+**Results and checks.** Run with CPython 3, the program prints a best sphere at x₀ = 0 m, z = 204 m and ΔM = 2.113 × 10⁹ kg, with χ² = 19.7 for 18 degrees of freedom — a fit at the noise level. The true values, 200 m and 2.094 × 10⁹ kg, lie inside the range where χ² stays within 4 of its minimum at that x₀: depths 196–214 m and masses 1.99–2.27 × 10⁹ kg. Depth and mass rise together along that range, the trade-off the covariance of the previous lessons predicts. The peak datum is 0.347 mGal against a noise-free 0.349. The program's answer was checked four ways: the forward function reproduces the round-1 peak (0.35 mGal) and half-width relation independently; with the noise switched off the scan returns exactly z = 200 m and the true ΔM; the closed-form amplitude agrees with a brute-force scan over ΔM at the best geometry; and doubling the grid density moves the minimum by less than one grid step. These checks were run in a separate `python3 -I` session.
+
+**What the profile decides.** It fixes the excess mass and the depth of its centre within roughly ±5 %. It does not fix the size and density: the same ΔM is a 126 m sphere of 250 kg m⁻³, the true 100 m sphere of 500 kg m⁻³ or an 80 m sphere of 1000 kg m⁻³, all with identical data. And it only weakly decides the shape: the best horizontal cylinder, 144 m deep with 3.78 × 10⁶ kg m⁻¹, gives χ² = 27.6 for 18 degrees of freedom, worse than the sphere but not rejected beyond doubt at this noise level. A second profile at right angles, or a map, would separate them at once, because a cylinder's anomaly does not decay along its axis. That is the practical conclusion of the investigation: the next measurement to make is a perpendicular line, not more stations on the same one.
+
+**Work:** run the program, then (1) raise the noise to 0.03 mGal and report how the depth range and the cylinder's χ² change; (2) add a linear regional trend of 0.05 mGal km⁻¹ to the data, invert without modelling it, and measure the bias in depth; then add a trend term to the model — it is linear, like ΔM — and show the bias disappears; (3) generate data from the cylinder and invert them with the sphere model; (4) write a half-page interpretation for a geologist who must decide whether to drill, stating the acceptable range, the untested alternatives and the measurement that would reduce the risk most.
+
+The forward formulas come from [Reduce gravity data and interpret an anomaly without forgetting non-uniqueness](../foundations/Gravity-reductions-anomalies-and-non-uniqueness.lingua#r_1E2TQPFHBSA9NKGCJAQTQ3MKHD) and [Derive Newtonian gravity from a declared source and potential](../../../../hephaestus/physics/core/Derive-Newtonian-gravity-from-a-declared-source-and-potential.lingua#r_00475D684DBE55B881DF56938B); the χ² reading from [Understand residual constraints and estimated scatter](../../../../hephaestus/inquiry/core/Understand residual constraints and estimated scatter.lingua#r_007A3A0DF16E49979BF8C6FD9E); the habit of checking a program from several directions from [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8). The decision this supports belongs in [Investigate the subsurface with traceable samples, observations, and alternatives](../../geology/applications/Exploration-drilling-and-subsurface-models.lingua#r_0EEXNVK4NWE8G3HC3XH9QSSBCA).
+
+**Continue:** [Transform potential-field data with continuation, reduction to the pole, and depth estimates](Potential-field-transformations-and-depth-estimates.lingua#r_109YFVW3SP291C0XKMYAG1PVKH).
+
+**Return:** [Geophysics](../Geophysics.lingua#r_5MNCAE58SMN0ASJ3H3K7WGA2KF).
+} r_0M8APS32YABYB0AC58W4X6JT7Q

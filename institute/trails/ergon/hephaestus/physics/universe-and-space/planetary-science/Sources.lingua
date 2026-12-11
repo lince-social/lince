@@ -7,6 +7,8 @@ Import "sources/NASA-Planetary-Fact-Sheet.lingua"
 Import "sources/MIT-The-Solar-System.lingua"
 Import "sources/MIT-Extrasolar-Planets.lingua"
 Import "sources/NASA-Planetary-Data-System.lingua"
+Import "sources/NASA-Exoplanet-Archive.lingua"
+Import "sources/Museu-Nacional-meteoritos-Boletim-Paranaense.lingua"
 
 Planetary science sources — open books, courses, reference data, and Portuguese texts (@pls-sources: 0, is #chapter, #part-of @planetary-science) { r_063YVH7D6JFS33ZDSH0MN7BFFG
 OpenStax Astronomy 2e is the accessible reading spine for the solar system and exoplanets, and Laczniak's open planetary-geology book fills its gaps on resonances, interiors, tides, and crater dating. The UFRGS pages and a Revista Brasileira de Ensino de Física article on the transit method are the Portuguese companions. NASA's Planetary Fact Sheet supplies the reference numbers, and the Planetary Data System the mission archive. Two MIT courses give published sequences for the solar system and for exoplanets. Source links do not add a Record to the subject's learning selection.
@@ -19,8 +21,12 @@ OpenStax Astronomy 2e is the accessible reading spine for the solar system and e
 - [The Solar System — Richard Binzel, MIT 12.400](sources/MIT-The-Solar-System.lingua#r_34XYAZ5TPJKWATCDKBSX9G8PX7) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
 - [Extrasolar Planets, Physics and Detection Techniques — Sara Seager, MIT 12.425](sources/MIT-Extrasolar-Planets.lingua#r_36FYNZJSC7KZ8XPR5SR2KFK9S6) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
 - [Planetary Data System — NASA](sources/NASA-Planetary-Data-System.lingua#r_3NC5AQWW85NJ2KP8JP4HW9EHMZ) — free archive, no licence stated.
+- [NASA Exoplanet Archive — NASA Exoplanet Science Institute, Caltech](sources/NASA-Exoplanet-Archive.lingua#r_6ENVGD6Q6YW8YR9P2CKSFDVYVV) — public archive with an acknowledgement page; added in round 2.
+- [A história do Museu Nacional do Rio de Janeiro e de sua coleção de meteoritos brasileiros — Nascimento-Dias, Alvarenga, and Bento](sources/Museu-Nacional-meteoritos-Boletim-Paranaense.lingua#r_6R4VZNY2C3MZHW95ZAGWEQCA0Q) — Portuguese, free for educational non-commercial use with attribution; added in round 2.
 
 All eight were opened on 2026-12-10 through their official pages; each Record says what was and was not seen. The JPL Solar System Dynamics physical-parameters page was also seen and is named in the fact-sheet Record rather than listed separately. The Lunar and Planetary Institute's education pages were not inspected. Books, PDFs, and mission data stay external to this repository.
+
+*Round 2, 2026-12-10.* Two Records were added for the round-2 branches: the NASA Exoplanet Archive, for exoplanet masses, radii, and spectra, and a Brazilian article in Portuguese on the Museu Nacional and its collection of Brazilian meteorites. The fact-sheet Record now lists the Venus, Earth, Mars, Mercury, and Jupiter values and the Jovian satellite, Saturnian satellite, and Saturnian ring sheets read in round 2, and the OpenStax Record the further sections assigned. Laczniak's book refused automated reading on the check date, so its round-1 section list is reused unchanged and its chapter 8 is assigned by chapter title only.
 
 **Return:** [Planetary science](Planetary-science.lingua#r_7DYV5MK9CE54XHM9EHBY2S90TV).
 } r_063YVH7D6JFS33ZDSH0MN7BFFG

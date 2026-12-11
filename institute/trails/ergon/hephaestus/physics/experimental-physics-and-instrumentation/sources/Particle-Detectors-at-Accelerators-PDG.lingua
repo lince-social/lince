@@ -1,0 +1,13 @@
+Import "../Experimental-physics-and-instrumentation.lingua"
+
+Particle Detectors at Accelerators — Review of Particle Physics, PDG 2024 (@xp-pdg-detectors: 0, is #reference, #part-of @xp-sources) { r_1ECFSNZ1DK06R25P2TV780NQVT
+Particle Data Group, S. Navas et al. Review of Particle Physics, chapter 35 Particle Detectors at Accelerators, revised 2024 with section authors named in each section. Physical Review D 110, 030001 (2024), DOI 10.1103/PhysRevD.110.030001. English. [Review PDF on the PDG site](https://pdg.lbl.gov/2024/reviews/rpp2024-rev-particle-detectors-accel.pdf) · [Reviews index](https://pdg.lbl.gov/2024/reviews/contents_sports.html).
+
+A dense, authoritative survey written by working detector physicists; read it in short, chosen sections. The inspected contents include 35.2 Photon detectors (35.2.1 vacuum photodetectors, 35.2.3 solid-state photon detectors), 35.3 Organic scintillators, 35.4 Inorganic scintillators, 35.5 Cherenkov detectors, 35.6 Gaseous detectors, 35.8 Semiconductor detectors (35.8.1 Signal generation in semiconductors, 35.8.2 Junction detectors), 35.9 Low-noise detector readout (35.9.1 Principal noise origins, 35.9.2 Equivalent noise analysis, 35.9.3 Timing measurements, 35.9.4 Digital signal processing, 35.9.5 What to use when) and 35.10 Calorimeters.
+
+Two facts are used in this trail's lessons and were read in the text: an average energy of 3.65 eV per electron–hole pair in silicon at room temperature, with Table 35.10 listing 2.96 eV for germanium, and a Fano factor of about 0.1 in silicon and germanium, which makes the statistical spread of the charge smaller than Poisson.
+
+The review is free to read on the PDG website; no licence statement was found on the pages inspected, so it is linked and cited, not adapted. The reviews index, the section list and the passages on pair-creation energy and the Fano factor were inspected on 2026-12-10 from the PDF, read outside the repository; other sections were not audited.
+
+**Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
+} r_1ECFSNZ1DK06R25P2TV780NQVT

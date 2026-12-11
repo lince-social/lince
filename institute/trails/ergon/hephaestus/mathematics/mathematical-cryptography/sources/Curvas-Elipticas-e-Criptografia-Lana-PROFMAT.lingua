@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+Curvas elípticas e criptografia — Maria Cristina Antunes Lana, PROFMAT UFJF, 2016 (@mcr-lana: 0, is #reference, #part-of @mcr-sources) { r_1HZRX4VHF2VFG8ZBSBK7HV2D7G
+Maria Cristina Antunes Lana. **Curvas elípticas e criptografia**. Dissertação de mestrado, Mestrado Profissional em Matemática em Rede Nacional (PROFMAT), Instituto de Ciências Exatas, Universidade Federal de Juiz de Fora (UFJF), defended or deposited 25 August 2016; advisor Sérgio Guilherme de Assis Vasconcelos. 45-page PDF. Português brasileiro. [Repository record](https://repositorio.ufjf.br/jspui/handle/ufjf/4044) · [PDF](https://repositorio.ufjf.br/jspui/bitstream/ufjf/4044/1/mariacristinaantuneslana.pdf).
+
+**Access:** the repository record marks it "Acesso Aberto" (open access). No Creative Commons or other licence statement was found in the record's rights field or in the PDF text. Treat it as free to read and link, not as licensed for adaptation.
+
+**Inspected on 10 December 2026:** the repository metadata (title, author, advisor, date, programme, rights field, language) and the PDF's contents and introduction, read as extracted text: 1 Introdução; 2 Criptografia (2.1 Uma pouco de história); 3 Curvas elípticas (3.1 Construção do gráfico; 3.2 Álgebra dos pontos); 4 Curvas elípticas sobre corpos finitos (4.1 Congruência; 4.2 Curvas elípticas sobre Zp); 5 Criptografia utilizando curvas elípticas; 6 Conclusão e considerações finais. The introduction says the text is written for students in the last year of secondary school. The chapters were not audited line by line.
+
+**How to use it:** a gentle Portuguese companion to the elliptic-curve lessons. Chapter 3 draws real curves and motivates the chord-and-tangent addition; chapter 4 moves to curves over Zp, matching the toy curve used in this trail. It is a master's dissertation for teachers, not a research monograph; use Boneh and Shoup for definitions and security.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_1HZRX4VHF2VFG8ZBSBK7HV2D7G

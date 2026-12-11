@@ -1,0 +1,11 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+
+The Large Hadron Collider — CERN (@ppq-cern-lhc: 0, is #reference, #part-of @ppq-sources) { r_0FVX5RF2DC4BG9WECZDJGQ5BG8
+CERN, the European Organization for Nuclear Research. The Large Hadron Collider, page of the CERN website with a table of key figures and frequently asked questions. English. [LHC page](https://home.cern/science/accelerators/large-hadron-collider).
+
+The laboratory's own description of the collider used in the accelerator lesson. Figures read on the page: a circumference of 26 659 m; 1232 dipole magnets; a nominal proton beam energy of 6.8 TeV and collision energy of 13.6 TeV; lead-ion figures per nucleon; an operating temperature of 1.9 K; about 2500 bunches per proton beam; 11 245 revolutions per second; and about 1.5 billion collisions per second at ATLAS and CMS. The page does not state the dipole field, so the lesson derives an estimate and labels its assumption.
+
+No reuse licence for the text was checked; cite it and do not copy it. The page was read on 10 December 2026. It gives two different counts of protons per bunch, 1.6 × 10¹¹ at the start of a fill in its table and a rounder figure in its question-and-answer text; the lesson does not depend on either.
+
+**Return:** [Particle physics sources — beginner tours, open texts, data compilations, and collision records](../Sources.lingua#r_A4YYDCGWPKRARG8NPQSC684RWG).
+} r_0FVX5RF2DC4BG9WECZDJGQ5BG8

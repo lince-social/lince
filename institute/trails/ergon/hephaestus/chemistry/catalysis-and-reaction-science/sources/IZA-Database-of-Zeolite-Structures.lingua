@@ -1,0 +1,11 @@
+Import "../Catalysis-and-reaction-science.lingua"
+
+Database of Zeolite Structures — Structure Commission of the International Zeolite Association (@crs-iza: 0, is #reference, #part-of @crs-sources) { r_6H5KEP3193CE6XRE870R2CHC9R
+Structure Commission of the International Zeolite Association (IZA-SC), with Christian Baerlocher as contact and Lynne McCusker, Bernd Marler and Darren Brouwer among the maintainers. Database of Zeolite Structures. Online database, © IZA-SC 2017–2025. English. [Database home](https://www.iza-structure.org/databases/) · [Building scheme for MEL and MFI, PDF](https://www.iza-structure.org/databases/ModelBuilding/MFI.pdf).
+
+The database gives structural information on every zeolite framework type approved by the Structure Commission, each identified by a three-letter code: descriptions and drawings, animated models, crystallographic data, simulated and measured powder patterns, NMR spectra and framework compositions, with searches by essential rings and channel systems, and a separate section on disordered intergrowths. The MFI and MEL building scheme describes both frameworks as built from units of 12 tetrahedral atoms forming pentasil layers, connected in two ways, with cavities at the intersections of 10-ring channels.
+
+Access: free to read; a Terms and Credits tab was present but its text was not read, so cite the database by name and URL and do not copy its drawings. Checked on 2026-12-10: the database home page and the MFI/MEL model-building PDF, text extracted outside this repository. The individual framework pages for FAU and MFI returned an input error to automated access and were not read; ring sizes and channel apertures quoted in the zeolite lesson are the commonly cited values and should be confirmed in those pages. No content is copied here.
+
+**Return:** [Catalysis sources — benchmarking, surface kinetics and Portuguese introductions](../Sources.lingua#r_4RGPQS67CB5Y4J0G9DKAT1GKTJ).
+} r_6H5KEP3193CE6XRE870R2CHC9R

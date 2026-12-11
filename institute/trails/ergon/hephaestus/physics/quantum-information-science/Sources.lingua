@@ -6,6 +6,10 @@ Import "sources/Quantum-Computation-Preskill-Ph219.lingua"
 Import "sources/Introducao-a-Computacao-Quantica-SBMAC.lingua"
 Import "sources/Introducao-a-Programacao-Quantica-RBEF.lingua"
 Import "sources/Quantum-Cryptography-Bennett-Brassard.lingua"
+Import "sources/IBM-Understanding-Quantum-Information-Courses-2-4.lingua"
+Import "sources/NIST-FIPS-203-ML-KEM.lingua"
+Import "sources/Surface-Code-Below-Threshold-Acharya.lingua"
+Import "sources/Shor-Preskill-BB84-Security.lingua"
 
 Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper (@qis-sources: 0, is #chapter, #part-of @quantum-information-science) { r_JANJD38WHPVBTR64R9BP42VPF2
 Watrous’s IBM course is the accessible spine; MIT 8.370x supplies a lecture course; de Wolf and Preskill supply the deeper computer-science and physics accounts; the SBMAC book and the RBEF article are the Portuguese companions; Bennett and Brassard’s paper is the primary source for key distribution. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the quantum-information learning selection.
@@ -17,6 +21,13 @@ Watrous’s IBM course is the accessible spine; MIT 8.370x supplies a lecture co
 - [Uma introdução à computação quântica — Portugal, Lavor, Carvalho, and Maculan](sources/Introducao-a-Computacao-Quantica-SBMAC.lingua#r_F4VTTKXD0R6K3GWKE458A9SFBM)
 - [Introdução à programação quântica — José, Piqueira, and Lopes](sources/Introducao-a-Programacao-Quantica-RBEF.lingua#r_FM2JAHZB4TZEX34EGYVCDNX7ZQ)
 - [Quantum cryptography: Public key distribution and coin tossing — Bennett and Brassard](sources/Quantum-Cryptography-Bennett-Brassard.lingua#r_FR92VD0F56HTSJ4WMP2E0X8G8Y)
+
+**Round 2 additions.** The next three courses of the IBM series are the round-2 spine for density matrices, channels, measurements, algorithms and error correction; Shor and Preskill's proof underlies the key-distribution security lesson; Acharya and colleagues supply the published surface-code evidence; NIST's FIPS 203 is the post-quantum standard the Shor lesson points to. The Portuguese companions remain the SBMAC book and the RBEF article.
+
+- [Understanding quantum information and computation, courses 2–4 — IBM Quantum Learning](sources/IBM-Understanding-Quantum-Information-Courses-2-4.lingua#r_4T7QH9T7PV7KGVH856ZF2R3ZK9)
+- [Simple proof of security of the BB84 quantum key distribution protocol — Shor and Preskill](sources/Shor-Preskill-BB84-Security.lingua#r_7BVZBB01A0VYDH9EY01BWZ7GVE)
+- [Quantum error correction below the surface code threshold — Acharya and colleagues](sources/Surface-Code-Below-Threshold-Acharya.lingua#r_747QCW06AWPZBX3JHYAH91AP2T)
+- [Module-Lattice-Based Key-Encapsulation Mechanism Standard, FIPS 203 — NIST](sources/NIST-FIPS-203-ML-KEM.lingua#r_6PNJWBVDEPC3502SXYGGBN97YD)
 
 All sources were checked on 10 December 2026 through their official pages or records. PDFs were not opened in this round, so the Preskill and SBMAC chapter contents are not cited beyond their listed titles. De Wolf’s notes forbid unauthorized translation, so Portuguese adaptations should start from the openly licensed IBM course instead. Books, notes and papers remain external links.
 

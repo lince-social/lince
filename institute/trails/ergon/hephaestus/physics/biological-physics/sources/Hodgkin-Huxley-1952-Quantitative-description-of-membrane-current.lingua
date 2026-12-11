@@ -1,0 +1,11 @@
+Import "../Biological-physics.lingua"
+
+A quantitative description of membrane current and its application to conduction and excitation in nerve — A. L. Hodgkin and A. F. Huxley (@bph-hodgkin-huxley-1952: 0, is #reference, #part-of @bph-sources) { r_75W08THAFRC5GYXF5SN88EN7GK
+A. L. Hodgkin and A. F. Huxley. A quantitative description of membrane current and its application to conduction and excitation in nerve. The Journal of Physiology 117(4), 500–544, August 1952. DOI [10.1113/jphysiol.1952.sp004764](https://doi.org/10.1113/jphysiol.1952.sp004764). PMID 12991237, PMCID PMC1392413. English. [Free full text at PubMed Central](https://pmc.ncbi.nlm.nih.gov/articles/PMC1392413/).
+
+The founding paper of quantitative neurophysiology: a model of the squid giant axon membrane as a capacitor in parallel with voltage- and time-dependent sodium and potassium conductances, joined to the cable equation to predict the shape and speed of the propagated action potential. Round 2 inspected the PubMed record and the PubMed Central entry, which present the article as a scanned full text with no abstract; the paper's own parameter values were not read, so the cable lesson cites the paper for the structure of the model only and labels its numbers as assumed inputs.
+
+PubMed Central shows the article as free full text under its copyright notice; no open reuse licence was shown. Record, identifiers, and access checked on 2026-12-10.
+
+**Return:** [Biological physics sources — numbers, courses, and classic papers](../Sources.lingua#r_793RWA43A0Z2QXK3N8Q6SE8Y1T).
+} r_75W08THAFRC5GYXF5SN88EN7GK

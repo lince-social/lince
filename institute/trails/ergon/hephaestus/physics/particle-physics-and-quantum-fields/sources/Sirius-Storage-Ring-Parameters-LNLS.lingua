@@ -1,0 +1,11 @@
+Import "../Particle-physics-and-quantum-fields.lingua"
+
+Sirius storage ring parameters — LNLS, CNPEM (@ppq-sirius: 0, is #reference, #part-of @ppq-sources) { r_08CC3YN0X4CCMJV53JFKP4VHGN
+Laboratório Nacional de Luz Síncrotron (LNLS), Centro Nacional de Pesquisa em Energia e Materiais (CNPEM), Campinas. Storage Ring Parameters, page of the LNLS accelerators site, with a Portuguese version, Parâmetros do anel de armazenamento. English and Português. [Parameters page](https://lnls.cnpem.br/accelerators/storage-ring-parameters/) · [Versão em português](https://lnls.cnpem.br/aceleradores/parametros-do-anel-de-armazenamento/) · [Sirius overview](https://lnls.cnpem.br/sirius-en/).
+
+Sirius is Brazil's fourth-generation synchrotron light source, built and operated by LNLS and funded by the Ministry of Science, Technology and Innovation. The parameters page tabulates the electron beam (energy, Lorentz factor, magnetic rigidity, nominal current), the lattice (circumference, revolution period and frequency, straight sections), the optics, the equilibrium parameters (emittance, energy spread, bunch length, energy lost per turn and radiated power), the radio-frequency system and the low- and high-field dipoles. The accelerator lesson uses these published values as its worked example and asks the reader to reproduce several of them from first principles.
+
+No reuse licence was seen on the page; treat it as a public reference, cite it, and do not copy its tables wholesale. The English page and its tables, and the existence of the Portuguese version, were checked on 10 December 2026; the overview page names LNLS and CNPEM as builder and operator. Two internal differences are noted rather than resolved: the introduction gives 3.3 T for the high-field dipoles while their table gives a 3.2 T peak, and the tabulated radiated power from the dipoles corresponds to a beam current of 500 mA, not the 350 mA listed as nominal.
+
+**Return:** [Particle physics sources — beginner tours, open texts, data compilations, and collision records](../Sources.lingua#r_A4YYDCGWPKRARG8NPQSC684RWG).
+} r_08CC3YN0X4CCMJV53JFKP4VHGN

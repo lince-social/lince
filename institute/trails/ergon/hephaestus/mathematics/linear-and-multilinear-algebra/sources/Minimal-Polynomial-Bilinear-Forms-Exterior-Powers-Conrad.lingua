@@ -1,0 +1,19 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+The Minimal Polynomial, Bilinear Forms and Exterior Powers — Keith Conrad (@lma-conrad-operators: 0, is #reference, #part-of @lma-sources) { r_0BNTKSE8KR0A6ZDBN6PKCGYCJ4
+Keith Conrad, Department of Mathematics, University of Connecticut. Three expository papers from his "Expository papers" collection, linear and multilinear algebra section. English. No publisher; each paper is a PDF hosted by the author and revised without notice.
+
+- **The Minimal Polynomial and Some Applications**, 15 pages, PDF created 17 January 2026. [PDF](https://kconrad.math.uconn.edu/blurbs/linmultialg/minpolyandappns.pdf). Sections: 1 Introduction; 2 Diagonalizable Operators; 3 Distinct Eigenvalues and Diagonalizability; 4 The Minimal Polynomial; 5 Simultaneous Diagonalizability; 6 Nilpotent Operators; 7 Computing the Minimal Polynomial.
+- **Bilinear Forms**, 63 pages, PDF created 27 January 2025. [PDF](https://kconrad.math.uconn.edu/blurbs/linmultialg/bilinearform.pdf). Sections: 1 Definitions and examples; 2 Bilinear forms and matrices; 3 Nondegenerate bilinear forms; 4 Orthogonal bases; 5 Symplectic bases; 6 Quadratic forms; 7 Quadratic forms in characteristic 2; 8 Bilinear forms and tensor products.
+- **Exterior Powers**, 47 pages, PDF created 9 January 2026. [PDF](https://kconrad.math.uconn.edu/blurbs/linmultialg/extmod.pdf). Sections: 1 Introduction; 2 Symmetric and alternating functions; 3 Exterior powers of modules; 4 Spanning sets for exterior powers; 5 Exterior powers of linear maps; 6 Determinants; 7 Exterior powers and linear independence; 8 The wedge product; 9 The Künneth formula and modules over a PID; 10 The exterior algebra.
+
+[Index of expository papers](https://kconrad.math.uconn.edu/blurbs/).
+
+**Licence:** none stated. The index page asks readers to report errors and notes that revised files are reposted without indication. The papers are free to read from the author's site; they are not licensed for copying or adaptation, so this trail only links them and writes its own explanations.
+
+**Inspected on 10 December 2026:** the index page (titles, links, the note on revisions), and the three PDFs' titles, author line, numbered section headings and page counts, read as extracted text. Creation dates are from the PDF metadata. The arguments inside each section were not audited line by line. The papers work over a general field, and the exterior-powers paper over a commutative ring, which is more general than this trail needs; readers can restrict to real or complex vector spaces throughout.
+
+**How to use it:** the minimal-polynomial paper is a short, careful companion to the lessons on the minimal polynomial and diagonalizability; its section 7 shows how to compute the minimal polynomial without factoring. The bilinear-forms paper supports the lesson on Sylvester's law of inertia (sections 1–4 and 6). The exterior-powers paper supports the wedge-product lesson (sections 1–8); section 9 and the module language look ahead to round 3.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_0BNTKSE8KR0A6ZDBN6PKCGYCJ4

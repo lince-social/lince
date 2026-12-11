@@ -1,0 +1,11 @@
+Import "../Observational-astronomy.lingua"
+
+Photutils documentation, version 3.1.1 — Astropy project (@obs-photutils: 0, is #reference, #part-of @obs-sources) { r_6A4398K130V2EJ4HGVGEW16PGA
+Photutils, a coordinated package of the Astropy project, documentation for version 3.1.1, dated 16 October 2026. English. [Documentation](https://docs.astropy.org/projects/photutils/en/stable/) · [User guide](https://docs.astropy.org/projects/photutils/en/stable/user_guide/index.html).
+
+Free Python software for detecting and measuring sources in astronomical images. User-guide sections seen: Backgrounds; Centroids; Source Detection; Segmentation and Source Measurements; Aperture Photometry; PSF Photometry; PSF Matching; Profiles; Elliptical Isophotes; Datasets and Simulation; Serialization; Utilities. Assigned in the astrometry, aperture-and-PSF, and differential-photometry lessons, so that the reader can practise with free tools.
+
+The pages read did not state the software's licence or name its maintainers; the reader should check the licence file of the package before redistributing code. Version, user-guide contents, and the absence of a licence statement on those pages checked on 2026-12-10.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_6A4398K130V2EJ4HGVGEW16PGA

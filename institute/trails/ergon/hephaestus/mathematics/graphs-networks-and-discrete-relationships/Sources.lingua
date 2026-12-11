@@ -3,6 +3,7 @@ Import "sources/Discrete-Mathematics-Open-Introduction-Levin.lingua"
 Import "sources/Applied-Combinatorics-Keller-Trotter.lingua"
 Import "sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua"
 Import "sources/Grafos-Uma-Introducao-Jurkiewicz-OBMEP.lingua"
+Import "sources/Network-Science-Barabasi.lingua"
 
 Graphs and networks sources — open textbooks, a networks book, and a Brazilian introduction (@gnd-sources: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships) { r_8NDKYW1ABHHJA8V6A8PJ49G7CC
 The round-1 lessons read two open discrete-mathematics textbooks, a book on real-world networks, and a Brazilian introduction that covers nearly the whole route in Portuguese. All worked examples use one invented six-workshop network so that degrees, matrices, search, trees, shortest paths and tours are compared on the same graph; the explanations are original.
@@ -11,8 +12,9 @@ The round-1 lessons read two open discrete-mathematics textbooks, a book on real
 - [Applied Combinatorics — Mitchel T. Keller and William T. Trotter](sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD) — CC BY-SA 4.0; graph theory, graph algorithms, network flows and their combinatorial applications.
 - [Networks, Crowds, and Markets — David Easley and Jon Kleinberg](sources/Networks-Crowds-and-Markets-Easley-Kleinberg.lingua#r_7A8ZKWT7HXQWN74TBES1EBRS3D) — free authors' draft of a Cambridge University Press book; social and information networks.
 - [Grafos — Uma Introdução — Samuel Jurkiewicz, OBMEP](sources/Grafos-Uma-Introducao-Jurkiewicz-OBMEP.lingua#r_8E74KPX5BRY4K1FZQ1NDB1VTC7) — free download, no stated licence; Portuguese; degrees, matrices, paths, Euler and Hamilton, trees, colouring, matching, planarity.
+- [Network Science — Albert-László Barabási](sources/Network-Science-Barabasi.lingua#r_7N19SAWXF56A8Z4NNQ6R7AGC8F) — free online, stated as Creative Commons without a named variant; random networks, scale-free networks, preferential attachment, robustness. Round 2.
 
-The shared [Mathematics for Computer Science Lehman Leighton and Meyer](../sources/Mathematics-for-Computer-Science-Lehman-Leighton-and-Meyer.lingua#r_004640451E14878C1AA242D107) source, already recorded for the mathematics foundation's directed-graph lessons, is reused for formal definitions and is not duplicated. Barabási's *Network Science* was considered for network statistics, but its site displayed neither a licence nor a table of contents to the fetch tool on 10 December 2026, so it is not cited until inspected.
+The shared [Mathematics for Computer Science Lehman Leighton and Meyer](../sources/Mathematics-for-Computer-Science-Lehman-Leighton-and-Meyer.lingua#r_004640451E14878C1AA242D107) source, already recorded for the mathematics foundation's directed-graph lessons, is reused for formal definitions and is not duplicated. Barabási's *Network Science* was considered for network statistics, but its site displayed neither a licence nor a table of contents to the fetch tool on 10 December 2026, so it is not cited until inspected. *Round 2 update, same day:* its static home page and chapter pages were then read, and it is now a source; a dedicated open text on spectral graph theory (Spielman's draft book) could not be opened because its server's certificate failed verification, and remains a gap.
 
 All books and PDFs remain external.
 

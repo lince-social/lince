@@ -4,6 +4,10 @@ Import "sources/Vibrations-and-Waves-MIT-8-03SC.lingua"
 Import "sources/Acoustics-and-Vibration-Animations-Russell.lingua"
 Import "sources/Velocidade-do-som-com-um-celular-Ferreira-Almeida-RBEF.lingua"
 Import "sources/Environmental-Noise-Guidelines-WHO-Europe.lingua"
+Import "sources/The-Physics-of-Waves-Georgi.lingua"
+Import "sources/College-Physics-2e-Ultrasound-OpenStax.lingua"
+Import "sources/A-fisica-do-violino-Donoso-et-al-RBEF.lingua"
+Import "sources/Discovery-of-Sound-in-the-Sea-URI.lingua"
 
 Waves and acoustics sources — textbook, course, animations, a Brazilian measurement and noise guidelines (@wac-sources: 0, is #chapter, #part-of @waves-and-acoustics) { r_3XZZAWRQNCKYFWE4M4CHMDGE7F
 OpenStax gives the accessible reading on sound; MIT 8.03SC is the sustained course on vibrations, waves and dispersion; Russell's animations show particle motion and pressure together; the Brazilian RBEF article is a model low-cost resonance measurement in Portuguese; the WHO guidelines connect acoustic exposure with health evidence. String waves and oscillators are sourced in the physics core and linked, not re-sourced. Source links and imports do not add a Record to this subject's learning selection.
@@ -14,7 +18,14 @@ OpenStax gives the accessible reading on sound; MIT 8.03SC is the sustained cour
 - [Medida da velocidade do som através da análise dos modos acústicos ressonantes utilizando um celular — Ferreira e Almeida, RBEF](sources/Velocidade-do-som-com-um-celular-Ferreira-Almeida-RBEF.lingua#r_7567H1PWMTK1YSMY4CDCCER751) — Portuguese resonance experiment; CC BY 4.0.
 - [Environmental Noise Guidelines for the European Region — WHO Regional Office for Europe](sources/Environmental-Noise-Guidelines-WHO-Europe.lingua#r_7BD0NEQV7XN16CA1MWWNY3JSW9) — noise and health; free to read.
 
-All five were inspected on 2026-12-10 at the level stated in each Record: section lists, course structure, the animation index, the article's abstract and headings, and the WHO publication page. Lecture videos, problem sets, individual animations, the article body and the WHO document itself were not audited. Every document stays external.
+Round 2 adds four sources for the major branches:
+
+- [The Physics of Waves — Howard Georgi, Harvard](sources/The-Physics-of-Waves-Georgi.lingua#r_08VX78THBG6EPDHDVYP84WH9F9) — the MIT 8.03SC textbook: sound, Fourier analysis, two and three dimensions, waveguides, diffraction; free online, CC BY-NC-ND 2.5 per the author.
+- [College Physics 2e, section 17.7 Ultrasound — Urone and Hinrichs, OpenStax](sources/College-Physics-2e-Ultrasound-OpenStax.lingua#r_0V0034XKSAEGTGW9JBMQ6761AA) — transducers, impedance table, diagnostic and industrial ultrasound; CC BY-NC-SA 4.0.
+- [A física do violino — Donoso, Tannús, Guimarães e Freitas, RBEF](sources/A-fisica-do-violino-Donoso-et-al-RBEF.lingua#r_0X017GFE7NH5S60HF1QFMEX2NP) — Brazilian review of plate modes, the Helmholtz resonance and the bowed string, in Portuguese; open access.
+- [Discovery of Sound in the Sea — University of Rhode Island and Inner Space Center](sources/Discovery-of-Sound-in-the-Sea-URI.lingua#r_0YSRASA1WYVHCWQD50G6GZCDBT) — underwater sound, the SOFAR channel and the sonar equation; free to read, all rights reserved.
+
+The round-1 five were inspected on 2026-12-10 at the level stated in each Record: section lists, course structure, the animation index, the article's abstract and headings, and the WHO publication page. Lecture videos, problem sets, individual animations, the article body and the WHO document itself were not audited. In round 2 the Georgi chapter and section lists and the author's rights page, the OpenStax ultrasound section with its table, the RBEF violin article's headings and bibliographic data, two DOSITS pages, the MIT 8.03SC syllabus and one further Russell animation page were inspected on 2026-12-10, at the level stated in each Record; the chapter texts of Georgi, the body of the violin article and the DOSITS section texts were not audited. Every document stays external.
 
 **Return:** [Waves and acoustics](Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4).
 } r_3XZZAWRQNCKYFWE4M4CHMDGE7F

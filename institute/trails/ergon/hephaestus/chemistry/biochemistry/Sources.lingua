@@ -3,6 +3,8 @@ Import "sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua"
 Import "sources/MIT-5-07SC-Biological-Chemistry-I.lingua"
 Import "sources/ExplorEnz-IUBMB-Enzyme-List.lingua"
 Import "sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua"
+Import "sources/Biochemistry-Free-For-All-Ahern-Rajagopal-Tan.lingua"
+Import "sources/PDB-101-Structure-Methods-and-Hemoglobin.lingua"
 
 Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study (@bch-sources: 0, is #chapter, #part-of @biochemistry) { r_3TWSG017QBYEP7G4YHMQF13NW2
 An introductory biology textbook gives the first pass, an open biochemistry textbook carries the sustained reading, an MIT course adds a mechanism-centred view with problem sets, the IUBMB list fixes enzyme names, and a Brazilian classroom report in Portuguese connects enzyme kinetics with a safe observation. Source links and discovery imports do not add a Record to the biochemistry learning selection.
@@ -13,9 +15,14 @@ An introductory biology textbook gives the first pass, an open biochemistry text
 - [ExplorEnz — the IUBMB enzyme list, McDonald, Boyce and Tipton](sources/ExplorEnz-IUBMB-Enzyme-List.lingua#r_435ZAXTRP81R8573PDEW9E5ZTZ)
 - [Atividades experimentais simples para cinética enzimática — Novaes, Aguiar, Barreto and Afonso](sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua#r_462NH4CY3RY4X1K5EKMG4QRMC0)
 
+Round 2, the major branches, adds:
+
+- [Biochemistry Free For All — Kevin Ahern, Indira Rajagopal and Taralyn Tan](sources/Biochemistry-Free-For-All-Ahern-Rajagopal-Tan.lingua#r_7V6N6CE49FS5DFWSXDWBAY9DPW), now inspected through its LibreTexts republication
+- [PDB-101 — Methods for Determining Structure and Molecule of the Month on hemoglobin, RCSB PDB](sources/PDB-101-Structure-Methods-and-Hemoglobin.lingua#r_7DDXVYFQ764FGRWPC794BJXZ0V)
+
 Shared sources reused: [Chemistry 2e — Flowers, Theopold, Langley, and Robinson](../general-chemistry/sources/Chemistry-OpenStax.lingua#r_02Y5N2VMTTPBDSNYPD4Z26EZ94) for acids, buffers and thermodynamics, and [NIST Chemistry WebBook — evaluated properties and their sources](../general-chemistry/sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP); on 2026-12-10 its α-D-glucopyranose entry, with combustion enthalpies −2799.8, −2803.3 and −2801.5 kJ mol⁻¹ from three bomb-calorimetry studies, and its hexadecanoic acid entry, −9977.6 ± 8.8 kJ mol⁻¹, were inspected for the energy-storage example.
 
-Kevin Ahern, Indira Rajagopal and Taralyn Tan's Biochemistry Free For All, Oregon State University, CC BY-NC, is a good further open textbook; its host refused automated access on 2026-12-10, so it is not listed as an inspected source. Access and licences were checked on 2026-12-10; each Record states what was and was not inspected. Media stay external.
+Kevin Ahern, Indira Rajagopal and Taralyn Tan's Biochemistry Free For All, Oregon State University, CC BY-NC, is a good further open textbook; its host refused automated access on 2026-12-10, so it is not listed as an inspected source. In round 2 its LibreTexts republication was inspected, and it is now listed above. Access and licences were checked on 2026-12-10; each Record states what was and was not inspected. Media stay external.
 
 **Return:** [Biochemistry](Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
 } r_3TWSG017QBYEP7G4YHMQF13NW2

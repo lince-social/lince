@@ -1,0 +1,11 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+NIST/SEMATECH e-Handbook of Statistical Methods — control charts (@acq-nist-handbook: 0, is #reference, #part-of @acq-sources) { r_71ZAJBMC5K8PMT1A65VBNSMZS2
+National Institute of Standards and Technology and SEMATECH. NIST/SEMATECH e-Handbook of Statistical Methods. Created 2003-06-01, significantly updated April 2012, last updated 2022-04-27. doi:10.18434/M32189. English. [Handbook home page](https://www.itl.nist.gov/div898/handbook/) · [section 6.3, Univariate and Multivariate Control Charts](https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc3.htm).
+
+A free online handbook of applied statistics for engineers and scientists. Chapter 6, Process or Product Monitoring and Control, section 6.3, covers control charts: 6.3.1 What are Control Charts?; 6.3.2 variables charts, with 6.3.2.1 Shewhart X-bar, R and S charts, 6.3.2.2 individuals charts, 6.3.2.3 cusum and 6.3.2.4 EWMA charts; 6.3.3 attributes charts; and 6.3.4 multivariate charts, with Hotelling, principal-components and multivariate EWMA charts. The chemometrics lesson assigns 6.3.1, 6.3.2.1, 6.3.2.2 and 6.3.4.2. The same handbook's least-squares pages in chapter 4 are described separately for computational physics in [NIST/SEMATECH e-Handbook of Statistical Methods — process modeling and least squares](../../../physics/computational-physics/sources/NIST-SEMATECH-e-Handbook-of-Statistical-Methods.lingua#r_7JCMCCS9QJBV1SBFFF5JB3EATD); this Record covers only the control-chart selection.
+
+Access: a U.S. government work published by NIST, free to use; the handbook asks to be cited by its title, URL and date or by its DOI. Checked on 2026-12-10: the home page's dates, citation request and DOI, and the section 6.3 page with its subsection list. The subsection pages were not read in this check. No content is copied into this repository.
+
+**Return:** [Analytical chemistry sources — terminology, validation and open textbooks](../Sources.lingua#r_2K6CEA5JDMK2MRZVW7TG8SGBDX).
+} r_71ZAJBMC5K8PMT1A65VBNSMZS2

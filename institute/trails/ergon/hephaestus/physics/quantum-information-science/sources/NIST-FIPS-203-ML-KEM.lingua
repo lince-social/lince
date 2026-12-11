@@ -1,0 +1,11 @@
+Import "../Quantum-information-science.lingua"
+
+Module-Lattice-Based Key-Encapsulation Mechanism Standard, FIPS 203 — NIST (@qis-fips203: 0, is #reference, #part-of @qis-sources) { r_6PNJWBVDEPC3502SXYGGBN97YD
+National Institute of Standards and Technology, US Department of Commerce. Federal Information Processing Standard 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard, final, published 13 August 2024. English. [Publication page](https://csrc.nist.gov/pubs/fips/203/final) · DOI 10.6028/NIST.FIPS.203.
+
+The first of the post-quantum cryptography standards: it specifies ML-KEM, a key-encapsulation mechanism by which two parties establish a shared secret key, with three parameter sets, ML-KEM-512, ML-KEM-768 and ML-KEM-1024, and security that rests on lattice problems for which no efficient quantum algorithm is known. The page lists FIPS 204 and FIPS 205 and Special Publication 800-227 as related publications, and a planning note of 17 November 2025 says an identified issue will be corrected in a future update or revision. Use it with the Shor lesson to see what replaces the public-key systems that a large quantum computer would break.
+
+US federal publications are generally not subject to copyright in the United States; the page's own reuse terms were not separately checked. The publication page was read on 10 December 2026; the standard's PDF was not opened, and none of its content beyond the page summary is cited.
+
+**Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
+} r_6PNJWBVDEPC3502SXYGGBN97YD

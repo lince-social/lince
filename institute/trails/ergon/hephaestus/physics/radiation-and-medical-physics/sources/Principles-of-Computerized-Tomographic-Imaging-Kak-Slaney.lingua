@@ -1,0 +1,11 @@
+Import "../Radiation-and-medical-physics.lingua"
+
+Principles of Computerized Tomographic Imaging — Avinash C. Kak and Malcolm Slaney (@rmp-kak-slaney: 0, is #reference, #part-of @rmp-sources) { r_5ZA49J3EWK0PN3K9Q6E8RK5MK7
+A. C. Kak and Malcolm Slaney. Principles of Computerized Tomographic Imaging. IEEE Press, New York, 1988; republished by SIAM in the Classics in Applied Mathematics series (the authors' page suggests citing the SIAM edition as 2001). English. [Authors' electronic edition](http://www.slaney.org/pct/) · [Table of contents with chapter PDFs](http://www.slaney.org/pct/pct-toc.html).
+
+The standard open text on how a cross-section is recovered from its projections. Chapters seen on 2026-12-10: 1 Introduction; 2 Signal Processing Fundamentals; 3 Algorithms for Reconstruction with Nondiffracting Sources (3.1 Line Integrals and Projections, 3.2 The Fourier Slice Theorem, 3.3 Reconstruction Algorithms for Parallel Projections, 3.4 Reconstruction from Fan Projections, 3.5 Fan Beam Reconstruction from a Limited Number of Views, 3.6 Three-Dimensional Reconstructions); 4 Measurement of Projection Data — The Nondiffracting Case (4.1 X-Ray Tomography, 4.2 Emission Computed Tomography, 4.3 Ultrasonic Computed Tomography, 4.4 Magnetic Resonance Imaging); 5 Aliasing Artifacts and Noise in CT Images; 6 Tomographic Imaging with Diffracting Sources; 7 Algebraic Reconstruction Algorithms; 8 Reflection Tomography.
+
+The original is © 1988 IEEE; the electronic version is © 1999 A. C. Kak and Malcolm Slaney, offered for personal use with no commercial use without permission. Inspected: the authors' page with these terms and the table of contents; the chapter PDFs were not opened, so lessons assign sections by their titles.
+
+**Return:** [Radiation and medical physics sources — textbooks, attenuation data, dosimetry and protection](../Sources.lingua#r_MQY3MRAV3M9PNWQAAF94EW5Q2J).
+} r_5ZA49J3EWK0PN3K9Q6E8RK5MK7

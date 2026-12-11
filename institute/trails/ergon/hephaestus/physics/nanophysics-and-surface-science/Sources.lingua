@@ -5,6 +5,9 @@ Import "sources/Nano-to-Macro-Transport-MIT-2-57.lingua"
 Import "sources/Surface-Science-Nix.lingua"
 Import "sources/LNNano-CNPEM.lingua"
 Import "sources/Introducao-a-Fisica-Moderna-Lima-UFJF.lingua"
+Import "sources/Microscopio-de-Forca-Atomica-CBPF.lingua"
+Import "sources/Electronic-Properties-of-Graphene-Castro-Neto.lingua"
+Import "sources/Von-Klitzing-Constant-NIST-CODATA.lingua"
 
 Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility (@nano-sources: 0, is #chapter, #part-of @nanophysics-and-surface-science) { r_0F1KA7TE1RMDMJ12X0VC1VAX0B
 OpenStax supplies the accessible quantum entry (confinement and tunneling); Baldo's MIT course builds nanoelectronics from atoms; Chen's MIT course connects carriers, scattering and size effects in transport; Nix's book is the surface-science spine; the LNNano pages show, in Portuguese, the shared facilities that real nanoscale work depends on; Lima's UFJF notes give the wells and barriers in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
@@ -16,7 +19,14 @@ OpenStax supplies the accessible quantum entry (confinement and tunneling); Bald
 - [Laboratório Nacional de Nanotecnologia — LNNano, CNPEM](sources/LNNano-CNPEM.lingua#r_D7G1052HF321A04N4NKA20ATT5) — Brazilian open facility, in Portuguese; free to read.
 - [Notas de aulas de Introdução à Física Moderna — Carlos R. A. Lima, UFJF](sources/Introducao-a-Fisica-Moderna-Lima-UFJF.lingua#r_FS0EHEYT7CV1RTXJQHB2KY5FKG) — Portuguese quantum wells and barriers; free to read.
 
-All six were inspected on 2026-12-10 at the level stated in each Record. The MIT 6.701 textbook PDF could not be reached through its subpages and was not inspected. Lima's notes cover the quantum tools in Portuguese; no Portuguese text on surfaces or nanoscale transport was identified in this round. Every document stays external.
+Round 2 adds three sources and extends two:
+
+- [Funcionamento e utilização de um microscópio de força atômica — Laboratório de Nanoscopia, CBPF](sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V) — Brazilian course notes on AFM, in Portuguese; free to read.
+- [The electronic properties of graphene — Castro Neto, Guinea, Peres, Novoselov and Geim](sources/Electronic-Properties-of-Graphene-Castro-Neto.lingua#r_17Y8VFJ4AW1ZDBSZR3CME697H4) — research review of graphene's bands; free preprint.
+- [von Klitzing constant — NIST Reference on Constants, Units and Uncertainty, CODATA 2022](sources/Von-Klitzing-Constant-NIST-CODATA.lingua#r_1K832VGFDTYKCM140AHKKHE2VX) — the exact value of R_K; public reference.
+- The Nix Record now lists the inspected sections of chapters 5–7, and the MIT 6.701 Record the course calendar's 26 lecture topics.
+
+All nine were inspected on 2026-12-10 at the level stated in each Record. The MIT 6.701 textbook PDF was still not inspected; the round-2 lessons assign its lectures by calendar number instead. The CBPF notes close round 1's gap of a Portuguese text on scanning probes and surfaces; no Portuguese text on mesoscopic transport was identified. Every document stays external.
 
 **Return:** [Nanophysics and surface science](Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
 } r_0F1KA7TE1RMDMJ12X0VC1VAX0B

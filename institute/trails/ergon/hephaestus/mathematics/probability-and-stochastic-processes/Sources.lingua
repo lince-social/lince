@@ -4,6 +4,8 @@ Import "sources/MIT-6-041SC-Probabilistic-Systems.lingua"
 Import "sources/MIT-6-262-Discrete-Stochastic-Processes-Gallager.lingua"
 Import "sources/Probability-Theory-and-Examples-Durrett.lingua"
 Import "sources/Introducao-a-Probabilidade-Rolla.lingua"
+Import "sources/Markov-Chains-and-Mixing-Times-Levin-Peres.lingua"
+Import "sources/Dinamica-Estocastica-de-Populacoes-Maia-SBMAC.lingua"
 
 Probability and stochastic processes sources — open texts, two MIT courses and Portuguese notes (@prob-sources: 0, is #chapter, #part-of @probability-and-stochastic-processes) { r_1SMTPMSKKHNK35SXBFBVTT5N77
 Siegrist's openly licensed web text and Tsitsiklis's MIT course carry the round-1 reading; Rolla's notes give the same route in Portuguese; Gallager's notes begin the stochastic-process lessons and carry rounds 2–3; Durrett's graduate text marks where each result is proved in full measure-theoretic generality.
@@ -16,7 +18,14 @@ Siegrist's openly licensed web text and Tsitsiklis's MIT course carry the round-
 
 The shared Inquiry source [Grinstead and Snell’s Introduction to Probability — CHANCE version](../../inquiry/sources/Introduction-to-Probability-Grinstead-Snell-Doyle.lingua#r_041A5B2D3F5CDC4C2EFED46B71) (GNU FDL) is reused as a second reading and is not duplicated here.
 
-All five were checked on 2026-12-10. Each Record says exactly what was opened: title pages, licence notices and tables of contents for Durrett and Rolla; site front page and chapter section lists for Siegrist; course pages and lecture or chapter lists for the two MIT courses, whose lecture and chapter PDFs were not opened. No source text, figure or PDF is stored in Lince. A dedicated queueing text and a Portuguese stochastic-processes text are still to be found for round 2.
+Round 2 adds two sources for the Markov-chain and continuous-time branches:
+
+- [Markov Chains and Mixing Times — David A. Levin and Yuval Peres](sources/Markov-Chains-and-Mixing-Times-Levin-Peres.lingua#r_767GW6Z42ERAWBEV5J29HQ4WP9) — free PDF from the authors, no stated licence; classification, convergence, mixing and Metropolis chains.
+- [Uma Introdução à Dinâmica Estocástica de Populações — Leonardo Paulo Maia](sources/Dinamica-Estocastica-de-Populacoes-Maia-SBMAC.lingua#r_1PF6DZS6DYFFSC1B353MGBBWB4) — SBMAC e-book, author's copyright; the Portuguese stochastic-processes text that round 1 still needed.
+
+For queues, the round-2 lessons link to the optimisation subject's [Introduction to Queueing Theory and Stochastic Teletraffic Models — Moshe Zukerman](../optimisation-and-operations-research/sources/Queueing-Theory-Zukerman.lingua#r_6R4AJXXB8N02FDWR8HS6G984VW) instead of duplicating it, and the Metropolis lesson links to the statistics subject's Portuguese Bayesian text for its computational chapter.
+
+All five round-1 sources were checked on 2026-12-10. Each Record says exactly what was opened: title pages, licence notices and tables of contents for Durrett and Rolla; site front page and chapter section lists for Siegrist; course pages and lecture or chapter lists for the two MIT courses, whose lecture and chapter PDFs were not opened. No source text, figure or PDF is stored in Lince. Both round-1 gaps are now closed: the queueing text by the linked Zukerman Record and the Portuguese stochastic-processes text by Maia. The two round-2 sources were checked on 2026-12-10 through their book pages or copyright pages, tables of contents and prefaces.
 
 **Return:** [Probability and stochastic processes](Probability-and-stochastic-processes.lingua#r_7CDRN3668AN4H1PGAM2VYBRDQ4).
 } r_1SMTPMSKKHNK35SXBFBVTT5N77

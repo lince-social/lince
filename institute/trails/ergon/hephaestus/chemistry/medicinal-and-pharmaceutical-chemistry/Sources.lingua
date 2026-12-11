@@ -5,6 +5,10 @@ Import "sources/MIT-Drug-Development-15-136J.lingua"
 Import "sources/WHO-Essential-Medicines-List.lingua"
 Import "sources/PubChem-NIH.lingua"
 Import "sources/Farmacopeia-Brasileira.lingua"
+Import "sources/ICH-Q1A-R2-Stability-Testing.lingua"
+Import "sources/FDA-Development-of-New-Stereoisomeric-Drugs.lingua"
+Import "sources/Guide-to-PHARMACOLOGY-IUPHAR-BPS.lingua"
+Import "sources/Quimica-Medicinal-Moderna-Lima-Quimica-Nova.lingua"
 
 Medicinal and pharmaceutical chemistry sources — open books, courses, reference lists, and the Brazilian pharmacopoeia (@mpc-sources: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry) { r_3KA26SFYJ2R7CSKNN2Z5RE5MY7
 The de Araujo book is the chemist's reading spine, from target and binding to absorption and metabolism. The OpenStax nursing pharmacology book shows the same substances as named, classified and administered medicines. The MIT course places chemistry inside the long work of development. The WHO list and PubChem give real substances and their computed properties to work with, and the Farmacopeia Brasileira is the Portuguese-language legal and technical reference for what a pharmaceutical substance must be. The organic chemistry the route assumes comes from the shared [Organic Chemistry tenth edition by John McMurry](../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A). Source links do not add a Record to the subject's learning selection.
@@ -15,8 +19,14 @@ The de Araujo book is the chemist's reading spine, from target and binding to ab
 - [WHO Model List of Essential Medicines, 24th list — World Health Organization](sources/WHO-Essential-Medicines-List.lingua#r_2SAB87S0PQNNV22XAEMK9B2AZK) — CC BY-NC-SA 3.0 IGO.
 - [PubChem — National Center for Biotechnology Information](sources/PubChem-NIH.lingua#r_44KZWGR5SKBJK6PGPFS84H39VE) — open database; per-record source terms.
 - [Farmacopeia Brasileira, 8ª edição — Anvisa](sources/Farmacopeia-Brasileira.lingua#r_3JSKT1HJF6K34TS0NDAPV13ZXB) — Portuguese, official regulatory text; reuse terms not seen.
+- [Stability Testing of New Drug Substances and Products — ICH Q1A R2](sources/ICH-Q1A-R2-Stability-Testing.lingua#r_5GG97N10D6YJJTJ063S6CTYFPY) — guideline text; no reuse terms stated. Added in round 2.
+- [Development of New Stereoisomeric Drugs — US Food and Drug Administration, CDER](sources/FDA-Development-of-New-Stereoisomeric-Drugs.lingua#r_5JF56D6HSWCCJ2V0DNW312ZKRG) — federal policy statement; no reuse terms stated. Added in round 2.
+- [Guide to PHARMACOLOGY — IUPHAR and BPS](sources/Guide-to-PHARMACOLOGY-IUPHAR-BPS.lingua#r_5JVHCBHQBT9RT5HGSTVFBH9N8W) — database ODbL, contents CC BY-SA 4.0. Added in round 2.
+- [Química Medicinal Moderna: desafios e contribuição brasileira — Lídia M. Lima](sources/Quimica-Medicinal-Moderna-Lima-Quimica-Nova.lingua#r_5ZBH4A3VQHY7D4PTVX75GKYGB2) — Portuguese, Química Nova, CC BY-NC 4.0. Added in round 2.
 
-All six were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The eCampus Ontario original of the de Araujo book, the Anvisa digital-library handles, and PubChem's script-rendered pages refused automated requests. Books, PDFs, data files and course media stay external to this repository.
+Enzyme and receptor targets are also read through the biochemistry trail's [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../biochemistry/sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN), and deposited structures through the bioinformatics trail's [Guide to Understanding PDB Data — RCSB PDB, PDB-101](../../../gaia/life/bioinformatics-and-computational-biology/sources/PDB-101-Guide-to-Understanding-PDB-Data.lingua#r_77CV30THRK9QW4VAHYSE40W3M0).
+
+All ten were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The eCampus Ontario original of the de Araujo book, the Anvisa digital-library handles, and PubChem's script-rendered pages refused automated requests. Round 2, on 2026-12-10, added the ICH stability guideline (read as text from the ICH database PDF, which was not kept), the FDA stereoisomer policy page, the Guide to PHARMACOLOGY about page, and Lima's Química Nova review on SciELO; the Guide to PHARMACOLOGY target pages, the FDA guidance PDF and Lima's PDF were not opened, and the revision status of ICH Q1 could not be confirmed. Books, PDFs, data files and course media stay external to this repository.
 
 **Return:** [Medicinal and pharmaceutical chemistry](Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
 } r_3KA26SFYJ2R7CSKNN2Z5RE5MY7

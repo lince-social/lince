@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+NIST SP 800-38A Recommendation for Block Cipher Modes of Operation — Morris Dworkin, 2001 (@mcr-sp80038a: 0, is #reference, #part-of @mcr-sources) { r_04NT6PJD755FGZ4D2W8N9M1PF6
+Morris Dworkin, National Institute of Standards and Technology. **NIST Special Publication 800-38A: Recommendation for Block Cipher Modes of Operation — Methods and Techniques**, 2001 edition, published December 2001; 66-page PDF. English. [Publication page](https://csrc.nist.gov/pubs/sp/800/38/a/final) · [Free PDF](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf).
+
+**Access:** a free federal publication. The publication page carries a planning note of 9 December 2026 saying that an initial public draft of Revision 1 is open for comment through 29 January 2027; this Record describes the 2001 final version.
+
+**Inspected on 10 December 2026:** the publication page (date, author, abstract, planning note) and the PDF's table of contents, read as extracted text: 1 Purpose; 2 Authority; 3 Introduction; 4 Definitions, Abbreviations, and Symbols; 5 Preliminaries (5.1 Underlying Block Cipher Algorithm; 5.2 Representation of the Plaintext and the Ciphertext; 5.3 Initialization Vectors; 5.4 Examples of Operations and Functions); 6 Block Cipher Modes of Operation (6.1 The Electronic Codebook Mode; 6.2 The Cipher Block Chaining Mode; 6.3 The Cipher Feedback Mode; 6.4 The Output Feedback Mode; 6.5 The Counter Mode); appendix B on the standard incrementing function and choosing initial counter blocks; appendix F with AES example vectors for each mode. The body text of each section was not audited line by line.
+
+**How to use it:** read sections 5.3 and 6.1, 6.2 and 6.5 with the modes lesson to see how a standard states each mode and its initialization-vector requirements. The document specifies confidentiality modes only; it gives no integrity protection, which is the point of the next lesson.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_04NT6PJD755FGZ4D2W8N9M1PF6

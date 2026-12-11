@@ -1,0 +1,11 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+Quimiometria I: calibração multivariada, um tutorial — Ferreira, Antunes, Melgo and Volpe (@acq-ferreira: 0, is #reference, #part-of @acq-sources) { r_743P8EA7AX70MTFG0DH5WJ27T2
+Márcia M. C. Ferreira, Alexandre M. Antunes, Marisa S. Melgo and Pedro L. O. Volpe. Quimiometria I: calibração multivariada, um tutorial. Química Nova 22, 5, 724–731, 1999 (Divulgação); Instituto de Química, Universidade Estadual de Campinas. doi:10.1590/S0100-40421999000500016. Português brasileiro, with an English abstract. [SciELO full text](https://www.scielo.br/scielo.php?script=sci_arttext&pid=S0100-40421999000500016&lng=pt&nrm=iso&tlng=pt).
+
+A tutorial on multivariate calibration written for Brazilian chemists, the first of a series in Química Nova. Its sections are Introdução, Métodos, Experimental, Resultados e Discussão and Conclusões; the indexed abstract describes preprocessing, principal component analysis, principal component regression and partial least squares, model validation with cross-validation to choose the number of factors, and leverage and studentized residuals to detect outliers, illustrated with spectra of ternary mixtures of nitrophenolate isomers.
+
+Licence: CC BY-NC 4.0, as shown on SciELO. Checked on 2026-12-10: the SciELO page with authors, title, journal, issue, dates, licence and section headings, and the DOAJ record for the pages and abstract. The body of the article was not read in this check. No text or figure is copied here.
+
+**Return:** [Analytical chemistry sources — terminology, validation and open textbooks](../Sources.lingua#r_2K6CEA5JDMK2MRZVW7TG8SGBDX).
+} r_743P8EA7AX70MTFG0DH5WJ27T2

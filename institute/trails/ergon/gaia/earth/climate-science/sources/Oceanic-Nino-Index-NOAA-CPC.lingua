@@ -1,0 +1,13 @@
+Import "../Climate-science.lingua"
+
+Oceanic Niño Index — NOAA Climate Prediction Center (@clim-cpc-oni: 0, is #reference, #part-of @clim-sources) { r_636MAVPQMVTE4K196AQ2KJZJ1B
+NOAA National Weather Service, Climate Prediction Center. Oceanic Niño Index (ONI), historical El Niño and La Niña episodes, 1950 to present, based on ERSST version 6. English. [ONI v6 table](https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/oni/v6/); the older [ERSST v5 page](https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/ensostuff/ONI_v5.php) now says it has moved and points to the v6 table.
+
+Definition as stated on the page: a three-month running mean of ERSST.v6 sea-surface temperature anomalies in the Niño 3.4 region (5° N–5° S, 120°–170° W), with anomalies computed from centred 30-year base periods updated every five years. Warm and cold periods use a threshold of ±0.5 °C, and they count as episodes when the threshold is met for at least five consecutive overlapping seasons. The latest values are estimates that may change for up to two months. The page also says that, under NWS Public Information Statement 26-05, the Relative Oceanic Niño Index (RONI) is now the index used for official ENSO monitoring and prediction.
+
+Values read on 2026-12-10, used in the variability lesson: 1997 from DJF −0.4 rising to NDJ 2.4; 1998 DJF 2.2 falling to NDJ −1.5; 2015 DJF 0.7 rising to NDJ 2.6; 2016 DJF 2.5 falling to SON −0.5; 2023 DJF −0.5, AMJ 0.5, rising to NDJ 2.0; 2024 DJF 1.8, MAM 0.8, AMJ 0.4 and NDJ −0.4. Re-read the table when you use it, because recent values and the version can change.
+
+Terms: a United States government page with linked credits and disclaimer; no specific licence is stated on the table. Cite NOAA CPC, the index version and the access date. The table is linked, not copied.
+
+**Return:** [Climate science sources — assessments, open textbooks, courses, and records](../Sources.lingua#r_0BA90X5MXZJ7M2CTSE64YN2D14).
+} r_636MAVPQMVTE4K196AQ2KJZJ1B

@@ -1,0 +1,32 @@
+Import "../Information-and-coding-theory.lingua"
+
+Investigate the performance of codes on a binary symmetric channel (@ict-code-investigation: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2", #source "../sources/Bits-Signals-and-Packets-MIT-6-02.lingua#r_CJFAM8V1WVZXV7DE9A1PSYCPSM", #source "../sources/Principles-of-Digital-Communication-II-MIT-6-451.lingua#r_5QSY2JFFFTE2CGNTCH00YQPXC1") { r_59S17E3RSKBBF4EGSZ546SNPG2
+**Read:** before starting, reread [Information Theory, Inference, and Learning Algorithms — MacKay](../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2), chapters 1 and 11, for repetition and Hamming codes on a noisy channel and for how codes are compared on real channels; [Bits, Signals, and Packets — MIT 6.02](../sources/Bits-Signals-and-Packets-MIT-6-02.lingua#r_CJFAM8V1WVZXV7DE9A1PSYCPSM), chapters 5–8; and [Principles of Digital Communication II — Forney, MIT 6.451](../sources/Principles-of-Digital-Communication-II-MIT-6-451.lingua#r_5QSY2JFFFTE2CGNTCH00YQPXC1), chapter 5 *Hard-decision and Soft-decision Decoding*.
+
+This investigation measures, by simulation and by exact formulas, how three codes from this subject perform on a binary symmetric channel, and compares them with what Shannon's theorem allows. It asks you to build encoders, a channel and decoders, to check simulations against theory, and to judge the results critically. Write your own code with fixed random seeds and keep a record that someone else could rerun. The reference values were computed in plain Python on 2026-12-10 with 400,000 information bits per point; your own runs will differ by sampling noise, which you should estimate.
+
+**Part 1: the codes and their rates.** Implement (a) the repetition code of length 3 with majority decoding (rate 1/3); (b) the Hamming code of length 7 with syndrome decoding (rate 4/7 ≈ 0.571), checking first that your generator and parity-check matrices satisfy GHᵀ = 0; and (c) the (7, 5) convolutional code with Viterbi decoding, in blocks of 1000 information bits plus two tail bits (rate 1000/2004 ≈ 0.499). Pass each encoded stream through a binary symmetric channel with crossover probability p, and count wrong information bits after decoding.
+
+**Part 2: exact formulas as checks.** For the repetition code the decoded bit error rate is exactly 3p²(1 − p) + p³. For the Hamming code the block error probability is 1 − (1 − p)⁷ − 7p(1 − p)⁶. Compare: your repetition simulation must agree with its formula within sampling error; derive, or bound, the Hamming code's bit error rate from its block error rate and check it against your simulation.
+
+**Part 3: results.** Reference decoded bit error rates, with the capacity C = 1 − H(p) of the channel:
+
+| p | capacity | repetition, rate 1/3 | Hamming, rate 0.571 | convolutional, rate 0.499 |
+| --- | --- | --- | --- | --- |
+| 0.01 | 0.919 | 2.9·10⁻⁴ (exact 2.98·10⁻⁴) | 8.1·10⁻⁴ | 6.5·10⁻⁵ |
+| 0.03 | 0.806 | 2.64·10⁻³ (exact 2.646·10⁻³) | 7.09·10⁻³ | 1.42·10⁻³ |
+| 0.05 | 0.714 | 7.27·10⁻³ (exact 7.25·10⁻³) | 1.98·10⁻² | 8.73·10⁻³ |
+| 0.1 | 0.531 | 2.79·10⁻² (exact 2.80·10⁻²) | 6.67·10⁻² | 6.53·10⁻² |
+
+The Hamming code's exact block error probabilities are 0.0020, 0.0171, 0.0444 and 0.1497 at the same p. Plot error rate against rate for each p, and add the vertical line at capacity.
+
+**Part 4: interpretation.** Answer with numbers from your own runs. Which code is best at p = 0.01, and by how much? At p = 0.05 the convolutional code, at rate 1/2, is about as reliable as the repetition code at rate 1/3: what does that trade mean for a link's throughput? At p = 0.1 the convolutional code's rate 0.499 is below capacity 0.531, yet it leaves 6.5% of the bits wrong. Explain why this does not contradict Shannon's theorem (finite length, short memory, hard decisions), and what kinds of codes close the gap (long block codes with iterative decoding, the subject of round 3). Estimate the standard error of each simulated value from the number of errors counted, and say which differences in the table are significant.
+
+**Part 5: an extension.** Concatenate the Hamming code (inner) with an interleaver and a simple outer code, or replace hard-decision Viterbi with soft decisions on a Gaussian channel, and measure the improvement. Report the change in decibels of signal-to-noise ratio needed for a bit error rate of 10⁻³ if you use the Gaussian channel.
+
+**Report and criticism.** Write a short report: the codes, the channel model, your tables against the references, the checks, the error estimates and the extension. Then criticise: real channels have bursts, not independent errors; which code would suffer most, and how would interleaving or Reed–Solomon codes over bytes help? What does a bit error rate leave out when the data are files that must be correct as a whole? Compare with [Correct symbol errors with Reed–Solomon codes and algebraic decoding](Reed-Solomon-codes-and-algebraic-decoding.lingua#r_44FBXCRQ6TK5BZJ6NQ9Z0JQWMA), [Prove the noisy-channel coding theorem](../theorems/The-noisy-channel-coding-theorem.lingua#r_1JA7M9ZNC6P8PFZ1JKHY6PK424) and the round-1 lesson [Compare codes with Shannon's limits and keep practical integrity checks in view](../coding/Shannon-limits-typical-sequences-and-practical-integrity.lingua#r_ZWET8BZT10AF0TCVGYE8BD7461).
+
+**Continue:** round 2 ends here. Return to [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611) for the unfinished scope and the next step into round 3.
+
+**Return:** [Information and coding theory](../Information-and-coding-theory.lingua#r_62S7KWB7MGVWMJ3HRKTMZJ0611).
+} r_59S17E3RSKBBF4EGSZ546SNPG2

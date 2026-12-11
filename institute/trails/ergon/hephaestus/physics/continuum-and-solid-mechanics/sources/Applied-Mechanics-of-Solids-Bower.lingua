@@ -1,0 +1,13 @@
+Import "../Continuum-and-solid-mechanics.lingua"
+
+Applied Mechanics of Solids — Allan F. Bower (@csm-bower: 0, is #reference, #part-of @csm-sources) { r_5YWWC7RMCJGJ3DHTWXHT776322
+Allan F. Bower, Brown University. Applied Mechanics of Solids. Online edition at solidmechanics.org, copyright notice dated 2012. English. [Contents](https://www.solidmechanics.org/contents.php).
+
+A graduate-level but very explicit text, used here as the second voice beside Kelly for the elasticity branch. The inspected contents include: 2 Governing Equations (2.2 shape changes, with 2.2.15 strain equations of compatibility for infinitesimal strains; 2.3 internal forces; 2.4 equations of motion and equilibrium; 2.5 work done by stresses and the principle of virtual work); 3 Constitutive Equations (3.2 Linear Elastic Material Behavior, with anisotropic elasticity in 3.2.8–3.2.12 and the orthotropic, transversely isotropic and cubic cases in 3.2.13, 3.2.14 and 3.2.16); 4 Solutions to simple boundary and initial value problems (4.1 axially and spherically symmetric solutions; 4.3 simple dynamic solutions, with 4.3.4 plane waves in an infinite solid, 4.3.5 a summary of wave speeds and 4.3.6–4.3.8 reflection, transmission and plate impact); 5 Analytical Techniques and Solutions for Linear Elastic Solids (5.1 General Principles, 5.2 Airy Function Solutions, 5.5 dynamic problems with 5.5.3 Rayleigh waves, 5.6 Energy Methods, 5.7 the Reciprocal Theorem, 5.9 Rayleigh-Ritz Method for Estimating Natural Frequencies); 10 Approximate Theories for Rods, Beams, Plates and Shells (10.3.2 straight elastic beam with small deflections, 10.3.3 beam with significant axial force, 10.4.2 buckling of a column under gravitational loading).
+
+Read it after the corresponding Kelly section; Bower uses index notation throughout and states the assumptions of each solution carefully, which is what round 2 needs. Its later chapters (plasticity, fracture, finite elements) are for round 3.
+
+The contents page shows "(c) A.F. Bower (2012)" and no open licence: free to read online, not licensed for adaptation. The contents page and the section titles named above were inspected on 2026-12-10; the site states no publisher, and no print edition is cited here. Section texts were not audited line by line.
+
+**Return:** [Continuum and solid mechanics sources — open books, course notes and a Brazilian apostila](../Sources.lingua#r_0PXHS2QBTEX4TC8AY79ZSTGFMC).
+} r_5YWWC7RMCJGJ3DHTWXHT776322

@@ -1,0 +1,66 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+Investigate degradation data and a proposed shelf life (@mpc-stability-investigation: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry, #source "../sources/ICH-Q1A-R2-Stability-Testing.lingua#r_5GG97N10D6YJJTJ063S6CTYFPY", #source "../sources/Farmacopeia-Brasileira.lingua#r_3JSKT1HJF6K34TS0NDAPV13ZXB", #source "../../../inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8") { r_5ABY0W64563ED9HTWZFJVT9P2Q
+**Read:** [Stability Testing of New Drug Substances and Products — ICH Q1A R2](../sources/ICH-Q1A-R2-Stability-Testing.lingua#r_5GG97N10D6YJJTJ063S6CTYFPY), sections 1 and 2.1 for the drug substance, the general-case storage table, the testing frequency, the significant-change criteria for a drug product in section 2.2.7.1, and the glossary entries for formal stability studies, intermediate testing and mean kinetic temperature; [Farmacopeia Brasileira, 8ª edição — Anvisa](../sources/Farmacopeia-Brasileira.lingua#r_3JSKT1HJF6K34TS0NDAPV13ZXB), the general methods for the assay technique you would use and for water determination; [Build a numerical validation argument across several kinds of evidence](../../../inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8), for what makes a computed result defensible.
+
+This is the round's investigation. You will take a degradation data set, extract a rate constant at each temperature, fit the temperature dependence, extrapolate to a storage condition, and then decide whether a proposed shelf life is supported — stating, at every step, which assumption the conclusion rests on. The chemistry is ordinary first-order kinetics, already derived in [Derive and test integrated rate laws instead of selecting a convenient straight line](../../general-chemistry/kinetics/Integrated-laws-and-estimation.lingua#r_2WZTK2PWSJ27S4PB9K0BYCAJF3) and [Explain temperature dependence and interpret an activation model](../../general-chemistry/kinetics/Temperature-activation-and-energy-distributions.lingua#r_69Y6QZ24G1QTE9TAJJM4A6WGDJ); what is new is the use to which it is put and the discipline the guideline imposes on it.
+
+The guideline's framework matters because it decides what data exist. For the general case it asks for long-term studies at 25 °C and 60 % relative humidity, or alternatively at 30 °C and 65 %, with twelve months of data at submission; an intermediate condition of 30 °C and 65 %; and an accelerated condition of 40 °C and 75 % for six months. For a drug product it defines a significant change at the accelerated condition as, among other criteria, a 5 % change in assay from its initial value, or failure to meet the acceptance criteria for degradation products, appearance, pH or dissolution. Accelerated data are not a licence to extrapolate freely: they are a screen that, when it shows significant change, calls for testing at the intermediate condition. An extrapolated shelf life is always a claim about the long-term condition, supported by the long-term data and informed by the accelerated ones.
+
+The analysis below works with three temperatures of a hypothetical solid substance assayed as a fraction of its initial content. Each temperature gives a first-order constant from a regression of the logarithm of the remaining fraction against time through the origin — through the origin because the initial assay defines the reference, so a non-zero intercept would mean a method bias rather than degradation. The Arrhenius fit then gives the activation energy and lets a constant at 25 °C be computed. The time to 90 % of the initial content, t90, follows as ln(1/0.90)/k.
+
+```python file=shelf_life.py
+
+R = 8.314462618  # J/(mol K)
+
+def rate_constant(times_days, fraction_remaining):
+    """First-order constant from ln(fraction) against time, through the origin."""
+    sxy = sum(t * math.log(f) for t, f in zip(times_days, fraction_remaining))
+    sxx = sum(t * t for t in times_days)
+    return -sxy / sxx
+
+def arrhenius(temps_k, k_values):
+    x = [1.0 / t for t in temps_k]
+    y = [math.log(k) for k in k_values]
+    n = len(x)
+    sx, sy = sum(x), sum(y)
+    slope = (n * sum(i * j for i, j in zip(x, y)) - sx * sy) / (n * sum(i * i for i in x) - sx * sx)
+    intercept = (sy - slope * sx) / n
+    return {"slope": slope, "ln_A": intercept, "Ea_kJ_mol": -slope * R / 1000.0}
+
+def k_at(fit, temp_k):
+    return math.exp(fit["ln_A"] + fit["slope"] / temp_k)
+
+STUDY = {  # accelerated and intermediate study: assay as fraction of initial
+    313.15: ([0, 30, 90, 180], [1.000, 0.965, 0.898, 0.804]),
+    323.15: ([0, 14, 30, 60], [1.000, 0.951, 0.898, 0.806]),
+    333.15: ([0, 7, 14, 30], [1.000, 0.933, 0.869, 0.740]),
+}
+ks = {t: rate_constant(*STUDY[t]) for t in sorted(STUDY)}
+fit = arrhenius(list(ks), [ks[t] for t in ks])
+k25, k30 = k_at(fit, 298.15), k_at(fit, 303.15)
+out = {
+    "k_per_day": {f"{t:.2f}": round(v, 6) for t, v in ks.items()},
+    "fit": {key: round(val, 4) for key, val in fit.items()},
+    "k_25C": k25, "k_30C": k30,
+    "t90_25C_days": math.log(1 / 0.90) / k25, "t95_25C_days": math.log(1 / 0.95) / k25,
+    "t90_30C_days": math.log(1 / 0.90) / k30,
+    "loss_6_months_40C_percent": 100 * (1 - math.exp(-ks[313.15] * 182.6)),
+    "loss_24_months_25C_percent": 100 * (1 - math.exp(-k25 * 730.5)),
+    "residual_ratios": {f"{t:.2f}": round(ks[t] / k_at(fit, t), 4) for t in ks},
+}
+print(json.dumps(out, indent=1, sort_keys=True))
+```
+
+**Results, run on 2026-12-10 with Python 3.** The first-order constants are 1.208 × 10⁻³ per day at 40 °C, 3.593 × 10⁻³ per day at 50 °C and 1.003 × 10⁻² per day at 60 °C. The Arrhenius fit gives a slope of −1.104 × 10⁴ K, an activation energy of 91.8 kJ/mol and ln A = 28.54, and reproduces the three constants to within 0.1 % — the fit looks exact because three points leave a line only one degree of freedom, which is a warning about its apparent quality rather than a measure of its reliability. Extrapolating gives k(25 °C) = 2.05 × 10⁻⁴ per day and k(30 °C) = 3.77 × 10⁻⁴ per day, so t90 at 25 °C is 514 days, about 1.41 years, and at 30 °C only 279 days. The accelerated condition loses 19.8 % of the substance in six months, far beyond the 5 % significant-change criterion, and the long-term condition loses 13.9 % in 24 months.
+
+**Conclusion and its assumptions.** A 24-month shelf life at 25 °C is not supported by these data: the model puts the assay below 90 % after about 17 months, and the accelerated study shows significant change, so intermediate-condition testing would be called for and real long-term data must decide. The conclusion rests on four assumptions, each of which can be tested. First, that the loss is first order in the substance, which the linearity of the logarithm against time supports at each temperature and which more time points would test better. Second, that one mechanism operates across the whole range, so that a single activation energy applies; a change of mechanism or of physical state — a melting excipient, a lost hydrate, a phase change — breaks the extrapolation, which is the main reason the guideline treats accelerated data as a screen. Third, that humidity and packaging are the same across conditions, since water is a reagent in most hydrolytic degradations. Fourth, that the assay measures the substance and not a degradation product with the same response; a stability-indicating method, validated for that purpose as in [Validate that a method is fit for its purpose](../../analytical-chemistry-and-chemical-quality/foundations/Validation-of-fitness-for-purpose.lingua#r_2JGF2W53Q32E4HVPSQ5JD381JV), is the precondition of the whole analysis.
+
+**Checks.** Three independent checks were run on 2026-12-10. A limiting case: given a single data pair the regression returns exactly −ln(f)/t, reproducing the hand value. A residual check: rate constants recomputed from the fitted Arrhenius line differ from the regressed ones by ratios of 1.0004, 0.9992 and 1.0004. A sensitivity check on the extrapolation: holding the 40 °C constant fixed and assuming instead an activation energy of 80 kJ/mol gives t90 = 409 days at 25 °C, while 100 kJ/mol gives 602 days, so a ±10 kJ/mol uncertainty moves the predicted shelf life by about 20 % each way. One more figure is worth keeping: at 91.8 kJ/mol a rise of 10 K from 25 °C multiplies the rate by 3.3, which is where the familiar rule of thumb about warm storage comes from, and why the mean kinetic temperature defined in the guideline's glossary is the right average for a variable climate.
+
+**Work:** run the program and reproduce the results. Then extend it in three ways. Add a second degradation pathway with its own activation energy, and find the temperature at which the pathway that dominates the accelerated study stops dominating. Replace the three-point fit with a four- or five-temperature data set of your own construction and report the slope's confidence interval, following [Use a fitted calibration without discarding coefficient uncertainty](../../../inquiry/metrology/calibration/Regression-uncertainty-and-inversion.lingua#r_33VGQWJCXFMMX2TJ245VDMHS4N). Finally, write the half-page stability conclusion you would put in a report: the proposed re-test period or shelf life, the data supporting it, the significant changes observed, what the guideline asks for next, and what you are not claiming. No laboratory work is required, and the data set here is constructed for teaching rather than taken from any product.
+
+**Continue:** this is the last round-2 lesson; round 3 continues the subject with a complete case study, regulatory science and independent investigation. Return to the entrance for the unfinished scope.
+
+**Return:** [Medicinal and pharmaceutical chemistry](../Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+} r_5ABY0W64563ED9HTWZFJVT9P2Q

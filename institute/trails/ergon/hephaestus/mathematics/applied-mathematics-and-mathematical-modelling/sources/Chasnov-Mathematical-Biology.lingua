@@ -1,0 +1,11 @@
+Import "../Applied-mathematics-and-mathematical-modelling.lingua"
+
+Mathematical Biology, lecture notes for MATH 4333 — Jeffrey R. Chasnov, HKUST (@amm-src-chasnov: 0, is #reference, #part-of @amm-sources) { r_7CT1DR9X2N69RN38ECH9H71CMH
+Jeffrey R. Chasnov. *Mathematical Biology*, lecture notes for MATH 4333 at the Hong Kong University of Science and Technology (preface signed May 2009). English. [LibreTexts edition](https://math.libretexts.org/Bookshelves/Applied_Mathematics/Mathematical_Biology_(Chasnov)). The preface says the notes are for final-year mathematics students who have taken differential equations and linear algebra, and that they may be downloaded from the author's university page; that older address was not checked.
+
+Chapters seen on the LibreTexts edition: 1 Population Dynamics; 2 Age-structured Populations; 3 Stochastic Population Growth (3.1 A Stochastic Model of Population Growth, 3.2 Asymptotics of Large Initial Populations, 3.3 Simulation of Population Growth); 4 Infectious Disease Modeling (4.1 The SI Model, 4.2 The SIS Model, 4.3 The SIR Epidemic Disease Model, 4.4 Vaccination, 4.5 The SIR Endemic Disease Model, 4.6 Evolution of Virulence); 5 Population Genetics; 6 Biochemical Reactions; 7 Sequence Alignment. Round 2 assigns chapter 4 §4.1–4.4 with the epidemic lesson and chapter 3 with the uncertainty investigation; chapter 1 is a second reading for the compartment lesson.
+
+The LibreTexts page shows a Creative Commons Attribution 3.0 licence (CC BY 3.0); the preface itself invites free use for teaching and learning. Keep the attribution to the author and the LibreTexts edition. Inspected on 2026-12-10: the LibreTexts book page, preface, and the contents pages of chapters 3 and 4; the section texts were not read for this Record.
+
+**Return:** [Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations](../Sources.lingua#r_AKDY68Z2ME4Y2JFRPY1A1K0VHN).
+} r_7CT1DR9X2N69RN38ECH9H71CMH

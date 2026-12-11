@@ -6,6 +6,8 @@ Import "sources/Introductory-Quantum-Mechanics-Fitzpatrick.lingua"
 Import "sources/Genese-da-Mecanica-Ondulatoria-Martins.lingua"
 Import "sources/Breve-historia-do-spin-Caruso-Oguri.lingua"
 Import "sources/CODATA-2022-Constants-NIST.lingua"
+Import "sources/MIT-8-06-Quantum-Physics-III.lingua"
+Import "sources/Quatro-Abordagens-Numericas-Tonhon-Madeira.lingua"
 
 Quantum mechanics sources — open books, courses, notes, Portuguese histories, and constants (@qm-sources: 0, is #chapter, #part-of @quantum-mechanics) { r_TKPNGM4RQYQ7A3Z9C6S6B6BD90
 The OpenStax modern-physics chapters are the accessible spine; MIT 8.04 supplies the undergraduate lecture course; Tong and Fitzpatrick supply concise and fuller written accounts; the two RBEF articles are the Portuguese historical companions; NIST CODATA supplies every constant. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the quantum-mechanics learning selection.
@@ -17,6 +19,11 @@ The OpenStax modern-physics chapters are the accessible spine; MIT 8.04 supplies
 - [A gênese da Mecânica Ondulatória — Roberto de Andrade Martins](sources/Genese-da-Mecanica-Ondulatoria-Martins.lingua#r_N9R97HYQQ7B0GC0ATJPQFDC0C9)
 - [Uma breve história do spin — Francisco Caruso and Vitor Oguri](sources/Breve-historia-do-spin-Caruso-Oguri.lingua#r_PC3CMZ00QRXR38JA1076MAMW42)
 - [CODATA 2022 recommended values of the fundamental constants — NIST](sources/CODATA-2022-Constants-NIST.lingua#r_Q0F47H6PYRA3WRZNTBDKXBV3TA)
+
+**Round 2 additions.** MIT 8.06 supplies the approximation methods, fine structure and identical particles; Tonhon and Madeira's Brazilian article is the Portuguese companion for the variational method and the numerical investigation. The formal lessons use the shared physics Record for MIT 8.05 named below, whose lecture-note list was read again on 10 December 2026: 1 Wave Mechanics; 2 Spin One-half, Bras, Kets, and Operators; 3 Linear Algebra: Vector Spaces and Operators; 4 Dirac's Bra and Ket Notation; 5 Uncertainty Principle and Compatible Observables; 6 Quantum Dynamics; 7 Two State Systems; 8 Multiparticle States and Tensor Products; 9 Angular Momentum; 10 Addition of Angular Momentum.
+
+- [Quantum Physics III, MIT 8.06 — Barton Zwiebach](sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1)
+- [Quatro abordagens numéricas para resolver a equação de Schrödinger independente do tempo — Tonhon and Madeira](sources/Quatro-Abordagens-Numericas-Tonhon-Madeira.lingua#r_7XCQ3FYHK2Y3HMDPSNA0BNESKN)
 
 All sources were checked on 10 December 2026 through their official pages, except Fitzpatrick’s, which was read through its LibreTexts edition because the author’s site failed a certificate check. PDFs were not opened in this round. The shared physics foundations also cite [Quantum Physics II by Barton Zwiebach MIT 8 05](../sources/Quantum-Physics-II-by-Barton-Zwiebach-MIT-8-05.lingua#r_0093B354ED191AE21C5AAA51E0), the natural continuation of 8.04. Books, notes and articles remain external links.
 

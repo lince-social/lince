@@ -4,15 +4,19 @@ Import "sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua"
 Import "sources/Applied-Analysis-Hunter-Nachtergaele.lingua"
 Import "sources/Fourier-Transform-and-its-Applications-Osgood.lingua"
 Import "sources/Analise-de-Fourier-REAMAT-UFRGS.lingua"
+Import "sources/Measure-Integration-and-Real-Analysis-Axler.lingua"
+Import "sources/Introducao-a-Teoria-da-Medida-Cabral-UFRJ.lingua"
 
 Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion (@fha-sources: 0, is #chapter, #part-of @functional-and-harmonic-analysis) { r_CHRQYS33TYPKM6EXR0HZXKA5J2
-The round-1 lessons read these sources in sections and add original explanations, worked examples and exercises. Licences differ: two sources are openly licensed for adaptation, one is open under a noncommercial licence, and two are free to read without a stated licence. Each Record says which, and what was actually inspected on 10 December 2026.
+The round-1 lessons read these sources in sections and add original explanations, worked examples and exercises. Licences differ: two sources are openly licensed for adaptation, one is open under a noncommercial licence, and two are free to read without a stated licence. Each Record says which, and what was actually inspected on 10 December 2026. Round 2 added two more: an open-access graduate text under CC BY-NC 4.0 and a Portuguese measure-theory book under CC BY-NC-SA 4.0.
 
 - [Basic Analysis II — Jiří Lebl](sources/Basic-Analysis-II-Lebl.lingua#r_2XF5RZG8TTST3F9Z8GG0YQ0DAM) — CC BY-NC-SA 4.0 or CC BY-SA 4.0; norms in finite dimensions, swapping limits, Stone–Weierstrass, Fourier series.
 - [Introduction to Functional Analysis — Casey Rodriguez, MIT 18.102](sources/Introduction-to-Functional-Analysis-MIT-18-102.lingua#r_3132K4ADR5FKFT1VCDP2WNSCND) — CC BY-NC-SA 4.0; Banach spaces, operators, Lebesgue integration, Hilbert spaces, spectral theorem.
 - [Applied Analysis — John K. Hunter and Bruno Nachtergaele](sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW) — free author-hosted chapters, no stated licence; metric, Banach and Hilbert spaces, Fourier series, operators, distributions.
 - [The Fourier Transform and its Applications — Brad G. Osgood, Stanford EE261](sources/Fourier-Transform-and-its-Applications-Osgood.lingua#r_4HVGE43F0SWFXYSCKTXKG2SRRE) — free course reader and lectures, no stated open licence; signal-oriented Fourier series and transforms.
 - [Análise de Fourier — Um Livro Colaborativo, REAMAT UFRGS](sources/Analise-de-Fourier-REAMAT-UFRGS.lingua#r_6M6K6EZC74Q41CKYPFF09KJEMD) — CC BY-SA 3.0, in Portuguese; series, spectra, Parseval, Gibbs, transform, heat and wave equations.
+- [Measure, Integration and Real Analysis — Sheldon Axler](sources/Measure-Integration-and-Real-Analysis-Axler.lingua#r_6K02E3CHAHXDEFQFZHX6FZZNP2) — Springer GTM 282, open access, CC BY-NC 4.0; Lebesgue measure, Lᵖ, Hilbert and Banach spaces, compact operators, Fourier analysis. Round 2.
+- [Introdução à Teoria da Medida e Integral de Lebesgue — Marco Cabral, UFRJ](sources/Introducao-a-Teoria-da-Medida-Cabral-UFRJ.lingua#r_6K0HNE7QSAQ3H1MW6240BCCRH8) — CC BY-NC-SA 4.0, in Portuguese; σ-algebras, Lebesgue measure, the integral and its convergence theorems. Round 2.
 
 Two sources already recorded for the shared mathematics foundation are reused rather than duplicated: [Linear Algebra Done Right by Sheldon Axler](../sources/Linear-Algebra-Done-Right-by-Sheldon-Axler.lingua#r_00F8D5FB7EBA74EA7A7E1AEA27) for inner products, adjoints and unitary maps, and [Basic Analysis I by Jiri Lebl](../sources/Basic-Analysis-I-by-Jiri-Lebl.lingua#r_00D018D5107F06EE77E9066592) for Cauchy sequences and metric spaces.
 

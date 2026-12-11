@@ -1,0 +1,11 @@
+Import "../Biochemistry.lingua"
+
+PDB-101 — Methods for Determining Structure and Molecule of the Month on hemoglobin, RCSB PDB (@bch-pdb101: 0, is #reference, #part-of @bch-sources) { r_7DDXVYFQ764FGRWPC794BJXZ0V
+RCSB Protein Data Bank. PDB-101, the educational portal of the RCSB PDB, a member of the Worldwide Protein Data Bank hosted at Rutgers, UCSD-SDSC and UCSF. Two pages are used: Guide to Understanding PDB Data: Methods for Determining Structure, and Molecule of the Month: Hemoglobin by Shuchismita Dutta and David Goodsell, May 2003, doi:10.2210/rcsb_pdb/mom_2003_5. English. [Methods for Determining Structure](https://pdb101.rcsb.org/learn/guide-to-understanding-pdb-data/methods-for-determining-structure) · [Molecule of the Month: Hemoglobin](https://pdb101.rcsb.org/motm/41).
+
+The methods guide has sections on X-ray crystallography, which supplies most PDB structures and is judged by resolution and the R-value; X-ray free-electron lasers; three-dimensional electron microscopy, whose single-particle and electron-diffraction methods can reach resolutions comparable to crystallography; microcrystal electron diffraction; NMR spectroscopy, limited to small and medium proteins and producing ensembles in which flexible regions vary; and integrative or hybrid modelling. The hemoglobin page describes the two α and two β chains, each with a heme iron binding oxygen, the resemblance of each chain to myoglobin, and cooperative binding through shape changes passed between chains, without naming the T and R states; it lists entries including 2hhb (human deoxyhemoglobin), 1hho (oxyhemoglobin), 2dhb (Perutz's horse hemoglobin) and 2hbs (sickle-cell hemoglobin).
+
+Access: free to read; neither page states a licence, and the Molecule of the Month asks to be cited by its DOI. PDB archive data are freely available. Checked on 2026-12-10: both pages, with their sections, authorship, date, DOI and listed entries. No text or image is copied into this repository.
+
+**Return:** [Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study](../Sources.lingua#r_3TWSG017QBYEP7G4YHMQF13NW2).
+} r_7DDXVYFQ764FGRWPC794BJXZ0V

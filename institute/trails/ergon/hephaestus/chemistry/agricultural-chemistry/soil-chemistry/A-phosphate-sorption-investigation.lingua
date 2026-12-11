@@ -1,0 +1,89 @@
+Import "../Agricultural-chemistry.lingua"
+
+Investigate a phosphate sorption data set by fitting and comparing isotherms (@agc-p-investigation: 0, is #chapter, #part-of @agricultural-chemistry, #source "../sources/Digging-into-Canadian-Soils.lingua#r_0TXWX7CZXX2DDYVSY9P2N6N40S", #source "../../../inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8", #agricultural-chemistry "Redox-chemistry-of-flooded-soils-and-rice-paddies.lingua#r_1TDD19WMMW72M686F836DMVHS8") { r_1FVJ18QR1VEVECCCZ3CCH1N2VH
+**Read:** [Digging into Canadian Soils — Krzic, Walley, Diochon and contributors](../sources/Digging-into-Canadian-Soils.lingua#r_0TXWX7CZXX2DDYVSY9P2N6N40S), chapter 5, the anion-adsorption section again, now with a data set in hand; [Infer a regression slope and check its residuals](../../../mathematics/statistics-and-inference/foundations/Infer-a-regression-slope-and-check-its-residuals.lingua#r_3NENN8TD8D7HD0PB5370MY4YDD) for least squares and residuals; [Build a numerical validation argument across several kinds of evidence](../../../inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8) for how to argue that a fit is computed correctly.
+
+This is the round's investigation. You will take a batch sorption data set, compute the sorbed amounts from a mass balance, fit three isotherm descriptions, compare them honestly, and turn the best one into a phosphorus requirement with its assumptions written down. The data are invented but realistic for a clayey oxide-rich soil: 2.00 g of air-dry soil shaken with 20.0 mL of 0.01 mol L⁻¹ CaCl₂ containing 2, 5, 10, 20, 40 or 80 mg P L⁻¹, then centrifuged and analysed for the phosphorus left in solution, C = 0.09, 0.22, 0.51, 1.12, 3.75 and 21.6 mg L⁻¹. Calcium chloride is the usual background electrolyte because it keeps ionic strength and flocculation constant from tube to tube, close to a soil solution.
+
+The sorbed amount follows from what disappeared from solution: S = (C₀ − C) V / m, with V in litres and m in kilograms. With V/m = 10 L kg⁻¹ the first tube gives S = (2 − 0.09) × 10 = 19.1 mg kg⁻¹. This mass balance assumes that nothing else removes phosphate (no precipitation on the tube wall, no microbial uptake) and that the soil released no phosphate of its own; a tube with C₀ = 0 measures that native release and belongs in a real experiment.
+
+The program fits the Langmuir equation twice. The traditional way linearizes it as C/S = C/Smax + 1/(K Smax) and reads Smax and K from slope and intercept. Linearization changes how errors are weighted: points at low C, where C/S is small, are compressed, while the high points dominate. The better way fits S = Smax K C/(1 + K C) directly by non-linear least squares; the program uses Gauss–Newton iterations started from the linear estimates. The Freundlich equation is fitted by regressing log S on log C. Each fit is then judged by the residual sum of squares of S itself, so that the three can be compared on one scale.
+
+```python file=p_sorption.py
+import math
+
+# Batch sorption data (invented, realistic): 2.00 g soil in 20.0 mL of 0.01 mol/L CaCl2,
+# shaken to equilibrium; C0 = initial P, C = final dissolved P, both mg P per litre.
+MASS_KG, VOLUME_L = 0.00200, 0.0200
+C0 = [2, 5, 10, 20, 40, 80]
+C = [0.09, 0.22, 0.51, 1.12, 3.75, 21.6]
+S = [(c0 - c) * VOLUME_L / MASS_KG for c0, c in zip(C0, C)]  # sorbed, mg P per kg soil
+
+def linear_fit(x, y):
+    n = len(x); mx = sum(x) / n; my = sum(y) / n
+    slope = sum((a - mx) * (b - my) for a, b in zip(x, y)) / sum((a - mx) ** 2 for a in x)
+    return slope, my - slope * mx
+
+def langmuir(c, smax, k):
+    return smax * k * c / (1 + k * c)
+
+def rss(model, params):
+    return sum((s - model(c, *params)) ** 2 for c, s in zip(C, S))
+
+# 1. Linearized Langmuir: C/S = C/Smax + 1/(K Smax)
+slope, icpt = linear_fit(C, [c / s for c, s in zip(C, S)])
+lin = (1 / slope, slope / icpt)
+
+# 2. Non-linear Langmuir by Gauss-Newton on the sorbed amounts, started from the linear fit
+smax, k = lin
+for _ in range(50):
+    jtj = [[0.0, 0.0], [0.0, 0.0]]; jtr = [0.0, 0.0]
+    for c, s in zip(C, S):
+        d_smax = k * c / (1 + k * c)
+        d_k = smax * c / (1 + k * c) ** 2
+        r = s - langmuir(c, smax, k)
+        jtj[0][0] += d_smax * d_smax; jtj[0][1] += d_smax * d_k; jtj[1][1] += d_k * d_k
+        jtr[0] += d_smax * r; jtr[1] += d_k * r
+    jtj[1][0] = jtj[0][1]
+    det = jtj[0][0] * jtj[1][1] - jtj[0][1] ** 2
+    step_smax = (jtj[1][1] * jtr[0] - jtj[0][1] * jtr[1]) / det
+    step_k = (jtj[0][0] * jtr[1] - jtj[1][0] * jtr[0]) / det
+    smax += step_smax; k += step_k
+    if abs(step_smax) < 1e-9 and abs(step_k) < 1e-12:
+        break
+nonlin = (smax, k)
+
+# 3. Freundlich: log S = log Kf + n log C
+n_f, log_kf = linear_fit([math.log10(c) for c in C], [math.log10(s) for s in S])
+freundlich = lambda c, kf, n: kf * c ** n
+fr = (10 ** log_kf, n_f)
+
+print("sorbed S, mg/kg:", [round(s, 1) for s in S])
+print("Langmuir, linearized: Smax %.0f mg/kg, K %.3f L/mg, RSS %.0f" % (lin[0], lin[1], rss(langmuir, lin)))
+print("Langmuir, non-linear: Smax %.0f mg/kg, K %.3f L/mg, RSS %.0f" % (nonlin[0], nonlin[1], rss(langmuir, nonlin)))
+print("Freundlich: Kf %.0f, n %.3f, RSS %.0f" % (fr[0], fr[1], rss(freundlich, fr)))
+
+# Use: P to raise solution P from 0.05 to 0.20 mg/L in a 0-20 cm layer of 2600 t/ha
+smax, k = nonlin
+delta = langmuir(0.20, smax, k) - langmuir(0.05, smax, k)
+print("delta S %.1f mg/kg -> %.0f kg P/ha, %.0f kg P2O5/ha" % (delta, delta * 2.6e6 / 1e6, delta * 2.6 * 141.94 / 61.948))
+print("maximum buffer capacity Smax*K %.0f L/kg" % (smax * k))
+
+# Checks: mass balance of the first point, limiting behaviour, residual signs
+assert abs(S[0] - (2 - 0.09) * 10) < 1e-9
+assert langmuir(1e6, smax, k) / smax > 0.9999
+print("residuals:", [round(s - langmuir(c, smax, k), 1) for c, s in zip(C, S)])
+```
+
+**Results, run on 2026-12-10 with Python 3.14.** Sorbed amounts: 19.1, 47.8, 94.9, 188.8, 362.5 and 584.0 mg kg⁻¹. Linearized Langmuir: Smax = 664 mg kg⁻¹, K = 0.337 L mg⁻¹, residual sum of squares 122. Non-linear Langmuir: Smax = 662 mg kg⁻¹, K = 0.336 L mg⁻¹, residual sum of squares 118, with residuals of −0.3, 2.2, −2.0, 7.8, −6.7 and 2.0 mg kg⁻¹ that change sign without a trend. Freundlich: Kf = 124, n = 0.626, residual sum of squares about 80 000, because a power law cannot bend over towards a maximum and overshoots the last point badly. Raising solution phosphorus from 0.05 to 0.20 mg L⁻¹ needs 30.7 mg kg⁻¹ of sorbed phosphorus, 80 kg P ha⁻¹ or 183 kg P₂O₅ ha⁻¹ for 2600 t of soil per hectare, and the maximum buffer capacity Smax K is 222 L kg⁻¹.
+
+**Checks.** First, an independent grid search over Smax and K, written separately, finds its least residual sum of squares, 117.6, at Smax = 662.5 mg kg⁻¹ and K = 0.3355 L mg⁻¹, agreeing with the Gauss–Newton result. Second, the data were generated from a Langmuir isotherm with Smax = 650 mg kg⁻¹ and K = 0.35 L mg⁻¹ and then perturbed by a few per cent; the fit returns values within 2 % and 4 % of those, which is the most a fit to six noisy points can promise. Third, the program asserts the mass balance of the first tube and that the fitted isotherm approaches Smax at very high concentration. These checks show the arithmetic is right; they do not show that the soil has identical sites. The requirement also inherits every limit of the previous lesson: a one-day shake misses the slow phase, so the real field requirement is larger and is calibrated in field trials.
+
+**Work:** run the program and reproduce the results. Add a tube with C₀ = 0 that ends at C = 0.03 mg L⁻¹ and correct every S for this native release; report how Smax and K change. Fit the Langmuir equation on its other common linearization, S against S/C, and compare the parameters with the non-linear fit. Estimate the uncertainty of Smax by refitting six times, each time leaving out one point, and report the range. Finally, write one paragraph stating what an agronomist may and may not conclude from this experiment about a fertiliser recommendation.
+
+Shared preparation: [Measure adsorption with isotherms and a surface area](../../surface-colloid-and-interface-chemistry/foundations/Measure-adsorption-with-isotherms-and-a-surface-area.lingua#r_5JX0JHV6W6MEV65VPVGYS92CQE) and [Account for what a separation distributes, removes, and leaves behind](../../general-chemistry/measurement/Separations-and-distribution.lingua#r_7AKDFABRZJJ53MR6EQQZ8GAW2G). This lesson applies [Explain phosphate sorption with surface complexes, isotherms and buffer capacity](Phosphate-sorption-isotherms-and-surface-complexation.lingua#r_0G7RMVEYEHVR32119F26GB9DTX).
+
+**Continue:** [Follow electrons through flooded soils and rice paddies](Redox-chemistry-of-flooded-soils-and-rice-paddies.lingua#r_1TDD19WMMW72M686F836DMVHS8).
+
+**Return:** [Agricultural chemistry](../Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+} r_1FVJ18QR1VEVECCCZ3CCH1N2VH

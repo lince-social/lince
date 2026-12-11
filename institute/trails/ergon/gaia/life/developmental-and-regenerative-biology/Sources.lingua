@@ -6,6 +6,7 @@ Import "sources/MIT-7-22-Developmental-Biology.lingua"
 Import "sources/ISSCR-Guidelines.lingua"
 Import "sources/Histologia-e-Embriologia-UECE.lingua"
 Import "sources/Lei-de-Biosseguranca.lingua"
+Import "sources/Evolutionary-Developmental-Biology-Rivera.lingua"
 
 Developmental biology sources — open textbooks, an MIT course, history, ethics, and law (@drb-sources: 0, is #chapter, #part-of @developmental-and-regenerative-biology) { r_2V7Y6EKG91NXC8VM7BT3SA7WCQ
 Kimball's unit on embryonic development and OpenStax Biology 2e give the textbook account; the MIT 7.22 calendar maps the subject's central questions; the Embryo Project Encyclopedia supplies the history of key experiments; the ISSCR guidelines and Brazil's biosafety law frame the ethics of embryo and stem-cell research; a UECE distance-learning book gives a Portuguese companion. Source links and discovery imports do not add a Record to the developmental biology learning selection.
@@ -17,8 +18,9 @@ Kimball's unit on embryonic development and OpenStax Biology 2e give the textboo
 - [Guidelines for Stem Cell Research and Clinical Translation — International Society for Stem Cell Research](sources/ISSCR-Guidelines.lingua#r_GDSY23BT5W8NB297A7VXXEP8ZY) — free to read, all rights reserved.
 - [Histologia e Embriologia Animal Comparada — Carminda Sandra B. Salmito Vanderley and Isabel Cristina Higino Santana, UECE](sources/Histologia-e-Embriologia-UECE.lingua#r_JRXJ1A3M94Q6SVS7652YBVEH53) — Portuguese, CC BY-NC-SA 3.0 BR.
 - [Lei nº 11.105, de 24 de março de 2005, artigos 5º e 6º — Lei de Biossegurança, Brasil](sources/Lei-de-Biosseguranca.lingua#r_P6Q3P9KE67XEDFTCH9K2VB5HZB) — Portuguese, official legal text.
+- [Evolutionary Developmental Biology — Ajna Rivera, LibreTexts](sources/Evolutionary-Developmental-Biology-Rivera.lingua#r_7WMRY5AY7SPHAV30MTRJB1GJCD) — CC BY-NC-SA 4.0. Added in round 2 as the comparative spine.
 
-Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the NCBI Bookshelf edition of Gilbert's *Developmental Biology* (6th edition), which returned a browser check; Tatiana Montanari's *Aula de Embrio* (UFRGS), which states no licence and was not examined in detail. Books, articles, and videos stay external links.
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Round 2 (2026-12-10) added Rivera's open evolutionary-developmental-biology book after inspecting its contents and licence, which gives round 2 the comparative and patterning reading that round 1 lacked. Gilbert's *Developmental Biology* was not retried and stays unassigned; a LibreTexts developmental-biology course shell was opened and rejected because its licence is undeclared; Brazilian embryology pages at UFRGS returned HTTP 403 and 404, so the UECE book remains the Portuguese companion. Not inspected, and therefore not assigned: the NCBI Bookshelf edition of Gilbert's *Developmental Biology* (6th edition), which returned a browser check; Tatiana Montanari's *Aula de Embrio* (UFRGS), which states no licence and was not examined in detail. Books, articles, and videos stay external links.
 
 **Return:** [Developmental and regenerative biology](Developmental-and-regenerative-biology.lingua#r_6GS132ZZM329DPZH0ZQSN84KPG).
 } r_2V7Y6EKG91NXC8VM7BT3SA7WCQ

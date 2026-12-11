@@ -6,6 +6,8 @@ Import "sources/NPTEL-Bioprocess-Engineering-Pandey.lingua"
 Import "sources/WHO-Laboratory-Biosafety-Manual.lingua"
 Import "sources/Biotecnologia-Embrapa-Faleiro.lingua"
 Import "sources/Lei-de-Biosseguranca.lingua"
+Import "sources/Microbial-Biotechnology-UH.lingua"
+Import "sources/Cultura-de-Tecidos-Embrapa.lingua"
 
 Biotechnology sources — open courses, books, biosafety guidance, and law (@bpt-sources: 0, is #chapter, #part-of @biotechnology-and-bioprocess-science) { r_0FACW9DTPX1ZXSV7KJW96E4V76
 The two OpenStax books give the biological background; the NPTEL lecture series and the MIT 10.442 calendar give the bioprocess spine from growth kinetics to recovery; the WHO manual gives the risk-based approach to biosafety; the Embrapa book and the Brazilian biosafety law give Portuguese-language context on agricultural biotechnology and on how such work is supervised in Brazil. Source links and discovery imports do not add a Record to the biotechnology learning selection.
@@ -17,8 +19,10 @@ The two OpenStax books give the biological background; the NPTEL lecture series 
 - [Laboratory biosafety manual, fourth edition — World Health Organization](sources/WHO-Laboratory-Biosafety-Manual.lingua#r_4XDQ2E97BT965VQ5JBP1JJ8FPQ) — CC BY-NC-SA 3.0 IGO.
 - [Biotecnologia: estado da arte e aplicações na agropecuária — Faleiro, Andrade, and Reis Junior](sources/Biotecnologia-Embrapa-Faleiro.lingua#r_54CYMQPH281N50Q16SJDEPCBZD) — Portuguese, CC BY-NC-ND 4.0.
 - [Lei nº 11.105, de 24 de março de 2005 — Lei de Biossegurança, Brasil](sources/Lei-de-Biosseguranca.lingua#r_723KTB3ZXNTFHVWJT678RACW03) — Portuguese, official legal text.
+- [Microbial Biotechnology: Fundamentals and Applications — Flavier, Balan, and Khan](sources/Microbial-Biotechnology-UH.lingua#r_617PD7JKT8GPMR29Y8WEQ89WWF) — CC BY-NC-SA 4.0 except where noted; opened and assigned in round 2.
+- [Cultura de tecidos: a importância desta técnica para a biotecnologia e o agronegócio — Embrapa](sources/Cultura-de-Tecidos-Embrapa.lingua#r_5TCD2XP2R3MAGRSQ04M8F830JE) — Portuguese, CC BY-NC-ND 4.0. Added in round 2.
 
-Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the open Pressbooks book *Microbial Biotechnology: Fundamentals and Applications* (University of Houston Libraries), which refused automated access; the core chapter titles of the WHO manual; and the Embrapa book's table of contents. No open bioprocess textbook could be opened; the NPTEL lectures stand in for one. Courses, books, and laws stay external links.
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Round 2 (2026-12-10) closed the largest round-1 gap: the University of Houston book *Microbial Biotechnology: Fundamentals and Applications* opened with an ordinary browser user agent, so its contents and licence were inspected and its process chapters are now assigned, giving the open textbook that round 1 lacked. A second Portuguese source, Embrapa's tissue-culture leaflet, was also inspected and added. The NPTEL lecture list was re-inspected in full, and all 56 lecture titles are recorded in its Record. Still not inspected: the core chapter titles of the WHO manual; and the Embrapa book's table of contents. The NPTEL lectures remain the bioprocess spine, now with the University of Houston book beside them. Courses, books, and laws stay external links.
 
 **Return:** [Biotechnology and bioprocess science](Biotechnology-and-bioprocess-science.lingua#r_10K65MX01R9C26JZVWQFGPMY8B).
 } r_0FACW9DTPX1ZXSV7KJW96E4V76

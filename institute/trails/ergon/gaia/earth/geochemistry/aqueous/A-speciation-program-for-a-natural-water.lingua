@@ -1,0 +1,75 @@
+Import "../Geochemistry.lingua"
+
+Investigate a natural water with a small speciation program and check it (@gch-speciation-program: 0, is #chapter, #part-of @geochemistry, #source "../sources/PHREEQC-Parkhurst-Appelo-USGS.lingua#r_H4Y257QBSQREK8EJMFGCKKRR3R", #source "../sources/Natural-Water-Chemistry-Hem-USGS.lingua#r_EY26V36HGZH1FWS7NG1TG8MGNY", #source "../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8", #geochemistry "Mineral-water-reactions-clays-and-ion-exchange.lingua#r_1NR7DN416TE8G6MM5NNMA2GETY") { r_185VS16P5E5CGGCFNMANT60FJ6
+**Read:** [PHREEQC version 3 — Parkhurst and Appelo, USGS](../sources/PHREEQC-Parkhurst-Appelo-USGS.lingua#r_H4Y257QBSQREK8EJMFGCKKRR3R), the chapters Types and Sequence of Calculations and Examples (the speciation examples); [Study and interpretation of the chemical characteristics of natural water — John D. Hem](../sources/Natural-Water-Chemistry-Hem-USGS.lingua#r_EY26V36HGZH1FWS7NG1TG8MGNY), section 3, Evaluation of water composition; [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8), for how to argue that a program is right.
+
+This is the round's investigation. You will write, run and check a small speciation program for the carbonate system of a natural water, so that the saturation indices that codes like PHREEQC print stop being black boxes. The program takes a water analysis (major ions in mmol L⁻¹, field pH and alkalinity), computes the ionic strength, the Davies activity coefficients, the carbonate species, the equilibrium CO₂ pressure and the calcite saturation index, and repeats until the ionic strength stops changing. It ignores ion pairs and complexes on purpose, which is its main limitation, and it uses the same 25 °C teaching constants as the previous lesson.
+
+The structure follows the previous two lessons. The free-ion activity of H⁺ is fixed by the measured pH. For a trial ionic strength, γ₁ and γ₂ come from the Davies equation; bicarbonate follows from the alkalinity balance with carbonate, hydroxide and hydrogen written through their equilibrium constants and activity coefficients; carbonate and dissolved CO₂ follow from K₂ and K₁. The ionic strength is then recomputed from all ions and the loop repeats. Convergence is fast because the carbonate species change the ionic strength only slightly.
+
+```python file=water_speciation.py
+import json
+import math
+
+LOG_K = {"K1": -6.35, "K2": -10.33, "KH": -1.47, "Kw": -14.0, "calcite": -8.48}  # 25 degC, teaching set
+A_DAVIES = 0.509
+
+def log_gamma(z, ionic_strength):
+    root = math.sqrt(ionic_strength)
+    return -A_DAVIES * z * z * (root / (1.0 + root) - 0.3 * ionic_strength)
+
+def speciate(ph, alkalinity_meq, ions_mmol, log_k_calcite=LOG_K["calcite"], activity=True, tol=1e-12):
+    """ions_mmol: {name: (mmol/L, charge)} for ions other than the carbonate system and H/OH."""
+    a_h = 10.0 ** -ph
+    k1, k2, kh, kw = (10.0 ** LOG_K[k] for k in ("K1", "K2", "KH", "Kw"))
+    alk = alkalinity_meq * 1e-3
+    ionic = 0.5 * sum(c * 1e-3 * z * z for c, z in ions_mmol.values()) + 0.5 * alk
+    for _ in range(200):
+        g1 = 10.0 ** log_gamma(1, ionic) if activity else 1.0
+        g2 = 10.0 ** log_gamma(2, ionic) if activity else 1.0
+        oh = kw / a_h / g1
+        h = a_h / g1
+        hco3 = (alk - oh + h) / (1.0 + 2.0 * k2 * g1 / (a_h * g2))
+        co3 = hco3 * k2 * g1 / (a_h * g2)
+        h2co3 = a_h * g1 * hco3 / k1
+        new_ionic = 0.5 * (sum(c * 1e-3 * z * z for c, z in ions_mmol.values()) + hco3 + 4 * co3 + oh + h)
+        if abs(new_ionic - ionic) < tol:
+            ionic = new_ionic
+            break
+        ionic = new_ionic
+    ca = ions_mmol["Ca"][0] * 1e-3
+    log_iap = math.log10(ca * g2) + math.log10(co3 * g2)
+    cations = sum(c * z for c, z in ions_mmol.values() if z > 0) + h * 1e3
+    anions = -sum(c * z for c, z in ions_mmol.values() if z < 0) + (hco3 + 2 * co3 + oh) * 1e3
+    return {
+        "ionic_strength": ionic, "gamma_1": g1, "gamma_2": g2,
+        "HCO3_mmol": hco3 * 1e3, "CO3_mmol": co3 * 1e3, "H2CO3_mmol": h2co3 * 1e3,
+        "DIC_mmol": (hco3 + co3 + h2co3) * 1e3,
+        "log_pCO2_atm": math.log10(h2co3 / kh),
+        "SI_calcite": log_iap - log_k_calcite,
+        "charge_balance_error_percent": 100 * (cations - anions) / (cations + anions),
+    }
+
+if __name__ == "__main__":
+    water = {"Ca": (2.0, 2), "Mg": (0.5, 2), "Na": (1.0, 1), "K": (0.1, 1), "Cl": (1.2, -1), "SO4": (0.5, -2)}
+    out = {
+        "ideal_pH7.5_alk2": speciate(7.5, 2.0, {"Ca": (1.0, 2)}, activity=False),
+        "water_pH7.4_alk4": speciate(7.4, 4.0, water),
+        "water_pH7.4_alk4_ideal": speciate(7.4, 4.0, water, activity=False),
+        "water_pH7.4_alk4_logK_8.45": speciate(7.4, 4.0, water, log_k_calcite=-8.45),
+    }
+    print(json.dumps(out, indent=1, sort_keys=True))
+```
+
+**Results, run on 2026-12-10 with Python 3.14.** For the groundwater of the activity lesson (Ca²⁺ 2.0, Mg²⁺ 0.5, Na⁺ 1.0, K⁺ 0.1, Cl⁻ 1.2 and SO₄²⁻ 0.5 mmol L⁻¹, alkalinity 4.0 meq L⁻¹, pH 7.4) the program converges to I = 0.00916 mol kg⁻¹, γ₁ = 0.906 and γ₂ = 0.673; HCO₃⁻ 3.987, CO₃²⁻ 0.0063 and dissolved CO₂ 0.322 mmol L⁻¹, DIC 4.315 mmol L⁻¹; log pCO₂ = −2.02, about 23 times atmospheric; and a calcite saturation index of +0.24, slightly supersaturated. Treated ideally, without activity corrections, the same water gives SI = +0.45: ignoring activities overstates supersaturation by about 0.2 log units, a factor of 1.6 in the ion activity product. With the other database constant for calcite, log K = −8.45, the SI is +0.21.
+
+**Checks.** First, the limiting case: with activities switched off and a charge-balanced water at pH 7.5 and alkalinity 2.0 meq L⁻¹, the program reproduces the hand values of the previous lesson exactly (HCO₃⁻ 1.994, CO₃²⁻ 0.0029, dissolved CO₂ 0.141 mmol L⁻¹, log pCO₂ −2.38). Second, residuals: a separate `python3 -I` script, starting from the converged output, confirms that log(a_H a_CO₃/a_HCO₃) = −10.33 and log(a_H a_HCO₃/a_H₂CO₃) = −6.35 to rounding, that the alkalinity sum returns 4.0 meq L⁻¹, that the ionic strength recomputed from the species equals the converged value, and that an independently coded Davies equation returns the same γ₂. Third, the charge balance of the input stays at −0.8 %. These checks show that the program solves its stated model. They do not show that the model is adequate: ion pairs such as CaSO₄⁰, CaHCO₃⁺ and CaCO₃⁰ lower free Ca²⁺ and CO₃²⁻, so a full speciation code will usually give a lower SI than this program.
+
+**Work:** run the program and reproduce the results. Add the CaSO₄⁰ ion pair: take its formation constant from the PHREEQC database you installed (record the value and file name), solve for free Ca²⁺ inside the loop, and report the change in SI. Then enter the same water in PHREEQC with the same database and compare your ionic strength, activity coefficients, log pCO₂ and SI with its output; explain each difference larger than 0.02 log units. Finally, apply the program to a real analysis from the Brazilian atlas of the Rio Doce basin, [Atlas geoquímico da bacia do rio Doce — Viglio and Cunha, Serviço Geológico do Brasil](../sources/Atlas-Geoquimico-Bacia-do-Rio-Doce-SGB.lingua#r_HJS957BQGGMHRZS25EC5CVVFA8), stating which inputs the atlas reports and which you had to assume.
+
+Iteration and convergence are discussed in [Read slope fields and approximate solutions with Euler's method](../../../../hephaestus/mathematics/differential-equations-and-dynamical-systems/foundations/Slope-fields-and-Euler-method.lingua#r_J2JRR57BPF4WTTABKCMWGJAMM9) for time stepping and, for verification in general, in the validation study above. This lesson combines [Correct concentrations to activities with ionic strength and a speciation model](Ionic-strength-activity-coefficients-and-speciation.lingua#r_006WTCAHHRVJV16QPBJQZSXCKF), [Measure alkalinity and solve the full carbonate system](Alkalinity-and-the-full-carbonate-system.lingua#r_11MACMYV6W0A5J0A7XZX49W57P) and [Judge mineral saturation from activities and an equilibrium constant](../foundations/Mineral-saturation-and-equilibrium-constants.lingua#r_KK3FMNRV9XCEQT0R9WA1GGATRF).
+
+**Continue:** [Follow mineral–water reactions into clays, ion exchange, and surface sorption](Mineral-water-reactions-clays-and-ion-exchange.lingua#r_1NR7DN416TE8G6MM5NNMA2GETY).
+
+**Return:** [Geochemistry](../Geochemistry.lingua#r_4E66G7A511KVVFHFH52AKSDXQE).
+} r_185VS16P5E5CGGCFNMANT60FJ6

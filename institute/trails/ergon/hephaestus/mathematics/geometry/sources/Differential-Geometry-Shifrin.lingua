@@ -1,0 +1,13 @@
+Import "../Geometry.lingua"
+
+Differential Geometry: A First Course in Curves and Surfaces — Theodore Shifrin (@geom-src-shifrin: 0, is #reference, #part-of @geom-sources) { r_7XFKBCRGGXKJGCNSYYT4WNC6D9
+Theodore Shifrin. *Differential Geometry: A First Course in Curves and Surfaces*. University of Georgia, author-hosted; the department PDF's title page is dated April 2021, and the author's page says the text was last mildly revised, with hyperlinks added, in October 2026. English. [Author's page](https://math.uga.edu/directory/people/theodore-shifrin) · [Department PDF](https://www.math.uga.edu/sites/default/files/inline-files/ShifrinDiffGeo.pdf).
+
+**Passages used.** Contents of the April 2021 PDF: chapter 1 *Curves* (1 *Examples, Arclength Parametrization*, 2 *Local Theory: Frenet Frame*, 3 *Some Global Results*); chapter 2 *Surfaces: Local Theory* (1 *Parametrized Surfaces and the First Fundamental Form*, 2 *The Gauss Map and the Second Fundamental Form*, 3 *The Codazzi and Gauss Equations and the Fundamental Theorem of Surface Theory*, 4 *Covariant Differentiation, Parallel Translation, and Geodesics*); chapter 3 *Surfaces: Further Topics* (1 *Holonomy and the Gauss-Bonnet Theorem*, 2 *An Introduction to Hyperbolic Geometry*, 3 *Surface Theory with Differential Forms*, 4 *Calculus of Variations and Surfaces of Constant Mean Curvature*); appendix reviewing linear algebra, calculus and differential equations. Round 2 reads chapter 1 sections 1–2 and chapter 3 section 2; chapters 2 and 3 are the round-3 spine for surfaces and the Gauss–Bonnet theorem. This closes the round-1 plan to add an open differential-geometry text.
+
+**Access terms.** The PDF's copyright notice reserves all rights to the author except duplication at nominal cost for readers who want a printed copy; the author's page asks instructors using it as a class text to charge students at most a copying fee. It is free to read but not openly licensed for adaptation. Nothing is copied here.
+
+**Inspection, 10 December 2026:** the author's page (revision note and access terms) and the PDF's title page, copyright notice, table of contents and the first pages of chapter 1 were read as extracted text. The rest of the body was not audited; the October 2026 revision on the author's Google Drive was not opened, so record which copy you read.
+
+**Return:** [Geometry sources — open axiomatic texts, Euclid, and a Brazilian olympiad workbook](../Sources.lingua#r_D9905GWC7P6T911N7EK1WJD002).
+} r_7XFKBCRGGXKJGCNSYYT4WNC6D9

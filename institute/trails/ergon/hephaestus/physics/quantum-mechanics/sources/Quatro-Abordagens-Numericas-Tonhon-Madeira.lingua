@@ -1,0 +1,11 @@
+Import "../Quantum-mechanics.lingua"
+
+Quatro abordagens numéricas para resolver a equação de Schrödinger independente do tempo — Tonhon and Madeira (@qm-tonhon-madeira: 0, is #reference, #part-of @qm-sources) { r_7XCQ3FYHK2Y3HMDPSNA0BNESKN
+Rafael Carlos Silva Tonhon and Lucas Madeira (Instituto de Física de São Carlos, Universidade de São Paulo). Quatro abordagens numéricas para resolver a equação de Schrödinger independente do tempo. Revista Brasileira de Ensino de Física, volume 46, 2024, Artigos Gerais. Português. [Article on SciELO](https://www.scielo.br/scielo.php?script=sci_arttext&pid=S1806-11172024000100477&tlng=pt) · DOI 10.1590/1806-9126-RBEF-2024-0300.
+
+A Brazilian article that presents four numerical methods for the time-independent Schrödinger equation, the shooting method, the matching method, a matrix approach and variational Monte Carlo, applies them to standard systems and compares their strengths so that students can reproduce and extend the results. Sections read on SciELO: 1 Introdução; 2 Preliminares, with 2.1 A equação de Schrödinger unidimensional, 2.2 Propriedades dos autoestados, 2.3 A simetria de paridade, 2.4 Penetração da região classicamente proibida, 2.5 A equação de Schrödinger tridimensional para potenciais esfericamente simétricos, 2.6 Soluções reais ou complexas?, 2.7 Adimensionalização and 2.8 Discretização; 3 O Método da Tentativa, with 3.1 Poço infinito and 3.2 Oscilador Harmônico; 4 O Método do Encontro; 5 Uma Abordagem Matricial; 6 O Método Variacional de Monte Carlo; 7 Conclusão; appendix A on the radial equation and its boundary conditions.
+
+SciELO states CC BY 4.0. The article page, its sections and licence were checked on 10 December 2026; only the first part of the page text was read in detail, so no result of the article is quoted. It is the Portuguese companion of the variational lesson and of the numerical investigation. Nothing is copied here.
+
+**Return:** [Quantum mechanics sources — open books, courses, notes, Portuguese histories, and constants](../Sources.lingua#r_TKPNGM4RQYQ7A3Z9C6S6B6BD90).
+} r_7XCQ3FYHK2Y3HMDPSNA0BNESKN

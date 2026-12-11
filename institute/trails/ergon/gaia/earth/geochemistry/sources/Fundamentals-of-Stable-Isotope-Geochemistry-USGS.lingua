@@ -1,0 +1,11 @@
+Import "../Geochemistry.lingua"
+
+Fundamentals of Stable Isotope Geochemistry — USGS Isotope Tracers project (@gch-usgs-isotope-fundamentals: 0, is #reference, #part-of @gch-sources) { r_6KFK2K1DCCG2ANGA1HSX7AK31S
+US Geological Survey, Isotope Tracers project. Fundamentals of Stable Isotope Geochemistry, a web review based on Kendall and Caldwell, "Fundamentals of Isotope Geochemistry", chapter 2 of Kendall and McDonnell (editors), Isotope Tracers in Catchment Hydrology (Elsevier, 1998). English. [USGS page](https://wwwrcamnl.wr.usgs.gov/isoig/res/funda.html); the book's chapter list is on the [project page for the book](https://wwwrcamnl.wr.usgs.gov/isoig/isopubs/itchinfo.html), recorded in full in [Isotope Tracers in Catchment Hydrology — Kendall and McDonnell, editors](../../environmental-systems-science/sources/Isotope-Tracers-in-Catchment-Hydrology-Kendall-McDonnell.lingua#r_4CA32F49C7EWW5CGRF7HPXJQWM).
+
+The free reading for stable-isotope systems. Read on 2026-12-10: definitions and terminology (the delta value and how to compare two samples), equilibrium and kinetic isotope effects with examples (sulfate enriched in ³⁴S relative to sulfide; heavier water isotopes enriched in the liquid on condensation; biological processes as kinetic fractionations), the fractionation factor α_A−B = R_A/R_B, typical one-standard-deviation analytical precisions (about 0.05 to 0.2 ‰ for oxygen, carbon, nitrogen and sulfur and 0.2 to 2.0 ‰ for hydrogen), and the reference scales (VSMOW for oxygen and hydrogen, VPDB for carbon and for oxygen in carbonates, CDT for sulfur, AIR for nitrogen), with guidance to report on IAEA-normalised scales.
+
+Terms: a US government web page; no licence stated; the underlying book is an Elsevier publication. Read with a plain HTTP request after the automated fetch was refused. Not copied here.
+
+**Return:** [Geochemistry sources — books, survey reports, software, courses, and reference scales](../Sources.lingua#r_DZKZ7MJFN79B8EG9HW732DKVDW).
+} r_6KFK2K1DCCG2ANGA1HSX7AK31S

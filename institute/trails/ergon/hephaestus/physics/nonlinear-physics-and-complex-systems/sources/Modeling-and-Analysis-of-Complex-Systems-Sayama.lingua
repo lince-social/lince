@@ -1,0 +1,13 @@
+Import "../Nonlinear-physics-and-complex-systems.lingua"
+
+Introduction to the Modeling and Analysis of Complex Systems — Hiroki Sayama (@nlp-sayama: 0, is #reference, #part-of @nlp-sources) { r_0768B1K288MVYR75C830XZS5P5
+Hiroki Sayama, Binghamton University, State University of New York. Introduction to the Modeling and Analysis of Complex Systems. Open SUNY Textbooks (Milne Open Textbooks); LibreTexts edition, last modified 30 April 2024. English. [LibreTexts book](https://math.libretexts.org/Bookshelves/Scientific_Computing_Simulations_and_Modeling/Introduction_to_the_Modeling_and_Analysis_of_Complex_Systems_(Sayama)).
+
+An open textbook that teaches complex systems by building and analysing models with short programs. Its nineteen chapters run from modelling fundamentals and dynamical systems (chapters 1–9, with 7 Continuous-Time Models II - Analysis and 8 Bifurcations) through cellular automata and continuous field models (11–14) to networks and agent-based models (15–19). Sections inspected for round 2: 7.1 Finding Equilibrium Points, 7.2 Phase Space Visualization, 7.3 Variable Rescaling of Continuous-Time Models, 7.4 Asymptotic Behavior of Continuous-Time Linear Dynamical Systems, 7.5 Linear Stability Analysis of Nonlinear Dynamical Systems; 8.1–8.4, including 8.3 Hopf Bifurcations in 2-D Continuous-Time Models; 14.1 Finding Equilibrium States, 14.2 Variable Rescaling, 14.3 Linear Stability Analysis of Continuous Field Models, 14.4 Linear Stability Analysis of Reaction-Diffusion Systems; 17.1–17.7 on network size, density and percolation, shortest path length, centralities, clustering, degree distribution, assortativity and community structure; 18.1–18.6 on dynamics on networks, diffusion, synchronizability and mean-field approximations on random and scale-free networks.
+
+It is the main text for round 2's flows, pattern and network lessons, and it fills round 1's recorded gap of an open source on pattern formation and networks.
+
+The LibreTexts page shows CC BY-NC-SA 3.0. The book's chapter list, licence and the section titles above were inspected on 2026-12-10; the section texts were not audited.
+
+**Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
+} r_0768B1K288MVYR75C830XZS5P5

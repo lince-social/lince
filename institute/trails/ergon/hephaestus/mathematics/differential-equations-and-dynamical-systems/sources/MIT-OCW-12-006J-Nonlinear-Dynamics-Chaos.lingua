@@ -1,0 +1,11 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Nonlinear Dynamics: Chaos, MIT 12.006J, Fall 2022 — Daniel Rothman, MIT OpenCourseWare (@deds-src-mit12006: 0, is #reference, #part-of @deds-sources) { r_71E83Y6NX7Z4W32YP36J62KBHE
+Daniel Rothman. *12.006J Nonlinear Dynamics: Chaos*, Fall 2022, an undergraduate course offered jointly by MIT's departments of Earth, Atmospheric and Planetary Sciences, Mathematics and Mechanical Engineering. Massachusetts Institute of Technology: MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/12-006j-nonlinear-dynamics-chaos-fall-2022/) · [Lecture notes](https://ocw.mit.edu/courses/12-006j-nonlinear-dynamics-chaos-fall-2022/pages/lecture-notes/).
+
+The course introduces nonlinear dynamics and chaos in dissipative systems through simple models, their mathematical theory, natural phenomena and data analysis. Lecture-note entries seen: 1 Introduction to Nonlinear Dynamics: Chaos; 2–3 Flows and Bifurcations in One Dimension; 4–5 Pendulum and Stability in Two Dimensional Systems; 6–7 Dissipation and Contraction of Volumes in Phase Space; 8–9 Forced Oscillators and Limit Cycles; 10–11 Bifurcations in Two Dimensions; 12–14 Spectral Analysis for Dynamical Systems; 15–16 Poincaré Sections; 17–18 Fluid Dynamics and Rayleigh-Benard Convection; 19 Introduction to Strange Attractors; 20–21 Lorenz Equations; 22 Hénon Attractor; 23 Fractal Dimension; 24 Lyapunov Exponents; 25–27 Period Doubling Route to Chaos; 28 Intermittency (and Quasiperiodicity). Round 2 assigns notes 2–11, 24 and 25–27; the strange-attractor, fractal and spectral notes belong to round 3.
+
+The course page links Creative Commons BY-NC-SA 4.0 as its licence. Inspected on 2026-12-10: the course home and the lecture-notes page; the note PDFs were not opened for this Record. An older offering under the numbers 18.353J/12.006J (Fall 2012) also exists on OpenCourseWare and was not used.
+
+**Return:** [Differential equations and dynamical systems sources — open textbooks, a course, a monograph and a Brazilian text](../Sources.lingua#r_MQ6FM72NEAZJPX3W4X2KFMGQ66).
+} r_71E83Y6NX7Z4W32YP36J62KBHE

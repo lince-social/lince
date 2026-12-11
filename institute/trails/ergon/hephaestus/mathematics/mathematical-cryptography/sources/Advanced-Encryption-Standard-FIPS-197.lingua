@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+FIPS 197 Advanced Encryption Standard — NIST, 2001, updated 2023 (@mcr-fips197: 0, is #reference, #part-of @mcr-sources) { r_1BJF62Y2YJX1QGG4DJHVJJB9C2
+National Institute of Standards and Technology. **FIPS PUB 197: Advanced Encryption Standard (AES)**. Published 26 November 2001; updated 9 May 2023 (FIPS 197-upd1). English. [Publication page](https://csrc.nist.gov/pubs/fips/197/final).
+
+**Access:** a free federal standard, downloadable from the publication page.
+
+**Inspected on 10 December 2026:** the publication page only: its dates, the planning note of 9 May 2023 saying that the update makes no technical change to the algorithm and consists of editorial improvements (modernized front matter, more consistent terms and symbols, diagrams of the three key schedules, updated references), and the abstract recalling NIST's selection of the algorithm in 2000. The standard's text was not read for this trail.
+
+**How to use it:** the block-cipher lesson treats AES as a black-box permutation on 128-bit blocks with 128-, 192- or 256-bit keys and studies what modes do with it. Readers who want the internal structure (substitution, row shifts, column mixing, key schedule) should read the standard itself; that internal design is not part of this round.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_1BJF62Y2YJX1QGG4DJHVJJB9C2

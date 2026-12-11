@@ -1,0 +1,13 @@
+Import "../Game-theory-and-decision-theory.lingua"
+
+A Course in Game Theory — Martin J. Osborne and Ariel Rubinstein (@gtd-src-osborne-rubinstein: 0, is #reference, #part-of @gtd-sources) { r_711R22E384KRSJCZ1B6EXJXV3P
+Martin J. Osborne and Ariel Rubinstein. *A Course in Game Theory*. MIT Press, Cambridge, Massachusetts, 1994. English. [Book page with the table of contents, University of Toronto](https://www.economics.utoronto.ca/osborne/cgt/) · [Contents](https://www.economics.utoronto.ca/osborne/cgt/TOC.html) · [Rubinstein's page of free books](https://arielrubinstein.tau.ac.il/books.html).
+
+**Passages used.** From the contents page: Part I *Strategic Games* — chapter 2 *Nash Equilibrium* (2.4 *Existence of a Nash Equilibrium*, 2.5 *Strictly Competitive Games*, 2.6 *Bayesian Games: Strategic Games with Imperfect Information*), chapter 3 *Mixed, Correlated, and Evolutionary Equilibrium* (3.4 *Evolutionary Equilibrium*); Part II — chapter 7 *Bargaining Games* (7.2 *A Bargaining Game of Alternating Offers*, 7.3 *Subgame Perfect Equilibrium*) and chapter 8 *Repeated Games* (8.5 *Trigger Strategies: Nash Folk Theorems*, the perfect folk theorems for the limit-of-means, overtaking and discounting criteria, 8.10 *Finitely Repeated Games*); Part III — chapter 11 *Extensive Games with Imperfect Information* and chapter 12 *Sequential Equilibrium* (12.3 *Games with Observable Actions: Perfect Bayesian Equilibrium*, 12.5 *Trembling Hand Perfect Equilibrium*); Part IV *Coalitional Games* — chapter 13 *The Core*, chapter 14 *Stable Sets, the Bargaining Set, and the Shapley Value*, chapter 15 *The Nash Solution* (including 15.4 *The Nash Solution and the Bargaining Game of Alternating Offers*). The contents page itself numbers some sections twice or out of order (for example two sections labelled 8.2 and several labelled 14.1); the lessons cite section titles where the numbers are unreliable. The book is rigorous and concise, at the level of a first graduate course.
+
+**Access terms.** The authors' pages state that the full text is freely available in PDF form after registration on their sites. No Creative Commons or other licence is stated; the book remains under the publisher's copyright. Link to it, do not copy it.
+
+**Inspection, 10 December 2026:** the Toronto book page, the full contents page and Rubinstein's books page (free after registration) were read. The PDF was not downloaded, since it requires registration, so the chapter bodies were not audited.
+
+**Return:** [Game theory and decision theory sources — open books, recorded lectures, and encyclopedia surveys](../Sources.lingua#r_6JTH62E5XJS08DK5YVCEWJ0E5V).
+} r_711R22E384KRSJCZ1B6EXJXV3P

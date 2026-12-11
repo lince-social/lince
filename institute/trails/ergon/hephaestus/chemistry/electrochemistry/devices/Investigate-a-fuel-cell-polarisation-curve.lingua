@@ -1,0 +1,35 @@
+Import "../Electrochemistry.lingua"
+
+Investigate a fuel-cell polarisation curve (@echem-polarisation-investigation: 0, is #chapter, #part-of @electrochemistry, #source "../sources/Fuel-Cells-DoITPoMS.lingua#r_6NQKF28CYAZT99H58JH7RMF2PM", #source "../sources/Electrochemical-Energy-Systems-MIT-10-626.lingua#r_2A16N4ETSA34X3HYAWHFHNXKDT") { r_64KNW2QHJBHPTTBF4N0FKZQZFM
+**Read:** [Fuel Cells — DoITPoMS teaching package, University of Cambridge](../sources/Fuel-Cells-DoITPoMS.lingua#r_6NQKF28CYAZT99H58JH7RMF2PM), the PEMFC page Efficiency and reaction conditions; [Electrochemical Energy Systems — Martin Bazant, MIT 10.626, Spring 2014](../sources/Electrochemical-Energy-Systems-MIT-10-626.lingua#r_2A16N4ETSA34X3HYAWHFHNXKDT), sessions 18 Butler-Volmer Equation, 25 Concentration Polarization and 37 Scaling Analysis of Energy Storage, for the forms of each loss.
+
+This is the branch's investigation. Its question: given a measured polarisation curve, how much can you honestly say about the separate losses inside the cell? It joins the kinetics, transport and device lessons and ends with criticism of what a fit can and cannot identify.
+
+**The model.** Write the cell voltage as V = E_r − b log₁₀(i/i₀) − iR + B ln(1 − i/i_L), with E_r the reversible voltage at operating conditions, b the Tafel slope of the oxygen electrode, i₀ its apparent exchange current density on a geometric basis, R the area-specific resistance, and B and i_L the size and limiting current of the transport loss. Notice at once that E_r and i₀ enter only through the combination K = E_r + b log₁₀ i₀: the data can fix K, not both.
+
+**The data.** A cell of 1 cm² was modelled with E_r = 1.18 V (an assumed value, roughly the reversible voltage near 80 °C with humidified gases), b = 0.070 V per decade, i₀ = 1 × 10⁻⁶ A cm⁻², R = 0.10 Ω cm², B = 0.050 V and i_L = 1.6 A cm⁻², then each voltage was offset by a fixed few millivolts to stand in for measurement scatter and rounded to the millivolt. Current density in A cm⁻² and voltage in V:
+
+| i | 0.01 | 0.02 | 0.05 | 0.1 | 0.2 | 0.4 | 0.6 | 0.8 | 1.0 | 1.2 | 1.4 | 1.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| V | 0.901 | 0.873 | 0.845 | 0.815 | 0.785 | 0.732 | 0.694 | 0.649 | 0.612 | 0.567 | 0.504 | 0.460 |
+
+These are constructed data, not a published measurement, so that every answer can be checked against the generating values.
+
+**Part 1: first look.** Compute power density iV and higher-heating-value efficiency V/1.481 for every point. You should find the power rising to 0.706 W cm⁻² at 1.4 A cm⁻², where efficiency is only 34.0 %, and efficiency of 60.8 % at 0.01 A cm⁻². Choose and justify an operating point.
+
+**Part 2: a naive Tafel fit.** Fit a straight line of V against log₁₀ i to the four points from 0.01 to 0.1 A cm⁻² only. The slope comes out at 84 mV per decade, not the 70 mV used to make the data, because the ohmic drop is not negligible even at 0.1 A cm⁻². Correct each point by adding iR with a trial R and refit; show how the slope depends on the R you assume.
+
+**Part 3: the full fit.** Fit all five parameters K, b, R, B and i_L by nonlinear least squares, and report standard errors and the correlation matrix. A Levenberg–Marquardt fit written in plain Python gives K = 0.7586 ± 0.0053 V, b = 0.0708 ± 0.0033 V per decade, R = 0.094 ± 0.019 Ω cm², B = 0.056 ± 0.017 V and i_L = 1.62 ± 0.05 A cm⁻², with residuals of 2.7 mV root mean square. The correlation of R with B is −0.97, of B with i_L +0.98, and of K with b −0.97: the data cannot cleanly tell ohmic loss from transport loss. With E_r fixed at 1.18 V, the fitted K gives i₀ = 1.1 × 10⁻⁶ A cm⁻²; had you assumed E_r = 1.19 V instead, the same fit would give 8.0 × 10⁻⁷, a reminder that i₀ inherits every error in E_r. At 1.0 A cm⁻² the fit attributes 0.421 V to activation, 0.094 V to resistance and 0.054 V to transport.
+
+**Part 4: break the correlation.** Propose an independent measurement that would fix one parameter. High-frequency impedance at each current, as in the impedance lesson, measures R directly; repeat the fit with R fixed at a value you choose and show how the uncertainties of B and i_L shrink. Then explain what changing the oxygen partial pressure or using oxygen instead of air would change in the curve, and which parameter that experiment isolates.
+
+**What to hand in.** Code, plots of the data, fit and residuals; the fitted parameters with uncertainties and correlations, with and without fixed R; a loss breakdown at your chosen operating point; and a one-page criticism separating what the data determine, what depends on assumed values (E_r, the geometric area basis), and what the model form itself assumes (one Tafel slope over the whole range, a single resistance, a single transport term).
+
+**Work:** derive the transport term B ln(1 − i/i_L) from the Nernst equation for a reactant whose surface concentration falls linearly with current, and state what B should equal on that argument. Then find a published polarisation curve for a PEM fuel cell from a source you can cite, fit the same model, and compare the correlations you obtain with those above.
+
+**Shared foundations.** Fitting with uncertainties is in [Fit a model by least squares and report parameter uncertainties](../../../physics/computational-physics/data-and-investigation/Fit-a-model-by-least-squares-and-report-parameter-uncertainties.lingua#r_63CGWZ953MVPRRTBAE9S3B88WT); separating approximation from a precise answer to the wrong model is the chemistry core's [Separate approximation error from a precise solution of the wrong equations](../../core/Separate-approximation-error-from-a-precise-solution-of-the-wrong-equations.lingua#r_00CD6128D8573946F02DAF4D5B). The losses come from [Electrode kinetics: overpotential, the Butler–Volmer equation and Tafel analysis](../dynamics/Electrode-kinetics-overpotential-Butler-Volmer-and-Tafel.lingua#r_6F95WNWQD18EXHKGXQMJ55Y0V1), [Mass transport, limiting current and voltammetry](../dynamics/Mass-transport-limiting-current-and-voltammetry.lingua#r_6FZXTTN4RNEHAWD7Z0G1TX93S7), [Electrochemical impedance spectroscopy and the Randles circuit](../interfaces/Electrochemical-impedance-spectroscopy-and-the-Randles-circuit.lingua#r_179X8TVTP9VEZT5WP8VN76RBFD) and [Fuel cells and water electrolysers: polarisation, efficiency and materials](Fuel-cells-and-water-electrolysers-polarisation-efficiency-and-materials.lingua#r_4JYQ8FWTVHER39SQ8654M1C2S3).
+
+**Continue:** round 2 ends here. Round 3 continues with porous-electrode modelling, photoelectrochemistry, bioelectrochemistry and an independent investigation; meanwhile return to [Electrochemistry](../Electrochemistry.lingua#r_7AEG85VZY7JMWJZEPMWM8SCNNB) for the unfinished scope, or follow [Batteries and electrochemical energy systems](../../../engineering/batteries-and-electrochemical-energy-systems/Batteries-and-electrochemical-energy-systems.lingua#r_4ZQSGM9SAQTV827SQCE8Q1D419) into applied work.
+
+**Return:** [Electrochemistry](../Electrochemistry.lingua#r_7AEG85VZY7JMWJZEPMWM8SCNNB).
+} r_64KNW2QHJBHPTTBF4N0FKZQZFM

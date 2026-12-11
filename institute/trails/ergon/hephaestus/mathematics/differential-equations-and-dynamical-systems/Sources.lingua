@@ -4,6 +4,8 @@ Import "sources/Trench-Elementary-Differential-Equations.lingua"
 Import "sources/MIT-OCW-18-03SC-Differential-Equations.lingua"
 Import "sources/Teschl-ODE-and-Dynamical-Systems.lingua"
 Import "sources/Santos-Introducao-EDO-UFMG.lingua"
+Import "sources/MIT-OCW-12-006J-Nonlinear-Dynamics-Chaos.lingua"
+Import "sources/Santos-Equacoes-Diferenciais-Parciais-UFMG.lingua"
 
 Differential equations and dynamical systems sources — open textbooks, a course, a monograph and a Brazilian text (@deds-sources: 0, is #chapter, #part-of @differential-equations-and-dynamical-systems) { r_MQ6FM72NEAZJPX3W4X2KFMGQ66
 Lebl's notes are the reading spine; Trench supplies extra exercises, MIT 18.03SC lectures and graded problems, Teschl the graduate-level theory for later rounds, and Santos a complete Brazilian Portuguese text. The lessons add original explanations, checked worked examples and exercises. Source links do not add a Record to the `differential-equations-and-dynamical-systems` learning selection.
@@ -13,6 +15,8 @@ Lebl's notes are the reading spine; Trench supplies extra exercises, MIT 18.03SC
 - [Differential Equations, MIT 18.03SC, Fall 2011 — MIT OpenCourseWare](sources/MIT-OCW-18-03SC-Differential-Equations.lingua#r_P796SR6EKKHAAA3K7H2Z776N80)
 - [Ordinary Differential Equations and Dynamical Systems — Gerald Teschl](sources/Teschl-ODE-and-Dynamical-Systems.lingua#r_PHQ4M4T8KVP9Y8TDJCSJ1F9P6E)
 - [Introdução às Equações Diferenciais Ordinárias — Reginaldo J. Santos, UFMG](sources/Santos-Introducao-EDO-UFMG.lingua#r_Q641FDNM0B26N7DWDK5BZ7TJ0P)
+- [Nonlinear Dynamics: Chaos, MIT 12.006J, Fall 2022 — Daniel Rothman, MIT OpenCourseWare](sources/MIT-OCW-12-006J-Nonlinear-Dynamics-Chaos.lingua#r_71E83Y6NX7Z4W32YP36J62KBHE): bifurcations, limit cycles, period doubling and Lyapunov exponents (round 2).
+- [Equações Diferenciais Parciais: Uma Introdução — Reginaldo J. Santos, UFMG](sources/Santos-Equacoes-Diferenciais-Parciais-UFMG.lingua#r_71KGC32BMJRSJ2VD604VHQTX1Q): Brazilian Portuguese text on Fourier series and the heat, wave and Laplace equations (round 2).
 
 Two source Records of sibling Mathematics subjects are also cited rather than duplicated: [Calculus, Volumes 1, 2 and 3 — Strang, Herman and contributors, OpenStax](../calculus-and-vector-analysis/sources/OpenStax-Calculus-Volumes-1-3.lingua#r_G0KR065M49AAJVS29PGA2QQ6Z8), for Volume 2 chapter 4 Introduction to Differential Equations and Volume 3 chapter 7 Second-Order Differential Equations; and [Equações de Diferenças e Sistemas com Aplicações Biológicas — Geraldo Lúcio Diniz, SBMAC](../applied-mathematics-and-mathematical-modelling/sources/Diniz-Equacoes-de-Diferencas-SBMAC.lingua#r_BYGW8TFHZW74J6TAV9RE72WWR8), for discrete dynamics.
 

@@ -1,0 +1,95 @@
+Import "../Hydrology-and-water-science.lingua"
+
+Investigate a conceptual rainfall–runoff model by calibrating and testing it (@hydro-rainfall-runoff-model: 0, is #chapter, #part-of @hydrology-and-water-science, #source "../sources/Hydrology-of-catchments-rivers-and-deltas-TU-Delft.lingua#r_2QTHCWXE9W57T5VDV18W09TSM6", #source "../sources/FAO-56-Crop-Evapotranspiration.lingua#r_2S1H58T0VBK49R6BZCM7JV3SQE", #source "../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8") { r_5QDCWJGG973A4SWTKQE618S3JJ
+**Read:** [Hydrology of catchments, rivers and deltas — TU Delft OpenCourseWare reader](../sources/Hydrology-of-catchments-rivers-and-deltas-TU-Delft.lingua#r_2QTHCWXE9W57T5VDV18W09TSM6), chapters 1, Catchment and water balance, 2, Precipitation and runoff, and 6, Flow paths, read again as the physical basis of each store in the model; [Build a numerical validation argument across several kinds of evidence](../../../../hephaestus/inquiry/reproducible-computation/numerics/A-numerical-validation-study.lingua#r_7EY9S6DXHFHSJAGA30W35A4ZD8) and [Validate the intended use and verify the particular implementation](../../../../hephaestus/inquiry/metrology/calibration/Validation-and-verification.lingua#r_696ZGSGKBG8BPXN1MF2RZNK69W), for the difference between verifying a program and validating a model.
+
+This is the round's investigation. You will build, verify, calibrate and test a small daily rainfall–runoff model of the kind used for water-resources planning and flood forecasting, and then ask what its calibration does and does not prove. The model is *conceptual*: it represents the catchment as a few connected stores, each a cartoon of a real process met earlier in the subject. A soil store of capacity S_max receives rain; the fraction of rain that becomes quick runoff grows with soil wetness as (S/S_max)^β, a saturated-area idea; evapotranspiration draws on the soil at the potential rate when it is wet and less when it is dry; a full soil overflows; and the soil drains slowly to groundwater. Quick runoff and drainage pass through two linear reservoirs — the recession of round 1 — whose outflows add to make the streamflow.
+
+The data are synthetic, so that the truth is known: six years of daily rain from a seeded random generator with a wet summer, a seasonal potential evapotranspiration, and "observed" flow made by running the model with known parameters (S_max = 150 mm, β = 2) and multiplying each day by a random gauge error of about 10 %. The first year is a warm-up that lets the stores forget their arbitrary starting values; years 2–4 calibrate; years 5–6 validate. Fit is measured by the Nash–Sutcliffe efficiency, NSE = 1 − Σ(sim − obs)²/Σ(obs − mean)², which is 1 for a perfect fit and 0 for a model no better than the mean flow.
+
+```python file=bucket_model.py
+import math
+import random
+
+def climate(years=6, seed=7):
+    """Synthetic daily rain (mm) and potential evapotranspiration (mm) with a wet summer."""
+    rng = random.Random(seed)
+    rain, pet = [], []
+    for day in range(365 * years):
+        season = math.cos(2 * math.pi * (day % 365) / 365)       # +1 in January, -1 in July
+        p_wet = 0.45 + 0.25 * season                              # chance of a wet day
+        rain.append(rng.expovariate(1 / (9 + 4 * season)) if rng.random() < p_wet else 0.0)
+        pet.append(3.5 + 1.5 * season)
+    return rain, pet
+
+def run(rain, pet, smax, beta, kp=0.02, kf=0.3, ks=0.03, area_km2=100.0):
+    """Two-store conceptual model. Returns discharge in m3/s and a water-balance residual in mm."""
+    s, fast, slow = 0.5 * smax, 0.0, 10.0
+    start = s + fast + slow
+    q_mm, et_total = [], 0.0
+    for p, e in zip(rain, pet):
+        runoff = p * (s / smax) ** beta          # saturated-area runoff, grows as the soil wets
+        s += p - runoff
+        et = min(s, e * min(1.0, s / (0.7 * smax)))
+        s -= et
+        excess = max(0.0, s - smax)              # a full soil overflows
+        s -= excess
+        perc = kp * s                            # slow drainage to groundwater
+        s -= perc
+        fast += runoff + excess
+        slow += perc
+        qf, qs = kf * fast, ks * slow            # linear reservoirs
+        fast -= qf
+        slow -= qs
+        q_mm.append(qf + qs)
+        et_total += et
+    residual = sum(rain) - et_total - sum(q_mm) - ((s + fast + slow) - start)
+    to_m3s = area_km2 * 1e6 / 1000 / 86400
+    return [q * to_m3s for q in q_mm], residual
+
+def nse(sim, obs):
+    mean = sum(obs) / len(obs)
+    return 1 - sum((s - o) ** 2 for s, o in zip(sim, obs)) / sum((o - mean) ** 2 for o in obs)
+
+rain, pet = climate()
+truth, residual = run(rain, pet, smax=150.0, beta=2.0)
+noise = random.Random(11)
+observed = [q * math.exp(noise.gauss(0, 0.10)) for q in truth]   # 10 % multiplicative gauge error
+
+cal = slice(365, 4 * 365)          # year 1 is warm-up; years 2-4 calibrate
+val = slice(4 * 365, 6 * 365)      # years 5-6 validate
+best = None
+for smax in range(60, 301, 5):
+    for beta in [0.5 + 0.25 * k for k in range(15)]:
+        sim, _ = run(rain, pet, float(smax), beta)
+        score = nse(sim[cal], observed[cal])
+        if best is None or score > best[0]:
+            best = (score, smax, beta)
+score, smax, beta = best
+sim, res = run(rain, pet, float(smax), beta)
+print(f"water-balance residual of the true run: {residual:.2e} mm")
+print(f"calibrated smax = {smax} mm, beta = {beta}; NSE calibration {score:.3f}, validation {nse(sim[val], observed[val]):.3f}")
+print(f"NSE of the true parameters against the noisy record: {nse(truth[cal], observed[cal]):.3f}")
+print(f"mean rain {sum(rain) / 6:.0f} mm/yr, mean flow {sum(truth) / len(truth):.2f} m3/s, runoff ratio {sum(truth) * 0.864 / sum(rain):.2f}")
+near = []
+for smax2 in range(60, 301, 5):
+    for beta2 in [0.5 + 0.25 * k for k in range(15)]:
+        s2, _ = run(rain, pet, float(smax2), beta2)
+        if nse(s2[cal], observed[cal]) >= score - 0.01:
+            near.append((smax2, beta2))
+print(f"parameter sets within 0.01 of the best NSE: {len(near)}; smax {min(n[0] for n in near)}-{max(n[0] for n in near)} mm,"
+      f" beta {min(n[1] for n in near)}-{max(n[1] for n in near)}")
+```
+
+**Results and checks.** Run with CPython 3, the program reports a water-balance residual of −1.2 × 10⁻¹¹ mm over six years — rain, evapotranspiration, flow and the change in storage close to rounding error, the first verification. The synthetic climate has a mean rain of 1655 mm per year and gives a mean flow of 2.60 m³ s⁻¹ from 100 km², a runoff ratio of 0.50. Calibration by grid search recovers S_max = 150 mm and β = 2.0 exactly, with NSE = 0.976 in calibration and 0.974 in validation; the true parameters themselves score 0.976 against the noisy record, so the gauge error, not the model, limits the fit. With the noise switched off, the search returns the true parameters with NSE = 1.000 — the second verification, showing that the search and the scoring are correct. Separately, the realised wet-day fraction is 0.47 and the mean potential evapotranspiration 3.5 mm per day, as designed. These checks were run in a separate `python3 -I` session.
+
+**What the calibration proves.** Thirty-six parameter pairs score within 0.01 of the best NSE, spanning S_max from 120 to 185 mm and β from 1.75 to 2.25. Many models are almost equally good, an *equifinality* that grows with every extra parameter and with real, structurally imperfect models. A high NSE in validation shows that the model reproduces this catchment's flows under similar climate; it does not show that its stores are the real ones or that it will predict a drier future, a land-use change or a flood larger than any in the record. Here the model was right by construction; with real data the next step would be to test it where it is weakest — low flows, a different decade, a neighbouring catchment.
+
+**Work:** run the program, then (1) calibrate kf as a third parameter and report how the spread of acceptable S_max changes; (2) score the model with NSE on the logarithms of flow, which weights low flows, and compare the best parameters; (3) change the climate of years 5–6 by reducing rain by 20 % and report how the calibrated and the true models differ there; (4) replace the synthetic data with a real catchment from Hidroweb, with ETo from the Penman–Monteith lesson, and write a page on what the calibrated parameters mean and what they do not.
+
+The linear reservoirs come from [Separate baseflow and relate streams to groundwater](../foundations/Baseflow-groundwater-and-stream-exchange.lingua#r_4160SPKACK6B794YXZCCHEW1D1); the water balance from [Draw a catchment and close its water balance](../foundations/Catchments-and-the-water-balance.lingua#r_3P4WWK3NTP3R75M4BFKZMZTWJN); stores and time scales in linear systems from [Connect compartments into a linear system and read its time scales from eigenvalues](../../../../hephaestus/mathematics/applied-mathematics-and-mathematical-modelling/models/Compartment-models-and-linear-stability.lingua#r_2Q9RQJ589VQRGBRSSB766CCJEK); and calibration as an inverse problem from [Pose a geophysical inverse problem with a forward model, a misfit, and least squares](../../geophysics/inversion/Forward-models-misfit-and-least-squares.lingua#r_00KYCEN5HY758QR5FB5SC7N2JW). A comparable two-box investigation in climate science is [Investigate transient and equilibrium warming with a two-box energy balance model](../../climate-science/models/A-two-box-energy-balance-model-investigation.lingua#r_5E1YSW0C3BN3KTRMF6W6W2G5PA).
+
+**Continue:** this is the last round-2 lesson. Round 3 will continue with model calibration under uncertainty, remote sensing of water and an independent catchment study; until then return to [Hydrology and water science](../Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+
+**Return:** [Hydrology and water science](../Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25).
+} r_5QDCWJGG973A4SWTKQE618S3JJ

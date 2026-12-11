@@ -1,0 +1,13 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+
+A influência do pH na reologia de polpas de caulim — Cunha, Torem e D'Abreu, REM (@smc-cunha: 0, is #reference, #part-of @smc-sources) { r_6J63EB1WXP0QJ47NMYYVGYFBFZ
+Fabíola Oliveira da Cunha, Mauricio Leonardo Torem e José Carlos D'Abreu (Departamento de Ciência dos Materiais e Metalurgia, PUC-Rio). A influência do pH na reologia de polpas de caulim. REM: Revista Escola de Minas, Ouro Preto, v. 60, n. 3, pp. 505–511, julho–setembro de 2007; recebido em 25/08/2006, aprovado em 22/11/2006. Português brasileiro, com resumo em inglês ("The influence of pH on the rheology of kaolin pulps"). [Registro na Redalyc](http://www.redalyc.org/articulo.oa?id=56416458011) · [PDF na Redalyc](https://www.redalyc.org/pdf/564/56416458011.pdf).
+
+A short Brazilian research article that uses the whole colloid toolkit of this subject on an industrial material: kaolin Coat 90 from Prado, Bahia, used to coat paper. It contains, in order, 1 Introdução, 2 Materiais e métodos, 3 Resultados e discussões with 3.1 Caracterização tecnológica, 3.2 Propriedades eletrocinéticas, 3.3 Reologia das polpas and 3.4 Aplicação da Teoria DLVO clássica, and 4 Conclusões. The authors measure zeta potential against pH at several KCl concentrations and find a common isoelectric point at pH 3.5, show that 50 percent slurries are rheopectic in acid and thixotropic above about pH 7.5, and compute classical DLVO energies with a mean particle radius of 2.0 × 10⁻⁷ m and an effective Hamaker constant of 4.4 × 10⁻²⁰ J taken from James and Williams (1982), using the measured zeta potential as the surface potential. They correlate the computed barrier with the measured viscosity and propose that barriers above about 400 k_BT give the most dispersed slurries.
+
+It is the reading for the DLVO and zeta-potential lessons and gives the Portuguese vocabulary of colloid practice: potencial zeta, ponto isoelétrico, dupla camada, eletrólito indiferente, íons determinadores de potencial, tixotropia, reopexia, constante de Hamaker. The article treats DLVO qualitatively, which the lessons discuss.
+
+Redalyc describes itself as a non-profit open-access project; no licence statement was seen on the pages read. Treat the article as free to read and cite, not to copy. The full text of the PDF was read on 2026-12-10 through a text extraction of the Redalyc file, which was not stored in this repository.
+
+**Return:** [Soft matter sources — lecture notes, polymer physics, colloids, a historical experiment and liquid crystals in Portuguese](../Sources.lingua#r_4ATXM8RM78DNBTSR6TAWKSST6Y).
+} r_6J63EB1WXP0QJ47NMYYVGYFBFZ

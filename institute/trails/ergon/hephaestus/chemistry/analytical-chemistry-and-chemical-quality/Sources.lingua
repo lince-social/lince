@@ -2,6 +2,13 @@ Import "sources/IUPAC-Orange-Book.lingua"
 Import "sources/Eurachem-Terminology-in-Analytical-Measurement.lingua"
 Import "sources/ICH-Q2R2-Validation-of-Analytical-Procedures.lingua"
 Import "sources/Validacao-em-Metodos-Cromatograficos-Ribani.lingua"
+Import "sources/Instrumental-Analysis-LibreTexts-Harvey.lingua"
+Import "sources/ICH-Q1A-R2-Stability-Testing.lingua"
+Import "sources/ICH-Q3A-R2-Impurities-in-New-Drug-Substances.lingua"
+Import "sources/FDA-PAT-Framework-Guidance.lingua"
+Import "sources/NIST-SEMATECH-e-Handbook-Control-Charts.lingua"
+Import "sources/Quimiometria-I-Calibracao-Multivariada-Ferreira.lingua"
+Import "sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua"
 
 Analytical chemistry sources — terminology, validation and open textbooks (@acq-sources: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality) { r_2K6CEA5JDMK2MRZVW7TG8SGBDX
 The sustained textbook for this subject is David Harvey's open Analytical Chemistry 2.1, already described in the shared general-chemistry sources and reused here rather than duplicated. The Records below add the vocabulary, validation and Brazilian-language sources this subject needs. Source links and discovery imports do not add a Record to the analytical-chemistry learning selection.
@@ -11,9 +18,19 @@ The sustained textbook for this subject is David Harvey's open Analytical Chemis
 - [ICH Q2 R2 — Validation of analytical procedures, EMA publication](sources/ICH-Q2R2-Validation-of-Analytical-Procedures.lingua#r_2Z7KZ12GXDWW2EMTEEBP3W5176)
 - [Validação em métodos cromatográficos e eletroforéticos — Ribani, Bottoli, Collins, Jardim and Melo](sources/Validacao-em-Metodos-Cromatograficos-Ribani.lingua#r_329085BHPZQF2EXVKP5JQMMJ6K)
 
+Round 2, the major branches, adds:
+
+- [Instrumental Analysis — David Harvey, Chemistry LibreTexts](sources/Instrumental-Analysis-LibreTexts-Harvey.lingua#r_60PD7HWCKS9K1QQ3DHXTSPJ19R)
+- [ICH Q1A R2 — Stability testing of new drug substances and products, EMA publication](sources/ICH-Q1A-R2-Stability-Testing.lingua#r_64NDFQW2H5FW4EPMVXWEH88R37)
+- [ICH Q3A R2 — Impurities in new drug substances, EMA publication](sources/ICH-Q3A-R2-Impurities-in-New-Drug-Substances.lingua#r_6R26TYE3RTEMH39MG20AGEEJ9W)
+- [PAT — A Framework for Innovative Pharmaceutical Development, Manufacturing, and Quality Assurance — FDA guidance](sources/FDA-PAT-Framework-Guidance.lingua#r_6RPXDF45TMSWMVPVX6TEVMA6VH)
+- [NIST/SEMATECH e-Handbook of Statistical Methods — control charts](sources/NIST-SEMATECH-e-Handbook-Control-Charts.lingua#r_71ZAJBMC5K8PMT1A65VBNSMZS2)
+- [Quimiometria I: calibração multivariada, um tutorial — Ferreira, Antunes, Melgo and Volpe](sources/Quimiometria-I-Calibracao-Multivariada-Ferreira.lingua#r_743P8EA7AX70MTFG0DH5WJ27T2), in Portuguese
+- [RDC 166 of 24 July 2017 — validation of analytical methods, Anvisa](sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua#r_7JRMW2B8EF2FKBENS6EZZRR13V), Brazil's validation regulation, read in Anvisa's English translation
+
 Shared sources reused: [Analytical Chemistry 2.1 — David Harvey](../general-chemistry/sources/Analytical-Chemistry-Harvey.lingua#r_0XMY75E3FRXRGR3BK28V3JAC0T); on 2026-12-10 its fifteen chapter titles, the sections of chapter 5, Standardizing Analytical Methods, and of chapter 7, Obtaining and Preparing Samples for Analysis, and the CC BY-NC-SA 4.0 notice on chapter 7 were inspected on the LibreTexts host. Also [The Fitness for Purpose of Analytical Methods — Eurachem](../../inquiry/metrology/sources/Method-Validation.lingua#r_5XXJY86AVZZ7XRT71EY7TRYDJY), [Quantifying Uncertainty in Analytical Measurement — Eurachem/CITAC](../../inquiry/metrology/sources/Analytical-Uncertainty.lingua#r_41N1P8BNZH26X9679RHB0THQNS), [Measurement uncertainty arising from sampling — Ramsey, Ellison, and Rostron](../../inquiry/metrology/sources/Sampling-Uncertainty.lingua#r_3Q0NEPSBDFX8Z1JWAG3C3HRHJM), [Measurement uncertainty in conformity assessment — JCGM 106](../../inquiry/metrology/sources/GUM-Conformity.lingua#r_0VFKYJZJC8BXM2T2TSY58DD6SY) and [Reference materials, certificates, and their scope — NIST](../../inquiry/metrology/sources/Reference-Materials.lingua#r_6M66GJE1X11ZY0R3517A3VEYM3).
 
-The INMETRO guidance DOQ-CGCRE-008 on validation of analytical methods and ANVISA's RDC 166/2017 are Brazilian documents in this area, the latter reported in search records of a 2021 ANVISA board vote as due for regulatory review; on 2026-12-10 no official INMETRO copy could be located for inspection, and the ANVISA text was not opened, so neither is listed yet. Each Record states what was and was not inspected. PDFs remain external.
+The INMETRO guidance DOQ-CGCRE-008 on validation of analytical methods and ANVISA's RDC 166/2017 are Brazilian documents in this area, the latter reported in search records of a 2021 ANVISA board vote as due for regulatory review; on 2026-12-10 no official INMETRO copy could be located for inspection, and the ANVISA text was not opened, so neither is listed yet. In round 2 the Anvisa-hosted text of RDC 166/2017 was inspected and is now listed; INMETRO's DOQ-CGCRE-008 is still not listed. Each Record states what was and was not inspected. PDFs remain external.
 
 **Return:** [Analytical chemistry and chemical quality](Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1).
 } r_2K6CEA5JDMK2MRZVW7TG8SGBDX

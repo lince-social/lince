@@ -1,0 +1,13 @@
+Import "../Optimisation-and-operations-research.lingua"
+
+OR-Notes — J. E. Beasley (@opt-source-beasley: 0, is #reference, #part-of @opt-sources) { r_7JHQ797HTHC51XCFC7B3RTFNEN
+J. E. Beasley. *OR-Notes*, a set of web pages of introductory operations-research notes, originally used in an introductory OR course at Imperial College, hosted on the author's pages at Brunel University. Undated. English. [Contents page](https://people.brunel.ac.uk/~mastjjb/jeb/or/contents.html) · [conditions of use](https://people.brunel.ac.uk/~mastjjb/jeb/or/rights.html).
+
+Short, example-driven notes that cover the applied operations topics the open textbooks of round 1 leave out. The contents page lists, among others: linear programming (formulation, solution, sensitivity analysis), integer programming, network flow, *Network analysis* (activity on arc and activity on node, with examples, the linear-programming view, the cost/time trade-off, resource restrictions and uncertain completion times), *Inventory control* and just-in-time, *Queueing theory*, *Decision trees* with examples, Markov processes, simulation, heuristics and stochastic programming.
+
+The round-2 lessons assign the *Network analysis* pages (including the cost/time trade-off) with the critical-path lesson, *Inventory control* with the inventory lesson, *Queueing theory* with the queue lessons and the two *Decision trees* pages with the decision-tree lesson. Use them as a second explanation and a source of exercises; the Lince lessons do their own derivations.
+
+**Access and licence.** The conditions page says the notes are available for use by any students and teachers interested in OR, that copyright remains with the author, and that he asserts his moral right to be identified as their author. This is free use for study, not an open licence for adaptation. **Inspected 2026-12-10:** the contents page (title, author, origin, topic list) and the conditions-of-use page. The individual topic pages were not read in full, so no passage is quoted.
+
+**Return:** [Optimisation and operations research sources — open books, a course and a Brazilian text](../Sources.lingua#r_0S0S3SD5J2QD684FR6D0Z0D88B).
+} r_7JHQ797HTHC51XCFC7B3RTFNEN

@@ -1,0 +1,11 @@
+Import "../Observational-astronomy.lingua"
+
+Adaptive Optics for Astronomy — R. Davies and M. Kasper (@obs-davies-kasper: 0, is #reference, #part-of @obs-sources) { r_64ZVDZB8BZ17CK2DF37RESYBQG
+R. Davies and M. Kasper. Adaptive Optics for Astronomy. Annual Review of Astronomy and Astrophysics 50 (2012), DOI 10.1146/annurev-astro-081811-125447; arXiv:1201.5741, submitted 27 January 2012. English. [arXiv record](https://arxiv.org/abs/1201.5741).
+
+A review of adaptive optics from the astronomer's side. Sections seen in the arXiv HTML rendering: 1 Introduction; 2 Basic Adaptive Optics, with 2.1 The Principle of AO, 2.2 Key Components of an AO system, including wavefront sensing, reconstruction, and deformable mirrors, 2.3 Estimating Performance, and 2.4 Laser Guide Stars; 3 Astrophysical Applications of Adaptive Optics, from the Sun and solar system to the high-redshift universe; 4 Point Spread Function; and, seen only through cross-references, parts of 5 on novel techniques, including 5.3 Wide Fields at the Diffraction Limit and 5.4 Extreme AO. Assigned in the adaptive-optics lesson; the formulas used there are standard scaling relations, checked against the review's section 2.3 by the reader in the Work.
+
+The arXiv record carries the arXiv non-exclusive distribution licence 1.0; the journal version was not opened. Record, section list, and licence checked on 2026-12-10; the second half of the HTML rendering was not read.
+
+**Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
+} r_64ZVDZB8BZ17CK2DF37RESYBQG

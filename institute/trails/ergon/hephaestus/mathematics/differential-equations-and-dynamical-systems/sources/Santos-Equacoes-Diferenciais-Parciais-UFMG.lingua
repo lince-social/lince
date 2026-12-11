@@ -1,0 +1,11 @@
+Import "../Differential-equations-and-dynamical-systems.lingua"
+
+Equações Diferenciais Parciais: Uma Introdução — Reginaldo J. Santos, UFMG (@deds-src-santos-edp: 0, is #reference, #part-of @deds-sources) { r_71KGC32BMJRSJ2VD604VHQTX1Q
+Reginaldo J. Santos (Departamento de Matemática, ICEx, Universidade Federal de Minas Gerais). *Equações Diferenciais Parciais: Uma Introdução*. Imprensa Universitária da UFMG, Belo Horizonte, julho de 2021. Português brasileiro. No ISBN was seen on the title and catalogue pages. [Author's book list with the digital copy](https://regijs.github.io/livros.html) (the PDF is hosted on the author's Dropbox, linked from that page).
+
+Contents seen: 1 Equações Diferenciais Ordinárias (a review, including 1.5 Equações Não Homogêneas with 1.5.1 Método dos Coeficientes a Determinar, and 1.6 Oscilações with 1.6.1 Oscilações Livres, 1.6.2 Oscilações Forçadas, 1.6.3 Circuitos Elétricos); 2 Séries de Fourier (2.1 Teorema de Fourier, with a proof of the convergence theorem and a table of coefficients; 2.2 Séries de Fourier de Senos e de Cossenos; 2.3 … de Índices Ímpares; 2.4 Oscilações Forçadas com Força Externa Periódica); 3 Equação do Calor em uma Barra (3.1 Extremidades a Temperaturas Fixas; 3.2 Barra Isolada nas Extremidades; 3.3 Condições de Fronteira Mistas e Equação não Homogênea); 4 Equação da Onda Unidimensional (4.1 with initial velocity zero, initial displacement zero and the general case); 5 Equação de Laplace Bidimensional (5.1 num Retângulo; 5.2 numa Faixa Semi-infinita); 6 Transformada de Fourier (6.1 Definição e Propriedades). The Portuguese companion for the Fourier-series and heat-equation lessons; it continues the author's ODE text already cited by this subject.
+
+The copyright page (copyright 2021 by the author) forbids reproduction by any means without the author's written permission: free to read from the author's link, not licensed for reuse. Inspected on 2026-12-10: the author's book list and the PDF's title, catalogue and contents pages, read through a local text extraction (the file is not kept in this repository); the chapters themselves were not read.
+
+**Return:** [Differential equations and dynamical systems sources — open textbooks, a course, a monograph and a Brazilian text](../Sources.lingua#r_MQ6FM72NEAZJPX3W4X2KFMGQ66).
+} r_71KGC32BMJRSJ2VD604VHQTX1Q

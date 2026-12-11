@@ -4,6 +4,9 @@ Import "sources/Solid-Mechanics-Lecture-Notes-Kelly.lingua"
 Import "sources/Mechanics-and-Materials-I-MIT-2-001.lingua"
 Import "sources/Mechanics-of-Materials-Roylance.lingua"
 Import "sources/Resistencia-dos-Materiais-UFJF.lingua"
+Import "sources/Engineering-Solid-Mechanics-Part-II-Kelly.lingua"
+Import "sources/Applied-Mechanics-of-Solids-Bower.lingua"
+Import "sources/Complementos-de-Resistencia-dos-Materiais-Laier-USP.lingua"
 
 Continuum and solid mechanics sources — open books, course notes and a Brazilian apostila (@csm-sources: 0, is #chapter, #part-of @continuum-and-solid-mechanics) { r_0PXHS2QBTEX4TC8AY79ZSTGFMC
 The sources are the reading spine; the lessons supply original connecting explanations, worked numbers and work. Begin with the short OpenStax sections, use Kelly's Part I as the sustained text, follow MIT 2.001 for the lecture-and-problem-set rhythm, read Roylance for the materials view and fracture, and keep the UFJF apostila beside them for Portuguese vocabulary and structural examples. Source links and imports do not add a Record to the subject's learning selection.
@@ -14,7 +17,13 @@ The sources are the reading spine; the lessons supply original connecting explan
 - [Mechanics of Materials — David Roylance](sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q) — materials-science account through yield and fracture; CC BY-NC-SA 4.0.
 - [Apostila de Resistência dos Materiais I — UFJF](sources/Resistencia-dos-Materiais-UFJF.lingua#r_H6Y3QMAKB69D6V9Q3ZXRSPD70Z) — Portuguese course notes from the method of sections to beam deflection; free to read, no licence statement found.
 
-All five were inspected on 2026-12-10 at the level stated in each Record (contents, licence and the named sections; complete texts and exercise sets were not audited). Every book, PDF and figure stays external.
+Round 2 adds three sources for the elasticity, structures and dynamics branches:
+
+- [Engineering Solid Mechanics, Part II — Piaras Kelly](sources/Engineering-Solid-Mechanics-Part-II-Kelly.lingua#r_5X7R511PGVA7XX73ZBXM7ME6VJ) — compatibility, plane and polar elasticity, three-dimensional elasticity and elastodynamics; free to read, no licence statement on its own contents page.
+- [Applied Mechanics of Solids — Allan F. Bower](sources/Applied-Mechanics-of-Solids-Bower.lingua#r_5YWWC7RMCJGJ3DHTWXHT776322) — anisotropic elasticity, Airy solutions, elastic waves, energy and Rayleigh–Ritz methods, rods and stability; free to read, copyright of the author.
+- [Complementos de Resistência dos Materiais — Laier, Barreiro e Savassi, EESC-USP](sources/Complementos-de-Resistencia-dos-Materiais-Laier-USP.lingua#r_7A44HXQH0K274SKP093AVNNRK2) — Brazilian open book on three-dimensional stress, Airy functions, free torsion with the membrane analogy and the energy method; CC BY-NC-SA 4.0.
+
+All eight were inspected on 2026-12-10 at the level stated in each Record (contents, licence and the named sections; complete texts and exercise sets were not audited). Every book, PDF and figure stays external.
 
 **Return:** [Continuum and solid mechanics](Continuum-and-solid-mechanics.lingua#r_0S9MAG1084RSH4NGGFBEC90YSA).
 } r_0PXHS2QBTEX4TC8AY79ZSTGFMC

@@ -5,6 +5,8 @@ Mitchel T. Keller and William T. Trotter. *Applied Combinatorics*. Open textbook
 
 **Passages used.** Chapter 5 *Graph Theory*; chapter 12 *Graph Algorithms* (the site names minimum weight spanning trees and shortest paths among its discrete-optimisation topics); chapter 13 *Network Flows*; chapter 14 *Combinatorial Applications of Network Flows*. Chapter 6 *Partially Ordered Sets* is named for round 2. The book is more algorithmic than Levin's and states and proves the max-flow min-cut theorem.
 
+**Round 2 passages.** The online book at the authors' mirror (https://www.rellek.net/book/app-comb.html, "2017.3 Edition", © 2006–2025) was read on 10 December 2026 for section titles: 5.4 *Graph Coloring*, 5.5 *Planar Graphs*, 5.6 *Counting Labeled Trees*, 5.7 *A Digression into Complexity Theory*; 11.6 *The Probabilistic Method*; 12.2 *Digraphs*; 13.2 *Flows and Cuts*, 13.3 *Augmenting Paths*, 13.4 *The Ford-Fulkerson Labeling Algorithm*; and chapter 14 *Combinatorial Applications of Network Flows*. This closes the round-1 gap of missing section titles.
+
 **Licence.** The book site states Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
 
 **Inspection, 10 December 2026:** the book site (authors, release history, licence, topic description) and the online table of contents (16 chapter titles) were read. The chapter pages returned empty content to the fetch tool, so section titles are not cited.

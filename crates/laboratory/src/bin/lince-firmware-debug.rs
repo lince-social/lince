@@ -31,6 +31,8 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         instructions: 0,
     };
     let mut cpu = m::capture(dir.path(), &image, &q)?;
+    let mut stops = std::collections::BTreeSet::new();
+    let mut stopped = false;
     let input = io::stdin();
     let mut r = input.lock();
     let output = io::stdout();
@@ -85,14 +87,46 @@ fn serve(args: Vec<String>) -> Result<(), String> {
                 .chain([cpu.pc])
                 .map(|n| hex(&n.to_le_bytes()))
                 .collect(),
+            s if s.starts_with("Z0,") || s.starts_with("z0,") => {
+                let address = s[3..].split_once(',').and_then(|(pc, kind)| {
+                    (kind == "4")
+                        .then(|| u32::from_str_radix(pc, 16).ok())
+                        .flatten()
+                });
+                match address {
+                    Some(pc) if pc % 4 == 0 && m::code_bytes(&image, pc, 4).is_ok() => {
+                        if s.starts_with('z') {
+                            stops.remove(&pc);
+                            "OK".into()
+                        } else if stops.len() < 32 || stops.contains(&pc) {
+                            stops.insert(pc);
+                            "OK".into()
+                        } else {
+                            "E02".into()
+                        }
+                    }
+                    _ => "E01".into(),
+                }
+            }
             "s" | "c" | "R00" => {
                 q.instructions = match cmd {
                     "s" => (cpu.retired + 1).min(4096),
                     "c" => 4096,
                     _ => 0,
                 };
-                cpu = m::capture(dir.path(), &image, &q)?;
-                if cmd == "c" && !cpu.halted {
+                cpu = if cmd == "c" {
+                    m::debug_continue(
+                        dir.path(),
+                        &image,
+                        q.pin3,
+                        stops.iter().copied().collect(),
+                        (cpu.retired + u32::from(stopped)).min(4096),
+                    )?
+                } else {
+                    m::capture(dir.path(), &image, &q)?
+                };
+                stopped = !cpu.halted && stops.contains(&cpu.pc);
+                if cmd == "c" && !cpu.halted && !stopped {
                     "S18".into()
                 } else {
                     "S05".into()

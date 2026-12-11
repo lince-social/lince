@@ -108,6 +108,23 @@ impl Motor {
     }
 }
 impl Shaft {
+    /// Set the mean armature voltage for the next mechanical interval. Editing
+    /// the source leaves inductor current and angular velocity continuous.
+    pub fn set_drive(&mut self, volts: f64) -> Result<(), Error> {
+        if !volts.is_finite() {
+            return Err(Error::InvalidModel);
+        }
+        if volts != self.volts {
+            self.group
+                .edit(self.group.revision(), 1, Model::Voltage { volts })?;
+            self.volts = volts;
+        }
+        Ok(())
+    }
+    pub fn solve_size(&self) -> (usize, usize) {
+        (self.group.unknowns(), self.group.retained_bytes())
+    }
+
     fn speed(&self) -> Result<f64, Error> {
         if self.locked {
             Ok(0.)

@@ -188,6 +188,10 @@ pub const METHODS: &[lince_worker::Method] = &[
         run: firmware_mcu::run,
     },
     lince_worker::Method {
+        name: firmware_mcu::BOARD,
+        run: firmware_mcu::board,
+    },
+    lince_worker::Method {
         name: elasticity::METHOD,
         run: elasticity::run,
     },

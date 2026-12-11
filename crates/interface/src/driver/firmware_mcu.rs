@@ -25,7 +25,7 @@ pub(crate) const ENTRY: Entry = Entry {
     kind: KIND,
     name: "Simulated firmware devices",
     description: "Run two isolated ESP32-C3 GPIO profiles from one pinned RV32 ELF in a bounded worker.",
-    size: [660., 450.],
+    size: [830., 640.],
     group: StoreGroup::Castles,
 };
 pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
@@ -94,7 +94,7 @@ fn declare(
     );
     true
 }
-use lince_laboratory::firmware_mcu::{self as m, Request};
+use lince_laboratory::firmware_mcu::{self as m, Action};
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 struct Config {
     elf_hex: String,
@@ -144,59 +144,168 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
         &initial.digest,
         64,
     );
+    look::paragraph(w, p, look::BODY, look::INK, m::TARGET);
+    look::paragraph(
+        w,
+        p,
+        look::BODY,
+        look::INK,
+        "Lab I/O 0x7ff00000 · +0/+4 ADC12 · +8 timer period in 25 ns ticks · +12 counter · +16 PWM compare /4096 · +20 output. WFI waits for the timer.",
+    );
+    let adc = look::input(
+        w,
+        p,
+        LayoutStyle::default(),
+        "ADC0 volts for devices 1 and 2",
+        "1 2",
+        42,
+    );
     let status = w.signal(Arc::<str>::from(
-        "GPIO3 low/high → GPIO2 · UART0 · 25 ns/instruction fixture timing",
+        "Power-cycle initializes RAM. Reset retains RAM. Snapshots include registers and timer phase.",
     ));
     let busy = w.signal(false);
-    // The same, for an image load the IDE delivers outside the Content thread's signals.
     let running = Arc::new(AtomicBool::new(false));
-    let launching = running.clone();
-    look::button(w, p, "Power-cycle and run two occurrences", move |w| {
-        if w.get(busy) {
-            return;
+    let devices = Rc::new(RefCell::new(None::<[m::Device; 2]>));
+    let snapshots = Rc::new(RefCell::new(None::<[m::Device; 2]>));
+    let row = look::wrap_row(w, p);
+    look::button(w, row, "Load SRAM and PWM example", move |w| {
+        if !w.get(busy) {
+            let bytes = m::state_fixture();
+            let text = bytes.iter().map(|v| format!("{v:02x}")).collect::<String>();
+            w.set_field_text(elf, &text);
+            w.set_field_text(hash, &m::image_hash(&bytes));
+            w.set(
+                status,
+                "Power-cycle to run. x3 counts warm starts and x4 holds the ADC sample.".into(),
+            );
         }
-        let c = Config {
-            elf_hex: look::field_text(w, elf),
-            digest: look::field_text(w, hash),
-        };
-        let data = match image(&c) {
-            Ok(v) => v,
-            Err(e) => {
-                w.set(status, e.into());
+    });
+    let saved = snapshots.clone();
+    let current = devices.clone();
+    look::button(w, row, "Snapshot both", move |w| {
+        if !w.get(busy) && current.borrow().is_some() {
+            *saved.borrow_mut() = current.borrow().clone();
+            w.set(status, "Both snapshots retained in this session".into());
+        }
+    });
+    for (label, action, instructions, restore) in [
+        (
+            "Power-cycle and run two occurrences",
+            Action::PowerCycle,
+            4096,
+            false,
+        ),
+        (
+            "Power-cycle and pause after four instructions",
+            Action::PowerCycle,
+            4,
+            false,
+        ),
+        ("Reset and run", Action::Reset, 4096, false),
+        ("Step", Action::Resume, 1, false),
+        ("Continue", Action::Resume, 4096, false),
+        ("Resume snapshots", Action::Resume, 4096, true),
+    ] {
+        let launching = running.clone();
+        let devices = devices.clone();
+        let snapshots = snapshots.clone();
+        look::button(w, row, label, move |w| {
+            if w.get(busy) {
                 return;
             }
-        };
-        w.set(cfg, c);
-        w.set(busy, true);
-        launching.store(true, Ordering::Release);
-        w.set(status, "Launching two confined devices…".into());
-        let posted = w.poster();
-        let finished = launching.clone();
-        std::thread::spawn(move || {
-            let run = || -> Result<String, String> {
-                let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
-                let image_hash = m::image_hash(&data);
-                let mut lines = vec![format!("ESP32-C3 RV32 GPIO profile · BLAKE3 {image_hash}")];
-                for pin3 in [false, true] {
-                    let q = Request {
-                        image_hash: image_hash.clone(),
-                        pin3,
-                        instructions: 4096,
-                    };
-                    let x = m::capture(tmp.path(), &data, &q)?;
-                    let ns = u64::from(x.retired) * 25;
-                    lines.push(format!("GPIO3 {} · PC {:08x} · {} · UART {:02x?} · pad {:?} · {:.4}× fixture real time",u8::from(pin3),x.pc,if x.halted{"breakpoint"}else{"instruction budget"},x.uart,x.edges.iter().map(|e|(e.ns,e.volts)).take(12).collect::<Vec<_>>(),ns as f64/x.wall_ns.max(1) as f64));
-                }
-                Ok(lines.join("\n"))
+            let c = Config {
+                elf_hex: look::field_text(w, elf),
+                digest: look::field_text(w, hash),
             };
-            let s = run().unwrap_or_else(|e| e);
-            finished.store(false, Ordering::Release);
-            posted.post(move |w| {
-                w.set(status, s.into());
-                w.set(busy, false);
-            });
+            let data = match image(&c) {
+                Ok(v) => v,
+                Err(e) => {
+                    w.set(status, e.into());
+                    return;
+                }
+            };
+            let volts = look::field_text(w, adc)
+                .split_whitespace()
+                .map(|v| v.parse::<f64>().unwrap_or(f64::NAN))
+                .collect::<Vec<_>>();
+            if volts.len() != 2 || volts.iter().any(|v| !(0.0..=3.3).contains(v)) {
+                w.set(status, "Enter two voltages in 0–3.3 V".into());
+                return;
+            }
+            let previous = if restore {
+                snapshots.borrow().clone()
+            } else {
+                devices.borrow().clone()
+            };
+            let publish = devices.clone();
+            w.set(busy, true);
+            launching.store(true, Ordering::Release);
+            w.set(status, "Launching two confined devices…".into());
+            let finished = launching.clone();
+            crate::study_waiter::wait(
+                w,
+                move || -> Result<_, String> {
+                    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+                    let cancel = lince_worker::Cancel::new().map_err(|e| e.to_string())?;
+                    let mut lines = vec![format!("{label} · flash {}", m::image_hash(&data))];
+                    let mut next = Vec::new();
+                    for (i, v) in volts.into_iter().enumerate() {
+                        let snapshot = previous.as_ref().map(|p| &p[i]);
+                        let frame = m::execute(
+                            tmp.path(),
+                            &data,
+                            m::Slice {
+                                occurrence: i as u64 + 1,
+                                action,
+                                snapshot,
+                                instructions,
+                                pin3: i == 1,
+                                adc: [v, 0.],
+                            },
+                            &cancel,
+                        )?;
+                        let d = frame.device;
+                        let offset = match action {
+                            Action::Resume => snapshot.map_or(0, |s| s.ns),
+                            _ => 0,
+                        };
+                        lines.push(format!(
+                        "Device {} · GPIO3 {} · {} ns · PC {:08x} · {} · {} retired · {:.4}× real time\nADC {} · PWM {}/4096 · x3 {} · x4 {} · RAM {} · UART {:02x?}",
+                        d.occurrence, i, d.ns, d.pc, if d.halted {"breakpoint"} else {"paused"},
+                        frame.retired, (d.ns - offset) as f64 / frame.wall_ns.max(1) as f64,
+                        frame.adc[0], d.duty, d.registers[3], d.registers[4], &d.ram_hash()[..16],
+                        &frame.uart[..frame.uart.len().min(16)],
+                    ));
+                        for edge in frame.edges.iter().take(8) {
+                            lines.push(format!(
+                                "GPIO2 · retired {} ns · circuit {} ns · {:.5} V",
+                                edge.ns, edge.circuit_ns, edge.volts
+                            ));
+                        }
+                        next.push(d);
+                    }
+                    let pair: [m::Device; 2] = next.try_into().map_err(|_| "missing occurrence")?;
+                    Ok((pair, lines.join("\n")))
+                },
+                move |w, result| {
+                    finished.store(false, Ordering::Release);
+                    if w.peek(status).is_none() {
+                        return;
+                    }
+                    let text = match result {
+                        Ok((pair, text)) => {
+                            *publish.borrow_mut() = Some(pair);
+                            w.set(cfg, c);
+                            text
+                        }
+                        Err(e) => e,
+                    };
+                    w.set(status, text.into());
+                    w.set(busy, false);
+                },
+            );
         });
-    });
+    }
     // Stage 123: the device admits image loads from one IDE document, the one that compiled an
     // image last; a load replaces the pinned image and its digest at an idle boundary, and the
     // next power cycle runs it.

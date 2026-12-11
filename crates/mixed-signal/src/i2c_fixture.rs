@@ -33,45 +33,123 @@ fn line(id: u64, pull: bool) -> Result<Circuit, Failure> {
             line: 2,
             low_volts: 0.8,
             high_volts: 2.,
-            drivers: vec![Driver {
-                source: 1,
-                stage: OutputStage::OpenDrain,
-                strength: Strength::Strong,
-                on_ohms: 10.,
-                off_ohms: 1e12,
-                initial: Logic::High,
-            }],
+            drivers: (1..=if id == 2 { 2 } else { 1 })
+                .map(|source| Driver {
+                    source,
+                    stage: OutputStage::OpenDrain,
+                    strength: Strength::Strong,
+                    on_ohms: 10.,
+                    off_ohms: 1e12,
+                    initial: Logic::High,
+                })
+                .collect(),
         },
     )
 }
-pub fn run(address: u8, pull: bool) -> Result<Capture, String> {
-    if address > 127 {
-        return Err("invalid address".into());
+/// The target samples the bus, not the requested address. SDA driver 1
+/// belongs to the master and driver 2 to the device at 0x48. A high command
+/// releases the pin and leaves the resistor network to resolve the level.
+pub struct Bus {
+    scl: Circuit,
+    sda: Circuit,
+    cap: Capture,
+    active: bool,
+    address: bool,
+    selected: bool,
+    bits: u8,
+    shift: u8,
+    ack: bool,
+}
+impl Bus {
+    pub fn new(pull: bool) -> Result<Self, String> {
+        Ok(Self {
+            scl: line(1, true).map_err(|e| format!("{e:?}"))?,
+            sda: line(2, pull).map_err(|e| format!("{e:?}"))?,
+            // Retain every sample of a failed start, too.
+            cap: Capture::new(128, 128)?,
+            active: false,
+            address: false,
+            selected: false,
+            bits: 0,
+            shift: 0,
+            ack: false,
+        })
     }
-    let mut scl = line(1, true).map_err(|e| format!("{e:?}"))?;
-    let mut sda = line(2, pull).map_err(|e| format!("{e:?}"))?;
-    let mut cap = Capture::new(4, 128)?;
-    let mut t = 0;
-    let mut edge = |clk: bool, data: bool| -> Result<(), String> {
-        for (c, value) in [(&mut scl, clk), (&mut sda, data)] {
-            c.schedule(t, 1, if value { Logic::High } else { Logic::Low })
+    pub fn drive(&mut self, ns: u64, clock: bool, data: bool) -> Result<(), String> {
+        let last = (self.scl.receiver(), self.sda.receiver());
+        if self.active && last.0 == Logic::High && !clock {
+            if self.bits == 8 {
+                if self.address {
+                    self.selected = self.shift == 0x48 << 1;
+                }
+                self.ack = self.selected;
+            } else if self.bits == 9 {
+                self.ack = false;
+                self.address = false;
+                self.bits = 0;
+                self.shift = 0;
+            }
+        }
+        self.sda
+            .schedule(ns, 2, if self.ack { Logic::Low } else { Logic::High })
+            .map_err(|e| format!("{e:?}"))?;
+        for (c, value) in [(&mut self.scl, clock), (&mut self.sda, data)] {
+            c.schedule(ns, 1, if value { Logic::High } else { Logic::Low })
                 .map_err(|e| format!("{e:?}"))?;
-            c.advance_to(t);
+            c.advance_to(ns);
             if let Some(e) = c.failure() {
                 return Err(format!("{e:?}"));
             }
         }
-        cap.observe(t, &scl, &sda)?;
-        t += 2500;
+        self.cap.observe(ns, &self.scl, &self.sda)?;
+        let (clk, sda) = (self.scl.receiver(), self.sda.receiver());
+        if clk == Logic::High && last.0 == Logic::High {
+            if last.1 == Logic::High && sda == Logic::Low {
+                self.active = true;
+                self.address = true;
+                self.selected = false;
+                self.bits = 0;
+                self.shift = 0;
+            } else if last.1 == Logic::Low && sda == Logic::High {
+                self.active = false;
+            }
+        } else if self.active && clk == Logic::High && last.0 == Logic::Low {
+            if self.bits < 8 {
+                self.shift = (self.shift << 1) | u8::from(sda == Logic::High);
+            }
+            self.bits += 1;
+        }
         Ok(())
+    }
+    pub fn levels(&self) -> (Logic, Logic) {
+        (self.scl.receiver(), self.sda.receiver())
+    }
+    pub fn finish(self) -> Capture {
+        self.cap
+    }
+}
+
+/// Independent timing reference. Master releases SDA for the ninth bit,
+/// and stops transmitting on a NACK.
+pub fn run(address: u8, pull: bool) -> Result<Capture, String> {
+    if address > 127 {
+        return Err("invalid address".into());
+    }
+    let mut bus = Bus::new(pull)?;
+    let mut t = 0;
+    let mut edge = |clk: bool, data: bool| -> Result<bool, String> {
+        bus.drive(t, clk, data)?;
+        t += 2500;
+        Ok(bus.levels().1 == Logic::Low)
     };
     edge(true, true)?;
     edge(true, false)?;
-    for (byte, ack) in [(address << 1, address == 0x48), (0xa5, true)] {
-        for b in (0..8).rev().map(|i| byte & (1 << i) != 0).chain([!ack]) {
+    for byte in [address << 1, 0xa5] {
+        let mut ack = false;
+        for b in (0..8).rev().map(|i| byte & (1 << i) != 0).chain([true]) {
             edge(false, b)?;
             edge(true, b)?;
-            edge(true, b)?;
+            ack = edge(true, b)?;
             edge(false, b)?;
         }
         if !ack {
@@ -81,7 +159,7 @@ pub fn run(address: u8, pull: bool) -> Result<Capture, String> {
     edge(false, false)?;
     edge(true, false)?;
     edge(true, true)?;
-    Ok(cap)
+    Ok(bus.finish())
 }
 #[cfg(test)]
 mod tests {

@@ -7,6 +7,9 @@ use lince_kernel::Stepping;
 use lince_network_solver::{Element, Model};
 pub struct Pin(Circuit);
 impl Pin {
+    pub fn time_ns(&self) -> u64 {
+        self.0.now()
+    }
     pub fn new(occurrence: u64) -> Result<Self, String> {
         let model = BusModel {
             authority: occurrence,

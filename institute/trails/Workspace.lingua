@@ -320,6 +320,8 @@ Disconnect the return to identify an Open on that net. Restore it, bridge the tw
 
 ### 122 · Run compiled firmware on a simulated device
 
+**Coded.** The supported image is RV32I with a simulated ADC, timer and PWM register page. Flash is pinned by digest and the snapshot includes RAM. Verify the debugger, reset modes and paired timestamps. The owner still needs to choose a target before any claim of vendor HAL or Xtensa S3 support.
+
 `isolated_devices_and_restart` in `crates/laboratory/src/firmware_mcu.rs` checks fresh RV32I runs with GPIO and UART. Decide with the owner whether to retain the ESP32-C3 subset or support the Xtensa ESP32-S3 used by Ailuros. State the supported image target explicitly. S3 compatibility requires running an S3 image.
 
 - Connect ADC, timers and PWM to the mixed-signal clock. Record the instruction retirement and circuit timestamps for each GPIO edge and check the receiving input's timing tolerance against the 25 ns quantum.
@@ -334,11 +336,15 @@ Compare the unloaded run with the independent evaluator to 1e-9 V. State which s
 
 ### 131 · Decode a firmware bus transaction
 
+**Coded.** The receiver now observes a GPIO firmware transaction with a separate open-drain responder. Compare the VCD round trip, relative receiver timing and missing pull-up behavior on the bus panel.
+
 `crates/mixed-signal/src/i2c_fixture.rs` checks an ACKed 0x48 write of 0xa5, STOP and a 0x49 NACK. Its stimulus is prescribed. Run the missing SDA pull-up variant and check the line never reaches high and no valid ACKed write decodes.
 
 Save the actual receiver capture and read it through `Capture::read_vcd`. Compare every edge time and decoded event including ACK and STOP before and after reopen, and verify the displayed transaction. Then drive the same bus from 122's GPIO on the kernel clock and compare the decoded payload and receiver timing.
 
 ### 132 · Operate a complete programmable device
+
+**Coded.** The bench closes the loop with interval-average PWM, a 6 V winding and a rigid load. Exercise all three sensor representations and the offline JSON replay. Measure the loop budgets on the reference machine.
 
 `open_signal_and_offline_reopen` in `crates/interface/src/driver/panel/device_ports.rs` proves a static DC link. Close one loop using 122's ADC, firmware and PWM, a driver and 129's motor with a rigid load. Exchange once per mechanical step. Change sensor voltage and trace firmware state, duty, current and load motion to named design ports at recorded ticks.
 

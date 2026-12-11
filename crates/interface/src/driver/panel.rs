@@ -477,6 +477,7 @@ enum Page {
     Ports,
     Generate,
     Furnish,
+    Vision,
     Clocks,
     DevicePorts,
     SharedArea,
@@ -1957,7 +1958,8 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // Beside it, the frame inspection (stage 095): Fiote and the native control inspect the
         // doorway camera through one expiring frame reference; a revoked request is refused.
         let l = lab.clone();
-        look::button(w, panel_row, super::frame_inspection::TITLE, move |w| {
+        look::button(w,panel_row,super::frame_inspection::TITLE,move|w|w.set(page,Page::Vision));
+        look::button(w, panel_row, "Local luma exercise", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::frame_inspection::WORKING);
@@ -2270,6 +2272,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         motion_replay::show(w, body, &motion_replay_state, motion_replay_revision)
                     });
+                    return;
+                }
+                Page::Vision => {
+                    w.untrack(|w| super::frame_inspection::live::show(w,body));
                     return;
                 }
                 Page::Generate => {

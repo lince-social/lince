@@ -303,6 +303,8 @@ On a real camera, show that three viewers reference one decoded surface, no raw 
 
 ### 095 · Let Fiote inspect a live frame
 
+**Coded.** The inspection panel can send one 64 × 48 grayscale PNG to an image-capable Fiote conversation per explicit grant. Use the three doorway frames and revoke-before-run control. Inspect outbound requests, observations and released leases.
+
 The operator in `crates/av/src/feed/vision.rs` classifies luma locally. Exercise a learned operator or image-capable Fiote provider through the same grant and expiry checks. For external inference inspect the outgoing request and permit only the 64 × 48 thumbnail with an explicit pixel grant.
 
 Use doorway frames 1, 31 and 61. Expect off, on and dim respectively, with object centre within one sample step (30 × 22.5 pixels). Revoke just before inference. Require Revoked, no provider call and release of the surface. Record an opt-in run with the selected operator.

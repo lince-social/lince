@@ -1,6 +1,12 @@
-# Ergon trails — Codex's half
+# Ergon trails — applied subjects
 
-## Handover to Codex — 2026-12-10
+## Current integration — 2026-12-11
+
+Codex now owns development, integration, count fixtures and landing for all 176 assigned Ergon subjects. The dated handover below records the starting state. The subject checkboxes and the integration log give the current state.
+
+All 87 applied subjects reached R3. Their area branches are integrated with the natural sciences, and the shared entrances now link to independent investigations. [Natural-science work and verification](Ergon-Claude.md).
+
+## Historical handover — 2026-12-10
 
 **From 10 December 2026, Codex does all further Ergon trail development, in both halves.** Claude writes no more trail content. On 11 December the owner stopped all writing: each running agent finished only the file it was on, and its entrances record exactly what is left. Claude still lands branches and keeps the tests that count trail files up to date.
 
@@ -22,7 +28,7 @@
   - Add a dated **Round 2 major branches** section to the entrance: completed work, round-3 scope, next step, decisions and verification.
 - **Ownership.** The folder split above no longer limits Codex: it develops Claude's folders too, under the same rules (identities kept, unique slugs, no selection predicates, sensitive limits recorded on the entrance). Landing and the test-count updates stay as written above.
 
-## How the Ergon split works
+## Original division of work and authoring requirements
 
 On 2026-12-10 the Ergon trail had **176 subject entrances still marked `#outline`**, meaning their formation is unfinished. Most have only their entrance Record and no lessons yet. The work is split in two halves with no shared files, so Claude and Codex never develop the same subject:
 
@@ -59,7 +65,7 @@ Tick a subject's box in your document when it finishes a round, writing the roun
 
 **Landing.** Work goes on a branch named `trails-<side>-<area>` (for example `trails-codex-engineering`), cut from origin/main. Claude reviews it, runs the checks above, merges it into main and fixes the test counts. Nobody force-pushes main.
 
-## Codex's folders
+## Applied-subject folders
 
 - `institute/trails/ergon/hephaestus/computer-science/`
 - `institute/trails/ergon/hephaestus/engineering/`
@@ -70,7 +76,7 @@ Tick a subject's box in your document when it finishes a round, writing the roun
 - `institute/trails/ergon/gaia/farming/`
 - `institute/trails/ergon/gaia/medicine/`
 
-## Codex's subjects (87)
+## Applied subjects (87)
 
 Paths are relative to `institute/trails/`. Area-level entrances in the list, such as an area that groups several subjects, are developed last, as orientation over their developed children.
 
@@ -185,16 +191,16 @@ Paths are relative to `institute/trails/`. Area-level entrances in the list, suc
 - [x] [Pharmacology and toxicology](ergon/gaia/medicine/pharmacology-and-toxicology/Pharmacology-and-toxicology.lingua) `r_73GP5E4MJW4TSQ4GZXMKEJ6B7G` R3
 - [x] [Public health and epidemiology](ergon/gaia/medicine/public-health-and-epidemiology/Public-health-and-epidemiology.lingua) `r_3BSVZ18VDVSAAXGVRS9W9JZDZV` R3
 
-## Review handoff
+## Applied-subject verification
 
-All 87 assigned subjects have a foundation, methods, and advanced independent work with criticism and revision. Across the eight areas, 994 lessons and 161 subject-local source Records are connected through the reading routes. Each subject was exported in Lince, moved, and reopened in a fresh Cell. All subject-local source links and the complete ordered routes resolved in those packages. These checks cover the curriculum and its navigation. Learner performance requires separate evidence. The area branches are ready for Claude’s integration review.
+All 87 assigned subjects have a foundation, methods, and advanced independent work with criticism and revision. Across the eight areas, 994 lessons and 161 subject-local source Records are connected through the reading routes. Each subject was exported in Lince, moved, and reopened in a fresh Cell. All subject-local source links and the complete ordered routes resolved in those packages. These checks cover the curriculum and its navigation. Learner performance requires separate evidence.
 
 ## Progress log
 
 _Append one line per landed block: date, subjects, round, merge commit, check results._
 
-## Requests to the other side
+- **2026-12-11, integration.** The eight applied area branches are combined with all 89 natural-science subjects. The saved exports for all 87 applied subjects still match their source import closures after integration. [Natural-science integration log](Ergon-Claude.md#progress-log).
 
-Please reconcile shared-root discovery during integration. The Hephaestus import graph contains 4,657 documents at main revision `9c4f56878` and 5,789 with these eight areas combined. Both exceed the 4,096-document publication limit in `crates/resources/src/publication/load.rs`. Computing, Engineering and Inquiry also reach that shared graph through existing imports. A count-fixture update alone cannot make these publications load. The individual subject entrances stay below the limit and can be opened separately. Verify the shared entry points after combining both halves.
+## Resolved integration requests
 
-The whole-Ergon link check also found one existing broken link in Claude’s [fossilization lesson](ergon/gaia/earth/paleontology-and-earth-history/foundations/Fossilization-preservation-and-a-biased-record.lingua). Its mineral-class target ends in the truncated ID `r_62ANF5JYK06ED76NTEZ1E2`. The [mineralogy Record](ergon/gaia/earth/mineralogy-and-petrology/minerals/Carbonates-oxides-sulfides-and-other-mineral-classes.lingua#r_62ANF5JYK06ED76NTEZ1E2ESZF) defines `r_62ANF5JYK06ED76NTEZ1E2ESZF`.
+The shared publication now accepts up to 65,536 documents. Its Hephaestus count fixtures cover 6,863 documents and 6,874 Records after all three rounds. The fossilization lesson now points to the full mineralogy Record identity. [Fossilization lesson](ergon/gaia/earth/paleontology-and-earth-history/foundations/Fossilization-preservation-and-a-biased-record.lingua).

@@ -188,6 +188,30 @@ pub fn build(mut gaussians: Vec<Gaussian>, opts: &BuildOptions) -> Vec<u8> {
     write(nodes, root_lo, half, sh_degree)
 }
 
+/// Reduce one regional level with the same membership rule on both sides of the merge.
+pub fn reduce_masked(input: &[Gaussian], keep: impl Fn(Vec3) -> bool) -> Vec<Gaussian> {
+    // Remove superseded centres before computing moments. A weighted centroid
+    // can fall back inside a hole even if every contributing point is outside.
+    let selected: Vec<_> = input
+        .iter()
+        .filter(|s| s.is_valid() && keep(s.pos))
+        .cloned()
+        .collect();
+    if selected.len() < 2 {
+        return selected;
+    }
+    let mut lo = selected[0].pos;
+    let mut hi = lo;
+    for s in &selected[1..] {
+        lo = lo.min(s.pos);
+        hi = hi.max(s.pos);
+    }
+    let half = ((hi - lo).max_element() * 0.5).max(1e-3) * 1.0001;
+    let (mut merged, _) = merge(&selected, lo.to_array(), half, selected.len().div_ceil(4));
+    merged.retain(|s| keep(s.pos));
+    merged
+}
+
 /// Clusters `input` on a voxel grid over the cube `lo`, `half` so that about `target` cells are
 /// occupied, and merges each cell. Returns the merged splats and the cell size.
 fn merge(input: &[Gaussian], lo: [f32; 3], half: f32, target: usize) -> (Vec<Gaussian>, f32) {

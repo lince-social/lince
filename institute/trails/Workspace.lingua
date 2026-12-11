@@ -263,6 +263,8 @@ Recompute 268.43955 kg/m³ for Motor and rigid load and leave without pressing A
 
 ### 082 · Replace a selected region of a place
 
+**Coded.** Region review now builds coarser splats with World’s voxel reducer, masking before and after each merge. The report includes source counts at each level, support heights, open edges and mounts. Reverse priority on the same inputs, then check both policy combinations and undo.
+
 `crates/interface/src/region_review.rs` compares hand-supplied coarse and fine lists. Use generated splat levels from `crates/world/src/splat` and apply the same region mask during reduction. Overlap home and neighbourhood revisions, reverse their priority and check the winning source at each level. No obsolete home may reappear when zooming out.
 
 Replace appearance with additive support, then reverse the roles. Compare support queries, retained bench mount and open boundary edge counts at the seam before and after reducing detail. Undo must restore the original sources.

@@ -163,14 +163,13 @@ fn curriculum_entrances_form_a_connected_skeleton_without_markdown_inventories()
 }
 
 #[test]
-fn an_outline_keeps_its_identity_and_context_after_export_and_relocation() {
+fn a_completed_subject_keeps_its_identity_and_context_after_export_and_relocation() {
     let entry = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/ergon/hephaestus/mathematics/algebra/Algebra.lingua");
     let temporary = tempfile::tempdir().unwrap();
     let library = Library::new(temporary.path().join("library"));
     let publication = Publication::load(&library, entry.to_str().unwrap(), &[], false).unwrap();
-    // The entrance is still an outline, but since its round-1 block it imports its sources and
-    // lessons, so the publication holds more than the entrance; the entrance stays first.
+    // The entrance stays first in the publication containing its sources and lessons.
     assert!(publication.documents.len() > 1);
     let original = &publication.documents[0].project.records[0];
     assert_eq!(original.uid, "r_3TKT81FRMZKC1D63FV1RHY8DCJ");
@@ -185,7 +184,8 @@ fn an_outline_keeps_its_identity_and_context_after_export_and_relocation() {
     let record = &reopened.documents[0].project.records[0];
     assert_eq!(record.uid, original.uid);
     assert_eq!(record.head, original.head);
-    assert!(record.assertions.iter().any(|a| a.predicate == "outline"));
+    assert!(!record.assertions.iter().any(|a| a.predicate == "outline"));
+    assert!(record.body.contains("Round 3 advanced and independent work"));
     assert!(record.body.contains("groups, rings, fields, modules"));
     assert!(record.body.contains("r_0BDE857C410434BA79D017008C"));
     assert!(reopened.resources().unwrap().is_empty());

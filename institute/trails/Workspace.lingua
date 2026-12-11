@@ -434,6 +434,8 @@ Use Refinement study to show both rows. Check free degrees of freedom, bytes and
 
 ### 135 · Check the standalone study against deposited observations
 
+**Coded.** The standalone study can import a local JSON reference for the exact deposited source digest and retain the attribution, matched counts, tolerance and verdict. No public file was fetched. A licensed input and independent reference are still needed for the comparison and offline repeat.
+
 `crates/laboratory/tests/b18.rs` checks the synthetic hairpin control (r near 0.8535), cancellation and reopen. The remaining evidence is a comparison with independently deposited measurements. With owner permission to fetch, use one licensed, revision-pinned public mmCIF, record attribution and digest and identify which observations can be compared.
 
 For the existing 15 Å control, record the mode count, matched observations and measured Pearson correlation. Check the six rigid modes assumption for the chosen structure. Compare with an independent reference using a stated numerical tolerance and verify offline repeatability. A typical correlation range from other structures cannot serve as this file's expected value.

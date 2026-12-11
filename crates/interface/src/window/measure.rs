@@ -763,6 +763,9 @@ pub(super) fn latency_record(
 /// Each thread of this process: its name, CPU time and the times it went to sleep and woke
 /// (voluntary context switches), from `/proc`.
 pub(crate) struct ProcSample {
+    timers: std::collections::BTreeMap<String, u64>,
+    workers: std::collections::BTreeMap<&'static str, u64>,
+    deadlines: lince_stage::stage::presentation_meter::Deadlines,
     at: Instant,
     threads: Vec<(i32, String, u64, u64)>,
 }
@@ -796,6 +799,9 @@ impl ProcSample {
             }
         }
         ProcSample {
+            timers: lince_content::world::fired_timers(),
+            workers: cell::sync_runner::pass_counts(),
+            deadlines: lince_stage::stage::presentation_meter::Deadlines::now(),
             at: Instant::now(),
             threads,
         }
@@ -816,8 +822,27 @@ impl ProcSample {
             }
         }
         let own = |n: &str| n != "rest-watch";
+        fn increases<K: Ord + Clone>(
+            before: &std::collections::BTreeMap<K, u64>,
+            after: &std::collections::BTreeMap<K, u64>,
+        ) -> std::collections::BTreeMap<K, u64> {
+            after
+                .iter()
+                .filter_map(|(k, n)| {
+                    let count = n.saturating_sub(before.get(k).copied().unwrap_or(0));
+                    (count > 0).then(|| (k.clone(), count))
+                })
+                .collect()
+        }
         serde_json::json!({
             "seconds": secs,
+            "content_timers_by_site":increases(&before.timers,&self.timers),
+            "cell_passes":increases(&before.workers,&self.workers),
+            "stage_presentations":{
+                "on_time":self.deadlines.on_time.wrapping_sub(before.deadlines.on_time),
+                "late":self.deadlines.late.wrapping_sub(before.deadlines.late),
+                "unknown":self.deadlines.unknown.wrapping_sub(before.deadlines.unknown)
+            },
             "cpu_ms_per_s": by.iter().filter(|(n, _)| own(n)).map(|(_, v)| v.0).sum::<f64>(),
             "wakeups_per_s": by.iter().filter(|(n, _)| own(n)).map(|(_, v)| v.1).sum::<f64>(),
             "by_thread": by.iter().filter(|(_, v)| v.0 > 0.01 || v.1 > 0.1).map(|(n, v)| (n.clone(), serde_json::json!({ "cpu_ms_per_s": v.0, "wakeups_per_s": v.1 }))).collect::<serde_json::Map<String, serde_json::Value>>(),

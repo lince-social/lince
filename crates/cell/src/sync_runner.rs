@@ -16,6 +16,23 @@ async fn social_work(state: &CellRuntime) -> bool {
 
 const REPUBLISH_INTERVAL: Duration = Duration::from_secs(3600);
 
+#[cfg(feature = "measure")]
+static PASSES: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Named worker activations, including passes coalesced into one runtime wake.
+#[cfg(feature = "measure")]
+pub fn pass_counts() -> std::collections::BTreeMap<&'static str, u64> {
+    PASSES.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+#[cfg(feature = "measure")]
+fn count_pass(name: &'static str) {
+    if let Ok(mut counts) = PASSES.try_lock() {
+        *counts.entry(name).or_default() += 1;
+    }
+}
+
 /// The sync runner: a pass (`Wire::sync_once`: group membership, introductions, record moves, the
 /// outbox, catch-up and sibling pulls, own mail, the sealing key, the mailbox and the op log's
 /// upkeep) on the shortest enabled feed interval. Each contact has its own due time.
@@ -70,6 +87,8 @@ async fn sibling_edits(state: CellRuntime) {
         .ok()
         .flatten();
     loop {
+        #[cfg(feature = "measure")]
+        count_pass("sibling-edits");
         tokio::select! {
             received = bus.recv() => {
                 if matches!(received, Err(tokio::sync::broadcast::error::RecvError::Closed)) {
@@ -125,6 +144,8 @@ async fn live_documents(
 ) -> Option<Vec<String>> {
     const EDIT: Option<&str> = Some("{\"collab\":true}");
     loop {
+        #[cfg(feature = "measure")]
+        count_pass("live-documents");
         let first = match bus.recv().await {
             Ok(fact) if fact.payload.as_deref() == EDIT && engine.presence.has_viewers() => fact,
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
@@ -159,6 +180,8 @@ where
     let mut bus = engine.subscribe();
     let mut queries = engine.watch_general_query_changes();
     loop {
+        #[cfg(feature = "measure")]
+        count_pass("replication");
         let peers = engine.replication_has_work().await.unwrap_or(true);
         pass(peers).await;
         let rest = if peers {
@@ -229,6 +252,8 @@ pub fn spawn_social(state: CellRuntime) -> tokio::task::JoinHandle<()> {
         |state| async move {
             let mut changes = state.engine.watch_general_query_changes();
             loop {
+                #[cfg(feature = "measure")]
+                count_pass("social");
                 let active = social_work(&state).await;
                 if active {
                     let online = state.wire.read().await.is_some();
@@ -283,6 +308,8 @@ pub fn spawn_private_send(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     supervised(state, engine::social::Worker::Send, |state| async move {
         let mut changes = state.engine.watch_general_query_changes();
         loop {
+            #[cfg(feature = "measure")]
+            count_pass("private-send");
             let active = social_work(&state).await;
             if active && state.wire.read().await.is_some() {
                 let sent = state.engine.social_send_private_once().await.is_ok();
@@ -315,6 +342,8 @@ pub fn spawn_private_pickup(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     supervised(state, engine::social::Worker::Pickup, |state| async move {
         let mut changes = state.engine.watch_general_query_changes();
         loop {
+            #[cfg(feature = "measure")]
+            count_pass("private-pickup");
             let active = social_work(&state).await;
             if active && state.wire.read().await.is_some() {
                 let succeeded = state.engine.social_collect_private_once().await.is_ok();
@@ -342,6 +371,8 @@ pub fn spawn_gossip(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     supervised(state, engine::social::Worker::Gossip, |state| async move {
         let mut changes = state.engine.watch_general_query_changes();
         loop {
+            #[cfg(feature = "measure")]
+            count_pass("gossip");
             let active = social_work(&state).await;
             if active && state.wire.read().await.is_some() {
                 let succeeded = state.engine.social_gossip_once().await.is_ok();
@@ -371,6 +402,8 @@ pub fn spawn_ask(state: CellRuntime) -> tokio::task::JoinHandle<()> {
         let evidence = async move {
             let mut changes = evidence_state.engine.watch_general_query_changes();
             loop {
+                #[cfg(feature = "measure")]
+                count_pass("ask");
                 let active = evidence_state.engine.trust_requests_pending().await;
                 if active
                     && evidence_state.wire.read().await.is_some()
@@ -432,6 +465,8 @@ pub fn spawn_subscriptions(state: CellRuntime) -> tokio::task::JoinHandle<()> {
         |state| async move {
             let mut changes = state.engine.watch_general_query_changes();
             loop {
+                #[cfg(feature = "measure")]
+                count_pass("subscriptions");
                 let active = social_work(&state).await;
                 if active {
                     let online = state.wire.read().await.is_some();
@@ -468,6 +503,8 @@ pub fn spawn_mail_delivery(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut changes = state.engine.watch_general_query_changes();
         loop {
+            #[cfg(feature = "measure")]
+            count_pass("mail");
             let active = social_work(&state).await;
             let wire = state.wire.read().await.clone();
             if active && let Some(wire) = wire {
@@ -533,6 +570,8 @@ pub fn spawn_presence(state: CellRuntime) -> tokio::task::JoinHandle<()> {
                 changed = changes.changed() => { if changed.is_err() { break } }
                 _ = interval.tick(), if active => {}
             }
+            #[cfg(feature = "measure")]
+            count_pass("presence");
             let next = state.engine.presence.has_viewers();
             let wire = state.wire.read().await.clone();
             if (active || next)
@@ -558,6 +597,8 @@ pub fn spawn_location(state: CellRuntime) -> tokio::task::JoinHandle<()> {
                 interval.reset();
             }
             interval.tick().await;
+            #[cfg(feature = "measure")]
+            count_pass("location");
             if state.engine.location_tick().await.is_err() {
                 state.engine.location_device_unavailable().await;
             }

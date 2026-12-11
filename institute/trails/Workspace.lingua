@@ -67,6 +67,8 @@ The reference setup is Linux on the i7-1165G7 laptop with 16 GiB, SSD and Iris X
 
 ### 005a · Measure the engine baseline and the Showoff gravity note
 
+**Coded.** With the measure feature, process samples now include Content timer sites, named Cell worker passes and Stage presentation counts. These are activity counts, not a one-to-one mapping to context switches. Repeat the baseline and inspect the gravity note before attributing missed frames or changing scheduling.
+
 The December 5 headless release run lasted only a second for H2. Cards, dense text and ten windows reached 96.8 %, 78.4 % and 97.9 % on time. At 10×, cards fell to 58.1 % with 4.04 ms of Stage CPU per frame. These are starting points for investigation, recorded in the former `baseline_2026_12_05` profile at `5ca9ec505`.
 
 - Use `crates/stage/src/bin/stage-proof.rs`. For `h1-synthetic` and `pan`, start with 1,000 items and 2,000 edges, add six body lines for the pan, and run at 1×, 10× and 100×. Repeat the one and ten window workloads. Run `h2 --seconds 20` with `--h2-scale 1` and `--h2-scale 10` for the flight over terrain with 300,000 triangles, two shadowed lights and 1.5 million splats at base size. Compare release with the fast build and use November figures only for matching workloads. Trace missed deadlines to the responsible pass and name its owner.

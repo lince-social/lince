@@ -21,6 +21,7 @@ use super::pool::{Class, Job, Kind, Purpose, Submitted, Ticket, WorkKey, Workers
 use super::residency::{Inserted, Products};
 use super::select::{Selection, Selector, View};
 use super::source::{Data, Layer, LayerId, Sources};
+use lince_wire::scale::TileGeometry;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -52,7 +53,7 @@ enum Done {
     },
     Uploaded {
         product: Arc<Product>,
-        staged: usize,
+        staged: Arc<TileGeometry>,
     },
     Failed {
         tile: TileId,
@@ -93,6 +94,7 @@ pub struct RefineStats {
     /// Results that arrived for a request already given up.
     pub late: u64,
     pub staged_bytes: u64,
+    pub decoded_bytes: u64,
     /// Sizes of every product built.
     pub sizes: Sizes,
 }
@@ -102,6 +104,7 @@ pub struct Refinement {
     pub layer: LayerId,
     selector: Selector,
     pub products: Products,
+    pub(crate) staged: HashMap<TileId, Arc<TileGeometry>>,
     selection: Selection,
     frame: u64,
     encoded: Encoded,
@@ -130,6 +133,7 @@ impl Refinement {
         Refinement {
             layer,
             selector: Selector::new(),
+            staged: HashMap::new(),
             products: Products::new(GRACE_FRAMES, CAPACITY_BYTES),
             selection: Selection::default(),
             frame: 0,
@@ -168,6 +172,7 @@ impl Refinement {
         let Some(layer) = sources.layer(self.layer) else {
             report.obsolete_now = self.products.tiles().collect();
             self.products.clear();
+            self.staged.clear();
             report.work_ns = t0.elapsed().as_nanos() as u64;
             return report;
         };
@@ -225,6 +230,9 @@ impl Refinement {
             }
         }
         report.obsolete_now = self.products.release_unused(frame);
+        for tile in &report.obsolete_now {
+            self.staged.remove(tile);
+        }
         report.work_ns = t0.elapsed().as_nanos() as u64;
         report
     }
@@ -376,7 +384,7 @@ impl Refinement {
             kind: Kind::Upload,
             priority,
             decoded_bytes: 0,
-            upload_bytes: product.packed_bytes(),
+            upload_bytes: product.decoded_bytes(),
         };
         let tx = self.tx.clone();
         pool.submit(
@@ -385,16 +393,32 @@ impl Refinement {
                 if job.cancelled() {
                     return;
                 }
-                // What today's opaque pass takes: the arena's mesh, staged and then copied by
-                // the Stage at the head of a frame.
-                let staged = product.to_mesh_data();
-                let bytes = staged.vertices.len() * std::mem::size_of::<crate::gpu::Vertex>()
-                    + staged.indices.len() * 4;
+                let mut words: Vec<u32> = bytemuck::cast_slice::<_, u8>(&product.vertices)
+                    .chunks_exact(4)
+                    .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect();
+                if let [colour, normal] = product.textures.as_slice()
+                    && colour.format == super::texture::Format::Bc7
+                    && normal.format == super::texture::Format::Bc5
+                    && [colour, normal]
+                        .iter()
+                        .all(|t| t.width == 32 && t.height == 32 && t.blocks.len() == 1024)
+                {
+                    for t in [colour, normal] {
+                        words.extend(
+                            t.blocks
+                                .chunks_exact(4)
+                                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                        );
+                    }
+                }
+                let staged = Arc::new(TileGeometry {
+                    words: words.into(),
+                    vertices: product.vertices.len() as u32,
+                    indices: product.indices.as_slice().into(),
+                });
                 if !job.cancelled() {
-                    let _ = tx.send(Done::Uploaded {
-                        product,
-                        staged: bytes,
-                    });
+                    let _ = tx.send(Done::Uploaded { product, staged });
                 }
             }),
         )
@@ -441,6 +465,7 @@ impl Refinement {
                     product,
                 } => {
                     self.stats.decoded += 1;
+                    self.stats.decoded_bytes += product.decoded_bytes() as u64;
                     let tile = product.tile;
                     if !self.inflight.contains_key(&tile) {
                         self.stats.late += 1;
@@ -453,7 +478,8 @@ impl Refinement {
                 }
                 Done::Uploaded { product, staged } => {
                     self.stats.uploaded += 1;
-                    self.stats.staged_bytes += staged as u64;
+                    self.stats.staged_bytes +=
+                        ((staged.words.len() + staged.indices.len()) * 4) as u64;
                     let tile = product.tile;
                     if self.inflight.remove(&tile).is_none() {
                         self.stats.late += 1;
@@ -461,7 +487,10 @@ impl Refinement {
                     }
                     let current = layer.current(tile, product.revision);
                     match self.products.insert(product, current, self.frame) {
-                        Inserted::Added | Inserted::Replaced => report.resident_now.push(tile),
+                        Inserted::Added | Inserted::Replaced => {
+                            self.staged.insert(tile, staged);
+                            report.resident_now.push(tile);
+                        }
                         Inserted::Stale => {
                             report.stale += 1;
                             self.stats.stale += 1;

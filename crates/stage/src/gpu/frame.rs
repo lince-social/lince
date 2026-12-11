@@ -2198,7 +2198,7 @@ impl<'a> FrameEncoder<'a> {
         count: u32,
         extent: [u32; 2],
     ) -> GpuResult<()> {
-        self.world_pass_with_overlay(wb, layer, view_off, cmds_off, count, count, extent)
+        self.world_pass_with_overlay(wb, layer, view_off, cmds_off, count, count, false, extent)
     }
 
     /// Draw the translucent suffix after the opaque geometry and ground.
@@ -2211,6 +2211,7 @@ impl<'a> FrameEncoder<'a> {
         cmds_off: u32,
         count: u32,
         opaque_count: u32,
+        short_indices: bool,
         extent: [u32; 2],
     ) -> GpuResult<()> {
         if self.in_pass.is_some() {
@@ -2361,7 +2362,16 @@ impl<'a> FrameEncoder<'a> {
                 &[wb.set],
                 &[view_off],
             );
-            dev.cmd_bind_index_buffer(self.cb, wb.indices.handle, 0, vk::IndexType::UINT32);
+            dev.cmd_bind_index_buffer(
+                self.cb,
+                wb.indices.handle,
+                0,
+                if short_indices {
+                    vk::IndexType::UINT16
+                } else {
+                    vk::IndexType::UINT32
+                },
+            );
             let mut done = 0;
             while done < opaque_count {
                 let n = (opaque_count - done)

@@ -728,6 +728,7 @@ impl SharedScene {
             .map(|v| {
                 let (cell, off) = v.camera.split();
                 Arc::new(ScaleView {
+                    tiles: Default::default(),
                     root: 0,
                     metres_per_unit: 1. / UNITS_PER_METRE,
                     cell,

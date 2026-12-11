@@ -234,7 +234,7 @@ impl Product {
     }
 
     /// The product as one mesh of the arena of today's opaque pass (positions relative to
-    /// `bounds.origin`, which is where its object stands): what the upload job stages.
+    /// `bounds.origin`, which is where its object stands). CPU fallback only.
     pub fn to_mesh_data(&self) -> MeshData {
         let vertices: Vec<Vertex> = self
             .vertices

@@ -250,6 +250,51 @@ impl Scene {
         cam
     }
 
+    /// Submit exactly the selected coverage. A child hides only its own
+    /// parent region, and an edited product stays visible until its replacement lands.
+    pub fn stage_view(&self) -> Arc<lince_wire::scale::ScaleView> {
+        use lince_wire::scale::{ScaleView, TileDraw};
+        let cam = self.camera(self.distance);
+        let (cell, off) = cam.split();
+        let mut tiles = Vec::new();
+        for view in &self.views {
+            let Some(layer) = self.sources.layer(view.layer) else {
+                continue;
+            };
+            for draw in &view.selection().draws {
+                let Some(resident) = view.products.get(draw.tile) else {
+                    continue;
+                };
+                let p = &resident.product;
+                let Some(geometry) = view.staged.get(&draw.tile) else {
+                    continue;
+                };
+                let (cell, off) = crate::coords::split3(layer.origin + p.bounds.origin);
+                tiles.push(TileDraw {
+                    layer: p.layer,
+                    tile: draw.tile.bits(),
+                    revision: p.revision,
+                    cell,
+                    off,
+                    extent: p.bounds.extent.to_array(),
+                    ranges: p.ranges_masked(draw.mask),
+                    geometry: geometry.clone(),
+                });
+            }
+        }
+        Arc::new(ScaleView {
+            root: 0,
+            metres_per_unit: 0.01,
+            cell,
+            off,
+            near: cam.near,
+            projection: cam.rel_to_clip(),
+            size: [1920, HEIGHT_PX as u32],
+            instances: Arc::default(),
+            tiles: tiles.into(),
+        })
+    }
+
     fn views_of(&self, cam: &Camera) -> [View; 2] {
         let origin = |id: LayerId| self.sources.layer(id).map_or(DVec3::ZERO, |l| l.origin);
         [
@@ -284,6 +329,20 @@ impl Scene {
         pace: Pace,
         pool: &Workers,
     ) -> Step {
+        self.fly(name, distance, frames, pace, pool, &mut |_, _| true)
+    }
+
+    /// A live route may be interrupted by another camera command. Its current
+    /// distance and queued work carry directly into the reversal.
+    pub fn fly(
+        &mut self,
+        name: &str,
+        distance: f64,
+        frames: u32,
+        pace: Pace,
+        pool: &Workers,
+        present: &mut dyn FnMut(&Self, Instant) -> bool,
+    ) -> Step {
         let from = self.distance.max(1e-3);
         let to = distance.max(1e-3);
         let mut acc = Acc::default();
@@ -302,6 +361,10 @@ impl Scene {
                 !r.resident_now.is_empty() || !r.obsolete_now.is_empty() || r.submitted > 0
             });
             acc.add(&reports);
+            self.distance = d;
+            if !present(self, start + FRAME * n) {
+                break;
+            }
             self.wait(pace, start, n, pool, &mut acc);
             if n >= frames {
                 quiet = if self.settled() && !busy {
@@ -314,13 +377,18 @@ impl Scene {
                 }
             }
         }
-        self.distance = to;
         acc.finish(name, n, self)
     }
 
     /// Raises the ground under the point looked at, then holds the camera until the edited tiles
     /// are replaced.
     pub fn edit(&mut self, name: &str, pace: Pace, pool: &Workers) -> Step {
+        self.raise_ground();
+        let d = self.distance;
+        self.move_to(name, d, 0, pace, pool)
+    }
+
+    pub fn raise_ground(&mut self) {
         let local = self
             .sources
             .layer(self.ground)
@@ -328,8 +396,6 @@ impl Scene {
         let _ = self
             .sources
             .patch(self.ground, [local.x, local.y], 40.0, 12.0);
-        let d = self.distance;
-        self.move_to(name, d, 0, pace, pool)
     }
 
     fn wait(&self, pace: Pace, start: Instant, n: u32, pool: &Workers, acc: &mut Acc) {

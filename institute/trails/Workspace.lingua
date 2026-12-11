@@ -93,6 +93,8 @@ The December 5 headless release run lasted only a second for H2. Cards, dense te
 
 ### 018 · Open a coarse scene and refine it on demand
 
+**Coded.** Moving cameras submit packed geometry and BC7 or BC5 blocks with an 8 MiB frame cap. Stage exposes tile upload counters and the pool reports thread work. Check the cost of restaging selected tiles as the camera moves, detail at vertex-sampled texture resolution, reversal and frame times.
+
 `crates/world/src/tileset` produces packed 12-byte vertices. Verify that the Stage consumes the selected tiles, including on a camera reversal while work is queued. Feed the real camera into selection, pull packed vertices in the World pass and account for terrain and splat sorting on the shared pool in `crates/world/src/tileset/pool.rs`.
 
 - On the 257 × 257 height grid and displaced sphere, open coarse, zoom, reverse and edit. Trace decoded and uploaded bytes against the per-frame cap. Keep vertices at most 16 bytes, BC7 or BC5 textures and packed payload below half the source. Verify decoding and upload preparation run on lince-pool threads.

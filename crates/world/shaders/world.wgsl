@@ -6,7 +6,7 @@
 @group(0) @binding(0) var<uniform> view: WorldViewGpu;
 @group(0) @binding(1) var<storage, read> objects: array<ObjectGpu>;
 @group(0) @binding(2) var<storage, read> materials: array<MaterialGpu>;
-@group(0) @binding(3) var<storage, read> vertices: array<Vertex>;
+@group(0) @binding(3) var<storage, read> vertices: array<u32>;
 @group(0) @binding(4) var shadow_maps: texture_depth_2d_array;
 @group(0) @binding(5) var shadow_sampler: sampler_comparison;
 @group(0) @binding(6) var<storage, read> holes: array<u32>;
@@ -35,11 +35,73 @@ struct WorldOut {
     @location(4) @interpolate(flat) object: u32,
 };
 
+// The packed path uses the same descriptor as ordinary meshes. A tile is a
+// stream of 12-byte vertices and two optional 32² block-compressed images.
+fn tile_bits(base: u32, start: u32, width: u32) -> u32 {
+    let i = base + start / 32u;
+    let shift = start % 32u;
+    var n = vertices[i] >> shift;
+    if shift + width > 32u { n |= vertices[i + 1u] << (32u - shift); }
+    return n & ((1u << width) - 1u);
+}
+
+fn tile_bc7(base: u32, i: u32) -> vec3<f32> {
+    let weights = array<u32, 16>(0u,4u,9u,13u,17u,21u,26u,30u,34u,38u,43u,47u,51u,55u,60u,64u);
+    let p = tile_bits(base, 63u, 2u);
+    let k = tile_bits(base, 64u + 4u*i + select(0u,1u,i == 0u), select(4u,3u,i == 0u));
+    let w = weights[k];
+    var c = vec3<f32>(0.0);
+    for (var j = 0u; j < 3u; j++) {
+        let a = 2u * tile_bits(base, 7u + 14u*j, 7u) + (p & 1u);
+        let b = 2u * tile_bits(base, 14u + 14u*j, 7u) + (p >> 1u);
+        c[j] = f32(((64u - w)*a + w*b + 32u) >> 6u) / 255.0;
+    }
+    return srgb_to_linear(c);
+}
+
+fn tile_bc4(base: u32, i: u32) -> f32 {
+    let a = f32(tile_bits(base, 0u, 8u));
+    let b = f32(tile_bits(base, 8u, 8u));
+    let k = tile_bits(base, 16u + 3u*i, 3u);
+    if k < 2u { return select(a, b, k == 1u) / 255.0; }
+    if a <= b && k >= 6u { return select(0.0, 1.0, k == 7u); }
+    return mix(a, b, f32(k - 1u) / select(5.0, 7.0, a > b)) / 255.0;
+}
+
+fn tile_vertex(vi: u32, row: u32, o: ObjectGpu) -> WorldOut {
+    let word = vi * 3u;
+    let xy = unpack2x16unorm(vertices[word]);
+    let zn = vertices[word + 1u];
+    let q = vec3<f32>(xy, f32(zn & 65535u) / 65535.0);
+    let extent = vec3<f32>(o.model[0], o.model[5], o.model[10]);
+    let origin = vec3<f32>(o.model[3], o.model[7], o.model[11]);
+    let rel = cell_rel(o.cell, view.cell, origin + q * extent, view.off);
+    let uv = unpack2x16unorm(vertices[word + 2u]);
+    var normal = oct_decode(pack2x16snorm(unpack4x8snorm(zn).zw));
+    var colour = unpack_srgb8(o.tint);
+    if o.model[1] >= 0.0 {
+        let pixel = min(vec2<u32>(uv * 32.0), vec2<u32>(31u));
+        let block = (pixel.y / 4u) * 8u + pixel.x / 4u;
+        let i = (pixel.y % 4u) * 4u + pixel.x % 4u;
+        let bc = u32(o.model[1]) + 4u * block;
+        colour = vec4<f32>(tile_bc7(bc, i), 1.0);
+        let n = 2.0 * vec2<f32>(tile_bc4(bc + 256u, i), tile_bc4(bc + 258u, i)) - vec2<f32>(1.0);
+        normal = normalize(vec3<f32>(n, sqrt(max(0.0, 1.0 - dot(n, n)))));
+    }
+    return WorldOut(view.rel_to_clip * vec4<f32>(rel, 1.0), rel, normal, uv, colour, row);
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WorldOut {
     let row = drawn_row(ii);
     let o = objects[row];
-    let v = vertices[vi];
+    if (o.material_flags & 4194304u) != 0u { return tile_vertex(vi, row, o); }
+    let j = vi * 7u;
+    let v = Vertex(
+        array<f32, 3>(bitcast<f32>(vertices[j]), bitcast<f32>(vertices[j+1u]), bitcast<f32>(vertices[j+2u])),
+        vertices[j+3u],
+        array<f32, 2>(bitcast<f32>(vertices[j+4u]), bitcast<f32>(vertices[j+5u])),
+        vertices[j+6u]);
     var out: WorldOut;
     let rel = cell_rel(o.cell, view.cell, object_local(o, vec3<f32>(v.pos[0], v.pos[1], v.pos[2])), view.off);
     out.rel = rel;

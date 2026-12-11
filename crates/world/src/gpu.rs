@@ -54,6 +54,8 @@ pub mod object_flags {
     pub const TERRAIN: u32 = 1 << 20;
     /// Drawn back to front with depth writes disabled.
     pub const TRANSLUCENT: u32 = 1 << 21;
+    /// Vertices are the 12-byte tileset layout.
+    pub const PACKED_TILE: u32 = 1 << 22;
 }
 
 /// A material: one row of the material table (C9.1). 64 bytes.

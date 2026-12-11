@@ -152,6 +152,7 @@ impl Layer {
         self.patches = next;
         let camera = &picture.camera;
         Arc::new(ScaleView {
+            tiles: Default::default(),
             root: picture.unit.frame.0,
             metres_per_unit: picture.unit.metres,
             cell: picture.view.0,

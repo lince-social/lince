@@ -15,12 +15,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-const CAP: [u64; 4] = [196608, 131072, 16384, 1];
+const CAP: [u64; 4] = [196608, 1048576, 16384, 1];
 
 #[derive(Default)]
 pub(crate) struct Layers {
     pub(super) bytes: u64,
     pub(super) allocations: u64,
+    uploaded: Vec<(u64, usize)>,
+    recorded_bytes: usize,
     pub(crate) views: HashMap<u32, Entry>,
     pub(super) gpu: Option<WorldBuffers>,
     pub(super) wait: Option<memory::Wait>,
@@ -42,6 +44,13 @@ pub(crate) struct Entry {
 
 impl Layers {
     pub(crate) fn committed(&mut self, serial: u64) {
+        if self.recorded_bytes != 0 {
+            if self.uploaded.len() == 4096 {
+                self.uploaded.drain(..1024);
+            }
+            self.uploaded.push((serial, self.recorded_bytes));
+            self.recorded_bytes = 0;
+        }
         for e in self.views.values_mut() {
             if e.recording.take() == Some(serial) {
                 e.dirty = false;
@@ -60,6 +69,11 @@ impl Layers {
 }
 
 impl<H: Host> Stage<H> {
+    /// Submitted packed mesh and block texture bytes per frame serial.
+    pub fn tile_uploads(&self) -> &[(u64, usize)] {
+        &self.spatial.scale.uploaded
+    }
+
     /// Submitted slot, frame serial, update count and exact inputs of the draw.
     /// A pending replacement never changes the reported camera or instances.
     pub fn submitted_scale_views(&self) -> impl Iterator<Item = (u32, u64, u64, &ScaleView)> {
@@ -178,6 +192,8 @@ impl<H: Host> Stage<H> {
 #[derive(Default)]
 struct Batch {
     vertices: Vec<Vertex>,
+    packed: Vec<u32>,
+    short: Vec<u16>,
     indices: Vec<u32>,
     objects: Vec<ObjectGpu>,
     commands: Vec<DrawIndexed>,
@@ -191,12 +207,78 @@ impl Batch {
     /// and the index grid for ellipsoid patches are uploaded only once per batch.
     fn prepare(&mut self, view: &ScaleView) -> bool {
         self.vertices.clear();
+        self.packed.clear();
+        self.short.clear();
         self.indices.clear();
         self.objects.clear();
         self.commands.clear();
         self.vertex_offsets.clear();
         self.index_offsets.clear();
         self.opaque = 0;
+        if !view.tiles.is_empty() {
+            if !view.instances.is_empty() || view.tiles.len() > CAP[2] as usize {
+                return false;
+            }
+            let short = view.tiles.iter().all(|t| t.geometry.vertices <= 65536);
+            for tile in view.tiles.iter() {
+                let m = &tile.geometry;
+                let n = m.vertices as usize * 3;
+                let Some(extra) = m.words.len().checked_sub(n) else {
+                    return false;
+                };
+                if !matches!(extra, 0 | 512)
+                    || (self.packed.len() + m.words.len() + 2) * 4
+                        > CAP[0] as usize * size_of::<Vertex>()
+                    || self.indices.len() + self.short.len() + m.indices.len() > CAP[1] as usize
+                    || m.indices.iter().any(|&i| i >= m.vertices)
+                {
+                    return false;
+                }
+                let vertex_offset = (self.packed.len() / 3) as i32;
+                let texture = if extra == 0 {
+                    -1.
+                } else {
+                    (self.packed.len() + n) as f32
+                };
+                self.packed.extend_from_slice(&m.words);
+                self.packed.resize(self.packed.len().div_ceil(3) * 3, 0);
+                let first = (self.indices.len() + self.short.len()) as u32;
+                if short {
+                    self.short.extend(m.indices.iter().map(|&i| i as u16));
+                } else {
+                    self.indices.extend_from_slice(&m.indices);
+                }
+                for range in &tile.ranges {
+                    if range.is_empty() {
+                        continue;
+                    }
+                    if range.end > m.indices.len() as u32 {
+                        return false;
+                    }
+                    self.commands.push(DrawIndexed {
+                        index_count: range.end - range.start,
+                        instance_count: 1,
+                        first_index: first + range.start,
+                        vertex_offset,
+                        first_instance: self.objects.len() as u32,
+                    });
+                }
+                let [x, y, z] = tile.extent;
+                let [a, b, c] = tile.off;
+                self.objects.push(ObjectGpu {
+                    model: [x, texture, 0., a, 0., y, 0., b, 0., 0., z, c],
+                    cell: tile.cell,
+                    material_flags: lince_world::gpu::object_flags::PACKED_TILE,
+                    lights: 0xffffff00,
+                    tint: 0xffc8b2ff,
+                });
+            }
+            if self.short.len() % 2 != 0 {
+                self.short.push(0);
+            }
+            self.opaque = self.commands.len() as u32;
+            return true;
+        }
         // Keep the producer's depth order within each group.
         for transparent in [false, true] {
             for instance in view
@@ -267,6 +349,7 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
         return Ok(());
     };
     let b = &mut layers.batch;
+    layers.recorded_bytes = 0;
     for entry in layers.views.values_mut().filter(|e| e.dirty) {
         let Some(layer) = &mut entry.layer else {
             continue;
@@ -277,6 +360,23 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
             continue;
         }
+        let indices = if b.short.is_empty() {
+            bytemuck::cast_slice::<_, u8>(&b.indices)
+        } else {
+            bytemuck::cast_slice(&b.short)
+        };
+        let geometry = if b.packed.is_empty() {
+            bytemuck::cast_slice::<_, u8>(&b.vertices)
+        } else {
+            let size = b.packed.len() * 4 + indices.len();
+            if layers.recorded_bytes + size
+                > lince_world::tileset::pool::Limits::default().upload_bytes_per_frame
+            {
+                continue;
+            }
+            layers.recorded_bytes += size;
+            bytemuck::cast_slice(&b.packed)
+        };
         let [w, h] = layer.size;
         let mut world = World::new();
         world.set_light(
@@ -295,8 +395,8 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
         let view_off = enc.staging().push_pod(&[block], 256)?;
         let material = [Material::lit([1.; 3], 0.8).gpu()];
         for (dst, bytes) in [
-            (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
-            (&wb.indices, bytemuck::cast_slice(&b.indices)),
+            (&wb.vertices, geometry),
+            (&wb.indices, indices),
             (&wb.objects, bytemuck::cast_slice(&b.objects)),
             (&wb.materials, bytemuck::cast_slice(&material)),
         ] {
@@ -329,6 +429,7 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
             cmds,
             b.commands.len() as u32,
             b.opaque,
+            !b.short.is_empty(),
             [w, h],
         )?;
         entry.recording = Some(enc.serial());

@@ -140,6 +140,7 @@ impl Scene {
         };
         self.0.sort_by(|a, b| depth(b).total_cmp(&depth(a)));
         Arc::new(ScaleView {
+            tiles: Default::default(),
             root: 1,
             metres_per_unit: 1.,
             cell,

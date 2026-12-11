@@ -34,6 +34,7 @@ pub struct ScaleInstance {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScaleView {
+    pub tiles: Arc<[TileDraw]>,
     pub root: u64,
     pub metres_per_unit: f64,
     pub cell: [i32; 3],
@@ -50,4 +51,25 @@ pub struct ScaleDeadline {
     pub deadline: std::time::Instant,
     pub on_time: Arc<std::sync::atomic::AtomicU64>,
     pub counted: std::sync::atomic::AtomicBool,
+}
+
+/// Immutable worker-prepared quantised geometry. Three words per vertex,
+/// optionally followed by a 32² mode-6 BC7 colour and a 32² BC5 normal map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileGeometry {
+    pub words: Arc<[u32]>,
+    pub vertices: u32,
+    pub indices: Arc<[u32]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileDraw {
+    pub layer: u32,
+    pub tile: u64,
+    pub revision: u64,
+    pub cell: [i32; 3],
+    pub off: [f32; 3],
+    pub extent: [f32; 3],
+    pub ranges: Vec<std::ops::Range<u32>>,
+    pub geometry: Arc<TileGeometry>,
 }

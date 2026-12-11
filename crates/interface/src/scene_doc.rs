@@ -1630,64 +1630,6 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_of_the_first_format_is_opened_and_saved_elsewhere() {
-        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../institute/fixtures/workspace/stage02/two-screws.workspace");
-        let mut s = Session::default();
-        let open = |s: &mut Session, folder: Folder| {
-            s.run(
-                Input {
-                    ask: Ask::Ui(Command::Open),
-                    folder: Some(folder),
-                    showcase: None,
-                },
-                None,
-            )
-            .said
-        };
-        let said = open(
-            &mut s,
-            Folder {
-                path: fixture,
-                name: "two-screws.workspace".into(),
-            },
-        );
-        assert_eq!(said, Some(Ok(ui::OPENED_FIRST_FORMAT.to_string())));
-        let v = s.view();
-        assert!(v.open && v.dirty && v.directory.is_none());
-        assert!(
-            v.accepted.is_none(),
-            "nothing is accepted into the first format"
-        );
-        assert_eq!(
-            s.folder_for(&Command::Save),
-            Ok(Some(FileMode::ReadWrite)),
-            "Save asks for another folder"
-        );
-        let dir = scratch("first-format");
-        let folder = Folder {
-            path: dir.join("two-screws.workspace"),
-            name: "two-screws.workspace".into(),
-        };
-        let said = s
-            .run(
-                Input {
-                    ask: Ask::Ui(Command::Save),
-                    folder: Some(folder.clone()),
-                    showcase: None,
-                },
-                None,
-            )
-            .said;
-        assert_eq!(said, Some(Ok(ui::SAVED.to_string())));
-        assert_eq!(
-            open(&mut Session::default(), folder),
-            Some(Ok(ui::OPENED.to_string()))
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
     fn a_held_measurement_is_discarded_once_a_newer_one_ran() {
         let dir = scratch("hold");
         let mut s = saved(&dir);

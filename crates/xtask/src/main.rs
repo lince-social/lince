@@ -20,8 +20,6 @@ mod park;
 mod ship;
 mod ui_process;
 mod ui_test;
-#[cfg(any(feature = "authoring", test))]
-mod workspace;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -59,7 +57,7 @@ fn dispatch() -> Result<()> {
     env::set_current_dir(&root).map_err(|error| error.to_string())?;
 
     #[cfg(not(any(feature = "authoring", test)))]
-    if matches!(task.to_str(), Some("design" | "workspace"))
+    if matches!(task.to_str(), Some("design"))
         || (task == "maintenance" && extra.first().is_some_and(|arg| arg == "fiote"))
     {
         return checked(
@@ -119,8 +117,6 @@ fn dispatch() -> Result<()> {
         }
         Some("content") => content::package(&root, &caller_directory, &extra),
         Some("maintenance") => maintenance::dispatch(&root, &extra),
-        #[cfg(any(feature = "authoring", test))]
-        Some("workspace") => workspace::dispatch(&root, &caller_directory, &extra),
         Some("ailuros") => ailuros::dispatch(&extra),
         Some("lingua") => {
             let expression_mode = extra.first().is_some_and(|argument| argument == "eval");
@@ -317,7 +313,7 @@ fn dispatch() -> Result<()> {
         Some("help") | None | Some("--help") | Some("-h") => {
             no_extra(&extra)?;
             println!(
-                "cargo xtask <ailuros|lingua|design|workspace|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|android|android-clean|android-smoke|ui-test|mobile-preview|plugin-example|plugin-files|plugin-activitypub|plugin-irc|hand-models>"
+                "cargo xtask <ailuros|lingua|design|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|android|android-clean|android-smoke|ui-test|mobile-preview|plugin-example|plugin-files|plugin-activitypub|plugin-irc|hand-models>"
             );
             println!(
                 "android opens an Android emulator; android help lists setup and APK options."

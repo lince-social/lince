@@ -1,5 +1,4 @@
-//! Fixtures B34 and B36 as stage 016 replays them (`institute/fixtures/workspace/stage01/
-//! hosting.json`): one room of a hosted document whose objects come from three overlapping
+//! Fixtures B34 and B36 as stage 016 replays them: one room of a hosted document whose objects come from three overlapping
 //! sources, and the three participants who query it.
 //!
 //! | Source | Objects | Who sees it |

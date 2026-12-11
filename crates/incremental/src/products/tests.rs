@@ -4,9 +4,6 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-/// The stage 01 fixture mesh: the globe's shared unit sphere, 561 positions and 960 triangles.
-const GLOBE: &[u8] =
-    include_bytes!("../../../../institute/fixtures/workspace/stage01/dataset/globe.glb");
 
 /// Cells per axis of the coarse proxy.
 const PROXY_CELLS: u32 = 4;
@@ -21,8 +18,37 @@ const CHILD: &str = "LINCE_INCREMENTAL_PRODUCT_CHILD";
 /// interleaves with the test harness's own lines).
 const REPORT: &str = "second-process-report.txt";
 
+/// A unit sphere of 16 rings and 32 columns: 561 positions and 960 triangles (the poles' rows
+/// leave out their empty triangles), its positions computed in f32 as a glTF file would hold them.
 pub(crate) fn globe() -> Mesh {
-    Mesh::from_glb(GLOBE).expect("the globe fixture reads as a mesh")
+    const LATITUDE: usize = 16;
+    const LONGITUDE: usize = 32;
+    let mut positions = Vec::new();
+    for row in 0..=LATITUDE {
+        let theta = std::f32::consts::PI * row as f32 / LATITUDE as f32;
+        for column in 0..=LONGITUDE {
+            let phi = std::f32::consts::TAU * column as f32 / LONGITUDE as f32;
+            positions.push(
+                [theta.sin() * phi.cos(), theta.cos(), theta.sin() * phi.sin()].map(f64::from),
+            );
+        }
+    }
+    let mut triangles = Vec::new();
+    for row in 0..LATITUDE {
+        for column in 0..LONGITUDE {
+            let a = (row * (LONGITUDE + 1) + column) as u32;
+            let b = a + 1;
+            let c = a + (LONGITUDE + 1) as u32;
+            let d = c + 1;
+            if row != 0 {
+                triangles.push([a, b, c]);
+            }
+            if row + 1 != LATITUDE {
+                triangles.push([b, d, c]);
+            }
+        }
+    }
+    Mesh::new(positions, triangles)
 }
 
 #[test]

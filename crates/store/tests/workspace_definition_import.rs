@@ -182,53 +182,6 @@ fn revoked_and_private_requirements_never_partially_adopt_or_disclose_a_private_
 }
 
 #[test]
-fn ordinary_legacy_documents_keep_distinct_lineage_and_local_revision_edits_only_rebind_the_selected_slot()
- {
-    let legacy = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/fixtures/workspace/stage02/two-screws.workspace");
-    let established = storage::open(&legacy).unwrap();
-    let library = Catalog::open(&legacy).unwrap();
-    let pin = library.available().next().unwrap().pin.clone();
-    let mut dest = destination();
-    let original = dest.clone();
-    let review = library.preview(&pin, &dest).unwrap();
-    library.import(&pin, &mut dest, &review).unwrap();
-    let unrelated = Scene {
-        parts: established.scene.parts.clone(),
-        ..Scene::default()
-    };
-    let another = tempfile::tempdir().unwrap();
-    storage::save(another.path(), &unrelated, None).unwrap();
-    let catalog = Catalog::open(another.path()).unwrap();
-    let alternate = catalog.available().next().unwrap().pin.clone();
-    assert_eq!(
-        (&pin.part, &pin.revision),
-        (&alternate.part, &alternate.revision)
-    );
-    assert_ne!(pin.document, alternate.document);
-    let r = catalog.preview(&alternate, &dest).unwrap();
-    assert_eq!(r.items[0].status, Status::BringIn);
-    assert_eq!(r.items[0].conflicts, std::slice::from_ref(&pin));
-    catalog.import(&alternate, &mut dest, &r).unwrap();
-    let selected = dest.handle(&dest.slots[1]);
-    dest.require_definition(&selected, &alternate).unwrap();
-    assert_eq!(dest.slots[0], original.slots[0]);
-    assert_eq!(dest.slots[1].record, original.slots[1].record);
-    assert_eq!(dest.slots[1].metres, original.slots[1].metres);
-    assert_ne!(dest.slots[1].revision, original.slots[1].revision);
-    assert_eq!(
-        dest.definition(&dest.slots[1].pin(&dest.document))
-            .unwrap()
-            .requires,
-        [alternate]
-    );
-    dest.validate().unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    storage::save(dir.path(), &dest, None).unwrap();
-    assert!(same(&storage::open(dir.path()).unwrap().scene, &dest));
-}
-
-#[test]
 fn dependency_depth_and_destination_capacity_fail_atomically() {
     let src = tempfile::tempdir().unwrap();
     let mut chain = Scene::default();

@@ -1,5 +1,5 @@
 //! The Laboratory's small circuit bench (Workspace stage 071): the stage's divider and RC
-//! references (`institute/fixtures/workspace/stage071`) solved by the native network core
+//! references solved by the native network core
 //! (`lince_network_solver`), one solve group per connected circuit, authority 71.
 //!
 //! The references are pinned here as in the fixture decks: an unloaded divider (5 V, two 1 kΩ

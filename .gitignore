@@ -16,7 +16,6 @@ trash/
 *.gcloud
 *.glb
 !institute/assets/characters/fiote/fiote.glb
-!institute/fixtures/workspace/stage01/dataset/*.glb
 *.glTF
 *.gltf
 !crates/interface/src/depth_fixture/base.gltf

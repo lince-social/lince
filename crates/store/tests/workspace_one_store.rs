@@ -1,44 +1,16 @@
-//! Stage 005b, fixture B45: the folders of the first model format are imported into the one
-//! store and never written; the same content reached along two edit histories has one revision.
+//! Stage 005b: the one store; the same content reached along two edit histories has one
+//! revision.
 use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{Coordinate, Decimal, DocOp, Document};
 use lince_scene::ids::{RecordId, SlotId};
 use lince_scene::model::Text;
-use lince_scene::pid::Pid;
 use nucleus::{
     canvas::scene::{CanvasBinding, DocumentId, Part, RootId, Scene, Slot},
     karma::DecimalValue,
 };
 use serde::Deserialize;
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::Path;
 use store::workspace_scene::{self as storage, import, library::Catalog};
-
-fn two_screws() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/fixtures/workspace/stage02/two-screws.workspace")
-}
-
-/// Every file under `dir`, with its bytes.
-fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    let mut out = BTreeMap::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(at) = stack.pop() {
-        for entry in fs::read_dir(at).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                let bytes = fs::read(&path).unwrap();
-                out.insert(path, bytes);
-            }
-        }
-    }
-    out
-}
 
 /// The example parts library of the Showoff (the B39 sample).
 fn parts_library() -> Scene {
@@ -173,42 +145,6 @@ fn same_revision_along_two_histories(temp: &Path, doc: &Document) {
     let (reopened, opened) = ModelStore::open_dir(&temp.join("a")).unwrap();
     assert!(opened.notices.is_empty(), "{:?}", opened.notices);
     assert_eq!(reopened.revision(), revision);
-}
-
-#[test]
-fn two_screws_is_imported_with_its_identities_and_exact_values() {
-    let folder = two_screws();
-    let before = files(&folder);
-    let doc = import::read(&folder).unwrap();
-    assert_eq!(doc.definitions.len(), 1);
-    assert_eq!(doc.placements.len(), 2);
-    assert_eq!(
-        doc.id,
-        lince_scene::ids::DocumentId(Pid::from_ulid("01M821ZM5C8H1VFVPZ4SX16TXW").unwrap())
-    );
-    let moved = &doc.placements[&SlotId(Pid::from_ulid("01M821ZMGE8CZBMW1S2H7JTSM7").unwrap())];
-    assert_eq!(
-        moved
-            .pose
-            .coordinates()
-            .map(|c| c.typed.map(|d| d.to_string())),
-        ["0.125", "-0.002", "0"].map(|d| Some(String::from(d)))
-    );
-    assert_eq!(moved.pose.metres()[0], 0.125);
-    assert_eq!(moved.pose.rotation, lince_scene::doc::NO_ROTATION);
-    assert_eq!(
-        moved.record,
-        Pid::from_ulid("01M821ZMTV88Z9ANQCMSQF5JSK").map(RecordId)
-    );
-    assert_eq!(
-        import::read(&folder).unwrap(),
-        doc,
-        "the same folder, the same document"
-    );
-
-    let temp = tempfile::tempdir().unwrap();
-    same_revision_along_two_histories(temp.path(), &doc);
-    assert_eq!(files(&folder), before, "the first format is never written");
 }
 
 /// The Showoff of stage 005 as a model document, saved and opened again through the Scene

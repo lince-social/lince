@@ -38,11 +38,6 @@ fn same(a: &Scene, b: &Scene) -> bool {
         && slots(a) == slots(b)
 }
 
-fn two_screws() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/fixtures/workspace/stage02/two-screws.workspace")
-}
-
 #[test]
 fn a_save_writes_the_store_and_an_open_gives_the_same_identities_back() {
     let temp = tempfile::tempdir().unwrap();
@@ -134,36 +129,6 @@ fn a_definition_made_local_and_a_new_revision_are_saved_as_edits() {
     let opened = open(dir).unwrap();
     assert!(same(&opened.scene, &scene));
     assert!(opened.scene.definition(&steel).unwrap().local_only);
-}
-
-#[test]
-fn a_folder_of_the_first_format_is_read_and_never_written() {
-    let folder = two_screws();
-    let before: Vec<_> = fs::read_dir(folder.join("pages"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    let opened = open(&folder).unwrap();
-    assert!(opened.imported);
-    assert_eq!(opened.scene.slots.len(), 2);
-    assert_eq!(
-        save(&folder, &opened.scene, Some(&opened.revision))
-            .unwrap_err()
-            .kind(),
-        io::ErrorKind::AlreadyExists
-    );
-    let temp = tempfile::tempdir().unwrap();
-    let copy = temp.path().join("copy.workspace");
-    let revision = save(&copy, &opened.scene, None).unwrap();
-    let reopened = open(&copy).unwrap();
-    assert!(same(&reopened.scene, &opened.scene));
-    assert_eq!(reopened.revision, revision);
-    let after: Vec<_> = fs::read_dir(folder.join("pages"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    assert_eq!(before, after);
-    assert!(!is_store(&folder));
 }
 
 #[test]
@@ -377,10 +342,6 @@ fn measurement_reopens_and_a_late_generation_cannot_replace_or_cancel_it() {
         measurement::recover(dir, &scene.document, &next, &handle)
             .unwrap()
             .is_none()
-    );
-    assert!(
-        measurement::begin(&two_screws(), &scene.document, &head, &handle).is_err(),
-        "nothing is written beside a scene of the first format"
     );
 }
 

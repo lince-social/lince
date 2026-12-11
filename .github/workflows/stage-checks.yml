@@ -10,9 +10,8 @@ name: Stage checks
 # compile its `publication`-gated tests (tests/ergon.rs, tests/publications.rs, tests/medicine.rs)
 # out, and they rotted unseen until a whole-workspace run found them.
 #
-# Long tests: lince-resources' tests/ergon.rs runs 78 to 107 minutes (6411 s in run 48471908950,
-# whose job took 112 of its 120 minutes), too long for this job next to any other crate, so a push
-# does not run it. A dispatch with `long_tests` and `packages: lince-resources` alone runs it.
+# The full Ergon publication and relocation suite took 158 minutes at 6,863 documents
+# (run 48818797931). Dispatch long_tests with lince-resources alone to run it.
 on:
   push:
     branches:
@@ -24,7 +23,7 @@ on:
         type: string
         default: ''
       long_tests:
-        description: Also run the long test targets (lince-resources tests/ergon.rs, up to 107 minutes; dispatch it with lince-resources alone)
+        description: Include the full Ergon publication and relocation suite. Dispatch with lince-resources alone.
         type: boolean
         default: false
 

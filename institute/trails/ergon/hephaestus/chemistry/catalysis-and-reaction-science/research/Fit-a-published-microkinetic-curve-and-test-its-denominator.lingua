@@ -1,0 +1,15 @@
+Import "../Catalysis-and-reaction-science.lingua"
+
+Fit a published microkinetic curve and test its denominator (@catalysis-and-reaction-science-fit-a-published-microkinetic-curve-and-test-its-denominator: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Invertase-1913.lingua#r_5QE2Y8JN8REHK3M9JEYDMA9ZJM", #catalysis-and-reaction-science "Revisit-a-catalyst-comparison-after-changing-the-site-inventory.lingua#r_3SHNDWVXJAXPW8CFPWVSWFESNB") { r_7EMK8W1PYTYYQXRNVFMY26B61W
+**Read:** [Invertase progress curves from Michaelis and Menten](../sources/Invertase-1913.lingua#r_5QE2Y8JN8REHK3M9JEYDMA9ZJM). Read the Johnson–Goody reanalysis of the original invertase progress curves. Locate substrate concentrations, measured optical rotations and the discussion of parameter identification.
+
+For E+S ⇌ ES → E+P, Etotal = E+ES and steady state give Vmax = kcat Etotal and Km = (koff+kcat)/kon. Even a perfect initial-rate hyperbola determines neither the three microscopic rates nor absolute kcat without enzyme amount. A progress curve also depends on product inhibition and rotation calibration. Compare the published common fit with a restricted irreversible model by integrating substrate loss and predicting the actual observation scale.
+
+**Published numerical check.** Johnson’s [centenary reanalysis](https://doi.org/10.1016/j.febslet.2013.07.012) compares the original average Vmax/Km of 0.045 with the global estimate 0.046, on the same inverse-time scale. Their difference is about 2.2 percent of the original estimate. It is smaller than the original uncertainty of 0.003. Agreement on the ratio cannot identify the individual microscopic association and dissociation rates.
+
+**Work:** Transcribe one curve for fitting and reserve another initial concentration for prediction. Plot time-ordered residuals, profile one parameter and explain which original parameter combination the reanalysis could establish.
+
+**Return:** [Catalysis and reaction science](../Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+**Continue:** [Revisit a catalyst comparison after changing the site inventory](Revisit-a-catalyst-comparison-after-changing-the-site-inventory.lingua#r_3SHNDWVXJAXPW8CFPWVSWFESNB).
+} r_7EMK8W1PYTYYQXRNVFMY26B61W

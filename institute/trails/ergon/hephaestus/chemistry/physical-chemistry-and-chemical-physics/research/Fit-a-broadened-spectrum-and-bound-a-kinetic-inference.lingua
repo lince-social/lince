@@ -1,0 +1,15 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Fit a broadened spectrum and bound a kinetic inference (@physical-chemistry-and-chemical-physics-fit-a-broadened-spectrum-and-bound-a-kinetic-inference: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ", #physical-chemistry-and-chemical-physics "Compare-collisions-and-state-counting.lingua#r_63Y8T2MVTXHS0ZEBFDNCQKK6DT") { r_07A7VT7XC9ECREE4Z9JXVTCGZD
+**Read:** [Physical Chemistry — MIT 5.61, Fall 2017, Robert Field](../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ). Read the spectroscopy lectures and the R2 discussion of line profiles.
+
+A measured Gaussian width of 10 units with known Gaussian instrumental width 8 implies an intrinsic width of √(100−64) = 6. Independent Lorentzian widths instead add, giving 2 in the same nominal units. A mixed Voigt profile requires its own convolution. Subtracting widths before identifying the line shape can thus change a lifetime estimate severalfold.
+
+**Work:** Fit the same tabulated or digitized line with two profiles. Report the calibration line, residual wings and the covariance of width and baseline. State which lifetime inequality survives model choice.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Further reading:** [Reconcile JANAF heat capacity with an entropy difference](Reconcile-JANAF-heat-capacity-with-an-entropy-difference.lingua#r_3FKX3R6F0PNPM208XQ204Z9B1Z).
+
+**Continue:** [Compare collision cross sections and state counting](Compare-collisions-and-state-counting.lingua#r_63Y8T2MVTXHS0ZEBFDNCQKK6DT).
+} r_07A7VT7XC9ECREE4Z9JXVTCGZD

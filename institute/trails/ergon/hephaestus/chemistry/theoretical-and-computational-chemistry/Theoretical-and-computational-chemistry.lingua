@@ -1,3 +1,15 @@
+Import "research/Reproduce-a-published-molecular-calculation-and-isolate-the-discrepancy.lingua"
+Import "research/Challenge-a-periodic-or-machine-learned-material-prediction.lingua"
+Import "research/Test-enhanced-sampling-and-a-QM-MM-boundary.lingua"
+Import "research/Identify-where-a-single-determinant-misses-an-excited-state.lingua"
+Import "methods/Investigate-a-diatomic-prediction-across-methods-and-basis-sets.lingua"
+Import "methods/Estimate-free-energy-from-weighted-configurations.lingua"
+Import "methods/Track-standard-states-through-a-solvation-cycle.lingua"
+Import "methods/Translate-molecular-modes-into-thermochemistry.lingua"
+Import "methods/Verify-a-stationary-point-with-a-Hessian.lingua"
+Import "methods/Diagnose-functional-and-dispersion-errors.lingua"
+Import "methods/Separate-basis-incompleteness-from-correlation.lingua"
+Import "methods/Solve-a-two-function-Roothaan-problem.lingua"
 Import "Sources.lingua"
 Import "foundations/Begin-with-a-model-a-calculation-and-a-measurement.lingua"
 Import "foundations/Bound-an-energy-with-the-variation-principle.lingua"
@@ -7,12 +19,14 @@ Import "foundations/Model-molecules-with-a-force-field.lingua"
 Import "foundations/Simulate-motion-and-sample-states-with-molecular-dynamics-and-Monte-Carlo.lingua"
 Import "foundations/Validate-a-computational-prediction-against-evidence.lingua"
 
-Theoretical and computational chemistry (@theoretical-and-computational-chemistry: 0, is #chapter, #outline, #theoretical-and-computational-chemistry "foundations/Begin-with-a-model-a-calculation-and-a-measurement.lingua#r_4PDNME4GQR0Z8RJ7BY8E1ZC8H5") { r_07S85GJHHQKWQXPHM31EA9Z9Q6
+Theoretical and computational chemistry (@theoretical-and-computational-chemistry: 0, is #chapter, #theoretical-and-computational-chemistry "foundations/Begin-with-a-model-a-calculation-and-a-measurement.lingua#r_4PDNME4GQR0Z8RJ7BY8E1ZC8H5") { r_07S85GJHHQKWQXPHM31EA9Z9Q6
 Theoretical chemistry builds models of molecular structure and behaviour; computational chemistry makes those models calculable. This material connects quantum-chemical methods, molecular simulation, reaction modelling, and data-driven approaches with validation, uncertainty, and the experimental evidence needed to judge predictions.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin theoretical and computational chemistry with a model, a calculation, and a measurement](foundations/Begin-with-a-model-a-calculation-and-a-measurement.lingua#r_4PDNME4GQR0Z8RJ7BY8E1ZC8H5). The route assumes general chemistry, calculus, the linear algebra of eigenvalues, and the physical chemistry trail's quantum and statistical lessons, which it names where they are needed; some Work tasks ask for short programs. It climbs the ladder of models, from the variation principle and Hückel orbitals through many-electron methods and basis sets to force fields and simulation, and ends where every computational result must end, with validation against evidence.
+
+**Independent study.** [Reproduce a published molecular calculation and isolate the discrepancy](research/Reproduce-a-published-molecular-calculation-and-isolate-the-discrepancy.lingua#r_4M3P7PR0J6MF0Q9ZS4FNDX8VY4). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -34,6 +48,20 @@ Theoretical chemistry builds models of molecular structure and behaviour; comput
 *Decisions.* The route keeps Hückel theory as the bridge from the variation principle to matrix methods, because it makes the eigenvalue problem visible with numbers a reader can compute by hand. Electronic-structure theory and simulation are both introduced in round 1, so the subject's two halves meet early. Software is named, not required: Work tasks can be done from published CCCBDB values when the reader does not run programs, and nothing is bundled. Lennard-Jones parameters for argon and the bond force constant are labelled as inputs to confirm or as illustrative. No material needed a sensitive-data stop.
 
 *Verification evidence.* `lince lingua check` on this folder printed `checked 13 .lingua file(s)` with no errors. The trail link check over the whole `ergon` folder reported no fault in this folder or in any link from it; run on this folder alone it reported 0 faults. Every new slug was confirmed unique across `institute/`. Calculations checked independently in Python 3 on 2026-12-10: the hartree in kJ/mol, eV and cm⁻¹ (2625.50, 27.2114, 219 474.6) from CODATA 2022, and 0.0010 hartree = 2.63 kJ/mol; the Gaussian variational energy of hydrogen (α = 8/(9π) = 0.2829, E = −4/(3π) = −0.4244 hartree, 15.1 % above −0.5), confirmed analytically and by a numerical scan; Hückel eigenvalues for ethylene, butadiene and benzene (π energies 2α + 2β, 4α + 4.472β, 6α + 8β; delocalisation 0.472β and 2β; gaps 2|β| and 1.236|β|); water's basis-function counts (7, 13, 19), the two-electron integral count for N = 19 (about 1.6 × 10⁴, exactly 18 145) and cost factors 16 and 128; the argon Lennard-Jones minimum (0.382 nm, 0.996 kJ/mol) and a 3.1 kJ/mol bond-stretch energy; the C–H vibration period (11.1 fs) and Metropolis acceptances (0.368, 0.018); and the benchmark statistics (mean signed 1.0, mean absolute 1.76, root-mean-square 1.94, maximum 3.0 kJ/mol). Sources inspected on their official pages: the MIT 3.320 course page and lecture list, the CCCBDB home page, the Psi4 home page, the SciELO page of Custodio's article, and, through the physical chemistry trail, the MIT 5.61 lecture list. Not inspected: the MIT lecture-note PDFs and labs, Psi4's documentation and citation, the full text of Custodio's article, and the CCCBDB comparison tables, which the validation lesson asks the reader to open.
+
+**Round 2 major branches — 2026-12-11.**
+
+[Solve a two-function Roothaan problem](methods/Solve-a-two-function-Roothaan-problem.lingua#r_58NCDRK4F1J7B24Q5Q7MEZBG8R) → [Separate basis incompleteness from correlation](methods/Separate-basis-incompleteness-from-correlation.lingua#r_2WVG74JT3Y2Q4GDS8QYST01NGQ) → [Diagnose functional and dispersion errors](methods/Diagnose-functional-and-dispersion-errors.lingua#r_5NN7TH98WYEM2SYJGYNHRKBPMT) → [Verify a stationary point with a Hessian](methods/Verify-a-stationary-point-with-a-Hessian.lingua#r_5699CBWMKNX41F2RFSC90JZMKX) → [Translate molecular modes into thermochemistry](methods/Translate-molecular-modes-into-thermochemistry.lingua#r_370839G793W7G82EF080J63VHG) → [Track standard states through a solvation cycle](methods/Track-standard-states-through-a-solvation-cycle.lingua#r_37EJDQZ9YQ9E9CCXMD9394FJ46) → [Estimate free energy from weighted configurations](methods/Estimate-free-energy-from-weighted-configurations.lingua#r_1KFNHRG641AVN840Q7N0DCBP8T) → [Investigate a diatomic prediction across methods and basis sets](methods/Investigate-a-diatomic-prediction-across-methods-and-basis-sets.lingua#r_3EFDE29HJQWDPMM8Q4AKP4999N).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Identify where a single determinant misses an excited state](research/Identify-where-a-single-determinant-misses-an-excited-state.lingua#r_1H471MZRYW8AVBQM25A378P3JT) → [Test enhanced sampling and a QM/MM boundary](research/Test-enhanced-sampling-and-a-QM-MM-boundary.lingua#r_58EAADG7DCHQ155AM4YZBW6QRX) → [Challenge a periodic or machine-learned material prediction](research/Challenge-a-periodic-or-machine-learned-material-prediction.lingua#r_4DWRR2GB2K40THVVY5DXF2S5TG) → [Reproduce a published molecular calculation and isolate the discrepancy](research/Reproduce-a-published-molecular-calculation-and-isolate-the-discrepancy.lingua#r_4M3P7PR0J6MF0Q9ZS4FNDX8VY4).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 19 local lessons in order. Its source index and reference Records are included among the 25 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_07S85GJHHQKWQXPHM31EA9Z9Q6
 
 Extension @theoretical-and-computational-chemistry "lince.vocabulary" {

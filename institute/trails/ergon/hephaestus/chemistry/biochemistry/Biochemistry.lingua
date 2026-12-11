@@ -1,3 +1,7 @@
+Import "research/Audit-cooperativity-claims-against-a-deposited-hemoglobin-structure.lingua"
+Import "research/Distinguish-stability-and-mechanism-in-a-protein-measurement.lingua"
+Import "research/Constrain-a-metabolic-ledger-with-free-energy-and-mass-conservation.lingua"
+Import "research/Fit-a-kinetic-family-and-locate-its-unidentifiable-parameters.lingua"
 Import "Sources.lingua"
 Import "foundations/Water-weak-interactions-and-a-living-question.lingua"
 Import "foundations/Amino-acids-peptides-and-protein-structure.lingua"
@@ -16,12 +20,14 @@ Import "metabolism/Membranes-transport-signalling-and-integration.lingua"
 Import "information/Replication-transcription-and-translation-chemistry.lingua"
 Import "information/Structural-methods-crystallography-NMR-cryo-EM-and-mass-spectrometry.lingua"
 
-Biochemistry (@biochemistry: 0, is #chapter, #outline, #biochemistry "foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J") { r_69JW8BHGEX6WKH8X7FT49H75K1
+Biochemistry (@biochemistry: 0, is #chapter, #biochemistry "foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J") { r_69JW8BHGEX6WKH8X7FT49H75K1
 Biochemistry studies the molecules and chemical processes of living systems. The material connects proteins, nucleic acids, carbohydrates, lipids, enzymes, metabolism, and molecular regulation with methods of investigation, explaining how chemical interactions produce organised biological activity.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin biochemistry with water, weak interactions and a living question](foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J). No biology course is assumed; general chemistry's bonding, acids and bases, equilibrium and Gibbs energy are linked where used. The route visits each family of biomolecules once, introduces enzyme kinetics and metabolic energy, and ends with how biochemical claims are tested in the laboratory. Biology 2e gives a gentle first pass, Jakubowski and Flatt's open textbook the sustained reading, and a Brazilian classroom study in Portuguese a safe kinetic observation.
+
+**Independent study.** [Audit cooperativity claims against a deposited hemoglobin structure](research/Audit-cooperativity-claims-against-a-deposited-hemoglobin-structure.lingua#r_7JCW1S9WH9YPN02A6R72A4963F). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -66,6 +72,14 @@ Select both endpoints of `#biochemistry` learning assertions to follow this subj
 *Round-1 gap closed.* Round 1 named Biochemistry Free For All without listing it because its host refused access; its LibreTexts republication was inspected in round 2 and it is now listed.
 
 **Continue:** [Begin biochemistry with water, weak interactions and a living question](foundations/Water-weak-interactions-and-a-living-question.lingua#r_35Y5DWTM1DYZ5HGRRCV7FC911J).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Fit a kinetic family and locate its unidentifiable parameters](research/Fit-a-kinetic-family-and-locate-its-unidentifiable-parameters.lingua#r_1QHB25XF1Q7G0YAHCN6B46YAH0) → [Constrain a metabolic ledger with free energy and mass conservation](research/Constrain-a-metabolic-ledger-with-free-energy-and-mass-conservation.lingua#r_3V7MTTWT04MFNFNPFBBRMPNVKV) → [Distinguish stability and mechanism in a protein measurement](research/Distinguish-stability-and-mechanism-in-a-protein-measurement.lingua#r_4SRP9NDD6319AH9YT6C4SM9G24) → [Audit cooperativity claims against a deposited hemoglobin structure](research/Audit-cooperativity-claims-against-a-deposited-hemoglobin-structure.lingua#r_7JCW1S9WH9YPN02A6R72A4963F).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 20 local lessons in order. Its source index and reference Records are included among the 30 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_69JW8BHGEX6WKH8X7FT49H75K1
 
 Extension @biochemistry "lince.vocabulary" {

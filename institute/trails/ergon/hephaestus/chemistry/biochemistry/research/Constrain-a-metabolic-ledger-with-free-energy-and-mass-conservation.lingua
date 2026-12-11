@@ -1,0 +1,13 @@
+Import "../Biochemistry.lingua"
+
+Constrain a metabolic ledger with free energy and mass conservation (@biochemistry-constrain-a-metabolic-ledger-with-free-energy-and-mass-conservation: 0, is #chapter, #part-of @biochemistry, #source "../sources/Biochemistry-Free-For-All-Ahern-Rajagopal-Tan.lingua#r_7V6N6CE49FS5DFWSXDWBAY9DPW", #biochemistry "Distinguish-stability-and-mechanism-in-a-protein-measurement.lingua#r_4SRP9NDD6319AH9YT6C4SM9G24") { r_3V7MTTWT04MFNFNPFBBRMPNVKV
+**Read:** [Biochemistry Free For All — Kevin Ahern, Indira Rajagopal and Taralyn Tan](../sources/Biochemistry-Free-For-All-Ahern-Rajagopal-Tan.lingua#r_7V6N6CE49FS5DFWSXDWBAY9DPW). Read the material on glycolysis, energy coupling and regulation.
+
+At steady state, S v = 0 balances internal metabolites but may admit multiple flux vectors. An illustrative input of 10 carbon units split into output 6 and biomass 4 is also compatible with an internal cycle of arbitrary magnitude. For a reaction with ΔG°′ = +5 kJ/mol and Q = 0.01 at 298 K, ΔG ≈ −6.4 kJ/mol. A thermodynamic direction constraint removes some cycles without measuring each rate.
+
+**Work:** Construct a three-reaction cycle and check the sum of its reaction Gibbs energies. Change one concentration tenfold and identify which directional claims survive.
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+
+**Continue:** [Distinguish stability and mechanism in a protein measurement](Distinguish-stability-and-mechanism-in-a-protein-measurement.lingua#r_4SRP9NDD6319AH9YT6C4SM9G24).
+} r_3V7MTTWT04MFNFNPFBBRMPNVKV

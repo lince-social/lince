@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Separate electronic and ionic charge transport (@materials-chemistry-separate-electronic-and-ionic-charge-transport: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Chemistry-2e-solids-OpenStax.lingua#r_34Z9ZF697T4XCAV9VBN9TPDF28", #materials-chemistry "Distinguish-layered-carbon-from-a-porous-framework.lingua#r_0P8J67R2GPH0JBVRAG3DNVV5QJ") { r_0NGH4N88S5Z8WHMCEKV3SJYTCJ
+**Read:** [Chemistry 2e, sections 10.5 and 10.6 on solids — Flowers, Theopold, Langley and Robinson, OpenStax](../sources/Chemistry-2e-solids-OpenStax.lingua#r_34Z9ZF697T4XCAV9VBN9TPDF28). Read the sections on defects and nonstoichiometry in ionic solids.
+
+In a fluorite oxide each two trivalent cations replacing tetravalent cations can charge-balance one oxygen vacancy. Nominal M₀.₉Y₀.₁O₁.₉₅ is neutral when M is +4 and Y +3. Stoichiometry constrains carrier inventory, while conductivity also depends on carrier mobility and association.
+
+**Work:** Balance 20 percent substitution. List evidence needed to distinguish ionic conduction, electronic leakage and grain-boundary resistance.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Distinguish layered carbon from a porous framework](Distinguish-layered-carbon-from-a-porous-framework.lingua#r_0P8J67R2GPH0JBVRAG3DNVV5QJ).
+} r_0NGH4N88S5Z8WHMCEKV3SJYTCJ

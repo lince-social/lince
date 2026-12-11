@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Measure stereochemical success separately from recovery (@chemical-synthesis-measure-stereochemical-success-separately-from-recovery: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Trace-atoms-through-a-ring-construction.lingua#r_7B4QPR6FWQZTSXV8WHDVSPWJAR") { r_3MBZN039W44T4S8DBV5Q2F7FYG
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read the asymmetric synthesis topics and distinguish a configuration assignment from abundance.
+
+A 94:6 peak-area ratio with equal detector response implies 88 percent enantiomeric excess. It cannot establish the absolute configuration of the major peak. At 70 percent combined recovery the major product accounts for 0.70 × 0.94 = 65.8 percent of theoretical material.
+
+**Work:** Recalculate with a major/minor response-factor ratio of 1.10. Specify a reference measurement for peak identity and one for response.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Trace atoms through a ring construction](Trace-atoms-through-a-ring-construction.lingua#r_7B4QPR6FWQZTSXV8WHDVSPWJAR).
+} r_3MBZN039W44T4S8DBV5Q2F7FYG

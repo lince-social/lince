@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Connect a composite interface to a bulk measurement (@materials-chemistry-connect-a-composite-interface-to-a-bulk-measurement: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20", #materials-chemistry "Investigate-a-composition-from-its-unit-cell-and-density.lingua#r_5691AAYYNK1B9ZMBRSBZ7HWVX5") { r_0TZ6TYVEAHP1CXA7XBTEZ3Y3KM
+**Read:** [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20). Read the composite materials packages on bounds and load transfer.
+
+For aligned phases at equal strain the modulus is the volume-weighted arithmetic mean. Using fractions 0.20 and 0.80 with moduli 70 and 3 GPa gives 16.4 GPa. Equal stress gives the reciprocal mean, 3.71 GPa. An interfacial void consumes volume and reduces the load-bearing fraction.
+
+**Work:** Sketch tensile and bending specimens with the same average composition. Identify which extra structural observation would let you interpret a modulus below both ideal bounds.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Investigate a composition from its unit cell and density](Investigate-a-composition-from-its-unit-cell-and-density.lingua#r_5691AAYYNK1B9ZMBRSBZ7HWVX5).
+} r_0TZ6TYVEAHP1CXA7XBTEZ3Y3KM

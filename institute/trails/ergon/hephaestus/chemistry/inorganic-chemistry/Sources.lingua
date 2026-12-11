@@ -1,3 +1,4 @@
+Import "sources/Brazilian-niobium.lingua"
 Import "Inorganic-chemistry.lingua"
 Import "sources/Introduction-to-Inorganic-Chemistry-Wikibook.lingua"
 Import "sources/Inorganic-Chemistry-LibreTexts-Haas.lingua"
@@ -21,4 +22,6 @@ Haas's LibreTexts book is the main text and the Penn State Wikibook a second, so
 All seven were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the chapter bodies of the textbooks, the MIT 5.05 lecture notes, the RSC e-book page of the Red Book, the Portuguese Red Book translation itself, and the unit bodies of the UFMG text. MIT 5.03 has no open edition and the archived 5.04 pages could not be opened, so neither is a source Record. Every document stays external to the repository.
 
 **Return:** [Inorganic chemistry](Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
+
+[Nióbio — um elemento químico estratégico para o Brasil](sources/Brazilian-niobium.lingua#r_5MRTJF6CV46VVXCQV50Y7C8G99).
 } r_150QQJRGCNNHBT7MN5D9MKMN88

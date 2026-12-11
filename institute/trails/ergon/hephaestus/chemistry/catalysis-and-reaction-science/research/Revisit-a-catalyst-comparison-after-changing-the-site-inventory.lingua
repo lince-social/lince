@@ -1,0 +1,15 @@
+Import "../Catalysis-and-reaction-science.lingua"
+
+Revisit a catalyst comparison after changing the site inventory (@catalysis-and-reaction-science-revisit-a-catalyst-comparison-after-changing-the-site-inventory: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Gold-Book-catalysis.lingua#r_0FVYECZ5AMCREW2YA0XWDYEGSV") { r_3SHNDWVXJAXPW8CFPWVSWFESNB
+**Read:** [Catalyst and turnover frequency — IUPAC Gold Book](../sources/Gold-Book-catalysis.lingua#r_0FVYECZ5AMCREW2YA0XWDYEGSV). Read the two terminology entries and the IUPAC adsorption source in the index.
+
+Two illustrative catalysts give 60 and 45 µmol product/min per gram, with nominal site inventories of 20 and 10 µmol/g. The mass ranking reverses for apparent turnovers, 3 and 4.5 per minute. For catalyst B to rank lower per site, its accessible inventory would have to exceed 15 µmol/g with A held fixed. BET area counts a different observable from active sites.
+
+Select a published benchmark with a stated feed, time on stream and denominator. Recalculate its rate on two defensible bases and carry the site-count uncertainty. Compare it with the invertase analysis, where missing enzyme concentration similarly prevents a microscopic turnover claim.
+
+**Work:** Deliver the original table or figure locator, calculation and a revised ranking with uncertainty. State what a deactivation or transport check would need to show for an intrinsic comparison.
+
+**Return:** [Catalysis and reaction science](../Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_3SHNDWVXJAXPW8CFPWVSWFESNB

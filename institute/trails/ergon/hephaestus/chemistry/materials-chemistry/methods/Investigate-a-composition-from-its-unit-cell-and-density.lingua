@@ -1,0 +1,15 @@
+Import "../Materials-chemistry.lingua"
+
+Investigate a composition from its unit cell and density (@materials-chemistry-investigate-a-composition-from-its-unit-cell-and-density: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB", #materials-chemistry "../research/Test-an-energy-material-against-charge-and-heat-balances.lingua#r_7076DBWKZHKNRCVR49N1YXS81X") { r_5691AAYYNK1B9ZMBRSBZ7HWVX5
+**Read:** [Crystallography Open Database — Gražulis and colleagues](../sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB). Choose a deposited cubic structure and inspect the unit cell, formula, symmetry and occupancies.
+
+Start with an illustrative rock-salt cell containing four NaCl formula units at a = 0.564 nm. Its mass is 4 × 58.44/Nₐ g and volume is (5.64 × 10⁻⁸ cm)³, predicting 2.16 g/cm³. Check independently by solving for Z from an observed 2.16 g/cm³, recovering approximately four. A 1 percent error in a produces approximately a 3 percent error of opposite sign in density.
+
+Substitute the actual lattice parameters from your selected CIF, recording temperature, setting and formula. For a non-cubic cell use the deposited volume. Compare to an independently sourced bulk measurement. A porous sample may have a smaller envelope density even when its crystalline phase is correctly assigned.
+
+**Work:** Submit the CIF identifier, site-by-site mass accounting, unit conversions, independent density and residual. Revise the phase or porosity interpretation after testing a second structure or temperature.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Test an energy material against charge and heat balances](../research/Test-an-energy-material-against-charge-and-heat-balances.lingua#r_7076DBWKZHKNRCVR49N1YXS81X).
+} r_5691AAYYNK1B9ZMBRSBZ7HWVX5

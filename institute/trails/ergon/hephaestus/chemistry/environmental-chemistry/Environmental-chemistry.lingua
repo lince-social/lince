@@ -1,3 +1,6 @@
+Import "research/Investigate-a-Brazilian-monitoring-claim-with-station-metadata.lingua"
+Import "research/Test-a-speciation-and-isotope-interpretation.lingua"
+Import "research/Close-a-treatment-balance-across-water-and-retained-solids.lingua"
 Import "Sources.lingua"
 Import "foundations/Environmental-compartments-budgets-and-residence-time.lingua"
 Import "foundations/Natural-waters-major-ions-carbonate-system-and-alkalinity.lingua"
@@ -20,12 +23,14 @@ Import "air/Atmospheric-kinetics-photolysis-and-lifetimes-against-OH.lingua"
 Import "air/Aerosols-particulate-matter-and-indoor-air.lingua"
 Import "fate/Investigate-a-river-oxygen-sag-downstream-of-a-wastewater-discharge.lingua"
 
-Environmental chemistry (@environmental-chemistry: 0, is #chapter, #outline, #environmental-chemistry "foundations/Environmental-compartments-budgets-and-residence-time.lingua#r_5JM5Z9Z9B04KGHCYTFWJ6VP0P1") { r_4EM6Z7FA3FBC03GCVTXW7R3N95
+Environmental chemistry (@environmental-chemistry: 0, is #chapter, #environmental-chemistry "foundations/Environmental-compartments-budgets-and-residence-time.lingua#r_5JM5Z9Z9B04KGHCYTFWJ6VP0P1") { r_4EM6Z7FA3FBC03GCVTXW7R3N95
 Environmental chemistry investigates how substances move, react, accumulate, and change in natural and human-altered environments. The material connects chemical cycles, contaminants, sampling, speciation, transformation, and remediation with water, air, soils, ecosystems, and the industrial activities influencing them.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Environmental compartments, budgets and residence time](foundations/Environmental-compartments-budgets-and-residence-time.lingua#r_5JM5Z9Z9B04KGHCYTFWJ6VP0P1). The route assumes general chemistry's equilibria, acid–base and redox chemistry, gas laws and solubility, which it links instead of repeating; it adds the environmental questions: compartments and residence times, natural waters and alkalinity, oxygen and redox zones, metal speciation, partitioning of organic chemicals, the chemistry of the stratosphere and troposphere, the carbon cycle as a budget, and how sampling and standards turn measurements into decisions. Each lesson has an original worked example with checked numbers, and each Work section sends the reader to real data or a published standard.
+
+**Independent study.** [Investigate a Brazilian monitoring claim with station metadata](research/Investigate-a-Brazilian-monitoring-claim-with-station-metadata.lingua#r_7HHSJ6W9T729BAP7ZDY93DX1WM). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -64,6 +69,14 @@ Environmental chemistry investigates how substances move, react, accumulate, and
 *Decisions.* The aquatic block came first, as planned in round 1, because sorption and redox control the fate of both metals and organics. Soils are treated from the contaminant's side and link Soil science for cation exchange and acidity. Ecotoxicology is kept to what risk assessment needs; toxicological mechanisms belong to the life sciences and medicine. Environmental analytical methods moved to round 3, with only trace-analysis principles in the emerging-contaminants lesson, so as to build on the analytical chemistry subject's own round 2. Pesticides are treated only for their environmental fate and measurement; no synthesis, formulation or toxic-dose detail is given, so no sensitive stop was needed. Values that could not be read from an inspected source are flagged where used: the Fe(OH)₃ constant, sorption constants and site densities, hydrolysis and photolysis rate constants, OH rate constants and J values, oxygen saturation values and the temperature factors of the oxygen-sag model; the 5.0 mg L⁻¹ oxygen target and the 0.030 mg L⁻¹ phosphorus concentration are illustrative and the lessons send the reader to CONAMA 357 for the class limits, which were not read in the PDF text.
 
 *Verification evidence.* The CI-built `lince lingua check` on this folder printed `checked 32 .lingua file(s)` with no error lines. `links.py` reported 0 faults for this folder alone and 0 faults on the whole `ergon` tree of the clone. Every new `@envc-` slug occurs once under `institute/`, and every link's text matches its target's title. Calculations checked with python3 on 2026-12-10: pe 13.58 and E_H 0.803 V for aerated water at pH 7, pe° 13.03 for Fe³⁺/Fe²⁺, log[Fe²⁺] −18.6 and boundaries at pe 3.0, 0.0 and −3.0; sorption fractions 1, 9.1, 50, 90.9 and 99 %, edge 5.05–6.95 and K_d 1 × 10⁴ L kg⁻¹; Redfield 41.1 g C and 142.6 g O₂ per g P, N : P 7.24, lake 300 kg P, 12.3 t C and 42.8 t O₂; CEC 10.0 cmol_c kg⁻¹, base saturation 87 %, 1202 mg Ca kg⁻¹, 0.16 g S and 0.28 g Fe m⁻² d⁻¹; hydrolysis half-lives 668.5, 72.9 and 0.80 d, combined 9.9 d with a 13.6 % hydrolysis share, Arrhenius factor 0.277 and 35.7 d; fugacity capacities, f = 4.34 × 10⁻⁷ Pa and splits 1.75/4.34/76.84/17.07 % and 64.0/1.6/28.1/6.3 %; BCF 1.0 × 10⁴ L kg⁻¹, 13.9 and 59.9 d, 77.7 % at 30 d, 20 µg kg⁻¹, 2010 spheres per mg; PNEC 0.010 mg L⁻¹, PEC 4.63 × 10⁻³ and 0.023 mg L⁻¹, RQ 0.46 and 2.3; lifetimes 4.95 years, 48.2 d and 125 s, photostationary ozone 17.1 ppb; Stokes speeds and fall times, 1.2 million particles per m³, indoor 142.9 + 11.4 µg m⁻³ and 1.4 h; the oxygen-sag mixing, rates, critical point (1.69 d, 43.8 km, 3.44 mg L⁻¹), profile, allowable 225 mg L⁻¹ and 37.6 % removal, and sensitivity cases 2.37 and 4.37 mg L⁻¹. Sources inspected on 2026-12-10: the federal air-quality report (cataloguing record, introduction, contents of chapters 3–7 and Tabela 5, from text extracted outside the repository); the WHO publication page; van Gestel's chapter 3, 4 and 6 section lists and the headings of 3.3 and 4.7; the MIT 1.725J calendar and 1.84J lecture list. Not inspected: the WHO guideline text, the report's data chapters, Resolução CONAMA 506/2024 at its official source, the CONAMA 357 numerical limits (the PDF text could not be extracted in round 2), van Gestel's section 4.1 (server error) and the MIT lecture notes.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Close a treatment balance across water and retained solids](research/Close-a-treatment-balance-across-water-and-retained-solids.lingua#r_1N531YMHNN6VPFKD215HN9AH5G) → [Test a speciation and isotope interpretation](research/Test-a-speciation-and-isotope-interpretation.lingua#r_2V26SDVJ3V59SWXBJYG9J7RY2Q) → [Investigate a Brazilian monitoring claim with station metadata](research/Investigate-a-Brazilian-monitoring-claim-with-station-metadata.lingua#r_7HHSJ6W9T729BAP7ZDY93DX1WM).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 23 local lessons in order. Its source index and reference Records are included among the 35 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_4EM6Z7FA3FBC03GCVTXW7R3N95
 
 Extension @environmental-chemistry "lince.vocabulary" {

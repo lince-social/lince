@@ -1,0 +1,13 @@
+Import "../Catalysis-and-reaction-science.lingua"
+
+Trace a volcano plot back to its elementary steps (@catalysis-and-reaction-science-trace-a-volcano-plot-back-to-its-elementary-steps: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM", #catalysis-and-reaction-science "Fit-a-published-microkinetic-curve-and-test-its-denominator.lingua#r_7EMK8W1PYTYYQXRNVFMY26B61W") { r_3X0VH48TTCHTKHHW3FD7NK3HT4
+**Read:** [Toward Benchmarking in Catalysis Science — Bligaard, Bullock, Campbell and colleagues](../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM). Read the benchmarking perspective and identify what was used to count sites.
+
+At fixed temperature, transition-state theory predicts k ∝ exp(−ΔG‡/RT). Lowering a barrier by 5 kJ/mol near 298 K raises its ideal rate by about 7.5. A stronger binding descriptor may accelerate adsorption while slowing product release. If cycle times are additive, kcycle = 1/(1/k₁+1/k₂), so the slower step controls each limb. A volcano is conditional on the proposed scaling slopes.
+
+**Work:** Draw the two individual rates and the composite for slopes of opposite sign. Show how changing the site count can shift an observed point vertically without any barrier change.
+
+**Return:** [Catalysis and reaction science](../Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+**Continue:** [Fit a published microkinetic curve and test its denominator](Fit-a-published-microkinetic-curve-and-test-its-denominator.lingua#r_7EMK8W1PYTYYQXRNVFMY26B61W).
+} r_3X0VH48TTCHTKHHW3FD7NK3HT4

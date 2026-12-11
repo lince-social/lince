@@ -1,0 +1,15 @@
+Import "../Polymer-chemistry.lingua"
+
+Investigate crystallization kinetics and an apparent induction period (@polymer-chemistry-investigate-crystallization-kinetics-and-an-apparent-induction-period: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "../research/Link-block-architecture-to-a-domain-measurement.lingua#r_7SACXK6V704NSGK35MGGYPNG8B") { r_6G1016YWKDJV83F7491H6V9818
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Use the thermal and crystallinity sections and identify the baseline and thermal history of a published DSC trace.
+
+Illustrative normalized crystallinity is 0.50 at 2 min and 0.9375 at 4 min. In X = 1−exp(−ktⁿ), the transformed values −ln(1−X) are ln 2 and 4 ln 2. Doubling time quadruples the transformed value, so n = 2 and k = ln 2/4 min⁻². Predict X at 3 min = 0.790. Check by raising the unconverted fraction at 2 min to the power 9/4.
+
+Fit the same points assuming a one-minute induction period. The effective times become 1 and 3 min, giving n = ln 4/ln 3 ≈ 1.262. Mechanistic interpretation of an exponent therefore depends on time origin, baseline and heat-flow integration.
+
+**Work:** Digitize or transcribe a short DSC series with its units and thermal history. Preserve the raw trace, vary the baseline, report residuals and contrast thermal crystallinity with a scattering or density measure.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Link block architecture to a domain measurement](../research/Link-block-architecture-to-a-domain-measurement.lingua#r_7SACXK6V704NSGK35MGGYPNG8B).
+} r_6G1016YWKDJV83F7491H6V9818

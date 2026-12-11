@@ -1,3 +1,6 @@
+Import "research/Audit-a-Brazilian-food-composition-comparison.lingua"
+Import "research/Trace-an-ingredient-through-processing-and-the-food-matrix.lingua"
+Import "research/Distinguish-a-contaminant-signal-from-an-exposure-estimate.lingua"
 Import "Sources.lingua"
 Import "foundations/Food-as-a-mixture-proximate-composition-and-the-basis-of-a-result.lingua"
 Import "foundations/Water-in-food-water-activity-and-stability.lingua"
@@ -21,12 +24,14 @@ Import "processing/Dairy-meat-and-fish-casein-micelles-coagulation-and-post-mort
 Import "processing/Fermentation-chemistry-ethanol-lactic-acid-and-vinegar.lingua"
 Import "processing/Investigate-shelf-life-by-accelerated-storage-and-Arrhenius-extrapolation.lingua"
 
-Food and nutritional chemistry (@food-and-nutritional-chemistry: 0, is #chapter, #outline, #food-and-nutritional-chemistry "foundations/Food-as-a-mixture-proximate-composition-and-the-basis-of-a-result.lingua#r_3XSEXD16QXFZKF4D1D731AP3HD") { r_78BKD1J97NYVP5RMP10MNWECTC
+Food and nutritional chemistry (@food-and-nutritional-chemistry: 0, is #chapter, #food-and-nutritional-chemistry "foundations/Food-as-a-mixture-proximate-composition-and-the-basis-of-a-result.lingua#r_3XSEXD16QXFZKF4D1D731AP3HD") { r_78BKD1J97NYVP5RMP10MNWECTC
 Food chemistry investigates the composition and transformations of foods and their constituent molecules. The material connects nutrients, flavour, structure, processing, preservation, spoilage, and analytical methods with the chemical basis of nutrition and the maintenance of dependable food systems.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Food as a mixture: proximate composition and the basis of a result](foundations/Food-as-a-mixture-proximate-composition-and-the-basis-of-a-result.lingua#r_3XSEXD16QXFZKF4D1D731AP3HD). The route assumes general chemistry's amounts, solutions, acid–base chemistry and kinetics and introduces the organic structures it needs as it goes, linking general chemistry for carbon functional groups. It moves from what a food contains (proximate composition, water and water activity, carbohydrates, lipids, proteins) to how foods change (browning, vitamin and mineral chemistry, energy content, preservation and spoilage). Each lesson has an original worked example with checked numbers, and the Work sections use real composition data from the Brazilian TACO table and USDA FoodData Central.
+
+**Independent study.** [Audit a Brazilian food composition comparison](research/Audit-a-Brazilian-food-composition-comparison.lingua#r_78DSHF1R3TE06HK4A1S1ZQCMK7). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -65,6 +70,14 @@ Food chemistry investigates the composition and transformations of foods and the
 *Decisions.* Food analysis came first, as planned in round 1, because every later number depends on how it is measured; the Instituto Adolfo Lutz book was chosen as its Portuguese text because Brazilian public laboratories use its numbered methods. Colloids, rheology, enzymes, colour and additives were grouped as `structure/` because they explain what a food is like before processing changes it. Of the processing branches listed in round 1, cereals and baking, dairy, meat and fish, and fermentation were written; fruit and vegetables, oils, sugar and beverages move to round 3 so that the round keeps its investigation. Additive regulation is described in principle only; ANVISA's current resolutions could not be opened at their official addresses and are not cited. Values that could not be read from an inspected source are flagged where used: the fibre energy factor, the fat-to-fatty-acid conversion factor, relative sweetness, the aspartame ADI, the β-carotene specific absorbance, enzyme and inactivation parameters, the anthocyanin pK and muscle buffering capacity. No sensitive stop was needed: additives and preservatives are treated for function and intake only, and contaminants are deferred to round 3 with their own review.
 
 *Verification evidence.* The CI-built `lince lingua check` on this folder printed `checked 33 .lingua file(s)` with no error lines. `links.py` reported 0 faults for this folder alone and 0 faults on the whole `ergon` tree of the clone. Every new `@fnc-` slug occurs once under `institute/`, and every link's text matches its target's title. Calculations checked with python3 on 2026-12-10: moisture 23.20 % with a balance contribution of about 0.003 points, ash 1.755 % and 2.285 % dry; fat 12.80 %, fibre 12.00 %, available carbohydrate 62.5 g, energies 1436.5 and 1544.5 kJ (7.5 %); sucrose 15.0 g per 100 g, R_s 1.65, N 6259, oleic acid 7.34 g per 100 g; creaming 2.4 and 0.038 mm h⁻¹, interface 60 and 480 m² L⁻¹; apparent viscosities 10, 2.51, 0.96 and 0.63 Pa s; lactose 140.2 mmol L⁻¹ and 86.1 min, blanching residues 0.1 % and 11.3 %; flavylium fractions 90.9, 50 and 9.1 %, OAVs 100 and 2, β-carotene 1.93 µg mL⁻¹; aspartame 0.5 g L⁻¹, 2400 mg, 4.8 and 1.6 L, benzoic fractions 94.1, 50 and 1.6 %; CO₂ 0.0595 mol, 1.46 and 2.21 L; lactate 0.123 mol kg⁻¹ and pH 5.56; ethanol 51.1 %, 112.5 g L⁻¹, 14.3 and 12.8 % v/v, CO₂ 59.8 L, acetic factor 1.30; the investigation's rate constants with standard errors, E_a 80.2 kJ mol⁻¹, Q₁₀ 2.66 and 2.53, k at 25 °C 0.00980 d⁻¹, shelf lives 70.8 and 22.8 days and 217 days at 15 °C. Sources inspected on 2026-12-10: the Instituto Adolfo Lutz book's front matter, chapter titles and the named method titles, from text extracted outside the repository; Harvey's chapter 12 section list and licence; the section lists of Chemistry of Cooking chapters 1, 2, 5 and 6 and Science of Food chapter 10. Not inspected: the method bodies of the Instituto Adolfo Lutz book, Harvey's chapter 12 bodies, ANVISA's additive resolutions and the Codex online database (both refused automated access).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Distinguish a contaminant signal from an exposure estimate](research/Distinguish-a-contaminant-signal-from-an-exposure-estimate.lingua#r_63X8W49HA6TDVV2K725THWGX5V) → [Trace an ingredient through processing and the food matrix](research/Trace-an-ingredient-through-processing-and-the-food-matrix.lingua#r_48DSKYMSZXCWHAWEY95BXPF2KD) → [Audit a Brazilian food composition comparison](research/Audit-a-Brazilian-food-composition-comparison.lingua#r_78DSHF1R3TE06HK4A1S1ZQCMK7).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 24 local lessons in order. Its source index and reference Records are included among the 36 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_78BKD1J97NYVP5RMP10MNWECTC
 
 Extension @food-and-nutritional-chemistry "lince.vocabulary" {

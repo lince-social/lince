@@ -1,0 +1,13 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+Separate transport and formulation effects in a concentration curve (@medicinal-and-pharmaceutical-chemistry-separate-transport-and-formulation-effects-in-a-concentration-curve: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry, #source "../sources/MIT-Drug-Development-15-136J.lingua#r_2KGFX90WRKDEGKV4J5F9D3XHF1", #medicinal-and-pharmaceutical-chemistry "Critique-a-published-target-or-structure-activity-claim.lingua#r_0QDNX31P8J6XK2DW6DHRBKTWHD") { r_62BFAX6953DR35618A81MHYS7Q
+**Read:** [Principles and Practice of Drug Development — MIT 15.136J, Fall 2013](../sources/MIT-Drug-Development-15-136J.lingua#r_2KGFX90WRKDEGKV4J5F9D3XHF1). Read the drug-development course description and the R2 dissolution, formulation and pharmacokinetic lessons.
+
+For a well-mixed dissolution model dC/dt = k(Cs−C), time to half saturation is ln 2/k. If k increases from 0.05 to 0.10 min⁻¹ this falls from 13.9 to 6.93 min. A change in systemic exposure cannot be inferred from dissolution alone. Peptides and biological medicines also require evidence about conformation and aggregation; for nucleic-acid modalities, chemical integrity and distribution are distinct quality questions.
+
+**Work:** Draw a mass balance including dissolved, transported and lost material. List one measurement for each state and explain a case in which equal total assay fails to establish equivalent activity.
+
+**Return:** [Medicinal and pharmaceutical chemistry](../Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+
+**Continue:** [Critique a published target or structure–activity claim](Critique-a-published-target-or-structure-activity-claim.lingua#r_0QDNX31P8J6XK2DW6DHRBKTWHD).
+} r_62BFAX6953DR35618A81MHYS7Q

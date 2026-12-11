@@ -1,0 +1,17 @@
+Import "../Chemical-synthesis.lingua"
+
+Review the reproducibility of a benign synthesis claim (@chemical-synthesis-review-the-reproducibility-of-a-benign-synthesis-claim: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/Ethyl-acetate-separation.lingua#r_2SKNWR8S6Z8Z1KRKGXWPPQZM55") { r_4X4FWH292G4876JNV54FTGAENC
+**Read:** [Ethyl acetate production by Fischer esterification and complete separation](../sources/Ethyl-acetate-separation.lingua#r_2SKNWR8S6Z8Z1KRKGXWPPQZM55). Compare the ethyl acetate publication with a second accessible teaching or process study of the same ester.
+
+Before extracting yields, write a protocol for interpreting conversions, purities and mass bases in each report. If one reports conversion 0.90 and selectivity 0.95 on a compatible mole basis, product formed is 0.855 per initial mole. An isolation recovery of 0.90 would lower this to 0.7695. Report that last value as conditional if recovery was never observed. Attempt to reproduce the authors' conclusion with a different representation such as a stream diagram.
+
+Audit source tables for assay calibration, water and wash-stream accounting and the definition of one batch. A missing solvent return invalidates a numerical comparison of waste while leaving a connectivity argument intact.
+
+**Check against the published abstract.** Sanap, Katariya and Mahajan assign ethanol as limiting and report recovery of nearly pure components, including the entrainer. High purity of the recovered fraction is compatible with poor recovery of the initially charged material. Without a stream mass, treating nearly pure as quantitative recovery can change both the yield and waste ranking.
+
+**Work:** Submit routes, original locators, reconstructed balances and one revised claim. Include a predicted discriminator between two explanations for the largest unreconciled stream and the evidence needed to choose.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_4X4FWH292G4876JNV54FTGAENC

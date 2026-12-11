@@ -1,3 +1,6 @@
+Import "sources/Chemical-dynamics-Simons.lingua"
+Import "sources/Raman-QNEsc.lingua"
+Import "sources/JANAF-diatomic-tables.lingua"
 Import "Physical-chemistry-and-chemical-physics.lingua"
 Import "sources/Physical-Chemistry-Fleming.lingua"
 Import "sources/MIT-Physical-Chemistry-5-61.lingua"
@@ -17,4 +20,10 @@ Fleming's LibreTexts book carries gases, equilibrium and kinetics; MIT 5.61 carr
 All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The MIT lecture-note PDFs and the UFPA PDF were not opened. Books, PDFs, videos and data stay external to this repository.
 
 **Return:** [Physical chemistry and chemical physics](Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+[Compare standard gas entropies in the NIST–JANAF tables](sources/JANAF-diatomic-tables.lingua#r_7Y2CFEJTNCT1EAE1R6F0B3NWSW).
+
+[Espectroscopia molecular — Química Nova na Escola](sources/Raman-QNEsc.lingua#r_02Y6NW1FZEA0EP07DD1MCC73QM).
+
+[Experimental probes of reaction dynamics — Jack Simons](sources/Chemical-dynamics-Simons.lingua#r_6Y84VS3DHX2C2796XTS24F6H85).
 } r_37GDM8CXBVJH4H3BDGAEXXS8HF

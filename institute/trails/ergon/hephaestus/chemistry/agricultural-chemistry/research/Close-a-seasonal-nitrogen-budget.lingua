@@ -1,0 +1,13 @@
+Import "../Agricultural-chemistry.lingua"
+
+Close a seasonal nitrogen budget (@agricultural-chemistry-close-a-seasonal-nitrogen-budget: 0, is #chapter, #part-of @agricultural-chemistry, #source "../sources/IPCC-2019-Refinement-Managed-Soils-N2O.lingua#r_6VTA3TAGNSFDTH5Y9ZRJNA0HRH", #agricultural-chemistry "Test-phosphate-and-trace-metal-assumptions-at-the-soil-surface.lingua#r_6BS460FZ451ZM2VWF4WHVS0SV2") { r_7H64R26DYPXPH9BFH8CXMDVRW6
+**Read:** [N2O emissions from managed soils, and CO2 emissions from lime and urea application — Hergoualc'h and colleagues, IPCC 2019 Refinement](../sources/IPCC-2019-Refinement-Managed-Soils-N2O.lingua#r_6VTA3TAGNSFDTH5Y9ZRJNA0HRH). Review the managed-soils inventory chapter and distinguish applied nitrogen from nitrogen emitted as N₂O.
+
+An illustrative root-zone budget starts at 40 kg mineral N/ha, gains 65 from mineralization and 80 from inputs, and loses 120 in uptake, 25 by drainage and 10 as gas. Closing stock is 30 kg N/ha. If 1 kg of gaseous N is N₂O-N, the mass of N₂O is 44/28 = 1.57 kg. Emission factors estimate one flux and do not close the entire balance.
+
+**Work:** Build a weekly ledger and compare its summed fluxes to the seasonal balance. Show why measurements of opening and closing stock alone cannot identify leaching versus gaseous loss.
+
+**Return:** [Agricultural chemistry](../Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+
+**Continue:** [Test phosphate and trace metal assumptions at the soil surface](Test-phosphate-and-trace-metal-assumptions-at-the-soil-surface.lingua#r_6BS460FZ451ZM2VWF4WHVS0SV2).
+} r_7H64R26DYPXPH9BFH8CXMDVRW6

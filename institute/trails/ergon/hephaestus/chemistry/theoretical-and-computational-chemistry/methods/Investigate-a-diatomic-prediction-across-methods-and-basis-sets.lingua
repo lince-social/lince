@@ -1,0 +1,15 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Investigate a diatomic prediction across methods and basis sets (@theoretical-and-computational-chemistry-investigate-a-diatomic-prediction-across-methods-and-basis-sets: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG", #theoretical-and-computational-chemistry "../research/Identify-where-a-single-determinant-misses-an-excited-state.lingua#r_1H471MZRYW8AVBQM25A378P3JT") { r_3EFDE29HJQWDPMM8Q4AKP4999N
+**Read:** [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG). Select a neutral diatomic in CCCBDB with experimental and calculated equilibrium geometries. Record method, basis and geometry definition.
+
+Collect at least four method/basis pairs and reserve one experimental observable before fitting. For illustrative distances 1.10, 1.12 and 1.15 Å against 1.13 Å the signed errors are −0.03, −0.01 and +0.02 Å. The mean error is −0.00667 Å and mean absolute error 0.0200 Å. Their difference exposes cancellation. Check by converting all lengths to picometres and recovering the same statistics.
+
+Vibrationally averaged bond lengths and equilibrium values differ even for an exact electronic calculation. Check the measurement convention, inspect convergence metadata, and use the independent frequency as a curvature test. A minimum can occur at the right location with the wrong curvature.
+
+**Work:** Deliver the database identifiers, a reconstructible input description, full values and an error table. Revise the winning method after holding the basis fixed and justify any excluded comparison.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Identify where a single determinant misses an excited state](../research/Identify-where-a-single-determinant-misses-an-excited-state.lingua#r_1H471MZRYW8AVBQM25A378P3JT).
+} r_3EFDE29HJQWDPMM8Q4AKP4999N

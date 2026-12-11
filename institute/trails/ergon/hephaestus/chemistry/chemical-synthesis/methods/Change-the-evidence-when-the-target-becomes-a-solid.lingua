@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Change the evidence when the target becomes a solid (@chemical-synthesis-change-the-evidence-when-the-target-becomes-a-solid: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua#r_6E344Y5SYXG4X0ZKHF5JM1DKKY", #chemical-synthesis "Carry-a-route-from-a-flask-model-into-a-flow-balance.lingua#r_1K3FRCE4C1VQFC6FSFNCFZGXFS") { r_0FVP93ZNFGF3A70CFF2B9PV39R
+**Read:** [Chemistry Laboratory Techniques and the Digital Lab Techniques Manual — MIT 5.301](../sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua#r_6E344Y5SYXG4X0ZKHF5JM1DKKY). Read the characterization and laboratory measurement topics.
+
+Coordination solids, gels and polymers rarely have a single informative molecular-ion peak. An ideal oxide with one metal atom per two oxygens has atomic O/M = 2. Finding 2.0 in bulk analysis is compatible with separate oxygen-rich and oxygen-poor phases. A diffraction pattern can reveal crystalline phases while missing amorphous material.
+
+**Work:** Prepare a three-column evidence table for a phase-pure oxide, an amorphous gel and a polyester. Name one misleadingly similar result for each pair.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Carry a route from a flask model into a flow balance](Carry-a-route-from-a-flask-model-into-a-flow-balance.lingua#r_1K3FRCE4C1VQFC6FSFNCFZGXFS).
+} r_0FVP93ZNFGF3A70CFF2B9PV39R

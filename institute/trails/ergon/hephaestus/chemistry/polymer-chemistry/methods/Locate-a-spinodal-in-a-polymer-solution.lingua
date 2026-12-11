@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Locate a spinodal in a polymer solution (@polymer-chemistry-locate-a-spinodal-in-a-polymer-solution: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Compare-elastic-networks-and-relaxing-melts.lingua#r_2EVVTJSWZTNH9M7RFSBVC2EHRW") { r_487D63K35AG032K6XZ3K83HRMD
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read the solution thermodynamics material and compare polymer and small-molecule mixing entropy.
+
+For polymer volume fraction φ, polymerization degree N and small-molecule solvent, the Flory–Huggins curvature of normalized free energy is 1/(Nφ) + 1/(1−φ) − 2χ. At N = 100 and φ = 0.10 the curvature vanishes at χ ≈ 0.606. Negative curvature makes a homogeneous state unstable to small composition fluctuations.
+
+**Work:** Evaluate the curvature at χ = 0.70. Sketch a common tangent and distinguish the spinodal from the equilibrium coexistence boundary.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Compare elastic networks and relaxing melts](Compare-elastic-networks-and-relaxing-melts.lingua#r_2EVVTJSWZTNH9M7RFSBVC2EHRW).
+} r_487D63K35AG032K6XZ3K83HRMD

@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Solve a two-function Roothaan problem (@theoretical-and-computational-chemistry-solve-a-two-function-roothaan-problem: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/Hartree-Fock-Custodio-Quimica-Nova.lingua#r_31G8CMWPZW0FYCE8K6SXX81AD5", #theoretical-and-computational-chemistry "Separate-basis-incompleteness-from-correlation.lingua#r_2WVG74JT3Y2Q4GDS8QYST01NGQ") { r_58NCDRK4F1J7B24Q5Q7MEZBG8R
+**Read:** [Uma forma simplificada de deduzir as equações de Hartree e Hartree-Fock — Rogério Custodio, Química Nova](../sources/Hartree-Fock-Custodio-Quimica-Nova.lingua#r_31G8CMWPZW0FYCE8K6SXX81AD5). Read the Brazilian Hartree–Fock source on expansion in basis functions and the generalized eigenvalue problem.
+
+For diagonal F entries −1 and off-diagonal −0.20, with overlap diagonal 1 and off-diagonal 0.10, the normalized symmetric and antisymmetric vectors solve FC = SCε. Their energies are −1.20/1.10 and −0.80/0.90 in common energy units. Ignoring S would change both energies and normalization.
+
+**Work:** Verify CᵀSC = 1 for each eigenvector. Explain why solving once is insufficient when F depends on the occupied density.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Separate basis incompleteness from correlation](Separate-basis-incompleteness-from-correlation.lingua#r_2WVG74JT3Y2Q4GDS8QYST01NGQ).
+} r_58NCDRK4F1J7B24Q5Q7MEZBG8R

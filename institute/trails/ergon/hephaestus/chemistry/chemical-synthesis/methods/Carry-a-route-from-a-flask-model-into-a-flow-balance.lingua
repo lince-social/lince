@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Carry a route from a flask model into a flow balance (@chemical-synthesis-carry-a-route-from-a-flask-model-into-a-flow-balance: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/Green-Chemistry-12-Principios-Lenardao.lingua#r_6KJM7MEEWZ8VG47QFQF1H866AX", #chemical-synthesis "Investigate-two-ethyl-acetate-route-accounts.lingua#r_4BG0K7TAMMRD6YX9C9TZXRRJYR") { r_1K3FRCE4C1VQFC6FSFNCFZGXFS
+**Read:** [Green chemistry — os 12 princípios da química verde, Lenardão, Freitag, Dabdoub, Batista and Silveira](../sources/Green-Chemistry-12-Principios-Lenardao.lingua#r_6KJM7MEEWZ8VG47QFQF1H866AX). Read the discussions of energy and waste boundaries.
+
+For a steady ideal plug-flow model, 12 mL of occupied volume at 3 mL per minute gives a mean residence time of four minutes. With first-order depletion at 0.20 per minute, the model predicts 1 − exp(−0.8) = 0.551 conversion. A well-mixed tank with the same mean gives 0.8/1.8 = 0.444. These calculations describe mixing assumptions for a paper model.
+
+**Work:** Sketch the impulse responses of the two models. Identify a delay created by connecting tubing that could masquerade as additional reactor volume.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Investigate two ethyl acetate route accounts](Investigate-two-ethyl-acetate-route-accounts.lingua#r_4BG0K7TAMMRD6YX9C9TZXRRJYR).
+} r_1K3FRCE4C1VQFC6FSFNCFZGXFS

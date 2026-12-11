@@ -1,3 +1,14 @@
+Import "research/Reanalyse-fourteen-published-adsorption-observations.lingua"
+Import "research/Distinguish-colloid-retention-from-transformation.lingua"
+Import "research/Separate-a-surface-inventory-from-an-active-site-count.lingua"
+Import "methods/Investigate-a-monolayer-with-two-independent-area-estimates.lingua"
+Import "methods/Read-a-moving-contact-line-and-a-surface-tension-gradient.lingua"
+Import "methods/Distinguish-coalescence-from-droplet-ripening.lingua"
+Import "methods/Connect-an-interaction-barrier-to-aggregation-kinetics.lingua"
+Import "methods/Distinguish-surface-potential-from-electrokinetic-mobility.lingua"
+Import "methods/Use-packing-geometry-to-interpret-a-surfactant-transition.lingua"
+Import "methods/Identify-what-a-BET-fit-measures.lingua"
+Import "methods/Infer-a-surface-excess-from-a-tension-slope.lingua"
 Import "Sources.lingua"
 Import "foundations/Begin-with-a-boundary-and-the-area-of-a-divided-material.lingua"
 Import "foundations/Connect-surface-tension-curvature-and-vapour-pressure.lingua"
@@ -7,12 +18,14 @@ Import "foundations/Follow-surfactants-from-surface-excess-to-micelles.lingua"
 Import "foundations/Explain-colloidal-stability-with-charge-and-the-double-layer.lingua"
 Import "foundations/Follow-dispersed-particles-through-diffusion-settling-and-use.lingua"
 
-Surface, colloid, and interface chemistry (@surface-colloid-and-interface-chemistry: 0, is #chapter, #outline, #surface-colloid-and-interface-chemistry "foundations/Begin-with-a-boundary-and-the-area-of-a-divided-material.lingua#r_4BZT200788S1PNA7DEEW4HP207") { r_283WEVYXRT7XXK6HGPV7JPN9YX
+Surface, colloid, and interface chemistry (@surface-colloid-and-interface-chemistry: 0, is #chapter, #surface-colloid-and-interface-chemistry "foundations/Begin-with-a-boundary-and-the-area-of-a-divided-material.lingua#r_4BZT200788S1PNA7DEEW4HP207") { r_283WEVYXRT7XXK6HGPV7JPN9YX
 This field studies chemical behaviour at boundaries and in dispersed systems. The material connects adsorption, wetting, surface energy, emulsions, suspensions, membranes, and interfacial reactions with catalysis, formulations, separations, materials processing, and the behaviour of natural and biological mixtures.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin surface and colloid chemistry with a boundary and the area of a divided material](foundations/Begin-with-a-boundary-and-the-area-of-a-divided-material.lingua#r_4BZT200788S1PNA7DEEW4HP207). The route assumes general chemistry, including intermolecular forces, ionic strength and the shared lesson on surfaces and dispersions, and basic calculus. It moves from the area of a divided material to the energy of a surface and its curvature, wetting and capillarity, adsorption on solids, surfactants and micelles, the stability of charged colloids, and the motion and uses of dispersed particles. Every lesson closes with a calculation from stated inputs, and inputs not checked against a cited data table, such as water's surface tension and viscosity, are labelled as such.
+
+**Independent study.** [Reanalyse fourteen published adsorption observations](research/Reanalyse-fourteen-published-adsorption-observations.lingua#r_5NBS2WCEM4YBQ6MS77XZ4R9G3Y). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -33,6 +46,20 @@ This field studies chemical behaviour at boundaries and in dispersed systems. Th
 *Decisions.* The route treats the liquid surface and the solid surface in one sequence, tension and wetting before adsorption, so that surface energy is the common thread. The double-layer lesson is taught from general physical reasoning with an explicit note that round 1 found no inspected open source for its full theory; that gap is recorded rather than filled by an uninspected citation. No open, complete colloid-science textbook was found; the subject therefore draws on a surface-science book, a fluid-mechanics course, a general chemistry text and a Brazilian review. Hazard notes replace any procedure: the first lesson names fine dusts as a hazard without describing handling. No material needed a sensitive-data stop.
 
 *Verification evidence.* `lince lingua check` on this folder printed `checked 13 .lingua file(s)` with no errors. The trail link check over the whole `ergon` folder reported no fault in this folder or in any link from it; run on this folder alone it reported 0 faults. Every new slug was confirmed unique across `institute/`. Calculations checked independently in Python 3 on 2026-12-10 from the CODATA constants: the area of a 1 cm cube divided into 10 nm cubes (600 m²) and surface-atom fractions (49 %, 5.9 %, 0.60 % for 10, 100 and 1000 atoms per edge); water's molar volume (1.807 × 10⁻⁵ m³/mol), Laplace pressures at 1 μm and 10 nm (1.44 × 10⁵ and 1.44 × 10⁷ Pa) and Kelvin ratios at 1 μm, 100 nm and 10 nm (1.0011, 1.011, 1.111); capillary rise of 0.0295 m in a 0.50 mm tube and about 2.9 m at 5 μm radius; Langmuir coverages for K = 0.5 bar⁻¹ (0.33, 0.50, 0.83) and a BET area of 97.6 m²/g; a surface excess of 4.03 × 10⁻⁶ mol/m² and 0.41 nm² per molecule; Debye lengths of 9.6, 3.0 and 0.96 nm for 0.001, 0.01 and 0.1 mol/L; and a diffusion coefficient of 4.9 × 10⁻¹² m²/s with a 5.4 μm rms displacement in one second for a 100 nm sphere, and a settling speed of 1.0 × 10⁻⁶ m/s (3.6 mm/h) for a 1 μm silica sphere. Inputs labelled for confirmation: water's surface tension 72.0 mN/m, density 997.05 kg/m³, viscosity 0.890 mPa s and relative permittivity 78.4 at 25 °C, silica densities, and the 0.162 nm² area of adsorbed nitrogen. Sources inspected on their official pages: Nix's chapter and section lists, the MIT 18.357 lecture list, Maniasso's SciELO page, and the OpenStax Chemistry 2e chapter 10 and 11 section lists. Not inspected: the text of most of those sections beyond their titles, the MIT lecture-note PDFs, and the lecture notes from TU Clausthal and Carnegie Mellon and the IUPAC electrokinetics report, none of which is listed as a source.
+
+**Round 2 major branches — 2026-12-11.**
+
+[Infer a surface excess from a tension slope](methods/Infer-a-surface-excess-from-a-tension-slope.lingua#r_5TJH0E785MT8YSDRJ5MR4TF97J) → [Identify what a BET fit measures](methods/Identify-what-a-BET-fit-measures.lingua#r_0EHXH4P09EG2FPGV20KFCJG85S) → [Use packing geometry to interpret a surfactant transition](methods/Use-packing-geometry-to-interpret-a-surfactant-transition.lingua#r_26WF8JR6HRSG1CFCTVPZB1J94W) → [Distinguish surface potential from electrokinetic mobility](methods/Distinguish-surface-potential-from-electrokinetic-mobility.lingua#r_3WKJSAH6S34SGVGA2RDZVFF2K6) → [Connect an interaction barrier to aggregation kinetics](methods/Connect-an-interaction-barrier-to-aggregation-kinetics.lingua#r_0K3RRGT69RDV8P2C9ZTJQF7MGE) → [Distinguish coalescence from droplet ripening](methods/Distinguish-coalescence-from-droplet-ripening.lingua#r_1XCVHCQS04ZWB2T57VSNDR78ZK) → [Read a moving contact line and a surface tension gradient](methods/Read-a-moving-contact-line-and-a-surface-tension-gradient.lingua#r_6BAK570FFETNNSMZBZ0M4KF4V0) → [Investigate a monolayer with two independent area estimates](methods/Investigate-a-monolayer-with-two-independent-area-estimates.lingua#r_7MVM59N51MWKBAJZQASTY4KE4T).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Separate a surface inventory from an active-site count](research/Separate-a-surface-inventory-from-an-active-site-count.lingua#r_29E8JTHAMSMWX7XKFJY138A314) → [Distinguish colloid retention from transformation](research/Distinguish-colloid-retention-from-transformation.lingua#r_4GHYR39ZFHSFC6B5HAPMCWQRPY) → [Reanalyse fourteen published adsorption observations](research/Reanalyse-fourteen-published-adsorption-observations.lingua#r_5NBS2WCEM4YBQ6MS77XZ4R9G3Y).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 18 local lessons in order. Its source index and reference Records are included among the 26 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_283WEVYXRT7XXK6HGPV7JPN9YX
 
 Extension @surface-colloid-and-interface-chemistry "lince.vocabulary" {

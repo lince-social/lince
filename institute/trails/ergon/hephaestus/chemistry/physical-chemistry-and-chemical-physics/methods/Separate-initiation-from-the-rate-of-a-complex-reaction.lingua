@@ -1,0 +1,13 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Separate initiation from the rate of a complex reaction (@physical-chemistry-and-chemical-physics-separate-initiation-from-the-rate-of-a-complex-reaction: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV", #physical-chemistry-and-chemical-physics "Reconstruct-the-standard-entropy-of-two-diatomic-gases.lingua#r_0E3X1V6CQ50WFPK3RQNR4DXBXT") { r_213W4APCWGD1Q3DM7JF6M49ZM6
+**Read:** [Physical Chemistry — Patrick Fleming, LibreTexts](../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV). Read chapter 12 on steady-state and pre-equilibrium reductions.
+
+Use a paper model of a short-lived optical excitation. Absorptions create excitations at rate G and two competing first-order channels remove them at rates kr and kq. At steady state the emitted fraction is kr/(kr+kq). If kr = 1 and kq = 3 in common units, the fraction is 0.25 and the lifetime is 1/4 in reciprocal units. Bimolecular termination of pairs instead gives a square-root dependence on initiation in a simple chain model.
+
+**Work:** Compare pulsed and steady illumination. Show how a diffusion-limited quencher or short instrument response could distort a mechanistic inference.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Reconstruct the standard entropy of two diatomic gases](Reconstruct-the-standard-entropy-of-two-diatomic-gases.lingua#r_0E3X1V6CQ50WFPK3RQNR4DXBXT).
+} r_213W4APCWGD1Q3DM7JF6M49ZM6

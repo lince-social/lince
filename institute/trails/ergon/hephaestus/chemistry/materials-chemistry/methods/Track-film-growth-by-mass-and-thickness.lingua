@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Track film growth by mass and thickness (@materials-chemistry-track-film-growth-by-mass-and-thickness: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS", #materials-chemistry "Separate-electronic-and-ionic-charge-transport.lingua#r_0NGH4N88S5Z8WHMCEKV3SJYTCJ") { r_18GTMVDACE60KZYR8GJ1C8XANF
+**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Read the solid-state kinetics and diffusion material as preparation for comparing deposition modes.
+
+For a dense film, thickness equals mass per area divided by density. A mass gain of 0.60 mg over 10 cm² at 3.0 g/cm³ implies 200 nm. Cycle-limited growth at 0.1 nm per cycle would need 2,000 cycles. Apparent linearity may hide island growth or pore filling.
+
+**Work:** Compare thickness from mass and cross-sectional imaging if half the geometric film volume is void. Specify which measurement a growth-rate claim uses.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Separate electronic and ionic charge transport](Separate-electronic-and-ionic-charge-transport.lingua#r_0NGH4N88S5Z8WHMCEKV3SJYTCJ).
+} r_18GTMVDACE60KZYR8GJ1C8XANF

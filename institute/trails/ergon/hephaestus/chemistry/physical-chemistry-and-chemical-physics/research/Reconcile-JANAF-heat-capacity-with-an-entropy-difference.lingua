@@ -1,0 +1,15 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Reconcile JANAF heat capacity with an entropy difference (@physical-chemistry-and-chemical-physics-reconcile-janaf-heat-capacity-with-an-entropy-difference: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/JANAF-diatomic-tables.lingua#r_7Y2CFEJTNCT1EAE1R6F0B3NWSW") { r_3FKX3R6F0PNPM208XQ204Z9B1Z
+**Read:** [Compare standard gas entropies in the NIST–JANAF tables](../sources/JANAF-diatomic-tables.lingua#r_7Y2CFEJTNCT1EAE1R6F0B3NWSW). Use the CO table at 298.15 and 1000 K. Reserve one interior temperature as a check.
+
+The published entropy change is 234.538−197.653 = 36.885 J/(mol K). Assuming constant room-temperature Cp would give 29.142 ln(1000/298.15) ≈ 35.3. Integrate the actual tabulated Cp against ln T, using trapezoids on that coordinate, and compare with the tabulated entropy difference. The two columns in one thermochemical evaluation offer a consistency check, not independent experiments.
+
+Build a second prediction from the rotor and oscillator energy levels in the preceding studies. Vary the vibrational frequency by its stated uncertainty or a clearly labelled sensitivity interval. Compare to nitrogen with the same fitting rule and identify which residual grows with temperature.
+
+**Work:** Submit the source rows, state-sum cutoff, integration grid, entropy and heat-capacity residuals and a revised explanation addressing rounding, excited vibrations and standard-state pressure.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_3FKX3R6F0PNPM208XQ204Z9B1Z

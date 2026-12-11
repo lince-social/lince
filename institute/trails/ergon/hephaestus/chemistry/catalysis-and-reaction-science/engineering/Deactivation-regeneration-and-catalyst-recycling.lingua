@@ -1,6 +1,6 @@
 Import "../Catalysis-and-reaction-science.lingua"
 
-Manage catalyst deactivation, regeneration, metal recovery and residual metal in products (@crs-deactivation-recycling: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM", #source "../../industrial-chemistry/sources/Chemical-Reactor-Analysis-Rawlings-Ekerdt.lingua#r_7YQAV27Y3J0B537Z6K5HDN8H0A") { r_6D70WC1A7J9M4HP4E2F4W9FC60
+Manage catalyst deactivation, regeneration, metal recovery and residual metal in products (@crs-deactivation-recycling: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM", #source "../../industrial-chemistry/sources/Chemical-Reactor-Analysis-Rawlings-Ekerdt.lingua#r_7YQAV27Y3J0B537Z6K5HDN8H0A", #catalysis-and-reaction-science "../research/Trace-a-volcano-plot-back-to-its-elementary-steps.lingua#r_3X0VH48TTCHTKHHW3FD7NK3HT4") { r_6D70WC1A7J9M4HP4E2F4W9FC60
 **Read:** [Toward Benchmarking in Catalysis Science — Bligaard, Bullock, Campbell and colleagues](../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM), its sections on catalyst stability and on reporting deactivation; [Chemical Reactor Analysis and Design Fundamentals — Rawlings and Ekerdt](../../industrial-chemistry/sources/Chemical-Reactor-Analysis-Rawlings-Ekerdt.lingua#r_7YQAV27Y3J0B537Z6K5HDN8H0A), its treatment of catalyst deactivation in fixed beds; the round-1 lesson on transport and deactivation and the industrial lesson on catalyst state, linked below, as the starting point.
 
 Every catalyst dies. Round 1 described the main ways, poisoning, fouling by coke, sintering and loss of active material, and fitted a first-order activity decay. This lesson asks what a plant does about it. Deactivation sets the operating cycle: a fixed bed may run for months or years while its temperature is raised gradually to compensate for falling activity, until the catalyst is regenerated in place or replaced; a fluid catalytic cracking unit circulates catalyst continuously between the reactor and a regenerator that burns off coke every few minutes. Some deactivation is reversible: coke can be burned, some poisons stripped. Some is not: sintered metal particles do not spontaneously redisperse, and a zeolite that has lost framework aluminium does not regain it.
@@ -18,4 +18,6 @@ Shared preparation: [Explain catalytic performance through actual catalyst state
 This is the last lesson of round 2; the route continues in round 3.
 
 **Return:** [Catalysis and reaction science](../Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+**Continue:** [Trace a volcano plot back to its elementary steps](../research/Trace-a-volcano-plot-back-to-its-elementary-steps.lingua#r_3X0VH48TTCHTKHHW3FD7NK3HT4).
 } r_6D70WC1A7J9M4HP4E2F4W9FC60

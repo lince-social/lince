@@ -1,0 +1,15 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+Audit an analytical method against the decision it must support (@analytical-chemistry-and-chemical-quality-audit-an-analytical-method-against-the-decision-it-must-support: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality, #source "../sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua#r_7JRMW2B8EF2FKBENS6EZZRR13V") { r_0PS6ASA35YKBQ8YVNHE3XCGFM7
+**Read:** [RDC 166 of 24 July 2017 — validation of analytical methods, Anvisa](../sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua#r_7JRMW2B8EF2FKBENS6EZZRR13V). Read the Brazilian validation record and choose a public chromatographic method or pharmacopoeial monograph naming a specific measurand.
+
+Write a decision boundary, matrix, range and interference hypothesis before reading the reported validation statistics. If a result is 9.9 ± 0.4 mg/L and the decision boundary is 10, its point estimate alone cannot resolve which side is supported at the stated interval. A low instrumental detection limit need not control matrix recovery or distinguish species.
+
+Reconstruct the uncertainty budget and grouped validation for the chosen method. Challenge it with a lab-comparison scenario and one change in sample preparation. Use the method's stated acceptance rule and coverage. Preserve the original classification and identify the change driving a revised one.
+
+**Work:** Hand in the method citation, raw evidence or explicitly marked gaps, validation table, two independent checks and a defensible statement of fitness for purpose.
+
+**Return:** [Analytical chemistry and chemical quality](../Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_0PS6ASA35YKBQ8YVNHE3XCGFM7

@@ -1,0 +1,13 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Compare collision cross sections and state counting (@physical-chemistry-and-chemical-physics-compare-collisions-and-state-counting: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/Chemical-dynamics-Simons.lingua#r_6Y84VS3DHX2C2796XTS24F6H85", #physical-chemistry-and-chemical-physics "Infer-transport-from-fluctuations.lingua#r_7Z02578C47KDX2X4GRAX752448") { r_63Y8T2MVTXHS0ZEBFDNCQKK6DT
+**Read:** [Experimental probes of reaction dynamics — Jack Simons](../sources/Chemical-dynamics-Simons.lingua#r_6Y84VS3DHX2C2796XTS24F6H85). Read the beam geometry and energy-dependent cross-section figures. A beam experiment can select collision energy and measure angular and product-state distributions. A thermal rate instead averages σ(v)v over relative velocity. At a single speed of 500 m/s and cross section 0.20 nm², σv is 1.0 × 10⁻¹⁶ m³/s per collision pair. Multiplying a mean speed by a mean cross section can fail when the two are correlated.
+
+For an energized molecule, RRKM theory writes k(E) = N‡(E−E₀)/[hρ(E)]. The numerator counts accessible transition-state states and the denominator contains the reactant density of states per energy. Below the threshold the numerator vanishes in the classical crossing model. Rapid internal redistribution is an assumption. An angular or state-selective product signal may retain memory that a statistical model discards.
+
+**Work:** Sketch two cross-section curves with the same value at one beam energy and different thermal rates. Contrast a statistical threshold with trajectories on an anisotropic potential-energy surface and name a discriminating angular observable.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Infer transport and relaxation from fluctuations](Infer-transport-from-fluctuations.lingua#r_7Z02578C47KDX2X4GRAX752448).
+} r_63Y8T2MVTXHS0ZEBFDNCQKK6DT

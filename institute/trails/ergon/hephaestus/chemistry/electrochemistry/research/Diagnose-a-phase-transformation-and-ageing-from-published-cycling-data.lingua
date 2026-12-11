@@ -1,0 +1,17 @@
+Import "../Electrochemistry.lingua"
+
+Diagnose a phase transformation and ageing from published cycling data (@electrochemistry-diagnose-a-phase-transformation-and-ageing-from-published-cycling-data: 0, is #chapter, #part-of @electrochemistry, #source "../sources/Batteries-DoITPoMS.lingua#r_6G9M0VSYK9QQ2QNC7FSWQ83V2A") { r_0JB72GC61WRHZ8R7CTR9WXC131
+**Read:** [Batteries — DoITPoMS teaching package, University of Cambridge](../sources/Batteries-DoITPoMS.lingua#r_6G9M0VSYK9QQ2QNC7FSWQ83V2A). Read the phase and discharge discussions and choose a cited public cycling dataset with current, voltage and time.
+
+Voltage plateaus can indicate phase coexistence, while terminal voltage also contains ohmic and kinetic drops. Integrate I dt separately over charge and discharge with time in hours for ampere-hours. If charge was 2.00 Ah and recovery 1.96 Ah, coulombic efficiency is 98 percent. Energy efficiency additionally weights each increment by voltage. Capacity loss can reflect loss of active inventory, isolation of particles or loss of cyclable ions.
+
+For a documented dataset compare consecutive cycles at matched current and cutoff. Analyze one at a different rate as a test of transport limits. Recalculate area-normalized polarization with an independently transcribed electrode area and integrate one cycle by hand with a trapezoidal sum.
+
+**Published comparison.** The [NASA Ames ageing archive](https://c3.ndc.nasa.gov/dashlink/resources/133/) describes a nominal end-of-life criterion from 2.0 to 1.4 Ah. The 0.6 Ah difference corresponds to 30 percent of rated capacity. Read the individual cell cutoff and temperature before comparing its discharge record to the archive criterion. A lower cutoff can increase recovered capacity without reversing ageing.
+
+**Work:** Deliver dataset and electrode identifiers, cutoff criteria, charge and energy balances, and a revised ageing claim after controlling rate. Identify one observation of deposition or phase fraction that would discriminate between mechanisms.
+
+**Return:** [Electrochemistry](../Electrochemistry.lingua#r_7AEG85VZY7JMWJZEPMWM8SCNNB).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_0JB72GC61WRHZ8R7CTR9WXC131

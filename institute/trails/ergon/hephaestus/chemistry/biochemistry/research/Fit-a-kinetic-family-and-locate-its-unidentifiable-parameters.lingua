@@ -1,0 +1,13 @@
+Import "../Biochemistry.lingua"
+
+Fit a kinetic family and locate its unidentifiable parameters (@biochemistry-fit-a-kinetic-family-and-locate-its-unidentifiable-parameters: 0, is #chapter, #part-of @biochemistry, #source "../sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua#r_462NH4CY3RY4X1K5EKMG4QRMC0", #biochemistry "Constrain-a-metabolic-ledger-with-free-energy-and-mass-conservation.lingua#r_3V7MTTWT04MFNFNPFBBRMPNVKV") { r_1QHB25XF1Q7G0YAHCN6B46YAH0
+**Read:** [Atividades experimentais simples para cinética enzimática — Novaes, Aguiar, Barreto and Afonso](../sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua#r_462NH4CY3RY4X1K5EKMG4QRMC0). Read the potato enzyme classroom study as an example of observations with a controlled comparison. Use the quantitative model from the R2 fit.
+
+For v = VS/(K+S) with V = 12 and K = 3, increasing S from 1 to 3 to 9 yields 3, 6 and 9. When all observations lie at S much smaller than K, only the ratio V/K is well constrained. Fit several series jointly with shared V, challenge this restriction with separate V values and profile the residual against K after reoptimizing the other parameters.
+
+**Work:** Use the R2 dataset with its stated invented provenance, fit both models on the original rate scale and plot intervals. Identify which uncertainty would remain even if pipetting errors vanished.
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+
+**Continue:** [Constrain a metabolic ledger with free energy and mass conservation](Constrain-a-metabolic-ledger-with-free-energy-and-mass-conservation.lingua#r_3V7MTTWT04MFNFNPFBBRMPNVKV).
+} r_1QHB25XF1Q7G0YAHCN6B46YAH0

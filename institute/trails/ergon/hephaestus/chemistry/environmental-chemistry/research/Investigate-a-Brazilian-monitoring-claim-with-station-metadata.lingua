@@ -1,0 +1,15 @@
+Import "../Environmental-chemistry.lingua"
+
+Investigate a Brazilian monitoring claim with station metadata (@environmental-chemistry-investigate-a-brazilian-monitoring-claim-with-station-metadata: 0, is #chapter, #part-of @environmental-chemistry, #source "../sources/Relatorio-anual-qualidade-do-ar-2025-MMA.lingua#r_6JJRTM5TGBHRXF9JGZCV7HWHFY") { r_7HHSJ6W9T729BAP7ZDY93DX1WM
+**Read:** [Relatório anual de acompanhamento da qualidade do ar 2025, sumário executivo — Ministério do Meio Ambiente e Mudança do Clima](../sources/Relatorio-anual-qualidade-do-ar-2025-MMA.lingua#r_6JJRTM5TGBHRXF9JGZCV7HWHFY). Read the MMA report's network, pollutant and summary definitions. Select a Brazilian station and obtain its public observations for a documented period.
+
+Fix the comparison period, time zone, units, station class and minimum completeness before computing any average. For an illustrative day with 18 hourly values averaging 20 µg/m³, the full-day mean could be 25 if the six missing hours averaged 40. A calendar average with silently omitted hours could systematically suppress a peak.
+
+Rebuild one published statistic and reconcile differences by matching validity flags and aggregation. Contrast the station series with an upstream or background station and test a meteorological or geographical alternative. For a basin extension use flow-weighted mass loads and sediment chemistry before attributing a source.
+
+**Work:** Deliver the public series identifier, cleaning log, coverage table, reproduced value and a revised attribution with uncertainties. State a sampling or laboratory speciation measurement that could distinguish your competing explanations.
+
+**Return:** [Environmental chemistry](../Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_7HHSJ6W9T729BAP7ZDY93DX1WM

@@ -1,3 +1,14 @@
+Import "research/Audit-recycling-and-service-life-in-a-published-polymer-case.lingua"
+Import "research/Choose-a-membrane-or-conducting-polymer-by-measured-function.lingua"
+Import "research/Link-block-architecture-to-a-domain-measurement.lingua"
+Import "methods/Investigate-crystallization-kinetics-and-an-apparent-induction-period.lingua"
+Import "methods/Compare-elastic-networks-and-relaxing-melts.lingua"
+Import "methods/Locate-a-spinodal-in-a-polymer-solution.lingua"
+Import "methods/Predict-a-copolymer-composition-at-low-conversion.lingua"
+Import "methods/Compare-particles-and-droplets-in-polymerization.lingua"
+Import "methods/Diagnose-chain-transfer-with-a-Mayo-plot.lingua"
+Import "methods/Separate-chain-length-from-network-connectivity.lingua"
+Import "methods/Find-the-concentration-dependence-of-a-ceiling-temperature.lingua"
 Import "Sources.lingua"
 Import "foundations/Begin-with-a-chain-a-repeat-unit-and-a-property.lingua"
 Import "foundations/Grow-chains-step-by-step-and-control-their-length.lingua"
@@ -7,12 +18,14 @@ Import "foundations/Build-copolymers-tacticity-and-architecture.lingua"
 Import "foundations/Connect-chain-conformation-glass-transition-and-crystallinity.lingua"
 Import "foundations/Characterize-degrade-and-recover-a-polymer.lingua"
 
-Polymer chemistry (@polymer-chemistry: 0, is #chapter, #outline, #polymer-chemistry "foundations/Begin-with-a-chain-a-repeat-unit-and-a-property.lingua#r_35R49P9MP0XH61TE3KX2VJ8CTQ") { r_6EXN2GB8J601Q8VD1M8FEWQT1Y
+Polymer chemistry (@polymer-chemistry: 0, is #chapter, #polymer-chemistry "foundations/Begin-with-a-chain-a-repeat-unit-and-a-property.lingua#r_35R49P9MP0XH61TE3KX2VJ8CTQ") { r_6EXN2GB8J601Q8VD1M8FEWQT1Y
 Polymer chemistry studies large molecules, how they are made, and how their structure affects their properties. This material connects polymerisation, molecular architecture, processing, degradation, and characterisation with plastics, rubbers, fibres, coatings, adhesives, and biological macromolecules.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin polymer chemistry with a chain, a repeat unit, and a property](foundations/Begin-with-a-chain-a-repeat-unit-and-a-property.lingua#r_35R49P9MP0XH61TE3KX2VJ8CTQ). The route assumes general chemistry, including the shared polymer lesson's molar-mass averages, and enough organic chemistry to recognise functional groups and radicals; the step-growth and radical lessons use the reaction-extent and steady-state ideas developed elsewhere and link to them. It moves from the chain and its distribution, through the three ways chains are made, to sequence and shape, physical states, and finally measurement, degradation and recovery.
+
+**Independent study.** [Audit recycling and service life in a published polymer case](research/Audit-recycling-and-service-life-in-a-published-polymer-case.lingua#r_4CK1BWJ8T1C9Z9VH0N1SRSDQ5M). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -34,6 +47,20 @@ Polymer chemistry studies large molecules, how they are made, and how their stru
 *Decisions.* Molar-mass averages are linked to the developed general chemistry lesson, not repeated; the first lesson adds the degree of polymerization and architecture. The three mechanism lessons are ordered by increasing control, so that the cost of control in purity and conditions becomes visible. Kinetic constants and reactivity ratios in worked examples are labelled as illustrative orders of magnitude, not data for named monomers. Lessons give mechanisms and calculations, not laboratory procedures; the radical and recovery lessons warn that initiators, many monomers and heated plastics are hazardous. No material needed a sensitive-data stop.
 
 *Verification evidence.* `lince lingua check` on this folder printed `checked 14 .lingua file(s)` with no errors. The trail link check over the whole `ergon` folder reported no fault in this folder or in any link from it; run on this folder alone it reported 0 faults. Every new slug was confirmed unique across `institute/`. Calculations checked independently in Python 3 on 2026-12-10 with standard atomic weights: polyethylene's repeat unit (28.054 g/mol) and DP ≈ 4990 at Mn = 140 000 g/mol, and PVC's repeat unit (62.50 g/mol, about 2240 units); Carothers' Xn at p = 0.90, 0.98, 0.99 and 0.999 (10, 50, 100, 1000) with dispersities 1.90 to 1.999, the imbalance limits for r = 0.99 (199 at p = 1, 66.8 at p = 0.99), and nylon-6,6's repeat unit (226.32 g/mol) and Mn ≈ 11 300 g/mol; the radical steady state ([R•] = 7.1 × 10⁻⁸ mol/L, Rp = 3.5 × 10⁻⁴ mol/(L s), Ri = 1.0 × 10⁻⁷ mol/(L s), ν = 3.5 × 10³) and the square-root dependence on initiator; the living polymerization (Xn = 180, Mn ≈ 18 700 g/mol for styrene at 104.15 g/mol, Poisson dispersity 1.0055); Mayo–Lewis F1 = 0.556 for r1 = 0.5, r2 = 0.2 and 0.5 for the ideal and alternating cases; the freely jointed chain (4.87 nm against a 154 nm contour); and the Mark–Houwink ratios (1.62 for a = 0.7, 1.41 for a = 0.5) with a molar-mass factor of 0.86 for a 10 % viscosity drop. Sources inspected on their official pages: Schaller's chapter and section lists, the MIT 10.569 syllabus, the IUPAC polymer brief guide's web version, the Macrogalleria front page, and the Embrapa record of the Blucher book. Not inspected: the text of most Schaller sections beyond their titles, the MIT lecture notes and readings, the Blucher open-access page (it refused an automated request) and the book's PDF, and the Portuguese version of the Macrogalleria.
+
+**Round 2 major branches — 2026-12-11.**
+
+[Find the concentration dependence of a ceiling temperature](methods/Find-the-concentration-dependence-of-a-ceiling-temperature.lingua#r_2SFYQHJWDJ5TPFCRGYZG59MZZQ) → [Separate chain length from network connectivity](methods/Separate-chain-length-from-network-connectivity.lingua#r_44YH48GECW6YQ2GZWBTNZSZ2EN) → [Diagnose chain transfer with a Mayo plot](methods/Diagnose-chain-transfer-with-a-Mayo-plot.lingua#r_2GPC7CZCVP6CFX02M7A2MW82A9) → [Compare particles and droplets in polymerization](methods/Compare-particles-and-droplets-in-polymerization.lingua#r_4A8HBPM2B49PXAN9W09N3YR62X) → [Predict a copolymer composition at low conversion](methods/Predict-a-copolymer-composition-at-low-conversion.lingua#r_2Y2K2VY6XDQQHH8PMTTB1Z2DNW) → [Locate a spinodal in a polymer solution](methods/Locate-a-spinodal-in-a-polymer-solution.lingua#r_487D63K35AG032K6XZ3K83HRMD) → [Compare elastic networks and relaxing melts](methods/Compare-elastic-networks-and-relaxing-melts.lingua#r_2EVVTJSWZTNH9M7RFSBVC2EHRW) → [Investigate crystallization kinetics and an apparent induction period](methods/Investigate-crystallization-kinetics-and-an-apparent-induction-period.lingua#r_6G1016YWKDJV83F7491H6V9818).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Link block architecture to a domain measurement](research/Link-block-architecture-to-a-domain-measurement.lingua#r_7SACXK6V704NSGK35MGGYPNG8B) → [Choose a membrane or conducting polymer by measured function](research/Choose-a-membrane-or-conducting-polymer-by-measured-function.lingua#r_22K4QA3JZT5FVG72QW3VEAF8PJ) → [Audit recycling and service life in a published polymer case](research/Audit-recycling-and-service-life-in-a-published-polymer-case.lingua#r_4CK1BWJ8T1C9Z9VH0N1SRSDQ5M).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 18 local lessons in order. Its source index and reference Records are included among the 25 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_6EXN2GB8J601Q8VD1M8FEWQT1Y
 
 Extension @polymer-chemistry "lince.vocabulary" {

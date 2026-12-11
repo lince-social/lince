@@ -1,0 +1,17 @@
+Import "../Food-and-nutritional-chemistry.lingua"
+
+Audit a Brazilian food composition comparison (@food-and-nutritional-chemistry-audit-a-brazilian-food-composition-comparison: 0, is #chapter, #part-of @food-and-nutritional-chemistry, #source "../sources/TACO-Tabela-Brasileira-de-Composicao-de-Alimentos.lingua#r_2XMYT90W812KPJQ8RXB1H7HZTA") { r_78DSHF1R3TE06HK4A1S1ZQCMK7
+**Read:** [TACO — Tabela Brasileira de Composição de Alimentos, 4ª edição revisada e ampliada, NEPA–UNICAMP](../sources/TACO-Tabela-Brasileira-de-Composicao-de-Alimentos.lingua#r_2XMYT90W812KPJQ8RXB1H7HZTA). Read the methods, food descriptions, unit conventions and rows for two preparations of the same food.
+
+First match edible portion, raw versus cooked state and moisture. Per 100 g samples with 60 and 75 percent water, 8 and 5 g of an analyte become 20 and 20 g per 100 g dry matter. On that basis the apparent difference disappears. To estimate retention in a cooking process one also needs masses before and after. A composition table gives a point of comparison without identifying each process loss.
+
+Choose two TACO records and, if possible, the corresponding FoodData Central entry. Transcribe identifiers and distinguish measured, calculated, trace and absent values. Repeat the comparison with dry matter and with a documented process yield; bound effects of rounding and missing yield.
+
+**Check on TACO data.** In the fourth edition, entries 3 and 4 are cooked and raw type-1 rice. Protein is 2.5 and 7.2 g per 100 g of food, with moisture 69.1 and 13.2 percent. Normalizing to dry solids gives 2.5/0.309 = 8.09 and 7.2/0.868 = 8.29 g per 100 g dry matter. The table does not measure a single paired cooking batch, so the 0.20 difference is insufficient evidence of a cooking loss.
+
+**Work:** Submit source rows, calculations and a revised composition or retention claim. Identify which inference would require a bioavailability study and which can be tested by a kitchen mass balance.
+
+**Return:** [Food and nutritional chemistry](../Food-and-nutritional-chemistry.lingua#r_78BKD1J97NYVP5RMP10MNWECTC).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_78DSHF1R3TE06HK4A1S1ZQCMK7

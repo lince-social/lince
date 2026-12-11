@@ -1,0 +1,13 @@
+Import "../Analytical-chemistry-and-chemical-quality.lingua"
+
+Challenge a spectral calibration with genuinely independent samples (@analytical-chemistry-and-chemical-quality-challenge-a-spectral-calibration-with-genuinely-independent-samples: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality, #source "../sources/Quimiometria-I-Calibracao-Multivariada-Ferreira.lingua#r_743P8EA7AX70MTFG0DH5WJ27T2", #analytical-chemistry-and-chemical-quality "Audit-an-analytical-method-against-the-decision-it-must-support.lingua#r_0PS6ASA35YKBQ8YVNHE3XCGFM7") { r_01J20B1JCH3EJDC7S0S8EJGD65
+**Read:** [Quimiometria I: calibração multivariada, um tutorial — Ferreira, Antunes, Melgo and Volpe](../sources/Quimiometria-I-Calibracao-Multivariada-Ferreira.lingua#r_743P8EA7AX70MTFG0DH5WJ27T2). Read the Brazilian multivariate calibration source and extract its sample organization before fitting.
+
+Replicate spectra of the same vial share composition. If they land on both sides of cross-validation, low prediction error measures recognition of vials. Split by source lot and choose preprocessing and component count only inside training folds. Quantitative NMR can provide an independent amount ratio by normalizing integrated areas to proton counts. X-ray elemental signals alone cannot distinguish chemical species.
+
+**Work:** Select an accessible spectrum series and reference values with documented independent lots. Compare grouped and random splits. Remove one apparent outlier only after checking its collection and reference metadata.
+
+**Return:** [Analytical chemistry and chemical quality](../Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1).
+
+**Continue:** [Audit an analytical method against the decision it must support](Audit-an-analytical-method-against-the-decision-it-must-support.lingua#r_0PS6ASA35YKBQ8YVNHE3XCGFM7).
+} r_01J20B1JCH3EJDC7S0S8EJGD65

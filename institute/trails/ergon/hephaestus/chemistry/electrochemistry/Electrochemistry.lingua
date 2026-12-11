@@ -1,3 +1,6 @@
+Import "research/Diagnose-a-phase-transformation-and-ageing-from-published-cycling-data.lingua"
+Import "research/Interpret-light-and-enzyme-electrode-current-with-controls.lingua"
+Import "research/Resolve-transport-and-activation-in-a-porous-electrode.lingua"
 Import "Sources.lingua"
 Import "foundations/Redox-half-reactions-and-the-electrochemical-cell.lingua"
 Import "foundations/Electrode-potentials-reference-electrodes-and-potential-scales.lingua"
@@ -20,12 +23,14 @@ Import "devices/Industrial-electrosynthesis-chlor-alkali-and-aluminium.lingua"
 Import "devices/Localized-corrosion-passivity-and-cathodic-protection.lingua"
 Import "devices/Investigate-a-fuel-cell-polarisation-curve.lingua"
 
-Electrochemistry (@electrochemistry: 0, is #chapter, #outline, #electrochemistry "foundations/Redox-half-reactions-and-the-electrochemical-cell.lingua#r_43Y4F74BWXVHKA8AD1BYGH17J0") { r_7AEG85VZY7JMWJZEPMWM8SCNNB
+Electrochemistry (@electrochemistry: 0, is #chapter, #electrochemistry "foundations/Redox-half-reactions-and-the-electrochemical-cell.lingua#r_43Y4F74BWXVHKA8AD1BYGH17J0") { r_7AEG85VZY7JMWJZEPMWM8SCNNB
 Electrochemistry studies relationships between chemical change and electrical charge transfer. This material covers electrodes, interfaces, potentials, reaction rates, ionic transport, and corrosion, connecting fundamental principles with batteries, fuel cells, electrolysis, sensors, surface treatment, and chemical production.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Redox, half-reactions and the electrochemical cell as a device](foundations/Redox-half-reactions-and-the-electrochemical-cell.lingua#r_43Y4F74BWXVHKA8AD1BYGH17J0). The route assumes the general chemistry of redox reactions and cells and the chemistry core's half-reaction and charge accounts, which it links instead of repeating; it adds what those foundations leave out: reference electrodes and potential scales, the temperature coefficient and Pourbaix diagrams, the interface and its double layer, electrode kinetics, mass transport and voltammetry, and the charge and energy accounts of devices and corrosion. Each lesson has an original worked example with checked numbers; each Work section asks the reader to redo it with other data and to criticise the model's limits.
+
+**Independent study.** [Diagnose a phase transformation and ageing from published cycling data](research/Diagnose-a-phase-transformation-and-ageing-from-published-cycling-data.lingua#r_0JB72GC61WRHZ8R7CTR9WXC131). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -63,6 +68,14 @@ Electrochemistry studies relationships between chemical change and electrical ch
 *Decisions.* The three folders follow round 1's plan: interfaces first, because impedance supplies the measurement used later; electroanalysis second, joining the analytical chemistry subject by links rather than repeating its calibration and validation lessons; devices last. Industrial chlor-alkali and electrometallurgy are developed in the industrial chemistry and metals subjects, so the electrosynthesis lesson keeps only the electrochemical comparison and links them. Porous electrodes and concentrated solutions were moved to round 3 because they need the transport mathematics of the investigation. The investigation uses constructed data with stated generating values instead of a published curve, so every fitted number can be checked; its Work section asks for a published curve. Selectivity coefficients, catalyst parameters, mass-transfer coefficients, cell voltages, current efficiencies and design assumptions are illustrative values, labelled where used. No sensitive stop was needed: chlorine, hydrogen and battery hazards appear only as safety context, and no synthesis of hazardous materials is described.
 
 *Verification evidence.* The CI-built `lince lingua check` on this folder printed `checked 33 .lingua file(s)` with no error lines. `links.py` reported 0 faults for this folder alone and 0 faults on the whole `ergon` tree of the clone. Every new `@echem-` slug occurs once under `institute/`, and every link's text matches its target's title. Calculations checked with python3 on 2026-12-10 using CODATA 2018 constants (2.303RT/F = 59.16 mV): Randles apex 15.92 Hz with Z = 270.0 − 250.0j Ω, impedances at 1 Hz, 100 Hz and 1 kHz, i₀ = 5.14 × 10⁻⁵ A cm⁻²; Stern capacitances 10.66 and 15.66 µF cm⁻² and 12.66 and 16.06 µF cm⁻² off the pzc, supercapacitor 25 F g⁻¹ and 25.3 W h kg⁻¹; Tafel slopes 118.3, 39.4 and 29.6 mV per decade, catalyst overpotentials 30, 480, 90 and 720 mV, 2.66 kW h kg⁻¹ H₂ per 0.1 V; ISE errors 3.97 % and 8.10 % per mV, alkaline error −0.30, potassium errors 0.7 % and 28 %; Cottrell currents from 335.5 to 3.36 µA and the charging transient τ = 0.141 ms; coulometric 1.095 mg ascorbic acid, electrolysis 57.6 and 76.8 min, lead stripping 9.31 nA, 0.60 % depletion and a gain of 120; capacities 273.8, 371.9, 1672 and 3862 mA h g⁻¹, balanced pair 100 mA h g⁻¹, 370 and 148 W h kg⁻¹, 3.0 Ω cm²; hydrogen 32.7, 39.4 and 47.9 kW h kg⁻¹ and 82.3 %; chlorine 2387 kW h t⁻¹ with 1.128 t NaOH and 28.4 kg H₂, aluminium 2980 A h kg⁻¹ and 13.3 kW h kg⁻¹, copper 0.266 and 1.78 kW h kg⁻¹; pit 58 mm per year against 0.058 mm uniform, zinc 820 A h kg⁻¹ and a 6.99 kg anode; the investigation's powers and efficiencies, naive slope 84 mV per decade, full-fit parameters, standard errors and correlations, and loss breakdown, from a Levenberg–Marquardt fit written in plain Python. Sources inspected on 2026-12-10: the DoITPoMS Batteries and Fuel Cells contents and licence pages; the SciELO pages, metadata, licences and headings of the two Brazilian articles; Harvey's sections 11.2, 11.3 and 11.4 headings; the MIT lecture-notes list and the Lecture 19 PDF. Not inspected: the DoITPoMS page bodies and credit pages, the two articles' full texts, and the other MIT note PDFs.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Resolve transport and activation in a porous electrode](research/Resolve-transport-and-activation-in-a-porous-electrode.lingua#r_3WC1SWWN3HDN7E0183WZ3DWRN4) → [Interpret light and enzyme electrode current with controls](research/Interpret-light-and-enzyme-electrode-current-with-controls.lingua#r_7ZAXS6G32RAQPG7XW1DVGTNCCR) → [Diagnose a phase transformation and ageing from published cycling data](research/Diagnose-a-phase-transformation-and-ageing-from-published-cycling-data.lingua#r_0JB72GC61WRHZ8R7CTR9WXC131).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 23 local lessons in order. Its source index and reference Records are included among the 36 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_7AEG85VZY7JMWJZEPMWM8SCNNB
 
 Extension @electrochemistry "lince.vocabulary" {

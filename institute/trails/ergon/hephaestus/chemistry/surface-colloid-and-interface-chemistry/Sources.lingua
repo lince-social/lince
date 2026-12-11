@@ -1,3 +1,5 @@
+Import "sources/NIST-Misra1a.lingua"
+Import "sources/Delgado-electrokinetics.lingua"
 Import "Surface-colloid-and-interface-chemistry.lingua"
 Import "sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua"
 Import "sources/Surface-Science-Nix.lingua"
@@ -15,4 +17,8 @@ OpenStax Chemistry 2e gives the accessible first reading on liquids and colloids
 All four were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. No openly licensed, complete colloid-science textbook was found in round 1: lecture notes from TU Clausthal and Carnegie Mellon were found but their PDFs could not be read, and the IUPAC report on electrokinetic phenomena was reached only through search summaries because its hosts refused automated requests, so none of them is listed. Books, PDFs and course media stay external to this repository.
 
 **Return:** [Surface, colloid, and interface chemistry](Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+[Measurement and interpretation of electrokinetic phenomena — Delgado and colleagues](sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V).
+
+[Misra1a adsorption data and certified nonlinear fit](sources/NIST-Misra1a.lingua#r_44Y252KJVDN4CSZ23EA27CRAXN).
 } r_3W6M9KN93DVGNZTRBEHGHMQJ9T

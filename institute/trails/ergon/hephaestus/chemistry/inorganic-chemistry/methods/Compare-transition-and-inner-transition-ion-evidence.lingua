@@ -1,0 +1,13 @@
+Import "../Inorganic-chemistry.lingua"
+
+Compare transition and inner transition ion evidence (@inorganic-chemistry-compare-transition-and-inner-transition-ion-evidence: 0, is #chapter, #part-of @inorganic-chemistry, #source "../sources/Quimica-Inorganica-I-UFMG.lingua#r_36TEVTHX6KN42P482CDT2DQ95D", #inorganic-chemistry "Reconcile-oxide-stoichiometry-with-metal-centres-in-proteins.lingua#r_05PYFJ83A7XMTRBBJ14A0EKHGQ") { r_071FJ5NJK4QQV5CDM041ZR4WZY
+**Read:** [Química Inorgânica I — José Danilo Ayala e Vito Modesto De Bellis, UFMG](../sources/Quimica-Inorganica-I-UFMG.lingua#r_36TEVTHX6KN42P482CDT2DQ95D). Use the UFMG text on electronic structure with the periodic table source in the index.
+
+Removing two outer s electrons from a first-row transition atom and populating shielded 4f orbitals across a lanthanide series have different consequences for bonding and optical spectra. With spin-only moments μ = √[n(n+2)] a three-unpaired-electron model gives 3.87 Bohr magnetons. Orbital angular momentum makes that shortcut unreliable for many f ions.
+
+**Work:** Calculate the spin-only prediction for five unpaired electrons. Identify a temperature-dependent measurement that can reveal a failed isolated-spin interpretation.
+
+**Return:** [Inorganic chemistry](../Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
+
+**Continue:** [Reconcile oxide stoichiometry with metal centres in proteins](Reconcile-oxide-stoichiometry-with-metal-centres-in-proteins.lingua#r_05PYFJ83A7XMTRBBJ14A0EKHGQ).
+} r_071FJ5NJK4QQV5CDM041ZR4WZY

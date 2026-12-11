@@ -1,0 +1,17 @@
+Import "../Agricultural-chemistry.lingua"
+
+Audit a regional liming recommendation and its uncertainty (@agricultural-chemistry-audit-a-regional-liming-recommendation-and-its-uncertainty: 0, is #chapter, #part-of @agricultural-chemistry, #source "../sources/SBCS-regional-manual.lingua#r_2354AXJ6GWHQ9XWNATA8JGGCT4") { r_4APS9T2CNQFHAQY06XHJW6G3J3
+**Read:** [Manual de calagem e adubação para os estados do RS e de SC](../sources/SBCS-regional-manual.lingua#r_2354AXJ6GWHQ9XWNATA8JGGCT4). Read the RS/SC manual's sampling, acidity and liming sections. Record the edition, crop, depth, tillage and pH target from the chosen table.
+
+SMP is a buffer response calibrated against lime requirement. A change of one table row is not a universal change in tonnes per hectare. If a documented requirement is expressed as 3 t/ha of 100 percent neutralizing equivalent, an illustrative material with 80 percent relative effectiveness requires 3.75 t/ha on that same basis. The apparent precision is limited by sampling and calibration.
+
+Independently follow a second field or crop entry in the manual. Compare two plausible composite samples and predicted classes. Distinguish uncertainty caused by heterogeneity from an error in translating product effectiveness. Regional calibration, phosphate retention and metals carried with an amendment limit transfer across soils.
+
+**Check against the manual.** In chapter 5, the fruit-crop discussion gives distinct trigger and target pH values for macieira and oliveira, and a depth adjustment for incorporation to 30 cm (Table 5.6). Relative to the 0–20 cm basis, the stated 1.5 multiplier equals 30/20. The arithmetic assumes the additional depth is actually treated. A surface application and incorporation through the full depth represent different field conditions.
+
+**Work:** Submit a mapped soil and tissue sampling plan, the two table references, calculation with units and a revised recommendation rationale after changing one defensible assumption. Link the evidence to soil science and farming.
+
+**Return:** [Agricultural chemistry](../Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_4APS9T2CNQFHAQY06XHJW6G3J3

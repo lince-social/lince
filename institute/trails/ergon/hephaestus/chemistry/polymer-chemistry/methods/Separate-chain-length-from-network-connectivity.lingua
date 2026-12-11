@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Separate chain length from network connectivity (@polymer-chemistry-separate-chain-length-from-network-connectivity: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Diagnose-chain-transfer-with-a-Mayo-plot.lingua#r_2GPC7CZCVP6CFX02M7A2MW82A9") { r_44YH48GECW6YQ2GZWBTNZSZ2EN
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read the chapters on step polymerization and crosslinking.
+
+For ideal balanced bifunctional feed, number-average degree Xn = 1/(1−p). At p = 0.98 it reaches 50 without forming a branched network. With equivalent trifunctional units and random bonding, the expected number of continuing bonds is 2p, so the ideal tree gels at p = 0.5. Loops consume bonds without adding new reachable units.
+
+**Work:** Compare populations with the same conversion but different average functionality. State which assumption of the branching calculation is violated by intramolecular cyclization.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Diagnose chain transfer with a Mayo plot](Diagnose-chain-transfer-with-a-Mayo-plot.lingua#r_2GPC7CZCVP6CFX02M7A2MW82A9).
+} r_44YH48GECW6YQ2GZWBTNZSZ2EN

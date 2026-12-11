@@ -1,3 +1,4 @@
+Import "sources/Caffeine-evidence.lingua"
 Import "Medicinal-and-pharmaceutical-chemistry.lingua"
 Import "sources/Introduction-to-Medicinal-Chemistry-de-Araujo.lingua"
 Import "sources/Pharmacology-for-Nurses-OpenStax.lingua"
@@ -29,4 +30,6 @@ Enzyme and receptor targets are also read through the biochemistry trail's [Fund
 All ten were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The eCampus Ontario original of the de Araujo book, the Anvisa digital-library handles, and PubChem's script-rendered pages refused automated requests. Round 2, on 2026-12-10, added the ICH stability guideline (read as text from the ICH database PDF, which was not kept), the FDA stereoisomer policy page, the Guide to PHARMACOLOGY about page, and Lima's Química Nova review on SciELO; the Guide to PHARMACOLOGY target pages, the FDA guidance PDF and Lima's PDF were not opened, and the revision status of ICH Q1 could not be confirmed. Books, PDFs, data files and course media stay external to this repository.
 
 **Return:** [Medicinal and pharmaceutical chemistry](Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+
+[Caffeine identifiers and a historical Brazilian monograph](sources/Caffeine-evidence.lingua#r_51FR6M837Z0N29TH1BJGQHM72W).
 } r_3KA26SFYJ2R7CSKNN2Z5RE5MY7

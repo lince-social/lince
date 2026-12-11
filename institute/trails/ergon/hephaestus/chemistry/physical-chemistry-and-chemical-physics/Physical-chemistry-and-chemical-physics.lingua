@@ -1,3 +1,14 @@
+Import "research/Infer-transport-from-fluctuations.lingua"
+Import "research/Compare-collisions-and-state-counting.lingua"
+Import "research/Reconcile-JANAF-heat-capacity-with-an-entropy-difference.lingua"
+Import "research/Fit-a-broadened-spectrum-and-bound-a-kinetic-inference.lingua"
+Import "research/Replace-a-continuous-rotor-approximation-with-a-converged-state-sum.lingua"
+Import "methods/Reconstruct-the-standard-entropy-of-two-diatomic-gases.lingua"
+Import "methods/Separate-initiation-from-the-rate-of-a-complex-reaction.lingua"
+Import "methods/Relate-diffusivity-to-viscosity-and-ionic-current.lingua"
+Import "methods/Count-ions-before-applying-an-activity-model.lingua"
+Import "methods/Read-the-width-of-a-spectral-line.lingua"
+Import "methods/Distinguish-spin-resonance-and-Raman-scattering.lingua"
 Import "Sources.lingua"
 Import "foundations/Begin-with-a-measured-gas-and-a-molecular-model.lingua"
 Import "foundations/Weigh-energy-levels-with-the-Boltzmann-distribution.lingua"
@@ -13,7 +24,7 @@ Import "quantum/Build-diatomic-molecular-orbitals-and-read-bond-properties.lingu
 Import "spectroscopy/Derive-selection-rules-and-read-a-vibration-rotation-band.lingua"
 Import "spectroscopy/Read-electronic-spectra-with-the-Franck-Condon-principle.lingua"
 
-Physical chemistry and chemical physics (@physical-chemistry-and-chemical-physics: 0, is #chapter, #outline, #physical-chemistry-and-chemical-physics "foundations/Begin-with-a-measured-gas-and-a-molecular-model.lingua#r_3V87R17VQCA5BT84NWDKY0ZRG2") { r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC
+Physical chemistry and chemical physics (@physical-chemistry-and-chemical-physics: 0, is #chapter, #physical-chemistry-and-chemical-physics "foundations/Begin-with-a-measured-gas-and-a-molecular-model.lingua#r_3V87R17VQCA5BT84NWDKY0ZRG2") { r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC
 Physical chemistry and chemical physics explain chemical structure, behaviour, and transformation through physical theories and measurements. The material joins thermodynamics, kinetics, equilibrium, quantum states, spectroscopy, statistical mechanics, molecular dynamics, and energy transfer, connecting molecular interactions to experiments and models of reaction conditions, rates, material response, and the limits of chemical change.
 
 **Further common foundation developed:** [Phases, components and constraints](../core/Describe-phases-components-and-the-constraints-on-a-material-sample.lingua) begins the eighth common block. It derives coexistence and conservation, reconstructs a bounded water correlation, reuses materials lessons for common tangents and a symmetric nonideal model, and connects global stability to independent checks and material evidence. The complete physical-chemistry and chemical-physics scope remains pending.
@@ -21,6 +32,8 @@ Physical chemistry and chemical physics explain chemical structure, behaviour, a
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin physical chemistry with a measured gas and a molecular model](foundations/Begin-with-a-measured-gas-and-a-molecular-model.lingua#r_3V87R17VQCA5BT84NWDKY0ZRG2). The route assumes general chemistry, single-variable calculus and the physics core's first quantum and statistical lessons; each lesson names the shared lesson to read when a prerequisite is weak. Classical chemical thermodynamics, chemical potential and phase equilibrium are already developed in the common chemistry route and the physics thermodynamics trail, so this foundation does not rewrite them. It builds the molecular side instead: kinetic theory, the Boltzmann distribution, quantized levels, molecular vibration and rotation, equilibrium constants from partition functions, rate theory and mechanisms. Each lesson ends with a number checked from the CODATA constants.
+
+**Independent study.** [Reconcile JANAF heat capacity with an entropy difference](research/Reconcile-JANAF-heat-capacity-with-an-entropy-difference.lingua#r_3FKX3R6F0PNPM208XQ204Z9B1Z). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -57,6 +70,21 @@ This block is unfinished. Work on it ended on the owner's instruction after five
 
 *Verification evidence for this block.* `lince lingua check` on this folder printed `checked 19 .lingua file(s)` with no error lines. `links.py` on this folder alone reported `19 files, 0 faults`; on the clone's whole `institute/trails/ergon` it reported 0 faults. A link-title check confirmed that every Markdown link's text matches its target Record's title. Every new slug was checked across `institute/` and is defined once. Calculations checked with independent `python3 -I` runs on 2026-12-10 from CODATA 2022 values: the Hartree energy as 2625.4996 kJ/mol and the Rydberg constant recovered from it to seven figures; hydrogen's ground state at −1312.75 kJ/mol, 13.6057 eV, with the n = 1 → 2 transition at 984.56 kJ/mol and 121.50 nm, n = 2 → 3 at 182.33 kJ/mol and 656.11 nm, and He⁺ at −5251.0 kJ/mol; for the 1.00 nm box, E₁ = 0.376 eV and E₂ = 1.504 eV, a first-order ramp correction of V₀/2, the matrix element −16L/(9π²) = −0.1801 L confirmed by numerical integration, and a second-order term of −2.9 × 10⁻⁴ eV for V₀ = 0.100 eV; reduced masses 6.85621 u for ¹²C¹⁶O and 0.979593 u for H³⁵Cl, force constants 1901.8 N/m and 516.3 N/m from the tabulated harmonic wavenumbers, and a 6.9 % difference if the observed fundamental is used instead for HCl; fundamental band centres 2143.24 cm⁻¹ for CO and 2885.31 cm⁻¹ for HCl, ground-state rotational constants 1.92253 and 10.4398 cm⁻¹, rotational temperatures 2.766 K and 15.02 K, rotational partition functions 107.8 and 19.85 at 298.15 K, most populated levels near J = 6.8 and J = 2.7, HCl R(0) at 2906.19 cm⁻¹ and P(1) at 2864.43 cm⁻¹ with a 41.76 cm⁻¹ gap, and the first overtone at 5665.0 cm⁻¹; photon energies of 4.966 × 10⁻¹⁹ J, 299.07 kJ/mol, 3.0996 eV and 25 000 cm⁻¹ at 400.0 nm, and 6.67 × 10⁻⁵ mol/L for unit absorbance at 1.5 × 10⁴ L mol⁻¹ cm⁻¹. Prepared for the unwritten investigation and checked on the same day: statistical-thermodynamic values for CO at 298.15 K from the tabulated constants — translational entropy 150.411, rotational 47.190 and vibrational 0.0027, total 197.604 J K⁻¹ mol⁻¹ against the NIST-JANAF table's 197.653, and a heat capacity of 29.127 against the table's 29.142 J K⁻¹ mol⁻¹; for N₂ with σ = 2, 191.561 against the table's 191.609 and 29.113 against 29.124; the first-order rotational correction R ln(1 + θ/3T) = 0.026 J K⁻¹ mol⁻¹, which accounts for about half of the entropy gap; and CO at 1000 K giving 234.389 J K⁻¹ mol⁻¹ with a vibrational contribution of 1.572. Sources inspected on 2026-12-10: the NIST constants-of-diatomic-molecules tables for ¹²C¹⁶O and H³⁵Cl, with their values, notes and compilation provenance; the NIST-JANAF front page, with the database number, fourth edition, 1998 data content and doi; and the NIST-JANAF tables for CO, dated September 1965, and N₂, dated March 1977, with their 298.15 K entropies and heat capacities at 0.1 MPa. Not inspected: the MIT 5.61 and 5.62 lecture-note PDFs, the UFPA PDF, the JANAF fourth-edition PDFs, and any measured HCl or CO infrared spectrum, which the band lesson asks the reader to locate.
 
+**Round 2 major branches — 2026-12-11.**
+
+[Distinguish spin resonance and Raman scattering](methods/Distinguish-spin-resonance-and-Raman-scattering.lingua#r_2EM2PF6BVMNK3A321EEB6GQ0K9) → [Read the width of a spectral line](methods/Read-the-width-of-a-spectral-line.lingua#r_26HN6WGPEBSC7P7R3CZ8VW3E71) → [Count ions before applying an activity model](methods/Count-ions-before-applying-an-activity-model.lingua#r_1AFXTZ9SJHGNHGPATNZC9V2AFB) → [Relate diffusivity to viscosity and ionic current](methods/Relate-diffusivity-to-viscosity-and-ionic-current.lingua#r_2GMFZKDVMPNSGCSDJ2TBGPCNWA) → [Separate initiation from the rate of a complex reaction](methods/Separate-initiation-from-the-rate-of-a-complex-reaction.lingua#r_213W4APCWGD1Q3DM7JF6M49ZM6) → [Reconstruct the standard entropy of two diatomic gases](methods/Reconstruct-the-standard-entropy-of-two-diatomic-gases.lingua#r_0E3X1V6CQ50WFPK3RQNR4DXBXT).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Replace a continuous rotor approximation with a converged state sum](research/Replace-a-continuous-rotor-approximation-with-a-converged-state-sum.lingua#r_7V2989RYR6XG7FB3EV8QY3N1BZ) → [Fit a broadened spectrum and bound a kinetic inference](research/Fit-a-broadened-spectrum-and-bound-a-kinetic-inference.lingua#r_07A7VT7XC9ECREE4Z9JXVTCGZD) → [Reconcile JANAF heat capacity with an entropy difference](research/Reconcile-JANAF-heat-capacity-with-an-entropy-difference.lingua#r_3FKX3R6F0PNPM208XQ204Z9B1Z).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Reaction dynamics and nonequilibrium methods.** [Compare collision cross sections and state counting](research/Compare-collisions-and-state-counting.lingua#r_63Y8T2MVTXHS0ZEBFDNCQKK6DT) leads into [Infer transport and relaxation from fluctuations](research/Infer-transport-from-fluctuations.lingua#r_7Z02578C47KDX2X4GRAX752448) before the thermochemical investigation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 23 local lessons in order. Its source index and reference Records are included among the 33 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC
 
 Extension @physical-chemistry-and-chemical-physics "lince.vocabulary" {

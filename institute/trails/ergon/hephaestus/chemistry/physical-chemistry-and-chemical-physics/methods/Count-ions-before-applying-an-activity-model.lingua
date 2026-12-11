@@ -1,0 +1,13 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Count ions before applying an activity model (@physical-chemistry-and-chemical-physics-count-ions-before-applying-an-activity-model: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV", #physical-chemistry-and-chemical-physics "Relate-diffusivity-to-viscosity-and-ionic-current.lingua#r_2GMFZKDVMPNSGCSDJ2TBGPCNWA") { r_1AFXTZ9SJHGNHGPATNZC9V2AFB
+**Read:** [Physical Chemistry — Patrick Fleming, LibreTexts](../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV). Read chapters 7 and 10 on solution properties and electrochemistry.
+
+Ionic strength is half the sum of concentration times squared charge. Fully dissociated 0.001 M CaCl₂ gives I = 0.003 M. In the limiting Debye–Hückel law for water near 25 °C, log₁₀ γᵢ ≈ −0.51 zᵢ²√I on the stated dilute concentration convention. The mean salt coefficient uses the stoichiometric mean of log coefficients, giving log₁₀ γ± ≈ −0.0559.
+
+**Work:** Check the result using the geometric mean of individual coefficients. Explain why extrapolating this limiting expression to brine gives weak evidence about activity.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Relate diffusivity to viscosity and ionic current](Relate-diffusivity-to-viscosity-and-ionic-current.lingua#r_2GMFZKDVMPNSGCSDJ2TBGPCNWA).
+} r_1AFXTZ9SJHGNHGPATNZC9V2AFB

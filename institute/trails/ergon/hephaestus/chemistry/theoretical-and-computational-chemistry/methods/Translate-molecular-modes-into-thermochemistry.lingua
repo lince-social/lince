@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Translate molecular modes into thermochemistry (@theoretical-and-computational-chemistry-translate-molecular-modes-into-thermochemistry: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG", #theoretical-and-computational-chemistry "Track-standard-states-through-a-solvation-cycle.lingua#r_37EJDQZ9YQ9E9CCXMD9394FJ46") { r_370839G793W7G82EF080J63VHG
+**Read:** [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG). Use the experimental/calculated vibration comparison and its frequency conventions.
+
+For a harmonic mode, zero-point molar energy is Nₐhcν̃/2. A 1,000 cm⁻¹ mode contributes 5.98 kJ/mol. Frequency scaling changes zero-point estimates, while treating a very soft torsion as harmonic can dominate entropy error. Comparing electronic energy to an experimental enthalpy silently mixes observables.
+
+**Work:** Calculate the change for a scale factor of 0.96. Mark translational, rotational, vibrational and standard-state contributions in a model-to-experiment ledger.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Track standard states through a solvation cycle](Track-standard-states-through-a-solvation-cycle.lingua#r_37EJDQZ9YQ9E9CCXMD9394FJ46).
+} r_370839G793W7G82EF080J63VHG

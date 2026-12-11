@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Find the concentration dependence of a ceiling temperature (@polymer-chemistry-find-the-concentration-dependence-of-a-ceiling-temperature: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Separate-chain-length-from-network-connectivity.lingua#r_44YH48GECW6YQ2GZWBTNZSZ2EN") { r_2SFYQHJWDJ5TPFCRGYZG59MZZQ
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read section 3.1 on the thermodynamics of polymerization.
+
+For unit polymer activity and dimensionless monomer activity a, ΔG = ΔH° − T(ΔS° + R ln a). With illustrative −50 kJ/mol and −100 J/(mol K), at a = 1 the ceiling is 500 K. At a = 0.10 the denominator is more negative and the ceiling drops to about 420 K. The estimate assumes constant enthalpy and entropy.
+
+**Work:** Rearrange the equation for the equilibrium monomer activity at 400 K and verify the direction of the concentration effect.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Separate chain length from network connectivity](Separate-chain-length-from-network-connectivity.lingua#r_44YH48GECW6YQ2GZWBTNZSZ2EN).
+} r_2SFYQHJWDJ5TPFCRGYZG59MZZQ

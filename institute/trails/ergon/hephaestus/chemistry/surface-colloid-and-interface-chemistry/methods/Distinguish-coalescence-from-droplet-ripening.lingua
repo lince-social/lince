@@ -1,0 +1,13 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Distinguish coalescence from droplet ripening (@surface-colloid-and-interface-chemistry-distinguish-coalescence-from-droplet-ripening: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB", #surface-colloid-and-interface-chemistry "Read-a-moving-contact-line-and-a-surface-tension-gradient.lingua#r_6BAK570FFETNNSMZBZ0M4KF4V0") { r_1XCVHCQS04ZWB2T57VSNDR78ZK
+**Read:** [Chemistry 2e — OpenStax, the liquid-property and colloid sections](../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB). Read the colloid and surface tension sections and draw an interface on each droplet.
+
+A spherical interface has Laplace pressure 2γ/r. With γ = 0.030 N/m, droplets of 0.5 and 2 µm have excess pressures of 120 and 30 kPa. Curvature can drive matter from small drops to large ones without collisions. Foam drainage can occur without immediate rupture of a film.
+
+**Work:** Interpret three sequences: two droplets merge on contact, a small isolated droplet shrinks, and liquid drains from a foam. Identify a measurement of size distribution or connectivity appropriate to each.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Read a moving contact line and a surface tension gradient](Read-a-moving-contact-line-and-a-surface-tension-gradient.lingua#r_6BAK570FFETNNSMZBZ0M4KF4V0).
+} r_1XCVHCQS04ZWB2T57VSNDR78ZK

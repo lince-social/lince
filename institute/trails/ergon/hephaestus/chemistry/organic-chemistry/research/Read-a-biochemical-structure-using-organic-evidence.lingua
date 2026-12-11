@@ -1,0 +1,13 @@
+Import "../Organic-chemistry.lingua"
+
+Read a biochemical structure using organic evidence (@organic-chemistry-read-a-biochemical-structure-using-organic-evidence: 0, is #chapter, #part-of @organic-chemistry, #source "../sources/Organic-Chemistry-McMurry-OpenStax.lingua#r_0661E2AW8HPRP9E18XPAG96F0E", #organic-chemistry "Test-a-physical-organic-mechanism-against-a-rate-correlation.lingua#r_30Q05CTK2PP6XWPDD8ERFBF3XY") { r_6YH5WYHP5WNDB97TWYDVT2X3RE
+**Read:** [Organic Chemistry, tenth edition — John McMurry, OpenStax, the chapters of the organic route](../sources/Organic-Chemistry-McMurry-OpenStax.lingua#r_0661E2AW8HPRP9E18XPAG96F0E). Read the biomolecule chapters on carbohydrates, amino acids, lipids and nucleic acids.
+
+A cyclic reducing sugar can exchange anomers through its open-chain form. In a simplified two-anomer equilibrium with β/α = 2, β accounts for 2/3 and ΔG° for α→β is −RT ln 2 ≈ −1.72 kJ/mol at 298 K. Amides in peptides, esters in lipids and phosphodiesters in nucleic acids have different hydrolysis and structural constraints.
+
+**Work:** Draw one anomeric centre and one peptide linkage and identify the observation needed to support their assignment. Explain why a single molecular mass can fit both anomers.
+
+**Return:** [Organic chemistry](../Organic-chemistry.lingua#r_6HKENEEN1T52PB3XZ1H3FZNTW8).
+
+**Continue:** [Test a physical organic mechanism against a rate correlation](Test-a-physical-organic-mechanism-against-a-rate-correlation.lingua#r_30Q05CTK2PP6XWPDD8ERFBF3XY).
+} r_6YH5WYHP5WNDB97TWYDVT2X3RE

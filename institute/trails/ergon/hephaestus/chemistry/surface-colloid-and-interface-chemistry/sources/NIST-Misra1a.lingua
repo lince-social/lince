@@ -1,0 +1,7 @@
+Import "../Sources.lingua"
+
+Misra1a adsorption data and certified nonlinear fit (@surface-colloid-and-interface-chemistry-nist-misra1a: 0, is #reference, #part-of @sfc-sources) { r_44Y252KJVDN4CSZ23EA27CRAXN
+NIST Statistical Reference Datasets, English. Read the fourteen observed pressures and volumes, the saturation model and the linked certified estimates and residual sum of squares. The certification tests implementations of nonlinear least squares on these particular observations. [Source publication](https://www.itl.nist.gov/div898/strd/nls/data/misra1a.shtml). Inspected 2026-12-11. Public access via the publisher or archive. Consult the source for reuse terms.
+
+**Return:** [Surface, colloid, and interface chemistry sources — open books, a course, and a Brazilian review](../Sources.lingua#r_3W6M9KN93DVGNZTRBEHGHMQJ9T).
+} r_44Y252KJVDN4CSZ23EA27CRAXN

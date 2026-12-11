@@ -1,0 +1,15 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Reproduce a published molecular calculation and isolate the discrepancy (@theoretical-and-computational-chemistry-reproduce-a-published-molecular-calculation-and-isolate-the-discrepancy: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG") { r_4M3P7PR0J6MF0Q9ZS4FNDX8VY4
+**Read:** [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG). Choose an experimental/computational comparison from CCCBDB with method, basis, state, coordinates and a reported observable. Use the Psi4 source for input conventions.
+
+Record species, charge, multiplicity, isotope, geometry, units, convergence criteria and software version before rebuilding a neutral molecule such as water. Use the published bond lengths and angle for a single-point or frozen-geometry check before allowing optimization. If distances agree to 0.001 Å but a vibration differs by 3 percent, check mass convention, geometry and frequency scaling separately. A Hessian is a curvature measurement and can disagree even when minima coincide.
+
+Repeat the calculation, or independently reconstruct its reported normal-mode or thermochemical observable from published numerical inputs. Change one assumption at a time and retain raw outputs. Use held-out experimental data and the R2 same-basis comparison to distinguish implementation mismatch from model inadequacy.
+
+**Work:** Deliver exact source record, inputs, reference outputs, independent numerical check and sensitivity table. Revise the accuracy claim to a specified observable, chemical state and uncertainty range.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_4M3P7PR0J6MF0Q9ZS4FNDX8VY4

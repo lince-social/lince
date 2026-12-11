@@ -1,0 +1,13 @@
+Import "../Biochemistry.lingua"
+
+Distinguish stability and mechanism in a protein measurement (@biochemistry-distinguish-stability-and-mechanism-in-a-protein-measurement: 0, is #chapter, #part-of @biochemistry, #source "../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN", #biochemistry "Audit-cooperativity-claims-against-a-deposited-hemoglobin-structure.lingua#r_7JCW1S9WH9YPN02A6R72A4963F") { r_4SRP9NDD6319AH9YT6C4SM9G24
+**Read:** [Fundamentals of Biochemistry — Henry Jakubowski and Patricia Flatt](../sources/Fundamentals-of-Biochemistry-Jakubowski-Flatt.lingua#r_3XJNN4XC7GS87DG83W3Z0SSHYN). Read the protein structure and enzyme catalysis sections with attention to what is measured at equilibrium.
+
+For folded and unfolded populations with U/F = 0.01 at 298 K, ΔG of unfolding is −RT ln 0.01 ≈ 11.4 kJ/mol. A changed rate after heating can reflect a smaller folded population or altered catalysis. A pH-rate profile reports apparent ionizations, and an isotope effect can include several kinetic steps.
+
+**Work:** Build a minimal model that has the same observed activity after a twofold change in folded population or in catalytic rate. Specify independent observations that can distinguish the two.
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+
+**Continue:** [Audit cooperativity claims against a deposited hemoglobin structure](Audit-cooperativity-claims-against-a-deposited-hemoglobin-structure.lingua#r_7JCW1S9WH9YPN02A6R72A4963F).
+} r_4SRP9NDD6319AH9YT6C4SM9G24

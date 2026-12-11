@@ -1,6 +1,6 @@
 Import "../Physical-chemistry-and-chemical-physics.lingua"
 
-Read electronic spectra with the Franck–Condon principle (@pcp-electronic-spectra: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ", #source "../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV") { r_2802KD8HEN45KYMV1HVC9J10BC
+Read electronic spectra with the Franck–Condon principle (@pcp-electronic-spectra: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ", #source "../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV", #physical-chemistry-and-chemical-physics "../methods/Distinguish-spin-resonance-and-Raman-scattering.lingua#r_2EM2PF6BVMNK3A321EEB6GQ0K9") { r_2802KD8HEN45KYMV1HVC9J10BC
 **Read:** [Physical Chemistry — MIT 5.61, Fall 2017, Robert Field](../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ), the lectures on electronic spectroscopy and on the Born–Oppenheimer separation; [Physical Chemistry — Patrick Fleming, LibreTexts](../sources/Physical-Chemistry-Fleming.lingua#r_0S485XAPVSJHBVWGWQMN3FCCCV), the spectroscopy sections on electronic transitions and the Beer–Lambert relation.
 
 An electronic transition moves an electron between molecular orbitals, which changes the potential-energy curve the nuclei move on: the new curve usually has a longer equilibrium bond length, a smaller force constant and a lower dissociation energy, because an electron has been promoted to a less bonding orbital. The transition is fast compared with nuclear motion, so the nuclei do not move during it. That single statement is the **Franck–Condon principle**, and its quantitative form is that the intensity of a vibronic line is proportional to the square of the overlap integral between the vibrational wavefunctions of the two states — the Franck–Condon factor.
@@ -15,7 +15,9 @@ Measurement adds its own rules. A molar absorption coefficient is a property of 
 
 **Work:** take a published electronic absorption spectrum with resolved vibrational structure, measure the progression spacing, and carry out a Birge–Sponer extrapolation to estimate the upper-state dissociation energy; state the uncertainty your reading of the figure introduces. Then explain, with potential-energy curves, why one band system has its strongest line at 0–0 and another at 0–5. Finally, write the photophysical scheme for a fluorescent molecule, define its fluorescence quantum yield in terms of rate constants, and say which measurements would determine each rate.
 
-**Continue:** round 2 stopped here. The remaining branches — magnetic resonance and Raman spectroscopy, line widths, statistical thermodynamics from spectroscopic constants, electrolyte solutions, transport properties and complex kinetics — are listed in the entrance; return there.
+**Further reading:** round 2 stopped here. The remaining branches — magnetic resonance and Raman spectroscopy, line widths, statistical thermodynamics from spectroscopic constants, electrolyte solutions, transport properties and complex kinetics — are listed in the entrance; return there.
 
 **Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Distinguish spin resonance and Raman scattering](../methods/Distinguish-spin-resonance-and-Raman-scattering.lingua#r_2EM2PF6BVMNK3A321EEB6GQ0K9).
 } r_2802KD8HEN45KYMV1HVC9J10BC

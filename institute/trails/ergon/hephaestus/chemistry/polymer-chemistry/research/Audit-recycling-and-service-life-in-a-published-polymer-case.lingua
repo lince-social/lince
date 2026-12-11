@@ -1,0 +1,15 @@
+Import "../Polymer-chemistry.lingua"
+
+Audit recycling and service life in a published polymer case (@polymer-chemistry-audit-recycling-and-service-life-in-a-published-polymer-case: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52") { r_4CK1BWJ8T1C9Z9VH0N1SRSDQ5M
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Use the chapters on degradation and polymer characterization, then select a published recycling study that gives yield and retained properties.
+
+For 1 kg of discarded polymer with 75 percent collection, 80 percent sorting yield and 90 percent reprocessing yield, usable output is 0.54 kg before quality losses. If a service unit needs 20 percent more recycled polymer, substitution is only 0.45 kg virgin-equivalent. Verify by solving backward for the feed needed to displace 1 kg. Chain scission can reduce toughness even when measured mass recovery is high.
+
+Read the chosen study's SEC calibration, thermal history, blend additives and functional test. Recalculate its substitution on a matched lifetime basis. Contrast mechanical recycling with a chemical recovery claim using the same system boundary, energy assumptions and coproduct treatment.
+
+**Work:** Submit material and service balances, source figure and calibration details. Revisit a claim of closed-loop recovery after changing one collection or durability assumption. Flag properties missing from the supporting evidence.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_4CK1BWJ8T1C9Z9VH0N1SRSDQ5M

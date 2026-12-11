@@ -1,6 +1,6 @@
 Import "../Catalysis-and-reaction-science.lingua"
 
-Define turnover, selectivity and yield on a declared basis (@crs-turnover: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM", #catalysis-and-reaction-science "Homogeneous-catalysis-acids-and-metal-complexes.lingua#r_4GNZS75VBWP41A819S4W47DZ0D") { r_4A9WH7F4DKXVMH0XRXHAYC0H44
+Define turnover, selectivity and yield on a declared basis (@crs-turnover: 0, is #chapter, #part-of @catalysis-and-reaction-science, #source "../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM", #catalysis-and-reaction-science "Homogeneous-catalysis-acids-and-metal-complexes.lingua#r_4GNZS75VBWP41A819S4W47DZ0D", #source "../sources/Gold-Book-catalysis.lingua#r_0FVYECZ5AMCREW2YA0XWDYEGSV") { r_4A9WH7F4DKXVMH0XRXHAYC0H44
 **Read:** [Toward Benchmarking in Catalysis Science — Bligaard, Bullock, Campbell and colleagues](../sources/Benchmarking-in-Catalysis-Bligaard.lingua#r_4SQ2F8Q76F8SGWAZ3Q3TJ9CVRM), the introduction and the opening section on the place for benchmarking in catalysis research, then the sections for the catalyst family you are studying.
 
 "This catalyst is better" means nothing until the measure is stated. The turnover number, TON, is the number of moles of product formed per mole of catalyst, or per mole of active sites, before the catalyst stops working or the experiment ends. The turnover frequency, TOF, is turnovers per unit time, usually per second, measured under stated conditions. Both depend on what is counted as the catalyst: the moles of metal added, the moles of metal at the surface, or only the sites that are actually active. Each choice gives a different number, and only the last is intrinsic, though it is the hardest to measure.
@@ -18,4 +18,6 @@ Shared preparation: [Distinguish conversion, yield, selectivity, recovery, and p
 **Continue:** [Read a homogeneous catalytic cycle: acids, ligands, oxidation states and regeneration](Homogeneous-catalysis-acids-and-metal-complexes.lingua#r_4GNZS75VBWP41A819S4W47DZ0D).
 
 **Return:** [Catalysis and reaction science](../Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+**Source check:** [Catalyst and turnover frequency — IUPAC Gold Book](../sources/Gold-Book-catalysis.lingua#r_0FVYECZ5AMCREW2YA0XWDYEGSV).
 } r_4A9WH7F4DKXVMH0XRXHAYC0H44

@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Separate basis incompleteness from correlation (@theoretical-and-computational-chemistry-separate-basis-incompleteness-from-correlation: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG", #theoretical-and-computational-chemistry "Diagnose-functional-and-dispersion-errors.lingua#r_5NN7TH98WYEM2SYJGYNHRKBPMT") { r_2WVG74JT3Y2Q4GDS8QYST01NGQ
+**Read:** [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG). Read the calculated-property comparison and method/basis selectors.
+
+A larger variational basis can lower a Hartree–Fock energy while missing electron correlation. In a teaching comparison, HF changes from −75.9 to −76.0 hartree and a correlated result at the larger basis is −76.2. Only the same-basis difference of −0.2 isolates the chosen correlation treatment. Truncated CI, MP2 and coupled cluster do not share all variational and size-consistency properties.
+
+**Work:** Design a two-by-two method/basis comparison. Check two noninteracting fragments for additivity and distinguish this test from comparison against experiment.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Diagnose functional and dispersion errors](Diagnose-functional-and-dispersion-errors.lingua#r_5NN7TH98WYEM2SYJGYNHRKBPMT).
+} r_2WVG74JT3Y2Q4GDS8QYST01NGQ

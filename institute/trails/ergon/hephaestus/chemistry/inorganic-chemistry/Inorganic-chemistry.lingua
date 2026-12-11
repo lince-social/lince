@@ -1,3 +1,14 @@
+Import "research/Investigate-a-Brazilian-mineral-claim-from-formula-to-assay.lingua"
+Import "research/Test-bonding-descriptions-against-independent-observables.lingua"
+Import "research/Separate-site-assignment-from-oxidation-state-evidence.lingua"
+Import "methods/Investigate-an-octahedral-assignment-with-independent-observables.lingua"
+Import "methods/Reconcile-oxide-stoichiometry-with-metal-centres-in-proteins.lingua"
+Import "methods/Compare-transition-and-inner-transition-ion-evidence.lingua"
+Import "methods/Count-electrons-through-an-organometallic-cycle.lingua"
+Import "methods/Test-competing-substitution-and-electron-transfer-mechanisms.lingua"
+Import "methods/Distinguish-ligand-field-and-charge-transfer-bands.lingua"
+Import "methods/Build-ligand-orbitals-that-can-mix-with-a-metal.lingua"
+Import "methods/Reduce-a-representation-for-the-vibrations-of-water.lingua"
 Import "Sources.lingua"
 Import "foundations/The-periodic-table-effective-nuclear-charge-and-periodic-trends.lingua"
 Import "foundations/Ionic-solids-lattice-energy-and-the-Born-Haber-cycle.lingua"
@@ -8,12 +19,14 @@ Import "structure/Coordination-compounds-ligands-nomenclature-and-isomerism.ling
 Import "structure/Crystal-field-theory-d-orbital-splitting-colour-and-magnetism.lingua"
 Import "structure/Main-group-chemistry-oxides-carbonates-and-the-first-row-anomaly.lingua"
 
-Inorganic chemistry (@inorganic-chemistry: 0, is #chapter, #outline, #inorganic-chemistry "foundations/The-periodic-table-effective-nuclear-charge-and-periodic-trends.lingua#r_37T14RFHCW9SXCQ324RBBT4VWY") { r_6TYNMN0ZKYRHV779CHKGYTVB9D
+Inorganic chemistry (@inorganic-chemistry: 0, is #chapter, #inorganic-chemistry "foundations/The-periodic-table-effective-nuclear-charge-and-periodic-trends.lingua#r_37T14RFHCW9SXCQ324RBBT4VWY") { r_6TYNMN0ZKYRHV779CHKGYTVB9D
 Inorganic chemistry investigates elements and compounds across the periodic table, including metals, minerals, coordination compounds, and extended solids. The material connects bonding, structure, reactivity, spectroscopy, and synthesis with catalysts, electronic materials, ceramics, biological metal centres, and industrial chemistry.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [The periodic table, effective nuclear charge and periodic trends](foundations/The-periodic-table-effective-nuclear-charge-and-periodic-trends.lingua#r_37T14RFHCW9SXCQ324RBBT4VWY). The route assumes general chemistry's atomic structure, bonding, equilibria and thermochemistry, which it links instead of repeating; it adds the inorganic chemist's tools: effective nuclear charge, lattice energies and the Born–Haber cycle, Lewis and hard–soft acid–base chemistry, Latimer and Frost diagrams, symmetry and point groups, coordination compounds and their names, crystal field theory, and the descriptive chemistry of the main group. Each lesson has an original worked example with checked numbers, and each Work section sends the reader to data tables or real substances.
+
+**Independent study.** [Investigate a Brazilian mineral claim from formula to assay](research/Investigate-a-Brazilian-mineral-claim-from-formula-to-assay.lingua#r_440XHJ966GJ60TBBKDXZ98MSM2). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -35,6 +48,20 @@ Inorganic chemistry investigates elements and compounds across the periodic tabl
 *Decisions recorded.* Bioinorganic chemistry, named in the subject's scope, was moved from round 1 to round 2 because no inspected open source covers it, and the brief forbids inventing passages; the route's coordination lessons prepare for it. Thermochemical data (the Born–Haber terms, ionic radii, the carbonate data), hydrolysis pK_a values, standard potentials and the [Ti(H₂O)₆]³⁺ absorption are typical tabulated values quoted by the author and labelled as such; each Work section asks the reader to confirm them in NIST or critical tables. The OpenStax section URLs for 19.1–19.3 follow the publisher's slug pattern for the inspected titles. Two cross-links reach sibling subjects written in this same block (environmental chemistry's metals lesson and electrochemistry's Pourbaix lesson). No sensitive stop was needed.
 
 *Verification evidence.* The CI-built `lince lingua check` on this folder printed `checked 17 .lingua file(s)` with no error lines. `links.py` reported 0 faults for this folder alone; on the whole `ergon` tree its only faults were the pre-existing duplicate ids between `gaia/nutrition/Nutrition-needs.lingua` and `Nutrition-needs_1.lingua`, none involving this folder. Every new `@inorg-` slug occurs once under `institute/`. Calculations checked with python3 (CODATA h, c, N_A; RT/F = 0.0256926 V at 298.15 K): Slater Z_eff 2.2 (Na 3s), 5.2 (F 2p); NaCl lattice enthalpy −787.4 kJ mol⁻¹, Kapustinskii 746.2 kJ mol⁻¹ (5.2 % lower); iron(III) pH 2.27 with 54 % hydrolysed, aluminium pH 3.51; Cu²⁺/Cu 0.337 V, disproportionation 0.368 V, K 1.66 × 10⁶; vibrational modes 3, 4, 9, 15; Δ_o 242.8 kJ mol⁻¹ at 20 300 cm⁻¹ (492.6 nm), spin-only moments 5.92 and 1.73 μ_B; calcite Δ_rH° 179.2 kJ mol⁻¹, Δ_rS° 160.2 J mol⁻¹ K⁻¹, T 1118.6 K (845 °C). Sources inspected on 2026-12-10: both LibreTexts books' chapter lists and licences; OpenStax chapters 18–19 section lists and licence; the Red Book's IUPAC page, PDF bookmarks and corrections page; the IUPAC periodic table page; the MIT 5.05 course page and calendar; the UFMG repository record and table of contents. Not inspected: the chapter bodies and other items listed in the sources index.
+
+**Round 2 major branches — 2026-12-11.**
+
+[Reduce a representation for the vibrations of water](methods/Reduce-a-representation-for-the-vibrations-of-water.lingua#r_0APV593CRWVE52S0097AZFCPTF) → [Build ligand orbitals that can mix with a metal](methods/Build-ligand-orbitals-that-can-mix-with-a-metal.lingua#r_4TWJ14V6RR989RN6RS7DJCWJK1) → [Distinguish ligand field and charge transfer bands](methods/Distinguish-ligand-field-and-charge-transfer-bands.lingua#r_03JQPFT3DPAM45M6BDE5WCWC9D) → [Test competing substitution and electron transfer mechanisms](methods/Test-competing-substitution-and-electron-transfer-mechanisms.lingua#r_7KP3GWYCYCQHPBDD0PDR4JQJR7) → [Count electrons through an organometallic cycle](methods/Count-electrons-through-an-organometallic-cycle.lingua#r_3MTC3S6V2Y0NQA7K9VEXPXA48E) → [Compare transition and inner transition ion evidence](methods/Compare-transition-and-inner-transition-ion-evidence.lingua#r_071FJ5NJK4QQV5CDM041ZR4WZY) → [Reconcile oxide stoichiometry with metal centres in proteins](methods/Reconcile-oxide-stoichiometry-with-metal-centres-in-proteins.lingua#r_05PYFJ83A7XMTRBBJ14A0EKHGQ) → [Investigate an octahedral assignment with independent observables](methods/Investigate-an-octahedral-assignment-with-independent-observables.lingua#r_2T4FJ9CGKBZBX0D3FBG39VBTG9).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Separate site assignment from oxidation state evidence](research/Separate-site-assignment-from-oxidation-state-evidence.lingua#r_2TBHRK0C86DYBSB4GH1QF0GCMV) → [Test bonding descriptions against independent observables](research/Test-bonding-descriptions-against-independent-observables.lingua#r_00PCKGCM2WQQAT90ZESQFYAS5B) → [Investigate a Brazilian mineral claim from formula to assay](research/Investigate-a-Brazilian-mineral-claim-from-formula-to-assay.lingua#r_440XHJ966GJ60TBBKDXZ98MSM2).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 19 local lessons in order. Its source index and reference Records are included among the 29 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_6TYNMN0ZKYRHV779CHKGYTVB9D
 
 Extension @inorganic-chemistry "lince.vocabulary" {

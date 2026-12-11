@@ -1,3 +1,4 @@
+Import "sources/Ethyl-acetate-separation.lingua"
 Import "sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua"
 Import "sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua"
 Import "sources/Green-Chemistry-12-Principios-Lenardao.lingua"
@@ -16,4 +17,6 @@ Shared sources reused: [Organic Chemistry tenth edition by John McMurry](../sour
 The CHEM21 solvent selection guide of Prat and colleagues, Green Chemistry 18, 288–296, 2016, CC BY-NC, and the ACS Green Chemistry Institute's page on the twelve principles were sought on 2026-12-10, but the hosts refused automated access or returned an empty page, so neither is listed as an inspected source. Each Record states what was and was not inspected. Media stay external.
 
 **Return:** [Chemical synthesis](Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+[Ethyl acetate production by Fischer esterification and complete separation](sources/Ethyl-acetate-separation.lingua#r_2SKNWR8S6Z8Z1KRKGXWPPQZM55).
 } r_66N5ZJ58NS9PNQCY710CRB7D8P

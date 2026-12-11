@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Link block architecture to a domain measurement (@polymer-chemistry-link-block-architecture-to-a-domain-measurement: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC", #polymer-chemistry "Choose-a-membrane-or-conducting-polymer-by-measured-function.lingua#r_22K4QA3JZT5FVG72QW3VEAF8PJ") { r_7SACXK6V704NSGK35MGGYPNG8B
+**Read:** [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC). Read the block polymer and solution topics. Mark which volumes and molecular weights refer to the blocks separately.
+
+In a diblock the covalent junction constrains macrophase separation. The segregation strength combines interaction parameter and chain length as χN; composition influences domain shape. For a SAXS peak at q = 0.20 nm⁻¹ a candidate repeat is 2π/q = 31.4 nm. A single repeat length cannot establish cylinders or lamellae. Look for higher-order peak ratios and orientation evidence.
+
+**Work:** Compare lamellar peak ratios 1:2:3 with the first hexagonal ratios 1:√3:2. Test how missing peaks and polydispersity affect confidence.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Choose a membrane or conducting polymer by measured function](Choose-a-membrane-or-conducting-polymer-by-measured-function.lingua#r_22K4QA3JZT5FVG72QW3VEAF8PJ).
+} r_7SACXK6V704NSGK35MGGYPNG8B

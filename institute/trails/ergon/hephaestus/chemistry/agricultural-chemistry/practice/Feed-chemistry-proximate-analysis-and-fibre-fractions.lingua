@@ -1,6 +1,6 @@
 Import "../Agricultural-chemistry.lingua"
 
-Analyse animal feeds by proximate analysis and fibre fractions (@agc-feeds: 0, is #chapter, #part-of @agricultural-chemistry, #source "../sources/Quality-Assurance-for-Animal-Feed-Analysis-FAO.lingua#r_70AJ46ZTQPDE83SZEDCP7ZVYWN", #source "../sources/Manual-de-Analises-Quimicas-Embrapa.lingua#r_1PEAR4S53YJRQ9BT4XWKY4HCDS") { r_5KWN8B4YSRP2CTJ25MKRZQ7CSM
+Analyse animal feeds by proximate analysis and fibre fractions (@agc-feeds: 0, is #chapter, #part-of @agricultural-chemistry, #source "../sources/Quality-Assurance-for-Animal-Feed-Analysis-FAO.lingua#r_70AJ46ZTQPDE83SZEDCP7ZVYWN", #source "../sources/Manual-de-Analises-Quimicas-Embrapa.lingua#r_1PEAR4S53YJRQ9BT4XWKY4HCDS", #agricultural-chemistry "../research/Close-a-seasonal-nitrogen-budget.lingua#r_7H64R26DYPXPH9BFH8CXMDVRW6") { r_5KWN8B4YSRP2CTJ25MKRZQ7CSM
 **Read:** [Quality assurance for animal feed analysis laboratories — FAO Animal Production and Health Manual 14](../sources/Quality-Assurance-for-Animal-Feed-Analysis-FAO.lingua#r_70AJ46ZTQPDE83SZEDCP7ZVYWN), Part II, the analytical procedures for dry matter, crude ash, nitrogen and calculation of crude protein (Kjeldahl and combustion), crude fat by ether extract, crude fibre, neutral detergent fibre, and acid detergent fibre and lignin, reading each for its principle and its reporting, not as a procedure to carry out unsupervised; and from Part I, the sections on accuracy and reference samples and on control charts; in Portuguese, [Manual de análises químicas de solos, plantas e fertilizantes — Fábio Cesar da Silva, Embrapa](../sources/Manual-de-Analises-Quimicas-Embrapa.lingua#r_1PEAR4S53YJRQ9BT4XWKY4HCDS), the plant-tissue chapter, for the shared digestion and nitrogen chemistry.
 
 Animal feeds close the agricultural cycle: crops and their residues become feed, and the nutrients that animals do not retain return to the soil as manure, the subject of an earlier lesson. Feed chemistry asks how much of a feed is water, mineral, protein, fat and carbohydrate, and how much of the carbohydrate an animal can digest. Ruminants such as cattle digest much of the plant cell wall through their rumen microbes; pigs and poultry digest little of it. The same analysis therefore means different things for different animals.
@@ -20,4 +20,6 @@ Shared preparation: [Food as a mixture: proximate composition and the basis of a
 This is the last lesson of round 2; the route continues in round 3.
 
 **Return:** [Agricultural chemistry](../Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+
+**Continue:** [Close a seasonal nitrogen budget](../research/Close-a-seasonal-nitrogen-budget.lingua#r_7H64R26DYPXPH9BFH8CXMDVRW6).
 } r_5KWN8B4YSRP2CTJ25MKRZQ7CSM

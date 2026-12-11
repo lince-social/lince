@@ -1,0 +1,13 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Distinguish spin resonance and Raman scattering (@physical-chemistry-and-chemical-physics-distinguish-spin-resonance-and-raman-scattering: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/Raman-QNEsc.lingua#r_02Y6NW1FZEA0EP07DD1MCC73QM", #physical-chemistry-and-chemical-physics "Read-the-width-of-a-spectral-line.lingua#r_26HN6WGPEBSC7P7R3CZ8VW3E71") { r_2EM2PF6BVMNK3A321EEB6GQ0K9
+**Read:** [Espectroscopia molecular — Química Nova na Escola](../sources/Raman-QNEsc.lingua#r_02Y6NW1FZEA0EP07DD1MCC73QM). Read the discussion of inelastic light scattering on page 7 and compare the infrared selection rule.
+
+For Raman activity a normal coordinate must change polarizability. Homonuclear N₂ therefore has a Raman-active stretch despite lacking a vibration-induced dipole. Nuclear magnetic resonance instead observes transitions between nuclear spin levels in a static field. For a proton with γ/2π ≈ 42.58 MHz/T a 9.4 T field gives about 400 MHz.
+
+**Work:** Sketch Stokes and anti-Stokes lines around an incident laser line. Explain why changing the static NMR field changes a frequency while leaving an isolated vibrational Raman shift nearly fixed.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Read the width of a spectral line](Read-the-width-of-a-spectral-line.lingua#r_26HN6WGPEBSC7P7R3CZ8VW3E71).
+} r_2EM2PF6BVMNK3A321EEB6GQ0K9

@@ -1,0 +1,15 @@
+Import "../Biochemistry.lingua"
+
+Audit cooperativity claims against a deposited hemoglobin structure (@biochemistry-audit-cooperativity-claims-against-a-deposited-hemoglobin-structure: 0, is #chapter, #part-of @biochemistry, #source "../sources/Hemoglobin-4HHB.lingua#r_5XKGZW8JAMQG4WS3KWCN08CHHK") { r_7JCW1S9WH9YPN02A6R72A4963F
+**Read:** [The deposited structure of human deoxyhaemoglobin at 1.74 Å](../sources/Hemoglobin-4HHB.lingua#r_5XKGZW8JAMQG4WS3KWCN08CHHK). Open PDB 4HHB, its biological assembly, ligands and experimental validation.
+
+The 1.74 Å diffraction model identifies heme in a human deoxyhemoglobin tetramer. Four heme sites establish structural capacity. They do not determine a Hill coefficient. An independent binding curve can estimate an empirical Hill slope by differencing log[Y/(1−Y)] against log pressure. One structure and one curve therefore address different parts of a cooperativity claim.
+
+Choose an oxygenated human hemoglobin entry, match globin chains and heme atoms, and compare distances with resolution and coordinate uncertainty in mind. Test one proposed local shift after aligning by individual subunit and after aligning the full assembly. A change in inferred shift reveals a registration dependence.
+
+**Work:** Submit accession codes, chain and atom selections, paired distances, one independent binding dataset or a documented evidence gap, and a revision limiting the claim to what the combined measurements support.
+
+**Return:** [Biochemistry](../Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_7JCW1S9WH9YPN02A6R72A4963F

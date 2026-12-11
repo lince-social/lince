@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Compare particles and droplets in polymerization (@polymer-chemistry-compare-particles-and-droplets-in-polymerization: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Macrogalleria-PSLC.lingua#r_2PM64107MNZ9KMTQ8SG8GD4JNY", #polymer-chemistry "Predict-a-copolymer-composition-at-low-conversion.lingua#r_2Y2K2VY6XDQQHH8PMTTB1Z2DNW") { r_4A8HBPM2B49PXAN9W09N3YR62X
+**Read:** [The Macrogalleria — Polymer Science Learning Center, University of Southern Mississippi](../sources/Macrogalleria-PSLC.lingua#r_2PM64107MNZ9KMTQ8SG8GD4JNY). Read the entries on emulsion and addition polymers and follow the distinction between dispersed and continuous phases.
+
+A suspension droplet can serve as a miniature reactor. In an emulsion the dominant reaction locus may be small particles supplied by larger monomer droplets. At fixed total polymer volume, halving particle radius multiplies particle count by eight and total area by two. Surfactant demand can therefore change without any change in polymer mass.
+
+**Work:** Draw material flows for emulsion, suspension and solution processes. Name one observable that distinguishes particle nucleation from pure growth at fixed count.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Predict a copolymer composition at low conversion](Predict-a-copolymer-composition-at-low-conversion.lingua#r_2Y2K2VY6XDQQHH8PMTTB1Z2DNW).
+} r_4A8HBPM2B49PXAN9W09N3YR62X

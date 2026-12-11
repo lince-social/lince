@@ -1,0 +1,15 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Reconstruct the standard entropy of two diatomic gases (@physical-chemistry-and-chemical-physics-reconstruct-the-standard-entropy-of-two-diatomic-gases: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/JANAF-diatomic-tables.lingua#r_7Y2CFEJTNCT1EAE1R6F0B3NWSW", #physical-chemistry-and-chemical-physics "../research/Replace-a-continuous-rotor-approximation-with-a-converged-state-sum.lingua#r_7V2989RYR6XG7FB3EV8QY3N1BZ") { r_0E3X1V6CQ50WFPK3RQNR4DXBXT
+**Read:** [Compare standard gas entropies in the NIST–JANAF tables](../sources/JANAF-diatomic-tables.lingua#r_7Y2CFEJTNCT1EAE1R6F0B3NWSW). Read the 298.15 K and 1000 K rows of the NIST tables, retaining the one-bar standard pressure.
+
+For a rigid rotor and harmonic oscillator use qrot = T/(σθr), x = θv/T, Srot/R = 1 + ln qrot and Svib/R = x/(exp x−1) − ln(1−exp(−x)). For translation use Str/R = 5/2 + ln[(2πmkBT/h²)^(3/2) kBT/p°], with single-molecule mass in kg. For CO use molar mass 28.010 g/mol, θr ≈ 2.78 K and θv ≈ 3122 K. Check rounded inputs against the more precise spectroscopic constants in the earlier lessons.
+
+At 298.15 K the computed CO contributions are 150.411, 47.190 and 0.0027 J/(mol K), giving 197.604 against 197.653 tabulated. For N₂ the symmetry factor two gives 191.561 against 191.609. Omitting that factor adds R ln 2 = 5.763 J/(mol K), much larger than either residual. Check independently with Cp/R = 7/2 + x² exp(x)/(exp(x)−1)². Predicted 29.127 and 29.113 compare with 29.142 and 29.124 respectively. At 1000 K the CO entropy residual is 234.389−234.538 = −0.149 J/(mol K).
+
+**Work:** Transcribe both tables with units and species conventions, implement direct sums over rotational states and compare them with the high-temperature limit. Compare the entropy increment with an independent quadrature of Cp/T. Report the effect of rounding and distinguish model error from an incorrect symmetry convention.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Replace a continuous rotor approximation with a converged state sum](../research/Replace-a-continuous-rotor-approximation-with-a-converged-state-sum.lingua#r_7V2989RYR6XG7FB3EV8QY3N1BZ).
+} r_0E3X1V6CQ50WFPK3RQNR4DXBXT

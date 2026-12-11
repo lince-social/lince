@@ -1,0 +1,13 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Read the width of a spectral line (@physical-chemistry-and-chemical-physics-read-the-width-of-a-spectral-line: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ", #physical-chemistry-and-chemical-physics "Count-ions-before-applying-an-activity-model.lingua#r_1AFXTZ9SJHGNHGPATNZC9V2AFB") { r_26HN6WGPEBSC7P7R3CZ8VW3E71
+**Read:** [Physical Chemistry — MIT 5.61, Fall 2017, Robert Field](../sources/MIT-Physical-Chemistry-5-61.lingua#r_24AMG4KM832MVW8M3CMF3HYVNJ). Read the spectra lectures, paying attention to the difference between a level spacing and an observed line profile.
+
+A field correlation decaying as exp(−t/T₂) gives a Lorentzian with frequency FWHM 1/(πT₂). At T₂ = 1 µs the width is 318 kHz. Doppler broadening comes from velocities and scales as √(T/m) at fixed line frequency. Pressure broadening depends on collision rate. Instrumental convolution can mask all three.
+
+**Work:** Predict how the measured width varies with pressure, isotopic mass and temperature. Distinguish an instrument-limited upper bound on intrinsic width from a fitted lifetime.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Count ions before applying an activity model](Count-ions-before-applying-an-activity-model.lingua#r_1AFXTZ9SJHGNHGPATNZC9V2AFB).
+} r_26HN6WGPEBSC7P7R3CZ8VW3E71

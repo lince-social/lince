@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Read a computational materials entry with a competing phase (@materials-chemistry-read-a-computational-materials-entry-with-a-competing-phase: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB", #materials-chemistry "Audit-a-material-substitution-with-functional-and-recovery-constraints.lingua#r_387ZTPTDAH1AA0CV8K1BHBPMX1") { r_61F2V0KN5PGCRGGZZMZXGRYHVW
+**Read:** [Crystallography Open Database — Gražulis and colleagues](../sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB). Compare a deposited crystal structure with a documented electronic-structure calculation for the same composition.
+
+Energy above hull compares the proposed phase against every permitted phase mixture at the composition. For equal fractions of endpoints at −0.40 and −0.80 eV/atom the tie line is −0.60. A candidate at −0.56 lies 40 meV/atom above it. A missing competing polymorph can only lower the computed hull. Finite-temperature entropy, defects and kinetic trapping complicate equilibrium interpretation.
+
+**Work:** Record functional, reference states, magnetism and basis convergence. Recalculate the hull after adding a candidate at −0.62 eV/atom at the midpoint and state which stability claims change.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Audit a material substitution with functional and recovery constraints](Audit-a-material-substitution-with-functional-and-recovery-constraints.lingua#r_387ZTPTDAH1AA0CV8K1BHBPMX1).
+} r_61F2V0KN5PGCRGGZZMZXGRYHVW

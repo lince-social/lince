@@ -1,0 +1,15 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Investigate a monolayer with two independent area estimates (@surface-colloid-and-interface-chemistry-investigate-a-monolayer-with-two-independent-area-estimates: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD", #surface-colloid-and-interface-chemistry "../research/Separate-a-surface-inventory-from-an-active-site-count.lingua#r_29E8JTHAMSMWX7XKFJY138A314") { r_7MVM59N51MWKBAJZQASTY4KE4T
+**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read the surface structure and imaging sections and inspect an adsorption or film-area data figure.
+
+An illustrative insoluble film of 1.0 µmol covers 0.30 m² at the chosen onset of compression. Its area per molecule is 0.30/(10⁻⁶ Nₐ) = 0.498 nm². The reciprocal path starts with a supposed 0.50 nm² footprint and predicts 0.301 m². A 10 percent loss into the subphase raises the inferred area per remaining molecule to 0.554 nm².
+
+Replot a published compression or adsorption curve, recording the definition of area, amount delivered, temperature, and any hysteresis. At collapse, a projected footprint ceases to measure the number of layers. Compare one surface-sensitive measurement such as imaging or diffraction with a bulk mass estimate.
+
+**Work:** Report the original and revised fit ranges, a lower or upper bound on loss, and an observation that would distinguish film collapse from dissolution. Include a unit check independent of the plotting program.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Separate a surface inventory from an active-site count](../research/Separate-a-surface-inventory-from-an-active-site-count.lingua#r_29E8JTHAMSMWX7XKFJY138A314).
+} r_7MVM59N51MWKBAJZQASTY4KE4T

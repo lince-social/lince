@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Diagnose functional and dispersion errors (@theoretical-and-computational-chemistry-diagnose-functional-and-dispersion-errors: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM", #theoretical-and-computational-chemistry "Verify-a-stationary-point-with-a-Hessian.lingua#r_5699CBWMKNX41F2RFSC90JZMKX") { r_5NN7TH98WYEM2SYJGYNHRKBPMT
+**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read the density-functional lectures on functionals and approximations.
+
+Kohn–Sham orbitals reproduce an auxiliary-system density. An approximate functional can predict a plausible structure while misbinding two closed-shell fragments at long range. A −C₆/R⁶ tail at twice the separation is 1/64 as large in magnitude. A fit near one equilibrium distance barely tests this asymptote.
+
+**Work:** Construct a separation scan with asymptotic zero energy defined from the fragments. Explain how basis superposition error can mimic binding in a finite localized basis.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Verify a stationary point with a Hessian](Verify-a-stationary-point-with-a-Hessian.lingua#r_5699CBWMKNX41F2RFSC90JZMKX).
+} r_5NN7TH98WYEM2SYJGYNHRKBPMT

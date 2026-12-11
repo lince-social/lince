@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Choose which carbon bond to make last (@chemical-synthesis-choose-which-carbon-bond-to-make-last: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Price-a-protection-and-oxidation-detour.lingua#r_1RAYJYQ00Z842HWFG4QK8AMRQT") { r_1FDP6AE9AHNEEZZG00STAYCKXV
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read the synthetic strategy material with a carbon skeleton drawn separately from its functional groups.
+
+Number the ring and methyl carbons of dimethylbiphenyl. Each methyl-substituted phenyl fragment contributes seven carbons, so both halves together must account for fourteen. A cross-coupling plan labels the two coupling sites and traces each carbon into the product. A homocoupling side product can have the same mass when fragments are positional isomers.
+
+**Work:** Draw two positional isomers of dimethylbiphenyl. Mark a spectral observation that could distinguish the desired connectivity from a homocoupled isomer.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Price a protection and oxidation detour](Price-a-protection-and-oxidation-detour.lingua#r_1RAYJYQ00Z842HWFG4QK8AMRQT).
+} r_1FDP6AE9AHNEEZZG00STAYCKXV

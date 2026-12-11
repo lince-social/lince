@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Distinguish layered carbon from a porous framework (@materials-chemistry-distinguish-layered-carbon-from-a-porous-framework: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua#r_3RC1SS6BZZZBN1D5MZTZHTYYJG", #materials-chemistry "Connect-a-composite-interface-to-a-bulk-measurement.lingua#r_0TZ6TYVEAHP1CXA7XBTEZ3Y3KM") { r_0P8J67R2GPH0JBVRAG3DNVV5QJ
+**Read:** [Cadernos Temáticos de Química Nova na Escola nº 2, Novos Materiais — Sociedade Brasileira de Química](../sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua#r_3RC1SS6BZZZBN1D5MZTZHTYYJG). Read the Brazilian materials issue alongside the existing chemistry of porous solids.
+
+A layered carbon can expose basal planes and chemically different edges. A framework can have a large internal surface inaccessible to a particular ion. A measured 1 mmol of adsorbed molecules per gram corresponds to 6.022 × 10²⁰ molecules per gram. A footprint of 0.20 nm² would imply 120 m²/g if each molecule occupies one site in a complete monolayer.
+
+**Work:** Repeat for a doubled footprint and identify a microscopic assumption that would invalidate both numbers. Compare the implications for a zeolite, a MOF and a stack of carbon sheets.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Connect a composite interface to a bulk measurement](Connect-a-composite-interface-to-a-bulk-measurement.lingua#r_0TZ6TYVEAHP1CXA7XBTEZ3Y3KM).
+} r_0P8J67R2GPH0JBVRAG3DNVV5QJ

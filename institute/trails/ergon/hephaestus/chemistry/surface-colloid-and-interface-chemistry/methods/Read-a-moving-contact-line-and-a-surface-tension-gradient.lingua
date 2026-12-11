@@ -1,0 +1,13 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Read a moving contact line and a surface tension gradient (@surface-colloid-and-interface-chemistry-read-a-moving-contact-line-and-a-surface-tension-gradient: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30", #surface-colloid-and-interface-chemistry "Investigate-a-monolayer-with-two-independent-area-estimates.lingua#r_7MVM59N51MWKBAJZQASTY4KE4T") { r_6BAK570FFETNNSMZBZ0M4KF4V0
+**Read:** [Interfacial Phenomena — MIT 18.357, Fall 2010, John W. M. Bush](../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30). Read the wetting and Marangoni lectures.
+
+A gradient of 2 mN/m over 1 cm exerts a tangential stress of 0.20 Pa. Interfacial flow is pulled toward higher surface tension. At a pinned contact line the angle can change while the footprint stays fixed. Advancing and receding angles therefore bound different histories on the same solid.
+
+**Work:** Draw predicted surface flow and compensating bulk flow. Compare a drop with a surfactant gradient to a drop on a chemically patterned solid and identify a diagnostic time sequence.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Investigate a monolayer with two independent area estimates](Investigate-a-monolayer-with-two-independent-area-estimates.lingua#r_7MVM59N51MWKBAJZQASTY4KE4T).
+} r_6BAK570FFETNNSMZBZ0M4KF4V0

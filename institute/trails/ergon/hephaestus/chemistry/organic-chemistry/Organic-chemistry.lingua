@@ -1,3 +1,6 @@
+Import "research/Reaudit-the-structural-evidence-in-a-Brazilian-NMR-study.lingua"
+Import "research/Test-a-physical-organic-mechanism-against-a-rate-correlation.lingua"
+Import "research/Read-a-biochemical-structure-using-organic-evidence.lingua"
 Import "Sources.lingua"
 Import "foundations/Begin-with-carbon-bonds-and-a-structure-drawing.lingua"
 Import "foundations/Read-polar-bonds-resonance-and-organic-acids-and-bases.lingua"
@@ -20,12 +23,14 @@ Import "reactions/Read-amines-and-heterocycles-as-basic-and-aromatic-nitrogen.li
 Import "reactions/Use-radicals-and-organometallic-reagents-with-their-own-rules.lingua"
 Import "methods/Investigate-a-structure-with-multinuclear-and-two-dimensional-NMR.lingua"
 
-Organic chemistry (@organic-chemistry: 0, is #chapter, #outline, #organic-chemistry "foundations/Begin-with-carbon-bonds-and-a-structure-drawing.lingua#r_2ZZF05NM7PGR09DW134M1B815T") { r_6HKENEEN1T52PB3XZ1H3FZNTW8
+Organic chemistry (@organic-chemistry: 0, is #chapter, #organic-chemistry "foundations/Begin-with-carbon-bonds-and-a-structure-drawing.lingua#r_2ZZF05NM7PGR09DW134M1B815T") { r_6HKENEEN1T52PB3XZ1H3FZNTW8
 Organic chemistry studies carbon-based molecules, their structures, properties, and transformations. This material connects functional groups, stereochemistry, reaction mechanisms, synthesis, and molecular characterisation with biological molecules, medicines, fuels, polymers, and the feedstocks and methods behind their production.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin organic chemistry with carbon's four bonds and a structure drawing](foundations/Begin-with-carbon-bonds-and-a-structure-drawing.lingua#r_2ZZF05NM7PGR09DW134M1B815T). The route assumes general chemistry: atoms and bonding, Lewis structures, equilibrium and acids and bases, and a first look at rates. It reads structure first, then acids and bases as the model reaction, functional groups and names, the language of mechanisms and energy diagrams, the two great reaction families of the first course, and finally the spectroscopic evidence by which structures are established. Constitutional isomers, conformations and stereochemistry are already developed in the common chemistry route and are linked, not repeated.
+
+**Independent study.** [Reaudit the structural evidence in a Brazilian NMR study](research/Reaudit-the-structural-evidence-in-a-Brazilian-NMR-study.lingua#r_3WSRKYQA9QXBX6TJ6AZJ0RAR8J). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -65,6 +70,13 @@ Organic chemistry studies carbon-based molecules, their structures, properties, 
 
 *Verification evidence.* `lince lingua check` on this folder printed `checked 28 .lingua file(s)` with no error lines. `links.py` on this folder alone reported `28 files, 0 faults`; on the clone's whole `institute/trails/ergon` it reported `5565 files, 0 faults`. A link-title check confirmed that every Markdown link's text matches its target Record's title. Every new slug was checked across `institute/` and is defined once. Calculations checked with independent `python3 -I` runs on 2026-12-10, with R = 8.314462618 J/(mol K) and standard atomic weights: transition-state energy differences of 3.44, 7.30 and 11.4 kJ/mol for product ratios of 80:20, 95:5 and 99:1 at 298.15 K; 1.217 × 10⁻² mol of hydrogen and 0.302 L at 298.15 K and 1 bar for 1.00 g of cyclohexene at 82.15 g/mol, with both diols at 116.16 g/mol; photon energies of 551, 464, 342 and 239 kJ/mol at 217, 258, 350 and 500 nm from the defined constants; a relative rate of 2.43 and an isomer distribution of 61.6 % ortho, 4.1 % meta and 34.2 % para from partial rate factors of 4.5, 0.30 and 5.0; molar masses of 78.11 g/mol for benzene and 123.11 g/mol for nitrobenzene, a difference of 45.00 g/mol; proton-transfer constants of 10²⁰ for an alcohol with an amide base and deprotonated fractions of 2.5 × 10⁻³ and 2.5 × 10⁻⁹ for a thiol and an alcohol at pH 7.4, with 5.71 kJ/mol per pKa unit and an overall yield of 52.2 % for four steps at 85 %; hydrated fractions of 99.95 %, 0.14 % and 50 % for equilibrium constants of 2.0 × 10³, 1.4 × 10⁻³ and 1.0, spanning −18.8 to +16.3 kJ/mol; a second-order half-life of 182 s at 0.050 mol/L and 1820 s at 0.0050 mol/L for k = 0.11 L mol⁻¹ s⁻¹, with about 120 kJ/mol spanning the leaving-group basicity of the derivative series and 65.6 % overall for four steps at 90 %; enolate equilibrium constants of 10⁻⁴, 10¹⁶ and 10⁵ for the three base–substrate pairs, the 16-unit difference being 91.3 kJ/mol; protonated fractions of 99.94 % and 0.16 % at pH 7.4 for conjugate-acid pKa values of 10.6 and 4.6, a 6.0-unit difference of 34.3 kJ/mol; radical selectivity factors of 46 and 6.6 × 10⁴ under an explicitly assumed half-of-bond-energy relation; and, in the investigation, one candidate formula C15H14O3 at 5 ppm against five at 50 ppm and eighteen at 200 ppm for a monoisotopic mass of 242.09429, nine rings plus double bonds for both isomers and for the sulfonated derivative at 322.331 g/mol, separations of 136 Hz at 400 MHz and 30.6 Hz at 90 MHz for 0.34 ppm, coupling ratios of 0.031 at 400 MHz and 0.136 at 90 MHz for the methylene pair and 0.35 for a 0.05 ppm pair, with the limiting cases of benzene and methane recovered by the counting formula. Sources inspected on 2026-12-10: the MIT 5.13 course and syllabus pages, with the textbook, topics, materials and course organisation; and the SciELO page of the lapachol article, with its sections, teaching sequence and reported shifts. Not inspected: the MIT 5.13 lecture notes, calendar, problem sets and exams; the article's PDF, figures and supplementary spectra; the McMurry chapters on aromatic chemistry, alcohols and ethers, acid derivatives and enolates, whose section lists remain unseen; and the UFPA PDF.
 
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Read a biochemical structure using organic evidence](research/Read-a-biochemical-structure-using-organic-evidence.lingua#r_6YH5WYHP5WNDB97TWYDVT2X3RE) → [Test a physical organic mechanism against a rate correlation](research/Test-a-physical-organic-mechanism-against-a-rate-correlation.lingua#r_30Q05CTK2PP6XWPDD8ERFBF3XY) → [Reaudit the structural evidence in a Brazilian NMR study](research/Reaudit-the-structural-evidence-in-a-Brazilian-NMR-study.lingua#r_3WSRKYQA9QXBX6TJ6AZJ0RAR8J).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 22 local lessons in order. Its source index and reference Records are included among the 31 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_6HKENEEN1T52PB3XZ1H3FZNTW8
 
 Extension @organic-chemistry "lince.vocabulary" {

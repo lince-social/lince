@@ -1,0 +1,13 @@
+Import "../Electrochemistry.lingua"
+
+Interpret light and enzyme electrode current with controls (@electrochemistry-interpret-light-and-enzyme-electrode-current-with-controls: 0, is #chapter, #part-of @electrochemistry, #source "../sources/Analytical-Chemistry-Harvey-electrochemical-methods.lingua#r_2B80M9FB4A9H4QAVFP1SH352NZ", #electrochemistry "Diagnose-a-phase-transformation-and-ageing-from-published-cycling-data.lingua#r_0JB72GC61WRHZ8R7CTR9WXC131") { r_7ZAXS6G32RAQPG7XW1DVGTNCCR
+**Read:** [Analytical Chemistry 2.1, chapter 11 Electrochemical Methods — David Harvey](../sources/Analytical-Chemistry-Harvey-electrochemical-methods.lingua#r_2B80M9FB4A9H4QAVFP1SH352NZ). Read the electrochemical methods source on current response and blanks.
+
+An illuminated semiconductor can separate photogenerated carriers, but recombination and transport losses reduce collection. At 500 nm, 1 mW optical power corresponds to about 2.52 × 10¹⁵ photons/s. A background-corrected 0.20 mA collects 1.25 × 10¹⁵ electrons/s, an external quantum yield near 0.50. A bioelectrode adds substrate turnover, mediator exchange and immobilization to the current balance.
+
+**Work:** Compare dark, illuminated, mediator-only and enzyme-containing traces conceptually. Identify the two different denominators in photon efficiency and enzyme turnover.
+
+**Return:** [Electrochemistry](../Electrochemistry.lingua#r_7AEG85VZY7JMWJZEPMWM8SCNNB).
+
+**Continue:** [Diagnose a phase transformation and ageing from published cycling data](Diagnose-a-phase-transformation-and-ageing-from-published-cycling-data.lingua#r_0JB72GC61WRHZ8R7CTR9WXC131).
+} r_7ZAXS6G32RAQPG7XW1DVGTNCCR

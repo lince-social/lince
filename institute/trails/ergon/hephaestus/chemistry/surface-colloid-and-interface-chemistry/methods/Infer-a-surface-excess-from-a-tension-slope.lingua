@@ -1,0 +1,13 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Infer a surface excess from a tension slope (@surface-colloid-and-interface-chemistry-infer-a-surface-excess-from-a-tension-slope: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30", #surface-colloid-and-interface-chemistry "Identify-what-a-BET-fit-measures.lingua#r_0EHXH4P09EG2FPGV20KFCJG85S") { r_5TJH0E785MT8YSDRJ5MR4TF97J
+**Read:** [Interfacial Phenomena — MIT 18.357, Fall 2010, John W. M. Bush](../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30). Read the surface tension and interfacial thermodynamics lectures.
+
+Choose a Gibbs dividing surface at which the solvent excess vanishes. For a dilute neutral solute, Γ = −(1/RT) dγ/d ln a. A slope of −4.0 mN/m at 298 K implies 1.61 µmol/m². A slope per decade must first be divided by ln 10. A positive excess means enrichment relative to the chosen bulk extrapolation.
+
+**Work:** Convert the result to square nanometres per molecule. Explain which assumptions change if the solute is an ionic surfactant with added salt.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Identify what a BET fit measures](Identify-what-a-BET-fit-measures.lingua#r_0EHXH4P09EG2FPGV20KFCJG85S).
+} r_5TJH0E785MT8YSDRJ5MR4TF97J

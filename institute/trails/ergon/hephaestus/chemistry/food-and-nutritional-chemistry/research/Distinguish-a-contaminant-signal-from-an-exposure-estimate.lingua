@@ -1,0 +1,13 @@
+Import "../Food-and-nutritional-chemistry.lingua"
+
+Distinguish a contaminant signal from an exposure estimate (@food-and-nutritional-chemistry-distinguish-a-contaminant-signal-from-an-exposure-estimate: 0, is #chapter, #part-of @food-and-nutritional-chemistry, #source "../sources/Metodos-fisico-quimicos-para-analise-de-alimentos-IAL.lingua#r_7SDC342KFZA9NETDJP8K06YVYB", #food-and-nutritional-chemistry "Trace-an-ingredient-through-processing-and-the-food-matrix.lingua#r_48DSKYMSZXCWHAWEY95BXPF2KD") { r_63X8W49HA6TDVV2K725THWGX5V
+**Read:** [Métodos físico-químicos para análise de alimentos, 4ª edição, 1ª edição digital — Instituto Adolfo Lutz](../sources/Metodos-fisico-quimicos-para-analise-de-alimentos-IAL.lingua#r_7SDC342KFZA9NETDJP8K06YVYB). Read chapter XXIV on mycotoxin analysis and identify the matrix and analyte in a named method.
+
+A concentration reported on a dry basis must be multiplied by the dry fraction for an as-sold concentration. A hypothetical 20 µg/kg dry and 15 percent moisture gives 17 µg/kg as sold. Heterogeneous contamination can make sampling uncertainty larger than instrumental repeatability. A processing contaminant may form during heating, while a naturally occurring constituent of cassava demands its own validated safety assessment.
+
+**Work:** Reconcile dry and as-sold results and identify the sampling unit. State what consumption and uncertainty data a population exposure study needs. Use documentary observations throughout.
+
+**Return:** [Food and nutritional chemistry](../Food-and-nutritional-chemistry.lingua#r_78BKD1J97NYVP5RMP10MNWECTC).
+
+**Continue:** [Trace an ingredient through processing and the food matrix](Trace-an-ingredient-through-processing-and-the-food-matrix.lingua#r_48DSKYMSZXCWHAWEY95BXPF2KD).
+} r_63X8W49HA6TDVV2K725THWGX5V

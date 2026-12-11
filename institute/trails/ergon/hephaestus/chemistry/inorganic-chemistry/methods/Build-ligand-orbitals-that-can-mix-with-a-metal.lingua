@@ -1,0 +1,13 @@
+Import "../Inorganic-chemistry.lingua"
+
+Build ligand orbitals that can mix with a metal (@inorganic-chemistry-build-ligand-orbitals-that-can-mix-with-a-metal: 0, is #chapter, #part-of @inorganic-chemistry, #source "../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2", #inorganic-chemistry "Distinguish-ligand-field-and-charge-transfer-bands.lingua#r_03JQPFT3DPAM45M6BDE5WCWC9D") { r_4TWJ14V6RR989RN6RS7DJCWJK1
+**Read:** [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2). Read the sections on ligand group orbitals and molecular orbital construction.
+
+For two equivalent axial donors the sum and difference of their inward-pointing orbitals have opposite inversion parity. In a centrosymmetric complex the even combination may mix with metal s and the odd one with pz. Symmetry permits mixing, while energy separation and overlap govern its size. In a two-level model with equal diagonal energies and coupling 0.40 eV the splitting is 0.80 eV.
+
+**Work:** Solve the same determinant with diagonal energies 0 and 2 eV. Identify which eigenstate retains more of the lower-energy orbital.
+
+**Return:** [Inorganic chemistry](../Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
+
+**Continue:** [Distinguish ligand field and charge transfer bands](Distinguish-ligand-field-and-charge-transfer-bands.lingua#r_03JQPFT3DPAM45M6BDE5WCWC9D).
+} r_4TWJ14V6RR989RN6RS7DJCWJK1

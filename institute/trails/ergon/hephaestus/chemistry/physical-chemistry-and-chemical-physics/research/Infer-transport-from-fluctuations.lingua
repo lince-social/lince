@@ -1,0 +1,13 @@
+Import "../Physical-chemistry-and-chemical-physics.lingua"
+
+Infer transport and relaxation from fluctuations (@physical-chemistry-and-chemical-physics-infer-transport-from-fluctuations: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics, #source "../sources/MIT-Physical-Chemistry-II-5-62.lingua#r_29VMGD8W0QWJV7P7C9GVYSVCBS", #physical-chemistry-and-chemical-physics "Reconcile-JANAF-heat-capacity-with-an-entropy-difference.lingua#r_3FKX3R6F0PNPM208XQ204Z9B1Z") { r_7Z02578C47KDX2X4GRAX752448
+**Read:** [Physical Chemistry II — MIT 5.62, Spring 2008, Field and Griffin](../sources/MIT-Physical-Chemistry-II-5-62.lingua#r_29VMGD8W0QWJV7P7C9GVYSVCBS). Review ensemble averages and the R2 transport lesson. At long times in a homogeneous three-dimensional liquid, D = lim ⟨|r(t)−r(0)|²⟩/(6t). A slope of 0.60 nm²/ns gives 0.10 nm²/ns or 10⁻¹⁰ m²/s. An interface can constrain motion to a plane and introduce directional transport. For equilibrium trajectories an independent check integrates the velocity autocorrelation, dividing by the number of active dimensions.
+
+Near equilibrium a flux is linear in its thermodynamic driving force, and positive entropy production constrains the transport coefficients. Far from equilibrium a short trajectory need not sample a stationary distribution. In pump–probe spectroscopy an observed decay is convolved with the instrument response. Single-molecule dwell distributions can reveal subpopulations hidden by ensemble averages, but bleaching can truncate long dwell times.
+
+**Work:** Compare an early ballistic window with a late diffusive one. Plot diffusivity against lower fit cutoff, check it against an autocorrelation integral and identify an interface or time-resolution effect that could imitate a change in molecular mobility.
+
+**Return:** [Physical chemistry and chemical physics](../Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
+
+**Continue:** [Reconcile JANAF heat capacity with an entropy difference](Reconcile-JANAF-heat-capacity-with-an-entropy-difference.lingua#r_3FKX3R6F0PNPM208XQ204Z9B1Z).
+} r_7Z02578C47KDX2X4GRAX752448

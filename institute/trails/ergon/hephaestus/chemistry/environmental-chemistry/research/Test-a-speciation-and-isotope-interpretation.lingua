@@ -1,0 +1,13 @@
+Import "../Environmental-chemistry.lingua"
+
+Test a speciation and isotope interpretation (@environmental-chemistry-test-a-speciation-and-isotope-interpretation: 0, is #chapter, #part-of @environmental-chemistry, #source "../sources/Geochemistry-Lower-LibreTexts.lingua#r_1PDC134PDVS3PJMH54TJ1TD2YR", #environmental-chemistry "Investigate-a-Brazilian-monitoring-claim-with-station-metadata.lingua#r_7HHSJ6W9T729BAP7ZDY93DX1WM") { r_2V26SDVJ3V59SWXBJYG9J7RY2Q
+**Read:** [Geochemistry — Stephen Lower, LibreTexts](../sources/Geochemistry-Lower-LibreTexts.lingua#r_1PDC134PDVS3PJMH54TJ1TD2YR). Read the carbonate and aqueous equilibrium material; retain the acid dissociation constants and their temperature basis.
+
+For dissolved inorganic carbon, HCO₃⁻/CO₂* = K₁/[H⁺] in an ideal activity approximation. A pH decrease of 0.30 cuts this ratio by about half. Total alkalinity and dissolved carbon constrain the actual state jointly. For dilute tracers with equal element concentrations, mixing endmembers of −10 and 0 per mille in a 3:1 ratio gives about −7.5 per mille. Unequal concentrations require weighting by element amount.
+
+**Work:** Perturb pH and alkalinity independently and identify an impossible combination using charge balance. Test whether an apparent isotope shift can be produced by conservative mixing alone.
+
+**Return:** [Environmental chemistry](../Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
+
+**Continue:** [Investigate a Brazilian monitoring claim with station metadata](Investigate-a-Brazilian-monitoring-claim-with-station-metadata.lingua#r_7HHSJ6W9T729BAP7ZDY93DX1WM).
+} r_2V26SDVJ3V59SWXBJYG9J7RY2Q

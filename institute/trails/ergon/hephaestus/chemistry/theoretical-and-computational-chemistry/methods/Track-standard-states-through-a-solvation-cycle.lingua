@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Track standard states through a solvation cycle (@theoretical-and-computational-chemistry-track-standard-states-through-a-solvation-cycle: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9", #theoretical-and-computational-chemistry "Estimate-free-energy-from-weighted-configurations.lingua#r_1KFNHRG641AVN840Q7N0DCBP8T") { r_37EJDQZ9YQ9E9CCXMD9394FJ46
+**Read:** [Psi4 — open-source quantum chemistry](../sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9). Use the energy documentation and the subject's existing solvation discussion.
+
+A thermodynamic cycle equates reversible free-energy paths between defined endpoints. At 298.15 K an ideal gas at 1 bar has concentration 0.04034 mol/L. Changing its standard concentration to 1 mol/L adds RT ln(1/0.04034) ≈ 7.96 kJ/mol to its molar standard chemical potential. Reaction corrections count species using signed stoichiometry.
+
+**Work:** Write the correction for A+B→AB. Identify where transferring a quoted solvation value between conventions would double-count it.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Estimate free energy from weighted configurations](Estimate-free-energy-from-weighted-configurations.lingua#r_1KFNHRG641AVN840Q7N0DCBP8T).
+} r_37EJDQZ9YQ9E9CCXMD9394FJ46

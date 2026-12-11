@@ -1,0 +1,17 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Reanalyse fourteen published adsorption observations (@surface-colloid-and-interface-chemistry-reanalyse-fourteen-published-adsorption-observations: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/NIST-Misra1a.lingua#r_44Y252KJVDN4CSZ23EA27CRAXN") { r_5NBS2WCEM4YBQ6MS77XZ4R9G3Y
+**Read:** [Misra1a adsorption data and certified nonlinear fit](../sources/NIST-Misra1a.lingua#r_44Y252KJVDN4CSZ23EA27CRAXN). Read the Misra1a data, model definition and linked NIST certified values. Keep the volume and pressure variables in the supplied convention.
+
+Fit y = a[1−exp(−bx)] on the original response scale. For fixed b the least-squares a is Σ yᵢuᵢ/Σ uᵢ² where uᵢ = 1−exp(−bxᵢ). Search b on a logarithmic grid, refine near its minimum, and independently check a two-parameter solver. NIST's certified values are a = 238.94212918, b = 0.00055015643181, residual sum of squares = 0.12455138894. With 14 observations and two fitted parameters the residual standard deviation is √(0.12455138894/12) = 0.101879.
+
+Compare to a Langmuir form ax/(K+x). Hold out the two highest pressures and repeat. Agreement near the origin constrains a slope more readily than the saturation capacity. A certified numerical optimum validates the fit implementation rather than the physical mechanism.
+
+**Independent check.** Profiling out the amplitude and minimizing over log b gives a = 238.94213, b = 0.0005501564 and squared residual sum 0.124551. Fitting Langmuir saturation cKx/(1+Kx) on the same fourteen rows gives c = 437.370, K = 0.00030227 and squared residual sum 0.056419. Both curves resemble a straight line at small pressure. Compare the different extrapolated capacities before interpreting either as a monolayer inventory.
+
+**Work:** Deliver the data locator, fit and residual table, independent parameter check, model comparison on held-out points and a revised claim about adsorption capacity and model discrimination.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_5NBS2WCEM4YBQ6MS77XZ4R9G3Y

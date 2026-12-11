@@ -1,0 +1,13 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+Follow caffeine from receptor classification to a monograph (@medicinal-and-pharmaceutical-chemistry-follow-caffeine-from-receptor-classification-to-a-monograph: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry, #source "../sources/Caffeine-evidence.lingua#r_51FR6M837Z0N29TH1BJGQHM72W", #medicinal-and-pharmaceutical-chemistry "Separate-transport-and-formulation-effects-in-a-concentration-curve.lingua#r_62BFAX6953DR35618A81MHYS7Q") { r_2111G2V91C22PTW64VZZWJNX7F
+**Read:** [Caffeine identifiers and a historical Brazilian monograph](../sources/Caffeine-evidence.lingua#r_51FR6M837Z0N29TH1BJGQHM72W). Read PubChem CID 2519 and the historical Brazilian caffeine monograph, keeping the editions explicit.
+
+Caffeine is a methylxanthine assigned an adenosine-receptor antagonist role. The molecular formula gives 194.19 g/mol. The historical monograph distinguishes anhydrous material from a monohydrate. A pure monohydrate contains 18.015/(194.19+18.015) = 8.49 percent water by mass. A water result consistent with hydration supports a material interpretation but does not establish identity, receptor affinity or batch purity.
+
+**Work:** Trace one identifier, one primary target-assay citation and one edition-specific material test. Cross-check the formula mass and identify why a natural-product source and a synthetic source require evidence of equivalent material quality.
+
+**Return:** [Medicinal and pharmaceutical chemistry](../Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+
+**Continue:** [Separate transport and formulation effects in a concentration curve](Separate-transport-and-formulation-effects-in-a-concentration-curve.lingua#r_62BFAX6953DR35618A81MHYS7Q).
+} r_2111G2V91C22PTW64VZZWJNX7F

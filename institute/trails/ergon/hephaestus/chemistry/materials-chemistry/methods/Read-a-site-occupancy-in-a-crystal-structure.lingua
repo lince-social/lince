@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Read a site occupancy in a crystal structure (@materials-chemistry-read-a-site-occupancy-in-a-crystal-structure: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB", #materials-chemistry "Refine-diffraction-peaks-against-competing-models.lingua#r_5QET1HRB64A2Y95PBW8GVH3D5R") { r_7JBH6JS3HBKB5MYBW7A9GDN643
+**Read:** [Crystallography Open Database — Gražulis and colleagues](../sources/Crystallography-Open-Database.lingua#r_3N7W6SF3FZQGG82YRXDGGC55DB). Open a CIF entry and inspect site multiplicity, occupancy and the symmetry metadata.
+
+A site of multiplicity eight at occupancy 0.75 contributes six atoms to the conventional cell. In AB₂O₄ spinels a cation-exchange model moves A and B between tetrahedral and octahedral sites while preserving bulk composition. Similar scattering factors can make diffraction alone insensitive to that exchange.
+
+**Work:** Construct occupancy tables for normal and inverse spinel with one A per formula. Identify a measurement that distinguishes them and a bulk assay that cannot.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Refine diffraction peaks against competing models](Refine-diffraction-peaks-against-competing-models.lingua#r_5QET1HRB64A2Y95PBW8GVH3D5R).
+} r_7JBH6JS3HBKB5MYBW7A9GDN643

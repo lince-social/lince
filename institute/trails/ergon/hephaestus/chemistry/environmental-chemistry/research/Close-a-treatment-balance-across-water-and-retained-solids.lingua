@@ -1,0 +1,13 @@
+Import "../Environmental-chemistry.lingua"
+
+Close a treatment balance across water and retained solids (@environmental-chemistry-close-a-treatment-balance-across-water-and-retained-solids: 0, is #chapter, #part-of @environmental-chemistry, #source "../sources/Chemicals-in-the-Environment-MIT-1-725J.lingua#r_21JKZJW9XQF2FZ3DX3T9PQYTT2", #environmental-chemistry "Test-a-speciation-and-isotope-interpretation.lingua#r_2V26SDVJ3V59SWXBJYG9J7RY2Q") { r_1N531YMHNN6VPFKD215HN9AH5G
+**Read:** [Chemicals in the Environment: Fate and Transport — Hemond and Chuang, MIT 1.725J, Fall 2004](../sources/Chemicals-in-the-Environment-MIT-1-725J.lingua#r_21JKZJW9XQF2FZ3DX3T9PQYTT2). Read MIT 1.725J on biodegradation and remediation, then the R2 fate and partition lessons.
+
+An apparent fall from 100 to 20 µg/L at fixed flow gives 80 percent removal from water. If 60 percent of input remains on solids, only 20 percent is unaccounted for. To claim destruction one needs products or an independent mineralization balance. A level-III fugacity model solves steady unequal fugacities in linked air, water, soil and sediment compartments. Transfer between them cancels in the total-system balance.
+
+**Work:** Write two compartment equations with sorption, degradation and an outlet. Convert concentrations to mass fluxes, then test what an unmeasured sludge stream does to the inferred removal.
+
+**Return:** [Environmental chemistry](../Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
+
+**Continue:** [Test a speciation and isotope interpretation](Test-a-speciation-and-isotope-interpretation.lingua#r_2V26SDVJ3V59SWXBJYG9J7RY2Q).
+} r_1N531YMHNN6VPFKD215HN9AH5G

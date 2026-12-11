@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Predict a copolymer composition at low conversion (@polymer-chemistry-predict-a-copolymer-composition-at-low-conversion: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC", #polymer-chemistry "Locate-a-spinodal-in-a-polymer-solution.lingua#r_487D63K35AG032K6XZ3K83HRMD") { r_2Y2K2VY6XDQQHH8PMTTB1Z2DNW
+**Read:** [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC). Read the copolymerization kinetics and coordination chemistry topics.
+
+The terminal model gives F₁ = (r₁f₁² + f₁f₂)/(r₁f₁² + 2f₁f₂ + r₂f₂²). With equimolar feed, r₁ = 2 and r₂ = 0.5, the instantaneous polymer has F₁ = 2/3. Preferential consumption changes the feed. A stereoregular coordination polymer and a metathesis polymer require different evidence of chain structure even at identical composition.
+
+**Work:** Check limiting feeds f₁ = 0 and 1. Draw how cumulative composition diverges from instantaneous composition and propose a sequence-sensitive NMR observation.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Locate a spinodal in a polymer solution](Locate-a-spinodal-in-a-polymer-solution.lingua#r_487D63K35AG032K6XZ3K83HRMD).
+} r_2Y2K2VY6XDQQHH8PMTTB1Z2DNW

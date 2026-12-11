@@ -1,0 +1,13 @@
+Import "../Inorganic-chemistry.lingua"
+
+Distinguish ligand field and charge transfer bands (@inorganic-chemistry-distinguish-ligand-field-and-charge-transfer-bands: 0, is #chapter, #part-of @inorganic-chemistry, #source "../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2", #inorganic-chemistry "Test-competing-substitution-and-electron-transfer-mechanisms.lingua#r_7KP3GWYCYCQHPBDD0PDR4JQJR7") { r_03JQPFT3DPAM45M6BDE5WCWC9D
+**Read:** [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2). Read the electronic spectra of transition-metal complexes and ligand field chapters.
+
+An octahedral d¹ ion has a particularly simple crystal-field interpretation. A 500 nm band gives 20,000 reciprocal centimetres or 2.48 eV. Assigning every band of a d² ion this way ignores interelectron repulsion and the multiplet diagram. Intensity and symmetry can distinguish a weak d–d line from charge transfer.
+
+**Work:** Convert a second band at 625 nm, plot the ratio of energies and report what independent information a Tanabe–Sugano assignment would require.
+
+**Return:** [Inorganic chemistry](../Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
+
+**Continue:** [Test competing substitution and electron transfer mechanisms](Test-competing-substitution-and-electron-transfer-mechanisms.lingua#r_7KP3GWYCYCQHPBDD0PDR4JQJR7).
+} r_03JQPFT3DPAM45M6BDE5WCWC9D

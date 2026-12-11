@@ -1,0 +1,13 @@
+Import "../Agricultural-chemistry.lingua"
+
+Test phosphate and trace metal assumptions at the soil surface (@agricultural-chemistry-test-phosphate-and-trace-metal-assumptions-at-the-soil-surface: 0, is #chapter, #part-of @agricultural-chemistry, #source "../sources/Manual-de-Metodos-de-Analise-de-Solo-Embrapa.lingua#r_1KFEXAG6RGQ25079165KP9RKQJ", #agricultural-chemistry "Audit-a-regional-liming-recommendation-and-its-uncertainty.lingua#r_4APS9T2CNQFHAQY06XHJW6G3J3") { r_6BS460FZ451ZM2VWF4WHVS0SV2
+**Read:** [Manual de métodos de análise de solo — Teixeira, Donagemma, Fontana and Teixeira, Embrapa](../sources/Manual-de-Metodos-de-Analise-de-Solo-Embrapa.lingua#r_1KFEXAG6RGQ25079165KP9RKQJ). Read the Embrapa sections on sample handling and chemical extractions alongside the round-two sorption investigation.
+
+A two-site model q = Q₁K₁c/(1+K₁c)+Q₂K₂c/(1+K₂c) tends to Q₁+Q₂ at saturation. At low c only the sum Q₁K₁+Q₂K₂ is identified. Phosphate protonation and competition for goethite sites can shift apparent affinities. A trace metal reported in an amendment as total mass needs a separate availability model.
+
+**Work:** Compare one- and two-site fits while holding back a concentration decade. Give a sampling and analytical control that distinguishes changing solution chemistry from added binding sites.
+
+**Return:** [Agricultural chemistry](../Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+
+**Continue:** [Audit a regional liming recommendation and its uncertainty](Audit-a-regional-liming-recommendation-and-its-uncertainty.lingua#r_4APS9T2CNQFHAQY06XHJW6G3J3).
+} r_6BS460FZ451ZM2VWF4WHVS0SV2

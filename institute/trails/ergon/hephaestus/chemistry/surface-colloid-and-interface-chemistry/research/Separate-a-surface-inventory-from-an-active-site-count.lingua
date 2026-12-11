@@ -1,0 +1,13 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Separate a surface inventory from an active-site count (@surface-colloid-and-interface-chemistry-separate-a-surface-inventory-from-an-active-site-count: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD", #surface-colloid-and-interface-chemistry "Distinguish-colloid-retention-from-transformation.lingua#r_4GHYR39ZFHSFC6B5HAPMCWQRPY") { r_29E8JTHAMSMWX7XKFJY138A314
+**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read the surface spectroscopy and catalytic applications sections.
+
+An adsorbate, a protein layer or a surface intermediate can occupy more than one site. If uptake suggests 2 µmol/g but only half the occupied population turns over, a measured 6 µmol/(g min) implies 6 per minute per active micromole rather than 3 per minute per total adsorbed micromole. A changed spectral band can reflect orientation as well as abundance.
+
+**Work:** Draw a competing adsorption model for two species. Name a mass-based and a spectroscopic measurement that can separate displacement from reorientation at a membrane interface.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Distinguish colloid retention from transformation](Distinguish-colloid-retention-from-transformation.lingua#r_4GHYR39ZFHSFC6B5HAPMCWQRPY).
+} r_29E8JTHAMSMWX7XKFJY138A314

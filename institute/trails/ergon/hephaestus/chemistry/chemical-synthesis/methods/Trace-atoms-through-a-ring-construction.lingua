@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Trace atoms through a ring construction (@chemical-synthesis-trace-atoms-through-a-ring-construction: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Change-the-evidence-when-the-target-becomes-a-solid.lingua#r_0FVP93ZNFGF3A70CFF2B9PV39R") { r_7B4QPR6FWQZTSXV8WHDVSPWJAR
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Use the synthetic strategy discussion to annotate a five-membered heterocycle.
+
+Number furan consecutively from oxygen. Its oxygen and four carbons form a five-membered ring with six aromatic pi electrons. A formal disconnection of both C–O bonds leaves a contiguous four-carbon skeleton. A paper scheme retaining that skeleton may still reverse the labels of its ends when ring substituents break symmetry.
+
+**Work:** Use a single labelled terminal carbon to distinguish two proposed maps. Draw both possible labelled products and state when symmetry would erase the distinction.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Change the evidence when the target becomes a solid](Change-the-evidence-when-the-target-becomes-a-solid.lingua#r_0FVP93ZNFGF3A70CFF2B9PV39R).
+} r_7B4QPR6FWQZTSXV8WHDVSPWJAR

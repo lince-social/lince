@@ -1,0 +1,13 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Identify what a BET fit measures (@surface-colloid-and-interface-chemistry-identify-what-a-bet-fit-measures: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD", #surface-colloid-and-interface-chemistry "Use-packing-geometry-to-interpret-a-surfactant-transition.lingua#r_26WF8JR6HRSG1CFCTVPZB1J94W") { r_0EHXH4P09EG2FPGV20KFCJG85S
+**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read Nix on physisorption and compare the Langmuir and BET plots.
+
+For x = p/p₀, y = x/[n(1−x)], a BET line has slope (C−1)/(nₘC) and intercept 1/(nₘC). With slope 9 and intercept 1 in reciprocal uptake units the monolayer uptake is 0.10 and C = 10. Capillary condensation and micropore filling can give apparently straight segments without making the inferred area meaningful.
+
+**Work:** Refit after omitting the first or last point. Compare a finite monolayer with an unbounded Freundlich power law and identify a pressure range where the distinction matters.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Use packing geometry to interpret a surfactant transition](Use-packing-geometry-to-interpret-a-surfactant-transition.lingua#r_26WF8JR6HRSG1CFCTVPZB1J94W).
+} r_0EHXH4P09EG2FPGV20KFCJG85S

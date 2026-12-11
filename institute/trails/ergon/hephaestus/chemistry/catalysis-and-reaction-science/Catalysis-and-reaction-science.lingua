@@ -1,3 +1,6 @@
+Import "research/Revisit-a-catalyst-comparison-after-changing-the-site-inventory.lingua"
+Import "research/Fit-a-published-microkinetic-curve-and-test-its-denominator.lingua"
+Import "research/Trace-a-volcano-plot-back-to-its-elementary-steps.lingua"
 Import "Sources.lingua"
 Import "foundations/A-reaction-a-rate-and-a-pathway-question.lingua"
 Import "foundations/Elementary-steps-catalytic-cycles-and-steady-state.lingua"
@@ -16,12 +19,14 @@ Import "catalysts/Electrocatalysis-and-photocatalysis.lingua"
 Import "engineering/A-packed-bed-reactor-investigation.lingua"
 Import "engineering/Deactivation-regeneration-and-catalyst-recycling.lingua"
 
-Catalysis and reaction science (@catalysis-and-reaction-science: 0, is #chapter, #outline, #catalysis-and-reaction-science "foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS") { r_2BZF4DH3GCJ7M5V29Z3RKE0A0K
+Catalysis and reaction science (@catalysis-and-reaction-science: 0, is #chapter, #catalysis-and-reaction-science "foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS") { r_2BZF4DH3GCJ7M5V29Z3RKE0A0K
 Catalysis studies how reaction pathways and rates can be altered by suitable chemical environments or catalysts. The material joins homogeneous, heterogeneous, and biological catalysis with mechanisms, kinetics, selectivity, deactivation, and characterisation, connecting molecular explanations to practical chemical transformations.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin catalysis with a reaction, a rate and a pathway question](foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS). The route assumes general chemistry's rate laws and the Arrhenius equation, which it links where used. It moves from what a catalyst can and cannot change, through catalytic cycles and the steady state, to defining turnover and selectivity honestly, then compares homogeneous, heterogeneous and enzyme catalysis and ends with transport limits and deactivation, handing over to the shared industrial lesson on catalyst life. The first reading is available in Portuguese.
+
+**Independent study.** [Revisit a catalyst comparison after changing the site inventory](research/Revisit-a-catalyst-comparison-after-changing-the-site-inventory.lingua#r_3SHNDWVXJAXPW8CFPWVSWFESNB). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -61,6 +66,16 @@ Select both endpoints of `#catalysis-and-reaction-science` learning assertions t
 *Verification evidence.* `check.sh` on this folder: `checked 23 .lingua file(s)` with no error lines. `links.py` on this folder alone: `23 files, 0 faults`; on the clone's whole `institute/trails/ergon`: `5471 files, 0 faults`. Every `@crs-` slug, 22 in all, occurs once under `institute/`; the 10 new Record ids came from the id generator. Calculations checked with independent `python3 -I` runs: k_H/k_D 6.9, order 1.50, apparent activation energy 43.8 kJ mol⁻¹; BET area 109 m² g⁻¹, dispersion 0.78 and 1.4 nm, Scherrer size 14 nm; dispersions 0.55, 0.22 and 0.11 and rates 2.8, 1.1 and 0.56 × 10⁻⁵ mol s⁻¹ g⁻¹; acid-site densities 0.41, 1.04 and 0.12 mmol g⁻¹; ΔΔG‡ 7.3, 11.4 and 13.1 kJ mol⁻¹; 57.7-fold and 10.1 kJ mol⁻¹; overpotentials 0.48 and 0.12 V, 387 and 413 nm, faradaic efficiency 94 %; reactor masses 288.2, 957.2 and 1914.5 kg isothermal (matching the analytical solution) and 114.0, 164.1 and 200.7 kg adiabatic with outlets 557.1, 602.9 and 613.1 K, confirmed by Simpson quadrature; coke burn 41.6 kmol O₂ and 16.4 GJ, palladium 8.5 mg kg⁻¹. Sources inspected on 2026-12-10: the IZA database home page and the MFI/MEL building-scheme PDF; the Nix book's chapter list and the section lists of its chapters 2 and 5. No experiment was performed.
 
 **Continue:** [Begin catalysis with a reaction, a rate and a pathway question](foundations/A-reaction-a-rate-and-a-pathway-question.lingua#r_47STKDSJ2WG9851DCRNQ6732BS).
+
+**Round 2 major branches — source completion, 2026-12-11.** The [source index](Sources.lingua#r_4RGPQS67CB5Y4J0G9DKAT1GKTJ) now supplies the physisorption report, three Academy scientific backgrounds, the FAU/MFI structures and the Gold Book definitions. Use these alongside the kinetics, characterization and packed-bed studies.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Trace a volcano plot back to its elementary steps](research/Trace-a-volcano-plot-back-to-its-elementary-steps.lingua#r_3X0VH48TTCHTKHHW3FD7NK3HT4) → [Fit a published microkinetic curve and test its denominator](research/Fit-a-published-microkinetic-curve-and-test-its-denominator.lingua#r_7EMK8W1PYTYYQXRNVFMY26B61W) → [Revisit a catalyst comparison after changing the site inventory](research/Revisit-a-catalyst-comparison-after-changing-the-site-inventory.lingua#r_3SHNDWVXJAXPW8CFPWVSWFESNB).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 19 local lessons in order. Its source index and reference Records are included among the 33 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_2BZF4DH3GCJ7M5V29Z3RKE0A0K
 
 Extension @catalysis-and-reaction-science "lince.vocabulary" {

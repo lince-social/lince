@@ -1,3 +1,14 @@
+Import "research/Review-the-reproducibility-of-a-benign-synthesis-claim.lingua"
+Import "research/Reconcile-a-published-esterification-with-a-competing-process-boundary.lingua"
+Import "research/Compare-route-trees-when-a-planning-score-ignores-purification.lingua"
+Import "methods/Investigate-two-ethyl-acetate-route-accounts.lingua"
+Import "methods/Carry-a-route-from-a-flask-model-into-a-flow-balance.lingua"
+Import "methods/Change-the-evidence-when-the-target-becomes-a-solid.lingua"
+Import "methods/Trace-atoms-through-a-ring-construction.lingua"
+Import "methods/Measure-stereochemical-success-separately-from-recovery.lingua"
+Import "methods/Price-a-protection-and-oxidation-detour.lingua"
+Import "methods/Choose-which-carbon-bond-to-make-last.lingua"
+Import "methods/Disconnect-a-benign-ester-and-balance-the-fragments.lingua"
 Import "Sources.lingua"
 Import "foundations/A-target-a-route-and-a-resource-question.lingua"
 Import "foundations/Amounts-limiting-reagents-and-yields.lingua"
@@ -7,12 +18,14 @@ Import "foundations/Work-up-extraction-crystallization-and-chromatography.lingua
 Import "foundations/Identity-purity-and-characterization.lingua"
 Import "foundations/Green-metrics-safety-and-reproducible-procedures.lingua"
 
-Chemical synthesis (@chemical-synthesis: 0, is #chapter, #outline, #chemical-synthesis "foundations/A-target-a-route-and-a-resource-question.lingua#r_59VCCWRY9QJ7NP8GK2SVHK9D4X") { r_1S4CW5J8B3T70QVRNPJHD7HR6A
+Chemical synthesis (@chemical-synthesis: 0, is #chapter, #chemical-synthesis "foundations/A-target-a-route-and-a-resource-question.lingua#r_59VCCWRY9QJ7NP8GK2SVHK9D4X") { r_1S4CW5J8B3T70QVRNPJHD7HR6A
 Chemical synthesis constructs substances through planned sequences of transformations. The material covers route design, selectivity, reaction conditions, separation, purification, characterisation, and reproducibility across chemical families, connecting a desired molecule or material to the resources and decisions needed to obtain it.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin chemical synthesis with a target, a route and a resource question](foundations/A-target-a-route-and-a-resource-question.lingua#r_59VCCWRY9QJ7NP8GK2SVHK9D4X). The route assumes general chemistry and an introduction to organic structures; reaction chemistry itself is read in the shared organic chemistry textbook. It follows one decision chain, target, route, amounts, selectivity, conditions, purification, characterization and the judgement of a route by waste, safety and reproducibility, using a benign esterification as the running numerical example. It is a planning and reasoning foundation: laboratory practice belongs to supervised courses, and no procedure here is a recipe.
+
+**Independent study.** [Review the reproducibility of a benign synthesis claim](research/Review-the-reproducibility-of-a-benign-synthesis-claim.lingua#r_4X4FWH292G4876JNV54FTGAENC). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -42,6 +55,20 @@ Select both endpoints of `#chemical-synthesis` learning assertions to follow thi
 *Verification evidence.* On 2026-12-10 `lince lingua check` on this folder printed `checked 13 .lingua file(s)` with no errors. The link checker reported 13 files, 0 faults on this folder; on the whole `ergon` tree it reported only the 513 pre-existing duplicate-id faults elsewhere, none involving these files. Every new `@csy-` slug occurs once under `institute/`, and every new Record id came from the id generator. Calculations checked independently in Python with standard atomic weights: overall yields 37.7 % and 52.2 %; molar masses 60.05, 46.07 and 88.11 g mol⁻¹, 99.9 mmol of acid, 9.21 g of ethanol, the 8.80 g theoretical and 67.0 % isolated yield; ee 84 %, the tenfold rate ratio for 5.7 kJ mol⁻¹ and 11.4 kJ mol⁻¹ for 99 : 1; equilibrium conversions 2/3 and 0.845 with K = 4; the Arrhenius factor 3.19; extraction 80 %, 88.9 % and the 98.2 % limit, Rf 0.40; mass fractions C 54.53 %, H 9.15 %, O 36.32 % and the 95 : 5 mixture at C 54.41 %, H 9.35 %; atom economy 83.0 % and E-factor 11.8. Sources inspected: the MIT 5.301 and 5.512 course pages, the Nichols book page, the SciELO page of the Lenardão article, and for the shared McMurry textbook its section 9.9. Not inspected: the individual Digital Lab Techniques Manual videos, the Nichols section bodies, the 5.512 reading lists, the CHEM21 solvent guide and the ACS twelve-principles page, whose hosts refused automated access or returned an empty page. No experiment was performed.
 
 **Continue:** [Begin chemical synthesis with a target, a route and a resource question](foundations/A-target-a-route-and-a-resource-question.lingua#r_59VCCWRY9QJ7NP8GK2SVHK9D4X).
+
+**Round 2 major branches — 2026-12-11.**
+
+[Disconnect a benign ester and balance the fragments](methods/Disconnect-a-benign-ester-and-balance-the-fragments.lingua#r_69FTKQ2BQGCG3FCXHN3BHQAT6H) → [Choose which carbon bond to make last](methods/Choose-which-carbon-bond-to-make-last.lingua#r_1FDP6AE9AHNEEZZG00STAYCKXV) → [Price a protection and oxidation detour](methods/Price-a-protection-and-oxidation-detour.lingua#r_1RAYJYQ00Z842HWFG4QK8AMRQT) → [Measure stereochemical success separately from recovery](methods/Measure-stereochemical-success-separately-from-recovery.lingua#r_3MBZN039W44T4S8DBV5Q2F7FYG) → [Trace atoms through a ring construction](methods/Trace-atoms-through-a-ring-construction.lingua#r_7B4QPR6FWQZTSXV8WHDVSPWJAR) → [Change the evidence when the target becomes a solid](methods/Change-the-evidence-when-the-target-becomes-a-solid.lingua#r_0FVP93ZNFGF3A70CFF2B9PV39R) → [Carry a route from a flask model into a flow balance](methods/Carry-a-route-from-a-flask-model-into-a-flow-balance.lingua#r_1K3FRCE4C1VQFC6FSFNCFZGXFS) → [Investigate two ethyl acetate route accounts](methods/Investigate-two-ethyl-acetate-route-accounts.lingua#r_4BG0K7TAMMRD6YX9C9TZXRRJYR).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Compare route trees when a planning score ignores purification](research/Compare-route-trees-when-a-planning-score-ignores-purification.lingua#r_079WBRJRPR08XX116SSC6XJHFH) → [Reconcile a published esterification with a competing process boundary](research/Reconcile-a-published-esterification-with-a-competing-process-boundary.lingua#r_0F1KDP8W0WXH1PRKVJ8EMEHFKZ) → [Review the reproducibility of a benign synthesis claim](research/Review-the-reproducibility-of-a-benign-synthesis-claim.lingua#r_4X4FWH292G4876JNV54FTGAENC).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 18 local lessons in order. Its source index and reference Records are included among the 25 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_1S4CW5J8B3T70QVRNPJHD7HR6A
 
 Extension @chemical-synthesis "lince.vocabulary" {

@@ -1,0 +1,13 @@
+Import "../Polymer-chemistry.lingua"
+
+Compare elastic networks and relaxing melts (@polymer-chemistry-compare-elastic-networks-and-relaxing-melts: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Investigate-crystallization-kinetics-and-an-apparent-induction-period.lingua#r_6G1016YWKDJV83F7491H6V9818") { r_2EVVTJSWZTNH9M7RFSBVC2EHRW
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read sections 4.3, 4.8 and 4.9 on polymer properties.
+
+An ideal rubber with 100 mol/m³ elastically active strands has G = νRT ≈ 248 kPa at 298 K. A Maxwell melt can have the same short-time modulus but relax as exp(−t/τ). At t = τ it retains 36.8 percent of an initial step stress. Heating can shift relaxation times as well as change morphology.
+
+**Work:** Construct two stress-relaxation curves with identical initial modulus. Name a crystallization or degradation signature that invalidates simple time–temperature shifting.
+
+**Return:** [Polymer chemistry](../Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y).
+
+**Continue:** [Investigate crystallization kinetics and an apparent induction period](Investigate-crystallization-kinetics-and-an-apparent-induction-period.lingua#r_6G1016YWKDJV83F7491H6V9818).
+} r_2EVVTJSWZTNH9M7RFSBVC2EHRW

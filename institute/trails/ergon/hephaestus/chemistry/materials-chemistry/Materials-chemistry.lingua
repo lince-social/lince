@@ -1,3 +1,14 @@
+Import "research/Audit-a-material-substitution-with-functional-and-recovery-constraints.lingua"
+Import "research/Read-a-computational-materials-entry-with-a-competing-phase.lingua"
+Import "research/Test-an-energy-material-against-charge-and-heat-balances.lingua"
+Import "methods/Investigate-a-composition-from-its-unit-cell-and-density.lingua"
+Import "methods/Connect-a-composite-interface-to-a-bulk-measurement.lingua"
+Import "methods/Distinguish-layered-carbon-from-a-porous-framework.lingua"
+Import "methods/Separate-electronic-and-ionic-charge-transport.lingua"
+Import "methods/Track-film-growth-by-mass-and-thickness.lingua"
+Import "methods/Refine-diffraction-peaks-against-competing-models.lingua"
+Import "methods/Read-a-site-occupancy-in-a-crystal-structure.lingua"
+Import "methods/Read-a-tie-line-in-an-oxide-phase-diagram.lingua"
 Import "Sources.lingua"
 Import "foundations/What-materials-chemistry-asks-composition-structure-processing-property.lingua"
 Import "foundations/Crystal-structures-unit-cells-packing-and-density.lingua"
@@ -9,12 +20,14 @@ Import "properties/Bands-band-gaps-semiconductors-and-doping.lingua"
 Import "properties/Glasses-network-formers-modifiers-and-the-glass-transition.lingua"
 Import "properties/Nanomaterials-and-porous-solids-surface-confinement-and-molecular-sieves.lingua"
 
-Materials chemistry (@materials-chemistry: 0, is #chapter, #outline, #materials-chemistry "foundations/What-materials-chemistry-asks-composition-structure-processing-property.lingua#r_4PMVXAG606D1VVEAFNZRK0ZN7Z") { r_2G5TKKDT0YSYRYEQ62MCTXS6A1
+Materials chemistry (@materials-chemistry: 0, is #chapter, #materials-chemistry "foundations/What-materials-chemistry-asks-composition-structure-processing-property.lingua#r_4PMVXAG606D1VVEAFNZRK0ZN7Z") { r_2G5TKKDT0YSYRYEQ62MCTXS6A1
 Materials chemistry designs and investigates substances whose composition and structure produce useful properties. The material connects synthesis, phase behaviour, defects, interfaces, and characterisation across metals, ceramics, glasses, composites, electronic materials, and functional substances used in technological systems.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [What materials chemistry asks: composition, structure, processing and properties](foundations/What-materials-chemistry-asks-composition-structure-processing-property.lingua#r_4PMVXAG606D1VVEAFNZRK0ZN7Z). The route assumes general chemistry and the inorganic chemistry foundation (periodic trends, ionic solids and lattice energies, coordination and crystal field ideas), and it leans on the developed materials-engineering subject for crystallographic geometry, diffusion mathematics, band theory and processing, linking those Records instead of repeating them. Its own emphasis is chemical: how composition and bonding set structure, how defects and nonstoichiometry arise and are written, how solids are synthesised by solid-state and solution routes, and how chemistry sets band gaps, glass networks and the behaviour of nanoscale and porous solids. Each lesson has an original worked example with checked numbers, and the Work sections use the Crystallography Open Database and data tables.
+
+**Independent study.** [Audit a material substitution with functional and recovery constraints](research/Audit-a-material-substitution-with-functional-and-recovery-constraints.lingua#r_387ZTPTDAH1AA0CV8K1BHBPMX1). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -37,6 +50,20 @@ Materials chemistry designs and investigates substances whose composition and st
 *Decisions recorded.* Materials engineering, Codex's developed subject, already teaches crystallographic geometry, diffusion mathematics, band theory, defect equilibria, phase diagrams and processing in depth; this route links those Records and keeps to the chemistry, so phase diagrams and the lever rule are deferred to round 2 and taught there from the chemical side. Lattice parameters, the NaCl Schottky enthalpy, band gaps, the intrinsic carrier concentration of silicon and the illustrative diffusion coefficient are typical literature values quoted by the author and labelled as such; the Work sections ask the reader to check them in the Crystallography Open Database and data tables. The QNEsc thematic issue's year is given only as about 2001 because no official page shows it. No sensitive stop was needed.
 
 *Verification evidence.* The CI-built `lince lingua check` on this folder printed `checked 17 .lingua file(s)` with no error lines. `links.py` reported 0 faults for this folder alone; on the whole `ergon` tree its only faults were the pre-existing duplicate ids between `gaia/nutrition/Nutrition-needs.lingua` and `Nutrition-needs_1.lingua`, none involving this folder. Every new `@matc-` slug occurs once under `institute/`. Calculations checked with python3 (CODATA N_A, k_B; hc = 1239.84 eV nm): silicon 4.994 × 10²² atoms cm⁻³ and 4.99 × 10¹⁶ cm⁻³ at 1 ppm; NaCl density 2.164 g cm⁻³, copper 8.935 g cm⁻³, packing fractions 0.7405 and 0.6802; NaCl (200) at 2θ = 31.70° and (220) at 45.45° with d = 199.4 pm; Schottky fractions 5.69 × 10⁻⁸ (800 K) and 1.60 × 10⁻⁶ (1000 K); wüstite charge balance 2.00; diffusion length 20.8 µm in 12 h, 0.028 h for 1 µm; TEOS 34.67 g and ethanol 30.67 g per 10.0 g silica; absorption edges 1107 nm (Si) and 365 nm (GaN); non-bridging oxygens 0.667 per Si at 25 mol % Na₂O; specific surface area 272.7 m² g⁻¹, surface-shell fraction 0.271. Sources inspected on 2026-12-10: the MIT 3.091 course page, syllabus and lecture titles; the DoITPoMS library and two packages' section lists; the Wikibook's chapters 8, 10 and 11 section lists; OpenStax 10.5 and 10.6 headings; the COD home page and bibliography file; the QNEsc caderno page. Not inspected: the bodies and items listed in the sources index.
+
+**Round 2 major branches — 2026-12-11.**
+
+[Read a tie line in an oxide phase diagram](methods/Read-a-tie-line-in-an-oxide-phase-diagram.lingua#r_29E6RBPDGMZKT57S57JNP0W0EB) → [Read a site occupancy in a crystal structure](methods/Read-a-site-occupancy-in-a-crystal-structure.lingua#r_7JBH6JS3HBKB5MYBW7A9GDN643) → [Refine diffraction peaks against competing models](methods/Refine-diffraction-peaks-against-competing-models.lingua#r_5QET1HRB64A2Y95PBW8GVH3D5R) → [Track film growth by mass and thickness](methods/Track-film-growth-by-mass-and-thickness.lingua#r_18GTMVDACE60KZYR8GJ1C8XANF) → [Separate electronic and ionic charge transport](methods/Separate-electronic-and-ionic-charge-transport.lingua#r_0NGH4N88S5Z8WHMCEKV3SJYTCJ) → [Distinguish layered carbon from a porous framework](methods/Distinguish-layered-carbon-from-a-porous-framework.lingua#r_0P8J67R2GPH0JBVRAG3DNVV5QJ) → [Connect a composite interface to a bulk measurement](methods/Connect-a-composite-interface-to-a-bulk-measurement.lingua#r_0TZ6TYVEAHP1CXA7XBTEZ3Y3KM) → [Investigate a composition from its unit cell and density](methods/Investigate-a-composition-from-its-unit-cell-and-density.lingua#r_5691AAYYNK1B9ZMBRSBZ7HWVX5).
+
+The investigation closes the undergraduate block. Its outputs form the evidence for the advanced studies below.
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Test an energy material against charge and heat balances](research/Test-an-energy-material-against-charge-and-heat-balances.lingua#r_7076DBWKZHKNRCVR49N1YXS81X) → [Read a computational materials entry with a competing phase](research/Read-a-computational-materials-entry-with-a-competing-phase.lingua#r_61F2V0KN5PGCRGGZZMZXGRYHVW) → [Audit a material substitution with functional and recovery constraints](research/Audit-a-material-substitution-with-functional-and-recovery-constraints.lingua#r_387ZTPTDAH1AA0CV8K1BHBPMX1).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 20 local lessons in order. Its source index and reference Records are included among the 28 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_2G5TKKDT0YSYRYEQ62MCTXS6A1
 
 Extension @materials-chemistry "lince.vocabulary" {

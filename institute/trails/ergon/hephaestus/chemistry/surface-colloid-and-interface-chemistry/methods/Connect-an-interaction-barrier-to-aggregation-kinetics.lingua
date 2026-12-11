@@ -1,0 +1,13 @@
+Import "../Surface-colloid-and-interface-chemistry.lingua"
+
+Connect an interaction barrier to aggregation kinetics (@surface-colloid-and-interface-chemistry-connect-an-interaction-barrier-to-aggregation-kinetics: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V", #surface-colloid-and-interface-chemistry "Distinguish-coalescence-from-droplet-ripening.lingua#r_1XCVHCQS04ZWB2T57VSNDR78ZK") { r_0K3RRGT69RDV8P2C9ZTJQF7MGE
+**Read:** [Measurement and interpretation of electrokinetic phenomena — Delgado and colleagues](../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V). Read the report's discussion of charge distributions and compare it to the foundation lesson on colloidal stability.
+
+A DLVO picture adds screened repulsion and van der Waals attraction. A barrier of 8 kBT has a simple single-barrier Boltzmann factor exp(−8) ≈ 0.000335. The full stability ratio depends on the separation-dependent interaction and hydrodynamics. A polymer layer can contribute steric repulsion while free polymer can generate depletion attraction.
+
+**Work:** Given dn/dt = −kn² with apparent k including the collision-count convention, integrate to find the half-time. Predict the sign of a barrier change when added salt screens repulsion and state what observation would challenge that prediction.
+
+**Return:** [Surface, colloid, and interface chemistry](../Surface-colloid-and-interface-chemistry.lingua#r_283WEVYXRT7XXK6HGPV7JPN9YX).
+
+**Continue:** [Distinguish coalescence from droplet ripening](Distinguish-coalescence-from-droplet-ripening.lingua#r_1XCVHCQS04ZWB2T57VSNDR78ZK).
+} r_0K3RRGT69RDV8P2C9ZTJQF7MGE

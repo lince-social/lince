@@ -1,0 +1,13 @@
+Import "../Materials-chemistry.lingua"
+
+Test an energy material against charge and heat balances (@materials-chemistry-test-an-energy-material-against-charge-and-heat-balances: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS", #materials-chemistry "Read-a-computational-materials-entry-with-a-competing-phase.lingua#r_61F2V0KN5PGCRGGZZMZXGRYHVW") { r_7076DBWKZHKNRCVR49N1YXS81X
+**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Read the defect and electronic materials topics and bring the phase and transport balances from R2.
+
+For one electron per 150 g/mol formula unit the theoretical charge is F/(3.6 × 150) = 178.7 mAh/g of active material. At 80 percent active material and 75 percent utilization the electrode-level result becomes 107.2 mAh/g before including cell hardware. For a thermoelectric leg, ZT = S²σT/κ also joins electronic and thermal properties on one basis.
+
+**Work:** Explain how adding an electronically conducting phase can improve utilization while reducing the active fraction. Give independent controls for a photocurrent or catalyst improvement claim.
+
+**Return:** [Materials chemistry](../Materials-chemistry.lingua#r_2G5TKKDT0YSYRYEQ62MCTXS6A1).
+
+**Continue:** [Read a computational materials entry with a competing phase](Read-a-computational-materials-entry-with-a-competing-phase.lingua#r_61F2V0KN5PGCRGGZZMZXGRYHVW).
+} r_7076DBWKZHKNRCVR49N1YXS81X

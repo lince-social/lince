@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Disconnect a benign ester and balance the fragments (@chemical-synthesis-disconnect-a-benign-ester-and-balance-the-fragments: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Choose-which-carbon-bond-to-make-last.lingua#r_1FDP6AE9AHNEEZZG00STAYCKXV") { r_69FTKQ2BQGCG3FCXHN3BHQAT6H
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read the course description on strategic bond construction alongside the foundation ester example.
+
+Draw ethyl acetate. Cutting its acyl–oxygen bond identifies acid and alcohol equivalents. A retrosynthetic arrow proposes a question about feasibility. It carries neither evidence of selectivity nor a yield. Summing C₂H₄O₂ and C₂H₆O and subtracting water recovers C₄H₈O₂.
+
+**Work:** Compare this cut to one at the ethyl C–C bond. Mark the connectivity each proposal must establish and explain what independent feasibility evidence the latter needs.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Choose which carbon bond to make last](Choose-which-carbon-bond-to-make-last.lingua#r_1FDP6AE9AHNEEZZG00STAYCKXV).
+} r_69FTKQ2BQGCG3FCXHN3BHQAT6H

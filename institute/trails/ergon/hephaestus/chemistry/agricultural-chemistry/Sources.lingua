@@ -1,3 +1,4 @@
+Import "sources/SBCS-regional-manual.lingua"
 Import "sources/Digging-into-Canadian-Soils.lingua"
 Import "sources/Plant-Nutrition-for-Food-Security-FAO.lingua"
 Import "sources/Manual-de-Metodos-de-Analise-de-Solo-Embrapa.lingua"
@@ -33,4 +34,6 @@ Shared sources reused rather than duplicated: [Chemistry 2e — Flowers, Theopol
 Access, licence and bibliographic details were checked on 2026-12-10 where the hosts allowed automated access; each Record states what was and was not inspected. The Manual de Calagem e Adubação para os Estados do Rio Grande do Sul e de Santa Catarina of the SBCS Núcleo Regional Sul, the regional recommendation manual for the owner's region, could not be located as an inspectable official copy on that date and is deliberately not listed; add it when an authorized copy is inspected. A second search on 2026-12-10, in round 2, again found no official copy of the 2016 manual; Infoteca holds only its 1987 predecessor. The Embrapa irrigated-rice book added in round 2 supplies regional southern Brazilian reading meanwhile. Books, PDFs and database tables stay external.
 
 **Return:** [Agricultural chemistry](Agricultural-chemistry.lingua#r_4Z3HRB4QQ6R3KV3CC0MT7GD63X).
+
+[Manual de calagem e adubação para os estados do RS e de SC](sources/SBCS-regional-manual.lingua#r_2354AXJ6GWHQ9XWNATA8JGGCT4).
 } r_0SEKM7BY99TA58HAXR1TNXM577

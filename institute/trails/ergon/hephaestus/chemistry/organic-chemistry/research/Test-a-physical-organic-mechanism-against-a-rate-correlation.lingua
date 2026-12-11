@@ -1,0 +1,13 @@
+Import "../Organic-chemistry.lingua"
+
+Test a physical organic mechanism against a rate correlation (@organic-chemistry-test-a-physical-organic-mechanism-against-a-rate-correlation: 0, is #chapter, #part-of @organic-chemistry, #source "../sources/MIT-Organic-Chemistry-II-5-13.lingua#r_7A02KXAPVCHJS4V34R947MVYFT", #organic-chemistry "Reaudit-the-structural-evidence-in-a-Brazilian-NMR-study.lingua#r_3WSRKYQA9QXBX6TJ6AZJ0RAR8J") { r_30Q05CTK2PP6XWPDD8ERFBF3XY
+**Read:** [Organic Chemistry II — MIT 5.13, Fall 2006, Berkowski and Jamison](../sources/MIT-Organic-Chemistry-II-5-13.lingua#r_7A02KXAPVCHJS4V34R947MVYFT). Read the reaction and structure topics and revisit the catalytic-cycle discussion in the undergraduate route.
+
+In log₁₀(kX/kH) = ρσ a tenfold rate increase at σ = +0.50 gives ρ = +2 under the fitted line. A change of slope can reflect a mechanism change, differing rate control, or inconsistent conditions. A primary isotope effect adds evidence of bond involvement but rarely identifies a unique transition state. The sign of ρ is meaningful only with the chosen substituent constants.
+
+**Work:** Build two parallel-step rate models that give curvature. Mark which additional rate or intermediate measurement would distinguish them and what a route planner could infer about selectivity.
+
+**Return:** [Organic chemistry](../Organic-chemistry.lingua#r_6HKENEEN1T52PB3XZ1H3FZNTW8).
+
+**Continue:** [Reaudit the structural evidence in a Brazilian NMR study](Reaudit-the-structural-evidence-in-a-Brazilian-NMR-study.lingua#r_3WSRKYQA9QXBX6TJ6AZJ0RAR8J).
+} r_30Q05CTK2PP6XWPDD8ERFBF3XY

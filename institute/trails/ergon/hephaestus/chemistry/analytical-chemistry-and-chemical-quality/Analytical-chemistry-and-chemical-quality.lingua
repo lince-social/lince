@@ -1,3 +1,7 @@
+Import "research/Audit-an-analytical-method-against-the-decision-it-must-support.lingua"
+Import "research/Challenge-a-spectral-calibration-with-genuinely-independent-samples.lingua"
+Import "research/Distinguish-laboratory-bias-from-an-assigned-value-error.lingua"
+Import "research/Propagate-uncertainty-from-calibration-to-a-reported-concentration.lingua"
 Import "Sources.lingua"
 Import "foundations/An-analytical-question-a-sample-and-a-decision.lingua"
 Import "foundations/From-a-lot-to-a-test-portion.lingua"
@@ -18,12 +22,14 @@ Import "data/Chemometrics-multivariate-calibration-and-control-charts.lingua"
 Import "quality/Stability-studies-and-impurity-profiling.lingua"
 Import "quality/Reference-materials-and-process-analytical-technology.lingua"
 
-Analytical chemistry and chemical quality (@analytical-chemistry-and-chemical-quality: 0, is #chapter, #outline, #analytical-chemistry-and-chemical-quality "foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98") { r_3V0905NECJBCEAMDCBNNXF7KK1
+Analytical chemistry and chemical quality (@analytical-chemistry-and-chemical-quality: 0, is #chapter, #analytical-chemistry-and-chemical-quality "foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98") { r_3V0905NECJBCEAMDCBNNXF7KK1
 Analytical chemistry determines what substances are present, how much is present, and how confidently that can be established. This material connects sampling, separations, spectroscopy, electroanalysis, mass spectrometry, and method selection with purity, impurities, stability, reference materials, method validation, and measurement uncertainty, following chemical questions into dependable supplies and clearly defined acceptance criteria.
 
 **Parent:** [Chemistry — substances, transformations, and evidence](../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0).
 
 **Where to begin.** Start with [Begin analytical chemistry with a question, a sample and a decision](foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98). The route assumes general chemistry's amounts, solutions and equilibria and introduces the statistics it uses. It follows one result from the decision that needs it, through sampling, calibration, limits and selectivity, to validation and the conformity decision, and hands over to the shared metrology lessons where they already go deeper. David Harvey's open Analytical Chemistry 2.1 is the sustained textbook; a Brazilian review in Portuguese supplies the validation vocabulary used in Brazil.
+
+**Independent study.** [Audit an analytical method against the decision it must support](research/Audit-an-analytical-method-against-the-decision-it-must-support.lingua#r_0PS6ASA35YKBQ8YVNHE3XCGFM7). The foundation and undergraduate routes above lead into the research sequence recorded below.
 
 | Reading area | Records |
 | --- | --- |
@@ -67,6 +73,14 @@ Select both endpoints of `#analytical-chemistry-and-chemical-quality` learning a
 *Round-1 gap closed.* The round-1 record that ANVISA validation documents were "named but not listed until inspected" is answered for RDC 166/2017, now inspected and listed; INMETRO's guidance remains open.
 
 **Continue:** [Begin analytical chemistry with a question, a sample and a decision](foundations/An-analytical-question-a-sample-and-a-decision.lingua#r_20YCCK38DA2KHWGS9809GS5N98).
+
+**Round 3 advanced and independent work — 2026-12-11.**
+
+[Propagate uncertainty from calibration to a reported concentration](research/Propagate-uncertainty-from-calibration-to-a-reported-concentration.lingua#r_799FTRA5VPGYYMJ46MKKBYRSNX) → [Distinguish laboratory bias from an assigned-value error](research/Distinguish-laboratory-bias-from-an-assigned-value-error.lingua#r_5ZHTQ1NH4N4343QJTKM5J270W1) → [Challenge a spectral calibration with genuinely independent samples](research/Challenge-a-spectral-calibration-with-genuinely-independent-samples.lingua#r_01J20B1JCH3EJDC7S0S8EJGD65) → [Audit an analytical method against the decision it must support](research/Audit-an-analytical-method-against-the-decision-it-must-support.lingua#r_0PS6ASA35YKBQ8YVNHE3XCGFM7).
+
+Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
+
+**Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 22 local lessons in order. Its source index and reference Records are included among the 35 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
 } r_3V0905NECJBCEAMDCBNNXF7KK1
 
 Extension @analytical-chemistry-and-chemical-quality "lince.vocabulary" {

@@ -1,0 +1,13 @@
+Import "../Theoretical-and-computational-chemistry.lingua"
+
+Verify a stationary point with a Hessian (@theoretical-and-computational-chemistry-verify-a-stationary-point-with-a-hessian: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9", #theoretical-and-computational-chemistry "Translate-molecular-modes-into-thermochemistry.lingua#r_370839G793W7G82EF080J63VHG") { r_5699CBWMKNX41F2RFSC90JZMKX
+**Read:** [Psi4 — open-source quantum chemistry](../sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9). Read the documentation pointers to geometry optimization and frequency calculations.
+
+Zero gradient permits both a minimum and a saddle. One genuine negative mass-weighted curvature indicates a first-order saddle. A frequency near zero can instead reflect poor convergence or projected rotation. For a nonlinear triatomic molecule six rigid motions leave three normal modes.
+
+**Work:** Classify three imaginary-mode patterns and inspect displacement vectors. Specify the endpoint check required before assigning a saddle to a proposed reaction.
+
+**Return:** [Theoretical and computational chemistry](../Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
+
+**Continue:** [Translate molecular modes into thermochemistry](Translate-molecular-modes-into-thermochemistry.lingua#r_370839G793W7G82EF080J63VHG).
+} r_5699CBWMKNX41F2RFSC90JZMKX

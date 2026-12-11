@@ -1,0 +1,15 @@
+Import "../Medicinal-and-pharmaceutical-chemistry.lingua"
+
+Critique a published target or structure–activity claim (@medicinal-and-pharmaceutical-chemistry-critique-a-published-target-or-structure-activity-claim: 0, is #chapter, #part-of @medicinal-and-pharmaceutical-chemistry, #source "../sources/Guide-to-PHARMACOLOGY-IUPHAR-BPS.lingua#r_5JVHCBHQBT9RT5HGSTVFBH9N8W") { r_0QDNX31P8J6XK2DW6DHRBKTWHD
+**Read:** [Guide to PHARMACOLOGY — IUPHAR and BPS](../sources/Guide-to-PHARMACOLOGY-IUPHAR-BPS.lingua#r_5JVHCBHQBT9RT5HGSTVFBH9N8W). Read the guide's assay references for caffeine or another documented benign example. Select measurements reported on the same target and interaction type.
+
+Unit conversion precedes comparing potencies: 2 µM and 500 nM differ fourfold. Treating a binding Ki and a functional EC50 as direct replicates can fabricate a trend even after the units agree. Repeated wells quantify within-assay variability, and shared chemical series can inflate validation performance. Trace any quoted target label back to the original assay and its controls.
+
+Reconstruct a small matched comparison, hold one analogue out and state uncertainty or its absence. Then check which quality records would be needed to compare lots across studies: identity, assay, degradation, handling and documented deviations. A compliant release result and a receptor assay answer distinct questions.
+
+**Work:** Deliver identifiers, original measurement conditions, an independent conversion and a revised claim with an explicit boundary on transfer across assays. Include the route to the monograph and a dated critical appraisal.
+
+**Return:** [Medicinal and pharmaceutical chemistry](../Medicinal-and-pharmaceutical-chemistry.lingua#r_22JVJTJ7A7PR682QABEE1X42CG).
+
+**Continue:** [Chemistry — substances, transformations, and evidence](../../Chemistry.lingua#r_2NWJY1HCKPBM4T6YQSDHN8S3S0) to choose a related subject.
+} r_0QDNX31P8J6XK2DW6DHRBKTWHD

@@ -1,3 +1,10 @@
+Import "sources/Invertase-1913.lingua"
+Import "sources/Gold-Book-catalysis.lingua"
+Import "sources/IZA-channel-comparison.lingua"
+Import "sources/Nobel-chemistry-2021.lingua"
+Import "sources/Nobel-chemistry-2018.lingua"
+Import "sources/Nobel-chemistry-2001.lingua"
+Import "sources/IUPAC-physisorption.lingua"
 Import "sources/Benchmarking-in-Catalysis-Bligaard.lingua"
 Import "sources/Surface-Science-Nix.lingua"
 Import "sources/Quimica-OpenStax-Catalise.lingua"
@@ -21,4 +28,18 @@ Shared sources reused: [Chemical and Biological Reaction Engineering — MIT 10.
 The IUPAC Gold Book definitions of catalyst and turnover frequency, and Johnson and Goody's 2011 translation of the 1913 Michaelis–Menten paper, were sought on 2026-12-10, but the hosts refused automated access, so neither is listed as an inspected source. Each Record states what was and was not inspected. Media stay external.
 
 **Return:** [Catalysis and reaction science](Catalysis-and-reaction-science.lingua#r_2BZF4DH3GCJ7M5V29Z3RKE0A0K).
+
+[Physisorption and the interpretation of pore size — Thommes and colleagues](sources/IUPAC-physisorption.lingua#r_404DCB0MV19165F27TX0CSYJVX).
+
+[Catalytic asymmetric synthesis — Royal Swedish Academy of Sciences](sources/Nobel-chemistry-2001.lingua#r_4QWXVHTNB8DKYQXSTTEP1S5AY1).
+
+[Directed evolution of enzymes and binding proteins — Royal Swedish Academy of Sciences](sources/Nobel-chemistry-2018.lingua#r_4ZZDH4GJ2Y9JRY6SA23E84W3KH).
+
+[Enamine and iminium ion mediated organocatalysis — Royal Swedish Academy of Sciences](sources/Nobel-chemistry-2021.lingua#r_0KAYC6ET0SHE7ZZTS92SWKCECB).
+
+[Framework openings in faujasite and ZSM-5 — IZA Structure Commission](sources/IZA-channel-comparison.lingua#r_0Z4F9DZNSR6Z8T8NA3XNXPKC90).
+
+[Catalyst and turnover frequency — IUPAC Gold Book](sources/Gold-Book-catalysis.lingua#r_0FVYECZ5AMCREW2YA0XWDYEGSV).
+
+[Invertase progress curves from Michaelis and Menten](sources/Invertase-1913.lingua#r_5QE2Y8JN8REHK3M9JEYDMA9ZJM).
 } r_4RGPQS67CB5Y4J0G9DKAT1GKTJ

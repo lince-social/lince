@@ -1,0 +1,13 @@
+Import "../Chemical-synthesis.lingua"
+
+Reconcile a published esterification with a competing process boundary (@chemical-synthesis-reconcile-a-published-esterification-with-a-competing-process-boundary: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/Ethyl-acetate-separation.lingua#r_2SKNWR8S6Z8Z1KRKGXWPPQZM55", #chemical-synthesis "Review-the-reproducibility-of-a-benign-synthesis-claim.lingua#r_4X4FWH292G4876JNV54FTGAENC") { r_0F1KDP8W0WXH1PRKVJ8EMEHFKZ
+**Read:** [Ethyl acetate production by Fischer esterification and complete separation](../sources/Ethyl-acetate-separation.lingua#r_2SKNWR8S6Z8Z1KRKGXWPPQZM55). Read the abstract on the complete separation sequence and identify the limiting reactant and separation operations.
+
+The published account uses acetic acid excess and names water adsorption and extractive distillation. Contrast it with a stoichiometric model: one mole of acid plus one mole of ethanol has theoretical product 88.11 g from 106.12 g reactants, or 83.0 percent atom economy. With two moles of acid per mole of ethanol, the same theoretical product divided by charged reactant mass is 53.0 percent. This second number measures a different boundary and cannot replace atom economy.
+
+**Work:** Prepare three ledgers for reaction, isolated product and regenerated separation media. Mark unknown recycle losses explicitly. Recover the theoretical ratio from the elemental balance and compare with the R2 mass-intensity ranking.
+
+**Return:** [Chemical synthesis](../Chemical-synthesis.lingua#r_1S4CW5J8B3T70QVRNPJHD7HR6A).
+
+**Continue:** [Review the reproducibility of a benign synthesis claim](Review-the-reproducibility-of-a-benign-synthesis-claim.lingua#r_4X4FWH292G4876JNV54FTGAENC).
+} r_0F1KDP8W0WXH1PRKVJ8EMEHFKZ

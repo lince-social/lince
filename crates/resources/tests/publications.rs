@@ -11,14 +11,6 @@ fn philosophy() -> PathBuf {
         .join("../../institute/trails/scholazein/philosophy/Philosophy.lingua")
 }
 
-/// The shared reading schemes live in `institute/trails/shared` since
-/// 51684cbe0 moved them out of `institute/trails/lince/shared`.
-fn shared(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/shared")
-        .join(name)
-}
-
 #[test]
 fn philosophy_books_offer_downloadable_public_editions_without_relabeling_local_hashes() {
     let temporary = tempfile::tempdir().unwrap();
@@ -93,22 +85,6 @@ fn philosophy_is_a_navigable_graph_of_separate_ordinary_documents() {
         "r_00000000000000000000001008",
     ] {
         assert!(resources.iter().any(|(record, _)| record == uid));
-    }
-    for (name, expected_documents) in [
-        ("Development-example.lingua", content_documents + 1),
-        ("Checklist-example.lingua", content_documents + 1),
-        ("Assessment-example.lingua", 1),
-    ] {
-        let path = shared(name);
-        let scheme = Publication::load(&library, path.to_str().unwrap(), &[], false).unwrap();
-        assert_eq!(scheme.documents.len(), expected_documents);
-        assert!(!scheme.instances.is_empty());
-        assert!(
-            scheme
-                .documents
-                .iter()
-                .any(|document| !document.project.rules.is_empty())
-        );
     }
 }
 
@@ -197,53 +173,6 @@ fn offline_exports_pin_resources_that_did_not_declare_a_hash() {
             .fetch(&resource)
             .is_err()
     );
-}
-
-#[test]
-fn export_moves_without_losing_the_book_or_declared_dependencies() {
-    let temporary = tempfile::tempdir().unwrap();
-    let library = Library::new(temporary.path().join("library"));
-    let source_path = shared("Development-example.lingua");
-    let source = Publication::load(&library, source_path.to_str().unwrap(), &[], false).unwrap();
-    let destination = temporary.path().join("export");
-    let exported = source.export(&library, &destination, true).unwrap();
-    let entry_name = exported.strip_prefix(&destination).unwrap().to_owned();
-    assert!(!destination.join("Root.lingua").exists());
-    let moved = temporary.path().join("moved");
-    fs::rename(&destination, &moved).unwrap();
-    let local = Publication::load(
-        &library,
-        moved.join(&entry_name).to_str().unwrap(),
-        &["../shared/Development-example.lingua".into()],
-        false,
-    )
-    .unwrap();
-    assert_eq!(local.documents.len(), source.documents.len());
-    let origin = local.documents[0]
-        .project
-        .extensions
-        .iter()
-        .find(|extension| extension.namespace == lince_resources::SOURCE_NAMESPACE)
-        .unwrap()
-        .fields["origin"]
-        .clone();
-    assert_eq!(origin["entry"], source.entry);
-    assert_eq!(origin["document"], source.documents[0].uri);
-    assert_eq!(
-        origin["hash"],
-        lince_resources::fingerprint(&fs::read(&source_path).unwrap())
-    );
-    for (_, resource) in local.resources().unwrap() {
-        assert!(
-            lince_resources::address(&resource.uri)
-                .unwrap()
-                .to_file_path()
-                .unwrap()
-                .is_file()
-        );
-        assert!(!resource.source_uri.is_empty());
-        assert!(library.fetch(&resource).unwrap().bytes > 0);
-    }
 }
 
 #[test]

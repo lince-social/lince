@@ -62,7 +62,7 @@ That is normal, not a defect.
 `crates/lingua/src/grammar.rs` is the syntax authority. The parser, formatter,
 and checker share this typed `rust-sitter` grammar. See the Lingua Record in
 `institute/trails/Lince.lingua` and the examples in
-`institute/trails/habits/lingua-examples/`.
+`institute/trails/ergon/habits/lingua-examples/`.
 
 ## Commands
 

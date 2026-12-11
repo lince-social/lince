@@ -58,7 +58,7 @@ Currently, agentic development is the way the Contribution of the Lince tool is 
 The [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D) is where the Institute organizes and shares this knowledge.
 } r_1A5CDYZBF8DSXHMFNQWEY0F2HA
 
-Lince, the tool (@tool: -1, is #chapter, #instinct: 2, #done, #part-of @philosophy, #contains "Workspace.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ", #contains "shared/Development-example.lingua#r_00000000000000000000004001", #contains "shared/Checklist-example.lingua#r_00000000000000000000005001", #contains "shared/Assessment-example.lingua#r_00000000000000000000006001", #learning-lince @installation, #learning-lince @record) { r_YJQ36ETAKE8J7F8Y65DG7V43MB
+Lince, the tool (@tool: -1, is #chapter, #instinct: 2, #done, #part-of @philosophy, #contains "Workspace.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ", #learning-lince @installation, #learning-lince @record) { r_YJQ36ETAKE8J7F8Y65DG7V43MB
 > **Everything is a Record. Every change is a Fact. Every intended change is a Promise.**
 
 Lince models everything with a Record, it has title and description as text columns and a quantity, the quantity is thought to be the most changed field, representing state that can be affected by math in automations and Transfers. Lince thinks by default that when a quantity of a record is negative, it means an Actor Needs that much of the Record in question, so '-1 Apple' is the Need of 1 apple, if it is positive it's a possible Contribution, to oneself or others, if it's zero, its neither a resource we can use nor a Need.
@@ -117,7 +117,7 @@ We want to minimize the time spent managing the meeting of Needs and Contributio
 
 Lince documentation, Instinct material, habits with simulation examples, and shared examples live here. Their Records can be reused by any subject through ordinary links.
 
-Continue through [Instinct](Lince.lingua#r_0SMVW3VGREZ6TYYQ5PQVKD268A), [Workspace](Workspace.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ), [Park](Park.md), the [daily routine](habits/simple/Daily-routine.lingua), the [Supply example](habits/simple/Supply.lingua), [circular tool sharing](habits/simple/Circular Tool Sharing.lingua), [grocery shopping](habits/simple/Grocery Shopping.lingua), [reservations and tickets](habits/simple/Reservations and Tickets.lingua), [ride sharing](habits/simple/Ride Sharing.lingua), and the [Karma toggle](habits/automation/karma-toggle.lingua). Shared [development](shared/Development-example.lingua), [checklist](shared/Checklist-example.lingua) and [assessment](shared/Assessment-example.lingua) examples remain ordinary reusable Records.
+Continue through [Instinct](Lince.lingua#r_0SMVW3VGREZ6TYYQ5PQVKD268A), [Workspace](Workspace.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ), [Park](Park.md), the [daily routine](ergon/habits/simple/Daily-routine.lingua), the [Supply example](ergon/habits/simple/Supply.lingua), [circular tool sharing](ergon/habits/simple/Circular Tool Sharing.lingua), [grocery shopping](ergon/habits/simple/Grocery Shopping.lingua), [reservations and tickets](ergon/habits/simple/Reservations and Tickets.lingua), [ride sharing](ergon/habits/simple/Ride Sharing.lingua), and the [Karma toggle](ergon/habits/automation/karma-toggle.lingua). The optional [development](Lince.lingua#r_00000000000000000000004001), [checklist](Lince.lingua#r_00000000000000000000005001) and [assessment](Lince.lingua#r_00000000000000000000006001) schemes, part of [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D), remain ordinary reusable Records that no Trail depends on.
 } r_YJQ36ETAKE8J7F8Y65DG7V43MB
 
 Installation (@installation: 0, #instinct, #part-of @tool) { r_24NHB5PRJN2SQ2CVTW0H048547
@@ -650,7 +650,7 @@ A script can select a Lince directory with `dir = "..."`; `--directory` takes pr
 
 `print` can show values, Record quantities and properties, Protein query results, and existing declarations. For example, `print("Quantity is: " + str(quantity(@my-record) + 2))` prints `Quantity is: 12` when that Record's quantity is 10. Printing a definition does not run its conditions or actions. Running a script leaves its source and database data unchanged. Checking and formatting work without a database, and importing or syncing a document never executes script statements.
 
-Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/trails/habits/lingua-examples/`.
+Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/trails/ergon/habits/lingua-examples/`.
 }
 
 Blood (@blood: 0, #instinct, #part-of @ontology) {
@@ -780,6 +780,52 @@ Here are the subjects wanted to create Trails for, from fields of knowledge to s
       - [ ] Operating Systems
       - [ ] Software Engineering
 } r_Q46Z5FZHZFACPNSNPJP2GEDC1D
+
+Development scheme (@development-example: 0, #part-of @trail, #requires @philosophy-level-one, #contains @reading-state, #reading-scheme-for "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000004001
+An optional abstraction over the default Trail features: ordinary Records, Assertions, controls and Karma. No Trail depends on it; a Trail reads the same without it, and a reader who wants this way of tracking study imports it and binds their own Learner.
+
+This local self-assessment interprets 100 as the theoretical maximum development of a field, here Philosophy. Each level can have a percentage of mastery. Completing the first reading gives 100 percent mastery of level 1; clearing it recomputes both assertions to zero. It is a declaration by the learner, not an Organ-issued qualification.
+} r_00000000000000000000004001
+
+Learner (@learner: 0, #part-of @trail) { r_00000000000000000000004002
+The person whose study the optional development and checklist schemes record. Bound on import, by default the acting person.
+} r_00000000000000000000004002
+
+Philosophy level 1 (@philosophy-level-one: 1, #part-of @development-example, #level-of "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000004003
+Read the Apology and reconstruct one argument, its premises, its conclusion, and a possible objection.
+} r_00000000000000000000004003
+
+Philosophy theoretical maximum (@philosophy-maximum: 100, #part-of @development-example, #level-of "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000004004
+The theoretical maximum development within the field as understood by this authored framework. It is a reference point rather than a fixed syllabus.
+} r_00000000000000000000004004
+
+My first Philosophy reading (@reading-state: 0, #of @learner, #requires @philosophy-level-one, #source "scholazein/philosophy/ancient-greek-philosophy/sources/Apology-Cary.lingua#r_00000000000000000000001006") { r_00000000000000000000004005
+Read the [Apology](scholazein/philosophy/ancient-greek-philosophy/sources/Apology-Cary.lingua#r_00000000000000000000001006).
+} r_00000000000000000000004005
+
+Checklist scheme (@checklist-example: 0, #part-of @trail, #contains @checklist-state, #reading-scheme-for "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000005001
+An optional alternative to the development scheme, built from the same default Trail features. A checked item produces a checked assertion by the learner about that item. There are no levels or percentages in this scheme, and no Trail needs it.
+} r_00000000000000000000005001
+
+My argument reconstruction (@checklist-state: 0, #of @learner, #source "scholazein/philosophy/ancient-greek-philosophy/sources/Apology-Cary.lingua#r_00000000000000000000001006") { r_00000000000000000000005003
+Read the [Apology](scholazein/philosophy/ancient-greek-philosophy/sources/Apology-Cary.lingua#r_00000000000000000000001006) and write one argument in your own words.
+} r_00000000000000000000005003
+
+Assessment scheme (@assessment-example: 0, #part-of @trail, #contains @assessment-response, #contains @assessment-points, #reading-scheme-for "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000006001
+An optional way to treat answers as assertions, built from the default Trail features. The authored Karma condition checks a particular assertion on a Record and sets five points when that answer is present, or zero when it is absent. Names, interpretation, and point quantities are ordinary data; no Trail depends on this scheme.
+} r_00000000000000000000006001
+
+Which method examines whether a conclusion follows from its premises? (@assessment-response: 0, #points @assessment-points) { r_00000000000000000000006002
+Add an answered assertion pointing to Reasoning, or clear that assertion. The ordinary Assertion editor can also add or remove the answer.
+} r_00000000000000000000006002
+
+Reasoning (@reasoning-answer: 0, #part-of @assessment-example) { r_00000000000000000000006003
+The answer the assessment question expects.
+} r_00000000000000000000006003
+
+Argument question points (@assessment-points: 0, #for @assessment-response) { r_00000000000000000000006004
+The authored condition sets this Record's quantity to five or zero. Repeated answers recompute the same quantity.
+} r_00000000000000000000006004
 
 Workspace (@workspace: 0) {
 - [ ] The way tiling is made should change, i want every window/castle/sand to have the bounds of it, the space it takes individually if let be in space without other things constraining it be noted. Then when in tiling mode the size of the tile is the maximum space that canvas item is allowed to take, this should be tied to resize. There are three things that set a mode of interaction and camera in canvas, 3d, tiling and focus that need to be thought of well in this refactor:
@@ -998,7 +1044,7 @@ A saved Command describes a local program and working directory. Run the bundled
 Simulation Castle (@simulation: 0, #instinct, #part-of @instinct-automation: 5, #learning-lince @step-simulation-event, #learning-lince @step-simulation-stop) { r_21EB0V3PHR7RSVSSVHSRH8WVGE
 Open a built-in scenario, step one event and inspect its timeline. Pause, Stop, replay, comparisons and checks help explore outcomes. This example does not simulate or version personal data.
 
-The [daily routine simulation](habits/daily-routine.json) uses the [same habit Records, Frequencies and Rules](habits/simple/Daily-routine.lingua) that can be imported as habit examples. It completes Sleep, Eat an apple and Exercise once each, then checks that their next occurrences become due again. From the repository, run it with `lince --simulation institute/trails/habits`.
+The [daily routine simulation](ergon/habits/daily-routine.json) uses the [same habit Records, Frequencies and Rules](ergon/habits/simple/Daily-routine.lingua) that can be imported as habit examples. It completes Sleep, Eat an apple and Exercise once each, then checks that their next occurrences become due again. From the repository, run it with `lince --simulation institute/trails/ergon/habits`.
 } r_21EB0V3PHR7RSVSSVHSRH8WVGE
 
 Fiote (@learn-fiote: 0, #instinct, #part-of @instinct-automation: 6, #reference @fiote, #learning-lince @step-fiote-inspect) { r_5DD8GTDQ47958MYYBQCW69J88G
@@ -1569,6 +1615,108 @@ Extension @trails "lince.vocabulary" {
     definitions {
         outline "An unfinished subject entrance whose body may initially contain only its scope."
     }
+}
+
+Extension @development-example "lince.source" {
+ parameters { learner { label "Learner" kind "person" default "actor" } }
+ instances ["reading-state"]
+}
+
+Extension @development-example "lince.vocabulary" {
+ definitions {
+  mastery "Self-assessed percentage of mastery of this particular level definition, from 0 to 100."
+  attained-level "Self-assessed level in this authored development scheme."
+  percent "One hundredth of this authored level's requirements."
+  reading-scheme-for "An optional scheme for following the referenced Trail; the Trail does not depend on it."
+  level-of "An authored level of development within the referenced field."
+ }
+}
+
+Extension @reading-state "lince.controls" {
+ quantities [{ label "Complete reading" value "1" } { label "Clear completion" value "0" }]
+}
+
+Extension @checklist-example "lince.source" {
+ parameters { learner { label "Learner" kind "person" default "actor" } }
+ instances ["checklist-state"]
+}
+
+Extension @checklist-example "lince.vocabulary" {
+ definitions { checked "The learner declares that the linked checklist item has been carried out." }
+}
+
+Extension @checklist-state "lince.controls" {
+ quantities [{ label "Check item" value "1" } { label "Uncheck item" value "0" }]
+}
+
+Extension @assessment-example "lince.source" {
+ instances ["assessment-response" "assessment-points"]
+}
+
+Extension @assessment-example "lince.vocabulary" {
+ definitions { answered "The subject Record's supplied answer is the referenced Record." }
+}
+
+Extension @assessment-response "lince.controls" {
+ actions [
+  { label "Answer: Reasoning" action { action "assert-record" subject "assessment-response" predicate "answered" object "reasoning-answer" } }
+  { label "Clear answer" action { action "retract-record" subject "assessment-response" predicate "answered" object "reasoning-answer" } }
+ ]
+}
+
+Karma philosophy-development {
+ Rules {
+  Rule reading-complete {
+   quantity 1
+   record @reading-state
+   condition """@reading-state"""
+   gate >0
+   carry value
+   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"mastery\",\"object\":\"philosophy-level-one\",\"quantity\":\"100\",\"unit\":\"percent\"}"},{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"attained-level\",\"object\":\"development-example\",\"quantity\":\"1\"}"}]"""
+  } ^rec_00000000000000000000004001
+  Rule reading-cleared {
+   quantity 1
+   record @reading-state
+   condition """@reading-state"""
+   gate ==0
+   carry value
+   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"mastery\",\"object\":\"philosophy-level-one\",\"quantity\":\"0\",\"unit\":\"percent\"}"},{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"attained-level\",\"object\":\"development-example\",\"quantity\":\"0\"}"}]"""
+  } ^rec_00000000000000000000004002
+ }
+}
+
+Karma philosophy-checklist {
+ Rules {
+  Rule checklist-recompute {
+   quantity 1
+   record @checklist-state
+   condition """@checklist-state"""
+   gate >0
+   carry value
+   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"checked\",\"object\":\"checklist-state\",\"quantity\":\"1\"}"}]"""
+  } ^rec_00000000000000000000005001
+  Rule checklist-clear {
+   quantity 1
+   record @checklist-state
+   condition """@checklist-state"""
+   gate ==0
+   carry value
+   consequences """[{"kind":"run-action","action":"{\"action\":\"assert-record\",\"subject\":\"learner\",\"predicate\":\"checked\",\"object\":\"checklist-state\",\"quantity\":\"0\"}"}]"""
+  } ^rec_00000000000000000000005002
+ }
+}
+
+Karma assertion-assessment {
+ Rules {
+  Rule recompute-answer-points {
+   quantity 1
+   record @assessment-points
+   condition """has_assertion(@assessment-response, #answered, @reasoning-answer) * 5"""
+   gate always
+   carry value
+   consequences """[{"kind":"set-quantity","value":null}]"""
+  } ^rec_00000000000000000000006001
+ }
 }
 
 Extension @instinct-handbook "lince.vocabulary" {

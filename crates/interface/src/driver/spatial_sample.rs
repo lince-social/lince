@@ -82,7 +82,7 @@ impl Scene {
         )
     }
 
-    fn place(&mut self, mesh: Arc<ScaleMesh>, pose: Pose, tint: u32) {
+    pub(super) fn place(&mut self, mesh: Arc<ScaleMesh>, pose: Pose, tint: u32) {
         let (model, cell) = pose.model();
         self.0.push(ScaleInstance {
             frame: 1,

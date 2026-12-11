@@ -132,6 +132,8 @@ Edit two of three copies, save and reopen. Compare package IDs, scale, colour an
 
 ### 040 · Annotate a structure on an anatomical reference
 
+**Partial.** Annotated arm reference can pin a local lince-anatomy 1 pack, attribution, controls and private notes in journal chunks. Use its side, top, pose, hide, reopen and context controls. The owner must still choose the atlas and licence. Convert that segmented region to the supported pack and verify coverage and anchors against it.
+
 `crates/interface/src/driver/anatomy_reference.rs` round-trips annotations through a temporary file against five generated capsules. Obtain the owner's atlas and licence choice before packaging a single segmented upper arm and forearm region. Pin the source, attribution, detail revision and structure-to-control mapping in the existing `lince-anatomy 1` format.
 
 Persist annotations in the shared store. Find the same structure from the side and top, annotate it, hide detail, pose the arm and reopen. Recover the note at its anchor, keep private notes out of Fiote's view, return Missing on uncovered anatomy and Ambiguous between neighbours.

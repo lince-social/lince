@@ -552,7 +552,7 @@ impl Reference {
     }
 
     /// The structures' capsules posed in the rig's space: id, ends and radius.
-    fn posed(&self, rig: &Rig, pose: &Pose) -> Result<Vec<(String, Vec3, Vec3, f32)>, Refused> {
+    pub fn posed(&self, rig: &Rig, pose: &Pose) -> Result<Vec<(String, Vec3, Vec3, f32)>, Refused> {
         let detail = self.detail.as_ref().ok_or(Refused::Hidden)?;
         let world = rig.world(pose);
         detail

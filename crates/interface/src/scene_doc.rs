@@ -1008,6 +1008,7 @@ const PRESENTATIONS: &str = "showoff-board";
 pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &std::path::Path) {
     let root = w.rt.root();
     let tick = w.within(root, |w| w.signal(0u64));
+    crate::driver::anatomy_reference::local::install(w,data);
     let docs = Rc::new(Docs {
         grants,
         data: data.to_path_buf(),

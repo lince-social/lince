@@ -330,6 +330,7 @@ pub const KINDS: &[Entry] = &[
     crate::driver::sensor_lamp::HOUSING,
     crate::driver::action_binding::ENTRY,
     crate::driver::study::ENTRY,
+    crate::driver::anatomy_reference::local::ENTRY,
     crate::driver::rig::ENTRY,
     crate::driver::motion::ENTRY,
 ];
@@ -448,6 +449,7 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     crate::driver::sensor_lamp::COMPONENTS,
     crate::driver::action_binding::COMPONENTS,
     crate::driver::study::COMPONENTS,
+    crate::driver::anatomy_reference::local::COMPONENTS,
     crate::driver::rig::COMPONENTS,
     crate::driver::motion::COMPONENTS,
     crate::sync::COMPONENTS,

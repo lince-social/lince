@@ -185,7 +185,7 @@
     "status": "Selected initial core targets; achieved runtime results remain pending at phase owners."
   },
   "budgets": {
-    "source": "institute/trails/workspace/Workspace-Architecture.lingua, section Budgets; replaces frame_p95_ms 33.3, frame_p99_ms 50, visible_input_p95_ms 100 and small_commit_ms 200 of the first issue",
+    "source": "institute/trails/Workspace.lingua, section Budgets; replaces frame_p95_ms 33.3, frame_p99_ms 50, visible_input_p95_ms 100 and small_commit_ms 200 of the first issue",
     "frames": "A stage showcase holds at least 99 % of frames on time at 60 Hz and adds at most 1 ms of Stage CPU a frame at the median",
     "frames_on_time_min_fraction": 0.99,
     "stage_cpu_added_per_frame_median_ms_max": 1.0,

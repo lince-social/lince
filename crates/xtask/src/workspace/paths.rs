@@ -1,5 +1,5 @@
-//! `cargo xtask workspace paths [plan-directory]`: every code path the plan's Records name must
-//! exist in the tree (stage 005a, D01.5).
+//! `cargo xtask workspace paths [plan-file-or-directory]`: every code path the plan's Records name
+//! must exist in the tree (stage 005a, D01.5).
 //!
 //! A code path is a code span such as `` `crates/stage/src/gpu/device.rs` `` whose first component
 //! is a directory at the repository's root; what follows `::`, `#`, a glob or a placeholder is not
@@ -15,8 +15,9 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::Result;
 
-/// The plan the command checks when no directory is given.
-pub(super) const PLAN: &str = "institute/trails/workspace";
+/// The plan the command checks when none is given: one file since the plan's directory was
+/// folded into it.
+pub(super) const PLAN: &str = "institute/trails/Workspace.lingua";
 /// The Record that holds the name table.
 const ARCHITECTURE: &str = "Workspace-Architecture.lingua";
 /// The name table's heading.
@@ -38,7 +39,7 @@ pub(super) struct Report {
     pub missing: Vec<Missing>,
 }
 
-/// Checks every `.lingua` Record under `plan` against the tree at `root`.
+/// Checks every `.lingua` Record under `plan`, a file or a directory, against the tree at `root`.
 pub(super) fn check(root: &Path, plan: &Path) -> Result<Report> {
     let tops = top_directories(root)?;
     let mut records = Vec::new();
@@ -122,6 +123,10 @@ fn read(path: &Path) -> Result<String> {
 }
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    if dir.is_file() {
+        out.push(dir.to_path_buf());
+        return Ok(());
+    }
     let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
         let path = entry.map_err(|e| e.to_string())?.path();

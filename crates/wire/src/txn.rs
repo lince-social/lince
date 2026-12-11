@@ -671,6 +671,11 @@ pub enum ShellRequest {
         offer: Vec<crate::drag::DragData>,
         actions: crate::drag::DragActions,
     },
+    /// Temporarily reposition a live pinned panel. None restores its previous pin.
+    TrialHud {
+        owner: ItemId,
+        panel: Option<ItemId>,
+    },
     /// Mount a program on a room surface facing the current camera (zero),
     /// rotate it in 15-degree steps, or restore its previous pose (None).
     MountWindow {

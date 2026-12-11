@@ -99,6 +99,7 @@ pub(crate) struct Screen {
     companion: HashMap<u8, u8>,
     canvas_of: HashMap<u8, u8>,
     pins: HashMap<Row, ScreenPin>,
+    trial_huds: HashMap<ItemId, (ItemId, Row, ScreenPin)>,
     fills: HashMap<Row, CoverRect>,
     layers: HashMap<Row, u8>,
     visible: HashMap<Row, Visible>,
@@ -572,6 +573,39 @@ impl<H: Host> Stage<H> {
         self.restack(row);
     }
 
+    /// An Area may borrow a pinned call panel. It keeps its native item,
+    /// media tree, and owner. Releasing the run restores the exact old pin.
+    pub(crate) fn trial_hud(&mut self, owner: ItemId, panel: Option<ItemId>) {
+        if let Some((item, row, pin)) = self.screen.trial_huds.remove(&owner)
+            && self.item_row(item) == Some(row)
+        {
+            self.screen.pins.insert(row, pin);
+            self.place_pinned(row);
+        }
+        let Some(item) = panel else {
+            return;
+        };
+        let Some(row) = self.item_row(item) else {
+            return;
+        };
+        let Some(old) = self.row_pin(row) else {
+            return;
+        };
+        if self.screen.trial_huds.values().any(|(_, r, _)| *r == row) {
+            return;
+        }
+        self.screen.trial_huds.insert(owner, (item, row, old));
+        self.screen.pins.insert(
+            row,
+            ScreenPin {
+                anchor: [1., 0.],
+                offset: [-12., 12.],
+                scale: 0.65,
+            },
+        );
+        self.place_pinned(row);
+    }
+
     /// The pin of a pinned element, if it has one.
     pub fn row_pin(&self, row: Row) -> Option<ScreenPin> {
         self.screen.pins.get(&row).copied()
@@ -1007,6 +1041,8 @@ impl<H: Host> Stage<H> {
     /// a tooltip that is off); focus is never given back to it. An element it revealed is shown
     /// always from now on (the scene's rule for a lost trigger, J-23): those rows are returned.
     pub(crate) fn screen_forget(&mut self, row: Row, item: ItemId) -> Vec<Row> {
+        self.trial_hud(item, None);
+        self.screen.trial_huds.retain(|_, (_, r, _)| *r != row);
         self.close_file_picker(item);
         self.drop_window_pin(item);
         self.drop_previews_of(item);

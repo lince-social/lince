@@ -1791,7 +1791,13 @@ impl<H: Host> Stage<H> {
     /// and callback paths. The panel occupies 70% of the limiting dimension.
     pub fn mount_window(&mut self, window: u32, turn: Option<i8>) {
         use lince_world::math::{Quat, Vec3};
-        let Some(row) = self.window_row(window) else {
+        let Some(row) = self
+            .surfaces
+            .windows
+            .get(window as usize)
+            .filter(|w| w.mapped)
+            .map(|w| w.row)
+        else {
             return;
         };
         let i = row as usize;
@@ -1828,6 +1834,10 @@ impl<H: Host> Stage<H> {
             };
             pose
         };
+        self.links.ui_tx.send(lince_wire::UiEvent::MountedWindow {
+            window,
+            workspace: turn.map(|_| workspace),
+        });
         let bounds = self.surfaces.windows[window as usize].bounds;
         self.hold_back_row(row);
         self.damage_row(row, &bounds);
@@ -1947,6 +1957,12 @@ impl<H: Host> Stage<H> {
         };
         if !win.mapped {
             return;
+        }
+        if win.before_mount.take().is_some() {
+            self.links.ui_tx.send(lince_wire::UiEvent::MountedWindow {
+                window,
+                workspace: None,
+            });
         }
         win.mapped = false;
         let row = win.row;

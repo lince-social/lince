@@ -2726,6 +2726,7 @@ impl<H: Host> Stage<H> {
                     offer,
                     actions,
                 } => self.drag_out(item, node, offer, actions),
+                ShellRequest::TrialHud { owner, panel } => self.trial_hud(owner, panel),
                 ShellRequest::MountWindow { window, turn } => self.mount_window(window, turn),
                 ShellRequest::CloseWindows { windows } => self.close_windows(&windows),
                 ShellRequest::Gate { allow } => self.set_gate(allow),

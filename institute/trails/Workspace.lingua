@@ -118,6 +118,8 @@ Extend `outputs_null` with a camera approach and turn. With foot or GTK widget f
 
 ### 027 · Play inside a focused native Castle
 
+**Coded.** The turn-based room now draws on a retained native surface with focus and state per Castle. Compare the seed-27 entity and accepted-move signatures, input and idle frame costs across two copies.
+
 `crates/workspace/src/kamalie_room.rs` owns the game rules. The Castle in `crates/interface/src/driver/kamalie.rs` presents labels. Choose how to draw the existing room, through Stage's World layer or a bounded renderer, and give each copy its own focus and schedule. Preserve movement, restart, finish, Escape and two independent copies.
 
 Measure incremental frame cost for one playing, unfocused and closed Castle on the same scene. Compare the unfocused copy to an idle element and require zero remaining work after close. Use the same room in 112.
@@ -550,6 +552,8 @@ Connect native receipt, reservation, production and partial-delivery forms to th
 Capture slider positions 0 through 3 and verify 0, 2, 4 and 5 rendered ghosts. Scrubbing and discarding must keep the accepted revision. A visitor without a grant must see no overlay. Keeping one part produces one ordinary occurrence and one receipt.
 
 ### 112 · Play a run in an opt-in canvas Area
+
+**Coded.** The Area can bind a mounted application as an obstacle and keep a live call in the HUD. The HUD release and focus restoration survive disposal of the Area state. Check unmount, exit, discard and the seed-27 trace against 027.
 
 `crates/workspace/src/areas/game.rs` uses member IDs for obstacles and the HUD. Bind a mounted application proxy, bump it and verify zero application input. Pin a live call panel and verify it remains live. On both exit and discard, compare desktop placements, an outside object, focus and application input to the pre-run state.
 

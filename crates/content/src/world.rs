@@ -300,6 +300,7 @@ struct Timer {
 
 /// The state of the Content thread.
 pub struct World {
+    pub mounted_windows: FxHashMap<lince_wire::WindowId, u8>,
     pub rt: Rt<World>,
     pub rows: Rows,
     pub styles: Styles,
@@ -792,6 +793,7 @@ impl World {
     pub fn new(text: TextSys, styles: Styles, enc: Encoder) -> Self {
         World {
             rt: Rt::new(),
+            mounted_windows: FxHashMap::default(),
             rows: Rows::new(),
             styles,
             text,
@@ -1173,6 +1175,11 @@ impl World {
     /// over the control, following it; `None` takes the dim away, a new target replaces the old.
     pub fn highlight(&mut self, target: Option<(ItemId, u32, [f32; 4])>) {
         self.shell.push(ShellRequest::Highlight { target });
+    }
+
+    /// Borrow a live screen panel without changing its saved placement.
+    pub fn trial_hud(&mut self, owner: ItemId, panel: Option<ItemId>) {
+        self.shell.push(ShellRequest::TrialHud { owner, panel });
     }
 
     /// Zero faces the room camera, signed steps turn in 15 degrees, None unmounts.

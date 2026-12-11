@@ -8,7 +8,7 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
-use lince_workspace::kamalie_room::{GOAL, Room, SIDE};
+use lince_workspace::kamalie_room::{GOAL, Room, draw};
 use lince_workspace::model::StoreGroup;
 
 use crate::store::{ComponentKinds, Entry};
@@ -74,18 +74,10 @@ fn declare(
             look::make_button(w, close, Some("Close Kamalie".into()), move |w| {
                 w.remove(&[item])
             });
-            let board = look::column(w, panel, 0.0);
-            for y in 0..SIDE {
-                look::value_label(
-                    w,
-                    board,
-                    LayoutStyle::default(),
-                    22.0,
-                    look::INK,
-                    &format!("Kamalie row {}", y + 1),
-                    move |w| w.get(room).row(y).into(),
-                );
-            }
+            let obstacle = w.signal(None);
+            let board = draw(w, panel, 351., move |w| {
+                Some((w.get(room), w.get(obstacle).into_iter().collect()))
+            });
             look::make_button(w, board, Some("Play Kamalie".into()), move |w| {
                 w.set_focus(Some(board))
             });
@@ -96,16 +88,42 @@ fn declare(
                     0xff52 => state.step(0, -1),
                     0xff53 => state.step(1, 0),
                     0xff54 => state.step(0, 1),
-                    0x52 | 0x72 => state = Room::generate(seed),
+                    0x52 | 0x72 => {
+                        w.set(obstacle, None);
+                        state = Room::generate(seed);
+                    }
+                    0x4f | 0x6f => {
+                        let next = if w.get(obstacle).is_some() {
+                            None
+                        } else {
+                            state.neighbour()
+                        };
+                        w.set(obstacle, next);
+                        return true;
+                    }
                     0xff1b => {
                         w.set_focus(None);
                         return true;
                     }
                     _ => return false,
                 }
-                w.set(room, state);
+                if w.get(obstacle) != Some(state.actor()) {
+                    w.set(room, state);
+                }
                 true
             });
+            look::value_label(
+                w,
+                panel,
+                LayoutStyle::default(),
+                12.,
+                look::MUTED,
+                "Kamalie replay",
+                move |w| {
+                    let (entities, accepted, trace) = w.get(room).signature();
+                    format!("{accepted} moves · {entities:016x} · {trace:016x}").into()
+                },
+            );
             look::value_label(
                 w,
                 panel,
@@ -117,7 +135,7 @@ fn declare(
                     if w.get(room).actor() == GOAL {
                         "Room finished. Press R to restart."
                     } else if w.focus_tracked() == Some(board) {
-                        "Reach ◇ with the arrow keys. R restarts. Esc releases focus."
+                        "Arrows move · O obstacle · R restart · Esc leave"
                     } else {
                         "Click the room to play."
                     }

@@ -150,7 +150,7 @@ static int linear_nv12(struct camera *camera, AVFrame *frame, struct picture *ou
     VAContextID context = VA_INVALID_ID;
     VABufferID pipeline = VA_INVALID_ID;
     VADRMPRIMESurfaceDescriptor prime = {0};
-    VASurfaceAttrib attrs[3] = {0};
+    VASurfaceAttrib attrs[4] = {0};
     attrs[0].type = VASurfaceAttribPixelFormat;
     attrs[0].flags = VA_SURFACE_ATTRIB_SETTABLE;
     attrs[0].value.type = VAGenericValueTypeInteger;
@@ -169,6 +169,24 @@ static int linear_nv12(struct camera *camera, AVFrame *frame, struct picture *ou
     attrs[2].value.value.p = &modifiers;
     count = 3;
 #endif
+    // iHD 24.1 ignores the DRM modifier list for driver-owned NV12.
+    // VA memory with a descriptor and no tiling flag requests linear
+    // storage. Still validate the driver's actual export before using it.
+    VASurfaceAttribExternalBuffers layout = {
+        .pixel_format = VA_FOURCC_NV12, .width = (uint32_t)w, .height = (uint32_t)h,
+    };
+    const char *driver = api.vaQueryVendorString(display);
+    if (driver && strstr(driver, "Intel iHD")) {
+        attrs[2].type = VASurfaceAttribMemoryType;
+        attrs[2].flags = VA_SURFACE_ATTRIB_SETTABLE;
+        attrs[2].value.type = VAGenericValueTypeInteger;
+        attrs[2].value.value.i = VA_SURFACE_ATTRIB_MEM_TYPE_VA;
+        attrs[3].type = VASurfaceAttribExternalBufferDescriptor;
+        attrs[3].flags = VA_SURFACE_ATTRIB_SETTABLE;
+        attrs[3].value.type = VAGenericValueTypePointer;
+        attrs[3].value.value.p = &layout;
+        count = 4;
+    }
     int result = -2;
     if (api.vaSyncSurface(display, src) != VA_STATUS_SUCCESS) goto done;
     if (api.vaCreateSurfaces(display, VA_RT_FORMAT_YUV420, w, h, &dst, 1, attrs, count) != VA_STATUS_SUCCESS) {

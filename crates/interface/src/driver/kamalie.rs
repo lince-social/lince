@@ -265,12 +265,11 @@ mod tests {
         idle(&mut d);
     }
 
-    #[test]
-    fn area_and_castle_replay_seed_27_without_moving_or_redirecting_the_desktop() {
-        use lince_wire::{Lod, ShellRequest, UiEvent};
+    fn area_and_castle() -> StageDouble {
+        use lince_wire::{Lod, UiEvent};
         use lince_workspace::{
             areas::{Areas, Outline, Spec, page},
-            kamalie_room::{forget_call_panels, register_call_panel},
+            kamalie_room::register_call_panel,
         };
         use std::sync::Arc;
 
@@ -328,6 +327,76 @@ mod tests {
         }
         d.pump();
         click(&mut d, 2, "Kamalie trial");
+        d
+    }
+
+    #[test]
+    fn seed_27_area_and_castle_keep_matching_obstacles_through_the_exit() {
+        const UP: u32 = 0xff52;
+        let mut d = area_and_castle();
+        let mut room = Room::generate(27);
+        let castle = |d: &StageDouble| value(d, 1, "Kamalie replay");
+        let area = |d: &StageDouble| value(d, 2, "Area run");
+        click(&mut d, 2, "Enter Area run");
+        assert_eq!(area(&d), castle(&d));
+
+        // Move sixteen steps to the final bend. Both adapters can put a
+        // blocker on the corridor we just left, without blocking the exit.
+        // Bump it, move away, return and bump it again before finishing.
+        let keys = route()
+            .take(16)
+            .chain([RIGHT, DOWN, UP, RIGHT])
+            .chain(route().skip(16));
+        for (i, key) in keys.enumerate() {
+            click(&mut d, 1, "Play Kamalie");
+            if i == 16 {
+                assert_eq!(room.actor(), (1, 5));
+                assert_eq!(room.neighbour(), Some((2, 5)));
+                d.press('o' as u32);
+            }
+            d.press(key);
+            let replay = castle(&d);
+            if i == 16 {
+                click(&mut d, 2, "Bind next mounted application");
+            } else {
+                click(&mut d, 2, "Focus Area run");
+            }
+            d.press(key);
+            let trial = area(&d);
+
+            // A blocked key must leave both the actor and accepted route
+            // unchanged. Only the Area can name the synthetic window.
+            let blocked = matches!(i, 16 | 19);
+            assert_eq!(trial.contains("Bumped mounted application #9."), blocked);
+            if !blocked {
+                match key {
+                    LEFT => room.step(-1, 0),
+                    RIGHT => room.step(1, 0),
+                    UP => room.step(0, -1),
+                    DOWN => room.step(0, 1),
+                    _ => unreachable!(),
+                }
+            }
+            let (entities, accepted, trace) = room.signature();
+            let expected = format!("{accepted} moves · {entities:016x} · {trace:016x}");
+            assert_eq!(replay, expected, "Castle after key {i}");
+            assert_eq!(trial.lines().next(), Some(replay.as_str()), "Area after key {i}");
+        }
+        assert_eq!(room.actor(), GOAL);
+        assert_eq!(room.signature().1, 26);
+        assert!(area(&d).contains("Room finished."));
+        assert_eq!(
+            value(&d, 1, "Kamalie status"),
+            "Room finished. Press R to restart."
+        );
+    }
+
+    #[test]
+    fn area_and_castle_replay_seed_27_without_moving_or_redirecting_the_desktop() {
+        use lince_wire::ShellRequest;
+        use lince_workspace::kamalie_room::forget_call_panels;
+
+        let mut d = area_and_castle();
         let placements = |d: &StageDouble| {
             [1, 2, 3, 4, 5].map(|id| {
                 let item = &d.items[&id];

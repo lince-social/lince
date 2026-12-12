@@ -202,3 +202,270 @@ fn orbiting_the_distant_camera_keeps_the_ball_submission_unchanged() {
         ],
     );
 }
+
+/// One output and exactly one picture transaction per scheduled point. The
+/// fixture's real-time producer paces the path. Only the warm-up and drain
+/// probe the Stage, and all logging and record joins happen after playback.
+#[cfg(feature = "measure")]
+pub(super) mod playback {
+    use super::*;
+    use lince_stage::time::now_ns;
+    use lince_wire::scale::ScaleDeadline;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    struct Point {
+        name: &'static str,
+        turn: u64,
+        due: u64,
+        receipt: Arc<ScaleDeadline>,
+        prepare_ns: u64,
+        sent: u64,
+        selected: usize,
+        tiled: bool,
+    }
+
+    pub(crate) struct Playback {
+        stage: DeviceStage,
+        content: Content,
+        phase: u64,
+        period: u64,
+        points: Vec<Point>,
+    }
+
+    impl Playback {
+        pub(crate) fn warm(view: Arc<ScaleView>) -> Self {
+            let (mut stage, mut content, (item, output)) = start(&["playback"], |s| {
+                let (ws, _) = canvas(s);
+                let item = s
+                    .add_item(
+                        ws,
+                        Pose::flat(0., 0.),
+                        [220., 110., 0.],
+                        0xff202020,
+                        Authority::Authored,
+                    )
+                    .unwrap();
+                (item, s.output_descs().remove(0))
+            })
+            .expect("device playback requires Vulkan");
+            let image = Prim::surface(
+                Kind::Image,
+                [0., 0., 440., 220.],
+                FIRST,
+                WHITE,
+                0,
+                slots::INNER,
+                0,
+            );
+            let chunk = content.chunk(item, &[image], [440., 220.], chunk_flags::HAS_IMAGE);
+            content.push(vec![chunk], vec![]);
+            submit(&mut content, 0, view);
+            let warm = submitted(&mut stage, 1);
+            assert_eq!(warm.views[0].2, 1);
+            assert!(stage.settle(Duration::from_millis(100), PATIENCE));
+            assert_eq!(output.period_ns, 16_666_667);
+            Self {
+                stage,
+                content,
+                phase: output.phase.expect("headless vblank phase"),
+                period: output.period_ns,
+                points: Vec::with_capacity(1200),
+            }
+        }
+
+        /// Align only once. A missed deadline never shifts the remainder of the run.
+        pub(crate) fn begin(&mut self) {
+            let now = now_ns();
+            self.phase += ((now - self.phase) / self.period + 1) * self.period;
+            std::thread::sleep(Duration::from_nanos(self.phase.saturating_sub(now_ns())));
+        }
+
+        pub(crate) fn send(
+            &mut self,
+            name: &'static str,
+            prepare: impl FnOnce() -> Arc<ScaleView>,
+        ) {
+            let due = self.phase + (self.points.len() as u64 + 1) * self.period;
+            let start = now_ns();
+            let view = prepare();
+            let prepare_ns = now_ns() - start;
+            let tiled = !view.tiles.is_empty();
+            let selected = view.tiles.len() + view.instances.len();
+            // Use the same deadline for the Stage receipt and the presentation check.
+            // A point already overdue at publication keeps its original deadline.
+            let instant = Instant::now();
+            let now = now_ns();
+            let deadline = if now <= due {
+                instant + Duration::from_nanos(due - now)
+            } else {
+                instant - Duration::from_nanos(now - due)
+            };
+            let receipt = Arc::new(ScaleDeadline {
+                run: None,
+                deadline,
+                on_time: Arc::default(),
+                counted: Default::default(),
+            });
+            self.content.push(
+                vec![],
+                vec![ShellRequest::ScaleView {
+                    slot: FIRST,
+                    view,
+                    timing: Some(receipt.clone()),
+                }],
+            );
+            self.points.push(Point {
+                name,
+                turn: self.content.turn,
+                due,
+                receipt,
+                prepare_ns,
+                sent: now_ns(),
+                selected,
+                tiled,
+            });
+            while self.content.ends.free_rx.recv().is_some() {}
+            while self.content.ends.ui_rx.recv().is_some() {}
+        }
+
+        pub(crate) fn finish(mut self, run: &str) {
+            assert!(!self.points.is_empty());
+            assert_eq!(
+                self.content.ends.txn_tx.spilled(),
+                0,
+                "producer still has unsent work"
+            );
+            assert!(
+                self.stage
+                    .wait_until(PATIENCE, |s| s.txns.load(Ordering::Relaxed)
+                        >= self.content.turn)
+            );
+            assert!(self.stage.settle(Duration::from_millis(100), PATIENCE));
+            let probe = submitted(&mut self.stage, 1);
+            let report = self.stage.stop().unwrap();
+            let mut records = BTreeMap::new();
+            for r in &report.frames[0] {
+                // A redraw of the same turn must never rescue a discarded first frame.
+                records.entry(r.covers_turn).or_insert(r);
+            }
+            let uploads: BTreeMap<_, _> = probe.tile_uploads.into_iter().collect();
+            let mut matched = 0usize;
+            for group in self.points.chunk_by(|a, b| a.name == b.name) {
+                let mut rows = Vec::with_capacity(group.len());
+                let (mut presented, mut on_time, mut committed, mut before_deadline) =
+                    (0usize, 0usize, 0usize, 0usize);
+                let mut host_late = 0;
+                let mut over_16_7_ms = 0;
+                let mut peak_bytes = 0;
+                for point in group {
+                    let record = records.get(&point.turn).copied();
+                    let early = point.receipt.counted.load(Ordering::Acquire);
+                    if early {
+                        before_deadline += 1;
+                        assert!(record.is_some());
+                    }
+                    let mut bytes = None;
+                    if let Some(r) = record {
+                        committed += 1;
+                        if point.tiled {
+                            let n = uploads[&r.serial];
+                            assert!((1..=8 << 20).contains(&n));
+                            bytes = Some(n);
+                            peak_bytes = peak_bytes.max(n);
+                        }
+                        if r.t_presented != 0 {
+                            presented += 1;
+                            host_late += usize::from(r.late);
+                            if r.t_presented <= point.due && !r.late {
+                                on_time += 1;
+                            }
+                            if r.t_presented.saturating_sub(r.t_latch) > 16_700_000 {
+                                over_16_7_ms += 1;
+                            }
+                        }
+                    }
+                    rows.push(json!([
+                        point.turn,
+                        point.due,
+                        point.prepare_ns,
+                        point.sent,
+                        point.selected,
+                        early,
+                        record.map(|r| r.serial),
+                        record.map(|r| r.t_latch),
+                        record.map(|r| r.t_submitted),
+                        record.map(|r| r.t_presented).filter(|&v| v != 0),
+                        record.map(|r| r.cpu_ns),
+                        record.map(|r| r.gpu_total_ns).filter(|&v| v != 0),
+                        bytes
+                    ]));
+                }
+                matched += committed;
+                eprintln!(
+                    "playback {}",
+                    json!({
+                        "run": run, "phase": group[0].name, "scheduled": group.len(),
+                        "committed": committed, "replaced": group.len() - committed,
+                        "committed_by_deadline": before_deadline, "presented": presented,
+                        "unpresented": committed - presented, "presented_on_time": on_time,
+                        "misses": group.len() - on_time, "host_late": host_late,
+                        "on_time_percent": 100.0 * on_time as f64 / group.len() as f64,
+                        "latch_to_presentation_over_16_7_ms": over_16_7_ms,
+                        "peak_tile_upload_bytes": peak_bytes,
+                        "columns": ["turn","due_ns","prepare_ns","sent_ns","selected","committed_by_deadline",
+                            "serial","latch_ns","submitted_ns","presented_ns","stage_cpu_ns","gpu_ns","tile_bytes"],
+                    })
+                );
+                for block in rows.chunks(32) {
+                    eprintln!(
+                        "playback points {}",
+                        json!({
+                            "run": run, "phase": group[0].name, "points": block
+                        })
+                    );
+                }
+            }
+            // The one excluded submission warmed this exact slot and target size.
+            assert_eq!(
+                matched as u64 + 1,
+                probe.views[0].2,
+                "turns must account for all submitted pictures"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "measure")]
+#[test]
+#[ignore = "isolated 60 Hz Vulkan playback, both extents, about 38 seconds"]
+fn full_rate_routes() {
+    for (widen, name) in [(1.0, "route_1x"), (WIDEN, "route_1000x")] {
+        let mut route = ScaleRoute::open_with(widen);
+        let legs = route.whole_route();
+        let mut warm = ScaleRoute::open_with(widen);
+        warm.travel("warm", &legs[..1], Pace::Unpaced, &mut |_| {});
+        let mut layer = Layer::default();
+        let mut player = playback::Playback::warm(snapshot(&warm, &mut layer, 0));
+        let directions = [
+            ("inward", route.inward_legs()),
+            ("far", route.far_legs()),
+            ("return", route.return_legs()),
+            ("outward", route.outward_legs()),
+        ]
+        .into_iter()
+        .flat_map(|(name, legs)| {
+            std::iter::repeat_n(name, legs.iter().map(|l| l.frames as usize).sum())
+        })
+        .collect::<Vec<_>>();
+        let mut i = 0;
+        player.begin();
+        let report = route.travel_with(name, &legs, Pace::RealTime, &mut |_| {}, &mut |r, _| {
+            player.send(directions[i], || snapshot(r, &mut layer, 0));
+            i += 1;
+        });
+        assert_eq!(i, directions.len());
+        assert_eq!(report.views[0].selection_wrong, 0);
+        player.finish(name);
+    }
+}

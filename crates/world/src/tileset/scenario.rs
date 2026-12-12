@@ -133,6 +133,9 @@ pub struct Step {
     pub deepest: [u8; 2],
     /// The view thread's refinement time per frame, nanoseconds: median, 95th percentile, most.
     pub work_ns: [u64; 3],
+    /// Both layers' refinement times summed per frame, in playback order.
+    #[cfg(feature = "measure")]
+    pub refinement_ns: Vec<u64>,
     /// Frames whose refinement passed [`WORK_BUDGET_NS`].
     pub over_budget: u32,
     /// Real-time frames whose work ended after their deadline.
@@ -505,6 +508,8 @@ impl Acc {
     }
 
     fn finish(mut self, name: &str, frames: u32, scene: &Scene) -> Step {
+        #[cfg(feature = "measure")]
+        let refinement_ns = self.work.clone();
         self.work.sort_unstable();
         let at = |q: f64| -> u64 {
             if self.work.is_empty() {
@@ -528,6 +533,8 @@ impl Acc {
             stale: self.stale,
             deepest: [g.selection().deepest, s.selection().deepest],
             work_ns,
+            #[cfg(feature = "measure")]
+            refinement_ns,
             over_budget: over,
             late: self.late,
             settled: scene.settled(),

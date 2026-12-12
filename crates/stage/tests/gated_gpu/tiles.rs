@@ -130,3 +130,88 @@ fn zoom_reverse_and_edit_upload_only_selected_tiles_within_the_frame_budget() {
     eprintln!("{} Pool peaks and counts {stats:?}", scene.payload_line());
     routes::finish_samples(stage, &samples);
 }
+
+#[cfg(feature = "measure")]
+#[test]
+#[ignore = "isolated 60 Hz Vulkan playback and tile worker timing"]
+fn full_rate_tiles() {
+    use lince_stage::proof::procfs;
+    use serde_json::json;
+
+    let existing = procfs::tasks();
+    let pool = Workers::start(Limits::default());
+    let mut scene = Scene::open().expect("grid and displaced sphere");
+    let open = scene.move_to("warm", FAR, 1, Pace::Settled, &pool);
+    assert!(open.settled && pool.threads() > 0);
+    let workers: Vec<_> = procfs::tasks()
+        .into_iter()
+        .filter(|t| {
+            t.name.starts_with("lince-pool-") && !existing.iter().any(|before| before.tid == t.tid)
+        })
+        .collect();
+    let mut player = routes::playback::Playback::warm(scene.stage_view());
+    let mut steps = Vec::new();
+    player.begin();
+    for (name, hold, distance, frames) in [
+        ("zoom", "zoom_hold", NEAR, MOVE_FRAMES),
+        ("reverse", "reverse_hold", FAR, MOVE_FRAMES),
+        ("return", "return_hold", NEAR, MOVE_FRAMES),
+        ("edit", "edit", NEAR, 0),
+    ] {
+        let before = pool.stats();
+        let start_busy = pool.busy_ns();
+        if name == "edit" {
+            scene.raise_ground();
+        }
+        let mut n = 0;
+        let step = scene.fly(
+            name,
+            distance,
+            frames,
+            Pace::RealTime,
+            &pool,
+            &mut |scene, _| {
+                player.send(if n < frames { name } else { hold }, || scene.stage_view());
+                n += 1;
+                true
+            },
+        );
+        let after = pool.stats();
+        steps.push((
+            step,
+            pool.busy_ns() - start_busy,
+            after.pool_decodes - before.pool_decodes,
+            after.pool_uploads - before.pool_uploads,
+        ));
+    }
+    let stats = pool.stats();
+    for worker in workers {
+        if let Some(end) = procfs::task(worker.tid) {
+            eprintln!(
+                "tile worker {}",
+                json!({
+                    "tid": worker.tid, "name": worker.name,
+                    "cpu_ns": (worker.run_ns > 0).then(|| end.run_ns.checked_sub(worker.run_ns)).flatten(),
+                })
+            );
+        }
+    }
+    player.finish("tiles");
+    for (step, busy_ns, decodes, uploads) in steps {
+        assert_eq!(step.refinement_ns.len(), step.frames as usize);
+        eprintln!(
+            "tile refinement {}",
+            json!({
+                "phase": step.name, "frames": step.frames, "settled": step.settled,
+                "median_ns": step.work_ns[0], "p95_ns": step.work_ns[1], "max_ns": step.work_ns[2],
+                "over_1ms": step.over_budget, "producer_late": step.late, "obsolete": step.became_obsolete,
+                "cancelled": step.cancelled, "stale": step.stale, "worker_busy_ns": busy_ns,
+                "worker_decodes": decodes, "worker_uploads": uploads, "refinement_ns": step.refinement_ns,
+            })
+        );
+    }
+    for view in &scene.views {
+        eprintln!("tile layer {:?} {:?}", view.layer, view.stats);
+    }
+    eprintln!("tile pool including warm-up {stats:?}");
+}

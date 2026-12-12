@@ -12,6 +12,7 @@ name: Stage checks
 #
 # The full Ergon publication and relocation suite took 158 minutes at 6,863 documents
 # (run 48818797931). Dispatch long_tests with lince-resources alone to run it.
+# Dispatch long_tests with store alone for the isolated million-posting run.
 on:
   push:
     branches:
@@ -23,7 +24,7 @@ on:
         type: string
         default: ''
       long_tests:
-        description: Include the full Ergon publication and relocation suite. Dispatch with lince-resources alone.
+        description: Include the full Ergon suite (lince-resources alone) or the million-posting measurement (store alone).
         type: boolean
         default: false
 
@@ -44,8 +45,7 @@ jobs:
   stage:
     name: Stage crates (compile, clippy, tests)
     runs-on: ubuntu-24.04
-    # The full Ergon export and relocation exercise the complete research publication.
-    timeout-minutes: ${{ inputs.long_tests && inputs.packages == 'lince-resources' && 360 || 120 }}
+    timeout-minutes: ${{ inputs.long_tests && (inputs.packages == 'lince-resources' || inputs.packages == 'store') && 360 || 120 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -214,6 +214,12 @@ jobs:
             fi
           done
           [ "$failures" -eq 0 ]
+      # No other tests or builds run on this runner while SQLite is being measured.
+      # Hosted timings describe this runner only. The reference laptop is measured separately.
+      - name: Measure a million inventory postings
+        if: ${{ inputs.long_tests && inputs.packages == 'store' }}
+        run: |
+          cargo test --locked --release -p store --test inventory million_postings -- --exact --ignored --nocapture --test-threads=1
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4

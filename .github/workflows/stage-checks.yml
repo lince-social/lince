@@ -25,7 +25,7 @@ on:
         type: string
         default: ''
       long_tests:
-        description: Select one package for an extended run. Use lince-resources for Ergon, store for inventory, or lince-stage, lince-ecad, lince-journal, lince-worker or lince-interface for release probes.
+        description: Select one package for an extended run. Use lince-resources for Ergon, store for inventory, lince for application counters, lince-cad for six comparison workers, or lince-stage, lince-ecad, lince-journal, lince-worker or lince-interface for release probes.
         type: boolean
         default: false
 
@@ -44,6 +44,7 @@ env:
 
 jobs:
   stage:
+    if: ${{ !(inputs.long_tests && inputs.packages == 'lince-cad') }}
     name: Stage crates (compile, clippy, tests)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.long_tests && (inputs.packages == 'lince-resources' || inputs.packages == 'store') && 360 || 120 }}
@@ -95,7 +96,7 @@ jobs:
       # resolve gives it (its dependents' and dev-dependents' requests included).
       - name: Plan the test runs
         id: plan
-        if: ${{ steps.crates.outputs.packages != '' && !(inputs.long_tests && (inputs.packages == 'store' || contains(fromJSON('["lince-stage","lince-ecad","lince-journal","lince-worker","lince-interface"]'), inputs.packages))) }}
+        if: ${{ steps.crates.outputs.packages != '' && !(inputs.long_tests && (inputs.packages == 'store' || contains(fromJSON('["lince-stage","lince-ecad","lince-journal","lince-worker","lince-interface","lince"]'), inputs.packages))) }}
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
           LONG_TESTS: ${{ inputs.long_tests || false }}
@@ -223,12 +224,18 @@ jobs:
           cargo test --locked --release -p store --test inventory -- --include-ignored --nocapture --test-threads=1
       - name: Build a release probe for the reference host
         id: probe
-        if: ${{ inputs.long_tests && contains(fromJSON('["lince-stage","lince-ecad","lince-journal","lince-worker","lince-interface"]'), inputs.packages) }}
+        if: ${{ inputs.long_tests && contains(fromJSON('["lince-stage","lince-ecad","lince-journal","lince-worker","lince-interface","lince"]'), inputs.packages) }}
         env:
           PACKAGE: ${{ inputs.packages }}
         run: |
           set -euo pipefail
           case "$PACKAGE" in
+            lince)
+              cargo build --locked --release -p lince --features measure,instinct,park --bin lince
+              cd target/release
+              tar -czf lince-probes.tar.gz lince
+              sha256sum lince-probes.tar.gz > lince-probes.tar.gz.sha256
+              exit 0 ;;
             lince-stage) args=(--test gated_gpu --features measure); target=gated_gpu ;;
             lince-ecad) args=(--test b43); target=b43 ;;
             lince-journal) args=(--lib --features measure); target=lince_journal ;;
@@ -272,3 +279,49 @@ jobs:
         with:
           path: ${{ steps.cache.outputs.paths }}
           key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
+
+  cad:
+    if: ${{ inputs.long_tests && inputs.packages == 'lince-cad' }}
+    name: CAD comparison worker (${{ matrix.adapter }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        adapter: [arris, brepkit, monstertruck, occt, solidcraft, truck]
+    # The OCCT adapter uses TKDESTEP, available from 7.8 onward.
+    container: ubuntu:26.04
+    env:
+      ADAPTER: ${{ matrix.adapter }}
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install compiler prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          extra=()
+          if [ "$ADAPTER" = occt ]; then extra+=(libocct-data-exchange-dev); fi
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config python3 "${extra[@]}"
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - name: Build the separate adapter manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="crates/laboratory/cad-workers/$ADAPTER/Cargo.toml"
+          cargo build --release --manifest-path "$manifest" --target-dir "$PWD/target/cad"
+          cp "$(dirname "$manifest")/Cargo.lock" target/cad/release/
+          cd target/cad/release
+          tar -czf "cad-$ADAPTER.tar.gz" "lince-cad-$ADAPTER" Cargo.lock
+          sha256sum "cad-$ADAPTER.tar.gz" > "cad-$ADAPTER.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cad-${{ matrix.adapter }}
+          path: target/cad/release/cad-${{ matrix.adapter }}.tar.gz*
+          if-no-files-found: error
+          retention-days: 7

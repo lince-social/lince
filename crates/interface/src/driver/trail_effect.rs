@@ -54,6 +54,7 @@ fn live(world: &World) -> usize {
 }
 
 /// The sampling and expiry checks alone. Only the panel runs a GPU measurement.
+#[cfg(test)]
 pub fn bench() -> (String, Vec<String>) {
     let (status, lines, _) = capture();
     (status, lines)

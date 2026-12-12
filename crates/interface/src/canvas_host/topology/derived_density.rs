@@ -108,6 +108,7 @@ pub(in crate::canvas_host) enum Change {
         draft: Box<Change>,
     },
     Exit(Pid),
+    #[cfg(test)]
     Evaluate,
     Adopt,
     Discard,
@@ -155,6 +156,7 @@ pub(super) fn edit(scene: &Scene, id: Pid, change: Change) -> Result<Vec<SceneOp
             };
         }
         Change::Review { .. } | Change::Exit(_) => return Err("Invalid nested draft.".into()),
+        #[cfg(test)]
         Change::Evaluate => {
             v.generation = None;
             v.base = active;

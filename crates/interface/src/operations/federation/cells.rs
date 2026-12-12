@@ -325,14 +325,22 @@ impl SourceCell {
         if receipt != change.request {
             return Err("Receipt identity changed".into());
         }
+        // Authorship puts a record in visible_targets even without a rule. Once
+        // another reader has an explicit grant, Protein requires a matching rule
+        // for the author too. Check the stored grants so retries stay idempotent.
+        let rules = store::visibility::rules_for_target(pool, &receipt)
+            .await
+            .map_err(err)?;
         for actor in self.principals.values() {
             if actor.grant.fields.is_empty() {
                 continue;
             }
-            let visible = store::visibility::visible_targets(pool, &actor.actor)
-                .await
-                .map_err(err)?;
-            if !visible.contains(&receipt) {
+            if !rules.iter().any(|rule| {
+                rule.subject_kind == "actor"
+                    && rule.subject_uid.as_ref() == Some(&actor.actor)
+                    && rule.field.is_none()
+                    && rule.grant_level == "visible"
+            }) {
                 store::visibility::grant(pool, "actor", Some(&actor.actor), &receipt)
                     .await
                     .map_err(err)?;
@@ -655,6 +663,8 @@ mod tests {
         d.apply(Command::Move).await.unwrap();
         d.render(String::new()).await.unwrap();
         let positions = &d.agent.replica.rows;
+        assert_eq!(positions.len(), 2, "the agent sees both authors' furniture");
+        assert_eq!(d.ana.replica.rows, *positions);
         assert_eq!(
             positions["home/furniture/sofa"].fields["position"],
             "[1,2] m"
@@ -691,6 +701,23 @@ mod tests {
         assert_eq!(d.apply(Command::Retry).await.unwrap(), first);
         d.render(String::new()).await.unwrap();
         assert_eq!(d.city.sequence, 1);
+        let rules = store::visibility::rules_for_target(
+            &d.city.cell.runtime().store.pool,
+            &d.repair.request,
+        )
+        .await
+        .unwrap();
+        let reader = &d.city.authority(&d.roads).unwrap().actor;
+        assert_eq!(
+            rules
+                .iter()
+                .filter(|r| r.subject_kind == "actor"
+                    && r.subject_uid.as_ref() == Some(reader)
+                    && r.field.is_none()
+                    && r.grant_level == "visible")
+                .count(),
+            1
+        );
         assert_eq!(d.roads.replica.receipts.len(), 1);
         assert_eq!(d.roads.replica.receipts[0].request, d.repair.request);
         assert!(d.roads.replica.drafts.is_empty());

@@ -519,8 +519,8 @@ Keep the desktop Transfer and map checks in the Linux suite. Use temporary Cells
 - [x] Active journeys and history page correctly when switching views or when rows disappear.
 - [x] Geocoding and routing URLs can be saved separately without changing shared settings.
 - [x] Desktop drafts reopen with unfinished fields. Changing Person or Organ discards late replies.
-- [ ] Check panning, street detail, offline coverage, saved regions, cancellation and reopening in the desktop map without changing Record locations.
-- [ ] Check large text, long queries, keyboard focus, map themes and idle activity on desktop.
+- [x] Desktop map checks cover panning, street detail, offline coverage, saved regions, cancellation and reopening. Map navigation leaves Record locations unchanged.
+- [x] Desktop checks cover large text, long queries, keyboard focus, map contrast and idle activity.
 }
 
 Sync (@sync: 0, #instinct, #part-of @ontology) { r_YNNGQD039CX8CZETQ83YHSKG7Z

@@ -8,7 +8,7 @@ FROM debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libseat1 libudev1 libinput10 libxkbcommon0 libpipewire-0.3-0t64 \
     libdbus-1-3 libasound2t64 libvulkan1 mesa-vulkan-drivers python3 \
-    libfontconfig1 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+    ca-certificates xkb-data libfontconfig1 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 DOCKERFILE
 docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
     --mount "type=bind,source=$(realpath "$1"),target=/usr/local/bin/lince,readonly" \

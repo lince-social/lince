@@ -427,7 +427,9 @@ fn measure_time_to_durable() {
     let disk = std::env::var_os("LINCE_JOURNAL_MEASURE_DIR")
         .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
     let dir = tempfile::tempdir_in(disk).expect("temp dir on the measured disk");
-    let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).expect("open");
+    let options = Options::default();
+    let deadline = options.config.durable_within;
+    let (journal, _, mut senders) = Journal::open(dir.path(), options).expect("open");
     let mut rng = Rng::new(6);
     let mut live = Scene::new();
     let t0 = Instant::now();
@@ -458,10 +460,13 @@ fn measure_time_to_durable() {
         worst.sync as f64 / 1e6,
         worst.previous_overlap as f64 / 1e6,
     );
-    let over = stats.durable_hist_10ms[5..].iter().sum::<u64>();
+    // The bucket starting at 50 ms includes waits exactly on the deadline.
+    // Check every sync against the budget using the unrounded maximum.
+    assert!(stats.syncs > 0, "no durable writes were observed");
+    let longest = Duration::from_nanos(stats.durable_ns_max);
     assert!(
-        over * 100 <= stats.syncs,
-        "{over} of {} syncs ended later than 50 ms",
+        longest <= deadline,
+        "longest durable wait {longest:?} exceeded {deadline:?} across {} syncs",
         stats.syncs
     );
 }

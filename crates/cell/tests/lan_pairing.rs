@@ -114,7 +114,7 @@ fn peer_process() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let cell = cell::Cell::open_mobile(cell::CellOptions {
+        let cell = cell::Cell::open_without_services(cell::CellOptions {
             data_dir: Some(directory.into()),
             peer_port: Some(
                 std::env::var("LINCE_PAIRING_TEST_PORT")

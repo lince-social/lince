@@ -16,6 +16,8 @@ on:
       - '.cargo/**'
       - '.github/**'
       - 'institute/packaging/**'
+      - 'institute/trails/Lince.lingua'
+      - 'institute/assets/**'
   workflow_dispatch:
     inputs:
       rust_version:
@@ -78,17 +80,17 @@ jobs:
           CHECK_MODE: ${{ matrix.mode }}
         run: |
           case "$CHECK_MODE" in
-            desktop) cargo check --locked -p lince -p xtask --features lince/instinct,lince/park --timings ;;
+            desktop) cargo build --locked -p lince -p xtask --features lince/instinct,lince/park --timings ;;
             headless) cargo check --locked -p lince --no-default-features --features instinct --timings ;;
             *) exit 1 ;;
           esac
-      - name: Run fast interface checks
+      - name: Run the desktop suite with the application
         if: matrix.mode == 'desktop'
         env:
           WGPU_BACKEND: vulkan
         run: |
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
-          cargo xtask test-interface
+          bash .github/test-linux.sh target/debug/lince
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4
@@ -104,6 +106,36 @@ jobs:
           path: target/cargo-timings/*.html
           if-no-files-found: ignore
           retention-days: 7
+  regressions:
+    name: Transfers and maps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+        with:
+          candidate: ${{ inputs.rust_version }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: linux-regressions
+      - name: Run Rust tests with their own test harnesses
+        run: bash .github/test-linux.sh
+      - name: Save compiled test inputs
+        if: steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
+
   binary:
     if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
     # One artifact: the application. Its stress measurement,
@@ -158,6 +190,13 @@ jobs:
             jq -L institute/packaging/linux -es 'include "build-info"; park_release' target/release-build-info.json >/dev/null
           fi
         shell: bash
+
+      - name: Test the release executable before packaging
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          bash .github/test-linux.sh "target/$BUILD_TARGET/release/lince"
 
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
@@ -272,7 +311,7 @@ jobs:
 
   publish-rolling:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, tooling]
+    needs: [binary, tooling, regressions]
     concurrency:
       group: lince-publish-rolling-${{ github.ref }}
       cancel-in-progress: false
@@ -361,7 +400,7 @@ jobs:
 
   publish-main:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, tooling]
+    needs: [binary, tooling, regressions]
     concurrency:
       group: lince-publish-main-${{ github.ref }}
       cancel-in-progress: false
@@ -444,7 +483,7 @@ jobs:
 
   publish-tag:
     if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, tooling]
+    needs: [binary, tooling, regressions]
     concurrency:
       group: lince-publish-tag-${{ github.ref }}
       cancel-in-progress: false

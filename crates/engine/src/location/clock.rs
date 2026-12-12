@@ -39,7 +39,7 @@ impl Sub for Instant {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 pub fn elapsed_millis() -> u64 {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
     (now.tv_sec as u64)
@@ -47,7 +47,7 @@ pub fn elapsed_millis() -> u64 {
         .saturating_add(now.tv_nsec as u64 / 1_000_000)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(target_os = "linux"))]
 pub fn elapsed_millis() -> u64 {
     static STATE: std::sync::OnceLock<
         std::sync::Mutex<(std::time::Instant, std::time::SystemTime, Duration)>,

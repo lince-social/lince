@@ -915,6 +915,53 @@ mod tests {
                 "occurrences":[]}]})
     }
 
+    #[test]
+    fn journey_paging_resets_on_history_and_recovers_when_rows_disappear() {
+        let kept = Rc::new(RefCell::new(None));
+        let k = kept.clone();
+        let mut d = double(move |w, item, root| {
+            let p = Panel::new(w, item, Page::Transfers);
+            let (snap, generation) = (w.signal(Value::Null), w.signal(0u32));
+            build(&p, w, root, snap, generation);
+            *k.borrow_mut() = Some(snap);
+        });
+        let snap = kept.borrow().expect("built");
+        let mut data = snapshot();
+        data["context"]["organ"] = json!("r_home");
+        data["transfers"] = Value::Array(
+            (0..21)
+                .map(|i| {
+                    json!({
+                        "head":format!("Journey {i}"), "uid":format!("r_{i}"),
+                        "primary_status":"active", "creator":"r_ana", "promises":[{"transport":{}}]
+                    })
+                })
+                .collect(),
+        );
+        d.w().set(snap, data.clone());
+        d.pump();
+        for label in ["Transport", "Journeys"] {
+            d.click(Role::Button, label).unwrap();
+            d.pump();
+        }
+        assert!(d.find(Role::Button, "Previous journeys").is_none());
+        d.click(Role::Button, "More journeys").unwrap();
+        d.pump();
+        assert!(d.find(Role::Button, "Journey 20").is_some());
+        assert!(d.find(Role::Button, "More journeys").is_none());
+        d.click(Role::Button, "Show journey history").unwrap();
+        d.pump();
+        assert!(d.find(Role::Button, "Journey 0").is_some());
+        d.click(Role::Button, "More journeys").unwrap();
+        d.pump();
+        assert!(d.find(Role::Button, "Previous journeys").is_some());
+        data["transfers"].as_array_mut().unwrap().truncate(1);
+        d.w().set(snap, data);
+        d.pump();
+        assert!(d.find(Role::Button, "Journey 0").is_some());
+        assert!(d.find(Role::Button, "Previous journeys").is_none());
+    }
+
     /// The board shows the old card, the detail its heading, facts and sections, and an action
     /// opens its form in the board's place with the old footer; "Cancel" brings the board back.
     #[test]

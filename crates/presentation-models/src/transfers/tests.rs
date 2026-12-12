@@ -32,3 +32,28 @@ fn counterparty_prefill_requires_one_distinct_other_person() {
         );
     }
 }
+
+#[test]
+fn reopening_a_draft_preserves_retry_identity_until_the_payload_changes() {
+    let mut form = composer("ana", "Donation");
+    fields::composer_fields(&mut form);
+    form.fields
+        .iter_mut()
+        .find(|f| f.path == "/head")
+        .unwrap()
+        .value = "Garden tools".into();
+    form.commit_fields().unwrap();
+    let mut reopened: Form = serde_json::from_value(json!(form)).unwrap();
+    fields::composer_fields(&mut reopened);
+    reopened.commit_fields().unwrap();
+    assert_eq!(reopened.data["head"], "Garden tools");
+    assert_eq!(reopened.request_id, form.request_id);
+    reopened
+        .fields
+        .iter_mut()
+        .find(|f| f.path == "/head")
+        .unwrap()
+        .value = "Spade".into();
+    reopened.commit_fields().unwrap();
+    assert_ne!(reopened.request_id, form.request_id);
+}

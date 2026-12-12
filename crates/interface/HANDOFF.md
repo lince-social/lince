@@ -5,8 +5,7 @@ through this crate's library (`lince_interface::product`); the `lince-interface`
 development program, on a development data directory of its own
 (`$XDG_DATA_HOME/lince-interface/dev`, or `--data DIR`, or `LINCE_INTERFACE_DATA`). It opens the
 saved scene, starts the Stage, Content, Dynamics and the backend in one process, connects them,
-and runs the workloads that measure them. The mobile app's presentation is a separate crate,
-`crates/mobile-presentation`. Every choice that fills a gap
+and runs the workloads that measure them. Every choice that fills a gap
 in the design is in [`DECISIONS.md`](DECISIONS.md) (J-* for the journal and scene, P-* for the
 program); this file does not repeat them.
 
@@ -15,9 +14,8 @@ below), `crates/journal`, `crates/scene`.
 
 > **Paths in the dated sections and in the PARITY and DECISIONS files.** Until 28 November this
 > crate lived at `crates/next` (package `lince-next`), and `crates/interface` (`lince-interface`)
-> was the crate that held the previous interface's native modules and the mobile app's
-> presentation. Its native modules were removed (commit `d3edac64`) and the rest moved to
-> `crates/mobile-presentation`. A path `crates/interface/src/native/…` in a record names one of
+> held the previous interface's native modules, removed in `d3edac64`.
+> A path `crates/interface/src/native/…` in a record names one of
 > those removed modules (`git show d3edac64^:crates/interface/src/native/…`), not this crate.
 
 > **Never the owner's data.** `lince-practice` loads the handbook through `lince-resources`, which
@@ -134,10 +132,7 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
   `policy-check`, `native-client-check`, `worker-check`, `sync-check`. Their sources
   (`crates/xtask/src/park/validation.rs`, `park/validation/**`, `park/showoff.rs`) were removed
   with the previous interface.
-- Left as they were, still naming the old crates as cargo packages: `check-instinct`
-  (the old `lince-interface` crate's tests; now `lince-mobile-presentation`'s), `design native`
-  and `workspace` (`lince-sandbox` examples; removed with the previous interface).
-  `ui-test` and `android-smoke` drive the mobile app and keep `lince-host`'s `testing`.
+- `check-instinct` checks the handbook builds and tests Lingua, Practice and the Engine.
 
 ### Packaging (edited; **no nix build was made, nothing was evaluated beyond the dev shell**)
 
@@ -216,11 +211,8 @@ that moved).
   licences, build steps and dependencies); xtask's `design native`, `workspace showcase` /
   `baseline`, the old Park validation runner and Showoff; `institute/packaging/linux/park-validation.md`
   and `park-fixtures.json` (the removed runner's procedure and fixture).
-- **Stays:** the old `crates/interface` (now `crates/mobile-presentation`,
-  `lince-mobile-presentation`) with the features `crates/mobile` uses (`ui`,
-  `models`, `images`, `map-presentation`); `crates/host` (`lince-host`: through it, and xtask's
-  Android `ui-test` / `android-smoke` driver); `crates/presentation-models`; the vendored Bevy
-  crates (mobile's Bevy uses them), `laya` (`crates/fiote`) and `flexaudio-mic` (`crates/media`).
+- **Stays:** `crates/host`, `crates/presentation-models`, `laya` (`crates/fiote`) and
+  `flexaudio-mic` (`crates/media`).
 - **The old Demeter Castle** (the old crate's `src/native/demeter_castle*`, the last old files)
   is deleted too, with `src/native/`: its uncommitted work lives in the new Demeter and the
   engine (see "Demeter" below).
@@ -1072,7 +1064,7 @@ compiled or run; expect small compile errors in these hunks.
   `StageSide::place`); a window host changes no display and the choice waits for the desktop
   session. `crates/host/src/display.rs` is ticked; `monitors.rs` stays unticked for quarter
   turns and the colour mode, which no host carries.
-- **The CJK face on first need** (`crates/mobile-presentation/src/theme/cjk.rs`, ticked; 28 November
+- **The CJK face on first need** (28 November
   night, code only, never compiled or run). No GPU path is new: a face is data to the glyph
   raster path that exists, so nothing is behind the gate.
   1. **The database** (`crates/wire/src/fonts.rs`): `FontDb` has one late slot, an

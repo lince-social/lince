@@ -1,0 +1,12 @@
+case transfer_search_survives_refresh
+tags interface transfers input
+output 2000x1250 scale 1.25
+place "Transfer Castle"
+wait for field "Search transfers"
+click field "Search transfers"
+expect field "Search transfers" focused
+type "Garden tools for the community orchard and the greenhouse shared with neighbours"
+expect field "Search transfers" value "Garden tools for the community orchard and the greenhouse shared with neighbours"
+click button "Refresh"
+wait for button "Transport"
+expect field "Search transfers" value "Garden tools for the community orchard and the greenhouse shared with neighbours"

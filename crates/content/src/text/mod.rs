@@ -568,8 +568,7 @@ pub struct Mask {
 }
 
 /// Families Parley falls back to when a run's face lacks a glyph, with the scripts each stands
-/// in for (the mobile theme's rule, `crates/mobile-presentation/src/theme.rs` and
-/// `theme/cjk.rs`): the symbol faces for Latin, common, inherited and Han text, the CJK face for
+/// in for: the symbol faces for Latin, common, inherited and Han text, the CJK face for
 /// its scripts. Only the families the font database holds are named: a database without them
 /// shapes as before. Added by the Program workstream (round 15, its P-93).
 const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[

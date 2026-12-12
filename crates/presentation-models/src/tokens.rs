@@ -1,9 +1,5 @@
 // non-lean-yet
 
-#[cfg(feature = "tokens-ui")]
-use bevy_color::Color;
-#[cfg(feature = "tokens-ui")]
-use bevy_ecs::prelude::{Component, Resource};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -56,19 +52,6 @@ pub enum TokenValue {
 }
 
 impl TokenValue {
-    #[cfg(feature = "tokens-ui")]
-    pub fn color(self) -> Color {
-        match self {
-            Self::Color([r, g, b, a]) => Color::srgba_u8(r, g, b, a),
-            Self::Number(_) => unreachable!(),
-        }
-    }
-
-    #[cfg(feature = "tokens-ui")]
-    pub fn linear_color(self) -> Color {
-        self.color().to_linear().into()
-    }
-
     pub fn number(self) -> f32 {
         match self {
             Self::Number(value) => value,
@@ -211,7 +194,6 @@ impl Token {
     }
 }
 
-#[cfg_attr(feature = "tokens-ui", derive(Component))]
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TokenOverrides(pub BTreeMap<Token, TokenValue>);
 
@@ -261,7 +243,6 @@ impl SandStyleKind {
     }
 }
 
-#[cfg_attr(feature = "tokens-ui", derive(Resource))]
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ThemeSettings {
     pub scheme: ColorScheme,

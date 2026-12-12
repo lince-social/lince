@@ -188,6 +188,7 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "edit-panel-narrow.case",
         include_str!("../../cases/edit-panel-narrow.case"),
     ),
+    ("transfers.case", include_str!("../../cases/transfers.case")),
     (
         "protein-lifecycle.case",
         include_str!("../../cases/protein-lifecycle.case"),
@@ -206,7 +207,7 @@ pub const BUNDLED: &[(&str, &str)] = &[
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.
-const INTERFACE: [&str; 4] = ["all", "protein", "edit", "input"];
+const INTERFACE: [&str; 5] = ["all", "protein", "edit", "input", "transfers"];
 
 fn bundled() -> Result<Vec<Case>, String> {
     BUNDLED
@@ -816,6 +817,14 @@ mod tests {
             let (chosen, rules) = select(&all, selection).expect("the suite may start");
             assert_eq!(chosen[0].name, requirements::MANDATORY, "{selection}");
             assert_eq!(rules[requirements::MANDATORY].len(), 2);
+        }
+        for selection in ["all", "transfers"] {
+            let (cases, _) = select(&all, selection).expect("transfer suite");
+            assert!(
+                cases
+                    .iter()
+                    .any(|case| case.name == "transfer_search_survives_refresh")
+            );
         }
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));

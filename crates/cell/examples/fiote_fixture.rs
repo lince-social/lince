@@ -36,7 +36,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     settings.directory = directory.join("workspace");
     std::fs::create_dir(&settings.directory)?;
     settings.enabled = true;
-    let cell = Cell::open_mobile(CellOptions {
+    let cell = Cell::open_without_services(CellOptions {
         data_dir: Some(directory.clone()),
         peer_port: Some(0),
         ..Default::default()

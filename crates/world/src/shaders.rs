@@ -253,6 +253,18 @@ pub const SCALE_OPAQUE: PassDesc = PassDesc {
     ..OPAQUE
 };
 
+/// Ordered atom quads per instance of the shared index prefix in `vs_atom`.
+pub const ATOMS_PER_INSTANCE: u32 = 64;
+
+/// Orthographic sphere impostors use per-fragment depth and a packed site buffer.
+pub const ATOMS: PassDesc = PassDesc {
+    name: "scale-atoms",
+    vertex: "vs_atom",
+    fragment: Some("fs_atom"),
+    bindings: &[W_VIEW, W_OBJECTS, W_VERTICES],
+    ..OPAQUE
+};
+
 /// The ground, after the opaque draws in the same render pass: `vkCmdDraw(6, 1, 0, 0)`.
 /// It loses ties: a constant and slope bias pushes it away (reversed Z: negative), so a floor or a
 /// slab whose face lies in the canvas plane wins over it everywhere (W-66).
@@ -372,4 +384,12 @@ pub const FLAT_SPLATS: PassDesc = PassDesc {
 };
 
 /// Every pass, for the Stage's Prep thread.
-pub const PASSES: [PassDesc; 6] = [OPAQUE, SCALE_OPAQUE, GROUND, SHADOW, SPLATS, FLAT_SPLATS];
+pub const PASSES: [PassDesc; 7] = [
+    OPAQUE,
+    SCALE_OPAQUE,
+    ATOMS,
+    GROUND,
+    SHADOW,
+    SPLATS,
+    FLAT_SPLATS,
+];

@@ -2368,6 +2368,7 @@ impl<'a> FrameEncoder<'a> {
             let opaque = match pass {
                 OpaquePass::World => world.opaque,
                 OpaquePass::Scale => world.scale_opaque,
+                OpaquePass::Atoms => world.atoms,
             };
             dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, opaque);
             dev.cmd_bind_descriptor_sets(

@@ -91,9 +91,19 @@ fn tile_vertex(vi: u32, row: u32, o: ObjectGpu) -> WorldOut {
     return WorldOut(view.rel_to_clip * vec4<f32>(rel, 1.0), rel, normal, uv, colour, row);
 }
 
-// Each indexed instance references one atom row. Ortho axes are the rows
-// of rel_to_clip. Their lengths convert Å to clip distance along that axis.
-fn atom_vertex(vi: u32, index: u32) -> WorldOut {
+// The index prefix repeats one quad per site. A partial final instance
+// shares the same prefix, preserving the source order for equal depths.
+const ATOMS_PER_INSTANCE: u32 = 64u;
+
+struct AtomOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) @interpolate(flat) tint_depth: vec4<f32>,
+};
+
+@vertex
+fn vs_atom(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> AtomOut {
+    let index = (ii - 536870912u) * ATOMS_PER_INSTANCE + (vi >> 2u);
     let atom = objects[0];
     let xy = unpack2x16unorm(vertices[index * 2u]);
     let data = vertices[index * 2u + 1u];
@@ -105,7 +115,7 @@ fn atom_vertex(vi: u32, index: u32) -> WorldOut {
     let m = view.rel_to_clip;
     let scale = sqrt(m[0]*m[0] + m[1]*m[1] + m[2]*m[2]);
     let corners = array<vec2<f32>, 4>(vec2<f32>(-1,-1), vec2<f32>(1,-1), vec2<f32>(1,1), vec2<f32>(-1,1));
-    let uv = corners[vi];
+    let uv = corners[vi & 3u];
     var radius = 0.48;
     var tint = vec3<f32>(0.76,0.47,0.12);
     switch species {
@@ -118,12 +128,11 @@ fn atom_vertex(vi: u32, index: u32) -> WorldOut {
     if index >= u32(atom.model[1]) && index < u32(atom.model[2]) { tint = vec3<f32>(1.0,0.70,0.07); }
     var clip = m * vec4<f32>(rel, 1.0) + vec4<f32>(uv * scale.xy * radius, 0.0, 0.0);
     if (data & 0x80000000u) != 0u { clip.z = 2.0; }
-    return WorldOut(clip, rel, vec3<f32>(0.0,0.0,radius * scale.z), uv, vec4<f32>(tint,1.0), 0u);
+    return AtomOut(clip, uv, vec4<f32>(tint, radius * scale.z));
 }
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WorldOut {
-    if ii >= 536870912u { return atom_vertex(vi, ii - 536870912u); }
     let row = drawn_row(ii);
     let o = objects[row];
     if (o.material_flags & 4194304u) != 0u { return tile_vertex(vi, row, o); }
@@ -300,6 +309,17 @@ struct Surface {
     @builtin(frag_depth) depth: f32,
 };
 
+// Reconstruct the hemisphere at the sample before testing reversed depth.
+@fragment
+fn fs_atom(in: AtomOut) -> Surface {
+    let r2 = dot(in.uv, in.uv);
+    if r2 > 1.0 { discard; }
+    let z = sqrt(1.0 - r2);
+    let normal = vec3<f32>(in.uv, z);
+    let intensity = 0.22 + 0.78 * max(0.0, dot(normal, normalize(vec3<f32>(-0.4,-0.55,0.78))));
+    return Surface(vec4<f32>(in.tint_depth.rgb * intensity, 1.0), min(1.0, in.clip.z + z * in.tint_depth.w));
+}
+
 @fragment
 fn fs_main(in: WorldOut) -> Surface {
     // Derivatives first, in uniform control flow.
@@ -308,14 +328,6 @@ fn fs_main(in: WorldOut) -> Surface {
     let dq = fwidth(in.rel.xy);
     let upp = max(max(dq.x, dq.y), 1e-6);
     let o = objects[in.object];
-    if (o.material_flags & 8388608u) != 0u {
-        let r2 = dot(in.uv, in.uv);
-        if r2 > 1.0 { discard; }
-        let z = sqrt(1.0 - r2);
-        let normal = vec3<f32>(in.uv, z);
-        let intensity = 0.22 + 0.78 * max(0.0, dot(normal, normalize(vec3<f32>(-0.4,-0.55,0.78))));
-        return Surface(vec4<f32>(in.colour.rgb * intensity, 1.0), min(1.0, in.clip.z + z * in.normal.z));
-    }
     let m = materials[o.material_flags & 0xFFFFu];
     let world_q = view.ground.yz + in.rel.xy;
     let base = base_colour(m, in.colour, in.uv, duvdx, duvdy, world_q, upp);

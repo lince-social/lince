@@ -89,11 +89,25 @@ fn pass_bindings_are_the_ones_used() {
         let declared: BTreeSet<u32> = pass.bindings.iter().map(|b| b.binding).collect();
         assert_eq!(used, declared, "{}", pass.name);
     }
-    for pass in [shaders::OPAQUE, shaders::SCALE_OPAQUE, shaders::GROUND] {
+    for pass in [
+        shaders::OPAQUE,
+        shaders::SCALE_OPAQUE,
+        shaders::ATOMS,
+        shaders::GROUND,
+    ] {
         for b in pass.bindings {
             assert!(shaders::WORLD_SET.contains(b), "{}: {b:?}", pass.name);
         }
     }
+}
+
+#[test]
+fn ordered_atom_batch_matches_the_vertex_shader() {
+    let declaration = format!(
+        "const ATOMS_PER_INSTANCE: u32 = {}u;",
+        shaders::ATOMS_PER_INSTANCE
+    );
+    assert!(shaders::WORLD_WGSL.contains(&declaration));
 }
 
 fn layout(module: &naga::Module, name: &str) -> (u32, Vec<(String, u32)>) {

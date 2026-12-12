@@ -12,6 +12,7 @@ use lince_wire::scale::{ScaleDeadline, ScaleRun, ScaleView};
 use lince_world::camera::Camera;
 use lince_world::gpu::{DrawIndexed, ObjectGpu, Vertex};
 use lince_world::math::{DVec3, Vec3};
+use lince_world::shaders::ATOMS_PER_INSTANCE;
 use lince_world::world::{Light, Material, ViewParams, World};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -517,7 +518,61 @@ struct Batch {
     index_offsets: HashMap<usize, (u32, u32)>,
 }
 
+const ATOM_TAG: u32 = 1 << 29;
+const ATOM_QUAD: [u16; 6] = [0, 1, 2, 0, 2, 3];
+
 impl Batch {
+    /// One shared index prefix, reused by each complete group and the tail.
+    /// The shader combines the instance and vertex indices to recover the
+    /// original row. Keep row order so the first equal-depth atom still wins.
+    fn atom_quads(&mut self, rows: u32) {
+        const { assert!(ATOMS_PER_INSTANCE > 0 && ATOMS_PER_INSTANCE <= 65536 / 4) };
+        for i in 0..rows.min(ATOMS_PER_INSTANCE) {
+            self.short
+                .extend(ATOM_QUAD.map(|corner| (4 * i) as u16 + corner));
+        }
+        let groups = rows / ATOMS_PER_INSTANCE;
+        let tail = rows % ATOMS_PER_INSTANCE;
+        for (quads, instances, first) in [(ATOMS_PER_INSTANCE, groups, 0), (tail, 1, groups)] {
+            if instances != 0 && quads != 0 {
+                self.commands.push(DrawIndexed {
+                    index_count: 6 * quads,
+                    instance_count: instances,
+                    first_index: 0,
+                    vertex_offset: 0,
+                    first_instance: ATOM_TAG + first,
+                });
+            }
+        }
+        self.opaque = self.commands.len() as u32;
+    }
+
+    /// Count only a contiguous run of complete quads beginning at row zero.
+    /// A repeated partial group would skip rows at each instance boundary.
+    fn drawn_atoms(&self) -> usize {
+        let mut rows = 0usize;
+        for cmd in &self.commands {
+            let quads = cmd.index_count / 6;
+            let Some(first) = cmd.first_instance.checked_sub(ATOM_TAG) else {
+                return 0;
+            };
+            if cmd.first_index != 0
+                || cmd.vertex_offset != 0
+                || cmd.index_count as usize > self.short.len()
+                || cmd.index_count % 6 != 0
+                || quads == 0
+                || quads > ATOMS_PER_INSTANCE
+                || cmd.instance_count == 0
+                || (quads < ATOMS_PER_INSTANCE && cmd.instance_count != 1)
+                || first as usize * ATOMS_PER_INSTANCE as usize != rows
+            {
+                return 0;
+            }
+            rows += quads as usize * cmd.instance_count as usize;
+        }
+        rows
+    }
+
     /// Check a mesh once per unique allocation. Meshes of recurring occurrences
     /// and the index grid for ellipsoid patches are uploaded only once per batch.
     fn prepare(&mut self, view: &ScaleView) -> bool {
@@ -557,15 +612,7 @@ impl Batch {
                 lights: 0xffffff00,
                 tint: u32::MAX,
             });
-            self.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
-            self.commands.push(DrawIndexed {
-                index_count: 6,
-                instance_count: a.rows.len() as u32,
-                first_index: 0,
-                vertex_offset: 0,
-                first_instance: 1 << 29,
-            });
-            self.opaque = 1;
+            self.atom_quads(a.rows.len() as u32);
             return true;
         }
         if !view.tiles.is_empty() {
@@ -807,9 +854,10 @@ pub(crate) fn record(
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
         // fs_scale_opaque relies on the single plain lit material, light 0,
-        // disabled ground and shadows above. Keep impostor depth and all mixed
-        // layers on the general pipeline.
-        let pass = if view.atoms.is_none() && b.opaque as usize == b.commands.len() {
+        // disabled ground and shadows above. Atom layers are always exclusive.
+        let pass = if view.atoms.is_some() {
+            OpaquePass::Atoms
+        } else if b.opaque as usize == b.commands.len() {
             OpaquePass::Scale
         } else {
             OpaquePass::World
@@ -835,12 +883,7 @@ pub(crate) fn record(
         }
         if let Some(run) = &mut entry.run {
             run.drawn = if view.atoms.is_some() {
-                match b.commands.as_slice() {
-                    [cmd] if cmd.index_count == 6 && cmd.first_instance == 1 << 29 => {
-                        cmd.instance_count as usize
-                    }
-                    _ => 0,
-                }
+                b.drawn_atoms()
             } else {
                 // The mesh batch emits one command per object. Count only complete
                 // draws with distinct, consecutive object references.
@@ -871,6 +914,68 @@ pub(crate) fn record(
 mod tests {
     use super::*;
     use lince_wire::scale::{AtomCloud, ScaleOrbit};
+
+    #[test]
+    fn atom_batches_keep_every_ordered_quad_including_the_tail() {
+        let n = ATOMS_PER_INSTANCE;
+        for rows in [0, 1, n - 1, n, n + 1, 2 * n - 1, 2 * n, 999_999, 1_000_000] {
+            let mut b = Batch::default();
+            b.atom_quads(rows);
+            assert_eq!(b.drawn_atoms(), rows as usize);
+            assert_eq!(b.opaque as usize, b.commands.len());
+            assert_eq!(b.short.len(), 6 * rows.min(n) as usize);
+            assert!(b.indices.is_empty());
+            let mut next = 0;
+            for cmd in &b.commands {
+                assert_eq!((cmd.first_index, cmd.vertex_offset), (0, 0));
+                assert_eq!((cmd.first_instance - ATOM_TAG) * n, next);
+                let indices = &b.short[..cmd.index_count as usize];
+                let (quads, remainder) = indices.as_chunks::<6>();
+                assert!(remainder.is_empty());
+                for (i, quad) in quads.iter().enumerate() {
+                    assert_eq!(quad.map(|v| v & 3), [0, 1, 2, 0, 2, 3]);
+                    assert_eq!(quad.map(|v| v >> 2), [i as u16; 6]);
+                }
+                if cmd.instance_count > 1 {
+                    assert_eq!(quads.len(), n as usize);
+                }
+                next += cmd.instance_count * quads.len() as u32;
+            }
+            assert_eq!(next, rows);
+        }
+    }
+
+    #[test]
+    fn incomplete_or_repeated_atom_batches_cannot_score_a_camera() {
+        let mut b = Batch::default();
+        b.atom_quads(ATOMS_PER_INSTANCE + 1);
+        let tail = b.commands[1];
+        for bad in [
+            DrawIndexed {
+                first_instance: tail.first_instance - 1,
+                ..tail
+            },
+            DrawIndexed {
+                first_instance: tail.first_instance + 1,
+                ..tail
+            },
+            DrawIndexed {
+                index_count: 5,
+                ..tail
+            },
+            DrawIndexed {
+                instance_count: 2,
+                ..tail
+            },
+            DrawIndexed {
+                vertex_offset: 1,
+                ..tail
+            },
+        ] {
+            b.commands[1] = bad;
+            assert_eq!(b.drawn_atoms(), 0);
+        }
+    }
 
     #[test]
     fn orbit_scores_submitted_slots_once_without_retiming_missed_frames() {

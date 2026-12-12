@@ -1,0 +1,51 @@
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
+
+BodyParts3D 4.0, FMA 3.0 IS-A, Wavefront OBJ (99% polygon reduction)
+https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_element_parts.txt
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_parts_list_e.txt
+
+This subset contains ten unmodified OBJ files extracted on 2026-12-11.
+The OBJ headers give the FMA concept, English name, bounds in mm, file
+and representation identifiers. The source archive can change. Keep the
+file hashes below with any copy.
+
+Lince registers the left upper arm and forearm separately. The end bands
+of the humerus and of the paired radius and ulna define the two axes.
+The atlas anterior direction sets the roll. Each region is scaled as a
+whole to fit the corresponding rig length, then each label is enclosed
+in an axial capsule for picking and notes. These are approximate rigid
+registrations. Only the listed structures are included. The dataset
+does not provide the rig, pose, capsules or correspondence decisions.
+
+The source BLAKE3 digest uses the FILES order in bodyparts.rs. For every
+OBJ, hash the byte length as a little-endian u64 followed by the original
+file bytes into one continuous BLAKE3 state. The mesh comparison uses the
+original triangle indices and recomputes normals after registration.
+
+Included structures
+FJ1477M.obj  FMA37698  Lateral head of left triceps brachii
+FJ1478M.obj  FMA37687  Long head of left biceps brachii
+FJ1479M.obj  FMA37700  Long head of left triceps brachii
+FJ1480M.obj  FMA37696  Medial head of left triceps brachii
+FJ1486M.obj  FMA37669  Left brachialis
+FJ1503M.obj  FMA38455  Left pronator quadratus
+FJ1512M.obj  FMA37685  Short head of left biceps brachii
+FJ3262.obj  FMA23131  Left humerus
+FJ3277.obj  FMA23465  Left radius
+FJ3286.obj  FMA23468  Left ulna
+
+SHA-256
+b11b4a92093bf3db1132f5aaefbb57bf4cb374744874605c93467fa6c282bddd  FJ1477M.obj
+115513610d41c1f883dbbc89220e72e66dad773365c8abe36597c49bedb2a4c1  FJ1478M.obj
+f001f8dc1f2e95472d0c274223f5e07406dbcab4a3c8ca7f74998d4ed38da102  FJ1479M.obj
+85ef29003f3772233b7fb3c3c3daae9710674a31aefb1bb73d4039edb508d53e  FJ1480M.obj
+2e66fb60297ab59e695661a11d100ee9a06a1f5de9a81779bd701377380f5518  FJ1486M.obj
+d4e783252240bcda74e51a47de0820e3229d32387a58fe01a24798ead61a2827  FJ1503M.obj
+c877c2be5e2c19b829f585feb678c2e8b435429686ce033e2db53726d421e964  FJ1512M.obj
+531b1494af8a64b4ba651544fc2f61af71150c0f88f1210b266f2f758ae0880c  FJ3262.obj
+953d12e4add2557ea32b762f84ce14a386de9e31b01851dead5fe3613efdd946  FJ3277.obj
+53c8bf73fc78c6c780722a33c2101892a550704648956e897add4e141ff3536c  FJ3286.obj

@@ -4,6 +4,8 @@
 //! The source, edition and attribution come from the separate credit field.
 //! Only the fitted capsules and provenance are retained. This is lossy.
 
+pub(super) mod bodyparts;
+
 use super::{Vec3, anatomy, fixture};
 use lince_world::skin::Revision;
 use serde::Deserialize;
@@ -78,6 +80,10 @@ fn fit(points: &[[f32; 3]], unit: f32, length: f32) -> Result<(Vec3, Vec3, f32),
 
 pub(super) fn convert(raw: &str, credit: &str, digest: &str) -> Result<String, String> {
     let arm: Arm = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    encode(&arm, credit, digest)
+}
+
+fn encode(arm: &Arm, credit: &str, digest: &str) -> Result<String, String> {
     if arm.format != "lince-arm-segments 1"
         || !id(&arm.id)
         || arm.version == 0
@@ -107,7 +113,7 @@ pub(super) fn convert(raw: &str, credit: &str, digest: &str) -> Result<String, S
     let mut shapes = String::new();
     let regions = [("upper-arm", "Shoulder", 0.30), ("forearm", "Elbow", 0.25)];
     let mut coverage = [(f32::INFINITY, 0.0_f32, 0.0_f32); 2];
-    for s in arm.structures {
+    for s in &arm.structures {
         let i = regions
             .iter()
             .position(|r| r.0 == s.region)

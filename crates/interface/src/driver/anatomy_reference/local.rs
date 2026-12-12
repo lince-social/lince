@@ -14,6 +14,7 @@ use lince_world::{
     mesh::vertex,
     world::Pose,
 };
+use segments::bodyparts;
 use std::{
     io::Read,
     path::{Path, PathBuf},
@@ -24,7 +25,7 @@ use std::{
 pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
     kind: "laboratory.local_anatomy",
     name: "Annotated arm reference",
-    description: "Pin an attributed local anatomy pack, pose its controls and recover private notes.",
+    description: "Pin the BodyParts3D left arm or a local pack, pose it and recover private notes.",
     size: [740., 780.],
     group: lince_workspace::model::StoreGroup::Castles,
 };
@@ -120,7 +121,7 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
     let bend = look::field(w, body, "Elbow angle in degrees", "45", 12);
     let note = look::field(w, body, "Private note", "", anatomy::MAX_NOTE);
     let status = w.signal(Text::from(
-        "Pin an approved local pack or reopen the saved revision.",
+        "Pin the BodyParts3D left arm or a local pack, or reopen the saved revision.",
     ));
     let picture = w.signal(None::<Arc<ScaleView>>);
     let busy = w.signal(false);
@@ -128,11 +129,17 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
     look::button(w, row, "Segments format", move |w| {
         w.set(status, segments::HELP.into());
     });
+    look::button(w, row, "BodyParts3D labels", move |w| {
+        w.set(status, bodyparts::names().unwrap_or_else(|e| e).into());
+    });
     for action in [
+        "Pin BodyParts3D arm",
         "Pin local pack",
         "Convert and pin segments",
         "Side",
         "Top",
+        "Mesh side",
+        "Mesh top",
         "Add private note",
         "Hide detail",
         "Reopen",
@@ -161,6 +168,10 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
                             w.set(status, done.report);
                             if action == "Add private note" {
                                 w.set_field_text(note, "");
+                            } else if action == "Pin BodyParts3D arm"
+                                && look::field_text(w, name) == super::STRUCTURE
+                            {
+                                w.set_field_text(name, bodyparts::DEFAULT);
                             }
                         }
                         Err(e) => w.set(status, e.into()),
@@ -195,11 +206,16 @@ fn run(
     let err = |e: std::io::Error| e.to_string();
     let _lock = STORE.lock().map_err(|_| "Reference store unavailable")?;
     let mut chunks = DirChunks::open(dir).map_err(err)?;
-    let pin = matches!(action, "Pin local pack" | "Convert and pin segments");
-    let mut saved: Saved = if pin {
-        if !current.is_empty() {
-            return Err("Use another placement for a different reference.".into());
-        }
+    let pin = matches!(
+        action,
+        "Pin local pack" | "Convert and pin segments" | "Pin BodyParts3D arm"
+    );
+    if pin && !current.is_empty() {
+        return Err("Use another placement for a different reference.".into());
+    }
+    let mut saved: Saved = if action == "Pin BodyParts3D arm" {
+        bodyparts::pin()?
+    } else if pin {
         if credit.trim().is_empty() {
             return Err("State the source, revision and attribution.".into());
         }
@@ -263,12 +279,18 @@ fn run(
         .ok_or("Use a bend from 0 to 150 degrees.")?;
     let pose = bent(&rig, angle);
     reference.restore(anatomy::read_annotations(&saved.notes).map_err(|e| e.to_string())?);
-    let view = if action == "Top" {
+    let name = if saved.source == bodyparts::SOURCE && name == super::STRUCTURE {
+        bodyparts::DEFAULT.to_owned()
+    } else {
+        name
+    };
+    let view = if matches!(action, "Top" | "Mesh top") {
         View::Top
     } else {
         View::Side
     };
     let mut scene = Scene::default();
+    let mut indices = reference.header.structures.len() * 336;
     let mut lines = vec![format!(
         "{} v{} · {} · {} · detail {}",
         reference.header.id,
@@ -279,6 +301,9 @@ fn run(
     )];
     if !saved.source_blake3.is_empty() {
         lines.push(format!("Source BLAKE3 · {}", saved.source_blake3));
+    }
+    if saved.source == bodyparts::SOURCE {
+        lines.push(saved.source.clone());
     }
     if action != "Hide detail" {
         reference.show().map_err(|e| e.to_string())?;
@@ -317,21 +342,35 @@ fn run(
                 .map_err(|e| e.to_string())?
                 .map(|p| p.front);
             lines.push(format!(
-                "{} · {} · controls {:?} · front {front:?}",
+                "{} · {} · {} · controls {:?} · front capsule {front:?}",
                 view.name(),
                 s.id,
+                s.name,
                 s.controls
             ));
         } else if matches!(target, Target::Structure(_)) {
             lines.push("Structure missing from the pack.".into());
         }
-        for (id, a, b, r) in reference.posed(&rig, &pose).map_err(|e| e.to_string())? {
-            let tint = if selected.is_some_and(|s| s.id == id) {
-                0xff73c7fa
-            } else {
-                0x89d8ad83
-            };
-            capsule(&mut scene, a, b, r, tint);
+        if matches!(action, "Mesh side" | "Mesh top") {
+            indices = bodyparts::show(
+                &saved,
+                &rig,
+                &pose,
+                selected.map(|s| s.id.as_str()),
+                &mut scene,
+            )?;
+            lines.push(
+                "Registered source surfaces · picking and anchors use the fitted capsules.".into(),
+            );
+        } else {
+            for (id, a, b, r) in reference.posed(&rig, &pose).map_err(|e| e.to_string())? {
+                let tint = if selected.is_some_and(|s| s.id == id) {
+                    0xff73c7fa
+                } else {
+                    0x89d8ad83
+                };
+                capsule(&mut scene, a, b, r, tint);
+            }
         }
     }
     if action == "Fiote context" {
@@ -349,7 +388,7 @@ fn run(
             ));
         }
     }
-    if reference.header.structures.len() * 336 + reference.annotations().len() * 36 > 131072 {
+    if indices + reference.annotations().len() * 36 > 131072 {
         return Err("Choose a smaller reference region for the preview.".into());
     }
     let head = if pin || action == "Add private note" {

@@ -20,6 +20,7 @@
 //! [`view::Picture`] (its camera and its entries' cells, offsets, rotations and scales) is the
 //! wiring this module prepares.
 
+pub mod atom_visibility;
 pub mod closeup;
 pub mod document;
 pub mod fixture;

@@ -66,6 +66,7 @@ pub(crate) fn pack(atoms: &Atoms) -> AtomCloud {
         })
         .collect();
     AtomCloud {
+        submitted: Arc::default(),
         rows,
         origin,
         extent,
@@ -166,6 +167,7 @@ pub(crate) fn show(
     );
     let frame = w.signal((0f32, None::<Instant>));
     let result = w.signal(String::new());
+    let measurement = w.signal(String::new());
     let timer = Rc::new(Cell::new(None::<TimerId>));
     let count = Arc::new(AtomicU64::new(0));
     let last = Rc::new(std::cell::RefCell::new(None));
@@ -174,19 +176,22 @@ pub(crate) fn show(
     let summary = look::label(w, parent, look::SMALL, look::MUTED, "");
     w.effect(move |w| {
         let (theta, deadline) = w.get(frame);
+        w.set(measurement, String::new());
+        *shown.borrow_mut() = None;
         let Some((mut atoms, range)) = data(w) else {
+            w.set_text(summary, "".into());
             return;
         };
+        atoms.submitted = Arc::default();
         atoms.selected = range;
         let cam = camera(&atoms, theta);
         let (cell, off) = cam.split();
         let line = format!(
-            "{} visible sites · {} missing positions · 8 bytes per site · 6 indices per atom",
+            "{} positioned sites · {} missing positions · 8 bytes per site · 6 indices per atom",
             atoms.positioned,
             atoms.rows.len().saturating_sub(atoms.positioned as usize)
         );
         w.set_text(summary, line.into());
-        *shown.borrow_mut() = Some((atoms.clone(), theta));
         let view = Arc::new(ScaleView {
             root: 0,
             metres_per_unit: 1e-10,
@@ -199,6 +204,7 @@ pub(crate) fn show(
             tiles: Arc::default(),
             atoms: Some(atoms),
         });
+        *shown.borrow_mut() = Some((view.clone(), theta));
         let timing = deadline.map(|deadline| {
             Arc::new(ScaleDeadline {
                 run: None,
@@ -209,13 +215,54 @@ pub(crate) fn show(
         });
         w.update_timed_scale_view(node, view, timing);
     });
+    let current = last.clone();
     w.on_scale_pick(node, move |w, at| {
-        let found = last.borrow().as_ref().and_then(|(a, t)| pick(a, *t, at));
+        let found = current
+            .borrow()
+            .as_ref()
+            .and_then(|(v, t)| pick(v.atoms.as_ref()?, *t, at));
         if let Some(i) = found {
             select(w, i);
         }
     });
     let buttons = look::wrap_row(w, parent);
+    let pending = Rc::new(Cell::new(None));
+    let job = pending.clone();
+    w.on_cleanup(move |w| {
+        if let Some(id) = job.take() {
+            w.cancel_job(id);
+        }
+    });
+    let orbit = timer.clone();
+    look::button(w, buttons, "Count visible atoms", move |w| {
+        if orbit.get().is_some() || pending.get().is_some() {
+            return;
+        }
+        let Some((view, _)) = last.borrow().clone() else {
+            return;
+        };
+        let snapshot = view.clone();
+        let current = last.clone();
+        let done = pending.clone();
+        w.set(measurement, "Measuring pixel coverage…".into());
+        pending.set(Some(w.job(
+            move || lince_world::scale::atom_visibility::measure(&snapshot),
+            move |w, result| {
+                done.set(None);
+                if !current.borrow().as_ref().is_some_and(|(latest,_)| Arc::ptr_eq(latest,&view)) {
+                    return;
+                }
+                let line = match result {
+                    Ok(v) => format!(
+                        "Frame {} · {} visible atoms in {} pixels · {} occluded · {} clipped · {} below pixel coverage · {} × {} depth estimate",
+                        v.serial, v.visible, v.pixels, v.occluded, v.clipped, v.unsampled, view.size[0], view.size[1]
+                    ),
+                    Err(why) => why.into(),
+                };
+                w.set(measurement, line);
+            },
+        )));
+    });
     let cleanup = timer.clone();
     w.on_cleanup(move |w| {
         if let Some(id) = cleanup.take() {
@@ -247,4 +294,7 @@ pub(crate) fn show(
         .next(w, 0);
     });
     look::status(w, parent, "Atom orbit", move |w| Arc::from(w.get(result)));
+    look::status(w, parent, "Atom visibility", move |w| {
+        Arc::from(w.get(measurement))
+    });
 }

@@ -1,0 +1,236 @@
+//! BodyParts3D 4.0 left-arm subset. Only the bundled OBJ dialect is read.
+//! See institute/assets/bodyparts3d/ATTRIBUTION.txt for source and rights.
+use super::super::{Saved, Scene};
+use super::{Arm, Segment, Vec3, anatomy, encode};
+use lince_wire::scale::ScaleMesh;
+use lince_world::{
+    mesh::{smooth_normals, vertex},
+    skin::{Pose, Rig},
+};
+use std::sync::Arc;
+
+pub(in super::super) const SOURCE: &str =
+    "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip";
+const RIGHTS: &str = "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International https://creativecommons.org/licenses/by/4.0/";
+const CREDIT: &str = "IS-A 4.0 · left arm subset · registered to the rig and reduced to capsules";
+pub(in super::super) const DEFAULT: &str = "FMA37687";
+
+macro_rules! obj {
+    ($name:literal) => {
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/assets/bodyparts3d/",
+            $name,
+            ".obj"
+        ))
+    };
+}
+
+// Order is part of the source digest. Each OBJ supplies its FMA ID and name.
+const FILES: [(&str, &str, &str); 10] = [
+    ("upper-arm", "bone", obj!("FJ3262")),
+    ("upper-arm", "muscle", obj!("FJ1478M")),
+    ("upper-arm", "muscle", obj!("FJ1512M")),
+    ("upper-arm", "muscle", obj!("FJ1486M")),
+    ("upper-arm", "muscle", obj!("FJ1477M")),
+    ("upper-arm", "muscle", obj!("FJ1479M")),
+    ("upper-arm", "muscle", obj!("FJ1480M")),
+    ("forearm", "bone", obj!("FJ3277")),
+    ("forearm", "bone", obj!("FJ3286")),
+    ("forearm", "muscle", obj!("FJ1503M")),
+];
+
+fn field<'a>(raw: &'a str, key: &str) -> Result<&'a str, String> {
+    raw.lines()
+        .take_while(|line| line.starts_with('#'))
+        .find_map(|line| line.strip_prefix(key))
+        .map(str::trim)
+        .ok_or_else(|| format!("Missing BodyParts3D metadata {key}"))
+}
+
+pub(in super::super) fn names() -> Result<String, String> {
+    let mut names = vec![RIGHTS.to_owned(), SOURCE.to_owned()];
+    for (_, _, raw) in FILES {
+        names.push(format!(
+            "{} · {}",
+            field(raw, "# Concept ID : ")?,
+            field(raw, "# English name : ")?
+        ));
+    }
+    Ok(names.join("\n"))
+}
+
+fn registered() -> Result<(Arm, String), String> {
+    let mut hash = blake3::Hasher::new();
+    let mut structures = Vec::new();
+    for (region, kind, raw) in FILES {
+        hash.update(&(raw.len() as u64).to_le_bytes());
+        hash.update(raw.as_bytes());
+        let mut points = Vec::new();
+        for line in raw.lines().filter_map(|s| s.strip_prefix("v ")) {
+            let mut coords = line.split_whitespace();
+            let mut xyz = [0.; 3];
+            for value in &mut xyz {
+                *value = coords
+                    .next()
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .filter(|v| v.is_finite())
+                    .ok_or("Invalid atlas vertex.")?;
+            }
+            points.push(xyz);
+        }
+        let controls = if region == "upper-arm" {
+            ["Shoulder", "Elbow"]
+        } else {
+            ["Elbow", "Wrist"]
+        };
+        structures.push(Segment {
+            id: field(raw, "# Concept ID : ")?.into(),
+            name: field(raw, "# English name : ")?.into(),
+            kind: kind.into(),
+            region: region.into(),
+            controls: controls.into_iter().map(String::from).collect(),
+            points,
+        });
+    }
+    register(&mut structures, "upper-arm", 0.30)?;
+    register(&mut structures, "forearm", 0.25)?;
+    let arm = Arm {
+        format: "lince-arm-segments 1".into(),
+        id: "bodyparts3d-4-left-arm".into(),
+        version: 1,
+        rights: RIGHTS.into(),
+        units: "m".into(),
+        structures,
+    };
+    Ok((arm, hash.finalize().to_hex().to_string()))
+}
+
+/// Atlas millimetres to one joint-local frame in metres. Bone end bands
+/// approximate the axis. The same rigid alignment and uniform scale apply
+/// to every point in a region, including muscles spanning the elbow.
+fn register(parts: &mut [Segment], region: &str, length: f32) -> Result<(), String> {
+    let bones = parts
+        .iter()
+        .filter(|s| s.region == region && s.kind == "bone")
+        .flat_map(|s| s.points.iter().copied().map(Vec3::from_array));
+    let lo = bones.clone().map(|p| p.z).fold(f32::INFINITY, f32::min);
+    let hi = bones.clone().map(|p| p.z).fold(f32::NEG_INFINITY, f32::max);
+    let centre = |end: f32| {
+        let mut sum = Vec3::ZERO;
+        let mut count = 0;
+        for p in bones
+            .clone()
+            .filter(|p| (p.z - end).abs() <= (hi - lo) * 0.1)
+        {
+            sum += p;
+            count += 1;
+        }
+        sum / count.max(1) as f32
+    };
+    let origin = centre(hi);
+    let x = (centre(lo) - origin).normalize_or_zero();
+    let z = x.cross(-Vec3::Y).normalize_or_zero();
+    let y = z.cross(x);
+    if y.length_squared() < 0.99 {
+        return Err(format!("No longitudinal axis for {region}."));
+    }
+    let (mut min, mut max) = (f32::INFINITY, f32::NEG_INFINITY);
+    for part in parts.iter_mut().filter(|s| s.region == region) {
+        for point in &mut part.points {
+            let p = Vec3::from_array(*point) - origin;
+            *point = [p.dot(x), p.dot(y), p.dot(z)];
+            min = min.min(point[0]);
+            max = max.max(point[0]);
+        }
+    }
+    let scale = length / (max - min);
+    for part in parts.iter_mut().filter(|s| s.region == region) {
+        for [x, y, z] in &mut part.points {
+            *x = ((*x - min) * scale).clamp(0., length);
+            *y *= scale;
+            *z *= scale;
+        }
+    }
+    Ok(())
+}
+
+pub(in super::super) fn pin() -> Result<Saved, String> {
+    let (arm, source_blake3) = registered()?;
+    Ok(Saved {
+        source: SOURCE.into(),
+        pack: encode(&arm, CREDIT, &source_blake3)?,
+        source_blake3,
+        attribution: CREDIT.into(),
+        notes: anatomy::annotations_text(&[]),
+    })
+}
+
+/// Load triangles only for an explicit comparison. Refuse to overlay a
+/// changed registration or source revision on an older set of annotations.
+pub(in super::super) fn show(
+    saved: &Saved,
+    rig: &Rig,
+    pose: &Pose,
+    selected: Option<&str>,
+    scene: &mut Scene,
+) -> Result<usize, String> {
+    if saved.source != SOURCE {
+        return Err("Pin the BodyParts3D subset to compare its surfaces.".into());
+    }
+    let (arm, digest) = registered()?;
+    if digest != saved.source_blake3 || encode(&arm, CREDIT, &digest)? != saved.pack {
+        return Err("Bundled surfaces differ from this pinned revision.".into());
+    }
+    let world = rig.world(pose);
+    let mut total = 0;
+    for (s, (_, _, raw)) in arm.structures.into_iter().zip(FILES) {
+        let positions: Vec<_> = s.points.into_iter().map(Vec3::from_array).collect();
+        let mut indices = Vec::new();
+        for face in raw.lines().filter_map(|s| s.strip_prefix("f ")) {
+            let mut vertices = face.split_whitespace();
+            for _ in 0..3 {
+                let index = vertices
+                    .next()
+                    .and_then(|s| s.split('/').next())
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .and_then(|i| i.checked_sub(1))
+                    .filter(|i| (*i as usize) < positions.len())
+                    .ok_or("Invalid BodyParts3D face.")?;
+                indices.push(index);
+            }
+            if vertices.next().is_some() {
+                return Err("Expected a triangulated BodyParts3D mesh.".into());
+            }
+        }
+        total += indices.len();
+        let normals = smooth_normals(&positions, &indices);
+        let vertices = positions
+            .into_iter()
+            .zip(normals)
+            .map(|(p, n)| vertex(p, n, [0.; 2], [1.; 4]))
+            .collect::<Vec<_>>();
+        let joint = rig.find(&s.controls[0]).ok_or("Missing reference joint.")?;
+        let frame = world[usize::from(joint)];
+        let tint = if selected == Some(s.id.as_str()) {
+            0xff73c7fa
+        } else if s.kind == "bone" {
+            0xffede1c7
+        } else {
+            0xffbf685d
+        };
+        scene.place(
+            Arc::new(ScaleMesh {
+                vertices: vertices.into(),
+                indices: indices.into(),
+            }),
+            lince_world::world::Pose {
+                pos: frame.translation.as_dvec3(),
+                rot: frame.rotation,
+                scale: Vec3::splat(1.),
+            },
+            tint,
+        );
+    }
+    Ok(total)
+}

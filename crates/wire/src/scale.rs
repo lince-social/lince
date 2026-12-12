@@ -108,6 +108,9 @@ pub struct TileDraw {
 /// Source identity and annotations remain on the owner side of the wire.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AtomCloud {
+    /// A fresh receipt for this camera, filled only after its first successful
+    /// Stage submission. Shared geometry may outlive many camera receipts.
+    pub submitted: Arc<std::sync::OnceLock<u64>>,
     pub rows: Arc<[[u32; 2]]>,
     pub origin: [f32; 3],
     pub extent: [f32; 3],

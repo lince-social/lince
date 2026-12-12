@@ -213,6 +213,9 @@ impl Layers {
                 e.submitted = Some(e.target.clone());
                 e.serial = serial;
                 e.frames += 1;
+                if let Some(atoms) = &e.target.atoms {
+                    let _ = atoms.submitted.set(serial);
+                }
                 if let Some(run) = &mut e.run {
                     run.commit(serial, latch, e.target.instances.len());
                 }
@@ -228,8 +231,10 @@ impl Layers {
 }
 
 impl<H: Host> Stage<H> {
-    /// Per submitted atom layer: image slot, positioned rows in the camera
-    /// slab, submitted index references, and aligned device storage. Include
+    /// Per submitted atom layer: image slot, rows with coordinates, submitted
+    /// index references, and aligned device storage. For final visibility,
+    /// clone the submitted ScaleView and run lince_world::scale::atom_visibility::measure
+    /// off the render thread. Include
     /// the entire shared vertex, index, object and material arenas. There are
     /// no per-atom auxiliary buffers or per-copy selection tables.
     pub fn submitted_atoms(&self) -> impl Iterator<Item = (u32, u32, u64, u64)> {

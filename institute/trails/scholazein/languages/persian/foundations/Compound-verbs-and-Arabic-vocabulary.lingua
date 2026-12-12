@@ -1,0 +1,39 @@
+Import "../Persian.lingua"
+
+Read compound verbs and the Arabic in Persian — the preface of Saʿdī's Golestān (@faread-compound: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54", #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18", #source "../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2", #persian-for-sources "Relative-clause-and-subjunctive.lingua#r_D306PVE4J3R4NVPJ0Z27BQT13H") { r_X8QC9F481DAGN5VWR5X5HNSB5B
+**Read:** [Forbes](../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54), Section IV, on the derivation and composition of words, from page 61, and Section VI, on the Arabic words used in Persian, from page 99. Then the preface, dibāče, of Saʿdī's Golestān on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4), from منت خدای را to the end of the paragraph on the morning breeze, with the [English of the MIT Internet Classics Archive](../sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18).
+
+**The source first.** Persian has few simple verbs, perhaps a few hundred in common use, and makes most of its verbs by joining a noun, adjective or preposition to a light verb: kardan "to do", šodan "to become", dādan "to give", zadan "to strike", dāštan "to have", xordan "to eat", āmadan "to come". The noun carries the meaning; the light verb carries tense and person. soʾāl kardan "to ask", literally "to do a question"; yād gereftan "to learn"; zamin xordan "to fall", "to eat ground"; bāz kardan "to open". The noun is very often Arabic: šekāyat kardan "to complain", hekāyat kardan "to tell", maʿlum gaštan "to become known", which you met in the previous lesson. Dictionaries list compound verbs under the noun, and Steingass gives them after the noun's own senses, as he does for jān.
+
+Arabic words came into Persian from the ninth century on, first through religion, law and administration, then as the whole learned vocabulary. A page of classical prose may be half Arabic in its nouns and adjectives, though almost never in its grammar. The Arabic words keep their meaning and spelling but are pronounced in Persian and take Persian endings; whole Arabic phrases, Qur'an verses and proverbs are quoted without translation. A reader of Persian needs the Arabic of roots and patterns, from the second lesson of the Arabic trail, as much as the Persian of the verb.
+
+Read the opening of the Golestān:
+
+> منت خدای را عز و جل که طاعتش موجب قربت است و به شکر اندرش مزید نعمت
+
+mennat xodāy rā ʿazza wa jalla ke tāʿat-aš mujeb-e qorbat ast va be šokr andar-aš mazid-e neʿmat, "Thanks be to God, mighty and glorious, obedience to whom is the cause of nearness, and in gratitude to whom is increase of blessing." Count the Arabic: mennat "gratitude, favour", ʿazza wa jalla, an Arabic formula, tāʿat "obedience", mujeb "cause", the active participle of form IV of w-j-b, qorbat "nearness", šokr "thanks", mazid "increase", neʿmat "blessing". The Persian is the frame: xodāy rā, "to God", with rā in its old sense of "for, to"; ke "that, who"; the suffix -aš "his"; ast "is"; va "and"; be ... andar, the classical circumposition "in". Forbes and the MIT English, "Laudation to the God of majesty and glory! Obedience to him is a cause of approach and gratitude in increase of benefits", show the same structure.
+
+Then the next sentence:
+
+> هر نفسی که فرو می‌رود ممد حیات است و چون بر می‌آید مفرح ذات
+
+har nafasi ke foru miravad momedd-e hayāt ast va čon bar miāyad mofarreh-e zāt, "every breath that goes down is a prolonger of life, and when it comes up, a gladdener of the self". Foru raftan "to go down" and bar āmadan "to come up" are compound verbs of preposition and verb; momedd, "prolonger", is the participle of form IV of m-d-d, mofarreh, "gladdener", of form II of f-r-ḥ; hayāt and zāt are Arabic nouns. The sentence is built as two parallel halves that rhyme in Arabic words, hayāt and zāt: saj', the rhymed prose of Arabic, carried into Persian.
+
+**Its conditions.** Saʿdī finished the Golestān in 1258, the year the Mongols sacked Baghdad and killed the last Abbasid caliph, after the Būstān of the year before; he had returned to Shiraz after decades of travel and study, in Baghdad among other places, and dedicated both books to the Salghurid rulers of Fars, who had kept their city by submitting to the Mongols. The Golestān mixes prose and verse in eight chapters of short tales and maxims, on kings, dervishes, contentment, silence, love and youth, old age, education and conduct. It became the first book of Persian taught to schoolchildren from the Ottoman lands to India, and for centuries the model of Persian prose; in British India it was a set text for officials, which is why Forbes, Blochmann and many others used it for exercises.
+
+**Interpretation.** How Arabic is Saʿdī's Persian, and why? The usual view, held by most Persian critics, praises the balance: Saʿdī uses Arabic words where they are already Persian, quotes Arabic for ornament and authority, and keeps a supple Persian syntax, so that critics call his style sahl-e momtaneʿ, "the simple that cannot be imitated". The rival view, voiced by the twentieth-century movement to purify Persian and by some modern readers, sees in the dense Arabic vocabulary of classical prose a learned register that separated literature from the speech of most people. Test it on the preface: count the Arabic words in the first three sentences, then in a tale of the first chapter, and see whether the proportion changes with the subject.
+
+**Work.**
+
+1. List every compound verb in the preface to the end of the paragraph on the morning breeze, with its noun, its light verb and its meaning.
+2. List every Arabic word in the first three sentences; give its root and pattern, and check its meaning in Steingass.
+3. Translate the first three sentences, and compare the MIT English sentence by sentence.
+4. Find the Qur'an verse quoted in the preface, اعملوا آل داود شکرا, in the Quranic Arabic Corpus, and give its reference.
+5. In 200 words, compare the proportion of Arabic in the preface and in a tale of the first chapter.
+
+**Shared foundations:** roots and patterns in [Find the root and the pattern](../../arabic/foundations/Roots-patterns-and-the-dictionary.lingua#r_EMWJTNXJJ5XVBBDXS9APJ96N3R) and the derived forms in [Recognise the derived forms of the verb](../../arabic/foundations/The-derived-forms.lingua#r_JXFAKE660NYQ6120ZZFSVW779Z); Saʿdī in [Read Saadi and Hafez](../../../literature/persian-and-arabic-literature/foundations/Saadi-and-Hafez.lingua#r_S3WNVE5P9P6T5WM8F9SRK6JZE6); the Mongol conquest in [Compare the caliphates, Song China and the Mongol empire](../../../history/ancient-and-medieval-histories/medieval/Caliphates-Song-China-and-the-Mongols.lingua#r_A6CEBNX3S4PJWVRFWHAW2CWZPV).
+
+**Continue:** [Follow the relative clause, the subjunctive and the conditional — Saʿdī at Damascus and Hedayat's Blind Owl](Relative-clause-and-subjunctive.lingua#r_D306PVE4J3R4NVPJ0Z27BQT13H).
+
+**Return:** [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_X8QC9F481DAGN5VWR5X5HNSB5B

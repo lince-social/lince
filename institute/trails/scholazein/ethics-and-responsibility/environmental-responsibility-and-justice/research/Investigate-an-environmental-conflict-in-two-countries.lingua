@@ -1,0 +1,42 @@
+Import "../Environmental-responsibility-and-justice.lingua"
+
+Independent investigation — one kind of environmental conflict in two countries (@envjust-investigate-conflict: 0, is #chapter, #part-of @environmental-responsibility-and-justice, #source "../sources/Open-data-OWID-EJAtlas-Sabin.lingua#r_2SXQYPTVKF143B04FZ5CFNFX7C", #source "../sources/EIA-rules-compared.lingua#r_97S1AQAZQDEZRJ91V92F4HHFE4", #source "../sources/Aarhus-Convention-1998.lingua#r_9AMD252R1CKHXMB4T44F60S0JY", #source "../sources/Escazu-Agreement-2018.lingua#r_9K660HPFQ93HC3H0SYZYX7HHK5", #source "../../../geography-and-communities/political-ecology/sources/EJAtlas-Environmental-Justice-Atlas.lingua#r_227JEA3J7N7HHK3NF40TE8NPS9") { r_E9DGCE9HCWETW2YAWDBGBNYD3Y
+**The task.** Choose one kind of environmental conflict and one case of it in each of two countries, on different continents or under different legal traditions. Reconstruct each conflict from public records — who decided, who bore the harm, who objected, what the law offered and what happened — and explain why the outcomes differed. Write a report of 4,000–6,000 words, with a responsibility card for each case and a comparison grid as appendices.
+
+**Choose the kind of conflict.** Pairs that public data can support include:
+
+- *a tailings dam or mining waste:* Brazil's Brumadinho or Mariana with Canada's Mount Polley, read with Political Ecology's [lesson on mining waste](../../../geography-and-communities/political-ecology/foundations/Mining-and-tailings-disasters.lingua#r_NZBAZ76TSA55J3NDR3HQ6WXYD8);
+- *oil extraction:* the Niger Delta with Ecuador's Amazon or Brazil's coast;
+- *a waste facility or incinerator:* a site in the United States, the United Kingdom or Germany with one near São Paulo, Mexico City or Delhi;
+- *urban air pollution:* Beijing or Delhi with a European city under the European Union's air-quality directive;
+- *a large dam:* India's Narmada, Brazil's Belo Monte or Laos's Xayaburi;
+- *coastal loss to the sea:* a Pacific atoll with a low-lying coast in Bangladesh, the Netherlands or Louisiana.
+
+**Sources.**
+
+- *Case records.* The [Environmental Justice Atlas](../../../geography-and-communities/political-ecology/sources/EJAtlas-Environmental-Justice-Atlas.lingua#r_227JEA3J7N7HHK3NF40TE8NPS9) gives case sheets with actors, impacts, mobilisation and outcomes for thousands of conflicts, each with references; open them in a browser and record each sheet's date of last update. Political Ecology's [methods lesson](../../../geography-and-communities/political-ecology/methods/Map-environmental-conflicts-with-public-records.lingua#r_Y9VFSE38241ZJFAJ7Z9TWD5ESV) shows how to join the Atlas with land-cover data and Brazil's Fiocruz map.
+- *Comparable national data,* from the [open data used in this trail](../sources/Open-data-OWID-EJAtlas-Sabin.lingua#r_2SXQYPTVKF143B04FZ5CFNFX7C): Our World in Data for emissions, air pollution and income; the World Bank's World Development Indicators; and the national agency of each country — in Brazil IBGE, IBAMA and the state agencies; in the United States EPA's facility and enforcement records; in the European Union the European Environment Agency; in India the Central Pollution Control Board; in China the Ministry of Ecology and Environment's bulletins.
+- *Law and procedure.* The assessment rules of each country, read with the [methods lesson](../methods/Read-an-environmental-impact-assessment.lingua#r_9TFT9ZEB060HBRDS79KR2WJS3D); the [Aarhus](../sources/Aarhus-Convention-1998.lingua#r_9AMD252R1CKHXMB4T44F60S0JY) and [Escazú](../sources/Escazu-Agreement-2018.lingua#r_9K660HPFQ93HC3H0SYZYX7HHK5) treaties where they apply; court decisions found through national databases or, for climate cases, the Sabin Center's database.
+- *Voices.* Statements of affected groups, companies and agencies, in their own publications, with dates.
+
+**Method.**
+
+- *Write the responsibility card for each case before comparing:* the hazard and its cause; the decision that created it and its date; the decision-maker; the people harmed and how many, with source; who knew what and when; the participation that took place; the remedies sought and obtained; the institutions changed afterwards.
+- *Build the comparison grid* with rows for the legal basis of liability (strict or fault-based), the burden of proof, the assessment procedure, the rights of access to information, participation and justice, the role of courts in the company's home country, and the outcome. Mark "not found" where the record is silent.
+- *Measure the burden.* Where data allow, compare the affected population with its region on income, ethnicity or caste, using census data, and say what the comparison can and cannot show about disproportion.
+- *Respect the people.* If you contact anyone affected, pass through [Research ethics and professional practice](../../research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ) first, especially its lesson on [research with Indigenous peoples and traditional communities](../../research-ethics-and-professional-practice/methods/Research-with-Indigenous-peoples-and-traditional-communities.lingua#r_EFJC5H528RQN2NSCJWQF7FN1ES). Defenders in many countries are at risk: publish nothing that could identify a person who has not agreed to be named.
+
+**Explanations to write before the analysis.**
+
+- *Institutions:* outcomes differ mainly because the two legal systems differ — strict liability, access to justice, independent assessment and courts that hear affected people produce more remedy.
+- *The rival — power and economy:* outcomes differ mainly with the economic weight of the activity and the political power of those harmed, whatever the law says; similar laws give different outcomes when the industry dominates the region or the state.
+- *A second alternative — mobilisation and attention:* outcomes depend on whether the affected people organised, found allies in science, the press and abroad, and reached a court or forum outside the country, as in the Niger Delta, Mariana and the Pacific.
+
+Decide in advance what evidence would favour each explanation: for example, a case where law was strong and the remedy weak favours the second; a case where law was weak and mobilisation won favours the third.
+
+**Evidence to preserve.** Dated copies of every case sheet, report, judgment and data file, kept outside the repository with addresses and access dates; the version of each law read; the responsibility cards and the grid with every cell sourced; the explanations as written before the analysis; translation notes for sources in other languages; and a log of decisions where sources conflicted, for example on numbers of victims.
+
+**Interpretation.** Say which explanation the evidence supports and where it fails, and what two cases cannot show: a pair can suggest a mechanism but not prove a rule. Name one change in law or practice you would recommend for one country, with the evidence, and defend it against the strongest objection. Revise after a reader's criticism, as in [Investigate a conflict over land, water or forest](../../../geography-and-communities/political-ecology/research/Investigate-a-conflict-over-land-water-or-forest.lingua#r_MDK52ZPQEF9FWTMTC1FMTX41AD), Political Ecology's investigation of a single conflict, which this one extends to a comparison.
+
+**Return:** [Environmental responsibility and justice](../Environmental-responsibility-and-justice.lingua#r_3D92F4NDBJF8QNXNNE17E8Z2F8).
+} r_E9DGCE9HCWETW2YAWDBGBNYD3Y

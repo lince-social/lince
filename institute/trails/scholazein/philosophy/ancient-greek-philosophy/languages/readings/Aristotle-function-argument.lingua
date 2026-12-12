@@ -1,0 +1,41 @@
+Import "../Ancient-Greek.lingua"
+
+Read Aristotle's function argument in the Nicomachean Ethics, with Bywater's apparatus (@grklang-reading-aristotle-ethics: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS", #source "../../sources/Greek-Burnet-Ethics-of-Aristotle-1900.lingua#r_KZD33R59MGNFN39D8HT6YN1NK0", #source "../../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua#r_0AAJFJ5G5G4QY62FEZSA12KMPF", #source "../../sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835", #source "../../sources/Greek-LSJ-Logeion-and-Wiktionary.lingua#r_2AZ5Q92V9BNYNV1P7122F89BCR", #source "../../sources/Greek-Zingano-Eudaimonia-e-bem-supremo.lingua#r_2H3XZNAFZXQAY1AFPQG8AJWJXB", #greek-language-sources "../Read-original-texts.lingua#r_1Q07KPDNG2JTY7HRWQY5H6T5MJ") { r_QTKTGR7BAXNH9Q9F3Q9ZP3J3PS
+**Read:** Nicomachean Ethics 1.7, 1097a15–1098a20, in [Bywater's Oxford text](../../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS), on Perseus and in the scanned Oxford Classical Text with its apparatus. Read alongside it [Burnet's commentary of 1900](../../sources/Greek-Burnet-Ethics-of-Aristotle-1900.lingua#r_KZD33R59MGNFN39D8HT6YN1NK0), and only after your own translation, [Ross and Rackham](../../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua#r_0AAJFJ5G5G4QY62FEZSA12KMPF) and the [Gutenberg translation introduced by J. A. Smith](../../sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835) retained in this trail. Look up ἔργον, ἐνέργεια, ἀρετή and τέλειος in [LSJ](../../sources/Greek-LSJ-Logeion-and-Wiktionary.lingua#r_2AZ5Q92V9BNYNV1P7122F89BCR). About two Bekker pages; allow three weeks.
+
+**The source first.** Aristotle's prose is compressed: long conditional periods, neuter articles that turn adjectives into abstract nouns, verbal adjectives in -τέον, and technical terms that are ordinary words used precisely. The argument runs:
+
+> ἀλλ’ ἴσως τὴν μὲν εὐδαιμονίαν τὸ ἄριστον λέγειν ὁμολογούμενόν τι φαίνεται, ποθεῖται δ’ ἐναργέστερον τί ἐστιν ἔτι λεχθῆναι. τάχα δὴ γένοιτ’ ἂν τοῦτ’, εἰ ληφθείη τὸ ἔργον τοῦ ἀνθρώπου. ... τὸ μὲν γὰρ ζῆν κοινὸν εἶναι φαίνεται καὶ τοῖς φυτοῖς, ζητεῖται δὲ τὸ ἴδιον. ἀφοριστέον ἄρα τήν τε θρεπτικὴν καὶ τὴν αὐξητικὴν ζωήν. ... λείπεται δὴ πρακτική τις τοῦ λόγον ἔχοντος ... εἰ δ’ ἐστὶν ἔργον ἀνθρώπου ψυχῆς ἐνέργεια κατὰ λόγον ἢ μὴ ἄνευ λόγου ... τὸ ἀνθρώπινον ἀγαθὸν ψυχῆς ἐνέργεια γίνεται κατ’ ἀρετήν, εἰ δὲ πλείους αἱ ἀρεταί, κατὰ τὴν ἀρίστην καὶ τελειοτάτην. ἔτι δ’ ἐν βίῳ τελείῳ. μία γὰρ χελιδὼν ἔαρ οὐ ποιεῖ, οὐδὲ μία ἡμέρα· οὕτω δὲ οὐδὲ μακάριον καὶ εὐδαίμονα μία ἡμέρα οὐδ’ ὀλίγος χρόνος.
+
+1097b22–1098a20, with omissions marked.
+
+- **γένοιτ’ ἂν ... εἰ ληφθείη** — a less vivid condition, the aorist passive optative of λαμβάνω: "this might happen if the function of a human being were grasped".
+- **τὸ ζῆν** — the articular infinitive: "living".
+- **ἀφοριστέον** — verbal adjective, impersonal: "we must set aside".
+- **τοῦ λόγον ἔχοντος** — the article with a participle as a noun, genitive: "of that which has reason".
+- **κατ’ ἀρετήν** — "in accordance with excellence". ἀρετή is the excellence of anything, a knife or a horse as well as a person; "virtue" narrows it.
+- **τελειοτάτην** — superlative of τέλειος, from τέλος, "end".
+- **μία γὰρ χελιδὼν ἔαρ οὐ ποιεῖ** — the proverb "one swallow does not make a spring".
+
+The apparatus matters here. Bywater prints 1098a12–16, from ἀνθρώπου δὲ τίθεμεν to the second εἰ δ’ οὕτω, between double square brackets as a repetition of what precedes, "repetitio esse videtur eorum quae praecedunt", and notes that Susemihl conjectured that οὐδὲ μία ἡμέρα at 1098a19 should be deleted. Burnet, in his commentary, records Bywater's view and dissents: "I confess that I hardly like to put a limit to the capacity of Aristotle for long and complicated protaseis, even when they involve repetitions". Ross and Rackham, translating, keep the bracketed words.
+
+**Its conditions.** The Nicomachean Ethics is not a book Aristotle published but a course of lectures given in the Lyceum at Athens in the 330s and 320s BCE, edited after his death; its title may refer to his son Nicomachus or his father. Its text survives in Byzantine manuscripts from the tenth century on, which Bywater's sigla name: Kb, the Laurentian manuscript in Florence, Lb in Paris, Mb in Venice, Ob in Florence, and Γ, the medieval Latin translation, with the second-century commentary of Aspasius. The work's later readers include the commentators of late antiquity, Arabic translators in Baghdad and Andalusia, Thomas Aquinas, and modern philosophers in every country. In Brazil, Marco Antônio Zingano, then at the Universidade Federal do Rio Grande do Sul, published ["Eudaimonia e bem supremo em Aristóteles"](../../sources/Greek-Zingano-Eudaimonia-e-bem-supremo.lingua#r_2H3XZNAFZXQAY1AFPQG8AJWJXB) in Analytica, volume 1, number 2, 1994; its title names this chapter's question, and the Record says what could and could not be read of it.
+
+**Interpretation.** Everything turns on κατὰ τὴν ἀρίστην καὶ τελειοτάτην. Ross writes "in accordance with the best and most complete"; Rackham "best and most perfect among them"; the Gutenberg version "if Excellence admits of degrees, in the way of the best and most perfect Excellence". LSJ gives τέλειος both senses: "perfect, entire, without blemish" and "complete", and cites τελειότατος from this chapter.
+
+The usual reading in much English-language scholarship since the 1960s, called the inclusive reading, takes "most complete" to mean the excellence that includes all the others, so happiness is activity in accordance with the whole of excellence, moral and intellectual. The strongest rival, the dominant or intellectualist reading, takes "best and most perfect" to name one excellence above the others, theoretical wisdom, and points to Book 10, chapters 7–8, where Aristotle calls the contemplative life the happiest. The Greek superlative cannot settle this, but grammar constrains both: τελειοτάτην is said of one excellence among several, εἰ δὲ πλείους αἱ ἀρεταί, which favours the dominant reading; yet Aristotle has just defined τέλειος at 1097a30–34 as what is chosen for itself and never for something else, a sense that allows an inclusive end. And ἐν βίῳ τελείῳ, Burnet notes, refers to duration, "a complete life", so the same word changes sense within a line.
+
+**Work.**
+
+1. Translate 1097a15–1098a20 in full, with a note on every verbal adjective, articular infinitive and optative.
+2. Read Bywater's apparatus at 1098a12–19 and explain each sign and siglum in your own words.
+3. Decide in 300 words whether 1098a12–16 is a repetition to delete, following Bywater, or Aristotle's long protasis, following Burnet.
+4. Compare Ross, Rackham and the Gutenberg version on 1098a16–18, and say which reading of τελειοτάτην each translation favours.
+5. Write 500 words, in English or Portuguese, deciding between the inclusive and dominant readings on the grammar of 1097a25–34 and 1098a16–18.
+
+**Shared foundations:** [Aristotle: living well, function, and character](../../aristotle/Living-well-and-character.lingua#r_21YB00AWNRYQ0X2SQ8H0RFRW65) and [Aristotle: practical wisdom, choice, and friendship](../../aristotle/Practical-wisdom-and-friendship.lingua#r_6RZXS4EJH55PRPW61MB33DTCNM) read the same argument as philosophy; [Late antiquity and medieval philosophy](../../../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) follows it into Arabic and Latin.
+
+**Continue:** [Read original texts with lexicon, grammar, apparatus and parallel translations](../Read-original-texts.lingua#r_1Q07KPDNG2JTY7HRWQY5H6T5MJ).
+
+**Return:** [Read the Presocratic fragments through their witnesses](Presocratic-fragments.lingua#r_3T2EBBR4WPX1HWPACD762V8RB5) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_QTKTGR7BAXNH9Q9F3Q9ZP3J3PS

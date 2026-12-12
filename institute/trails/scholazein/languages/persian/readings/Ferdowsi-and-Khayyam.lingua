@@ -1,0 +1,45 @@
+Import "../Persian.lingua"
+
+Read Ferdowsi and Khayyām — the opening of the Shāhnāmeh and the quatrains (@faread-ferdowsi-khayyam: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2", #source "../../../literature/persian-and-arabic-literature/sources/Shahnama-Warner-volume-2.lingua#r_21H5XP7E0Z9V8PJRTWT7NMR20Z", #source "../../../literature/persian-and-arabic-literature/sources/Rubaiyat-FitzGerald.lingua#r_DPRYAT7ZAS5SBNCAC44HG90RV2", #persian-for-sources "Rumi-Saadi-Hafez.lingua#r_PDJAWKRSZNWKBBEKHQVBPC2CR3") { r_KWYTM810MQ1D5PA2GH1J0VHQAP
+The first graded reading puts the foundation lessons to work on the two oldest poets of the trail: an epic poet whose vocabulary is mostly Persian and whose metre is the simplest, and a quatrain-writer whose poems are short, famous and of uncertain authorship. Read each passage aloud with the recitation, scan it, parse it, then translate it.
+
+**Read:**
+
+1. Ferdowsi, the Shāhnāmeh, the opening section, "In the name of the Lord", and the second, "In praise of wisdom", on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4).
+2. Ferdowsi, the prologue to the story of Rostam and Sohrāb, "Thought on death and fate", on Ganjoor, with the Warners' English in [The Shahnama of Firdausi, volume 2](../../../literature/persian-and-arabic-literature/sources/Shahnama-Warner-volume-2.lingua#r_21H5XP7E0Z9V8PJRTWT7NMR20Z).
+3. Khayyām, the first ten quatrains on Ganjoor, with Edward FitzGerald's [Rubáiyát](../../../literature/persian-and-arabic-literature/sources/Rubaiyat-FitzGerald.lingua#r_DPRYAT7ZAS5SBNCAC44HG90RV2), first edition, 1859.
+
+**The source first.**
+
+*In praise of wisdom.* The second section of the Shāhnāmeh opens: konun ey xeradmand vasf-e xerad / bedin jāygah goftan andar xorad, "Now, o wise one, it is fitting to speak here in praise of wisdom", and continues with a series of nominal sentences: xerad behtar az har če izad bedād, "wisdom is better than anything God gave"; xerad rahnamāy o xerad delgošāy, "wisdom is the guide, and wisdom gladdens the heart"; xerad čašm-e jān ast čon bengari, "wisdom is the eye of the soul, if you look". Every line is in the mutaqārib you scanned in the sixth lesson. Note izad, "God", from the Avestan word for a being worthy of worship, beside xodāvand; and the classical bedād, "gave", with be- before a past.
+
+*Death and justice.* The story of Rostam, the greatest hero of the epic, who kills his son Sohrāb in single combat without knowing him, opens with a reflection on death:
+
+> اگر تندبادی برآید ز کنج / به خاک افکند نارسیده ترنج / ستمکاره خوانیمش ار دادگر / هنرمند دانیمش ار بی‌هنر
+
+agar tondbādi bar-āyad ze konj / be xāk afkanad nā-raside toranj / setamkāre xānim-aš ar dādgar / honarmand dānim-aš ar bi-honar, "If a sudden wind rises from a corner and casts down to the dust an unripe citron, shall we call it unjust or just, shall we deem it skilful or unskilled?" Then: agar marg dād ast, bidād čist? "If death is justice, what is injustice?" The conditional agar with the subjunctive bar-āyad; the suffix -aš "it" attached to the verbs xānim and dānim; ar, a short form of agar, used here as "or".
+
+*Khayyām.* The second quatrain on Ganjoor:
+
+> چون عهده نمی‌شود کسی فردا را / حالی خوش دار این دل پرسودا را / می نوش به ماهتاب ای ماه که ماه / بسیار بتابد و نیابد ما را
+
+čon ʿohde nemišavad kasi fardā rā / hāli xoš dār in del-e por-sowdā rā / mey nuš be māhtāb ey māh ke māh / besyār betābad o nayābad mā rā, "Since no one can stand surety for tomorrow, keep this melancholy heart happy now; drink wine by moonlight, o moon, for the moon will shine often and not find us." Sowdā is the black bile, melancholy, an Arabic medical term; māh, "moon", is both the beloved and the moon in the sky. FitzGerald's first edition turns it into his stanza LXXIV: "Ah, Moon of my Delight who know'st no wane, / The Moon of Heav'n is rising once again: / How oft hereafter rising shall she look / Through this same Garden after me — in vain!"
+
+**Its conditions.** Ferdowsi wrote under the Samanids, a Persian dynasty that ruled Khorasan and Transoxiana in the name of the Abbasid caliph and patronised Persian letters, and finished his poem under the Turkish sultan Maḥmud of Ghazna, who according to a late story paid him badly; his sources were a prose Shāhnāmeh compiled at Tus from Middle Persian traditions and the work of an earlier poet, Daqiqi. ʿOmar Khayyām, 1048–1131, was known in his lifetime as a mathematician and astronomer, the author of an Arabic treatise on algebra and a member of the commission that reformed the Persian calendar for the Seljuk sultan Malekšāh. Quatrains under his name appear in manuscripts and anthologies only from the thirteenth century, and their number grows with time, into the hundreds; Hedayat, in Tarānehā-ye Khayyām, 1934, kept only those he judged authentic.
+
+**Interpretation.** *Ferdowsi.* Is the prologue to Rostam and Sohrāb a pious acceptance of fate or a protest against it? The usual reading takes the closing lines, which tell the reader to fill his heart with the light of faith and be silent, as the poet's answer; the rival reading hears the questions as the real voice of the poem, which the story of a father killing his son leaves unanswered. *Khayyām.* Are the quatrains the work of one sceptical philosopher-poet, as FitzGerald presented them and as many Iranian readers love them, or a body of "wandering quatrains" by many hands, attracted to a famous name? Valentin Zhukovsky in 1897 showed that many quatrains attributed to Khayyām are attributed to other poets too, and Arthur Christensen and others tried to find a core; the literature trail follows the dispute. Read the ten quatrains and ask whether they share a voice.
+
+**Work.**
+
+1. Scan, parse and translate the first ten couplets of "In praise of wisdom".
+2. Translate the prologue to Rostam and Sohrāb, and compare the Warners' English, where the citron becomes "A yet unripened orange".
+3. Scan the first ten quatrains, mark their rhyme and radif, and translate them.
+4. Find in FitzGerald's first edition the stanzas that correspond to any of them, and list what he keeps, changes and adds.
+5. Write 400 words on one of the two disputes, quoting the Persian.
+
+**Shared foundations:** [Read Ferdowsi's Shahnameh](../../../literature/persian-and-arabic-literature/foundations/Ferdowsi-and-the-Shahnameh.lingua#r_AMGCBFMDWW7CPCNEYFFT75NMND); [Compare Khayyam's quatrains with FitzGerald's Rubáiyát](../../../literature/persian-and-arabic-literature/methods/Khayyam-FitzGerald-and-the-translation-problem.lingua#r_GYA7HQSJN9M56E6W6KMMRCRMKF), with the Brazilian translations gathered in [A Coleção Rubáiyát](../../../literature/persian-and-arabic-literature/sources/Colecao-Rubaiyat-Bottmann.lingua#r_5WWQZ77R5BMA54CYY8PR1V7F6Q).
+
+**Continue:** [Read Rūmī, Saʿdī and Ḥāfeẓ — the reed, the Golestān and the Divan](Rumi-Saadi-Hafez.lingua#r_PDJAWKRSZNWKBBEKHQVBPC2CR3).
+
+**Return:** [Establish a Persian text](../methods/Manuscripts-editions-and-variants.lingua#r_17RZ6HK5RC5HMJ1X576HWFZXX7) · [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_KWYTM810MQ1D5PA2GH1J0VHQAP

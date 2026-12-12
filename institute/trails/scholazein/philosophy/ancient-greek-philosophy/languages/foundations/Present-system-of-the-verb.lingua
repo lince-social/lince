@@ -1,0 +1,47 @@
+Import "../Ancient-Greek.lingua"
+
+Conjugate the present system — present, imperfect and contract verbs in the opening of the Anabasis (@grklang-present-system: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX", #source "../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE", #greek-language-sources "Third-declension.lingua#r_E7ZE7R2PK9C19P0H9313N6J3MA") { r_9543JZVVGENG4XR2HM645C4W9P
+**Read:** [Peek, Ancient Greek I](../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX), module 9 on the verb and the μι-verbs εἰμί, δίδωμι, τίθημι, module 10 on ἔχω, ποιέω, ἔρχομαι and φημί, the imperfect in module 23, and module 24 on contract verbs. [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §383 for the paradigm of λύω, §385 for the contracted verbs, §455 on tense suffixes and the thematic vowel, §1875 on the present, §1883 on the historical present, §1889 on the imperfect, and §2903 on μέν answered by δέ. Learn the present and imperfect active and middle of λύω and of ποιέω before you read.
+
+**The source first.** Xenophon's Anabasis begins with a family and a deathbed. The text is [Marchant's Oxford text of 1904 on Perseus](../../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE), book 1, chapter 1, sections 1–2:
+
+> Δαρείου καὶ Παρυσάτιδος γίγνονται παῖδες δύο, πρεσβύτερος μὲν Ἀρταξέρξης, νεώτερος δὲ Κῦρος· ἐπεὶ δὲ ἠσθένει Δαρεῖος καὶ ὑπώπτευε τελευτὴν τοῦ βίου, ἐβούλετο τὼ παῖδε ἀμφοτέρω παρεῖναι. ὁ μὲν οὖν πρεσβύτερος παρὼν ἐτύγχανε· Κῦρον δὲ μεταπέμπεται ἀπὸ τῆς ἀρχῆς ἧς αὐτὸν σατράπην ἐποίησε ...
+
+Find the verbs first; everything else hangs on them.
+
+- **γίγνονται** — present indicative, third person plural, of γίγνομαι, "become, be born". It has middle endings, -ονται, but no active form: a deponent. A present tense in a story about the past: the historical present (Smyth §1883). With the genitives Δαρείου καὶ Παρυσάτιδος, "of Darius and Parysatis", it means "are born to".
+- **παῖδες δύο** — nominative plural, subject: "two sons". Παῖς belongs to the third declension, the subject of the next lesson.
+- **πρεσβύτερος μὲν ... νεώτερος δὲ** — comparative adjectives balanced by μέν and δέ: "the elder ... the younger". Greek marks such contrasts constantly; μέν alone is rarely translated (Smyth §2903).
+- **ἠσθένει** — imperfect of ἀσθενέω, "be ill". Two things happened: the augment lengthened the initial alpha to eta, and the contract verb joined stem-vowel and ending, ἠσθένε-ε becoming ἠσθένει. The imperfect describes a state going on in the past (Smyth §1889): "was ill".
+- **ὑπώπτευε** — imperfect of ὑποπτεύω, "suspect", augmented inside the word as though it were a compound of ὑπό.
+- **ἐβούλετο** — imperfect of βούλομαι, "wish", another deponent, with the augment ε- and the middle ending -ετο.
+- **τὼ παῖδε ἀμφοτέρω** — a dual, the form Attic keeps for pairs: "both his two sons". The article τώ and the adjective ἀμφοτέρω are dual too. You need only recognise the dual: it is rare outside Attic prose and Homer.
+- **παρεῖναι** — present infinitive of πάρειμι, "be present", completing ἐβούλετο.
+- **παρὼν ἐτύγχανε** — imperfect of τυγχάνω with a participle: "happened to be present". The participle returns in the fifth lesson.
+- **μεταπέμπεται** — historical present again, middle voice: "sends for" on his own behalf.
+- **ἐποίησε** — an aorist; set it aside for the fifth lesson, but notice that Xenophon moves between present and aorist in one sentence.
+
+Make a table of the present system of ποιέω beside λύω. The contracted forms follow fixed rules (Smyth §385): ε with ε gives ει, ε with ο gives ου, ε before a long vowel or diphthong disappears. So ποιέω, ποιέεις, ποιέει become ποιῶ, ποιεῖς, ποιεῖ, and the imperfect ἐποίεον becomes ἐποίουν.
+
+**Its conditions.** Xenophon, an Athenian born around 430 BCE, had been among the young men around Socrates. In 401 he joined, as a private volunteer, the army of Greek mercenaries that Cyrus the Younger, Persian prince and governor in western Anatolia, raised against his brother, the Great King Artaxerxes II. Cyrus fell at Cunaxa near Babylon; the Greeks, some ten thousand men, marched north through Mesopotamia, the Kurdish mountains and Armenia to the Black Sea. Xenophon wrote the account years later, in exile at Scillus near Olympia, where the Spartans had settled him (Anabasis 5.3.7). His Hellenica, 3.1.2, refers the reader to an account of the march "written by Themistogenes of Syracuse"; Plutarch took that name to be Xenophon's own disguise. It is an officer's memoir, written for Greek readers who wanted to know how a citizen army governed itself far from home, and also a defence of Xenophon's own conduct.
+
+The story begins inside the Achaemenid court, an empire running from the Aegean to Central Asia, whose succession quarrels Greek mercenaries were hired to settle. Greek writers are our main witnesses for it: Xenophon; Ctesias, a Greek physician at the Persian court, whose history survives in fragments; and Plutarch's Life of Artaxerxes, written five centuries later. Persian royal inscriptions and administrative tablets from Persepolis describe the empire in its own terms, and historians read the Greek narratives against them.
+
+Xenophon's plain Attic prose made him the first author read in schools for centuries, from Renaissance Italy to the gymnasia of Germany and the colleges of Britain, the United States and Latin America. Marchant's text rests on medieval manuscripts; Perseus pairs it with Carleton Brownson's Loeb translation of 1922, and Project Gutenberg offers Henry Dakyns's version.
+
+**Interpretation.** Why does Xenophon say "are born" and "sends for" in a story about the past? The usual answer is Smyth's §1883: in lively or dramatic narration the present represents a past action as going on before the reader's eyes. Translators accordingly turn it into the past, and lose nothing but colour: Brownson writes "Darius and Parysatis had two sons born to them", Dakyns "Darius and Parysatis had two sons". The strongest rival reading, developed by students of Greek narrative and taught in the narratology modules of [Peek's second volume](../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3), modules 56–58 on time, holds that the historical present is not decoration: it marks the events that move the story forward or open a new episode, while the imperfect fills in the background and the aorist reports completed steps. Test it on these two sections. The presents are the birth of the rivals, the summons of Cyrus and, in the next sentence, ἀναβαίνει, "he goes up", the verb that gives the book its title. The imperfects, ἠσθένει, ὑπώπτευε, ἐβούλετο, ἐτύγχανε, are circumstances. If the rival reading is right, a translation that turns every present into a past tense keeps the facts and loses the structure.
+
+**Work.**
+
+1. Conjugate the present and imperfect active of λύω and ποιέω, and the present and imperfect middle of βούλομαι, and check them against Smyth §§383 and 385.
+2. Read Anabasis 1.1.1–4 on Perseus and list every finite verb with tense, voice, person and number. Mark each present as historical or not.
+3. Classify every verb of 1.1.1–4 as foreground or background in the sense of the rival reading, and say whether the classification holds.
+4. Compare Brownson's and Dakyns's translations of 1.1.1–2. Where does each add or drop a word that the Greek does not have?
+5. In Portuguese: the Portuguese historic present, "Em 401, Ciro sobe para o interior", is common in history writing. Translate 1.1.2 into Portuguese twice, once keeping Xenophon's presents and once in the past, and say what changes.
+
+**Shared foundations:** Xenophon as a witness to Socrates is read in [Compare Plato and Xenophon](../../socratic/Xenophon.lingua#r_386T9BE05SXJZK8E0NX7TAYJK8); the Latin trail's lesson on [verbs, tenses and voice](../../../../languages/latin/foundations/Verbs-tenses-and-voice.lingua#r_8EX7ERNAG2PWZKH1JZCKYF2SEQ) teaches the same distinctions in Latin.
+
+**Continue:** [Decline the third declension in John 1:12–14 and Aristotle's political animal](Third-declension.lingua#r_E7ZE7R2PK9C19P0H9313N6J3MA).
+
+**Return:** [Find the article and the first and second declensions in John's prologue](Article-and-first-second-declensions.lingua#r_3DBTZDVPH5G818ZSCGJMWT0YZQ) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_9543JZVVGENG4XR2HM645C4W9P

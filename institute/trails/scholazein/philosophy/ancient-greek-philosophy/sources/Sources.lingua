@@ -12,6 +12,19 @@ Import "Further-primary-readings.lingua"
 Import "Portuguese-editions.lingua"
 Import "../languages/Ancient-Greek.lingua"
 Import "Scholarship.lingua"
+Import "Greek-Peek-Ancient-Greek-II.lingua"
+Import "Greek-New-Testament-Westcott-Hort-Perseus.lingua"
+Import "Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua"
+Import "Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua"
+Import "Greek-Plato-Burnet-and-Fowler-Perseus.lingua"
+Import "Greek-Diels-Vorsokratiker-1903.lingua"
+Import "Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua"
+Import "Greek-Burnet-Ethics-of-Aristotle-1900.lingua"
+Import "Greek-Ethics-translations-Ross-and-Rackham.lingua"
+Import "Greek-LSJ-Logeion-and-Wiktionary.lingua"
+Import "Greek-Zingano-Eudaimonia-e-bem-supremo.lingua"
+Import "Greek-Portuguese-and-Brazilian-courses.lingua"
+Import "Greek-Aristotle-Perseus-Greek-texts.lingua"
 
 Ancient Greek philosophy: books, editions, and retained readings (@greek-sources: 0, is #chapter, #part-of @ancient-greek-philosophy, #contains @greek-source-dialogues, #contains @greek-source-xenophon, #contains @greek-source-republic, #contains @greek-source-symposium, #contains @greek-source-fairbanks, #contains @greek-source-burnet, #contains @greek-source-aristotle, #contains @greek-source-diogenes, #contains @greek-source-epictetus, #contains @greek-further-sources, #contains @greek-portuguese-editions, #contains @greek-language-sources, #contains @greek-scholarly-sources) { r_6R0NA5RTH31HV871Y0RMF96WX3
 Several editions can support the same question. Identify the work, translator, language, edition, and selected passage in a reading note. The guide's reasoning and exercise can be used with a corresponding passage in another translation.
@@ -21,7 +34,7 @@ Several editions can support the same question. Identify the work, translator, l
 | Retained English editions below | The first Socratic route, earlier fragments, Plato, Aristotle's ethics, and the schools | Local EPUBs with source identity and original notices |
 | [Further Greek primary readings](Further-primary-readings.lingua#r_6JNQVRM8BSTH1VW99AFPR4G5QM) | Sophists, knowledge, logic, nature, metaphysics, politics, poetry, and Plotinus | Retained EPUBs and identified external texts or digitisations |
 | [Portuguese editions](Portuguese-editions.lingua#r_3DABDPGKRDSM682Q2NYDEVX4Z8) | Nova Cultural's Pre-Socratics; EdUFPA's Apologia / Críton; Dinucci and Julien's Encheirídion | Library or owned editions and an open repository translation |
-| [Ancient Greek language](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH) | Peek's introductory textbook and optional reading practice | Open publisher reference, CC BY 4.0 |
+| [Ancient Greek language](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH) · [its sources](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) | Peek's two textbooks, Smyth and LSJ; the Greek of John, Xenophon, Plato and Aristotle on Perseus; Diels, Bywater's apparatus and Burnet's commentary; Ross and Rackham; John in English, Latin and Portuguese; courses in Portuguese | Open textbooks, CC BY 4.0; Perseus texts, CC BY-SA; public-domain scans; Portuguese course books and catalogue records |
 | [Scholarly sources and editions](Scholarship.lingua#r_1S04GF22D5C3FNCB78GN1XQ7KT) | Critical Greek texts, sustained commentaries, research debates, and academic benchmarks | Retained Sophist; identified external texts and publisher/library editions |
 
 Offline reading uses the works marked retained. Each further source identifies its access and reuse terms so a selected edition can be obtained and retained appropriately. A catalogue identifies a particular edition; the book itself supplies the reading text.

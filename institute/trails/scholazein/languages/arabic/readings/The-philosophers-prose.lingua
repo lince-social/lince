@@ -1,0 +1,49 @@
+Import "../Arabic.lingua"
+
+Read the philosophers in Arabic — al-Kindī, al-Fārābī, Avicenna, al-Ghazālī, Averroes and Ibn Khaldūn (@arread-philosophers: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62", #source "../sources/Farabi-Dieterici-1895.lingua#r_TNXZT3KW0ZQRCGRZZYD4X4ZAW4", #source "../sources/Avicenna-Isharat-Forget-1892.lingua#r_JFRFEJ9ZT2BZDF07QHH888PZMQ", #source "../sources/Mueller-Averroes-1859.lingua#r_BJ1MFTDBG4D8QR2RSEY3MQWPWC", #source "../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W", #source "../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM", #arabic-for-sources "Poetry-from-the-Muallaqat-to-Darwish.lingua#r_WAQ3VATQ0REC3MF9943KVQ4TGM") { r_7PY8EHH5EFM48RP5RC5XF6B4JR
+The second graded reading follows philosophical Arabic over five centuries, from Baghdad in the ninth to Cairo at the end of the fourteenth. Six passages, one for each author, each short enough to establish, parse and translate in a week. Read them in order: the language becomes more settled as it goes.
+
+**Read:**
+
+1. Al-Kindī, On First Philosophy, the opening paragraph, from إن أعلى الصناعات الإنسانية, in the [Arabic Wikisource text](../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62).
+2. Al-Fārābī, the summary of the Virtuous City, pages 1 and 2 of [Dieterici's edition](../sources/Farabi-Dieterici-1895.lingua#r_TNXZT3KW0ZQRCGRZZYD4X4ZAW4), Leiden 1895, in the page images.
+3. Avicenna, Remarks and Admonitions, al-Ishārāt wa-t-tanbīhāt, the third namaṭ, "On the earthly and the heavenly soul", page 119 of [Jacques Forget's edition](../sources/Avicenna-Isharat-Forget-1892.lingua#r_JFRFEJ9ZT2BZDF07QHH888PZMQ), Leiden 1892, with its apparatus; and page 126, on the grades of the intellect.
+4. Al-Ghazālī, Deliverance from Error, already begun in the sixth and eighth lessons, the section on the philosophers, from the [Arabic Wikisource text](../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62).
+5. Averroes, the Decisive Treatise, pages 1 to 3 of [Müller's edition](../sources/Mueller-Averroes-1859.lingua#r_BJ1MFTDBG4D8QR2RSEY3MQWPWC), which you have already established in the methods lesson.
+6. Ibn Khaldūn, the Muqaddimah, book 2, the chapter on the vanquished, whole, in the [Wikisource text](../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W), with de Slane's French.
+
+**The source first.**
+
+*Al-Kindī* defines: إن أعلى الصناعات الإنسانية منزلة وأشرفها مرتبة صناعة الفلسفة التي حدها: علم الأشياء بحقائقها بقدر طاقة الإنسان, "the highest in rank of the human arts and the noblest in degree is the art of philosophy, whose definition is: knowledge of things in their realities, to the extent of human capacity". A nominal sentence after inna; two elatives in iḍāfa, aʿlā and ashraf, with accusatives of specification, manzilatan and martabatan; a relative clause whose pronoun, ḥadduhā, points back to falsafa. The definition is Greek, and the vocabulary is new: ṣināʿa for technē, ḥadd for horos.
+
+*Al-Fārābī* opens his summary with the first cause: القول في الشيء الذي ينبغي ان يعتقد فيه انه هو الله تعالى, "the discourse on the thing which ought to be believed to be God, exalted is He", what it is, how it is, and in what way it is the cause of all other beings. The Virtuous City begins with metaphysics and reaches politics only after the heavens and the soul: the order is the argument.
+
+*Avicenna*, in the third namaṭ, writes the passage his Latin readers called the flying man. Forget prints it so:
+
+> تنبيه ارجع الى نفسك وتأمّل هل اذا كنت صحيحا بل وعلى بعض احوالك غيرها بحيث تفطن للشيء فطنةً صحيحةً هل تغفل عن وجود ذاتك ولا تُثبت نفسك
+
+tanbīhun: irjiʿ ilā nafsika wa-taʾammal hal idhā kunta ṣaḥīḥan, bal wa-ʿalā baʿḍi aḥwālika ghayrihā, bi-ḥaythu tafṭanu li-sh-shayʾi fiṭnatan ṣaḥīḥatan, hal taghfulu ʿan wujūdi dhātika wa-lā tuthbitu nafsaka, "A pointer. Return to yourself and consider: when you are healthy, or indeed in some other of your states, so that you perceive a thing with sound perception, do you ever fail to notice the existence of your self, and not affirm yourself?" A few lines later: if you imagined your self created at once, whole in mind and form, suspended for a moment in empty air, its limbs not touching, unable to see its parts, وجدتها قد غفلت عن كلّ شيء الّا عن ثبوت انّيّتها, "you would find that it had failed to notice everything except the fixity of its being". Anniyya, from the particle anna "that", is a coined word for the bare fact that something is. Forget's footnote a records that three of his manuscripts, B, C and F, omit the first hal, which changes nothing in sense but shows the apparatus at work. On page 126 the same namaṭ reads the Light Verse of the Qur'an, 24:35, as an allegory of the intellect's grades: the niche, al-mishkāt, is the material intellect; the glass, the olive tree and the lamp are its later stages.
+
+*Al-Ghazālī*, in the Deliverance, sorts the philosophers into materialists, naturalists and theists, and their sciences into six, and says which are harmless, mathematics and logic, and which mislead, in metaphysics. His sentences are short and his examples domestic: a learner can read him fast.
+
+*Averroes* writes as a judge: a question in the form of a fatwā, a conditional chain, and Qur'an verses as premises.
+
+*Ibn Khaldūn* writes as a historian who has made a science: each chapter of the Muqaddimah states a law in its title and proves it from examples. In the chapter on the vanquished, the law, the reason and the evidence follow one another in a page and a half.
+
+**Its conditions.** These six worked in very different places. Al-Kindī in Abbasid Baghdad among translators from Greek and Syriac; al-Fārābī in Baghdad and then at the Ḥamdānid court of Aleppo; Avicenna as physician and vizier at Persian courts from Bukhara to Hamadan and Isfahan, writing Arabic, the learned language of the whole region, and also Persian; al-Ghazālī in the Seljuk colleges of Baghdad and Nishapur; Averroes in Almohad Córdoba and Seville and Marrakesh; Ibn Khaldūn in the courts of Tunis, Fez and Granada and then as a Mālikī judge in Mamluk Cairo. What joins them is the language: one written Arabic, with one grammar and one philosophical vocabulary, read from Central Asia to al-Andalus. Their works reached Latin Europe in the twelfth and thirteenth centuries through translators at Toledo and elsewhere, Avicenna as Avicenna and Averroes as "the Commentator"; Ibn Khaldūn was little read until Ottoman scholars and then French orientalists took him up.
+
+**Interpretation.** One dispute is worth working through in Arabic. What does the flying man prove? The usual reading, already that of many medieval readers, takes it as a proof that the soul is distinct from the body: the suspended man knows his self while knowing nothing of his body, so the self is not the body. The strongest rival reading points to Avicenna's own heading: the passage is a tanbīh, "a pointer, an admonition", not a burhān, "a demonstration". In the Ishārāt the two are different genres; the pointers turn the reader's attention to what is already known, and the proofs of the soul's immateriality come elsewhere in Avicenna's works, by demonstration. On this reading the flying man shows only that self-awareness is constant and immediate, which is the claim of the pointer that follows, on page 119, about what it is in you that perceives: "neither a sense nor an intermediary". Read the whole page in Forget and decide what the hypothetical "if you imagined" is meant to do.
+
+**Work.**
+
+1. Transcribe Forget's page 119 into modern Arabic script, vocalise it, and translate it; mark every case ending you supply.
+2. Make a glossary of twenty technical terms from the six passages, each with its root, form and the Greek or Latin word it renders where there is one: ṣināʿa, ḥadd, ḥaqīqa, dhāt, anniyya, burhān, qiyās, ʿaql, mawjūd, ʿaṣabiyya.
+3. Translate Ibn Khaldūn's chapter and compare it, paragraph by paragraph, with de Slane's French.
+4. Write 400 words on the flying man, quoting the Arabic, for one of the two readings.
+
+**Shared foundations:** the philosophy behind each passage is read in [The translation movement, al-Kindi and al-Farabi](../../../philosophy/medieval-philosophy/foundations/Translation-movement-al-Kindi-and-al-Farabi.lingua#r_SJ6T3ZXKQ97YP8RTXAKE0K1MGQ), [Avicenna — essence, existence and the flying man](../../../philosophy/medieval-philosophy/foundations/Avicenna-essence-existence-and-the-flying-man.lingua#r_QSTXM8KR4858XYWK0B602VYHGV), [Al-Ghazali's challenge and Averroes's answer](../../../philosophy/medieval-philosophy/foundations/Al-Ghazali-and-Averroes.lingua#r_VA3WW0N3XQTAT0WTAK0XPQXMRB) and [Ibn Khaldun's Muqaddimah](../../../philosophy/medieval-philosophy/foundations/Ibn-Khaldun-Muqaddimah.lingua#r_PKDFAQ7PT4T505WX75H6WX63ZB); the world they wrote in, in [Compare the caliphates, Song China and the Mongol empire](../../../history/ancient-and-medieval-histories/medieval/Caliphates-Song-China-and-the-Mongols.lingua#r_A6CEBNX3S4PJWVRFWHAW2CWZPV); the Latin side of the same transmission in the [Latin trail](../../latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+
+**Continue:** [Read Arabic verse — the Muʿallaqa of Imruʾ al-Qays, al-Mutanabbī and Darwish](Poetry-from-the-Muallaqat-to-Darwish.lingua#r_WAQ3VATQ0REC3MF9943KVQ4TGM).
+
+**Return:** [Read narrative Arabic](Quran-Nights-and-Mahfouz.lingua#r_B21AA4ZS26312F0H7WPTHPWVYC) · [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_7PY8EHH5EFM48RP5RC5XF6B4JR

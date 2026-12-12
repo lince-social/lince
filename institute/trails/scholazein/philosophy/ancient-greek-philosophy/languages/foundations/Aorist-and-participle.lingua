@@ -1,0 +1,51 @@
+Import "../Ancient-Greek.lingua"
+
+Read the aorist and the participle in Xenophon and Socrates's story of the oracle (@grklang-aorist-and-participle: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX", #source "../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE", #source "../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN", #source "../../sources/Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua#r_WQP1P9YNMT0KP9NH0QCJW1NYAB", #greek-language-sources "Middle-and-passive.lingua#r_QSQBVFWX9MTE031FXEJHJFMZFR") { r_NCDTAZJ8SBE0YFYMH1B7PGAHTV
+**Read:** [Peek, Ancient Greek I](../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX), module 23 on the imperfect and aorist indicative of λέγω, ἔχω, ἐργάζομαι, δίδωμι and τίθημι; [Peek, Ancient Greek II](../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3), module 33 on the present, future and aorist active participle, the attributive participle, the future participle of purpose and the genitive absolute, module 35 on the supplementary participle and module 36 on the circumstantial participle. [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §542 on the first aorist, §546 on the second aorist, §§1923–1926 on what the aorist indicative expresses, §§2039–2044 on the participle and its tenses, §2054 and §§2060–2069 on the circumstantial participle, §2070 on the genitive absolute, §2086 on ὡς with a participle and §2096 on τυγχάνω with a participle.
+
+**The source first.** Xenophon, Anabasis 1.1.2–3, from [Marchant's text on Perseus](../../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE):
+
+> ἀναβαίνει οὖν ὁ Κῦρος λαβὼν Τισσαφέρνην ὡς φίλον, καὶ τῶν Ἑλλήνων ἔχων ὁπλίτας ἀνέβη τριακοσίους ... ἐπεὶ δὲ ἐτελεύτησε Δαρεῖος καὶ κατέστη εἰς τὴν βασιλείαν Ἀρταξέρξης, Τισσαφέρνης διαβάλλει τὸν Κῦρον πρὸς τὸν ἀδελφὸν ὡς ἐπιβουλεύοι αὐτῷ. ὁ δὲ πείθεται καὶ συλλαμβάνει Κῦρον ὡς ἀποκτενῶν· ἡ δὲ μήτηρ ἐξαιτησαμένη αὐτὸν ἀποπέμπει πάλιν ἐπὶ τὴν ἀρχήν.
+
+- **λαβών** — second aorist active participle of λαμβάνω, nominative masculine singular, agreeing with Κῦρος: "having taken, taking". The second aorist has no tense suffix; it uses a different stem, λαβ-, with the endings of the imperfect (Smyth §546).
+- **ἔχων** — present participle of ἔχω: "having, with".
+- **ἀνέβη** — root aorist of ἀναβαίνω, "went up". Xenophon has just said ἀναβαίνει; the aorist now states the fact as completed.
+- **ἐτελεύτησε** — first aorist of τελευτάω: the stem vowel lengthens and the suffix -σα gives ἐτελεύτησα, third person ἐτελεύτησε (Smyth §542). "When Darius died."
+- **κατέστη** — root aorist of καθίσταμαι, "was established".
+- **ὡς ἀποκτενῶν** — future participle with ὡς: Artaxerxes arrests Cyrus "with the intention of killing him". Smyth §2086: ὡς sets forth the ground of belief or the intention in the mind of the subject.
+- **ἐξαιτησαμένη** — first aorist middle participle, feminine nominative, agreeing with ἡ μήτηρ: "having begged him off".
+
+Plato, Apology 21a, from [Burnet's text on Perseus](../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN): Socrates tells how his friend Chaerephon consulted Delphi.
+
+> καὶ δή ποτε καὶ εἰς Δελφοὺς ἐλθὼν ἐτόλμησε τοῦτο μαντεύσασθαι ... ἤρετο γὰρ δὴ εἴ τις ἐμοῦ εἴη σοφώτερος. ἀνεῖλεν οὖν ἡ Πυθία μηδένα σοφώτερον εἶναι.
+
+- **ἐλθών** — second aorist participle of ἔρχομαι, whose aorist ἦλθον comes from another root altogether.
+- **ἐτόλμησε** — first aorist of τολμάω, "dared".
+- **μαντεύσασθαι** — first aorist middle infinitive of μαντεύομαι, "to consult the oracle".
+- **ἤρετο** — second aorist of ἔρομαι, "asked".
+- **ἀνεῖλεν** — second aorist of ἀναιρέω, here "answered", the technical verb for an oracle's response. The infinitive after it waits for the seventh lesson.
+
+The aorist and the imperfect both refer to the past; what distinguishes them is aspect, how the action is viewed. Smyth §1923: the aorist expresses the mere occurrence of an action, as an event, without reference to its duration. The imperfect of the third lesson, ἠσθένει, "was ill", views an ongoing state. Outside the indicative, the aorist does not mark past time at all: a participle's tense shows the stage of action, not time (Smyth §2043). That is why λαβών is better rendered "taking" than "having taken" when the taking and the going up happen together.
+
+**Its conditions.** Socrates' Apology is Plato's version of the speech Socrates gave at his trial in Athens in 399 BCE, before a jury of five hundred citizens chosen by lot, on charges of impiety and corrupting the young. Plato was present; he wrote the speech some years later, as did Xenophon, whose own Apology survives. Chaerephon had shared the democrats' exile under the Thirty Tyrants in 404–403, as Socrates reminds the jurors in the sentence just before this one. The text is Burnet's Oxford edition of the early twentieth century; Perseus pairs it with Harold North Fowler's Loeb translation of 1914.
+
+Xenophon's narrative of 1.1.3 rests on what Greeks in Cyrus's camp believed about the Persian court. Ctesias, a Greek physician at that court, and Plutarch's Life of Artaxerxes give other versions of the same quarrel; historians of the Achaemenid empire, in Iran, Europe and North America alike, read them against each other.
+
+**Interpretation.** Participles do not say how they relate to the main verb; the context decides (Smyth §2069). John 1:9, read in the second lesson, gives a famous case: **Ἦν τὸ φῶς τὸ ἀληθινὸν ὃ φωτίζει πάντα ἄνθρωπον ἐρχόμενον εἰς τὸν κόσμον.** The participle ἐρχόμενον can be masculine accusative, agreeing with ἄνθρωπον, or neuter nominative, agreeing with φῶς. The usual older reading takes the first: the [King James Version](../../sources/Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua#r_WQP1P9YNMT0KP9NH0QCJW1NYAB) has "the true Light, which lighteth every man that cometh into the world", and the Vulgate, which had to choose a Latin ending, has "omnem hominem venientem in mundum". The strongest rival takes ἐρχόμενον with φῶς and with ἦν as a periphrastic "was coming": "the true light, which enlightens every human being, was coming into the world". The Tradução Brasileira chooses it: "a verdadeira luz que, vinda ao mundo, alumia a todo o homem". The next verse, "he was in the world", and the prologue's movement toward the incarnation in verse 14 favour the rival; the word order, with the participle right after ἄνθρωπον, favours the usual reading.
+
+A smaller choice sits in **ὡς ἐπιβουλεύοι**. Brownson translates "Tissaphernes falsely accused Cyrus to his brother of plotting against him", and Dakyns "brought slanderous accusations against Cyrus ... of harbouring designs". Both make Xenophon say the charge was false. The Greek says less: διαβάλλω can mean "accuse" with or without the suggestion of slander, and the optative after ὡς reports the accusation as Tissaphernes' claim. Whether it was false is something Xenophon leaves the reader to judge from what Cyrus does next.
+
+**Work.**
+
+1. Give the principal parts of λαμβάνω, ἔρχομαι, βαίνω, τελευτάω and τολμάω, and conjugate the first aorist active of λύω and the second aorist active of λαμβάνω.
+2. List every participle in Anabasis 1.1.1–5 with tense, voice, case, number, gender and the noun it agrees with, and say which relation, time, cause, purpose or manner, the context suggests.
+3. Translate λαβὼν Τισσαφέρνην ὡς φίλον three ways and choose one.
+4. Rewrite John 1:9 in two English or Portuguese versions, one for each construal of ἐρχόμενον, and say which word of the Greek each version depends on.
+5. Compare Fowler's translation of Apology 21a on Perseus with the [Cary](../../sources/Socratic-dialogues-Cary.lingua#r_00000000000000000000001005) and [Jowett](../../sources/Dialogues-Jowett.lingua#r_1AD7N0E0ZYZ07XSMQWSK5PA5X8) versions. How does each render ἐτόλμησε?
+
+**Shared foundations:** the trial is read as philosophy in [Apology: why examine a life?](../../socratic/Apology.lingua#r_0DWAPFJNVYT6WNTRT46ZVK82X4); Xenophon's other Socrates in [Compare Plato and Xenophon](../../socratic/Xenophon.lingua#r_386T9BE05SXJZK8E0NX7TAYJK8); the Latin trail's [participles and gerunds](../../../../languages/latin/foundations/Participles-and-gerunds.lingua#r_VZJA76VPXAS26XX13HWN8QK9J2) faces the same ambiguity of the ablative absolute.
+
+**Continue:** [Tell middle from passive in the Crito and the Ethics](Middle-and-passive.lingua#r_QSQBVFWX9MTE031FXEJHJFMZFR).
+
+**Return:** [Decline the third declension in John 1:12–14 and Aristotle's political animal](Third-declension.lingua#r_E7ZE7R2PK9C19P0H9313N6J3MA) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_NCDTAZJ8SBE0YFYMH1B7PGAHTV

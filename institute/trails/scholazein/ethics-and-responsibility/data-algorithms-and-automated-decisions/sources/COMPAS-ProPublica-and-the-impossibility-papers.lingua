@@ -1,0 +1,19 @@
+Import "../Data-algorithms-and-automated-decisions.lingua"
+
+COMPAS — ProPublica's analysis, Northpointe's reply, the impossibility papers, Loomis and Amazon (@dataeth-src-compas: 0, is #reference, #part-of @dataeth-sources) { r_TBFNAV7295MWMG8BPF1ZRAF4VC
+- Julia Angwin, Jeff Larson, Surya Mattu and Lauren Kirchner, **"Machine Bias"**, ProPublica, 23 May 2016 — [article](https://www.propublica.org/article/machine-bias-risk-assessments-in-criminal-sentencing). English.
+- Jeff Larson, Surya Mattu, Lauren Kirchner and Julia Angwin, **"How We Analyzed the COMPAS Recidivism Algorithm"**, ProPublica, 23 May 2016 — [article](https://www.propublica.org/article/how-we-analyzed-the-compas-recidivism-algorithm), with data and code on ProPublica's GitHub repository linked from it. English.
+- William Dieterich, Christina Mendoza and Tim Brennan, **COMPAS Risk Scales: Demonstrating Accuracy Equity and Predictive Parity**, Northpointe, July 2016. English.
+- Jon Kleinberg, Sendhil Mullainathan and Manish Raghavan, **"Inherent Trade-Offs in the Fair Determination of Risk Scores"**, arXiv:1609.05807, 2016, in *Proceedings of Innovations in Theoretical Computer Science*, 2017 — [arXiv](https://arxiv.org/abs/1609.05807). English.
+- Alexandra Chouldechova, **"Fair prediction with disparate impact: A study of bias in recidivism prediction instruments"**, arXiv:1610.07524, FATML 2016 — [arXiv](https://arxiv.org/abs/1610.07524). English.
+- **State v. Loomis**, 2016 WI 68, Supreme Court of Wisconsin, 13 July 2016. English.
+- Jeffrey Dastin, **"Amazon scraps secret AI recruiting tool that showed bias against women"**, Reuters, 10 October 2018 — [Reuters](https://www.reuters.com/article/us-amazon-com-jobs-automation-insight-idUSKCN1MK08G). English.
+
+**Licence:** ProPublica's articles are published under a Creative Commons BY-NC-ND licence for republication; its data are released for analysis. The arXiv papers are free to read under their authors' licences. Court opinions are public. The Reuters article and Northpointe's report are under copyright.
+
+**Inspected on 12 December 2026:** both ProPublica articles, complete as text. From "Machine Bias": the by-line and date; the 7,000 people scored in Broward County in 2013 and 2014; the 20 per cent of predicted violent reoffenders who did so; the 61 per cent overall accuracy; the finding that Black defendants were almost twice as likely as white defendants to be labelled higher risk but not reoffend, and the reverse error for white defendants; the regression controlling for criminal history, age and sex; and Broward's use of the score for pretrial release. From the methodology: the 18,610 people scored, the 11,757 assessed at the pretrial stage, matching by name and date of birth to some 80,000 court records, the race classifications of the sheriff's office, the logistic and survival models, age as the strongest predictor of a high score, and the link to the data and code. The two arXiv abstract pages were read with their submission dates and publication notes; the abstracts are paraphrased in the lesson; the papers' bodies were not read, so their section numbers in the lesson refer to the usual structure — introduction and statement of results — and should be checked. Northpointe's report and the *Loomis* opinion were not opened; they are described from the standard accounts of the controversy. Reuters returned HTTP 401 to both tools; the article's content is given from the standard accounts.
+
+**How to use it:** the lessons on [fairness and discrimination](../foundations/COMPAS-and-the-impossibility-of-fair-scores.lingua#r_XHC1CCPFDXYGNE6D08YHD91JF3) and on [auditing](../methods/Audit-an-automated-decision.lingua#r_TPC6H3D2YWW8AHM9CEHBW0C5JZ), whose exercises use ProPublica's data.
+
+**Return:** [Data and algorithms sources](../Sources.lingua#r_2SB8CFMJWNJVD8J645AQVZXFJZ).
+} r_TBFNAV7295MWMG8BPF1ZRAF4VC

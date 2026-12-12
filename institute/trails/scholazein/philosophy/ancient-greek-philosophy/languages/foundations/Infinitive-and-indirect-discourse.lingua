@@ -1,0 +1,50 @@
+Import "../Ancient-Greek.lingua"
+
+Follow the infinitive and indirect discourse in the Apology, the Theaetetus and the Metaphysics (@grklang-infinitive-indirect-discourse: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX", #source "../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN", #source "../../sources/Theaetetus-Jowett.lingua#r_4WKXEWKMJYVH6KAD0MDMQ31N2P", #source "../../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V", #greek-language-sources "Subjunctive-optative-conditionals.lingua#r_0AG3D4MP46JT1N0SYM65679WT9") { r_CB780JY65X5CJ8J8EGHHHVKBBA
+**Read:** [Peek, Ancient Greek I](../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX), module 17 on the future infinitive and the dynamic infinitive and module 25 on the infinitive in indirect statement and πρίν- and ὥστε-clauses; [Peek, Ancient Greek II](../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3), module 44 on verbs of judgment, necessity and seeming, module 45 on indirect statement with that-clauses and interrogative clauses, and module 46 on subordinate clauses in indirect speech. [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §1966 on the infinitive as verb and noun, §1972 on its subject in the accusative, §§2016–2018 and §2022 on the infinitive after verbs of saying and thinking, §2025 on the articular infinitive, §2106 on the participle after verbs of knowing, §2589 and §2599 on the general principles of indirect discourse, §2615 on the optative after secondary tenses, §2677 on indirect questions, and §2724 on μή after an oracle's answer.
+
+**The source first.** Greek reports what someone said or thought in three ways: with ὅτι or ὡς and a finite verb, as English does with "that"; with the accusative and infinitive, as Latin does; and, after verbs of knowing and perceiving, with a participle. After a past tense the finite verb may shift into the optative (Smyth §2615). Socrates' story of the oracle, Apology 21a–c, from [Burnet's text on Perseus](../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN), uses all of them:
+
+> ἤρετο γὰρ δὴ εἴ τις ἐμοῦ εἴη σοφώτερος. ἀνεῖλεν οὖν ἡ Πυθία μηδένα σοφώτερον εἶναι. ... τί ποτε λέγει ὁ θεός, καὶ τί ποτε αἰνίττεται; ἐγὼ γὰρ δὴ οὔτε μέγα οὔτε σμικρὸν σύνοιδα ἐμαυτῷ σοφὸς ὤν· τί οὖν ποτε λέγει φάσκων ἐμὲ σοφώτατον εἶναι; ... καὶ πολὺν μὲν χρόνον ἠπόρουν τί ποτε λέγει· ... κἄπειτα ἐπειρώμην αὐτῷ δεικνύναι ὅτι οἴοιτο μὲν εἶναι σοφός, εἴη δ’ οὔ.
+
+- **εἴ τις ἐμοῦ εἴη σοφώτερος** — an indirect question after the past ἤρετο. Chaerephon asked "Is anyone wiser than Socrates?", ἔστι; the report puts the verb in the optative, εἴη (Smyth §2677). ἐμοῦ is a genitive of comparison.
+- **μηδένα σοφώτερον εἶναι** — accusative and infinitive after ἀνεῖλεν, "answered that no one was wiser". The negative is μή, not οὐ: Smyth §2724 notes that μή with the infinitive is often found after verbs denoting an oracular response, and quotes this very sentence.
+- **σύνοιδα ἐμαυτῷ σοφὸς ὤν** — a participle after a verb of knowing (Smyth §2106), in the nominative because its subject is the subject of σύνοιδα: "I am conscious in myself of being wise".
+- **φάσκων ἐμὲ σοφώτατον εἶναι** — accusative and infinitive again, with ἐμέ as subject because it differs from the subject of φάσκων (Smyth §1972).
+- **ἠπόρουν τί ποτε λέγει** — an indirect question after a past tense that keeps the indicative instead of shifting to the optative: Greek may do either (Smyth §2615).
+- **ὅτι οἴοιτο μὲν εἶναι σοφός, εἴη δ’ οὔ** — ὅτι with optatives after the past ἐπειρώμην: "that he thought he was wise, but was not".
+
+Plato, Theaetetus 152a, Socrates quoting Protagoras:
+
+> φησὶ γάρ που πάντων χρημάτων μέτρον ἄνθρωπον εἶναι, τῶν μὲν ὄντων ὡς ἔστι, τῶν δὲ μὴ ὄντων ὡς οὐκ ἔστιν.
+
+The infinitive εἶναι with its accusative subject ἄνθρωπον reports the claim. Inside it, two clauses with ὡς depend on μέτρον.
+
+Aristotle, Metaphysics 1.1, 980a21, from [Ross's text on Perseus](../../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V):
+
+> πάντες ἄνθρωποι τοῦ εἰδέναι ὀρέγονται φύσει.
+
+- **τοῦ εἰδέναι** — the articular infinitive (Smyth §2025): the article in the genitive turns the infinitive "to know" into a noun, "knowing", which can then stand in any case. ὀρέγομαι, "reach for, desire", takes the genitive of what is desired (Smyth §1349). "All human beings by nature desire to know."
+
+**Its conditions.** The accusative and infinitive is shared with Latin; the optative shift after past tenses has no Latin or modern European equivalent, and is the main reason Greek indirect speech feels unfamiliar. Plato, writing for readers who knew Athenian law-court speech, uses these shifts to let Socrates move between his own thoughts, the god's words and the claims of others without quotation marks, which ancient texts did not have. Protagoras of Abdera, the most famous of the sophists, taught in Athens in the time of Pericles; his book, which Socrates says Theaetetus has read "again and again", is lost, and this sentence survives only through Plato and later writers. Every word of it is therefore a quotation inside a dialogue, under the control of an author who disagreed with it.
+
+The articular infinitive is the opposite case: a resource Greek had and Latin lacked. The Latin trail's lesson on gerunds explains how Cicero had to invent substitutes. Aristotle's philosophical prose relies on it: τὸ εἰδέναι, τὸ ζῆν, τὸ εὖ ζῆν, "knowing, living, living well", are the names of his subjects.
+
+**Interpretation.** Protagoras' sentence turns on two words, ὡς and ἄνθρωπος. Jowett, in the [retained translation](../../sources/Theaetetus-Jowett.lingua#r_4WKXEWKMJYVH6KAD0MDMQ31N2P), writes "Man ... is the measure of all things, of the existence of things that are, and of the non-existence of things that are not", and Fowler on Perseus gives almost the same. The usual reading takes ὡς as "that" and ἔστι as "exist": the human being decides whether things exist at all. The strongest rival takes ὡς as "how" and ἔστι as the copula with a predicate understood: "of things that are, how they are; of things that are not, how they are not". On this reading Protagoras speaks of qualities, the wind being cold or warm, which is exactly the example Socrates gives next, 152b. Greek ὡς can mean either; the context Plato built favours the rival, while the parallel μὴ ὄντων ... οὐκ ἔστιν suits existence better.
+
+The second word is ἄνθρωπον. Socrates at once glosses it as each individual: "as each thing appears to me, so it is for me". A rival, defended by some historians of the sophists, reads it as humanity in general, the human species as the measure. The Greek noun without article, Smyth §1150, allows either; what you must not do is pretend the English "man" decides it.
+
+**Work.**
+
+1. Rewrite every indirect statement and question in Apology 21a–c as the direct speech it reports, and say what changed: mood, person, tense.
+2. Rewrite μηδένα σοφώτερον εἶναι with ὅτι and a finite verb, and explain from Smyth §2724 why the oracle's answer takes μή.
+3. Translate Theaetetus 152a in two versions, one for each reading of ὡς, and decide which better fits the next lines, 152b.
+4. Find three articular infinitives in Metaphysics 1.1, 980a21–981a7, and give their case and function.
+5. In Portuguese: Portuguese has its own inflected infinitive, "para sermos sábios", "é bom vivermos", which neither Greek nor Latin has. Translate τοῦ εἰδέναι ὀρέγονται with an infinitive and with a noun, "o saber" and "o conhecimento", and say which keeps the verb's force.
+
+**Shared foundations:** the trial and the oracle are read in [Apology: why examine a life?](../../socratic/Apology.lingua#r_0DWAPFJNVYT6WNTRT46ZVK82X4); Protagoras' measure in [Theaetetus: perception, true judgment, and an account](../../plato/Theaetetus.lingua#r_3T0C5M7DVRZDE4ENZ3Z0V0AV2N); the Latin trail's [reported speech, indirect questions and conditions](../../../../languages/latin/foundations/Indirect-speech-and-conditions.lingua#r_FCFB5EKVB5BB5X941W1E0247MH) treats the same constructions in Latin.
+
+**Continue:** [Recognise subjunctive, optative and conditional sentences in John, Xenophon and the Apology](Subjunctive-optative-conditionals.lingua#r_0AG3D4MP46JT1N0SYM65679WT9).
+
+**Return:** [Tell middle from passive in the Crito and the Ethics](Middle-and-passive.lingua#r_QSQBVFWX9MTE031FXEJHJFMZFR) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_CB780JY65X5CJ8J8EGHHHVKBBA

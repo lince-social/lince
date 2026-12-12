@@ -1,0 +1,13 @@
+Import "../Arabic.lingua"
+
+Faṣl al-maqāl — the Arabic Wikisource text of Averroes's Decisive Treatise (@arread-src-fasl: 0, is #reference, #part-of @arread-sources) { r_FGW0HG3D0S1TWXEBAQA15M5T98
+Ibn Rushd, **فصل المقال فيما بين الحكمة والشريعة من الاتصال**, Faṣl al-maqāl fī-mā bayna l-ḥikma wa-sh-sharīʿa min al-ittiṣāl, digital text on Arabic Wikisource. Arabic, unvocalised. [The page on Wikisource](https://ar.wikisource.org/wiki/فصل_المقال_فيما_بين_الحكمة_والشريعة_من_الاتصال).
+
+**Licence:** Wikisource texts are published under Creative Commons Attribution-ShareAlike; the medieval text itself is in the public domain. The page does not name the printed edition it was typed from.
+
+**Inspected on 12 December 2026:** the whole text, read as wikitext, and its first two paragraphs collated against Müller's pages 1 to 3. It adds section headings of its own, among them هل أوجب الشرع الفلسفة؟; calls Averroes al-faylasūf where Müller's manuscript calls him al-faqīh; reverses the order of the title's two nouns; reads wa-kaʾanna for wa-kāna, yuḥibbu for yajibu and kāna for kamā; and omits a long passage after أتم أنواع, leaving the word مثبتون between slashes. It also contains the sentence فإن الحق لا يضاد الحق، بل يوافقه ويشهد له, used in the sixth lesson.
+
+**How to use it:** a convenient searchable text, and a lesson in what a digital text can hide. Search it, quote from it only after checking Müller, and use its differences as the exercise of the methods lesson.
+
+**Return:** [Arabic sources — grammars, lexicons, texts, editions, translations and Brazilian resources](../Sources.lingua#r_W2D4FCTY582RQRXD7XJWSYH1RY) · [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_FGW0HG3D0S1TWXEBAQA15M5T98

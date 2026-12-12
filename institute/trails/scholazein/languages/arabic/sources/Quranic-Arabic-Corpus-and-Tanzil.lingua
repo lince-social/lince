@@ -1,0 +1,13 @@
+Import "../Arabic.lingua"
+
+The Quranic Arabic Corpus, Tanzil and Quran.com — the text of the Qur'an with word-by-word analysis (@arread-src-quran: 0, is #reference, #part-of @arread-sources) { r_JV8TX4XC8ETV87QZNC5AJ8TQ79
+**The Quranic Arabic Corpus**, a word-by-word grammatical analysis of the Qur'an, begun by Kais Dukes at the University of Leeds and now maintained with Quran.com: [corpus.quran.com](https://corpus.quran.com). **Tanzil**, the verified Unicode text of the Qur'an used by most digital editions: [tanzil.net](https://tanzil.net). **Quran.com**, the Uthmani text with recitations and translations, among them Helmi Nasr's Portuguese, Samir El-Hayek's Portuguese, M. A. S. Abdel Haleem's English, Pickthall's and Yusuf Ali's: [Sūra 12 on Quran.com](https://quran.com/12). Arabic, with English and Portuguese.
+
+**Licence:** the Corpus's morphological data is distributed under the GNU General Public License; the Tanzil text is released under a Creative Commons Attribution 3.0 licence that permits verbatim copying and forbids changing the text.
+
+**Inspected on 12 December 2026:** the Corpus's analysis of Sūra 1, with each word's root, pattern, part of speech and case; the Tanzil licence page; the Uthmani text of Sūras 1, 12, 96 and 112, through the Quran.com interface; and the translations of verses 1:2, 12:2–4 and 112:1 by Helmi Nasr and Abdel Haleem, and of 12:2 by Samir El-Hayek, Pickthall and Yusuf Ali.
+
+**How to use it:** check every parse of the foundation lessons against the Corpus, which gives the analysis of each word with its grammatical terms in Arabic and English; read the text in the Uthmani script with the recitation, because the Qur'an was recited before it was read. The Corpus is a scholarly tool with a few disputed analyses, which the learner should note rather than follow blindly. The literature trail's record of [Quran.com and Helmi Nasr's Portuguese](../../../literature/persian-and-arabic-literature/sources/Quran-com-Helmi-Nasr.lingua#r_DRBF68MKKBP6GSCYM7BS7RHM6Z) describes that translation further.
+
+**Return:** [Arabic sources — grammars, lexicons, texts, editions, translations and Brazilian resources](../Sources.lingua#r_W2D4FCTY582RQRXD7XJWSYH1RY) · [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_JV8TX4XC8ETV87QZNC5AJ8TQ79

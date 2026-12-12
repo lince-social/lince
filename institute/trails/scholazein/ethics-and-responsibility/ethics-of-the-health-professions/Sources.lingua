@@ -1,0 +1,59 @@
+Import "Ethics-of-the-health-professions.lingua"
+Import "sources/Hippocratic-Oath-Adams-and-Young.lingua"
+Import "sources/Charaka-Samhita-Vimana-Sthana-8.lingua"
+Import "sources/Sun-Simiao-On-the-Absolute-Sincerity-of-Great-Physicians.lingua"
+Import "sources/Percival-Medical-Ethics-1803.lingua"
+Import "sources/WMA-Declaration-of-Geneva-and-International-Code.lingua"
+Import "sources/Nightingale-Pledge-and-ICN-Code-2021.lingua"
+Import "sources/CFM-Codigo-de-Etica-Medica-2018.lingua"
+Import "sources/JMA-Code-and-Professional-Ethics-Guidelines.lingua"
+Import "sources/GMC-Good-Medical-Practice-and-AMA-Code.lingua"
+Import "sources/Principles-critics-and-care-ethics.lingua"
+Import "sources/Consent-cases-Schloendorff-to-Montgomery.lingua"
+Import "sources/Tarasoff-v-Regents-1976.lingua"
+Import "sources/End-of-life-cases-and-rules.lingua"
+Import "sources/Assisted-dying-official-reports.lingua"
+Import "sources/Abortion-laws-and-databases.lingua"
+Import "sources/Assisted-reproduction-rules.lingua"
+Import "sources/Triage-sources-Seattle-to-COVID-19.lingua"
+Import "sources/Conscientious-objection-sources.lingua"
+Import "sources/Global-health-access-sources.lingua"
+Import "sources/Clinical-ethics-consultation-sources.lingua"
+
+Sources for the ethics of the health professions — oaths, codes, cases, laws and reports (@healthethic-sources: 0, is #chapter, #part-of @ethics-of-the-health-professions) { r_0KXAE4G6R2CAYN8HZHF08MN0VT
+The trail is read in its primary documents: the founding oaths in open translations and in their own languages, the codes of international and national professional bodies, the judgments that made the law of consent, confidentiality and the end of life, the statutes and official reports that show how rules on dying and reproduction work in practice, and a few articles and reference works for the theory and the methods. Most are open; books under copyright are named with chapter-level assignments and marked as not inspected. Each record says what was opened on 12 December 2026 and what could not be reached.
+
+**Founding documents**
+
+- [The Hippocratic Oath — Adams translation and John Young, 1900](sources/Hippocratic-Oath-Adams-and-Young.lingua#r_6MWNTJJ7CSQ2Z9Z7NGEJMN7KNJ)
+- [Charaka Samhita, Vimana Sthana chapter 8 — Charak Samhita online edition](sources/Charaka-Samhita-Vimana-Sthana-8.lingua#r_67YSJ4P7853FTB38P3TD2H2QMX)
+- [Sun Simiao, On the Absolute Sincerity of Great Physicians — Chinese Wikisource](sources/Sun-Simiao-On-the-Absolute-Sincerity-of-Great-Physicians.lingua#r_2YV0V3QSY5PQD80C3D5ZYZCAPM)
+- [Thomas Percival, Medical Ethics, 1803 — Internet Archive](sources/Percival-Medical-Ethics-1803.lingua#r_NK4XFNMKGS3GW9NA9G3B260BPF)
+- [WMA Declaration of Geneva and International Code of Medical Ethics](sources/WMA-Declaration-of-Geneva-and-International-Code.lingua#r_9R7A6VTBRBW3DSWZVJH9YQAQTB)
+- [The Nightingale Pledge and the ICN Code of Ethics for Nurses, 2021](sources/Nightingale-Pledge-and-ICN-Code-2021.lingua#r_Q8RTCDSZHTC0GPQTAA3HHSN39N)
+
+**National codes**
+
+- [Brazil — Código de Ética Médica, Resolution CFM 2.217/2018](sources/CFM-Codigo-de-Etica-Medica-2018.lingua#r_JATEBA805PAK4VDW3VD1XYKYN9)
+- [Japan Medical Association — Principles of Medical Ethics and Guidelines on Professional Ethics](sources/JMA-Code-and-Professional-Ethics-Guidelines.lingua#r_1E6NCBBXT51G8P0W9YRF1KAHJD)
+- [GMC Good Medical Practice and the AMA Code of Medical Ethics — not reached](sources/GMC-Good-Medical-Practice-and-AMA-Code.lingua#r_GT4SXXQRWH5QRM5FXG4KWY6PW0)
+
+**Theory and method**
+
+- [Principles, their critics and care ethics — Gillon, Beauchamp and Childress, Garrafa and Porto, IEP](sources/Principles-critics-and-care-ethics.lingua#r_7DBYQFDCP04SSXSMVK2YB62PT8)
+- [Clinical ethics consultation — Jonsen, Siegler and Winslade, Steinkamp and Gordijn, and Brazilian committees](sources/Clinical-ethics-consultation-sources.lingua#r_936N51YPVEV4PFSYBAW8XQRJYP)
+
+**Cases, laws and reports**
+
+- [Consent cases — Schloendorff in Cruzan, and Montgomery v Lanarkshire Health Board](sources/Consent-cases-Schloendorff-to-Montgomery.lingua#r_JN9ECV7KQP5CCAA23Y7KC1C2Z3)
+- [Tarasoff v. Regents of the University of California, 1976 — SCOCAL](sources/Tarasoff-v-Regents-1976.lingua#r_K2ZQ6XK2RSD6YEGNP8HW0PDCGP)
+- [End-of-life cases and rules — Cruzan, Quinlan, Bland and Brazil's CFM resolutions](sources/End-of-life-cases-and-rules.lingua#r_MEFAFRVQ9T9P6WV1AGQP6YZ5RM)
+- [Assisted dying — official reports from the Netherlands, Oregon and Canada](sources/Assisted-dying-official-reports.lingua#r_P64TRJ597MFZTP3RMK9YEH9R32)
+- [Abortion laws and databases — CRR, WHO GAPD, Dobbs, Brazil, Argentina, Italy](sources/Abortion-laws-and-databases.lingua#r_3JF0DKCFT1JW9KD2R3D0Q578NP)
+- [Assisted reproduction rules — CFM Resolution 2.320/2022 and Germany's Embryo Protection Act](sources/Assisted-reproduction-rules.lingua#r_EHZKP7N0S9AY97225KP3YVYHG0)
+- [Triage — Seattle 1962, SIAARTI 2020, the German Constitutional Court and Emanuel and colleagues](sources/Triage-sources-Seattle-to-COVID-19.lingua#r_1C1P2J7CKXV1VT0YH65YC8AGSE)
+- [Conscientious objection — Savulescu, Doogan and the Ontario effective-referral case](sources/Conscientious-objection-sources.lingua#r_WJH3SHJRPWG5776JGDK2KT113A)
+- [Global health and access — Doha Declaration, Brazil's efavirenz licence and the WHO Global Code](sources/Global-health-access-sources.lingua#r_64ZS8Q64MX6KF02KCR9V723YSM)
+
+**Return:** [Ethics of the health professions](Ethics-of-the-health-professions.lingua#r_81K9DN2B6MANTPW88ZSS3VQR8Z).
+} r_0KXAE4G6R2CAYN8HZHF08MN0VT

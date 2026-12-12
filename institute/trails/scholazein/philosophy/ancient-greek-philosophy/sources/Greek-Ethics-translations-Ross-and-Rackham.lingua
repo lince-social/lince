@@ -1,0 +1,14 @@
+Import "../languages/Ancient-Greek.lingua"
+
+Nicomachean Ethics in English — W. D. Ross, 1908, and H. Rackham, Loeb, 1926 (@grklang-src-ross-rackham: 0, is #reference, #part-of @grklang-sources) { r_0AAJFJ5G5G4QY62FEZSA12KMPF
+- W. D. Ross, trans. **Ethica Nicomachea**. Oxford: Clarendon Press, 1908. Online in the Internet Classics Archive at MIT, [Book I](https://classics.mit.edu/Aristotle/nicomachaen.1.i.html) and [Book II](https://classics.mit.edu/Aristotle/nicomachaen.2.ii.html), where the page names "Translated by W. D. Ross".
+- H. Rackham, trans. **Aristotle, Nicomachean Ethics**. Loeb Classical Library, Aristotle volume 19. London: William Heinemann; New York: G. P. Putnam's Sons, 1926. English on Perseus, canonical-greekLit urn:cts:greekLit:tlg0086.tlg010.perseus-eng2.
+
+**Licence:** Ross's 1908 translation is in the public domain in the United States; the Internet Classics Archive claims copyright in its web presentation. The Perseus TEI of Rackham is under Creative Commons Attribution-ShareAlike 4.0.
+
+**Inspected on 12 December 2026:** both translations at 1.7, 1097a25–1098a20, at 2.1, 1103a14–26, and at 2.6, 1106b36–1107a2, compared sentence by sentence with Bywater's Greek. Quoted in the lessons: at 1098a17, Ross "in accordance with the best and most complete", Rackham "best and most perfect among them"; at 1103a25, Ross "are made perfect by habit", Rackham "this capacity is brought to maturity by habit"; at 1107a1, Ross "by that principle by which the man of practical wisdom would determine it", Rackham "as the prudent man would determine it".
+
+**How to use it:** with [the Gutenberg translation introduced by J. A. Smith](Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835), the three published versions of the sixth lesson, the fourth graded reading and the translation investigation.
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_0AAJFJ5G5G4QY62FEZSA12KMPF

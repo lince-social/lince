@@ -1,0 +1,37 @@
+Import "../Persian.lingua"
+
+Scan Persian verse — the metres of the Shāhnāmeh, the Masnavi and the robāʿī, and the rhyme and radif of the ghazal (@faread-prosody: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Blochmann-Prosody-of-the-Persians.lingua#r_VW1NCDYZPGTA2VESVXAGB62101", #source "../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54", #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Voss-Paraiso-e-embriaguez.lingua#r_P71Q7E4REN482X6Q98MWB6KD6C", #persian-for-sources "../methods/Manuscripts-editions-and-variants.lingua#r_17RZ6HK5RC5HMJ1X576HWFZXX7") { r_56W7V6FHD765DV9ZRA5PY8T1E0
+**Read:** [Blochmann's Prosody of the Persians](../sources/Blochmann-Prosody-of-the-Persians.lingua#r_VW1NCDYZPGTA2VESVXAGB62101), Calcutta 1872: the rules of scanning, pages 6–16; the feet, pages 18–22; the hazaj, pages 25–34, the ramal, from page 34, and the mutaqārib, pages 60–62; the metres of the robāʿī, pages 66–68; rhyme, pages 75–86; and the kinds of poems, with the ghazal, pages 86–94. Or [Forbes](../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54), Section VII, prosody, pages 127–143. Then, on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4), with the recitations: the first couplets of the Shāhnāmeh, the first couplets of the Masnavi, Khayyām's first quatrain and Ḥāfeẓ's first ghazal, whole.
+
+**The source first.** Persian took the system of al-Khalīl, the Arabic prosodist, and changed it: some metres Arabic poets used rarely became the favourites of Persian, and some Arabic favourites almost vanished. A Persian syllable is short, a consonant with a short vowel, or long, a consonant with a long vowel, or any vowel followed by a consonant. In scansion, a long vowel followed by a consonant, or a short vowel followed by two consonants, counts as a long syllable plus a short one, an "overlong" syllable. The ezāfe and the conjunction o may be short or long as the metre needs; final n after a long vowel does not count. With these rules the learner can scan most lines. Write v for short and – for long.
+
+*The Shāhnāmeh* is in the mutaqārib, "the approaching", in its eleven-syllable form: v – – | v – – | v – – | v –, faʿulon faʿulon faʿulon faʿal.
+
+> be nā | m-e xodā | vand-e jā | n o xe | rad
+
+be | nā | me — xo | dā | van — de | jā | no — xe | rad: v – – | v – – | v – – | v –. The ezāfe after nām and after xodāvand is short; o "and" after jān is short.
+
+*The Masnavi* is in the ramal, "the trotting", in its shortened six-foot form: – v – – | – v – – | – v –, fāʿelāton fāʿelāton fāʿelon. Bešnav in ney čon šekāyat mikonad: beš | na | vin | ney — čon | še | kā | yat — mi | ko | nad. Each couplet rhymes in itself: šekāyat with hekāyat, followed by the refrain mikonad; bobrideand with nālideand. Long narrative poems in rhymed couplets, the masnavi form, use the short metres: mutaqārib for epic, ramal and hazaj for mystical and romantic narrative.
+
+*The robāʿī*, the quatrain, has its own metre, derived from the hazaj, with twenty-four variants in the traditional count, which Blochmann sets out; its lines rhyme a a b a. Khayyām's first quatrain on Ganjoor rhymes del-e mā, moškel-e mā, gel-e mā, with the third line free: barxiz botā biyā ze bahr-e del-e mā / hall kon be jamāl-e xištan moškel-e mā / yek kuze šarāb tā be ham nuš konim / z-ān piš ke kuzehā konand az gel-e mā, "Rise, my idol, come for the sake of my heart; solve with your beauty my difficulty; a jug of wine, that we may drink together, before they make jugs from our clay."
+
+*The ghazal* is a lyric of five to fifteen couplets, all in one metre and one rhyme. The first couplet, the matlaʿ, rhymes in both halves; the rest rhyme only in the second half. The rhyme, qāfiye, is often followed by a refrain, the radif, repeated unchanged at the end of every couplet. In the last couplet the poet names himself by his pen name, taxallos. Ḥāfeẓ's first ghazal is in the hazaj, "the trilling", in its full eight-foot form: v – – – | v – – – | v – – – | v – – –, mafāʿilon four times; its qāfiye is -el and its radif -hā: moškel-hā, del-hā, manzel-hā, mahmel-hā, sāhel-hā, mahfel-hā, ahmel-hā; the last couplet names Ḥāfeẓ. Voss's dissertation gives the same analysis, metre v – – – four times, rhyme -el, radif -hā, and explains how he kept a fixed rhyme in Portuguese.
+
+**Its conditions.** Persian prosody was taught from Arabic treatises and then from Persian ones: Šams-e Qays's al-Moʿjam, of the thirteenth century, and the short handbooks on which Blochmann based his account and whose Persian texts he printed: Sayfi's, written, as Blochmann records from the author himself, in the year 896 of the hijra, 1491, and Jāmi's treatise on rhyme. Blochmann, a teacher at the Calcutta Madrasa, made his book for students in British India, where Persian had been the language of the Mughal court and administration and was still read by officials; his exercises are taken from the Golestān. Poets learned the metres by ear, from recitation; Ganjoor's recordings preserve the modern Iranian manner of reciting them, which differs from the Indian and Tajik.
+
+**Interpretation.** Is the ghazal a unity? Western readers since the nineteenth century have complained that the couplets of a ghazal by Ḥāfeẓ seem disconnected, each a self-contained thought, so that the order could be shuffled; the manuscripts, which do shuffle them, seem to agree. The rival reading, argued by many modern critics in Iran and elsewhere, finds the unity in the form itself, in the metre, the rhyme and the radif that bind every couplet to the matlaʿ, and in a movement of images and moods across the poem. Scan the whole first ghazal, then read it in the two orders that the methods lesson will show you, and decide what changes when two couplets change places.
+
+**Work.**
+
+1. Scan the first four couplets of the Shāhnāmeh and of the Masnavi, marking long and short syllables and feet.
+2. Scan Khayyām's first quatrain, and name its rhyme scheme and radif.
+3. Scan the first and the last couplets of Ḥāfeẓ's first ghazal, and mark the qāfiye and the radif in every couplet.
+4. Find on Ganjoor a ghazal of Saʿdī and a ghazal of Rūmī; identify their metres with Blochmann and mark their qāfiye and radif.
+5. In 200 words, argue for or against the unity of Ḥāfeẓ's first ghazal, from its form.
+
+**Shared foundations:** Arabic metre in [Read Arabic verse](../../arabic/readings/Poetry-from-the-Muallaqat-to-Darwish.lingua#r_WAQ3VATQ0REC3MF9943KVQ4TGM); the robāʿī and FitzGerald in [Compare Khayyam's quatrains with FitzGerald's Rubáiyát](../../../literature/persian-and-arabic-literature/methods/Khayyam-FitzGerald-and-the-translation-problem.lingua#r_GYA7HQSJN9M56E6W6KMMRCRMKF); Persian verse in India in [Iqbal](../../../literature/indian-literature/foundations/Iqbal.lingua#r_H6RV9QNWRBVHNQ8R3PM7J2S90T).
+
+**Continue:** [Establish a Persian text — manuscripts, critical editions and the order of a ghazal's couplets](../methods/Manuscripts-editions-and-variants.lingua#r_17RZ6HK5RC5HMJ1X576HWFZXX7).
+
+**Return:** [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_56W7V6FHD765DV9ZRA5PY8T1E0

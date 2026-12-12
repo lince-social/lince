@@ -1,0 +1,45 @@
+Import "../Persian.lingua"
+
+Follow the relative clause, the subjunctive and the conditional — Saʿdī at Damascus and Hedayat's Blind Owl (@faread-relative: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54", #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18", #source "../../../literature/persian-and-arabic-literature/sources/Hedayat-and-Farrokhzad-Wikisource.lingua#r_YD0NZ6884DPFYPH8KAXS7WWT6G", #persian-for-sources "Prosody-and-the-ghazal.lingua#r_56W7V6FHD765DV9ZRA5PY8T1E0") { r_D306PVE4J3R4NVPJ0Z27BQT13H
+**Read:** [Forbes](../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54), Section V, Syntax, pages 71–98, with the relative pronoun from page 86 and his rules for the moods. Then the tenth tale of the first chapter of the Golestān on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4), with the [MIT English](../sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18); and the first paragraph of Sadegh Hedayat's Buf-e kur, The Blind Owl, on [Persian Wikisource](../../../literature/persian-and-arabic-literature/sources/Hedayat-and-Farrokhzad-Wikisource.lingua#r_YD0NZ6884DPFYPH8KAXS7WWT6G), to the sentence that ends زندگی مرا زهرآلود خواهد کرد.
+
+**The source first.** *The relative clause.* Persian has one relative word, ke, for persons and things, subject and object. When the antecedent is a particular one, it usually takes -i, the same suffix as the indefinite: mardi ke āmad "the man who came", ketābi ke xāndam "the book that I read". Inside the clause a resumptive pronoun may point back to the antecedent, as in Arabic: ketābi ke dar-aš nevešte ast "the book in which it is written". Ke also means "that" after verbs of saying and knowing, and "for, because".
+
+*The subjunctive.* The present subjunctive, be- + present stem + ending, is the mood of what is wished, needed, possible or purposed: bāyad beravad "he must go", mixāham beguyam "I want to say", tā bebinad "so that he may see", šāyad biāyad "perhaps he will come". The past subjunctive, the past participle with bāšad, is the mood of what may have happened: nešnāxte bāšam "that I may not have known".
+
+*The conditional.* agar "if" with the present subjunctive gives a possible condition: agar biāyad, mibinam "if he comes, I shall see". With the preterite in the condition, the event is supposed completed; with the imperfect in both halves, it is unreal: agar miāmad, mididam "if he had come, I would have seen". Classical Persian adds the old suffix -i to verbs in unreal conditions and wishes, and uses gar for agar in verse.
+
+Read Saʿdī. The narrator is in retreat at the tomb of John the Baptist in the great mosque of Damascus when an Arab king, known for injustice, comes to pray, and asks the dervish's help against a powerful enemy:
+
+> گفتمش بر رعیت ضعیف رحمت کن تا از دشمن قوی زحمت نبینی
+
+goftam-aš bar raʿiyyat-e zaʿif rahmat kon tā az došman-e qavi zahmat nabini, "I told him: have mercy on the weak subjects, so that you may not see trouble from a strong enemy." Rahmat kon is the imperative of a compound verb; tā "so that" takes the subjunctive, nabini, negative, from the present stem bin of didan. The rhyme rahmat–zahmat is saj' again. Then comes the most quoted verse of Persian:
+
+> بنی آدم اعضای یکدیگرند / که در آفرینش ز یک گوهرند
+
+bani ādam aʿzā-ye yekdigar-and / ke dar āfarineš ze yek gowhar-and, "The children of Adam are limbs of one another, for in creation they are of one substance." Bani ādam is Arabic, "sons of Adam"; aʿzā, Arabic plural of ʿozv "limb", takes the ezāfe; -and is the enclitic "they are". Ke here is "for, since", not a relative. The third couplet: to k-az mehnat-e digarān bi-ḡami / našāyad ke nām-at nahand ādami, "you who are without grief at the suffering of others, it is not fitting that they give you the name of human". Ke after to, "you who", is a relative; našāyad ke ... nahand, "it is not fitting that they put", takes the subjunctive.
+
+Then Hedayat, 1936:
+
+> در زندگی زخمهایی هست که مثل خوره روح را آهسته در انزوا میخورد و میتراشد
+
+dar zendegi zaxmhā-i hast ke mesl-e xore ruh rā āheste dar enzevā mixorad va mitarāšad, "In life there are wounds that, like leprosy, slowly eat and scrape away the soul in solitude." Zaxmhā-i, "wounds", plural with the particularising -i, is the antecedent; ke opens the relative clause; ruh rā is the object; the verbs are present, mi- + stem. The paragraph moves through relative clauses, ke ... ke ... ke, and ends in a fear stated with a perfect subjunctive: mitarsam ke fardā bemiram va hanuz xod-am rā našenāxte bāšam, "I fear that I shall die tomorrow and not yet have known myself."
+
+**Its conditions.** Saʿdī's tale is set at the Umayyad mosque of Damascus, where a shrine holds what is venerated as the head of John the Baptist, Yaḥyā in the Qur'an; the king is unnamed. The verse on the sons of Adam, quoted across Iran and beyond, comes at the end of advice to a ruler, and its first audience was the Salghurid court of Shiraz. Hedayat, 1903–1951, born to a family of officials in Tehran, studied in Belgium and France, worked as a clerk and wrote stories, studies of folklore and an edition of Khayyām's quatrains. He printed The Blind Owl in a small cyclostyled edition in Bombay in 1936, with the words "printing and sale in Iran prohibited" on its title page; it was published in Tehran only in 1941, after Reza Shah's abdication, and he died in Paris by suicide in 1951. His prose, written in a modern Persian close to speech, was new in a literature where verse and the ornate prose of Saʿdī's heirs had set the standard.
+
+**Interpretation.** Two readings of the sons of Adam. The usual modern reading takes it as a universal humanism, a statement of the unity of humankind, and so it is quoted in speeches and inscriptions. The rival reading restores the tale: the advice is addressed to a king, about his subjects, and its sanction is prudential, "so that you may not see trouble from a strong enemy"; the unity of the sons of Adam is a reason for a ruler's mercy before it is a doctrine of equal rights. The grammar of ke, "since", makes the second couplet a reason, not a separate claim. And in The Blind Owl: is the narrator's fear of dying "not having known myself" a confession, or the first move of a narrator who cannot be trusted? The perfect subjunctive leaves the matter open.
+
+**Work.**
+
+1. Mark every ke in the tale and in Hedayat's first paragraph, and say whether it is a relative, "that" or "for".
+2. Mark every subjunctive and say what governs it: tā, bāyad, xāstan, šāyad, ke after a verb of fearing.
+3. Write five conditional sentences, possible and unreal, in modern Persian, from the tale's situation.
+4. Translate the tale and compare the MIT English, which renders the verse "The sons of Adam are limbs of each other / Having been created of one essence".
+5. In 250 words, argue for one of the two readings of the sons of Adam, quoting the tale.
+
+**Shared foundations:** Arabic relatives and conditionals in [Follow relative clauses and conditionals](../../arabic/foundations/Relative-clauses-and-conditionals.lingua#r_QJGYD8B8HKY4JSE8YSRVGYJNHC); Hedayat in [Read modern Persian and Arabic writing](../../../literature/persian-and-arabic-literature/foundations/Hedayat-Farrokhzad-Darwish-and-Adonis.lingua#r_RE4BN944Q6F265G2NSVXD229MW).
+
+**Continue:** [Scan Persian verse — the metres of the Shāhnāmeh, the Masnavi and the robāʿī, and the rhyme and radif of the ghazal](Prosody-and-the-ghazal.lingua#r_56W7V6FHD765DV9ZRA5PY8T1E0).
+
+**Return:** [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_D306PVE4J3R4NVPJ0Z27BQT13H

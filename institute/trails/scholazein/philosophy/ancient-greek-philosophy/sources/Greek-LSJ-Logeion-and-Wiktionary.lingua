@@ -1,0 +1,14 @@
+Import "../languages/Ancient-Greek.lingua"
+
+A Greek-English Lexicon — Liddell, Scott and Jones, through Logeion, with Wiktionary (@grklang-src-lsj: 0, is #reference, #part-of @grklang-sources) { r_2AZ5Q92V9BNYNV1P7122F89BCR
+- Henry George Liddell, Robert Scott and Henry Stuart Jones. **A Greek-English Lexicon**, ninth edition. Oxford: Clarendon Press, 1940. Read through [Logeion](https://logeion.uchicago.edu/), the University of Chicago's dictionary site, which also gives other Greek dictionaries, and through Perseus.
+- [Wiktionary](https://en.wiktionary.org/), the open dictionary, for Ancient Greek forms, etymologies and quotations.
+
+**Licence:** Logeion and Perseus give LSJ free to read; Wiktionary text is under Creative Commons Attribution-ShareAlike 4.0.
+
+**Inspected on 12 December 2026:** the LSJ articles λόγος, τέλειος, ἀρετή and ἐνέργεια through Logeion's data service. λόγος begins "computation, reckoning" and "account of money"; τέλειος gives "perfect, entire, without blemish", "full-grown", "of persons, accomplished, perfect in his kind", "of things", with τ. ἀρετή cited from Aristotle, and notes τελειότατος at Nicomachean Ethics 1097a30. The Wiktionary entry λόγος, Ancient Greek section, which quotes John 1:1–14.
+
+**How to use it:** every lesson. The methods lesson teaches how to read an LSJ article; never take its first sense without construing the sentence.
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_2AZ5Q92V9BNYNV1P7122F89BCR

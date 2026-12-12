@@ -1,0 +1,55 @@
+Import "Data-algorithms-and-automated-decisions.lingua"
+Import "sources/Fair-information-practices-HEW-1973-and-Privacy-Act.lingua"
+Import "sources/OECD-Privacy-Guidelines-and-Convention-108.lingua"
+Import "sources/Privacy-theory-Warren-Brandeis-Westin-Nissenbaum.lingua"
+Import "sources/Surveillance-records-Schrems-PCLOB-Puttaswamy-Zuboff.lingua"
+Import "sources/EU-GDPR-Article-22-and-the-CJEU-scoring-cases.lingua"
+Import "sources/Brazil-LGPD-Article-20-and-Bill-2338.lingua"
+Import "sources/China-PIPL-and-algorithmic-recommendation-provisions.lingua"
+Import "sources/India-DPDP-Act-2023-and-Rules-2025.lingua"
+Import "sources/EU-AI-Act-OECD-and-UNESCO-AI-recommendations.lingua"
+Import "sources/COMPAS-ProPublica-and-the-impossibility-papers.lingua"
+Import "sources/Automated-state-records-Netherlands-Australia-United-Kingdom.lingua"
+Import "sources/Platform-moderation-laws-and-judgments.lingua"
+Import "sources/Facial-recognition-studies-and-judgments.lingua"
+Import "sources/Generative-AI-copyright-and-labour-records.lingua"
+Import "sources/Datasheets-model-cards-and-audit-frameworks.lingua"
+Import "sources/Brazilian-and-Portuguese-language-readings.lingua"
+
+Data and algorithms sources — founding documents, laws, judgments, inquiries and studies (@dataeth-sources: 0, is #chapter, #part-of @data-algorithms-and-automated-decisions) { r_2SB8CFMJWNJVD8J645AQVZXFJZ
+The trail is read in its primary documents: the reports and international instruments that founded data protection; the theories of privacy; the data-protection and AI laws of the European Union, Brazil, China and India; the records of the cases — newsroom analyses, court judgments, parliamentary inquiries, a royal commission, a regulator's report; the studies that measured bias; and the methods papers on documentation and audit. Most are official and open. Portuguese-language readings carry the Brazilian debate.
+
+**Founding documents and theory**
+
+- [United States — Records, Computers and the Rights of Citizens, 1973, and the Privacy Act of 1974](sources/Fair-information-practices-HEW-1973-and-Privacy-Act.lingua#r_9C1EVEVF1BBGYEVBPH57CN26TT)
+- [The OECD Privacy Guidelines, 1980 and 2013, and Council of Europe Convention 108](sources/OECD-Privacy-Guidelines-and-Convention-108.lingua#r_R2EG123W1PDYFQ6YFW7HV3GHDY)
+- [Privacy theory — Warren and Brandeis, Westin and Nissenbaum](sources/Privacy-theory-Warren-Brandeis-Westin-Nissenbaum.lingua#r_51HK63NKVNT0E1ESKPDBYVXW45)
+- [Surveillance — Schrems II, the PCLOB report, Big Brother Watch, Puttaswamy and Zuboff](sources/Surveillance-records-Schrems-PCLOB-Puttaswamy-Zuboff.lingua#r_V9QWWPXS4P7KA58ZZ1NZTHF3S8)
+
+**Laws compared**
+
+- [European Union — the Data Protection Directive, GDPR article 22 and the Court of Justice's scoring cases](sources/EU-GDPR-Article-22-and-the-CJEU-scoring-cases.lingua#r_F8KKX00AFRYVTWMEGJSTR37BVZ)
+- [The EU AI Act, the OECD AI Principles and UNESCO's Recommendation on the Ethics of AI](sources/EU-AI-Act-OECD-and-UNESCO-AI-recommendations.lingua#r_JT7EGFDEDR5CW3NYVNY8WDV1CX)
+- [Brazil — LGPD article 20, the Marco Civil and Bill 2338/2023](sources/Brazil-LGPD-Article-20-and-Bill-2338.lingua#r_ZG6Y3CNTAGS0MCQ1281KB2K8YY)
+- [China — the Personal Information Protection Law and the algorithmic recommendation provisions](sources/China-PIPL-and-algorithmic-recommendation-provisions.lingua#r_Q7Z22W3D5QFMEFD62X4RF580EJ)
+- [India — the Digital Personal Data Protection Act, 2023, and the Rules of 2025](sources/India-DPDP-Act-2023-and-Rules-2025.lingua#r_AHYSG46SWNQCJR9XKTT651V95M)
+
+**Cases**
+
+- [COMPAS — ProPublica's analysis, Northpointe's reply, the impossibility papers, Loomis and Amazon](sources/COMPAS-ProPublica-and-the-impossibility-papers.lingua#r_TBFNAV7295MWMG8BPF1ZRAF4VC)
+- [The automated state — the Dutch inquiry and SyRI judgment, Amnesty's report, the Robodebt Royal Commission and Ofqual's 2020 report](sources/Automated-state-records-Netherlands-Australia-United-Kingdom.lingua#r_86WEZ56XYFKR2ZN1PJV3SZ417T)
+- [Platform moderation — Section 230, the NetzDG, the Digital Services Act, Brazil's Article 19 judgment, India's rules and the Santa Clara Principles](sources/Platform-moderation-laws-and-judgments.lingua#r_BPHSM6RBBTY8YFJG7QYD5DZEJ2)
+- [Facial recognition — Gender Shades, NISTIR 8280, Bridges, the São Paulo metro case and Guo Bing](sources/Facial-recognition-studies-and-judgments.lingua#r_V4DWF1ZY69B4DQ74C76FRM26B1)
+- [Generative AI — Thaler, the Copyright Office reports, the Beijing, London and Munich judgments, and the WGA agreement](sources/Generative-AI-copyright-and-labour-records.lingua#r_4B018Q4525AJ15B5QK1Y09MZ70)
+
+**Methods and Portuguese-language readings**
+
+- [Audit methods — datasheets, model cards, SMACTR, New York's Local Law 144, public algorithm registers and Canada's impact assessment](sources/Datasheets-model-cards-and-audit-frameworks.lingua#r_RFHP9KGDJM8QGEXNZK95KJSHQ2)
+- [Portuguese-language readings — Koerner on Zuboff, Sardinha on LGPD article 20, and the Brazilian editions of Zuboff and O'Neil](sources/Brazilian-and-Portuguese-language-readings.lingua#r_2TG6PMVBQERGND41WFXCDYSAZG)
+
+The research-ethics trail's [GDPR](../research-ethics-and-professional-practice/sources/EU-GDPR-and-Clinical-Trials-Regulation.lingua#r_5E2X7J8ZH2RW38Y047AYR7BJB3), [LGPD and ANPD guide](../research-ethics-and-professional-practice/sources/LGPD-and-the-ANPD-research-guide.lingua#r_SDC8DT0XMC07G9YQ7Z9NBJNTQQ), [Indian](../research-ethics-and-professional-practice/sources/India-ICMR-2017-and-DPDP-Act-2023.lingua#r_WMXZRYJPTM77K32Q320DAJZXZ3) and [internet-research](../research-ethics-and-professional-practice/sources/AoIR-guidelines-and-the-Facebook-experiment.lingua#r_AXJ2C8340ENZB3YQY9EHDDYE98) records cover the research provisions of the same laws and are not repeated here.
+
+Access, checked on 12 December 2026: ASPE, the Department of Justice, the OECD's body-text file and OECD.AI, gdpr-info.eu, the AI Act Explorer, the European Parliament's Legislative Train, DigiChina, the CAC, the Planalto through the fetch tool, the Senate, India's electronics ministry by direct download, the PIB, Wikisource, the University of Washington's repository, the Internet Archive's catalogue, CURIA's press-release PDF, the Supreme Court Observer, ProPublica, arXiv, PMLR, NIST, Find Case Law, Columbia's Global Freedom of Expression, *China Daily*, the Tweede Kamer, officielebekendmakingen.nl, Cornell's Legal Information Institute, gesetze-im-internet.de, the Commission's DSA page, Agência Brasil, the Santa Clara Principles, the DC Circuit, the Copyright Office, the WGA, New York City, GOV.UK, the Dutch algorithm register, SciELO's article page and the UFRGS journal answered. Refused, challenged or empty: EUR-Lex, the Council of Europe, UNESDOC, the UNESCO page to direct download, the Treasury Board of Canada, the STF's news site, the OHCHR, rechtspraak.nl, the Dutch data-protection authority, the Robodebt Royal Commission, Reuters, the Guardian, *Time*, HUDOC and the CURIA case pages, which served script shells, and the Japanese Law Translation site; the PCLOB report, the Bridges PDF and the Japanese Agency for Cultural Affairs' PDF downloaded but yielded no extractable text; the Internet Archive lends Westin's book only to signed-in readers.
+
+**Return:** [The ethics of data, algorithms and automated decisions](Data-algorithms-and-automated-decisions.lingua#r_GWCRQRMPCNM43PJ56JMP38P0B2).
+} r_2SB8CFMJWNJVD8J645AQVZXFJZ

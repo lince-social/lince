@@ -1,0 +1,16 @@
+Import "../Engineering-and-technology-responsibility.lingua"
+
+Product liability laws compared — the European Union, Japan, Brazil and the United States (@engresp-src-product-liability: 0, is #reference, #part-of @engresp-sources) { r_STJ1CSPDJFV0NB8MFTP9R9T5X6
+- **Directive (EU) 2024/2853** of the European Parliament and of the Council of 23 October 2024 on liability for defective products, repealing Council Directive 85/374/EEC — [EUR-Lex](https://eur-lex.europa.eu/eli/dir/2024/2853/oj). All official languages of the Union.
+- Japan, **製造物責任法**, Product Liability Act, Act No. 85 of 1994 — [e-Gov law data](https://laws.e-gov.go.jp/api/1/lawdata/406AC0000000085); English translation at [Japanese Law Translation](https://www.japaneselawtranslation.go.jp/en/laws/view/3004). Japanese, English.
+- Brazil, **Lei nº 8.078, de 11 de setembro de 1990**, Código de Defesa do Consumidor — [Planalto compiled text](https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm). Portuguese.
+- United States: American Law Institute, **Restatement (Second) of Torts**, section 402A, 1965, and **Restatement (Third) of Torts: Products Liability**, 1998; *Greenman v. Yuba Power Products*, 59 Cal. 2d 57, 1963. English.
+
+**Licence:** EU legislation reusable under the Commission's decision; Japanese and Brazilian statutes are free of copyright; the Restatements are copyright of the American Law Institute.
+
+**Inspected on 12 December 2026:** the directive — articles 2 on scope and the date of 9 December 2026, 4 on the definition of product including software, 6 on damage, 7 on defectiveness, 8 on liable economic operators, 10 on presumptions, 11 on exemptions including the state of scientific and technical knowledge, and 15 on exclusion of liability; the Japanese act, articles 1–6, in Japanese through the e-Gov API; the Consumer Defence Code, articles 8–14. The Restatements and *Greenman* were not opened; the Justia page for *Greenman* did not serve a usable text. The history of each regime is from standard accounts.
+
+**How to use it:** [Product liability compared](../foundations/Product-liability-and-safety-regulation-compared.lingua#r_GB1VJK9W1X613EV15XSDR0HRXJ).
+
+**Return:** [Engineering responsibility sources](../Sources.lingua#r_VHJ0FV7GPP0ZDC001MYYMWCS9N).
+} r_STJ1CSPDJFV0NB8MFTP9R9T5X6

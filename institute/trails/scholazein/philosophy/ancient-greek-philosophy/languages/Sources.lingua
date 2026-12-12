@@ -1,0 +1,51 @@
+Import "Ancient-Greek.lingua"
+Import "../sources/Ancient-Greek-Peek.lingua"
+Import "../sources/Greek-Peek-Ancient-Greek-II.lingua"
+Import "../sources/Greek-LSJ-Logeion-and-Wiktionary.lingua"
+Import "../sources/Greek-Portuguese-and-Brazilian-courses.lingua"
+Import "../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua"
+Import "../sources/Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua"
+Import "../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua"
+Import "../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua"
+Import "../sources/Greek-Diels-Vorsokratiker-1903.lingua"
+Import "../sources/Greek-Aristotle-Perseus-Greek-texts.lingua"
+Import "../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua"
+Import "../sources/Greek-Burnet-Ethics-of-Aristotle-1900.lingua"
+Import "../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua"
+Import "../sources/Greek-Zingano-Eudaimonia-e-bem-supremo.lingua"
+
+Ancient Greek sources — grammars, lexica, texts, editions and translations (@grklang-sources: 0, is #chapter, #part-of @greek-language-sources) { r_1ZXD9VRFRPP887Z9J6QVNTD8JV
+The trail reads Ancient Greek from two open textbooks, a reference grammar and a lexicon, reading texts and critical editions of the authors other Scholazein trails assign, and published translations to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external.
+
+**Textbooks, grammar and lexicon.**
+
+- [Ancient Greek I: A 21st Century Approach — Philip S. Peek, 2021](../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX)
+- [Ancient Greek II: A 21st Century Approach — Philip S. Peek, 2025](../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3)
+- [A Greek Grammar for Colleges — Herbert Weir Smyth](../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG)
+- [A Greek-English Lexicon — Liddell, Scott and Jones, through Logeion, with Wiktionary](../sources/Greek-LSJ-Logeion-and-Wiktionary.lingua#r_2AZ5Q92V9BNYNV1P7122F89BCR)
+- [Ancient Greek courses in Portuguese — Faculdades EST, UFU, UFPB, USP, the Portuguese Ministry of Education and Coimbra](../sources/Greek-Portuguese-and-Brazilian-courses.lingua#r_V8E3DQ9TRHZ1SXRWZQVGSVY34E)
+
+**Reading texts and translations.**
+
+- [The New Testament in the Original Greek — Westcott and Hort, Perseus Digital Library](../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua#r_2QAZWSY62DC6HC1S57Z799BZVW)
+- [The Gospel of John in English, Latin and Portuguese — King James Version, Vulgate and Tradução Brasileira](../sources/Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua#r_WQP1P9YNMT0KP9NH0QCJW1NYAB)
+- [Xenophon, Anabasis — Marchant's Greek text, with Brownson's and Dakyns's translations](../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE)
+- [Plato — Burnet's Greek text and Fowler's translation on Perseus](../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN)
+- [Die Fragmente der Vorsokratiker — Hermann Diels, first edition, 1903](../sources/Greek-Diels-Vorsokratiker-1903.lingua#r_GJWCN84DH7C67JZEASZMCKB8Q3)
+- [Aristotle — Ross's Oxford texts of the Metaphysics, Politics and Rhetoric on Perseus](../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V)
+
+**The Nicomachean Ethics: edition, commentary, translations and a study.**
+
+- [Aristotelis Ethica Nicomachea — Ingram Bywater, Oxford Classical Text, 1894](../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS)
+- [The Ethics of Aristotle — John Burnet's edition with commentary, 1900](../sources/Greek-Burnet-Ethics-of-Aristotle-1900.lingua#r_KZD33R59MGNFN39D8HT6YN1NK0)
+- [Nicomachean Ethics in English — W. D. Ross, 1908, and H. Rackham, Loeb, 1926](../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua#r_0AAJFJ5G5G4QY62FEZSA12KMPF)
+- [Eudaimonia e bem supremo em Aristóteles — Marco Antônio Zingano, Analytica, 1994](../sources/Greek-Zingano-Eudaimonia-e-bem-supremo.lingua#r_2H3XZNAFZXQAY1AFPQG8AJWJXB)
+
+The trail also uses Records kept by the Philosophy trail: [Fairbanks's First Philosophers of Greece](../sources/Presocratics-Fairbanks.lingua#r_0CETPRSWH0WZT8335D8692RNJY) and [Burnet's Early Greek Philosophy](../sources/Early-Greek-Philosophy-Burnet.lingua#r_1DSKX3DB6E343PZHZABGATVK13) for the fragments; [Os pré-socráticos, Nova Cultural](../sources/Presocratics-Nova-Cultural.lingua#r_6ZA1ENV6PB59E6EGC7MCBS1782) in Portuguese; the bilingual [Apologia de Sócrates / Críton of Carlos Alberto Nunes](../sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW); [Cary](../sources/Socratic-dialogues-Cary.lingua#r_00000000000000000000001005) and [Jowett](../sources/Dialogues-Jowett.lingua#r_1AD7N0E0ZYZ07XSMQWSK5PA5X8) for Plato in English; Jowett's [Theaetetus](../sources/Theaetetus-Jowett.lingua#r_4WKXEWKMJYVH6KAD0MDMQ31N2P); and [the Nicomachean Ethics on Project Gutenberg](../sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835), introduced by J. A. Smith, whose translator the file does not name.
+
+**Access.** Open licences: Peek's two textbooks, CC BY 4.0; the Perseus transcriptions of Marchant, Brownson, Burnet, Fowler, Bywater, Rackham and Ross, CC BY-SA 4.0, and Westcott and Hort on Perseus, CC BY-SA 3.0 United States; Wiktionary, CC BY-SA; the EST course books, CC BY-NC-ND 4.0. Public domain: Smyth, Diels 1903, Bywater 1894, Burnet's commentary, Ross's 1908 translation, the King James Version and Dakyns. Free to read: LSJ through Logeion and Perseus, the Latin Library's Vulgate, which names no edition, and the Wikisource Tradução Brasileira under Wikisource's terms. Library or owned copies: the Nunes bilingual and the Nova Cultural volume.
+
+**Sources in Portuguese and other modern languages.** In Brazilian Portuguese: the Tradução Brasileira of John; the EST course in New Testament Greek; the UFU syllabus; Nunes's bilingual Apology and Crito; the Os Pensadores Pre-Socratics; and Zingano's study of happiness and the supreme good. From Portugal: the Ministry of Education's course and Coimbra's Iniciação ao grego, which could not be reached on 12 December 2026. In German, Diels's translation of the fragments; in Latin, the Vulgate and the apparatuses of Bywater and the other Oxford texts.
+
+**Return:** [Ancient Greek for reading the sources](Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_1ZXD9VRFRPP887Z9J6QVNTD8JV

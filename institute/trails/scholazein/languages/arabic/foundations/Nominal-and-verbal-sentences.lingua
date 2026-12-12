@@ -1,0 +1,49 @@
+Import "../Arabic.lingua"
+
+Tell the nominal sentence from the verbal — kāna, inna and their sisters (@arread-sentences: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62", #source "../sources/Fasl-al-maqal-Arabic-Wikisource.lingua#r_FGW0HG3D0S1TWXEBAQA15M5T98", #source "../sources/Jamil-ur-Rehman-Decisive-Discourse.lingua#r_0KVRT2H4EQ4RM4ZWW1SZ7T8E0X", #source "../sources/UDHR-Arabic-United-Nations.lingua#r_ZJ5BPYAG7WFBKGXHQPCNZQACVZ", #arabic-for-sources "Idafa-and-the-adjective.lingua#r_1X1JQVG4ASNKP1070MXQT0Y9Y1") { r_BEEDRVPRT0Z43BV19XCEGS65GD
+**Read:** [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume I, Appendix A, the verb laysa, page 96; volume II, Part Third, under the government of the verb, the accusative after inna, anna, lākinna, kaʾanna, laʿalla and layta; and Part Third, II, "The Sentence and its Parts", A, "The Sentence in General", from page 250, with the concord of the parts of a sentence in verbal and in nominal sentences. Then al-Ghazālī's Deliverance from Error, the two paragraphs that begin وقد كان التعطش and فتحرك باطني, in the [Arabic Wikisource text](../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62); and in the [Decisive Treatise](../sources/Fasl-al-maqal-Arabic-Wikisource.lingua#r_FGW0HG3D0S1TWXEBAQA15M5T98) the paragraph that begins وإذا كانت هذه الشريعة حقاً.
+
+**The source first.** Arabic grammar divides sentences into two kinds by their first word. A verbal sentence begins with a verb: qāla Yūsufu, "Joseph said". A nominal sentence begins with a noun, the mubtadaʾ or "starting point", followed by its khabar, the "report" about it, and needs no verb "to be" in the present: Allāhu aḥadun, "God is one"; al-ʿilmu nūrun, "knowledge is light". In a verbal sentence the verb agrees with a following subject in gender but stays singular: yūladu jamīʿu n-nāsi, "all people are born", in the Universal Declaration. In a nominal sentence whose report is a verb, the verb agrees fully: wa-hum qad wuhibū l-ʿaqla wa-l-wijdān, "and they have been endowed with reason and conscience", the next clause of the same article.
+
+Two families of words change the cases of a nominal sentence. Kāna, "to be, was", and its sisters, laysa "is not", ṣāra "became", aṣbaḥa "became", mā zāla "did not cease to be", leave the subject in the nominative and put the report in the accusative: kāna l-ʿilmu nūran, "knowledge was light". Inna, "truly", which opens a statement, and its sisters, anna "that", lākinna "but", kaʾanna "as if", laʿalla "perhaps, so that" and layta "would that", put the subject in the accusative and leave the report in the nominative: inna l-ʿilma nūrun.
+
+Read al-Ghazālī's account of his youth:
+
+> وقد كان التعطش إلى درك حقائق الأمور دأبي وديدني من أول أمري وريعان عمري
+
+wa-qad kāna t-taʿaṭṭushu ilā darki ḥaqāʾiqi l-umūri daʾbī wa-dīdanī min awwali amrī wa-rayʿāni ʿumrī, "The thirst to grasp the realities of things was my habit and my custom from the beginning of my life and the prime of my years".
+
+- **كان kāna** — with qad before a perfect it states a settled past.
+- **التعطشُ at-taʿaṭṭushu** — the subject, nominative: the verbal noun of form V of ʿ-ṭ-sh, "to thirst", the thirst one has.
+- **دأبي وديدني daʾbī wa-dīdanī** — the report of kāna, in the accusative; the suffix -ī "my" hides the case ending, as it always does.
+
+A paragraph later the young man decides what knowledge is:
+
+> فظهر لي أن العلم اليقيني هو الذي ينكشف فيه المعلوم انكشافاً لا يبقى معه ريب
+
+fa-ẓahara lī anna l-ʿilma l-yaqīniyya huwa lladhī yankashifu fīhi l-maʿlūmu nkishāfan lā yabqā maʿahu raybun, "Then it became clear to me that certain knowledge is that in which the known is disclosed with a disclosure that leaves no doubt with it". A verbal sentence, ẓahara lī, has for its subject a clause introduced by anna; after anna the subject, al-ʿilma l-yaqīniyya, is accusative; huwa, "it", separates subject and report and marks the report as definite, "is that which" — Wright calls it the pronoun of separation; the report is a relative clause, which you will study in the eighth lesson; inkishāfan, a verbal noun in the accusative, repeats the verb to define its manner.
+
+Then Averroes, in the Decisive Treatise:
+
+> فإن الحق لا يضاد الحق، بل يوافقه ويشهد له
+
+fa-inna l-ḥaqqa lā yuḍāddu l-ḥaqqa, bal yuwāfiquhu wa-yashhadu lahu, "for truth does not oppose truth, but agrees with it and bears witness to it". After inna, al-ḥaqqa is accusative; the report is a verbal clause, lā yuḍāddu, form III of ḍ-d-d, "to be contrary to".
+
+**Its conditions.** Al-Ghazālī wrote the Deliverance from Error late in life, probably after 1106, when he had returned to teaching at Nishapur after a decade of withdrawal; he had been the most celebrated professor of the Niẓāmiyya college of Baghdad, founded by the Seljuk vizier Niẓām al-Mulk, and his departure in 1095 had been public. The book answers a correspondent, "a brother in religion", and explains a life to readers who knew its outline. Averroes wrote the Decisive Treatise around 1180 as a qāḍī of the Almohad state, in the form of a legal opinion, and in the vocabulary of Mālikī law. Both prose styles are built on the nominal sentence of definition and the verbal sentence of narrative, alternated.
+
+**Interpretation.** Averroes's sentence is usually read as the core of his doctrine of one truth: demonstrative philosophy and the revealed Law are both true, and one truth cannot contradict another, so apparent conflicts are settled by interpreting scripture. The Latin Middle Ages read him otherwise: the "Latin Averroists" of thirteenth-century Paris were charged by their opponents with holding a "double truth", one for philosophy and one for faith, and the charge clung to his name. The Arabic sentence is the first evidence. Jamil-ur-Rehman's English, [Project Gutenberg 65708](../sources/Jamil-ur-Rehman-Decisive-Discourse.lingua#r_0KVRT2H4EQ4RM4ZWW1SZ7T8E0X), reads "truth cannot contradict truth, but verifies it and bears testimony to it". The Arabic has no "can": lā yuḍāddu is a plain imperfect indicative, "does not oppose". Is the translator right to make a statement of fact into a statement of necessity? Decide by asking what the Arabic imperfect expresses in a general statement — in Wright's terms, the imperfect of what is habitual or always true. The same question applies to al-Ghazālī's definition: is huwa lladhī yankashifu a description of certain knowledge or a criterion for it?
+
+**Work.**
+
+1. Classify every sentence of the two paragraphs of al-Ghazālī as nominal or verbal, and mark subject and report.
+2. Rewrite al-ʿilmu nūrun with kāna, laysa, inna, lākinna and laʿalla, giving each case ending.
+3. Parse Averroes's sentence and the two that follow it in Wikisource, from وإذا كان هذا هكذا to مما قد سكت عنه.
+4. Read Article 1 of the Universal Declaration again, and explain why yūladu is singular and wuhibū plural.
+5. In 200 words, compare "does not oppose" and "cannot contradict" as translations of lā yuḍāddu, with an argument from Wright.
+
+**Shared foundations:** al-Ghazālī's crisis and Averroes's answer are read in [Al-Ghazali's challenge and Averroes's answer](../../../philosophy/medieval-philosophy/foundations/Al-Ghazali-and-Averroes.lingua#r_VA3WW0N3XQTAT0WTAK0XPQXMRB), with Claud Field's open English of the Deliverance in [The Confessions of al-Ghazali](../../../philosophy/medieval-philosophy/sources/Confessions-of-al-Ghazali-Field.lingua#r_37VB47SKD8MYFX2AKGY86ZVT64).
+
+**Continue:** [Read the construct chain, the iḍāfa, and the adjective that follows it](Idafa-and-the-adjective.lingua#r_1X1JQVG4ASNKP1070MXQT0Y9Y1).
+
+**Return:** [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_BEEDRVPRT0Z43BV19XCEGS65GD

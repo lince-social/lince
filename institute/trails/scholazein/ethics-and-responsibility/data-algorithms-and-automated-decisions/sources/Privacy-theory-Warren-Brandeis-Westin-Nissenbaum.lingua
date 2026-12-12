@@ -1,0 +1,17 @@
+Import "../Data-algorithms-and-automated-decisions.lingua"
+
+Privacy theory — Warren and Brandeis, Westin and Nissenbaum (@dataeth-src-privacy-theory: 0, is #reference, #part-of @dataeth-sources) { r_51HK63NKVNT0E1ESKPDBYVXW45
+- Samuel D. Warren and Louis D. Brandeis, **"The Right to Privacy"**, *Harvard Law Review* 4, no. 5, 15 December 1890, pages 193–220 — [Wikisource transcription](https://en.wikisource.org/wiki/Harvard_Law_Review/Volume_4/The_Right_to_Privacy). English.
+- Alan F. Westin, **Privacy and Freedom**, New York: Atheneum, 1967 — a 1968 printing is on the [Internet Archive](https://archive.org/details/privacyfreedom0000west) for controlled lending only. English.
+- Helen Nissenbaum, **"Privacy as Contextual Integrity"**, *Washington Law Review* 79, no. 1, 2004, pages 119–158 — [University of Washington School of Law repository](https://digitalcommons.law.uw.edu/wlr/vol79/iss1/10/). English. Her book **Privacy in Context: Technology, Policy, and the Integrity of Social Life**, Stanford University Press, 2010, is named as a further reading without inspection.
+- Bundesverfassungsgericht, **Volkszählungsurteil**, judgment of 15 December 1983, 1 BvR 209/83 and others, BVerfGE 65, 1, on the census act and informational self-determination. German; English translations exist.
+- For the lesson's comparison: Brazil's Supreme Federal Court's decision of May 2020 suspending Provisional Measure 954/2020, and Constitutional Amendment 115 of February 2022 adding data protection to article 5 of the Constitution; China's Civil Code of 2020, articles 1032–1034. Portuguese and Chinese.
+
+**Licence:** the 1890 article is in the public domain. Westin's book is under copyright. The *Washington Law Review* article is openly available from the repository for reading; reuse follows the review's terms.
+
+**Inspected on 12 December 2026:** the Wikisource text of Warren and Brandeis, with the issue date and number on its first page; read the opening on the common law's growth, the paragraph on "Instantaneous photographs and newspaper enterprise" and Judge Cooley's right "to be let alone", the paragraph on gossip as a trade, the discussion of *Prince Albert v. Strange*, and the conclusion naming "an inviolate personality". The page numbers 193–220 are those of the journal, given in the standard citation and not checked against a scan. For Westin, only the Internet Archive's catalogue record — publisher, date, pagination xvi and 487 pages, Library of Congress subject — was seen; the text is lent only to signed-in readers and returned HTTP 401, so the definition and the states and functions of privacy are given from the standard accounts of the book. For Nissenbaum, the repository page with the full abstract and the recommended citation; the PDF was not read. The German census judgment, the Brazilian decision and amendment and the Chinese Civil Code articles were not opened: the court's server did not answer, and they are described from the standard accounts.
+
+**How to use it:** the lessons on [what privacy protects](../foundations/Privacy-from-Warren-and-Brandeis-to-contextual-integrity.lingua#r_9HMS07HT789J3D6FHPG78B11DS) and on [surveillance](../foundations/Surveillance-states-and-surveillance-capitalism.lingua#r_9A0E6Y359TCZEHN710KEK67KQ3).
+
+**Return:** [Data and algorithms sources](../Sources.lingua#r_2SB8CFMJWNJVD8J645AQVZXFJZ).
+} r_51HK63NKVNT0E1ESKPDBYVXW45

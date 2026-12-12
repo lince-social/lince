@@ -1,0 +1,52 @@
+Import "../Ancient-Greek.lingua"
+
+Recognise subjunctive, optative and conditional sentences in John, Xenophon and the Apology (@grklang-moods-and-conditionals: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua#r_2QAZWSY62DC6HC1S57Z799BZVW", #source "../../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE", #source "../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN", #source "../../sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW", #greek-language-sources "../readings/John-prologue-and-Anabasis.lingua#r_4849JG5TRADW90GES3G6AW9NKR") { r_0AG3D4MP46JT1N0SYM65679WT9
+**Read:** [Peek, Ancient Greek II](../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3), module 37 on the present and aorist subjunctive, module 38 on its independent uses, hortatory, prohibitive, deliberative and emphatic denial, module 39 on the optative, module 40 on purpose and fear clauses, module 41 on habitual, potential and prospective conditions and module 42 on counterfactual and neutral conditions and unrealizable wishes. Peek names the conditions by what they do; Smyth names them by their time. [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §1759 on what mood means, §1804 and §§2754–2755 on οὐ μή with the subjunctive, §1814 and §1824 on the optative of wish and the potential optative, §1781 on the unattainable wish with ὤφελον, §§2193–2197 on purpose clauses, §2211 on ὅπως with the future after verbs of effort, the table of conditions in §2297, §2302 on unreal conditions, §2323 on more vivid and §2329 on less vivid future conditions, §2337 on present general conditions, §2401 on future temporal clauses, §2567 on general relative clauses and §2185 on assimilation to the indicative.
+
+**The source first.** The subjunctive and the optative are moods of the possible, the intended and the reported. Their forms are easy: the subjunctive lengthens the thematic vowel, λύω, λύῃς, λύῃ; the optative inserts ι, λύοιμι, λύοις, λύοι. Their uses are the last large piece of Greek grammar.
+
+John 1:7, from [Westcott and Hort](../../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua#r_2QAZWSY62DC6HC1S57Z799BZVW):
+
+> οὗτος ἦλθεν εἰς μαρτυρίαν, ἵνα μαρτυρήσῃ περὶ τοῦ φωτός, ἵνα πάντες πιστεύσωσιν δι’ αὐτοῦ.
+
+Two purpose clauses with ἵνα and the aorist subjunctive, μαρτυρήσῃ and πιστεύσωσιν (Smyth §2193). After the past ἦλθεν classical Attic would often have used the optative (§2196); koine had almost given up the optative, and John keeps the subjunctive, which Attic also allows (§2197).
+
+Xenophon, Anabasis 1.1.4–5, from [Marchant's text](../../sources/Greek-Xenophon-Anabasis-Marchant-Brownson-Dakyns.lingua#r_1REWNYQ3YFPJ94QQD1MV8EZEDE):
+
+> βουλεύεται ὅπως μήποτε ἔτι ἔσται ἐπὶ τῷ ἀδελφῷ, ἀλλά, ἢν δύνηται, βασιλεύσει ἀντ’ ἐκείνου. ... καὶ τῶν παρ’ ἑαυτῷ δὲ βαρβάρων ἐπεμελεῖτο ὡς πολεμεῖν τε ἱκανοὶ εἴησαν καὶ εὐνοϊκῶς ἔχοιεν αὐτῷ.
+
+- **ὅπως ... ἔσται ... βασιλεύσει** — after a verb of planning, ὅπως takes the future indicative (Smyth §2211): "he plans how he will never again be in his brother's power, but will be king in his place".
+- **ἢν δύνηται** — ἤν is the Attic contraction of ἐάν; with the subjunctive it forms the protasis of a more vivid future condition (§2323): "if he can".
+- **ὡς ... εἴησαν ... ἔχοιεν** — a purpose clause after the past ἐπεμελεῖτο, now with the optative (§2196): "he took care that they should be fit to fight and well disposed to him".
+
+Plato, Apology 29c–d, from [Burnet's text](../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN). Socrates imagines the jury offering to acquit him if he gives up philosophy:
+
+> εἴ μοι πρὸς ταῦτα εἴποιτε· ὦ Σώκρατες, νῦν μὲν Ἀνύτῳ οὐ πεισόμεθα ἀλλ’ ἀφίεμέν σε, ἐπὶ τούτῳ μέντοι, ἐφ’ ᾧτε μηκέτι ἐν ταύτῃ τῇ ζητήσει διατρίβειν μηδὲ φιλοσοφεῖν· ἐὰν δὲ ἁλῷς ἔτι τοῦτο πράττων, ἀποθανῇ — εἰ οὖν με, ὅπερ εἶπον, ἐπὶ τούτοις ἀφίοιτε, εἴποιμ’ ἂν ὑμῖν ὅτι ἐγὼ ὑμᾶς, ὦ ἄνδρες Ἀθηναῖοι, ἀσπάζομαι μὲν καὶ φιλῶ, πείσομαι δὲ μᾶλλον τῷ θεῷ ἢ ὑμῖν, καὶ ἕωσπερ ἂν ἐμπνέω καὶ οἷός τε ὦ, οὐ μὴ παύσωμαι φιλοσοφῶν ...
+
+- **εἴ ... εἴποιτε ... εἰ ... ἀφίοιτε, εἴποιμ’ ἂν** — εἰ with the optative in the protasis, ἄν with the optative in the apodosis: a less vivid future condition (§2329), "if you should say ..., I would say".
+- **ἐὰν ... ἁλῷς ..., ἀποθανῇ** — inside the jurors' imagined words, a more vivid condition: ἐάν with the aorist subjunctive, the future ἀποθανῇ in the apodosis: "if you are caught still doing this, you will die".
+- **ἕωσπερ ἂν ἐμπνέω καὶ οἷός τε ὦ** — a future temporal clause with ἄν and the subjunctive (§2401): "as long as I breathe and am able".
+- **οὐ μὴ παύσωμαι** — οὐ μή with the aorist subjunctive: an emphatic denial (§1804, §2755), "I will certainly not stop".
+
+And Crito 44d, Socrates' reply to Crito's fear of the many: **εἰ γὰρ ὤφελον, ὦ Κρίτων, οἷοί τ’ εἶναι οἱ πολλοὶ τὰ μέγιστα κακὰ ἐργάζεσθαι, ἵνα οἷοί τ’ ἦσαν καὶ ἀγαθὰ τὰ μέγιστα**. "Would that the many were able to do the greatest evils, so that they were able to do the greatest goods too." ὤφελον with the infinitive expresses an unattainable wish (§1781); the purpose clause after it takes the past indicative ἦσαν, because its purpose cannot be reached. Smyth quotes this very sentence in §2185.
+
+**Its conditions.** The optative was already in retreat in Xenophon's lifetime; in the koine of the New Testament it is rare, and modern Greek has lost it altogether. Reading John and Plato side by side therefore shows four centuries of a language's history. The conditional sentences of the Apology belong to the law court. An Athenian jury voted guilty or not guilty on the charge as written, by secret ballot and without deliberation; on most historians' accounts it had no way to attach conditions to an acquittal, so the imagined offer is a rhetorical device. Plato's readers, who had watched the restored democracy execute Socrates, knew how the vote went.
+
+The [EdUFPA Apologia de Sócrates / Críton](../../sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW), with Burnet's Greek facing Carlos Alberto Nunes's Portuguese, lets a Brazilian learner check these constructions line by line; Portuguese keeps a living subjunctive, future subjunctive included, "se vocês me disserem", that matches Greek moods more closely than English does.
+
+**Interpretation.** The usual reading of Apology 29d hears a declaration of civil disobedience: Socrates will obey the god rather than the Athenians and will not stop philosophising even if ordered to. It sits uneasily with the Crito, where he refuses to escape because a citizen must obey the city's laws, and the tension between the two dialogues is one of the oldest debates about Socrates. The strongest rival reading starts from the moods. The whole scene is framed as a less vivid condition, εἰ ἀφίοιτε ... εἴποιμ’ ἄν, "if you were to let me go on these terms, I would say": the remotest form Greek has for a possible future. The jury could not legally impose such a condition, so Socrates is describing what he would say to an order that cannot be given, not announcing that he will break a law. The emphatic οὐ μὴ παύσωμαι belongs inside that imagined reply. Grammar does not dissolve the tension, but it limits what the sentence asserts: the reader who translates "I will never stop" without the frame has made Socrates say more than Plato wrote.
+
+**Work.**
+
+1. Conjugate the present and aorist subjunctive and optative active of λύω, and the subjunctive of εἰμί.
+2. Classify every conditional sentence in Apology 29c–30b by Smyth's table in §2297 and by Peek's names in modules 41–42.
+3. Find every purpose clause in Anabasis 1.1.5–11 and note whether it takes subjunctive or optative after a past tense.
+4. Translate Apology 29c–d keeping the frame visible, then compare Fowler on Perseus and Nunes's Portuguese: does either drop the conditional frame?
+5. In Portuguese: render εἴποιμ’ ἂν ὑμῖν and ἐὰν ἁλῷς ... ἀποθανῇ with the right Portuguese tenses, "eu vos diria" and "se fores apanhado ..., morrerás", and explain which Greek mood each Portuguese tense matches.
+
+**Shared foundations:** the tension between the two dialogues is read as philosophy in [Crito: law, conscience, and a difficult decision](../../socratic/Crito.lingua#r_54N10WGKCSCKW6XM202PCG7ZDH) and [Apology: why examine a life?](../../socratic/Apology.lingua#r_0DWAPFJNVYT6WNTRT46ZVK82X4); the Latin trail's [subjunctive in clauses](../../../../languages/latin/foundations/The-subjunctive-in-clauses.lingua#r_5DZAFS6C5G7N16PCQA2K92X1JW) and the French trail's [subjunctive and conditional](../../../../languages/french/foundations/Subjunctive-conditional-and-connectors.lingua#r_73N7BRDZ340NG5FS7EXCW02GJE) show the same moods in their languages.
+
+**Continue:** [Read the prologue of John and the opening chapter of the Anabasis whole](../readings/John-prologue-and-Anabasis.lingua#r_4849JG5TRADW90GES3G6AW9NKR).
+
+**Return:** [Follow the infinitive and indirect discourse in the Apology, the Theaetetus and the Metaphysics](Infinitive-and-indirect-discourse.lingua#r_CB780JY65X5CJ8J8EGHHHVKBBA) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_0AG3D4MP46JT1N0SYM65679WT9

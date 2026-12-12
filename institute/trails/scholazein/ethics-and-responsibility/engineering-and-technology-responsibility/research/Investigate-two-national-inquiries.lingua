@@ -1,0 +1,47 @@
+Import "../Engineering-and-technology-responsibility.lingua"
+
+Independent investigation — two national inquiries into comparable failures (@engresp-investigate-inquiries: 0, is #chapter, #part-of @engineering-and-technology-responsibility, #source "../sources/Boeing-737-MAX-House-report-and-NTSB-comments.lingua#r_7V1DMQPW7SD2G0WNDT5BM8TP26", #source "../../../geography-and-communities/political-ecology/sources/Mount-Polley-Review-Panel-2015.lingua#r_FPEF5ZYVED3ZXY2Z8C2W7TRTJ5", #source "../../../geography-and-communities/political-ecology/sources/CPI-Brumadinho-Camara-2019.lingua#r_RBW3DPVW8FEYHFG9D5CACN593H", #source "../sources/Tay-Bridge-Court-of-Inquiry-1880.lingua#r_THY7CKFT6D71KF16SZPF60CKRT", #source "../sources/Quebec-Bridge-Royal-Commission-1908.lingua#r_EP09CB6TQS50SCVHW8Z5HR7KBM", #source "../sources/IAEA-INSAG-7-Chernobyl.lingua#r_GHNKKA7DQGZ6J6NP5VETS7RS3D", #source "../sources/Fukushima-NAIIC-report-2012.lingua#r_WP8QZ7NYRYH45C6GFWY3KSY1A2", #source "../sources/Accident-investigation-methods.lingua#r_KJ0Q2SZKQX5R956E3MJYTPZF92") { r_NK7NHDPBGJ5R6PKNDVSH4SWWQ0
+This is the trail's independent investigation. It asks one question that a single report cannot answer: when two countries investigate comparable engineering failures, do their inquiries find comparable causes and assign comparable responsibility — and if not, is the difference in the failures or in the inquiries? The method is the seven steps of [Read an accident investigation report](../methods/Read-an-accident-investigation-report.lingua#r_A7CYVPP2ZNZV3YCXQ14B6NHFGS), applied twice and then compared.
+
+**Read:** choose one pair. Each pair is open in full or in large part, and each has been named, with what was inspected, in this trail's sources.
+
+1. *The 737 MAX.* Indonesia's National Transportation Safety Committee (KNKT) final report on Lion Air flight 610, report KNKT.18.10.35.04, released 25 October 2019; Ethiopia's Aircraft Accident Investigation Bureau final report on Ethiopian Airlines flight 302, released 23 December 2022; with the NTSB's comments of January 2023 and the US House committee report of 2020, in the [737 MAX record](../sources/Boeing-737-MAX-House-report-and-NTSB-comments.lingua#r_7V1DMQPW7SD2G0WNDT5BM8TP26). Same aircraft type, same failure mode, two investigating states, two different emphases.
+2. *Tailings dams.* The report of the Independent Expert Engineering Investigation and Review Panel on the Mount Polley failure in British Columbia, Canada, January 2015, in the [Mount Polley record](../../../geography-and-communities/political-ecology/sources/Mount-Polley-Review-Panel-2015.lingua#r_FPEF5ZYVED3ZXY2Z8C2W7TRTJ5); and the final report of the Brazilian Chamber of Deputies' parliamentary inquiry into Brumadinho, 2019, in the [CPI record](../../../geography-and-communities/political-ecology/sources/CPI-Brumadinho-Camara-2019.lingua#r_RBW3DPVW8FEYHFG9D5CACN593H). An engineers' panel against a parliamentary commission.
+3. *Bridges.* The [Tay Bridge inquiry](../sources/Tay-Bridge-Court-of-Inquiry-1880.lingua#r_THY7CKFT6D71KF16SZPF60CKRT), United Kingdom, 1880, and the [Quebec Bridge Royal Commission](../sources/Quebec-Bridge-Royal-Commission-1908.lingua#r_EP09CB6TQS50SCVHW8Z5HR7KBM), Canada, 1908. Two failures of record spans, two imperial inquiries a generation apart.
+4. *Reactors.* [INSAG-7](../sources/IAEA-INSAG-7-Chernobyl.lingua#r_GHNKKA7DQGZ6J6NP5VETS7RS3D) on Chernobyl, 1992, and the [Fukushima Diet commission](../sources/Fukushima-NAIIC-report-2012.lingua#r_WP8QZ7NYRYH45C6GFWY3KSY1A2), 2012. One international advisory group revising a Soviet account, one national parliament's independent commission.
+
+**Question and predictions.** Before reading, write the predictions your pair will test. Three are offered; adapt them.
+
+- *Mandate prediction:* bodies of engineers with a safety mandate — the Mount Polley panel, the Tay majority, KNKT — will place causes at the levels of equipment and design and avoid naming individuals; parliamentary and political bodies — the Brazilian CPI, the Diet commission, the US House committee — will place causes at the levels of company and regulator and name persons and institutions.
+- *Interest prediction:* where the investigating state is also the state of the operator — Ethiopia for Ethiopian Airlines, Indonesia for Lion Air — the report will give less weight to crew actions than investigators from the manufacturer's state; where the state of design comments, it will give more.
+- *Time prediction:* later reports, with more evidence and more distance, will move causes upward, from operators to organisations, as INSAG-7 did to INSAG-1.
+
+**Evidence to collect.** For each report keep a written record:
+
+1. The mandate, appointing authority, legal powers, membership and their professions; the time between event and report.
+2. A table of every cause or contributing factor stated in the conclusions, each placed on Rasmussen's levels — physical process, operators, management, company, regulator, government — as in [Accident investigation methods](../sources/Accident-investigation-methods.lingua#r_KJ0Q2SZKQX5R956E3MJYTPZF92).
+3. Every named individual or organisation, and whether the report assigns fault, responsibility, or only a role.
+4. Every recommendation, its addressee, and — from public records — whether it was adopted.
+5. Every dissent, comment or rebuttal attached or published separately, and its author.
+6. A list of the evidence each report used that the other did not, or could not, use.
+
+Preserve the evidence: save the page numbers of every quotation; do not paraphrase a finding without its page.
+
+**An alternative explanation.** Differences between the two reports may come not from the inquiries but from the failures themselves: the Lion Air crew had a different flight history and information from the Ethiopian crew, who flew after Boeing's bulletin; Mount Polley killed no one while Brumadinho killed 270, so a parliament would inevitably ask different questions; Quebec failed during erection and the Tay in service. Write down how you will separate a difference in *findings* that follows from a difference in *facts* from one that follows from a difference in *mandate or interest*. One test: find a fact both reports record, and compare what each concludes from it.
+
+**Conditions of the work.** Read each report in its own language where you can — Portuguese for the CPI, Japanese for the full Diet report, Bahasa Indonesia or English for KNKT. The reports are public documents, but some name the dead and the bereaved; quote them with care, and do not reproduce personal details beyond what the argument needs. Your judgment of an inquiry is not a judgment of the engineers it judged.
+
+**Work.**
+
+1. Write the two-column comparison of mandates, membership and evidence.
+2. Build the cause table for both reports on Rasmussen's levels. Count causes per level and compare.
+3. Test each prediction. State whether the evidence supports, contradicts or cannot decide it, quoting pages.
+4. Test the alternative explanation with at least one shared fact.
+5. Write a conclusion of about 2,500 words: what the comparison shows about how national inquiries assign responsibility, what it cannot show, and what a third report — from another country or another kind of body — would be needed to decide the open question.
+
+**Defend:** present the comparison to someone who has read only one of the two reports and let them challenge your coding of causes. The Ergon lesson [Defend an independently analysed public dataset](../../../../ergon/hephaestus/mathematics/statistics-and-inference/advanced/Defend-an-independently-analysed-public-dataset.lingua#r_4JZP10QEYJNNGAFJBGXWA0V9DJ) gives the form of that defence.
+
+**Continue:** after this investigation the route is complete. Return to the [area](../../Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8) and to the sibling investigation [Compare one research rule across three countries](../../research-ethics-and-professional-practice/research/Investigate-one-rule-across-three-countries.lingua#r_8VME16T3CAPC6SEXK59EAW0HRE), which uses the same method on research ethics.
+
+**Return:** [Responsibility in engineering and technology](../Engineering-and-technology-responsibility.lingua#r_ZV74WTG06A5YMEAW5CZRGPW2VJ). The investigative methods of Ergon: [Trace organizational contributors](../../../../ergon/hephaestus/engineering/human-factors-and-safety-engineering/Trace-organizational-contributors.lingua#r_4VAED833S4J81AY2ZXYDH8K4N6) and [Conduct a change review](../../../../ergon/hephaestus/engineering/engineering-design-and-systems-engineering/investigations/conduct-a-change-review.lingua#r_4TDYS6SNEG7N553VX6Y89DXFW2).
+} r_NK7NHDPBGJ5R6PKNDVSH4SWWQ0

@@ -1,0 +1,15 @@
+Import "../languages/Ancient-Greek.lingua"
+
+Xenophon, Anabasis — Marchant's Greek text, with Brownson's and Dakyns's translations (@grklang-src-anabasis: 0, is #reference, #part-of @grklang-sources) { r_1REWNYQ3YFPJ94QQD1MV8EZEDE
+- **Greek:** E. C. Marchant, ed. Xenophontis Opera Omnia, volume 3, Anabasis. Oxford: Clarendon Press, 1904. On Perseus and in the Perseus canonical-greekLit repository as urn:cts:greekLit:tlg0032.tlg006.perseus-grc2.
+- **English:** Carleton L. Brownson, trans. Xenophon, Anabasis. Loeb Classical Library. Cambridge, MA: Harvard University Press; London: William Heinemann, 1921–1922. On Perseus.
+- **English:** H. G. Dakyns, trans. Anabasis. [Project Gutenberg ebook 1170](https://www.gutenberg.org/ebooks/1170), released 1 January 1998, updated 29 October 2024.
+
+**Licence:** the Perseus TEI files of Marchant and Brownson are under Creative Commons Attribution-ShareAlike 4.0; the printed books are in the public domain; Dakyns is in the public domain.
+
+**Inspected on 12 December 2026:** the TEI headers of both Perseus files and the Greek and English of Anabasis 1.1.1–11, the opening of 1.3 and 1.4.11; the Gutenberg text of Dakyns at 1.1. Marchant prints ὡς ἐπιβουλεύοι αὐτῷ at 1.1.3; Brownson translates "falsely accused", Dakyns "slanderous". Xenophon's Hellenica 3.1.2, which names Themistogenes of Syracuse as the author of an Anabasis, was read in the Perseus Greek.
+
+**How to use it:** the third and fifth lessons, the eighth, and the first graded reading. The Philosophy trail's [Xenophon lesson](../socratic/Xenophon.lingua#r_386T9BE05SXJZK8E0NX7TAYJK8) reads Xenophon as a witness to Socrates.
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_1REWNYQ3YFPJ94QQD1MV8EZEDE

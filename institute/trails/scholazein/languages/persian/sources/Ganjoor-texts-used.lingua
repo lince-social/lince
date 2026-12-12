@@ -1,0 +1,17 @@
+Import "../Persian.lingua"
+
+Ganjoor — the Persian texts this trail reads, with Nicholson's Masnavi for comparison (@faread-src-ganjoor: 0, is #reference, #part-of @faread-sources) { r_R4WZY2RXPXT1R033BSEEDBY4K4
+**Ganjoor**, the volunteer digital library of Persian poetry: [ganjoor.net](https://ganjoor.net), with an open programming interface that returns each poem with its source. Persian, with recitations. The literature trail's record of [Ganjoor](../../../literature/persian-and-arabic-literature/sources/Ganjoor.lingua#r_BJYWXJQJ0320KDKRD9YC39R709) describes the site.
+
+Pages read by this trail: [the Shāhnāmeh, opening](https://ganjoor.net/ferdousi/shahname/aghaz/sh1), [in praise of wisdom](https://ganjoor.net/ferdousi/shahname/aghaz/sh2) and [the prologue to Sohrāb](https://ganjoor.net/ferdousi/shahname/sohrab/sh1); [Khayyām's quatrains 1 to 3](https://ganjoor.net/khayyam/robaee/sh1); [the Masnavi, book 1, section 1](https://ganjoor.net/moulavi/masnavi/daftar1/sh1); [the Golestān, preface](https://ganjoor.net/saadi/golestan/dibache), [chapter 1, tale 1](https://ganjoor.net/saadi/golestan/gbab1/sh1) and [tale 10](https://ganjoor.net/saadi/golestan/gbab1/sh10); [Ḥāfeẓ, ghazal 1](https://ganjoor.net/hafez/ghazal/sh1) and [ghazal 3](https://ganjoor.net/hafez/ghazal/sh3).
+
+For comparison: Reynold A. Nicholson, **The Mathnawí of Jalálu'ddín Rúmí**, volume 1, text of books I and II, E. J. W. Gibb Memorial, London, Luzac, 1925: [on the Internet Archive](https://archive.org/details/in.ernet.dli.2015.325380).
+
+**Licence:** the classical texts are in the public domain; Ganjoor's own apparatus and recordings belong to their contributors. Nicholson's volume is digitised by the Digital Library of India.
+
+**Inspected on 12 December 2026:** every page listed above, through Ganjoor's interface, with the source Ganjoor names for each: Wikidorj for the Shāhnāmeh, the Masnavi, Khayyām and Ḥāfeẓ, Persian Wikisource for the Golestān. Ganjoor's first ghazal of Ḥāfeẓ places the couplet of the bell third and the prayer-mat fourth, and reads kešid āxer in the sixth couplet; the Masnavi begins bešnow in ney. Nicholson's first couplet reads bešnow az ney.
+
+**How to use it:** the reading text of the trail, with recitations for every lesson. It is not a critical edition: for Ḥāfeẓ compare Khānlari's text through Voss, and for the Masnavi Nicholson's.
+
+**Return:** [Persian sources — grammars, dictionaries, texts, editions, translations and Brazilian resources](../Sources.lingua#r_649MQ2N44MPVPHAVKPTQETG77C) · [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_R4WZY2RXPXT1R033BSEEDBY4K4

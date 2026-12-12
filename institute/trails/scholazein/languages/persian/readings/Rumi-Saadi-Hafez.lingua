@@ -1,0 +1,41 @@
+Import "../Persian.lingua"
+
+Read Rūmī, Saʿdī and Ḥāfeẓ — the reed, the Golestān and the Divan (@faread-rumi-saadi-hafez: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18", #source "../sources/Clarke-Divan-of-Hafiz-1891.lingua#r_1EWR5G4CHHM0JPZQ3E6H5R39Q0", #source "../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2", #source "../../../literature/persian-and-arabic-literature/sources/Mesnevi-Redhouse.lingua#r_6DJNWF81YTN58TGSSCYXPD6CFH", #persian-for-sources "Suhrawardi-Sadra-Hedayat.lingua#r_502CBT2T2PXHH6GCH3V14CF5H9") { r_PDJAWKRSZNWKBBEKHQVBPC2CR3
+The second graded reading takes the three poets of the thirteenth and fourteenth centuries whom Persian readers know best: a mystic's long teaching poem, a moralist's prose and verse, and a lyric poet's ghazals. Each is harder than Ferdowsi in a different way: Rūmī by the speed of his images, Saʿdī by his Arabic and his saj', Ḥāfeẓ by his ambiguity.
+
+**Read:**
+
+1. Rūmī, Masnavi, book 1, the first section, "the song of the reed", eighteen couplets, on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4), with James Redhouse's English of 1881, [The Mesnevī](../../../literature/persian-and-arabic-literature/sources/Mesnevi-Redhouse.lingua#r_6DJNWF81YTN58TGSSCYXPD6CFH).
+2. Saʿdī, Golestān, chapter 1, the first tale, on Ganjoor, with the [MIT English](../sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18).
+3. Ḥāfeẓ, the third ghazal on Ganjoor, اگر آن ترک شیرازی, with [Clarke's English](../sources/Clarke-Divan-of-Hafiz-1891.lingua#r_1EWR5G4CHHM0JPZQ3E6H5R39Q0).
+
+**The source first.**
+
+*The reed.* After the two couplets you parsed in the third lesson, the reed speaks of itself: sine xāham šarhe šarhe az farāq / tā beguyam šarh-e dard-e eštiyāq, "I want a breast torn strip by strip by separation, so that I may tell the explanation of the pain of longing" — šarhe "strip" and šarh "explanation" are a play on one Arabic root; har kasi k-u dur mānad az asl-e xiš / bāz juyad ruzgār-e vasl-e xiš, "everyone who is left far from his origin seeks back the time of his union". Then the reed's lament becomes fire: ātaš ast in bāng-e nāy o nist bād / har ke in ātaš nadārad nist bād, "this cry of the reed is fire, not wind; whoever has not this fire, may he be nothing" — nist bād twice, "is not wind" and "may he not be", the optative bād of budan. The poem has no frame and no narrator: the reed speaks, then the poet.
+
+*Saʿdī's first tale.* A king orders a prisoner killed; the prisoner, in despair, curses him in a language the king does not understand. A kindly vizier tells the king that the man is saying "those who restrain their anger and forgive people", a verse of the Qur'an, 3:134, and the king spares him. A rival vizier says the man was cursing. The king answers that the first vizier's lie pleased him more than this truth, and the tale ends in a maxim:
+
+> دروغی مصلحت‌آمیز به که راستی فتنه‌انگیز
+
+doruḡi maslahat-āmiz beh ke rāsti-ye fetne-angiz, "a lie mixed with good counsel is better than a truth that stirs up strife". Maslahat and fetne are Arabic; -āmiz "mixing" and -angiz "stirring" are Persian present stems used as adjectives; beh ke, "better than". The MIT English: "A falsehood resulting in conciliation is better than a truth producing trouble."
+
+*Ḥāfeẓ's Turk of Shiraz.* agar ān tork-e širāzi be dast ārad del-e mā rā / be xāl-e henduy-aš baxšam samarqand o boxārā rā, "If that Turk of Shiraz takes my heart in hand, for her Indian mole I would give Samarkand and Bukhara." Tork "Turk" is the beautiful, fair, cruel beloved of the Persian lyric; hendu "Indian", the dark mole; the subjunctive ārad after agar and the present baxšam in the main clause. The metre is the hazaj of the first ghazal; the radif is rā, the object marker, used as a refrain.
+
+**Its conditions.** Rūmī's Masnavi was composed in the circle of his disciples in Konya and read aloud in the Mevlevi order founded after his death, whose ritual with the reed flute, the ney, gave the first couplets their setting; the Ottomans spread it from Bosnia to Egypt, and Ottoman and Indian commentators wrote on it for centuries. Saʿdī's Golestān was the first Persian book of Ottoman, Iranian, Central Asian and Indian schoolchildren. Ḥāfeẓ's Divan was used for divination, fāl, as it still is in Iranian homes: a reader opens it at random and reads the ghazal as an answer. A later story, told by the Timurid-era biographer Dowlatšāh, has Timur reproach Ḥāfeẓ for giving away his capitals, Samarkand and Bukhara, for a mole; it is not historical, but it shows how the couplet was read.
+
+**Interpretation.** Saʿdī's maxim is one of the most debated sentences of Persian ethics. The usual reading, that of many school commentaries, takes it as practical wisdom about speech at court: a lie that saves a life and calms a king is better than a truth that destroys. The rival reading, voiced by moral critics in Iran and outside, takes the maxim as a license for the courtier's flattery the rest of the Golestān sometimes mocks, and points out that the "truth" here was spoken to harm a rival. Read the tale whole: who benefits from each speech, and what the king's last sentence, which praises the lie for its intention and condemns the truth for its malice, actually ranks. For Ḥāfeẓ's Turk, the same question as in the first ghazal returns: human beloved or divine?
+
+**Work.**
+
+1. Scan, parse and translate the eighteen couplets of the song of the reed, and compare Redhouse.
+2. Parse and translate the first tale of the Golestān, marking every Arabic word and every compound verb.
+3. Scan, parse and translate the third ghazal of Ḥāfeẓ, and compare Clarke.
+4. Find the Qur'an verse the vizier quotes in the Quranic Arabic Corpus, and compare the Arabic of the Golestān with it.
+5. Write 400 words on Saʿdī's maxim, for one of the two readings.
+
+**Shared foundations:** [Read Rumi's Masnavi](../../../literature/persian-and-arabic-literature/foundations/Rumi-and-the-Masnavi.lingua#r_3MTM71MGJR0MB3KE1CN4BEQA8M); [Read Saadi and Hafez](../../../literature/persian-and-arabic-literature/foundations/Saadi-and-Hafez.lingua#r_S3WNVE5P9P6T5WM8F9SRK6JZE6); [Read Nizami and 'Attar](../../../literature/persian-and-arabic-literature/foundations/Nizami-and-Attar.lingua#r_FX7782WKWM07QH66BKNV8W9PE9), whose Conference of the Birds Rūmī knew; Goethe's answer to Ḥāfeẓ in the [West-östlicher Divan](../../../literature/persian-and-arabic-literature/sources/West-oestlicher-Divan-Goethe.lingua#r_GZ1W4J88Q6XM0ZM1SFQ3EDF98X), which the [German trail](../../german/German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS) can read.
+
+**Continue:** [Read Persian prose of ideas and of fiction — Suhrawardī's Red Intellect, Mullā Ṣadrā's milieu and Hedayat's Blind Owl](Suhrawardi-Sadra-Hedayat.lingua#r_502CBT2T2PXHH6GCH3V14CF5H9).
+
+**Return:** [Read Ferdowsi and Khayyām](Ferdowsi-and-Khayyam.lingua#r_KWYTM810MQ1D5PA2GH1J0VHQAP) · [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_PDJAWKRSZNWKBBEKHQVBPC2CR3

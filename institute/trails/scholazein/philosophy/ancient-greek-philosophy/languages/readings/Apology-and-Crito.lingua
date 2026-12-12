@@ -1,0 +1,49 @@
+Import "../Ancient-Greek.lingua"
+
+Read Socrates's account of the oracle and the Crito's refusal to do wrong in Greek (@grklang-reading-apology-crito: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN", #source "../../sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW", #source "../../sources/Socratic-dialogues-Cary.lingua#r_00000000000000000000001005", #source "../../sources/Dialogues-Jowett.lingua#r_1AD7N0E0ZYZ07XSMQWSK5PA5X8", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-LSJ-Logeion-and-Wiktionary.lingua#r_2AZ5Q92V9BNYNV1P7122F89BCR", #greek-language-sources "Presocratic-fragments.lingua#r_3T2EBBR4WPX1HWPACD762V8RB5") { r_N8QESAF38H00QR4VQMMQEQJPVB
+**Read:** Plato, Apology 20e–23c, from Chaerephon's question to Delphi to the young men who imitate Socrates' questioning, and Crito 49a–e, the agreement that one must never do wrong, in [Burnet's text on Perseus](../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN). Compare, after your own translation, Fowler's Loeb version on Perseus, the retained [Cary](../../sources/Socratic-dialogues-Cary.lingua#r_00000000000000000000001005) and [Jowett](../../sources/Dialogues-Jowett.lingua#r_1AD7N0E0ZYZ07XSMQWSK5PA5X8) translations, and in Portuguese the bilingual [EdUFPA edition](../../sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW) of Carlos Alberto Nunes, whose facing Greek is Burnet's. Grammar: [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §§2149–2152 on the verbal adjective in -τέος, and the section on particles from §2769, especially γάρ, γε, δή, μέν and οὖν. About seven Stephanus pages; allow three weeks.
+
+**The source first.** The new difficulty is the spoken voice. Plato writes a speech to a jury and a conversation in a prison, and both are full of small words that carry tone: γε, "at least, indeed"; δή, "precisely, now then"; οὖν, "so, well"; and the answering formulas of dialogue, φαμέν, "we say so", οὐ δῆτα, "certainly not".
+
+Apology 21d, Socrates after questioning the politician:
+
+> ἐλογιζόμην ὅτι τούτου μὲν τοῦ ἀνθρώπου ἐγὼ σοφώτερός εἰμι· κινδυνεύει μὲν γὰρ ἡμῶν οὐδέτερος οὐδὲν καλὸν κἀγαθὸν εἰδέναι, ἀλλ’ οὗτος μὲν οἴεταί τι εἰδέναι οὐκ εἰδώς, ἐγὼ δέ, ὥσπερ οὖν οὐκ οἶδα, οὐδὲ οἴομαι· ἔοικα γοῦν τούτου γε σμικρῷ τινι αὐτῷ τούτῳ σοφώτερος εἶναι, ὅτι ἃ μὴ οἶδα οὐδὲ οἴομαι εἰδέναι.
+
+- **κινδυνεύει ... εἰδέναι** — κινδυνεύω, "run a risk", with an infinitive means "is likely to, probably": "probably neither of us knows anything fine and good". LSJ gives this use.
+- **κἀγαθόν** — crasis of καὶ ἀγαθόν, marked by the coronis (Smyth §62).
+- **οὐκ εἰδώς** — perfect participle of οἶδα, concessive: "though he does not know".
+- **σμικρῷ τινι αὐτῷ τούτῳ** — dative of the degree of difference with a comparative: "by just this one small thing".
+- **ἃ μὴ οἶδα** — a relative clause with μή, because it is general: "whatever I do not know".
+
+Apology 23a, the conclusion Socrates draws: **ἡ ἀνθρωπίνη σοφία ὀλίγου τινὸς ἀξία ἐστὶν καὶ οὐδενός**, "human wisdom is worth little or nothing".
+
+Crito 49b–c, the core of the dialogue:
+
+> ΣΩ. οὐδαμῶς ἄρα δεῖ ἀδικεῖν. ΚΡ. οὐ δῆτα. ΣΩ. οὐδὲ ἀδικούμενον ἄρα ἀνταδικεῖν, ὡς οἱ πολλοὶ οἴονται, ἐπειδή γε οὐδαμῶς δεῖ ἀδικεῖν. ... ΣΩ. τὸ γάρ που κακῶς ποιεῖν ἀνθρώπους τοῦ ἀδικεῖν οὐδὲν διαφέρει. ΚΡ. ἀληθῆ λέγεις.
+
+- **ἀδικούμενον** — present passive participle, accusative, the understood subject of the infinitive: "one who is wronged".
+- **ἀνταδικεῖν** — "to wrong in return", the compound with ἀντί.
+- **τοῦ ἀδικεῖν** — articular infinitive in the genitive after οὐδὲν διαφέρει, "differs in no way from doing wrong".
+- At 49a, **ἀδικητέον**, the verbal adjective in -τέον: "one must do wrong", used impersonally (Smyth §2152).
+
+**Its conditions.** The two dialogues stage the end of a life in a city that had just restored its democracy after defeat in the Peloponnesian War, civil war and the rule of the Thirty in 404–403 BCE. Among the Thirty had been Critias and Charmides, both once in Socrates' circle; the amnesty of 403 barred prosecution for political acts of those years, and the charge of impiety may have covered other grievances. Plato, a young aristocrat whose relatives were among the Thirty, wrote both works years later for readers who knew the outcome. Burnet's Oxford Platonis Opera, on Perseus, is the edition the Brazilian bilingual reproduces; Plato's works survive in Byzantine manuscripts, the oldest of the ninth century, and in papyrus fragments from Egypt. Stephanus numbers, such as 21d, refer to the pages and sections of Henri Estienne's Geneva edition of 1578 and are the way every edition and translation in every country cites Plato.
+
+**Interpretation.** Apology 21d is the source of what is called Socratic ignorance. The usual reading takes Socrates to disclaim knowledge altogether: he knows only that he knows nothing, a formula found in many languages but nowhere in the Greek. The Greek is more restricted, and the rival reading builds on it. Socrates says neither he nor the politician knows οὐδὲν καλὸν κἀγαθόν, "anything fine and good", that is, the knowledge of how to live; elsewhere in the same speech he claims to know some things, for instance, at 29b, that doing wrong and disobeying a better is bad and shameful. And κινδυνεύει makes even the disclaimer tentative: "probably". Compare translations: Fowler on Perseus writes "neither of us really knows anything fine and good"; Cary writes "neither of us appears to know anything great and good". The two English verbs, "really" and "appears", pull κινδυνεύει in opposite directions. Decide which the Greek supports, and what the choice does to Socrates' claim.
+
+In the Crito, the usual reading sees in 49b–d a break with the common Greek morality of helping friends and harming enemies, a morality the Republic's first book attributes to the poet Simonides. Socrates himself says, at 49d, that few hold this view. The strongest rival does not deny the break but locates the argument's weak point in a single sentence: τὸ γάρ που κακῶς ποιεῖν ἀνθρώπους τοῦ ἀδικεῖν οὐδὲν διαφέρει. Socrates identifies harming with wronging; if they differ, as justified punishment seems to show, the prohibition of retaliation does not follow. Crito agrees at once, ἀληθῆ λέγεις. A reader of the Greek can see that the agreement is given, not argued.
+
+**Work.**
+
+1. Translate Apology 20e–23c and Crito 49a–e in full, with a parsing note for every participle and infinitive.
+2. Make a list of every particle in Apology 21d–22a and give the shade of meaning each adds; check them in LSJ.
+3. Compare Fowler, Cary, Jowett and Nunes on 21d and 23a. For each, say how κινδυνεύει, οὐδὲν καλὸν κἀγαθόν and ὀλίγου τινὸς ἀξία ... καὶ οὐδενός are rendered.
+4. Reconstruct the argument of Crito 49a–e as numbered premises, quoting the Greek clause for each, and mark the premise you think is weakest.
+5. Read 21d aloud until you can say it without the text.
+6. In Portuguese: Nunes chose a register for Socrates' voice in court. Find two places where his Portuguese is more formal or more colloquial than the Greek, and say whether the choice is justified.
+
+**Shared foundations:** both dialogues are read as philosophy in [Apology: why examine a life?](../../socratic/Apology.lingua#r_0DWAPFJNVYT6WNTRT46ZVK82X4) and [Crito: law, conscience, and a difficult decision](../../socratic/Crito.lingua#r_54N10WGKCSCKW6XM202PCG7ZDH); the method of setting an argument out in premises is taught in [Read a dialogue and reconstruct an argument](../../foundations/Read-an-argument.lingua#r_4GMQCKPBF9BCSKDK0KPN013EBN).
+
+**Continue:** [Read the Presocratic fragments through their witnesses — Heraclitus's logos and river, Parmenides's two ways](Presocratic-fragments.lingua#r_3T2EBBR4WPX1HWPACD762V8RB5).
+
+**Return:** [Read the prologue of John and the opening chapter of the Anabasis whole](John-prologue-and-Anabasis.lingua#r_4849JG5TRADW90GES3G6AW9NKR) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_N8QESAF38H00QR4VQMMQEQJPVB

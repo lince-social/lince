@@ -1,0 +1,50 @@
+Import "../Persian.lingua"
+
+Conjugate the verb from its two stems — the song of the reed and the Red Intellect (@faread-verb: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54", #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Aql-e-sorkh-Bayani-Wikisource.lingua#r_7CKE25YZDEYSSS5QMCST0471CY", #source "../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2", #persian-for-sources "Compound-verbs-and-Arabic-vocabulary.lingua#r_X8QC9F481DAGN5VWR5X5HNSB5B") { r_2HB9M0PBJS2BWMA3FN6XVSVK90
+**Read:** [Forbes](../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54), Section III, the verb, pages 39–53, with the infinitive and the root on page 44, the passive on page 49, the causal verb on page 51 and the negative on page 52. Then the first ten couplets of Rūmī's Masnavi on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4), and the first page of Suhrawardī's ʿAql-e sorkh, The Red Intellect, in [Bayānī's edition on Persian Wikisource](../sources/Aql-e-sorkh-Bayani-Wikisource.lingua#r_7CKE25YZDEYSSS5QMCST0471CY), from دوستی از دوستان عزیز to the old man's answer about his colour.
+
+**The source first.** Every Persian verb has two stems, and everything else is regular. The infinitive ends in -tan or -dan: kardan "to do", raftan "to go", didan "to see", goftan "to say", šenidan "to hear", xāstan "to want". Take off -an and you have the past stem: kard, raft, did, goft, šenid, xāst. The present stem must be learned with each verb, and Forbes and Steingass give it: kon, rav, bin, gu, šenav, xāh. With the personal endings, -am, -i, -ad, -im, -id, -and in the present, and the same without -ad in the third person singular of the past, the tenses build themselves:
+
+| Tense | Formation | Example |
+| --- | --- | --- |
+| Present | mi- + present stem + ending | mikonad "he does" |
+| Preterite | past stem + ending | kard "he did", kardam "I did" |
+| Imperfect | mi- + past stem + ending | mikard "he used to do" |
+| Perfect | past participle in -e + am, i, ast | karde ast "he has done" |
+| Pluperfect | past participle + past of budan | karde bud "he had done" |
+| Future | xāh- + ending + past stem | xāhad kard "he will do" |
+| Subjunctive | be- + present stem + ending | bekonad "that he do" |
+| Imperative | be- + present stem | bekon "do!", bešnow "listen!" |
+
+The negative prefix is na-, or ne- before mi-: nemikonad, nakard. The passive is made with the past participle and šodan, "to become": karde šod "it was done". Classical Persian differs in small ways. It writes hami- or mi- apart, and often uses the bare present with general meaning, dānand "they know"; it puts be- before past forms too, bešenid, bobrideand; and it uses -ast after vowels without the glottal stop.
+
+Read the Masnavi:
+
+> بشنو این نی چون شکایت می‌کند / از جدایی‌ها حکایت می‌کند
+
+bešnow in ney čon šekāyat mikonad / az jodāyihā hekāyat mikonad, "Listen to this reed, how it complains, telling a tale of separations." Bešnow is the imperative of šenidan, from the present stem šenav; mikonad is the present of kardan with the Arabic nouns šekāyat "complaint" and hekāyat "story", forming compound verbs, the subject of the next lesson. The next couplet: k-az neyestān tā marā bobrideand / dar nafiram mard o zan nālideand, "Since they cut me from the reed-bed, men and women have wailed in my lament": two perfects, bobride-and and nālide-and, the first with the classical be- prefix.
+
+Then Suhrawardī:
+
+> دوستی از دوستان عزیز مرا سؤال کرد که مرغان زبان یکدیگر دانند؟ گفتم بلی دانند. گفت ترا از کجا معلوم گشت؟
+
+dusti az dustān-e ʿaziz marā soʾāl kard ke morḡān zabān-e yekdigar dānand? goftam bali dānand. goft torā az kojā maʿlum gašt? "A friend among dear friends asked me: do birds know each other's language? I said, yes, they know it. He said, how did it become known to you?" Every tense here is simple: preterites, soʾāl kard, goftam, goft, gašt, and the classical general present dānand without mi-. Marā and torā are man and to with rā. The narrator answers that the Shaper, when he willed to bring him out of non-being, created him in the form of a falcon, marā dar surat-e bāzi āfarid, and that the hunters of fate caught him, sewed up his eyes, put four bonds on him and set ten guards over him.
+
+**Its conditions.** Rūmī, born in 1207 in Balkh or nearby Vakhsh, came as a boy with his father to Konya, the capital of the Seljuks of Rum in Anatolia, where Persian was the language of court and learning among a Turkish- and Greek-speaking population. He dictated the Masnavi, in six books and some twenty-five thousand couplets, to his disciple Ḥosām al-Din Čalabi in the last fifteen years of his life. Suhrawardī, born in north-western Iran in 1154, wrote his great philosophical work, The Philosophy of Illumination, in Arabic, and a series of short allegorical treatises in Persian, of which The Red Intellect is one; he was put to death at Aleppo in 1191 by Saladin's son, the city's governor, on Saladin's order. The Persian of both is simple in its verbs; the difficulty lies in the images.
+
+**Interpretation.** Suhrawardī's allegory invites decoding, and its readers disagree about how far to go. The usual reading, that of most modern commentators, decodes each image: the falcon is the soul, its nest beyond Mount Qāf the world of light from which it came; the four bonds are the four elements or humours of the body; the ten guards, five facing in and five facing out, the five outer and five inner senses; the old man whose face is red because his white light is mixed with the darkness of the well is the intellect, ʿaql, in its contact with matter. The rival reading, defended by those who follow Henry Corbin, warns against turning a "visionary recital" into a code: the images belong to an intermediate world of imagination which has its own reality, and the story does something an argument cannot. Read the old man's explanation of his colour, which the text itself gives, and decide whether Suhrawardī invites decoding or resists it.
+
+**Work.**
+
+1. Make a table of twenty verbs from the two texts: infinitive, past stem, present stem, and one form of each from the text.
+2. Conjugate kardan, raftan and šenidan in every tense of the table, affirmative and negative.
+3. Parse every verb in the first ten couplets of the Masnavi and in the Red Intellect up to the old man's answer.
+4. Translate the Red Intellect passage into English or Portuguese.
+5. In 200 words, state the two readings of the allegory, citing the text of the falcon, the bonds and the old man.
+
+**Shared foundations:** the Masnavi in [Read Rumi's Masnavi](../../../literature/persian-and-arabic-literature/foundations/Rumi-and-the-Masnavi.lingua#r_3MTM71MGJR0MB3KE1CN4BEQA8M), with Redhouse's English of 1881, [The Mesnevī](../../../literature/persian-and-arabic-literature/sources/Mesnevi-Redhouse.lingua#r_6DJNWF81YTN58TGSSCYXPD6CFH); Suhrawardī in [Suhrawardi and Ibn ʿArabi](../../../philosophy/medieval-philosophy/foundations/Suhrawardi-and-Ibn-Arabi.lingua#r_0FE98MQ91ZZ6EF7VPKBYYS8NBJ); the Arabic verb, by contrast, in [Conjugate the verb](../../arabic/foundations/The-verb-perfect-imperfect-and-moods.lingua#r_AFMWK6HXK0WKPA3G000NSS6Z9Z).
+
+**Continue:** [Read compound verbs and the Arabic in Persian — the preface of Saʿdī's Golestān](Compound-verbs-and-Arabic-vocabulary.lingua#r_X8QC9F481DAGN5VWR5X5HNSB5B).
+
+**Return:** [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_2HB9M0PBJS2BWMA3FN6XVSVK90

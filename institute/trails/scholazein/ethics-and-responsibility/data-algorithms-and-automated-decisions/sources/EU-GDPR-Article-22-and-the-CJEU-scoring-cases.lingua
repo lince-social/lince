@@ -1,0 +1,16 @@
+Import "../Data-algorithms-and-automated-decisions.lingua"
+
+European Union — the Data Protection Directive, GDPR article 22 and the Court of Justice's scoring cases (@dataeth-src-gdpr: 0, is #reference, #part-of @dataeth-sources) { r_F8KKX00AFRYVTWMEGJSTR37BVZ
+- **Directive 95/46/EC** of 24 October 1995 on the protection of individuals with regard to the processing of personal data, article 15 — official text at EUR-Lex. All official languages.
+- **Regulation (EU) 2016/679**, the General Data Protection Regulation, articles 13, 15, 22 and 35 and recital 71 — official text at [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng); article 22 read at [gdpr-info.eu](https://gdpr-info.eu/art-22-gdpr/). All official languages, Portuguese among them.
+- Court of Justice of the European Union, **SCHUFA Holding (Scoring)**, Case C-634/21, judgment of 7 December 2023; and **Dun & Bradstreet Austria**, Case C-203/22, judgment of 27 February 2025 — [CURIA case search](https://curia.europa.eu/juris/liste.jsf?num=C-634/21).
+- European Data Protection Board, endorsing the Article 29 Working Party's **Guidelines on Automated individual decision-making and Profiling**, revised 6 February 2018 — [EDPB page](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/automated-decision-making-and-profiling_en).
+
+**Licence:** EU legislation and case law may be reused with acknowledgement under the Commission's reuse policy; gdpr-info.eu is an unofficial private consolidation.
+
+**Inspected on 12 December 2026:** EUR-Lex again returned empty responses to both tools. Article 22 of the GDPR was read complete in the gdpr-info.eu copy — paragraph 1, the three exceptions in paragraph 2, the safeguards of paragraph 3 and the rule on special categories in paragraph 4 — and is quoted in the lesson from it; check against EUR-Lex before citing. Articles 13(2)(f), 15(1)(h) and 35 are cited from the same site's article list, not read in full. Article 15 of the 1995 Directive is described from the standard accounts. The CURIA case pages are script-driven and returned no text; the dates and holdings of the two judgments were checked against several commentaries found by a search — the Verfassungsblog note "To score is to decide" of December 2023 and law-firm summaries — and the press-release number of the 2025 judgment, 22/25, is reported there; the judgments themselves were not read. The EDPB page answered with the guidelines' title and translations; the guidelines were not read.
+
+**How to use it:** the lessons on [the right not to be decided by a machine](../foundations/Data-protection-law-and-automated-decisions.lingua#r_HNGM2WC8KN7AP9QATV509T0FGX), on [auditing](../methods/Audit-an-automated-decision.lingua#r_TPC6H3D2YWW8AHM9CEHBW0C5JZ) and the [investigation](../research/Investigate-one-automated-decision-in-two-jurisdictions.lingua#r_J49C8P2X33BSJTFFCGWKE80MNS). The research provisions of the GDPR are in the research-ethics trail's [EU record](../../research-ethics-and-professional-practice/sources/EU-GDPR-and-Clinical-Trials-Regulation.lingua#r_5E2X7J8ZH2RW38Y047AYR7BJB3).
+
+**Return:** [Data and algorithms sources](../Sources.lingua#r_2SB8CFMJWNJVD8J645AQVZXFJZ).
+} r_F8KKX00AFRYVTWMEGJSTR37BVZ

@@ -1,0 +1,38 @@
+Import "Persian.lingua"
+Import "sources/Forbes-Grammar-of-the-Persian-Language.lingua"
+Import "sources/Steingass-Dictionary-DSAL.lingua"
+Import "sources/Dehkhoda-Lexicon-Institute.lingua"
+Import "sources/Blochmann-Prosody-of-the-Persians.lingua"
+Import "sources/Ganjoor-texts-used.lingua"
+Import "sources/Clarke-Divan-of-Hafiz-1891.lingua"
+Import "sources/Voss-Paraiso-e-embriaguez.lingua"
+Import "sources/Aql-e-sorkh-Bayani-Wikisource.lingua"
+Import "sources/Gulistan-MIT-Classics.lingua"
+
+Persian sources — grammars, dictionaries, texts, editions, translations and Brazilian resources (@faread-sources: 0, is #chapter, #part-of @persian-for-sources) { r_649MQ2N44MPVPHAVKPTQETG77C
+The trail reads Persian from one open grammar, one open prosody, two dictionaries, open texts of the poets and of Suhrawardī, and published translations in English and Portuguese to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external; the trail keeps only addresses, quotations and the learner's own work.
+
+**Grammar, prosody and dictionaries.**
+
+- [A Grammar of the Persian Language — Duncan Forbes, fourth edition, London 1869](sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54) — public domain; the reference grammar of the foundation lessons.
+- [The Prosody of the Persians according to Saifi, Jami and other writers — H. Blochmann, Calcutta 1872](sources/Blochmann-Prosody-of-the-Persians.lingua#r_VW1NCDYZPGTA2VESVXAGB62101) — public domain; the metres, rhyme and forms of Persian verse.
+- [A Comprehensive Persian-English Dictionary — F. Steingass, 1892, on Digital Dictionaries of South Asia](sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2) — the classical dictionary, searchable online.
+- [The Dehkhoda Lexicon Institute — Loghatnāme-ye Dehkhodā and Persian courses, University of Tehran](sources/Dehkhoda-Lexicon-Institute.lingua#r_MHHR33DR3W2Z0TZKA3KVZB87VK) — the great monolingual dictionary, and Persian courses.
+
+**Texts.**
+
+- [Ganjoor — the Persian texts this trail reads, with Nicholson's Masnavi for comparison](sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4) — the poems the lessons read, with recitations, and Nicholson's Masnavi.
+- [ʿAql-e sorkh, The Red Intellect — Suhrawardī's Persian treatise in Mahdī Bayānī's edition, Persian Wikisource](sources/Aql-e-sorkh-Bayani-Wikisource.lingua#r_7CKE25YZDEYSSS5QMCST0471CY) — Suhrawardī's Persian treatise in its first edition.
+- [Hedayat's The Blind Owl and Farrokhzad's Another Birth — Persian Wikisource](../../literature/persian-and-arabic-literature/sources/Hedayat-and-Farrokhzad-Wikisource.lingua#r_YD0NZ6884DPFYPH8KAXS7WWT6G) — the literature trail's record of the novel's Bombay text.
+
+**Translations.**
+
+- [The Divan-i-Hafiz — H. Wilberforce Clarke's literal English, Calcutta 1891](sources/Clarke-Divan-of-Hafiz-1891.lingua#r_1EWR5G4CHHM0JPZQ3E6H5R39Q0) — the literal English of the investigation.
+- [Poems from the Divan of Hafiz — Gertrude Lowthian Bell, 1897](../../literature/persian-and-arabic-literature/sources/Divan-of-Hafiz-Bell.lingua#r_GGZ1BN7N11P5AHDQ4DXGK4DCEJ) — the English verse of the investigation, in the literature trail's record.
+- [Paraíso e embriaguez — Nicolas Thiele Voss de Oliveira's annotated Portuguese ghazals of Ḥāfeẓ, PUC-Rio 2020](sources/Voss-Paraiso-e-embriaguez.lingua#r_P71Q7E4REN482X6Q98MWB6KD6C) — the Brazilian Portuguese of the investigation.
+- [The Gulistan of Saʿdī — the English text of the MIT Internet Classics Archive](sources/Gulistan-MIT-Classics.lingua#r_DDMF8XBHNX4DY31S6H85PZ7Z18) — an English Golestān.
+
+**Brazilian and Portuguese resources.** Nicolas Thiele Voss de Oliveira's dissertation at PUC-Rio, supervised by the poet and translator Paulo Henriques Britto, is the trail's Brazilian translation of Ḥāfeẓ. The literature trail's records add José Jorge de Carvalho's Portuguese Rūmī and Leandra Elena Yunis's article on the translation of Sufi poetry, in [Modern Arabic and Persian writers in print](../../literature/persian-and-arabic-literature/sources/Modern-Arabic-and-Persian-in-print.lingua#r_6PSG0GTVV5BEF9E3E805M74J8H), and Denise Bottmann's survey of the Brazilian Rubáiyát, [A Coleção Rubáiyát](../../literature/persian-and-arabic-literature/sources/Colecao-Rubaiyat-Bottmann.lingua#r_5WWQZ77R5BMA54CYY8PR1V7F6Q).
+
+**Return:** [Persian for reading the sources](Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_649MQ2N44MPVPHAVKPTQETG77C

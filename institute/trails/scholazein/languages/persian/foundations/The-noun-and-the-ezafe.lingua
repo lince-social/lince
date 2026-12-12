@@ -1,0 +1,43 @@
+Import "../Persian.lingua"
+
+Read the noun, the plural and the ezāfe — Ferdowsi's invocation and Ḥāfeẓ's first ghazal (@faread-ezafe: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54", #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2", #source "../sources/Clarke-Divan-of-Hafiz-1891.lingua#r_1EWR5G4CHHM0JPZQ3E6H5R39Q0", #persian-for-sources "Verb-stems-and-tenses.lingua#r_2HB9M0PBJS2BWMA3FN6XVSVK90") { r_QKFAR5QNRKYHZ5VDKDDKAHD87Z
+**Read:** [Forbes](../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54), Section II, the substantive, the adjective and the pronoun, pages 26–38, with the plural on page 27, the "declension" by postpositions on page 29, the adjective on page 34 and the pronouns on page 35; and in Section V, Syntax, his rules for the izafat, the ezāfe. Then the first eight couplets of the Shāhnāmeh and the first ghazal of Ḥāfeẓ on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4).
+
+**The source first.** The Persian noun has no gender, no article and no case endings. A bare noun is definite or generic: ketāb "the book, books". Unstressed -i makes it indefinite: ketābi "a book". The plural ends in -hā, for any noun, or in -ān, mostly for persons and living things: delhā "hearts", bandegān "servants", setāregān "stars". Arabic nouns keep Arabic plurals too: manzel "stage, house" has the Persian plural manzelhā, but also the Arabic manāzel. A direct object that is definite is marked by rā after it: ketāb rā didam "I saw the book". Possession is shown by suffixes, -am "my", -at "your", -aš "his, her", or by the ezāfe.
+
+The ezāfe, "addition", is an unstressed -e (after a vowel, -ye) that joins a noun to whatever qualifies it: an adjective, another noun, a pronoun. It is almost never written. pedar-e man "my father", ketāb-e bozorg "the big book", nām-e xodāvand "the name of the Lord". Chains are common: nām-e xodāvand-e jān o xerad, "the name of the Lord of soul and wisdom". The ezāfe does the work of the Arabic iḍāfa, in the opposite way: Arabic changes the second noun, into the genitive; Persian changes the first, by adding -e. Because it is not written, the reader supplies it, exactly as he supplies Arabic case endings; the metre, studied in the sixth lesson, often decides.
+
+Read the second couplet of Ḥāfeẓ's first ghazal:
+
+> به بوی نافه‌ای کآخر صبا زان طره بگشاید / ز تاب جعد مشکینش چه خون افتاد در دل‌ها
+
+be bu-ye nāfe-i k-āxer sabā z-ān torre bogšāyad / ze tāb-e jaʿd-e meškin-aš če xun oftād dar delhā, roughly "In hope of the scent of a musk-pod, which at last the morning breeze will loose from that lock of hair — from the twist of its musky curl what blood has fallen into hearts!"
+
+- **بوی نافه‌ای bu-ye nāfe-i** — bu "scent", with the ezāfe -ye after a vowel; nāfe "musk-pod" with the indefinite -i, here written ای after the silent ه: "the scent of a musk-pod".
+- **کآخر k-āxer** — ke "which" joined to āxer "at last".
+- **صبا sabā** — the east wind of morning, Arabic.
+- **زان طره z-ān torre** — az "from" joined to ān "that"; torre "forelock", Arabic.
+- **بگشاید bogšāyad** — "will open, loose", the subjunctive of gošādan, studied in the next lessons.
+- **تاب جعد مشکینش tāb-e jaʿd-e meškin-aš** — a chain: tāb "twist" of jaʿd "curl", meškin "musky, black as musk", with the suffix -aš "its, her". Three ezāfes, none written.
+- **دل‌ها delhā** — "hearts", the plural in -hā, which is also the ghazal's refrain, its radif: every couplet ends in a word rhyming in -el followed by -hā, moškelhā, delhā, mahmelhā, manzelhā, sāhelhā.
+
+Clarke's English of 1891 shows how much a translator must decide here: "By reason of the perfume (hope) of the musk-pod, that, at the end (of night), the breeze displayeth from that (knotted) fore-lock, — From the twist of its musky (dark, fragrant) curl, what blood (of grief) befell the hearts (of the lovers of God)!" In his note he gives three possible meanings of the first word, be bu-ye, "by reason of", "I swear by" and "notwithstanding", and two of bu, "perfume" and "hope".
+
+**Its conditions.** The ezāfe goes back to a Middle Persian relative particle, written in Pahlavi as a separate word; by the time of New Persian it had become a vowel attached to the noun. Ḥāfeẓ wrote in fourteenth-century Shiraz, a city that kept its local rulers by submitting to the Mongol Ilkhans and their successors; his Divan was gathered after his death, around 1390, and copied so widely that the manuscripts differ in the order and number of couplets and in many words, as the methods lesson shows. Classical poets used the ezāfe freely, and sometimes dropped it: Forbes notes that in poetry the adjective may stand first, "exactly as in English", with an example from Ferdowsi, and that in this construction, which Persian grammar calls "the inverted epithet", the ezāfe is not used.
+
+**Interpretation.** Ḥāfeẓ's couplet raises the first question every reader of the Divan must answer. Is the musk-pod in the beloved's hair a human beloved's, or God's? Clarke's parentheses, "(of the lovers of God)", read the whole ghazal as a Sufi allegory, as the Ottoman commentator Sudi, whose recension lies behind the text Clarke translated, read it: the curl is the multiplicity of the world that hides the divine unity. The rival reading, common among modern Iranian critics and translators, takes the ghazal first as love poetry, whose imagery the mystics borrowed and which Ḥāfeẓ keeps deliberately open. The grammar does not decide; but the ezāfe chains do show what is attached to what, and the learner can see whether the allegorical reading has to add words that are not there.
+
+**Work.**
+
+1. Mark every ezāfe, written or not, in the first eight couplets of the Shāhnāmeh and in the whole first ghazal, and write each phrase in transliteration.
+2. Make the plural of twenty nouns from these texts, in -hā or -ān, and note any Arabic plural Steingass gives.
+3. Find every rā and every indefinite -i in the ghazal, and say what each marks.
+4. Look up nāfe, torre, jaʿd and meškin in [Steingass](../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2) and note which are Arabic.
+5. Translate couplet 2 twice, once with Clarke's allegorical additions and once without, and say in 150 words which the Persian supports.
+
+**Shared foundations:** the Arabic iḍāfa in [Read the construct chain, the iḍāfa, and the adjective](../../arabic/foundations/Idafa-and-the-adjective.lingua#r_1X1JQVG4ASNKP1070MXQT0Y9Y1); Ḥāfeẓ in [Read Saadi and Hafez](../../../literature/persian-and-arabic-literature/foundations/Saadi-and-Hafez.lingua#r_S3WNVE5P9P6T5WM8F9SRK6JZE6).
+
+**Continue:** [Conjugate the verb from its two stems — the song of the reed and the Red Intellect](Verb-stems-and-tenses.lingua#r_2HB9M0PBJS2BWMA3FN6XVSVK90).
+
+**Return:** [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_QKFAR5QNRKYHZ5VDKDDKAHD87Z

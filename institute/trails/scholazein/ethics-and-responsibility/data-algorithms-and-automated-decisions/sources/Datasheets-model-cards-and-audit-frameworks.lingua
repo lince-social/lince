@@ -1,0 +1,19 @@
+Import "../Data-algorithms-and-automated-decisions.lingua"
+
+Audit methods — datasheets, model cards, SMACTR, New York's Local Law 144, public algorithm registers and Canada's impact assessment (@dataeth-src-audit: 0, is #reference, #part-of @dataeth-sources) { r_RFHP9KGDJM8QGEXNZK95KJSHQ2
+- Timnit Gebru, Jamie Morgenstern, Briana Vecchione, Jennifer Wortman Vaughan, Hanna Wallach, Hal Daumé III and Kate Crawford, **"Datasheets for Datasets"**, arXiv:1803.09010, version 8, December 2021, published in *Communications of the ACM*, December 2021 — [arXiv](https://arxiv.org/abs/1803.09010). English.
+- Margaret Mitchell, Simone Wu, Andrew Zaldivar, Parker Barnes, Lucy Vasserman, Ben Hutchinson, Elena Spitzer, Inioluwa Deborah Raji and Timnit Gebru, **"Model Cards for Model Reporting"**, arXiv:1810.03993, FAT* 2019 — [arXiv](https://arxiv.org/abs/1810.03993). English.
+- Inioluwa Deborah Raji and others, **"Closing the AI Accountability Gap: Defining an End-to-End Framework for Internal Algorithmic Auditing"**, arXiv:2001.00973, FAT* 2020 — [arXiv](https://arxiv.org/abs/2001.00973). English.
+- New York City Department of Consumer and Worker Protection, **Automated Employment Decision Tools**, Local Law 144 of 2021 — [NYC page](https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page). English.
+- Government Digital Service, **Algorithmic Transparency Recording Standard hub** — [GOV.UK](https://www.gov.uk/government/collections/algorithmic-transparency-recording-standard-hub). English.
+- Government of the Netherlands, **Algoritmeregister** — [algoritmes.overheid.nl](https://algoritmes.overheid.nl/en). Dutch and English.
+- Treasury Board of Canada Secretariat, **Directive on Automated Decision-Making**, in force 1 April 2019, with the **Algorithmic Impact Assessment** tool — [Treasury Board policy page](https://www.tbs-sct.canada.ca/pol/doc-eng.aspx?id=32592). English and French.
+
+**Licence:** the arXiv papers are free to read under their authors' licences; city, British, Dutch and Canadian government pages are open for reuse under their governments' terms — the British under the Open Government Licence.
+
+**Inspected on 12 December 2026:** the three arXiv abstract pages, with authors, versions and publication notes; the abstracts are paraphrased in the lesson — the analogy with electronic components and the documentation of motivation, composition, collection and recommended uses; model cards' disaggregated evaluation across groups and intersections, and the two example cards for smiling-face detection and toxic-comment classification; and the internal audit producing a set of documents at each stage, whose stages are named in the paper as scoping, mapping, artifact collection, testing and reflection. The papers' bodies were not read; section numbers in the lesson follow their usual structure and should be checked. The NYC page was read: the prohibition on using a tool without a bias audit within one year, public information on the audit and notices to candidates, and the note that notice must be given ten business days before use. The British hub was read for its account of the standard's purpose. The Dutch register's home page answered with guidance for publishing organisations. The Treasury Board site refused both tools with HTTP 403; the directive's date, its four impact levels and its obligations are given from the standard accounts. The Cornell study of compliance with New York's law, cited in the lesson's interpretation, was not opened.
+
+**How to use it:** the lesson [Audit an automated decision](../methods/Audit-an-automated-decision.lingua#r_TPC6H3D2YWW8AHM9CEHBW0C5JZ) and the [investigation](../research/Investigate-one-automated-decision-in-two-jurisdictions.lingua#r_J49C8P2X33BSJTFFCGWKE80MNS).
+
+**Return:** [Data and algorithms sources](../Sources.lingua#r_2SB8CFMJWNJVD8J645AQVZXFJZ).
+} r_RFHP9KGDJM8QGEXNZK95KJSHQ2

@@ -1,0 +1,51 @@
+Import "../Ancient-Greek.lingua"
+
+Tell middle from passive in the Crito and the Ethics (@grklang-middle-and-passive: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX", #source "../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN", #source "../../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS", #source "../../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua#r_0AAJFJ5G5G4QY62FEZSA12KMPF", #source "../../sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835", #greek-language-sources "Infinitive-and-indirect-discourse.lingua#r_CB780JY65X5CJ8J8EGHHHVKBBA") { r_QSQBVFWX9MTE031FXEJHJFMZFR
+**Read:** [Peek, Ancient Greek I](../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX), module 19 on οἶδα and the present and future middle and passive; [Peek, Ancient Greek II](../../sources/Greek-Peek-Ancient-Greek-II.lingua#r_DFGV5FFCEKWQJPCXFT4HY3FWV3), module 31 on the perfect and pluperfect and the dative of agent, and module 34 on the middle and passive participles. [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §1703 on the active, §1713 and §§1728–1729 on the middle and the middle deponents, §1734 for the list of verbs whose middle changes the meaning, §1735 on the passive, §1752 on active forms with a passive sense, §1755 on the agent with ὑπό, §585 on the first aorist passive in -θη- and §590 on the second passive in -η-. Learn the present and imperfect middle-passive of λύω and the aorist passive ἐλύθην.
+
+**The source first.** Greek has three voices. The middle, Smyth §1713, shows that the action is performed with special reference to the subject; the passive, §1735, represents the subject as acted on. In the present, imperfect, perfect and pluperfect the two share their forms; only the future and the aorist have separate passive forms. You must decide from the context which you are reading.
+
+Plato, Crito 46b, from [Burnet's text on Perseus](../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN). Crito has come before dawn to persuade Socrates to escape from prison; Socrates answers:
+
+> ὡς ἐγὼ οὐ νῦν πρῶτον ἀλλὰ καὶ ἀεὶ τοιοῦτος οἷος τῶν ἐμῶν μηδενὶ ἄλλῳ πείθεσθαι ἢ τῷ λόγῳ ὃς ἄν μοι λογιζομένῳ βέλτιστος φαίνηται.
+
+- **πείθεσθαι** — present middle infinitive of πείθω. Smyth §1734, no. 15: πείθειν "persuade"; πείθεσθαι "obey", literally "persuade oneself". It takes the dative: μηδενὶ ἄλλῳ ... ἢ τῷ λόγῳ, "nothing else than the argument".
+- **λογιζομένῳ** — present participle of the deponent λογίζομαι, "reckon, reason", agreeing with μοι: "to me as I reason".
+- **φαίνηται** — present middle subjunctive of φαίνω: the middle means "appear", the active "show". The subjunctive with ἄν belongs to the eighth lesson.
+
+Apology 29d uses the future of the same verb: **πείσομαι δὲ μᾶλλον τῷ θεῷ ἢ ὑμῖν**, "I will obey the god rather than you". Beware: πείσομαι is also the future of πάσχω, "suffer"; the dative τῷ θεῷ shows which verb it is. And the speech's first sentence, Apology 17a, has a verb whose active form carries a passive sense, Smyth §1752: **ὅτι μὲν ὑμεῖς, ὦ ἄνδρες Ἀθηναῖοι, πεπόνθατε ὑπὸ τῶν ἐμῶν κατηγόρων, οὐκ οἶδα**, "how you, men of Athens, have been affected by my accusers, I do not know". Πέπονθα is the perfect active of πάσχω; ὑπό with the genitive names the agent, as it would after a passive (Smyth §1755).
+
+Aristotle, Nicomachean Ethics 2.1, 1103a19–26, from [Bywater's Oxford text](../../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS):
+
+> οὐθὲν γὰρ τῶν φύσει ὄντων ἄλλως ἐθίζεται, οἷον ὁ λίθος φύσει κάτω φερόμενος οὐκ ἂν ἐθισθείη ἄνω φέρεσθαι ... οὔτ’ ἄρα φύσει οὔτε παρὰ φύσιν ἐγγίνονται αἱ ἀρεταί, ἀλλὰ πεφυκόσι μὲν ἡμῖν δέξασθαι αὐτάς, τελειουμένοις δὲ διὰ τοῦ ἔθους.
+
+- **ἐθίζεται** — present passive of ἐθίζω, "accustom": "is habituated".
+- **φερόμενος, φέρεσθαι** — middle-passive of φέρω: a stone "moving itself, being carried" downwards. Context, not form, decides.
+- **ἐθισθείη** — aorist passive optative, with ἄν: "could not be habituated". The -θη- of the aorist passive is unmistakable (Smyth §585).
+- **ἐγγίνονται** — present of the deponent ἐγγίγνομαι, "arise in".
+- **δέξασθαι** — aorist middle infinitive of the deponent δέχομαι, "receive".
+- **πεφυκόσι** — perfect active participle of φύω, dative plural, agreeing with ἡμῖν: "to us, who are so constituted by nature as to receive them".
+- **τελειουμένοις** — present middle-passive participle of τελειόω, "bring to completion", also dative plural with ἡμῖν.
+
+**Its conditions.** The middle voice is older than the passive. Indo-European had an active and a middle; Greek built its passive aorist and future later, and Latin, which also lost the middle, turned it into deponent verbs and a passive. Portuguese and English keep only traces, in reflexive verbs such as "lembrar-se" and "queixar-se". A reader of Greek must therefore relearn a distinction that most modern languages blur.
+
+Aristotle's sentence belongs to the opening of Book 2, where he explains that ἠθική, "moral", is formed from ἔθος, "habit". He lectured on ethics in the Lyceum to young men of the propertied classes who would hold office in their cities; habit, in his account, comes from upbringing, laws and practice, and Book 10 ends by handing the subject to legislation and the Politics.
+
+**Interpretation.** The usual reading takes **τελειουμένοις** as passive. Ross translates "we are adapted by nature to receive them, and are made perfect by habit"; the translation retained in this trail, Gutenberg 8438, introduced by J. A. Smith and with no translator named, has "are perfected in them through custom". Both make us the patients of habituation, which suits an argument about upbringing: we are shaped by laws and parents before we can choose. The strongest rival takes the participle as middle: "completing ourselves through habit". The next lines support it: we become just by doing just acts, 1103a34–b1, so the agent of the habituation is at least in part the person who acts. The Greek form cannot decide, because the present middle and passive are identical; only the argument can.
+
+A third translation shows another kind of choice. Rackham writes "nature gives us the capacity to receive them, and this capacity is brought to maturity by habit". He makes the capacity, not "us", the thing perfected, though τελειουμένοις agrees with ἡμῖν, "us". That is a grammatical departure, made for English clarity, and it changes what is perfected: a faculty in us, or the person.
+
+**Work.**
+
+1. Conjugate the present, imperfect and aorist middle of λύω and its aorist and future passive. Then give the aorist passive of ἐθίζω and τελειόω.
+2. Find every middle or passive form in Crito 46b–c and decide for each whether it is middle, passive or deponent.
+3. Translate πεφυκόσι μὲν ἡμῖν δέξασθαι αὐτάς, τελειουμένοις δὲ διὰ τοῦ ἔθους twice, passive and middle, in English or Portuguese, keeping ἡμῖν as the person in both.
+4. Compare Ross, Rackham and the Gutenberg version of 1103a14–26 sentence by sentence and classify every difference as lexical, grammatical or stylistic.
+5. In Portuguese: does "aperfeiçoar-se pelo hábito" or "ser aperfeiçoado pelo hábito" better render τελειουμένοις? Defend one in three sentences.
+
+**Shared foundations:** habit and character are read as philosophy in [Aristotle: living well, function, and character](../../aristotle/Living-well-and-character.lingua#r_21YB00AWNRYQ0X2SQ8H0RFRW65); the Crito's argument in [Crito: law, conscience, and a difficult decision](../../socratic/Crito.lingua#r_54N10WGKCSCKW6XM202PCG7ZDH).
+
+**Continue:** [Follow the infinitive and indirect discourse in the Apology, the Theaetetus and the Metaphysics](Infinitive-and-indirect-discourse.lingua#r_CB780JY65X5CJ8J8EGHHHVKBBA).
+
+**Return:** [Read the aorist and the participle in Xenophon and Socrates's story of the oracle](Aorist-and-participle.lingua#r_NCDTAZJ8SBE0YFYMH1B7PGAHTV) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_QSQBVFWX9MTE031FXEJHJFMZFR

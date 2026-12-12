@@ -1,0 +1,57 @@
+Import "Environmental-responsibility-and-justice.lingua"
+Import "sources/Stockholm-Declaration-1972.lingua"
+Import "sources/Our-Common-Future-1987.lingua"
+Import "sources/Rio-Declaration-1992.lingua"
+Import "sources/Kyoto-Protocol-and-Paris-Agreement.lingua"
+Import "sources/Aarhus-Convention-1998.lingua"
+Import "sources/Escazu-Agreement-2018.lingua"
+Import "sources/Principles-of-Environmental-Justice-and-Warren-County.lingua"
+Import "sources/Laudato-si-2015.lingua"
+Import "sources/Islamic-Declaration-on-Global-Climate-Change-2015.lingua"
+Import "sources/Jonas-Principle-of-Responsibility.lingua"
+Import "sources/SEP-Intergenerational-and-Climate-Justice.lingua"
+Import "sources/Ecuador-Constitution-and-Te-Awa-Tupua-Act.lingua"
+Import "sources/Industrial-disaster-records.lingua"
+Import "sources/Oil-water-and-tailings-liability-records.lingua"
+Import "sources/Climate-litigation-decisions.lingua"
+Import "sources/EIA-rules-compared.lingua"
+Import "sources/Open-data-OWID-EJAtlas-Sabin.lingua"
+Import "sources/Books-of-environmental-justice.lingua"
+
+Environmental responsibility and justice sources — founding documents, positions, case records, judgments and open data (@envjust-sources: 0, is #chapter, #part-of @environmental-responsibility-and-justice) { r_TAGZ5JY62HAEJGN7WG26SA61QS
+The trail is read in its primary documents, most of them short and open: the declarations and treaties of international environmental law, in the official texts or faithful transcriptions; the founding texts of the environmental justice movement and of two religious traditions; constitutional and statutory texts that give rights to nature; government reports, court decisions and open reviews on the cases; the rules of environmental impact assessment of several countries; and open data on emissions, air pollution, conflicts and litigation. Philosophical positions are read through the Stanford Encyclopedia of Philosophy and an open Brazilian article, with the books named for library reading. Each Record says what was opened on 12 December 2026 and what could not be reached.
+
+**Founding documents**
+
+- [Declaration of the United Nations Conference on the Human Environment — Stockholm, 1972](sources/Stockholm-Declaration-1972.lingua#r_WWB3EN3NW7B53WYXBDDWZ443HZ)
+- [Our Common Future — World Commission on Environment and Development, 1987](sources/Our-Common-Future-1987.lingua#r_YY5CHAC2XT9ASA536DAV2FD78Z)
+- [Rio Declaration on Environment and Development — 1992](sources/Rio-Declaration-1992.lingua#r_A5FM2QBR3NJ3JKZGH3F6WGMSHZ)
+- [Kyoto Protocol, 1997, and Paris Agreement, 2015](sources/Kyoto-Protocol-and-Paris-Agreement.lingua#r_AC2Y788QSY7A63VFW0JAVKNF9R)
+- [Aarhus Convention, 1998](sources/Aarhus-Convention-1998.lingua#r_9AMD252R1CKHXMB4T44F60S0JY)
+- [Escazú Agreement, 2018](sources/Escazu-Agreement-2018.lingua#r_9K660HPFQ93HC3H0SYZYX7HHK5)
+- [Principles of Environmental Justice, 1991, the Warren County record and Executive Order 12898](sources/Principles-of-Environmental-Justice-and-Warren-County.lingua#r_KS3XBMH04T82YAD1B86DCEAQY8)
+- [Laudato si' — Pope Francis, 2015, with Laudate Deum, 2023](sources/Laudato-si-2015.lingua#r_DWDTHWNDE6VFRWEPM5ESFGYZVX)
+- [Islamic Declaration on Global Climate Change, 2015](sources/Islamic-Declaration-on-Global-Climate-Change-2015.lingua#r_M8XA7GGAD0CWSN1QDA01A59DND)
+
+**Positions**
+
+- [Hans Jonas, The Imperative of Responsibility, with Hupffer and Engelmann](sources/Jonas-Principle-of-Responsibility.lingua#r_VTM6TNPC0EGGZHHKAAJV6M08B4)
+- [Stanford Encyclopedia of Philosophy — Intergenerational Justice and Climate Justice](sources/SEP-Intergenerational-and-Climate-Justice.lingua#r_YGQGCPWS8CWNYYGHZ0H8AK0K89)
+- [Constitution of Ecuador, 2008, and New Zealand's Te Awa Tupua Act 2017](sources/Ecuador-Constitution-and-Te-Awa-Tupua-Act.lingua#r_WT4K41GVE5EW47QF2APMZFF1GS)
+- [Books and articles of environmental ethics and justice](sources/Books-of-environmental-justice.lingua#r_7M5NCSJBRKVSXKZJKYDB76XFAZ)
+
+**Cases and judgments**
+
+- [Records of Minamata, Love Canal, Bhopal and Cubatão](sources/Industrial-disaster-records.lingua#r_YXCESRH8QEQ89H94EZ0T7TFV9E)
+- [Liability records — Shell, the Flint task force and Mariana in the English High Court](sources/Oil-water-and-tailings-liability-records.lingua#r_8YK9J4FT9E7TFJC9RSEGF44C8V)
+- [Climate litigation decisions](sources/Climate-litigation-decisions.lingua#r_AAY2KK5PQJ2D1SDQEXC3DN533W)
+
+**Methods and data**
+
+- [Rules of environmental impact assessment compared](sources/EIA-rules-compared.lingua#r_97S1AQAZQDEZRJ91V92F4HHFE4)
+- [Open data — Our World in Data, the Environmental Justice Atlas and the Sabin Center's database](sources/Open-data-OWID-EJAtlas-Sabin.lingua#r_2SXQYPTVKF143B04FZ5CFNFX7C)
+
+**Shared with other trails.** Leopold's and Naess's texts are recorded in Contemporary Philosophy's [environmental texts](../../philosophy/contemporary-philosophy/sources/Environmental-texts-Leopold-Naess-Guha-Krenak.lingua#r_5QG9BNDKD2N16BCF67ADTF1WMV); the Environmental Justice Atlas, Scheidel and others' overview and the Brazilian inquiry into Brumadinho in Political Ecology's [sources](../../geography-and-communities/political-ecology/Sources.lingua#r_2FVPAWBPCNY7DJKT37Q3H1XF1V); the Climate Convention in Political Economy's [UNFCCC source](../../political-economy/development-inequality-and-international-political-economy/sources/Climate-Convention-and-Paris-Agreement-UNFCCC.lingua#r_WXPPEKSFFM89BHB8XT3E8WT7VM).
+
+**Return:** [Environmental responsibility and justice](Environmental-responsibility-and-justice.lingua#r_3D92F4NDBJF8QNXNNE17E8Z2F8).
+} r_TAGZ5JY62HAEJGN7WG26SA61QS

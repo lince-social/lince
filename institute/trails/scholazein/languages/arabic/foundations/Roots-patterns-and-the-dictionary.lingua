@@ -1,0 +1,45 @@
+Import "../Arabic.lingua"
+
+Find the root and the pattern, and look the word up in Lane's Lexicon (@arread-roots: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM", #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Fasl-al-maqal-Arabic-Wikisource.lingua#r_FGW0HG3D0S1TWXEBAQA15M5T98", #arabic-for-sources "The-noun-and-the-article.lingua#r_FBFYR1WGAYHSM6A5FE6RE5Y4J4") { r_EMWJTNXJJ5XVBBDXS9APJ96N3R
+**Read:** [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume I, Part Second, the "General View" of the verb, "The Forms of the Triliteral Verb", pages 29–31, for the idea of root and form; and, under the noun, the introduction to "The Derivation of Nouns Substantive and Adjective, and their different Forms", page 106, with the lists of nomina agentis et patientis, pages 131–147, read for orientation only. Then the article on the root ʿ-b-r in [Lane's Lexicon on Perseus](../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM), and the first paragraph of Averroes's Decisive Treatise in the [Arabic Wikisource text](../sources/Fasl-al-maqal-Arabic-Wikisource.lingua#r_FGW0HG3D0S1TWXEBAQA15M5T98).
+
+**The source first.** Nearly every Arabic word is built from a root of three consonants, a few from four, set into a pattern of vowels and added letters. Arabic grammarians name the patterns with the dummy root f-ʿ-l, "to do": faʿala is the pattern of a simple past verb, fāʿil of the one who does, mafʿūl of the thing done, mafʿal of the place of doing, fiʿāl, fuʿūl and afʿāl of many plurals. Put the root k-t-b into these moulds and you have kataba "he wrote", kātib "writer", maktūb "written, letter", maktab "office, desk", kutub "books". Put ṣ-n-ʿ, "to make", into them, and you have ṣanaʿa "he made", ṣāniʿ "maker, artisan", maṣnūʿ "made thing, artefact".
+
+The opening of the Decisive Treatise is a good field for root-hunting, because Averroes argues through words of one root. Take its first question, in the Wikisource text:
+
+> هل النظر في الفلسفة وعلوم المنطق مباح بالشرع، أم محظور، أم مأمور به
+
+"Is the study of philosophy and of the sciences of logic permitted by the Law, or forbidden, or commanded?" Find the roots.
+
+- **النظر an-naẓar** — article al-, then n-ẓ-r on the pattern faʿal: "looking, consideration, theoretical study". The same root gives nāẓir "onlooker" and manẓar "view".
+- **الفلسفة al-falsafa** — a loanword from Greek philosophia, treated as a root of four consonants, f-l-s-f; Arabic takes foreign words into its own system of patterns, and from it makes faylasūf "philosopher".
+- **علوم ʿulūm** — ʿ-l-m, "to know", in the plural pattern fuʿūl: "sciences". The singular ʿilm is on fiʿl.
+- **المنطق al-manṭiq** — n-ṭ-q, "to speak", on the pattern mafʿil, a noun of place or instrument: "logic", literally the instrument of speech, a calque on Greek logikē from logos.
+- **مباح mubāḥ** — b-w-ḥ, a weak root whose middle letter w turns into a long ā; the pattern mufʿal is the passive participle of the fourth form: "made permissible".
+- **محظور maḥẓūr** — ḥ-ẓ-r on mafʿūl: "forbidden".
+- **مأمور به maʾmūr bihi** — ʾ-m-r, "to command", on mafʿūl, with bihi "by it": "commanded".
+
+A few lines later Averroes uses the root ʿ-b-r three times in different patterns: اعتبارها iʿtibāruhā "their consideration"; the Qur'anic command he quotes, فاعتبروا يا أولي الأبصار, fa-ʿtabirū yā ulī l-abṣār, "so consider, you who have eyes", Qurʾān 59:2; and الاعتبار al-iʿtibār "consideration". The pattern iftiʿāl, with an added t after the first root letter, is the verbal noun of the eighth form, which you will learn in the fifth lesson.
+
+**How to find a root.** Strip, in order: the prefixed conjunctions and prepositions wa-, fa-, bi-, li-, ka-; the article al-; suffixed pronouns such as -hā "her, its", -hu "his", -hum "their"; endings of case, gender and number, -a, -āt, -ūn, -īn. Then strip the letters that belong to the pattern: an initial m- of participles and nouns of place, the t of forms V, VI and VIII, the st of form X, the long vowels ā, ī, ū and the alif of plurals such as afʿāl. Three consonants usually remain. When a root has w, y or hamza among its letters, the weak letter may vanish or change: qāla "he said" is q-w-l, and mubāḥ is b-w-ḥ.
+
+**Lane's Lexicon.** [Lane](../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM), like the Arabic dictionaries it translates, is arranged by root, not by spelling. Under ʿ-b-r on Perseus, the first sense of the first form is crossing — a river, a road — and the second form is used for interpreting a dream; the eighth form, iʿtabara, means "he became admonished, or reminded; he took warning, or example", with a reference to Qurʾān 59:2, and, in a second sense, "he compared what was unapparent with what was apparent", judging the hidden by analogy with the visible, from the source Lane marks O, or, from the Kulliyyāt of Abū l-Baqāʾ, "he considered the essential properties of things, and their modes of indication, in order that, by the consideration thereof, another thing, of their kind, might become known". Every sense is followed by the abbreviation of the Arabic dictionary it comes from: S for the Ṣiḥāḥ of al-Jawharī, K for the Qāmūs of al-Fīrūzābādī, TA for al-Zabīdī's Tāj al-ʿarūs. Lane gives sources, not definitions; you judge between them.
+
+**Its conditions.** The arrangement by root is the work of Arabic philology. In eighth-century Basra al-Khalīl ibn Aḥmad began the first dictionary, the Kitāb al-ʿAyn, ordered by roots and by the place of articulation of their letters; later lexicographers kept the root and changed the order, until al-Jawharī's Ṣiḥāḥ arranged roots by their last letter for the convenience of poets seeking rhymes. Edward William Lane, an Englishman who had lived in Cairo, worked there from 1842 with Egyptian scholars on the manuscripts of these dictionaries, above all Tāj al-ʿarūs, with the support of the Duke of Northumberland, who paid for the work and the printing. The Lexicon appeared in London from 1863; Lane died in 1876 with the letter qāf unfinished, and his great-nephew Stanley Lane-Poole published the rest from his notes, so the last letters are much thinner. For modern standard Arabic, learners use Hans Wehr's Dictionary of Modern Written Arabic, in copyright, also arranged by root.
+
+**Interpretation.** The usual account, from al-Khalīl to today's textbooks, makes the root the bearer of meaning and the pattern the bearer of grammatical function: a reader who knows the root and the pattern can guess the meaning of a word never seen before. For the readings here, that account works astonishingly often. The strongest rival, put by a number of modern linguists, holds that speakers learn and store words and stems, not abstract roots, and that meanings drift far from any common core: from k-t-b comes katība, "a squadron of cavalry", which no reader would guess from "writing". Lane's entry for ʿ-b-r supports both views at once. Crossing, tears, interpreting dreams and taking a lesson can be linked — passing from one thing to another — but the links are a story the dictionary tells, not a rule a reader can apply. Averroes's argument rests on one such link: he reads the Qur'an's iʿtibār, "taking a lesson", as the logician's iʿtibār, "inferring the hidden from the visible". The fourth reading and the investigation will ask whether the Arabic allows him that step.
+
+**Work.**
+
+1. Find the root and the pattern of every word in Averroes's first question above, and check each root in Lane.
+2. Make a table of ten words from k-t-b, ʿ-l-m and ṣ-n-ʿ, each with its pattern named on f-ʿ-l and its meaning.
+3. Read the whole Lane article on ʿ-b-r on Perseus and list its senses in order, with the sources for each.
+4. Find five words in Portuguese or Spanish that come from Arabic roots — algarismo, almoxarife, alfaiate, açougue, oxalá — and name the Arabic word and root for each, with a dictionary.
+5. Write three sentences on whether Averroes's two uses of iʿtibār are one sense or two, quoting Lane.
+
+**Shared foundations:** the Greek words that entered Arabic with the translation movement, falsafa and manṭiq among them, are followed in [The translation movement, al-Kindi and al-Farabi](../../../philosophy/medieval-philosophy/foundations/Translation-movement-al-Kindi-and-al-Farabi.lingua#r_SJ6T3ZXKQ97YP8RTXAKE0K1MGQ); the Arabic vocabulary of Persian is met again in [Persian for reading the sources](../../persian/Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+
+**Continue:** [Decline the noun — the article, case, gender, number and the broken plural](The-noun-and-the-article.lingua#r_FBFYR1WGAYHSM6A5FE6RE5Y4J4).
+
+**Return:** [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_EMWJTNXJJ5XVBBDXS9APJ96N3R

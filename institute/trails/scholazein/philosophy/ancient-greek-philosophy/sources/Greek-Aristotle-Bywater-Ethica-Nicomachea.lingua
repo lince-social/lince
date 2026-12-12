@@ -1,0 +1,16 @@
+Import "../languages/Ancient-Greek.lingua"
+
+Aristotelis Ethica Nicomachea — Ingram Bywater, Oxford Classical Text, 1894 (@grklang-src-bywater: 0, is #reference, #part-of @grklang-sources) { r_E0SGV92VBRBH1S27REN0ZE0KZS
+Ingram Bywater, ed. **Aristotelis Ethica Nicomachea**, recognovit brevique adnotatione critica instruxit. Oxford: Clarendon Press, 1894. Ancient Greek with a Latin critical apparatus.
+
+- Scan of a later reprint, with the apparatus, on the Internet Archive: [aristotelis00aristuoft](https://archive.org/details/aristotelis00aristuoft). Its verso reads "first published 1894, reprinted 1898" and lists reprints through 1957.
+- Transcription without the apparatus in the Perseus canonical-greekLit repository: urn:cts:greekLit:tlg0086.tlg010.perseus-grc2, also read on Perseus.
+
+**Licence:** the edition is in the public domain; the Perseus TEI file is under Creative Commons Attribution-ShareAlike 4.0.
+
+**Inspected on 12 December 2026:** the list of sigla, Kb Laurentianus LXXXI.11, Lb Parisiensis 1854, Mb Marcianus 213, Ob Riccardianus 46, Γ the medieval Latin translation, cited from the Paris printing of 1497, and Asp. Aspasius' commentary; the text and apparatus of 1097a15–1098a33, 1103a14–b2 and 1106b16–1107a8. At 1098a12–16 Bywater brackets a passage as "repetitio esse videtur eorum quae praecedunt", and records Susemihl's conjecture deleting οὐδὲ μία ἡμέρα at 1098a19. At 1107a1 he prints ὡρισμένῃ from Γ, Aspasius and Alexander of Aphrodisias, against ὡρισμένη in the manuscripts, and ᾧ from Aspasius, "and perhaps Alexander", against ὡς. The OCR of the apparatus is noisy; read the page images before you quote it.
+
+**How to use it:** the text for the sixth lesson, the fourth graded reading and the translation investigation.
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_E0SGV92VBRBH1S27REN0ZE0KZS

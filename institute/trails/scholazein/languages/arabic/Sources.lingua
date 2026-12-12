@@ -1,0 +1,51 @@
+Import "Arabic.lingua"
+Import "sources/Wright-Grammar-of-the-Arabic-Language.lingua"
+Import "sources/Lane-Lexicon-Perseus.lingua"
+Import "sources/Quranic-Arabic-Corpus-and-Tanzil.lingua"
+Import "sources/Mueller-Averroes-1859.lingua"
+Import "sources/Fasl-al-maqal-Arabic-Wikisource.lingua"
+Import "sources/Jamil-ur-Rehman-Decisive-Discourse.lingua"
+Import "sources/Discurso-decisivo-Hanania-in-Oliveira.lingua"
+Import "sources/Muqaddimah-Arabic-and-de-Slane.lingua"
+Import "sources/Muqaddimah-Khoury-Portuguese.lingua"
+Import "sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua"
+Import "sources/Farabi-Dieterici-1895.lingua"
+Import "sources/Avicenna-Isharat-Forget-1892.lingua"
+Import "sources/Muallaqa-and-Mutanabbi-Arabic-Wikisource.lingua"
+Import "sources/Nights-Arabic-Wikisource.lingua"
+Import "sources/UDHR-Arabic-United-Nations.lingua"
+
+Arabic sources — grammars, lexicons, texts, editions, translations and Brazilian resources (@arread-sources: 0, is #chapter, #part-of @arabic-for-sources) { r_W2D4FCTY582RQRXD7XJWSYH1RY
+The trail reads Arabic from one open reference grammar, one open dictionary, the Qur'an with a word-by-word analysis, open texts and editions of the authors other Scholazein trails assign, and published translations in English, French and Portuguese to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external; the trail keeps only addresses, quotations and the learner's own work.
+
+**Grammar, dictionary and the Qur'an.**
+
+- [A Grammar of the Arabic Language — W. Wright, third edition by W. Robertson Smith and M. J. de Goeje](sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z) — public domain; the reference grammar of the foundation lessons.
+- [An Arabic-English Lexicon — Edward William Lane, on the Perseus Digital Library](sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM) — Creative Commons Attribution-ShareAlike on Perseus; the dictionary of the trail.
+- [The Quranic Arabic Corpus, Tanzil and Quran.com — the text of the Qur'an with word-by-word analysis](sources/Quranic-Arabic-Corpus-and-Tanzil.lingua#r_JV8TX4XC8ETV87QZNC5AJ8TQ79) — the text, its recitation, a word-by-word analysis and translations in Portuguese and English.
+
+**Averroes's Decisive Treatise.**
+
+- [Philosophie und Theologie von Averroes — Marcus Joseph Müller's Arabic edition, Munich 1859](sources/Mueller-Averroes-1859.lingua#r_BJ1MFTDBG4D8QR2RSEY3MQWPWC) — the base text, from one Escorial manuscript.
+- [Faṣl al-maqāl — the Arabic Wikisource text of Averroes's Decisive Treatise](sources/Fasl-al-maqal-Arabic-Wikisource.lingua#r_FGW0HG3D0S1TWXEBAQA15M5T98) — a searchable digital text, collated against Müller in the methods lesson.
+- [A Decisive Discourse — Mohammad Jamil-ur-Rehman's English of Averroes, Baroda 1921](sources/Jamil-ur-Rehman-Decisive-Discourse.lingua#r_0KVRT2H4EQ4RM4ZWW1SZ7T8E0X) — the English translation of 1921, Project Gutenberg 65708.
+- [Discurso decisivo — Aida Ramezá Hanania's Portuguese, as recorded at USP and quoted by Oliveira](sources/Discurso-decisivo-Hanania-in-Oliveira.lingua#r_CQGQ27N93WH5A9Y93XH2FHJPQH) — the Brazilian translation of 2005, read through an open article until a library copy is in hand.
+
+**Philosophers and historians.**
+
+- [Al-Kindī's On First Philosophy and al-Ghazālī's Deliverance from Error — Arabic Wikisource texts](sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62) — open Arabic texts of the fifth, sixth and eighth lessons.
+- [Al-Fārābī's Virtuous City — Friedrich Dieterici's Arabic edition, Leiden 1895](sources/Farabi-Dieterici-1895.lingua#r_TNXZT3KW0ZQRCGRZZYD4X4ZAW4) — an edition from two manuscripts with its apparatus.
+- [Avicenna's Remarks and Admonitions — Jacques Forget's Arabic edition, Leiden 1892](sources/Avicenna-Isharat-Forget-1892.lingua#r_JFRFEJ9ZT2BZDF07QHH888PZMQ) — the flying man in the Arabic, with the variants of the manuscripts Forget used.
+- [The Muqaddimah — the Arabic on Wikisource, Quatremère's text and de Slane's French](sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W) — the Arabic by chapter, the Paris edition of 1858 and the French of 1863.
+- [Os Prolegômenos — José Khoury and Angelina Bierrenbach Khoury's Portuguese Muqaddimah, São Paulo 1958–1960](sources/Muqaddimah-Khoury-Portuguese.lingua#r_HVB1S30BQ1VDW798P2ZQRC7BVN) — the Brazilian translation of 1958–1960, named in an open article.
+
+**Poetry, narrative and modern standard Arabic.**
+
+- [The Muʿallaqa of Imruʾ al-Qays and al-Mutanabbī's Wā ḥarra qalbāh — Arabic Wikisource texts](sources/Muallaqa-and-Mutanabbi-Arabic-Wikisource.lingua#r_MZER55DRMPZARRSS64JB60YW3Y) — vocalised texts of the two poems of the third reading.
+- [Alf layla wa-layla — the Arabic Wikisource text of the Thousand and One Nights, first volume](sources/Nights-Arabic-Wikisource.lingua#r_4YJPCBJHGB53DHXR4SSASXF8DE) — the frame story in an Egyptian version, with its joins.
+- [The Universal Declaration of Human Rights in Arabic — United Nations](sources/UDHR-Arabic-United-Nations.lingua#r_ZJ5BPYAG7WFBKGXHQPCNZQACVZ) — an official modern text with versions in many languages.
+
+**Brazilian and Portuguese resources.** Portuguese translations used by the lessons are Helmi Nasr's and Samir El-Hayek's Qur'an, through the Qur'an record; Aida Ramezá Hanania's Decisive Treatise; José Khoury and Angelina Bierrenbach Khoury's Muqaddimah; and, in the literature trail's records, Mamede Mustafa Jarouche's Nights, Safa Jubran's Mahfouz and Michel Sleiman's Darwish, in [Modern Arabic and Persian writers in print](../../literature/persian-and-arabic-literature/sources/Modern-Arabic-and-Persian-in-print.lingua#r_6PSG0GTVV5BEF9E3E805M74J8H). The University of São Paulo teaches Arabic language and literature at its Faculty of Philosophy, Letters and Human Sciences, where several of these translators have worked.
+
+**Return:** [Arabic for reading the sources](Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_W2D4FCTY582RQRXD7XJWSYH1RY

@@ -1,0 +1,51 @@
+Import "../Ancient-Greek.lingua"
+
+Decline the third declension in John 1:12–14 and Aristotle's political animal (@grklang-third-declension: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG", #source "../../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua#r_2QAZWSY62DC6HC1S57Z799BZVW", #source "../../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V", #source "../../sources/Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua#r_WQP1P9YNMT0KP9NH0QCJW1NYAB", #greek-language-sources "Aorist-and-participle.lingua#r_NCDTAZJ8SBE0YFYMH1B7PGAHTV") { r_E7ZE7R2PK9C19P0H9313N6J3MA
+**Read:** [Peek, Ancient Greek I](../../sources/Ancient-Greek-Peek.lingua#r_1D87YRHMAM7FHZH3VCDY9JTHGX), module 13 on third-declension nouns, module 18 on the personal pronouns and the dative and accusative of respect, and module 26 on πᾶς, μέγας, πολύς, ἡδύς and ἀληθής. [Smyth](../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG), §240 on what the third declension includes, §245 on the nominative singular, §§256–259 for stems in a stop consonant, the neuters in -μα and the liquids and nasals, §262 on πατήρ and ἀνήρ, §§264–265 on stems in -ες, §268 on stems in ι such as πόλις, §§291–292 on adjectives like ἀληθής, and §1516 on the dative of respect. The rule that makes everything else easy: find the stem from the genitive singular, never from the nominative.
+
+**The source first.** John 1:12–14, from [Westcott and Hort](../../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua#r_2QAZWSY62DC6HC1S57Z799BZVW), is dense with third-declension nouns:
+
+> ὅσοι δὲ ἔλαβον αὐτόν, ἔδωκεν αὐτοῖς ἐξουσίαν τέκνα θεοῦ γενέσθαι, τοῖς πιστεύουσιν εἰς τὸ ὄνομα αὐτοῦ, οἳ οὐκ ἐξ αἱμάτων οὐδὲ ἐκ θελήματος σαρκὸς οὐδὲ ἐκ θελήματος ἀνδρὸς ἀλλ’ ἐκ θεοῦ ἐγεννήθησαν. Καὶ ὁ λόγος σὰρξ ἐγένετο καὶ ἐσκήνωσεν ἐν ἡμῖν, καὶ ἐθεασάμεθα τὴν δόξαν αὐτοῦ, δόξαν ὡς μονογενοῦς παρὰ πατρός, πλήρης χάριτος καὶ ἀληθείας·
+
+- **τὸ ὄνομα** — neuter, stem ὀνοματ-: genitive ὀνόματος. Neuters in -μα drop the final τ of the stem in the nominative (Smyth §258).
+- **αἱμάτων** — genitive plural of αἷμα, "blood", the same type: "from bloods", a plural the Vulgate keeps, "ex sanguinibus".
+- **θελήματος** — genitive singular of θέλημα, "will", again -ματ-.
+- **σαρκός, σάρξ** — stem σαρκ-; in the nominative κ and ς combine as ξ (Smyth §256, palatal stems).
+- **ἀνδρός** — genitive of ἀνήρ, "man, husband"; the stem loses its vowel in the weak cases (Smyth §262).
+- **πατρός** — genitive of πατήρ, the same pattern.
+- **χάριτος** — genitive of χάρις, stem χαριτ- (Smyth §257).
+- **μονογενοῦς** — genitive of the adjective μονογενής, stem μονογενεσ-: the σ between vowels was lost and ε-ος contracted to -ους (Smyth §§264, 292).
+- **πλήρης** — nominative of the same type of adjective, "full". Grammatically it should agree with something; it does not agree with δόξαν, which is accusative. Translators connect it with λόγος, or treat it as an indeclinable use found in koine. Keep this in mind.
+
+Now Aristotle, Politics 1.2, 1253a1–3 and 9–10, from [Ross's Oxford text on Perseus](../../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V):
+
+> ἐκ τούτων οὖν φανερὸν ὅτι τῶν φύσει ἡ πόλις ἐστί, καὶ ὅτι ὁ ἄνθρωπος φύσει πολιτικὸν ζῷον ... λόγον δὲ μόνον ἄνθρωπος ἔχει τῶν ζῴων·
+
+- **ἡ πόλις** — stem in ι (Smyth §268): πόλις, πόλεως, πόλει, πόλιν; plural πόλεις, πόλεων.
+- **φύσει** — dative of φύσις, the same type. Without a preposition it says in what respect or by what means something holds: "by nature" (Smyth §1516 on the dative of respect; Peek module 18).
+- **τῶν φύσει** — the article makes a noun of the phrase that follows (Smyth §1153): "of the things that exist by nature", a partitive genitive.
+- **πολιτικὸν ζῷον** — the adjective is neuter because ζῷον is neuter, though it describes ὁ ἄνθρωπος. The predicate is "a political animal", without article (Smyth §1150).
+- **λόγον** — accusative, object of ἔχει; μόνον agrees with it: "alone among animals, the human being has logos".
+
+**Its conditions.** The third declension is the oldest layer of the Greek noun, shared with Latin, Sanskrit and the other Indo-European languages: πατήρ, πατρός matches Latin pater, patris and Sanskrit pitā, pituḥ. Its variety is the result of sound changes over centuries, which is why learners meet it as a set of sub-types. Peek introduces it early, in module 13, so that the commonest nouns can be read from the start; Smyth arranges it by the sound at the end of the stem.
+
+The two texts come from different worlds. John's prologue, read in Greek-speaking churches across the eastern Mediterranean, speaks of birth "not of bloods nor of the will of the flesh nor of the will of a man" in a society where descent and lineage defined status. Aristotle lectured at Athens in the 330s and 320s BCE, a metic without citizen rights, in a Lyceum whose school collected constitutions of over a hundred Greek cities; the Politics we read are lecture notes edited after his death. The Oxford text on Perseus is W. D. Ross's of 1957.
+
+**Interpretation.** Two words of John 1:14 show how a single form can carry a theology. **ἐσκήνωσεν** is an aorist of σκηνόω, "pitch a tent, dwell in a tent", from σκηνή, "tent". The King James Version has "dwelt among us", the Tradução Brasileira "habitou entre nós", the Vulgate "habitavit in nobis". The usual reading treats it as a plain verb of dwelling. The strongest rival hears the tent: readers who knew the Greek Bible of the Jewish communities would think of the tabernacle in the wilderness, where God's glory, δόξα, dwelt among Israel, and the next clause, "we saw his glory", supports them. The Greek alone keeps both; a translator must choose whether to make the image visible.
+
+For Aristotle the case is grammatical. **πολιτικὸν ζῷον** is often translated "political animal", which sounds in English and Portuguese like an interest in elections. The adjective is built on πόλις: an animal whose nature is to live in a polis, a self-governing city. The rival translation "a creature of the city-state", or in Portuguese "um animal da pólis", keeps the noun visible at the cost of elegance. And μόνον ... τῶν ζῴων, "alone of animals", with λόγον, gives Aristotle's reason: speech that can state what is useful and harmful, just and unjust. A translator who renders λόγος here as "reason" and one who renders it as "speech" make different philosophical claims from one Greek word.
+
+**Work.**
+
+1. Decline σάρξ, ὄνομα, χάρις, ἀνήρ, πατήρ and πόλις in all cases and both numbers, starting from the genitive singular each time.
+2. Decline the adjective ἀληθής in all genders, and find two forms of it, or of a word like it, in John 1:14–17.
+3. Parse every noun and adjective of John 1:12–14. For πλήρης, write two sentences explaining the problem of agreement and how the King James Version and the Tradução Brasileira solve it by word order.
+4. Read Politics 1.2 1253a1–18 on Perseus and list every third-declension noun with its stem.
+5. Translate λόγον δὲ μόνον ἄνθρωπος ἔχει τῶν ζῴων twice, once with "reason" and once with "speech", and in Portuguese with "razão" and "fala" or "linguagem"; say which the next sentence of Aristotle supports.
+
+**Shared foundations:** the political animal is read as philosophy in [Aristotle: association, citizenship, and a good community](../../aristotle/Political-community.lingua#r_0NZK4NKSQVX9NMTAWRT2XNBATD); the Latin trail's lesson on [verbs and the third declension](../../../../languages/latin/foundations/Verbs-tenses-and-voice.lingua#r_8EX7ERNAG2PWZKH1JZCKYF2SEQ) shows the same declension in Latin; the [Sanskrit trail](../../../../languages/sanskrit/Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5) teaches the cousin forms.
+
+**Continue:** [Read the aorist and the participle in Xenophon and Socrates's story of the oracle](Aorist-and-participle.lingua#r_NCDTAZJ8SBE0YFYMH1B7PGAHTV).
+
+**Return:** [Conjugate the present system — present, imperfect and contract verbs in the opening of the Anabasis](Present-system-of-the-verb.lingua#r_9543JZVVGENG4XR2HM645C4W9P) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_E7ZE7R2PK9C19P0H9313N6J3MA

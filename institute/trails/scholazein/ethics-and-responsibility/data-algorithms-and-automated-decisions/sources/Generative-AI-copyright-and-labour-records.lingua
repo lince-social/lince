@@ -1,0 +1,19 @@
+Import "../Data-algorithms-and-automated-decisions.lingua"
+
+Generative AI — Thaler, the Copyright Office reports, the Beijing, London and Munich judgments, and the WGA agreement (@dataeth-src-generative: 0, is #reference, #part-of @dataeth-sources) { r_4B018Q4525AJ15B5QK1Y09MZ70
+- **Thaler v. Perlmutter**, No. 23-5233, United States Court of Appeals for the District of Columbia Circuit, argued 19 September 2024, decided 18 March 2025 — [opinion PDF](https://media.cadc.uscourts.gov/opinions/docs/2025/03/23-5233.pdf). English.
+- United States Copyright Office, **Copyright and Artificial Intelligence**: Part 1, *Digital Replicas*, 31 July 2024; Part 2, *Copyrightability*, 29 January 2025; Part 3, *Generative AI Training*, pre-publication version, 9 May 2025 — [Copyright Office AI page](https://www.copyright.gov/ai/). English.
+- Beijing Internet Court, **Li v. Liu**, judgment of 27 November 2023, on copyright in an image generated with Stable Diffusion. Chinese; English summaries exist.
+- High Court of England and Wales, **Getty Images (US) Inc and others v Stability AI Ltd**, judgment of 4 November 2025. English.
+- Landgericht München I, **GEMA v. OpenAI**, 42 O 14139/24, judgment of 11 November 2025 — [GEMA's announcement](https://www.gema.de/en/w/landmark-ruling-gema-against-openai). German and English.
+- Writers Guild of America, **Summary of the 2023 WGA MBA** — [WGA contract site](https://www.wgacontract2023.org/the-campaign/summary-of-the-2023-wga-mba). English.
+- Mary L. Gray and Siddharth Suri, **Ghost Work: How to Stop Silicon Valley from Building a New Global Underclass**, Houghton Mifflin Harcourt, 2019. English.
+
+**Licence:** the American opinion and Copyright Office reports are public-domain government works; the WGA summary is published by the union for its members and the public; the judgments of other courts are public; *Ghost Work* is under copyright.
+
+**Inspected on 12 December 2026:** the *Thaler* opinion, downloaded and its text extracted: the caption with the dates of argument and decision, the description of the Creativity Machine and "A Recent Entrance to Paradise", the registration application naming the machine as sole author, and the holding that the Copyright Act of 1976 requires all eligible work to be authored in the first instance by a human being, without reaching the constitutional question or Thaler's waived argument that he was the author. The Copyright Office's AI page was read for the dates and subjects of the three parts and its note that a final Part 3 is expected without substantive change; the reports themselves were not read, and their conclusions are given from the Office's summaries and the standard accounts. The Beijing, London and Munich judgments were not opened: their dates and holdings were checked against law-firm case trackers and GEMA's announcement found by a search, which report that the London court rejected Getty's secondary-infringement claim because Stable Diffusion did not store or embody copies of its works, and that the Munich court held memorised lyrics to be reproductions outside the text-and-data-mining exception. The American training decisions of June 2025 and the 2025 settlement are described from the standard accounts and were not read. The WGA summary was read for its whole section on artificial intelligence. *Ghost Work* was not opened. *Time*'s 2023 report on Kenyan data workers returned HTTP 406 to the download and was not read; it is cited from the standard accounts.
+
+**How to use it:** the lesson on [generative AI](../foundations/Generative-AI-authorship-and-labour.lingua#r_2CYGBBJPFVY69NRDJ949RF68BJ).
+
+**Return:** [Data and algorithms sources](../Sources.lingua#r_2SB8CFMJWNJVD8J645AQVZXFJZ).
+} r_4B018Q4525AJ15B5QK1Y09MZ70

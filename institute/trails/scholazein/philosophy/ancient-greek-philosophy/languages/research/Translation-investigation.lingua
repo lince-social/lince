@@ -1,0 +1,52 @@
+Import "../Ancient-Greek.lingua"
+
+Investigate — defend a translation of Aristotle's definition of virtue, Nicomachean Ethics 2.6, against Ross, Rackham and the Gutenberg version (@grklang-translation-investigation: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS", #source "../../sources/Greek-Burnet-Ethics-of-Aristotle-1900.lingua#r_KZD33R59MGNFN39D8HT6YN1NK0", #source "../../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua#r_0AAJFJ5G5G4QY62FEZSA12KMPF", #source "../../sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835", #source "../../sources/Greek-LSJ-Logeion-and-Wiktionary.lingua#r_2AZ5Q92V9BNYNV1P7122F89BCR", #source "../../sources/Greek-Grammar-Smyth.lingua#r_1HWQDW2XAJNQAXTWS9P0QT57DG") { r_8ZJYWC073SHQEM1QKCA404DNG2
+This is the independent investigation that completes the trail. You will make your own translation of Aristotle's definition of virtue and its context, establish the Greek you translate from the apparatus, and defend every contested choice against three published translations. The task is real: the definition is among the most quoted sentences of Greek philosophy, two words in it are disputed in the manuscripts, and the published versions follow different readings without telling their readers.
+
+**The passage.** Nicomachean Ethics 2.6, 1106b16–1107a8, from the claim that virtue aims at the intermediate to the statement that virtue is in substance a mean and, with regard to the best, an extreme. The definition itself is 1106b36–1107a2:
+
+> ἔστιν ἄρα ἡ ἀρετὴ ἕξις προαιρετική, ἐν μεσότητι οὖσα τῇ πρὸς ἡμᾶς, ὡρισμένῃ λόγῳ καὶ ᾧ ἂν ὁ φρόνιμος ὁρίσειεν.
+
+Learners who prefer another passage may run the same investigation on John 1:1–5, against the [King James Version, the Vulgate and the Tradução Brasileira](../../sources/Greek-John-translations-KJV-Vulgate-Traducao-Brasileira.lingua#r_WQP1P9YNMT0KP9NH0QCJW1NYAB) with [Westcott and Hort](../../sources/Greek-New-Testament-Westcott-Hort-Perseus.lingua#r_2QAZWSY62DC6HC1S57Z799BZVW); on Apology 21d, against Fowler, [Cary](../../sources/Socratic-dialogues-Cary.lingua#r_00000000000000000000001005) and [Nunes](../../sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW); or on Heraclitus Diels B1, against [Fairbanks](../../sources/Presocratics-Fairbanks.lingua#r_0CETPRSWH0WZT8335D8692RNJY) and [Burnet](../../sources/Early-Greek-Philosophy-Burnet.lingua#r_1DSKX3DB6E343PZHZABGATVK13), with its witnesses. The steps are the same.
+
+**Step 1 — establish the text.** Do not translate from a reading copy. Set side by side:
+
+- [Bywater's Oxford Classical Text](../../sources/Greek-Aristotle-Bywater-Ethica-Nicomachea.lingua#r_E0SGV92VBRBH1S27REN0ZE0KZS), in the scanned reprint with its apparatus, and the Perseus transcription of the same edition, which prints the text without the apparatus;
+- [Burnet's commentary of 1900](../../sources/Greek-Burnet-Ethics-of-Aristotle-1900.lingua#r_KZD33R59MGNFN39D8HT6YN1NK0), which prints its own text with notes.
+
+Two readings at 1107a1 are known before you begin. Bywater's apparatus gives ὡρισμένῃ from Γ, the medieval Latin translation, from the commentator Aspasius and from Alexander of Aphrodisias, against ὡρισμένη in the Greek manuscripts, codd.; and ᾧ from Aspasius, "and perhaps Alexander", against ὡς in the manuscripts. Bywater prints ὡρισμένῃ and ᾧ, the readings of the indirect tradition against every Greek manuscript he collated. Record what each reading does to the grammar:
+
+- ὡρισμένῃ, dative, agrees with μεσότητι: the mean is determined by reason. ὡρισμένη, nominative, agrees with ἀρετή or ἕξις: virtue is determined by reason.
+- ᾧ ἂν ... ὁρίσειεν, a relative clause in the dative: "by that by which the man of practical wisdom would determine it", so the wise man's reason is the instrument. ὡς ἂν ... ὁρίσειεν: "as the man of practical wisdom would determine it", so the wise man is the standard.
+
+Decide whether each difference changes the meaning, and say which text you adopt and why, citing Smyth for the construction of ἄν with the optative in a relative clause.
+
+**Step 2 — construe.** Write a grammatical analysis of 1106b16–1107a8: every finite verb with its subject, every participle with its noun, every article that makes a noun of an adjective, phrase or infinitive, and every genitive with its function. Pay particular attention to τῇ πρὸς ἡμᾶς, the attributive position taught in the second lesson with a prepositional phrase, and to τὸν λόγον τὸν τὸ τί ἦν εἶναι λέγοντα at 1107a6–7, where the article governs a whole clause.
+
+**Step 3 — translate.** Make your own version, in English or Portuguese. Then compare it with three published versions:
+
+- [Ross](../../sources/Greek-Ethics-translations-Ross-and-Rackham.lingua#r_0AAJFJ5G5G4QY62FEZSA12KMPF), Oxford 1908: "lying in a mean, i.e. the mean relative to us, this being determined by a rational principle, and by that principle by which the man of practical wisdom would determine it";
+- Rackham, Loeb 1926, on Perseus: "this being determined by principle, that is, as the prudent man would determine it";
+- the [Gutenberg translation introduced by J. A. Smith](../../sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835) on Project Gutenberg: "determined by reason, and as the man of practical wisdom would determine", with a note explaining that "the two are necessary, because since the reason itself may be perverted, a man must have recourse to an external standard".
+
+The decision points include at least these:
+
+1. **ὡρισμένῃ or ὡρισμένη** — Is the mean or the virtue determined by reason? Which reading does each translation follow, and how can you tell from the English?
+2. **ᾧ or ὡς** — Ross translates ᾧ; Rackham and the Gutenberg version translate ὡς. Burnet's commentary paraphrases: the mean is determined "by what the wise man would determine it by". What does each reading make of the relation between reason and the wise man?
+3. **λόγῳ** — "a rational principle", "principle", "reason". LSJ's article on λόγος begins with "computation, reckoning"; which sense fits ὁρίζω, "draw a boundary"?
+4. **ἕξις προαιρετική** — "a state of character concerned with choice", in Ross. Is προαιρετική "concerned with", "issuing in" or "proceeding from" choice?
+5. **ὁ φρόνιμος** — "the man of practical wisdom", "the prudent man". What does the Portuguese "o prudente" or "o homem sensato" add or lose?
+6. **καί** — "and", "that is". Does καί join two determinations or explain one by the other? The Gutenberg version's note says two; Rackham's "that is" says one.
+
+**Step 4 — test an alternative explanation.** A tempting explanation of the differences is that the three translators read the same Greek and differ only in English style. Test it. For each divergence, classify the cause as textual, a different Greek reading; grammatical, a different construal; lexical, a different sense of a word; or stylistic. If any divergence is textual, the hypothesis fails, and you must say which reading each translator followed. Rackham's Loeb printed a Greek text facing his English; where you can reach that printing, ask whether he translates the Greek he prints. Apply the same test to your own translation against Ross.
+
+**Evidence to preserve.** Keep, with the date you consulted each item: the Greek you adopted, with the source of every reading; Bywater's apparatus entry at 1107a1, transcribed with its sigla; Burnet's note; the LSJ articles you used, as retrieved; your construal; your translation in its first and final drafts; the comparison table; and the classification for step 4. Record the Internet Archive identifiers of the scans you read, since a later reader must be able to reopen the same pages. Do not store PDFs in the repository; store identifiers, quotations and your own work.
+
+**Step 5 — criticism and revision.** Give your draft and table to another reader, or put them aside for a week and reread as a critic. Revise at least one decision because of a counter-argument, and record what changed and why.
+
+**What counts as completion.** A translation of the whole passage; a text with every reading justified; a commentary of 1,200–2,000 words that defends at least four of the six decision points with grammatical and lexical evidence; the result of the step-4 test, stated as supported or refuted; and a record of the revision. This meets the independent level of the trail.
+
+**Shared foundations:** the philosophical stakes of the mean and the wise man are read in [Aristotle: practical wisdom, choice, and friendship](../../aristotle/Practical-wisdom-and-friendship.lingua#r_6RZXS4EJH55PRPW61MB33DTCNM); the dossier standard of the [study of a disputed reading](../../research/Philological-study.lingua#r_353E4E4WH3BWFHHJNZMPKBPEXF) applies to every Greek passage; the Latin trail's [translation investigation](../../../../languages/latin/research/Translation-investigation.lingua#r_38FNCSE2A3RBF2KGHGP69FXQG2) asks the same of Lucretius, and the comparison of translations is a method of [Literary history and comparative literature](../../../../literature/literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0).
+
+**Return:** [Read original texts with lexicon, grammar, apparatus and parallel translations](../Read-original-texts.lingua#r_1Q07KPDNG2JTY7HRWQY5H6T5MJ) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_8ZJYWC073SHQEM1QKCA404DNG2

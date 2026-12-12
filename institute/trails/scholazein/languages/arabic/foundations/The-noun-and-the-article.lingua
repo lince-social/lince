@@ -1,0 +1,47 @@
+Import "../Arabic.lingua"
+
+Decline the noun — the article, case, gender, number and the broken plural (@arread-noun: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W", #source "../sources/UDHR-Arabic-United-Nations.lingua#r_ZJ5BPYAG7WFBKGXHQPCNZQACVZ", #source "../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM", #arabic-for-sources "The-verb-perfect-imperfect-and-moods.lingua#r_AFMWK6HXK0WKPA3G000NSS6Z9Z") { r_FBFYR1WGAYHSM6A5FE6RE5Y4J4
+**Read:** [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume I, Part Second, II, "The Noun": the gender of nouns, pages 177–186; the numbers, with the dual, page 187, the sound plural, page 192, and the broken plural, pages 199–233, read for the main patterns; the declension of undefined and defined nouns and the diptotes, pages 234–252; the pronominal suffixes that denote the genitive, page 252; and the demonstrative pronouns and the article, page 264. Then the title and first sentence of the Muqaddimah's chapter on the vanquished, Book One, second section, chapter 23 in the [Arabic Wikisource text](../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W), and Article 1 of the [Arabic Universal Declaration of Human Rights](../sources/UDHR-Arabic-United-Nations.lingua#r_ZJ5BPYAG7WFBKGXHQPCNZQACVZ).
+
+**The source first.** An Arabic noun tells three things by its ending: whether it is definite, its case and its number. A noun is definite when it has the article al-, when a pronoun is suffixed to it, or when it is followed by a genitive. An indefinite noun takes the nunation, a final -n written as a doubled vowel sign: kitābun "a book", nominative. There are three cases. The nominative in -u marks the subject and the predicate; the accusative in -a the object, the adverbial and the predicate of kāna; the genitive in -i follows prepositions and nouns. A class of nouns called diptotes, many proper names and plurals among them, takes only -u and -a when indefinite.
+
+Gender is mostly visible: the feminine ending -a, written with the tāʾ marbūṭa ة and pronounced -at before a genitive or an ending, marks most feminine nouns and adjectives. Number has three values. The dual adds -āni, -ayni. The sound plurals add -ūna, -īna for male persons and -āt for most feminines. The broken plurals change the pattern inside the word: ḥāl "state" becomes aḥwāl, ʿāda "custom" becomes ʿawāʾid, ḥaqq "right" becomes ḥuqūq, ḥurr "free" becomes aḥrār. The broken plural must be learned with each noun; Lane and every dictionary give it.
+
+Now read the title of Ibn Khaldūn's chapter, in Wikisource's text:
+
+> في أن المغلوب مولع أبداً بالاقتداء بالغالب في شعاره وزيه ونحلته وسائر أحواله وعوائده
+
+fī anna l-maghlūba mūlaʿun abadan bi-l-iqtidāʾi bi-l-ghālibi fī shiʿārihi wa-ziyyihi wa-niḥlatihi wa-sāʾiri aḥwālihi wa-ʿawāʾidihi, "On the vanquished being always devoted to imitating the victor in his emblem, his dress, his creed and all his other conditions and customs".
+
+- **المغلوبَ al-maghlūba** — article and the passive participle of ghalaba "to overcome", on mafʿūl: "the one overcome". Accusative after anna "that", which you will meet in the sixth lesson.
+- **مولعٌ mūlaʿun** — indefinite, nominative, the predicate: "devoted, passionately attached".
+- **أبداً abadan** — an adverbial accusative with nunation: "always". The alif after it is the spelling of -an.
+- **بالاقتداءِ bi-l-iqtidāʾi** — preposition, article and genitive verbal noun: "in imitating".
+- **بالغالبِ bi-l-ghālibi** — the active participle on fāʿil, "the one who overcomes", genitive.
+- **شعارِه، زيِّه، نحلتِه shiʿārihi, ziyyihi, niḥlatihi** — three nouns in the genitive after fī, each made definite by the suffix -hi, "his"; niḥla is feminine, so its tāʾ marbūṭa is pronounced -t before the suffix.
+- **سائرِ أحوالِه وعوائدِه sāʾiri aḥwālihi wa-ʿawāʾidihi** — sāʾir "the rest of" governs two broken plurals, aḥwāl on afʿāl, ʿawāʾid on fawāʿil.
+
+Then a sentence of modern standard Arabic, Article 1 of the Declaration in the United Nations text:
+
+> يولد جميع الناس أحراراً ومتساوين في الكرامة والحقوق
+
+yūladu jamīʿu n-nāsi aḥrāran wa-mutasāwīna fī l-karāmati wa-l-ḥuqūq, "All human beings are born free and equal in dignity and rights". Jamīʿu "all" is the subject, nominative, and governs an-nāsi, genitive; aḥrāran is a broken plural in the accusative of state, and mutasāwīna a sound plural in the same case; al-karāma is feminine, al-ḥuqūq a broken plural. The grammar is the grammar of Ibn Khaldūn, six centuries later.
+
+**Its conditions.** The case endings were described and named by the grammarians of Basra and Kufa in the eighth century, above all by Sībawayh, a Persian by birth, whose Kitāb became the foundation of Arabic grammar. They wrote to protect the language of the Qur'an and the poets from the mistakes of converts and townspeople, for whom Arabic was a second language or a changing vernacular. The spoken dialects of today, Egyptian, Levantine, Gulf, Maghribi, have lost the case endings, and so do readers of modern standard Arabic in most situations, except in the Qur'an, in poetry and in formal speech. A printed book without vowels does not show them; the reader supplies them, or reads in pause, without them.
+
+**Interpretation.** Two disputes meet in this lesson. The first concerns the endings themselves. The grammarians' account holds that the Arabic of the Qur'an and the poets was spoken with full case endings. In 1906 Karl Vollers argued, in Volkssprache und Schriftsprache im alten Arabien, that the Qur'an was first recited in a western Arabian vernacular without them, and that the endings were added on the model of the poetry; most later scholars reject the thesis, pointing to the rhymes of the Qur'an and the metre of the poems, which need the endings, but the debate about what was spoken in seventh-century Mecca has not ended. The second dispute is one of reading. What is al-maghlūb, the vanquished, in Ibn Khaldūn's title: a class, "the vanquished peoples", or every person who is overcome? The Arabic article marks both the individual and the whole kind. De Slane's French, "Le peuple vaincu tâche toujours d'imiter le vainqueur", chooses the people. But Ibn Khaldūn's first sentence explains the rule by an-nafs, the soul, and de Slane, translating it as "Les hommes", adds a note: "Littéral. « l'âme. »" The chapter's examples go both ways — sons imitating fathers, Andalusians imitating their Christian neighbours. Decide, after the readings, whether Ibn Khaldūn's law is a law of societies explained by psychology or a law of psychology seen in societies.
+
+**Work.**
+
+1. Decline kitāb, madīna "city" and ḥāl in all three cases, indefinite, with the article and with the suffix -hu.
+2. Parse every noun in the chapter title and in Article 1: case, definiteness, gender, number, and the reason for each.
+3. Find the singulars of aḥwāl, ʿawāʾid, ḥuqūq and aḥrār in Lane, with the plural patterns named.
+4. Read the first sentence of Ibn Khaldūn's chapter in Wikisource, from والسّبب في ذلك to the first وانقادت إليه, and mark every noun's case.
+5. Compare de Slane's French of the chapter title with the Arabic, word by word, and list what he adds or leaves out.
+
+**Shared foundations:** Ibn Khaldūn's theory of group feeling and the cycle of dynasties is read in [Ibn Khaldun's Muqaddimah](../../../philosophy/medieval-philosophy/foundations/Ibn-Khaldun-Muqaddimah.lingua#r_PKDFAQ7PT4T505WX75H6WX63ZB); the case system of [Latin](../../latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q) and that of Arabic answer the same need with different means.
+
+**Continue:** [Conjugate the verb — perfect and imperfect, the moods and the passive in the story of Joseph](The-verb-perfect-imperfect-and-moods.lingua#r_AFMWK6HXK0WKPA3G000NSS6Z9Z).
+
+**Return:** [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_FBFYR1WGAYHSM6A5FE6RE5Y4J4

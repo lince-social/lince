@@ -1,0 +1,40 @@
+Import "../Persian.lingua"
+
+Read the Persian script aloud and parse the first couplet of the Shāhnāmeh (@faread-script: 0, is #chapter, #part-of @persian-for-sources, #source "../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54", #source "../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4", #source "../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2", #persian-for-sources "The-noun-and-the-ezafe.lingua#r_QKFAR5QNRKYHZ5VDKDDKAHD87Z") { r_0XZAY3S62C0CK6J7H180DJTBSE
+**Read:** [Forbes](../sources/Forbes-Grammar-of-the-Persian-Language.lingua#r_77RFBBQM2WGRADE6PJHJFMSB54), Section I, the alphabet, the vowels and the orthographical signs, pages 8–25. Then the first couplet of Ferdowsi's Shāhnāmeh on [Ganjoor](../sources/Ganjoor-texts-used.lingua#r_R4WZY2RXPXT1R033BSEEDBY4K4), with its recitation, until you can read it aloud from the script.
+
+**The source first.** Persian is written right to left in the Arabic alphabet of twenty-eight letters, with four more for sounds Arabic lacks: پ p, چ č, ژ ž and گ g. Most letters join to the next and change shape at the start, middle and end of a word; seven, ا د ذ ر ز ژ و, never join to the following letter. As in Arabic, the script writes the consonants and the long vowels, ā, i and u, and leaves the short vowels, a, e and o, unwritten. Several Arabic letters that stand for distinct sounds in Arabic are pronounced alike in Persian: ث س ص are all s; ذ ز ض ظ are all z; ت ط are t; ح ه are h. So the spelling of a word tells the reader at once whether it is Arabic: صبر sabr "patience" and ظلم zolm "oppression" are Arabic, and a Persian word almost never contains ص or ظ. Forbes gives the older pronunciation used in India in his day; the lessons give the modern pronunciation of Tehran, and note the classical one where the metre needs it: the classical language still distinguished long ō and ē, as in Dari today, so that classical šēr "lion" and šīr "milk" were different words.
+
+Read the first couplet of the Shāhnāmeh:
+
+> به نام خداوند جان و خرد / کز این برتر اندیشه بر نگذرد
+
+be nām-e xodāvand-e jān o xerad / k-az in bartar andiše bar nagzarad, "In the name of the Lord of soul and wisdom, beyond whom thought does not pass".
+
+- **به be** — "in, with, to", a preposition written apart in modern spelling and often joined in older books: بنام.
+- **نام nām** — "name", a cognate of Portuguese nome and English name. The unwritten -e after it is the ezāfe, studied in the next lesson: "the name of".
+- **خداوند xodāvand** — "lord, God", from xodā "God" and the suffix -vand; again the ezāfe -e: "lord of".
+- **جان و خرد jān o xerad** — "soul and wisdom"; و "and" is pronounced o after a consonant.
+- **کز k-az** — ke "that, which" joined to az "from": "from whom".
+- **این برتر in bartar** — "this higher", bartar the comparative of bar "high, above".
+- **اندیشه andiše** — "thought"; the final ه is silent, a written sign of the vowel -e.
+- **بر نگذرد bar nagzarad** — the verb bar gozaštan, "to pass beyond", in the present, third person singular, negative: na-gzar-ad, "does not pass". The prefix na- and the present stem gozar will be explained in the third lesson.
+
+**Its conditions.** The Arabic script came to Persian with Islam. Before the conquest of the seventh century, Middle Persian was written in the Pahlavi script, an Aramaic alphabet of very few letters and many ambiguities, mostly for Zoroastrian religious books and inscriptions. New Persian, written in Arabic letters, appears as a literary language in the ninth and tenth centuries at the courts of the Samanids in Bukhara and Samarkand, where poets such as Rudaki wrote it alongside Arabic. Ferdowsi, of Tus in Khorasan, worked on the Shāhnāmeh for some thirty years and finished it, by his own account, around 1010; it tells the history of Iran from the first king to the Arab conquest in some fifty thousand couplets. Later readers praised its Persian vocabulary, and modern nationalists, in Iran from the 1920s, made it a model of "pure" Persian.
+
+**Interpretation.** The invocation of the first couplet raises a question the learner can test with a dictionary. The usual reading hears in it a monotheistic invocation, like the Arabic basmala that opens Islamic books, translated into Persian words: "in the name of the Lord". The rival reading hears a more philosophical God: the Lord of jān "soul, life" and xerad "wisdom, intellect", whom thought cannot pass beyond, close to the intellect of the philosophers and to the Zoroastrian Wisdom, Mazdā. Ferdowsi praises xerad at length in the following sections. [Steingass](../sources/Steingass-Dictionary-DSAL.lingua#r_Y5C0Q6VEX8201KFTM6T7JAAFR2) gives xerad, page 453, as "Understanding, judgment, intellect, wisdom", with xerad-e noxostin, "the first or supreme intellect", the philosophers' First Intellect; and jān, page 352, as "Soul, vital spirit, mind; self; life", with an Avestan cognate. Read both entries whole, compare the basmala you read in the first Arabic lesson, and decide whether the couplet replaces it, translates it or answers it.
+
+**Work.**
+
+1. Write the Persian alphabet in its four positional forms; mark the seven letters that do not join forward and the four letters Arabic lacks.
+2. Transliterate the first five couplets of the Shāhnāmeh on Ganjoor, with the short vowels, and read them aloud with the recitation.
+3. Sort twenty words from those couplets into Persian and Arabic by spelling, and check each against Steingass, who marks Arabic words with A.
+4. Find five Persian words in the couplets that have relatives in Portuguese or English, and check the relationship in a dictionary.
+5. In 150 words, state the two readings of the first couplet and the evidence of the following couplets.
+
+**Shared foundations:** the Arabic script, letter by letter, in [Read the Arabic script aloud](../../arabic/foundations/Script-and-sounds.lingua#r_WHSGMKK34RR6ZGK1KVSDPRXF9Y); the poem in [Read Ferdowsi's Shahnameh](../../../literature/persian-and-arabic-literature/foundations/Ferdowsi-and-the-Shahnameh.lingua#r_AMGCBFMDWW7CPCNEYFFT75NMND); the empire Ferdowsi remembers in [Build an empire of many peoples: the Achaemenid Persian empire](../../../history/ancient-and-medieval-histories/iron-age/The-Achaemenid-Persian-empire.lingua#r_Q413C9WS15E01DTWRS73QCHVV7).
+
+**Continue:** [Read the noun, the plural and the ezāfe — Ferdowsi's invocation and Ḥāfeẓ's first ghazal](The-noun-and-the-ezafe.lingua#r_QKFAR5QNRKYHZ5VDKDDKAHD87Z).
+
+**Return:** [Persian for reading the sources](../Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+} r_0XZAY3S62C0CK6J7H180DJTBSE

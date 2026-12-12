@@ -1,0 +1,66 @@
+Import "Engineering-and-technology-responsibility.lingua"
+Import "sources/US-engineering-codes-NSPE-ASCE-IEEE.lingua"
+Import "sources/Order-of-the-Engineer-and-the-Canadian-Ritual.lingua"
+Import "sources/Engineering-Council-and-RAEng-Statement-of-Ethical-Principles.lingua"
+Import "sources/VDI-Ethische-Grundsaetze-des-Ingenieurberufs-2021.lingua"
+Import "sources/JSCE-Code-of-Ethics-for-Civil-Engineers.lingua"
+Import "sources/CONFEA-Resolution-1002-and-Lei-5194.lingua"
+Import "sources/Jonas-Imperative-of-Responsibility.lingua"
+Import "sources/Tay-Bridge-Court-of-Inquiry-1880.lingua"
+Import "sources/Quebec-Bridge-Royal-Commission-1908.lingua"
+Import "sources/NBS-Hyatt-Regency-walkways-report-1982.lingua"
+Import "sources/Rogers-Commission-Challenger-1986.lingua"
+Import "sources/Bhopal-Act-1985-and-the-Bhopal-litigation.lingua"
+Import "sources/IAEA-INSAG-7-Chernobyl.lingua"
+Import "sources/Fukushima-NAIIC-report-2012.lingua"
+Import "sources/Pinto-and-Volkswagen-records.lingua"
+Import "sources/Boeing-737-MAX-House-report-and-NTSB-comments.lingua"
+Import "sources/Grenfell-Tower-Inquiry-and-government-response.lingua"
+Import "sources/Rana-Plaza-and-the-International-Accord.lingua"
+Import "sources/Brazil-dam-safety-law-14066-2020.lingua"
+Import "sources/Whistleblower-laws-compared.lingua"
+Import "sources/Many-hands-Thompson-Nissenbaum-and-the-SEP.lingua"
+Import "sources/Product-liability-laws-compared.lingua"
+Import "sources/Precaution-Rio-Commission-EEA-and-Brazil.lingua"
+Import "sources/Accident-investigation-methods.lingua"
+
+Engineering responsibility sources — codes, inquiries, laws and the literature (@engresp-sources: 0, is #chapter, #part-of @engineering-and-technology-responsibility) { r_VHJ0FV7GPP0ZDC001MYYMWCS9N
+The trail is read in its primary documents: the codes of engineering societies and councils in the United States, the United Kingdom, Germany, Japan and Brazil; the reports of the inquiries into each case, from a court of inquiry of 1880 to a parliamentary committee of 2020; and the laws on whistleblowing, product liability, dam safety and precaution of several countries and of the European Union. A few works of philosophy and social science carry the arguments. Each record states what was inspected on 12 December 2026 and what was not.
+
+**Codes of the profession and their philosophy**
+
+- [United States engineering codes — NSPE, ASCE and IEEE](sources/US-engineering-codes-NSPE-ASCE-IEEE.lingua#r_EDN11MJ12ADXM73H88WX04KPAR)
+- [The Order of the Engineer and the Canadian Ritual of the Calling of an Engineer](sources/Order-of-the-Engineer-and-the-Canadian-Ritual.lingua#r_T2VYFDB7QXYKWRY3YWS86FWMNH)
+- [Engineering Council and Royal Academy of Engineering — Statement of Ethical Principles](sources/Engineering-Council-and-RAEng-Statement-of-Ethical-Principles.lingua#r_NTRZKQW5KZG2JAWBN3YRCDAK5F)
+- [VDI — Ethische Grundsätze des Ingenieurberufs, 2021](sources/VDI-Ethische-Grundsaetze-des-Ingenieurberufs-2021.lingua#r_81W1MCQRP9N174HGH0GEQMZQR8)
+- [JSCE — Code of Ethics for Civil Engineers](sources/JSCE-Code-of-Ethics-for-Civil-Engineers.lingua#r_G2BZV634YE4B2GG8ZV98KCWKTN)
+- [CONFEA Resolution 1.002 of 2002 and Law 5.194 of 1966](sources/CONFEA-Resolution-1002-and-Lei-5194.lingua#r_9Y601B5X85CRS7RY5DCXG5C6WX)
+- [Hans Jonas, The Imperative of Responsibility, with a Brazilian reading](sources/Jonas-Imperative-of-Responsibility.lingua#r_YNM02M4Q0RF0DHAB4CRYGMXJDE)
+
+**Inquiries into the cases**
+
+- [Tay Bridge disaster — Report of the Court of Inquiry, 1880](sources/Tay-Bridge-Court-of-Inquiry-1880.lingua#r_THY7CKFT6D71KF16SZPF60CKRT)
+- [Quebec Bridge — Report of the Royal Commission, 1908](sources/Quebec-Bridge-Royal-Commission-1908.lingua#r_EP09CB6TQS50SCVHW8Z5HR7KBM)
+- [NBS — Investigation of the Kansas City Hyatt Regency walkways collapse, 1982](sources/NBS-Hyatt-Regency-walkways-report-1982.lingua#r_CX06MWXNAN7ZV9C5TVK0NJWQZK)
+- [Report of the Presidential Commission on the Space Shuttle Challenger Accident, 1986](sources/Rogers-Commission-Challenger-1986.lingua#r_P1ZFPRQEPSA9S1AZD8G0C7K3FY)
+- [Bhopal — the Processing of Claims Act 1985 and the litigation that followed](sources/Bhopal-Act-1985-and-the-Bhopal-litigation.lingua#r_SXACVJ00020F7XFBCBQ35KDF7P)
+- [IAEA INSAG-7 — The Chernobyl Accident: Updating of INSAG-1, 1992](sources/IAEA-INSAG-7-Chernobyl.lingua#r_GHNKKA7DQGZ6J6NP5VETS7RS3D)
+- [Fukushima Nuclear Accident Independent Investigation Commission — report, 2012](sources/Fukushima-NAIIC-report-2012.lingua#r_WP8QZ7NYRYH45C6GFWY3KSY1A2)
+- [The Ford Pinto and Volkswagen diesel cases — court, regulator and scholarly records](sources/Pinto-and-Volkswagen-records.lingua#r_EE20J1V0NR4DQ29TZEAMFMSYG2)
+- [Boeing 737 MAX — the House committee report and the investigators of three states](sources/Boeing-737-MAX-House-report-and-NTSB-comments.lingua#r_7V1DMQPW7SD2G0WNDT5BM8TP26)
+- [Grenfell Tower Inquiry and the government response](sources/Grenfell-Tower-Inquiry-and-government-response.lingua#r_YMN5M3P263KE39AV7E8XGH322X)
+- [Rana Plaza and the International Accord for Health and Safety](sources/Rana-Plaza-and-the-International-Accord.lingua#r_66NPZNGM50EDN1J2E5GQF7N727)
+- [Brazil — Law 14.066 of 2020 on dam safety](sources/Brazil-dam-safety-law-14066-2020.lingua#r_HZKV7ETPYPQDT2QN63H9J2A3KQ)
+
+**Law and theory of the shared questions**
+
+- [Whistleblower laws compared — the European Union, Brazil, Japan, the United Kingdom and the United States](sources/Whistleblower-laws-compared.lingua#r_EGMSE4X1E9Z171Y3AVXCDWVEPE)
+- [Many hands — Thompson, Nissenbaum and the Stanford Encyclopedia of Philosophy](sources/Many-hands-Thompson-Nissenbaum-and-the-SEP.lingua#r_9QRN31BAR2HH80P2ECN9BH2653)
+- [Product liability laws compared — the European Union, Japan, Brazil and the United States](sources/Product-liability-laws-compared.lingua#r_STJ1CSPDJFV0NB8MFTP9R9T5X6)
+- [Precaution — Rio Principle 15, the European Commission, the EEA and Brazil](sources/Precaution-Rio-Commission-EEA-and-Brazil.lingua#r_EQF5E9PAA5NW89MNB4X7M1HXHS)
+- [Accident investigation methods — ICAO Annex 13, Rasmussen, Reason and Leveson](sources/Accident-investigation-methods.lingua#r_KJ0Q2SZKQX5R956E3MJYTPZF92)
+
+Two records already in Scholazein are used by the investigation: the [Mount Polley panel](../../geography-and-communities/political-ecology/sources/Mount-Polley-Review-Panel-2015.lingua#r_FPEF5ZYVED3ZXY2Z8C2W7TRTJ5) and the [Chamber of Deputies' Brumadinho inquiry](../../geography-and-communities/political-ecology/sources/CPI-Brumadinho-Camara-2019.lingua#r_RBW3DPVW8FEYHFG9D5CACN593H), both in political ecology.
+
+**Return:** [Responsibility in engineering and technology](Engineering-and-technology-responsibility.lingua#r_ZV74WTG06A5YMEAW5CZRGPW2VJ).
+} r_VHJ0FV7GPP0ZDC001MYYMWCS9N

@@ -1,0 +1,14 @@
+Import "../languages/Ancient-Greek.lingua"
+
+Plato — Burnet's Greek text and Fowler's translation on Perseus (@grklang-src-plato-perseus: 0, is #reference, #part-of @grklang-sources) { r_XEFF57GMM2VD6R7JC21PPMB9RN
+- **Greek:** John Burnet, ed. Platonis Opera. Oxford Classical Texts. Oxford: Clarendon Press. The Perseus TEI header gives 1905 for the volumes used here. Perseus canonical-greekLit: urn:cts:greekLit:tlg0059.tlg002 for the Apology, tlg003 for the Crito, tlg005 for the Cratylus and tlg006 for the Theaetetus.
+- **English:** Harold North Fowler, trans. Plato in Twelve Volumes, volume 1, Euthyphro, Apology, Crito, Phaedo, Phaedrus. Loeb Classical Library. Cambridge, MA: Harvard University Press; London: William Heinemann, 1914. Fowler's Theaetetus is in a later volume of the same series.
+
+**Licence:** Creative Commons Attribution-ShareAlike 4.0 for the Perseus TEI files; the printed texts are in the public domain.
+
+**Inspected on 12 December 2026:** the TEI headers and the Greek of Apology 17a, 20e–23c and 29b–30b, Crito 44d, 46b and 49a–e, Cratylus 402a and Theaetetus 152a–b; Fowler's English of Apology 21a–23b, 29d, Crito 46b and Theaetetus 152a.
+
+**How to use it:** the Greek of every Plato passage in the lessons and the second graded reading. Compare with the Portuguese bilingual [Apologia de Sócrates / Críton](Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW), whose Greek is Burnet's, and with [Cary](Socratic-dialogues-Cary.lingua#r_00000000000000000000001005) and [Jowett](Dialogues-Jowett.lingua#r_1AD7N0E0ZYZ07XSMQWSK5PA5X8).
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_XEFF57GMM2VD6R7JC21PPMB9RN

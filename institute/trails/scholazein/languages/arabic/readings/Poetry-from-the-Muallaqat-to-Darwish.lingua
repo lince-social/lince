@@ -1,0 +1,48 @@
+Import "../Arabic.lingua"
+
+Read Arabic verse — the Muʿallaqa of Imruʾ al-Qays, al-Mutanabbī and Darwish (@arread-poetry: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Muallaqa-and-Mutanabbi-Arabic-Wikisource.lingua#r_MZER55DRMPZARRSS64JB60YW3Y", #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM", #arabic-for-sources "../research/Translation-investigation.lingua#r_MHCN2WRV9072HJMARWTCQAKGR3") { r_WAQ3VATQ0REC3MF9943KVQ4TGM
+The third graded reading is verse, the hardest Arabic and the most admired. Arabic poetry is quantitative: its metres are patterns of long and short syllables, and every line of a poem ends on the same rhyme. A learner who can scan a line can usually vocalise it, because the metre rules out most readings.
+
+**Read:**
+
+1. [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume II, Part Fourth, "Prosody": the rhyme and the metres, with the ṭawīl and the basīṭ.
+2. Imruʾ al-Qays, the Muʿallaqa, the first ten lines, vocalised, in the [Arabic Wikisource text](../sources/Muallaqa-and-Mutanabbi-Arabic-Wikisource.lingua#r_MZER55DRMPZARRSS64JB60YW3Y), with William Jones's English of 1782 in [The Moallakát](../../../literature/persian-and-arabic-literature/sources/Moallakat-Jones-1782.lingua#r_XAZAC27ZA7DVN1ZKE19J66TRX2).
+3. Al-Mutanabbī, the qaṣīda to Sayf al-Dawla that begins وا حرّ قلباه, whole, thirty-eight lines, in the same [Wikisource text](../sources/Muallaqa-and-Mutanabbi-Arabic-Wikisource.lingua#r_MZER55DRMPZARRSS64JB60YW3Y).
+4. Mahmoud Darwish, one poem of Aḥada ʿashara kawkaban, Eleven Planets, 1992, in a library copy, with Michel Sleiman's Portuguese, [Onze astros](../../../literature/persian-and-arabic-literature/sources/Modern-Arabic-and-Persian-in-print.lingua#r_6PSG0GTVV5BEF9E3E805M74J8H), Tabla, 2021.
+
+**The source first.**
+
+*The metre.* Al-Khalīl ibn Aḥmad of Basra, in the eighth century, described the metres of Arabic poetry as sixteen circles of feet; the science is ʿarūḍ. A line, bayt, has two halves, each a hemistich. The ṭawīl, "the long", most used in the old odes, runs faʿūlun mafāʿīlun faʿūlun mafāʿilun in each half: short-long-long, short-long-long-long, and so on, with permitted variations. The basīṭ, "the spread", runs mustafʿilun fāʿilun mustafʿilun faʿilun. The rhyme falls on the last syllable of every line and stays the same through the whole poem: the Muʿallaqa rhymes in -li, al-Mutanabbī's qaṣīda in -mu.
+
+*Imruʾ al-Qays.* The ode opens at the ruins of a campsite:
+
+> قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ ومَنْزِلِ / بِسِقْطِ اللِّوَى بَيْنَ الدَّخُول فَحَوْملِ
+
+qifā nabki min dhikrā ḥabībin wa-manzili / bi-siqṭi l-liwā bayna d-dakhūli fa-ḥawmali, "Halt, you two, let us weep at the memory of a beloved and a dwelling, at Siqṭ al-Liwā between al-Dakhūl and Ḥawmal". The grammar is in the first two words. Qifā is a dual imperative of waqafa, "stop", addressed to two companions, a convention of the genre. Nabki, "let us weep", is a jussive, because it answers an imperative: "stop, so we may weep". Manzili and ḥawmali end in -i for the rhyme, the genitive lengthened. The place names are the poem's first memory: the ruined campsite, al-aṭlāl, opens most of the pre-Islamic odes. Read on to line 6: wa-inna shifāʾī ʿabratun muhrāqatun, "and my cure is a tear poured out", where ʿabra, "tear", comes from the root ʿ-b-r you studied in the second lesson, the root of crossing and of iʿtibār.
+
+*Al-Mutanabbī.* Written about 948 at Aleppo, the qaṣīda reproaches Sayf al-Dawla, the Ḥamdānid prince, for listening to the poet's rivals:
+
+> يَا أَعدَلَ النَّاسِ إِلاَّ فِي مُعامَلَتي / فِيكَ الخِصامُ وأَنتَ الخَصْمُ والحَكَمُ
+
+yā aʿdala n-nāsi illā fī muʿāmalatī / fīka l-khiṣāmu wa-anta l-khaṣmu wa-l-ḥakamu, "O most just of men, except in your dealings with me: the quarrel is over you, and you are the opponent and the judge". The elative aʿdal heads an iḍāfa, the vocative yā puts it in the accusative, and the second half is three nominal sentences in one line, with a pun on three words of the root kh-ṣ-m and ḥ-k-m. A few lines later the poet boasts: أَنا الَّذي نَظَرَ الأَعمَى إلى أَدَبي / وأَسمَعَتْ كَلِماتي مَن بِهِ صَمَمُ, "I am the one whose literature the blind have looked upon, and whose words have made the deaf hear" — a relative clause with alladhī after anā, and the returning pronoun in adabī, "my". And: الخَيْلُ واللّيلُ والبَيداءُ تَعرِفُني / والسَيفُ والرُمْحُ والقِرطاسُ والقَلَمُ, "the horses, the night and the desert know me, and the sword, the spear, the paper and the pen". The poem ends with its own name, هذا عتابك, "this is your reproach", ʿitāb.
+
+*Darwish.* The title of the collection, Aḥada ʿashara kawkaban, repeats the words of Joseph's dream in Sūra 12:4, "eleven stars", which you read in the narrative lesson. The poems are written in free verse, shiʿr at-tafʿīla, which keeps one foot of the classical metres and repeats it freely, without the fixed line or the single rhyme; the form was established by Nāzik al-Malāʾika and Badr Shākir al-Sayyāb in Iraq from 1947. Scan a page and find the foot.
+
+**Its conditions.** The pre-Islamic odes were composed and transmitted orally among the tribes of Arabia in the sixth century and written down by philologists of Kufa and Basra in the eighth and ninth, among them Ḥammād ar-Rāwiya, to whom the collection of the Muʿallaqāt is attributed. They became the canon by which grammarians and Qur'an commentators explained rare words. Al-Mutanabbī, born in Kufa in 915, lived by panegyric at the courts of Aleppo, Egypt and Persia, and was killed on the road in 965; his dīwān drew dozens of commentaries. Darwish, 1941–2008, born in Galilee, wrote in Haifa, Beirut, Tunis, Paris and Ramallah, and his readings filled stadiums.
+
+**Interpretation.** *The odes.* Are the Muʿallaqāt the genuine poetry of sixth-century Arabia? The usual answer, that of the medieval philologists, is yes: the transmitters collected what the tribes remembered. In 1925 David Samuel Margoliouth in Oxford argued that most of it was composed after Islam, and in 1926 Ṭāhā Ḥusayn, in Cairo, published Fī ash-shiʿr al-jāhilī, "On pre-Islamic poetry", arguing much the same from internal evidence; his book caused a public scandal and was withdrawn and revised. The strongest answer since has come from the study of oral poetry: formulaic composition, as in Homer and the South Slavic epics, would explain both the variants and the poems' survival without forgery. Compare the variants for the line you scan in Wikisource, Jones and a second edition, and decide what kind of text you are reading. *Al-Mutanabbī.* Is the boast arrogance, or the conventions of the reproach poem? The last line suggests an answer.
+
+**Work.**
+
+1. Scan the first two lines of the Muʿallaqa and the line يا أعدل الناس, marking long and short syllables and feet.
+2. Vocalise and translate lines 1–10 of the Muʿallaqa, and list every word you had to look up in Lane, with the line Lane quotes for it.
+3. Translate al-Mutanabbī's qaṣīda in prose, and mark the lines of reproach, of boast and of praise.
+4. Compare one poem of Darwish in Arabic with Sleiman's Portuguese: what happens to the repeated foot, the rhyme and the allusions to the Qur'an.
+5. Write 400 words on the authenticity debate, quoting two lines of the Muʿallaqa.
+
+**Shared foundations:** [Read the Mu'allaqat — the desert ode, its memory and its doubters](../../../literature/persian-and-arabic-literature/foundations/The-Muallaqat-and-the-desert-ode.lingua#r_QBCCFG61T6CF41J2H2Y75GG7KE); [Read Abbasid poetry — Abu Nuwas, al-Mutanabbi and the doubts of al-Ma'arri](../../../literature/persian-and-arabic-literature/foundations/Abbasid-poetry-and-al-Maarri.lingua#r_CW33FP964T70FZ79E7GXFAZ3FT); [Read modern Persian and Arabic writing](../../../literature/persian-and-arabic-literature/foundations/Hedayat-Farrokhzad-Darwish-and-Adonis.lingua#r_RE4BN944Q6F265G2NSVXD229MW); Persian metre, which grew from al-Khalīl's system, in [Persian for reading the sources](../../persian/Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+
+**Continue:** [Investigate — defend a translation of the opening of Averroes's Decisive Treatise against Jamil-ur-Rehman and Aida Ramezá Hanania](../research/Translation-investigation.lingua#r_MHCN2WRV9072HJMARWTCQAKGR3).
+
+**Return:** [Read the philosophers in Arabic](The-philosophers-prose.lingua#r_7PY8EHH5EFM48RP5RC5XF6B4JR) · [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_WAQ3VATQ0REC3MF9943KVQ4TGM

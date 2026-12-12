@@ -1,0 +1,46 @@
+Import "../Arabic.lingua"
+
+Read the construct chain, the iḍāfa, and the adjective that follows it (@arread-idafa: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Farabi-Dieterici-1895.lingua#r_TNXZT3KW0ZQRCGRZZYD4X4ZAW4", #source "../sources/Mueller-Averroes-1859.lingua#r_BJ1MFTDBG4D8QR2RSEY3MQWPWC", #source "../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W", #arabic-for-sources "Relative-clauses-and-conditionals.lingua#r_QJGYD8B8HKY4JSE8YSRVGYJNHC") { r_1X1JQVG4ASNKP1070MXQT0Y9Y1
+**Read:** [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume II, Part Third, I, B, "The Noun", 2, "The Government of the Noun": "The Status Constructus and the Genitive", with the genitive of restriction, of material and in place of apposition; in volume I, the relative adjectives, page 149, and the declension of defined nouns, page 247. Then three titles and one sentence: the title page of al-Fārābī's summary of the Virtuous City in [Dieterici's edition](../sources/Farabi-Dieterici-1895.lingua#r_TNXZT3KW0ZQRCGRZZYD4X4ZAW4), page 1; the title of the Decisive Treatise on page 1 of [Müller's edition](../sources/Mueller-Averroes-1859.lingua#r_BJ1MFTDBG4D8QR2RSEY3MQWPWC), viewed in the page images; and in the [Muqaddimah's chapter on the vanquished](../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W) the sentence that begins وانظر إلى كلّ قطر.
+
+**The source first.** Arabic says "the book of the man" by putting two nouns side by side: kitābu r-rajuli. The first noun, the muḍāf, "the one annexed", takes no article and no nunation, and can be in any case; the second, the muḍāf ilayhi, is always genitive and makes the first definite if it is definite itself. The whole construction is the iḍāfa, "annexation"; European grammars call it the construct state. Chains of three, four and more are common: māliki yawmi d-dīni, "Master of the Day of Judgement", Qurʾān 1:4, is three nouns, each the genitive of the one before.
+
+An adjective follows its noun and agrees with it in case, definiteness, gender and number; plurals of things, not persons, take a feminine singular adjective. Because nothing may come between the two terms of an iḍāfa, an adjective that describes the first term must wait until the chain has ended, and the reader decides by agreement which noun it belongs to. Two more noun types belong here: the relative adjective in -iyy, which turns a noun into an adjective of belonging, ʿarabiyy "Arab, Arabic", turkiyy "Turkish", yaqīniyy "certain"; and the elative afʿal, "more, most", which becomes a superlative when it heads an iḍāfa: aḥsanu l-qaṣaṣi, "the best of stories".
+
+Read the title of al-Fārābī's summary, as Dieterici printed it:
+
+> اختصار الابواب التي في كتاب المدينة الفاضلة تأليف ابي نصر محمد بن محمد بن طرخان بن اوزلغ الفارابي التركي
+
+ikhtiṣāru l-abwābi llatī fī kitābi l-madīnati l-fāḍilati, taʾlīfu Abī Naṣrin Muḥammadi bni Muḥammadi bni Ṭarkhāna bni Awzalagha l-Fārābiyyi t-Turkiyyi, "Summary of the chapters that are in the Book of the Virtuous City, composed by Abū Naṣr Muḥammad son of Muḥammad son of Ṭarkhān son of Awzalagh al-Fārābī the Turk".
+
+- **اختصار الابواب ikhtiṣāru l-abwābi** — iḍāfa: "the summary of the chapters"; abwāb is the broken plural of bāb "door, chapter".
+- **كتاب المدينة الفاضلة kitābi l-madīnati l-fāḍilati** — an iḍāfa of two nouns, then an adjective, al-fāḍila, "virtuous". It is feminine, genitive and definite, so it agrees with al-madīna, not with kitāb.
+- **تأليف ابي نصر taʾlīfu Abī Naṣrin** — "the composition of Abū Naṣr"; abū "father" has the genitive abī.
+- **بن ... بن bni ... bni** — "son of", the genealogy as a chain of iḍāfas.
+- **الفارابي التركي al-Fārābiyyi t-Turkiyyi** — two relative adjectives in -iyy, "of Fārāb, the Turk".
+
+Then Müller's title for Averroes:
+
+> كتاب فصل المقال وتقرير ما بين الشريعة والحكمة من الاتصال
+
+kitābu faṣli l-maqāli wa-taqrīri mā bayna sh-sharīʿati wa-l-ḥikmati mina l-ittiṣāl, literally "the book of the deciding of the discourse, and of the establishing of what there is between the Law and wisdom by way of connection". Kitāb governs two coordinated genitives, faṣl and taqrīr; mā "what" begins a clause.
+
+Then Ibn Khaldūn: وانظر إلى كلّ قطر من الأقطار كيف يغلب على أهله زيّ الحامية وجند السّلطان, wa-nẓur ilā kulli quṭrin mina l-aqṭāri kayfa yaghlibu ʿalā ahlihi ziyyu l-ḥāmiyati wa-jundi s-sulṭāni, "and look at every region of the regions, how the dress of the garrison and the troops of the sultan prevails over its people". Ziyy "dress" heads an iḍāfa whose genitive is two coordinated nouns, al-ḥāmiya and jund, and jund heads its own iḍāfa with as-sulṭān.
+
+**Its conditions.** Titles in rhymed iḍāfa chains were a convention of Arabic book culture: the rhyme maqāl–ittiṣāl in Averroes's title is deliberate, a piece of saj', rhymed prose, which announces the book's dignity. Al-Fārābī was remembered as "the Turk" because his family came from Fārāb on the Syr Darya, in Central Asia; he worked in Baghdad and spent his last years at the court of the Ḥamdānid Sayf al-Dawla in Aleppo, the patron of al-Mutanabbī. The summary Dieterici printed is preserved, as his apparatus states, in two manuscripts, one in the British Museum and one in the Bodleian, which he calls a and b. Müller's title comes from the single Escorial manuscript he used.
+
+**Interpretation.** What does faṣl al-maqāl mean? Faṣl, from f-ṣ-l, "to separate, to decide", can be the act of deciding — "the deciding of the question" — or, as the Qur'an says of itself, innahu la-qawlun faṣlun, 86:13, "a decisive word", the word that settles. The translators choose differently, as their titles show. George Hourani called his translation On the Harmony of Religion and Philosophy; Charles Butterworth, The Book of the Decisive Treatise Determining the Connection Between the Law and Wisdom; Jamil-ur-Rehman, A Decisive Discourse on the Delineation of the Relation between Religion and Philosophy; Aida Hanania, in Portuguese, Discurso decisivo. Three of them make faṣl an adjective, "decisive", which the iḍāfa permits only as a reading of sense, not of grammar; Hourani drops it and names the conclusion instead. A second choice hides in ḥikma, "wisdom": Averroes uses it for philosophy, and Butterworth keeps "wisdom", while Hourani and Jamil-ur-Rehman write "philosophy" and change sharīʿa, "the revealed Law", into "religion". Decide which translation keeps most of the Arabic title's structure, and which keeps most of its meaning; and note that the Wikisource text reverses the order of the two nouns, الحكمة والشريعة, against Müller's manuscript — a point to remember in the investigation.
+
+**Work.**
+
+1. Parse the three titles and Ibn Khaldūn's sentence word by word, marking each muḍāf and muḍāf ilayhi, and each adjective with the noun it agrees with.
+2. Build iḍāfa chains of three and four nouns: "the door of the house of the king's minister", "the book of the opinions of the people of the virtuous city".
+3. Make relative adjectives from Miṣr, Baghdād, Fārs, falsafa and ʿaql, and check them in Lane.
+4. List the English and Portuguese titles of the Decisive Treatise above, and translate the Arabic title yourself twice, once literally and once for a reader.
+
+**Shared foundations:** al-Fārābī's Virtuous City is read in [The translation movement, al-Kindi and al-Farabi](../../../philosophy/medieval-philosophy/foundations/Translation-movement-al-Kindi-and-al-Farabi.lingua#r_SJ6T3ZXKQ97YP8RTXAKE0K1MGQ); the Persian ezāfe, which does the same work in the opposite way, in [Persian for reading the sources](../../persian/Persian.lingua#r_TX9BNGTAJDW86ZKAB570AQN05Q).
+
+**Continue:** [Follow relative clauses and conditionals through al-Ghazālī's Deliverance from Error](Relative-clauses-and-conditionals.lingua#r_QJGYD8B8HKY4JSE8YSRVGYJNHC).
+
+**Return:** [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_1X1JQVG4ASNKP1070MXQT0Y9Y1

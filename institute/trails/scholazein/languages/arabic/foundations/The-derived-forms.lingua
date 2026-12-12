@@ -1,0 +1,55 @@
+Import "../Arabic.lingua"
+
+Recognise the derived forms of the verb, II to X, with their participles and verbal nouns (@arread-derived-forms: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62", #source "../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W", #source "../sources/Lane-Lexicon-Perseus.lingua#r_C16YWDDGHTP788TR90Y509VQKM", #arabic-for-sources "Nominal-and-verbal-sentences.lingua#r_BEEDRVPRT0Z43BV19XCEGS65GD") { r_JXFAKE660NYQ6120ZZFSVW779Z
+**Read:** [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume I, Part Second, "The Forms of the Triliteral Verb", the second to the tenth forms, pages 31–46; "The Derived Forms of the Strong Verb", page 63; the nomina verbi, page 110, and the nomina agentis et patientis, page 131, for the verbal nouns and participles of the derived forms. Then the paragraph of al-Kindī's On First Philosophy that begins وينبغي لنا أن لا نستحي, in the [Arabic Wikisource text](../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62), and the whole of the Muqaddimah's chapter on the vanquished, in [Wikisource](../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W).
+
+**The source first.** From one root Arabic makes up to ten common verbs, each by a fixed change to the simple verb, the first form. European grammars number them with Roman numerals; Arabic grammars name them by their pattern. Each form has its own imperfect, its own active and passive participle, beginning with mu-, and its own verbal noun. The meaning of a form is a tendency, not a law, but it is reliable enough to guess with.
+
+| Form | Perfect | Usual force | Example | Verbal noun |
+| --- | --- | --- | --- | --- |
+| II | faʿʿala | causative, intensive | ʿallama "to teach", from ʿalima "to know" | tafʿīl: taʿlīm |
+| III | fāʿala | doing with or to another | sāfara "to travel", bāyana "to differ from" | mufāʿala, fiʿāl |
+| IV | afʿala | causative | anzala "to send down", from nazala "to descend" | ifʿāl: inzāl |
+| V | tafaʿʿala | reflexive of II | taʿallama "to learn", tashabbaha "to make oneself like" | tafaʿʿul: tashabbuh |
+| VI | tafāʿala | reciprocal | tasāwā "to be equal to one another" | tafāʿul: tasāwin |
+| VII | infaʿala | passive, letting oneself be | inqāda "to submit, be led" | infiʿāl: inqiyād |
+| VIII | iftaʿala | reflexive, for oneself | iʿtabara "to take a lesson", iʿtaqada "to believe", iqtadā "to follow an example" | iftiʿāl: iʿtibār, iʿtiqād, iqtidāʾ |
+| IX | ifʿalla | colours and defects | iswadda "to turn black" | ifʿilāl |
+| X | istafʿala | asking for, finding something to be | istaḥsana "to find good, approve", istanbaṭa "to draw out" | istifʿāl: istiḥsān, istinbāṭ |
+
+You have already met several: anzalnāhu "we sent it down", form IV, in the story of Joseph; mubāḥ "permitted", the passive participle of form IV of b-w-ḥ, and iʿtibār, form VIII, in Averroes; mutasāwīna "equal to one another", the participle of form VI, in the Universal Declaration; and in the Nights, when the king sees his wife's betrayal, اسودت الدنيا في وجهه, iswaddat ad-dunyā fī wajhihi, "the world turned black in his face", form IX.
+
+Now read al-Kindī, writing to the caliph al-Muʿtaṣim in Baghdad:
+
+> وينبغي لنا أن لا نستحي من استحسان الحق، واقتناء الحق من أين أتى، وإن أتى من الأجناس القاصية عنا، والأمم المباينة
+
+wa-yanbaghī lanā an lā nastaḥiya min istiḥsāni l-ḥaqqi wa-qtināʾi l-ḥaqqi min ayna atā, wa-in atā mina l-ajnāsi l-qāṣiyati ʿannā wa-l-umami l-mubāyina, "It befits us not to be ashamed of approving the truth and acquiring the truth wherever it comes from, even if it comes from races remote from us and nations that differ from us".
+
+- **ينبغي yanbaghī** — imperfect of form VII of b-gh-y: "it is fitting".
+- **نستحي nastaḥiya** — subjunctive after an, form X of ḥ-y-y, "to feel shame"; the doubled weak root shortens.
+- **استحسان istiḥsān** — verbal noun of form X of ḥ-s-n: "finding good, approving". In law the same word names a method of preferring an equitable ruling to strict analogy; al-Kindī uses the ordinary sense.
+- **اقتناء iqtināʾ** — verbal noun of form VIII of q-n-y: "acquiring for oneself".
+- **أتى atā** — perfect of form I, "it came", in a general sense after min ayna "from wherever".
+- **القاصية al-qāṣiya** — active participle of form I of q-ṣ-w, feminine, "remote".
+- **المباينة al-mubāyina** — active participle of form III of b-y-n, "differing, set apart".
+
+Then Ibn Khaldūn's explanation of imitation. The vanquished soul, he says, تعتقد الكمال في من غلبها وانقادت إليه, taʿtaqidu l-kamāla fī man ghalabahā wa-nqādat ilayhi, "believes perfection to be in whoever has overcome it and to whom it has submitted": taʿtaqidu is form VIII, inqādat form VII. Later, المغلوب يتشبّه أبدا بالغالب, al-maghlūbu yatashabbahu abadan bi-l-ghālibi, "the vanquished always makes himself like the victor": form V. The chapter's argument moves through the derived forms of a few roots, gh-l-b, q-w-d, sh-b-h and q-d-w.
+
+**Its conditions.** The derived forms gave Arabic its power to make technical vocabulary, and the translators of Baghdad used it fully. When al-Kindī wrote, about 840, the circle of translators he gathered or supervised was turning Greek philosophy and science into Arabic with the patronage of the caliphs and of rich families; they needed words for abstractions and found them in the verbal nouns of the derived forms and in the abstract ending -iyya. Al-Kindī's prose shows the strain: long, repetitive, heavy with verbal nouns, written before a settled philosophical Arabic existed. It survives in a single manuscript in Istanbul, the source of every modern edition, including the text on Wikisource. Ibn Khaldūn, five centuries later and in the Maghrib, writes a supple prose in which the same forms are entirely at home.
+
+**Interpretation.** The usual reading takes al-Kindī's sentence as the charter of Arabic philosophy: truth is to be taken from the Greeks, though they are a remote people of another religion, because truth belongs to no nation. The paragraph that follows supports it, for it praises "those who brought us something of the truth". The strongest rival reading insists on the polemical setting. The paragraph goes on to attack "many of those who call themselves theorists in our time" who are "strangers to the truth" and crowned with its crowns without right, out of narrow understanding and envy; al-Kindī is defending his own standing at court against rivals, probably theologians, and the praise of the Greeks serves that defence. Read the rest of the paragraph in Wikisource and decide how much of the universal claim survives once the occasion is restored. The grammar matters: is wa-in atā "even if it comes", a concession, or "if it comes", a condition? Wright's chapter on conditional sentences, which you will read in the eighth lesson, decides it.
+
+**Work.**
+
+1. Make the table above for the roots ʿ-l-m, q-t-l and kh-r-j: perfect, imperfect, participles and verbal noun for every form that exists in Lane.
+2. Parse every verb, participle and verbal noun in al-Kindī's sentence and in the first two sentences of Ibn Khaldūn's chapter, naming root and form.
+3. Find iʿtaqada and istaḥsana in Lane and note their senses with sources.
+4. Translate al-Kindī's sentence into English or Portuguese, and then the next one, فإنه لا شيء أولى بطالب الحق من الحق.
+5. In 200 words, state the two readings of al-Kindī's paragraph and say which the rest of the paragraph supports.
+
+**Shared foundations:** al-Kindī and the translation movement are studied in [The translation movement, al-Kindi and al-Farabi](../../../philosophy/medieval-philosophy/foundations/Translation-movement-al-Kindi-and-al-Farabi.lingua#r_SJ6T3ZXKQ97YP8RTXAKE0K1MGQ); the passage of Greek terms into Arabic and Latin in [Trace a text through translation](../../../philosophy/medieval-philosophy/methods/Tracing-a-text-through-translation.lingua#r_MB11FNQ887T20RGV0923DX60CD).
+
+**Continue:** [Tell the nominal sentence from the verbal — kāna, inna and their sisters](Nominal-and-verbal-sentences.lingua#r_BEEDRVPRT0Z43BV19XCEGS65GD).
+
+**Return:** [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_JXFAKE660NYQ6120ZZFSVW779Z

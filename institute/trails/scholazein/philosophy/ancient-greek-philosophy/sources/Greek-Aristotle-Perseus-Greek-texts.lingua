@@ -1,0 +1,13 @@
+Import "../languages/Ancient-Greek.lingua"
+
+Aristotle — Ross's Oxford texts of the Metaphysics, Politics and Rhetoric on Perseus (@grklang-src-aristotle-perseus: 0, is #reference, #part-of @grklang-sources) { r_WGABNDH8ZRKKBWVKXB79FCKH4V
+W. D. Ross, ed. Oxford Classical Texts, Oxford: Clarendon Press: **Aristotle's Metaphysics**, 1924; **Aristotelis Politica**, 1957; **Aristotelis Ars Rhetorica**, 1959. Ancient Greek. In the Perseus canonical-greekLit repository as urn:cts:greekLit:tlg0086.tlg025, tlg035 and tlg038, and on Perseus.
+
+**Licence:** the Perseus TEI files are under Creative Commons Attribution-ShareAlike 4.0. The 1957 and 1959 printed editions may still be in copyright in some countries; Perseus distributes the transcriptions under the licence stated.
+
+**Inspected on 12 December 2026:** the TEI headers and the Greek of Metaphysics 1.1, 980a21–981a7; Politics 1.2, 1253a1–20; and Rhetoric 3.5, 1407b11–18, where Aristotle discusses the punctuation of Heraclitus.
+
+**How to use it:** the fourth and seventh lessons and the third graded reading.
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_WGABNDH8ZRKKBWVKXB79FCKH4V

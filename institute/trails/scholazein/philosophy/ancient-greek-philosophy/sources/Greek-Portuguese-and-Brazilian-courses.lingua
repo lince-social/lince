@@ -1,0 +1,18 @@
+Import "../languages/Ancient-Greek.lingua"
+
+Ancient Greek courses in Portuguese — Faculdades EST, UFU, UFPB, USP, the Portuguese Ministry of Education and Coimbra (@grklang-src-portuguese-courses: 0, is #reference, #part-of @grklang-sources) { r_V8E3DQ9TRHZ1SXRWZQVGSVY34E
+Courses that teach Ancient Greek in Portuguese, in Brazil and in Portugal.
+
+- Thiago A. Silveira. **Grego I** and **Grego II**. São Leopoldo: Faculdades EST, Núcleo de Educação a Distância, 2020; 125 and 131 pages. [Grego I](https://est.edu.br/wp-content/uploads/2024/01/LS_EAD_GREGO_I.pdf), ISBN 978-65-88074-32-9; [Grego II](https://est.edu.br/wp-content/uploads/2024/01/LS_EAD_GREGO_II.pdf), ISBN 978-65-88074-34-3. Creative Commons Attribution-NonCommercial-NoDerivatives 4.0. A course in New Testament Greek.
+- Universidade Federal de Uberlândia, Instituto de Filosofia. [Estudos Clássicos: Grego I](https://ifilo.ufu.br/system/files/conteudo/grego_i.pdf), syllabus of a 60-hour course for reading philosophical texts.
+- **Grego: teoria e prática**, fourth edition, a PDF in the [UFPB repository](https://repositorio.ufpb.br/jspui/handle/123456789/17754) whose file name gives the title and edition. The record could not be opened, so its authors and date are not confirmed here.
+- Henrique Graciano Murachco's thesis of 1998, volume 1, a PDF in the [USP digital library of theses](https://www.teses.usp.br/teses/disponiveis/8/8143/tde-09032023-174440/publico/1998_HenriqueGracianoMurachco_V1.pdf), found by a search and not opened.
+- Direção-Geral da Educação, Portugal. **Curso de grego antigo — iniciação I**, second edition. [PDF](https://www.dge.mec.pt/sites/default/files/Noticias_documentos/curso_de_grego_antigo_-_iniciacao_i_2.a_edicao.pdf).
+- Universidade de Coimbra. **Iniciação ao grego**, 1987. [Repository record](https://ap1.sib.uc.pt/handle/10316.2/2371).
+
+**Inspected on 12 December 2026:** the EST books, as text extracted from the PDFs: catalogue data, licence and contents. Grego I covers the alphabet and pronunciation, with accents, breathings, crasis, proclitics, enclitics and punctuation, nouns and the article, the second declension, verbs and prepositions, and the present indicative with personal pronouns; Grego II the future, demonstratives and relatives, the first declension and the imperfect, the third declension, the aorist, perfect and pluperfect, adjectives and indefinite pronouns, and the participle. Each unit ends with sentences from the New Testament. The UFU syllabus, whose bibliography names Ragon's Grammaire grecque, Maria Helena de Moura Neves's Curso de grego: propedêutica, 1985, and Maria da Eucaristia Daniellou's Curso de grego, second edition, 1957. Not reachable on 12 December 2026: the UFPB PDF returned an HTML page to curl and HTTP 500 to a second method, and its handle page an internal error; the Portuguese Ministry of Education PDF returned a gateway timeout, 504, and timed out again; the Coimbra repository did not connect.
+
+**How to use it:** a Portuguese-speaking learner may take the EST course alongside the first five lessons; its New Testament sentences fit the readings from John. The UFU syllabus shows how a Brazilian philosophy department sequences the same grammar.
+
+**Return:** [Ancient Greek sources — grammars, lexica, texts, editions and translations](../languages/Sources.lingua#r_1ZXD9VRFRPP887Z9J6QVNTD8JV) · [Ancient Greek for reading the sources](../languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_V8E3DQ9TRHZ1SXRWZQVGSVY34E

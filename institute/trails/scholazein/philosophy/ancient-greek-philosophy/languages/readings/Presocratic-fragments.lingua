@@ -1,0 +1,61 @@
+Import "../Ancient-Greek.lingua"
+
+Read the Presocratic fragments through their witnesses — Heraclitus's logos and river, Parmenides's two ways (@grklang-reading-presocratics: 0, is #chapter, #part-of @greek-language-sources, #source "../../sources/Presocratics-Fairbanks.lingua#r_0CETPRSWH0WZT8335D8692RNJY", #source "../../sources/Greek-Diels-Vorsokratiker-1903.lingua#r_GJWCN84DH7C67JZEASZMCKB8Q3", #source "../../sources/Early-Greek-Philosophy-Burnet.lingua#r_1DSKX3DB6E343PZHZABGATVK13", #source "../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN", #source "../../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V", #source "../../sources/Presocratics-Nova-Cultural.lingua#r_6ZA1ENV6PB59E6EGC7MCBS1782", #greek-language-sources "Aristotle-function-argument.lingua#r_QTKTGR7BAXNH9Q9F3Q9ZP3J3PS") { r_3T2EBBR4WPX1HWPACD762V8RB5
+**Read:** the Greek of Heraclitus and of Parmenides's poem in [Fairbanks, The First Philosophers of Greece](../../sources/Presocratics-Fairbanks.lingua#r_0CETPRSWH0WZT8335D8692RNJY), which prints Bywater's numbering for Heraclitus with the witness for each fragment and a short critical note, and Parmenides as continuous numbered lines. Check every fragment against [Diels, Die Fragmente der Vorsokratiker, 1903](../../sources/Greek-Diels-Vorsokratiker-1903.lingua#r_GJWCN84DH7C67JZEASZMCKB8Q3), whose B-numbers every later edition uses, and read [Burnet's Early Greek Philosophy](../../sources/Early-Greek-Philosophy-Burnet.lingua#r_1DSKX3DB6E343PZHZABGATVK13) for his translations and notes. In Portuguese, the [Os Pensadores volume](../../sources/Presocratics-Nova-Cultural.lingua#r_6ZA1ENV6PB59E6EGC7MCBS1782) edited by José Cavalcante de Souza gives fragments, doxography and commentary. Allow three weeks.
+
+**The source first.** No book by any Presocratic survives. What we call a fragment is a quotation in a later author, its witness, who had his own reasons to quote it and his own text. Learn to give every fragment three references: its Diels B-number, its number in the edition you read, and the witness.
+
+Heraclitus, in Fairbanks's numbering, which is Bywater's:
+
+> 1. οὐκ ἐμεῦ ἀλλὰ τοῦ λόγου ἀκούσαντας ὁμολογέειν σοφόν ἐστι, ἓν πάντα εἶναι.
+
+Diels B50; the witness is Hippolytus, Refutation of All Heresies 9.9, a Christian bishop of the early third century CE writing against heretics he thought were Heraclitean. Fairbanks's note shows that the manuscript of Hippolytus reads δόγματος, "opinion", where editors print Bernays's conjecture λόγου, and εἰδέναι, "to know", where they print Miller's εἶναι. The fragment's most famous word is an editor's.
+
+> 2. τοῦ δὲ λόγου τοῦδ’ ἐόντος αἰεὶ ἀξύνετοι γίνονται ἄνθρωποι καὶ πρόσθεν ἢ ἀκοῦσαι καὶ ἀκούσαντες τὸ πρῶτον.
+
+Diels B1; the witnesses are Sextus Empiricus, Against the Mathematicians 7.132, and in part Hippolytus and Aristotle. The dialect is Ionic: ἐμεῦ for ἐμοῦ, ὁμολογέειν uncontracted, γίνονται for γίγνονται. Here is the punctuation problem announced in the first lesson. Aristotle, Rhetoric 3.5, 1407b, in [Ross's text](../../sources/Greek-Aristotle-Perseus-Greek-texts.lingua#r_WGABNDH8ZRKKBWVKXB79FCKH4V), quotes this sentence and says: ἄδηλον γὰρ τὸ ἀεί, πρὸς ποτέρῳ δεῖ διαστίξαι, "it is unclear to which side one must punctuate 'always'". Either "this logos being always, men are uncomprehending", or "this logos being, men are always uncomprehending".
+
+> 92. τοῦ λόγου δ’ ἐόντος ξυνοῦ, ζώουσι οἱ πολλοὶ ὡς ἰδίην ἔχοντες φρόνησιν.
+
+Diels B2, from Sextus 7.133. Ξυνός is Ionic for κοινός, "common"; ὡς with the participle gives the way they live, "as though having a private understanding".
+
+> 20. κόσμον τόνδε τὸν αὐτὸν ἁπάντων οὔτε τις θεῶν οὔτε ἀνθρώπων ἐποίησε, ἀλλ’ ἦν αἰεὶ καὶ ἔστι καὶ ἔσται πῦρ ἀείζωον, ἁπτόμενον μέτρα καὶ ἀποσβεννύμενον μέτρα.
+
+Diels B30, from Clement of Alexandria, Stromateis 5.14; Fairbanks marks τόνδε with angle brackets as an editor's supplement to Clement's text. Note the three tenses of εἰμί and the middle participles of the sixth lesson, "kindling in measures and going out in measures".
+
+The river cluster shows how one saying becomes several fragments:
+
+- Fairbanks 41–42, Diels B91, from Plutarch, with its first half also in Plato's Cratylus 402a: ποταμοῖσι δὶς τοῖσι αὐτοῖσι οὐκ ἂν ἐμβαίης, "you could not step twice into the same rivers", a potential optative of the eighth lesson.
+- Diels B12, from the Stoic Arius Didymus as quoted by Eusebius, which Diels prints as the genuine form: ποταμοῖσι τοῖσιν αὐτοῖσιν ἐμβαίνουσιν ἕτερα καὶ ἕτερα ὕδατα ἐπιρρεῖ, "on those stepping into the same rivers, other and other waters flow".
+- Fairbanks 81, Diels B49a, from the Homeric Allegories of Heraclitus the grammarian: ποταμοῖσι τοῖσι αὐτοῖσι ἐμβαίνομέν τε καὶ οὐκ ἐμβαίνομεν, εἶμέν τε καὶ οὐκ εἶμεν.
+- Plato, Cratylus 402a, from [Burnet's text](../../sources/Greek-Plato-Burnet-and-Fowler-Perseus.lingua#r_XEFF57GMM2VD6R7JC21PPMB9RN): λέγει που Ἡράκλειτος ὅτι πάντα χωρεῖ καὶ οὐδὲν μένει, "Heraclitus says somewhere that all things move and nothing stays", an indirect statement of the seventh lesson, reporting rather than quoting.
+
+Parmenides, lines 33–40 in Fairbanks, Diels B2 and the first words of B3, witnessed by Proclus on the Timaeus and in part by Simplicius on the Physics:
+
+> εἰ δ’ ἄγ’, ἐγὼν ἐρέω, κόμισαι δὲ σὺ μῦθον ἀκούσας, αἵπερ ὁδοὶ μοῦναι διζήσιός εἰσι νοῆσαι· ἡ μὲν ὅπως ἔστιν τε καὶ ὡς οὐκ ἔστι μὴ εἶναι, πειθοῦς ἐστι κέλευθος, ἀληθείη γὰρ ὀπηδεῖ· ἡ δ’ ὡς οὐκ ἔστιν τε καὶ ὡς χρεών ἐστι μὴ εἶναι, τὴν δή τοι φράζω παναπειθέα ἔμμεν ἀταρπόν· οὔτε γὰρ ἂν γνοίης τό γε μὴ ἐόν· οὐ γὰρ ἀνυστόν· οὔτε φράσαις. τὸ γὰρ αὐτὸ νοεῖν ἐστίν τε καὶ εἶναι.
+
+This is epic hexameter in the language of Homer: ἐγών, μοῦναι, ἀληθείη, ἔμμεν for εἶναι, the optatives γνοίης and φράσαις without ἄν in the second. The goddess speaks; the subject of ἔστιν is never named. Fairbanks notes that at line 38 Simplicius reads παναπευθέα, "wholly unknowable", where he follows Proclus' παναπειθέα, "wholly unpersuasive".
+
+**Its conditions.** Heraclitus wrote at Ephesus and Parmenides at Elea in southern Italy around 500 BCE, in prose and in verse respectively, before Athens became the centre of Greek philosophy; both were read later by Plato and Aristotle, whose quotations and paraphrases already interpret them. The collections you read were made in Germany and Britain in the nineteenth century: Bywater's Heraclitus in Oxford in 1877, Diels's Fragmente in Berlin in 1903, which fixed the numbering, then Kranz's revisions. The Os Pensadores volume brought them into Brazilian Portuguese for a wide readership, and the [seminar on fragments and witnesses](../../research/seminars/Fragments-and-witnesses.lingua#r_2G2SQREBR27M8SP2KD6KGQKHP5) compares this tradition with Kirk, Raven and Schofield and other editions.
+
+**Interpretation.** Two problems turn on grammar.
+
+The first is the last sentence of the Parmenides passage. Fairbanks translates "for thought and being are the same thing", taking the two infinitives νοεῖν and εἶναι as the subject. The rival reading is Burnet's, following Zeller: he accents ἔστιν as "it is possible" and translates "for it is the same thing that can be thought and that can be". In a note he argues that it is "a grammatical anachronism" to make Parmenides use the infinitive as the subject of a sentence, and that he uses the active infinitive after εἶναι where we would use a passive one. The first reading makes Parmenides an idealist identifying thinking with being; the second makes him say only that what can be thought is what can be. Smyth's sections on the infinitive from the seventh lesson let you test Burnet's claim.
+
+The second is λόγος in Heraclitus. The usual reading, since the nineteenth century, takes it as a cosmic principle, the rational order of the world. Burnet translates "my Word"; Fairbanks "reason" in fragment 92 and, in fragment 1, "not on my authority, but on that of truth", noting that λόγος means "both discourse and the truth the discourse contains". The strongest rival reads it first as Heraclitus' own discourse, "this account" that he is giving, which the opening sentence of his book announces; the cosmic sense is then what the account is about. The demonstrative τοῦδε, "this logos here", and the contrast with ἐμεῦ, "me", in fragment 1 are the evidence each side must explain.
+
+**Work.**
+
+1. Make a table of the eight passages above with three columns: Diels number, Fairbanks or Bywater number, witness and date.
+2. Translate each fragment twice, punctuating Diels B1 in both of Aristotle's ways.
+3. Translate Parmenides lines 33–40 and annotate every Homeric form with its Attic equivalent.
+4. Read Hippolytus' or Sextus' context in translation where you can reach it, and write 400 words on how the witness's purpose shapes what is quoted.
+5. Decide between Fairbanks and Burnet on τὸ γὰρ αὐτὸ νοεῖν ἐστίν τε καὶ εἶναι in 300 words, using Smyth.
+6. In Portuguese: compare the Os Pensadores translation of B1 and B50 with your own and note how λόγος is rendered.
+
+**Shared foundations:** [Heraclitus: change, opposition, and intelligible order](../../presocratics/Heraclitus.lingua#r_5K10CZBC41P0MXC7M3M1NW8MKY) and [Parmenides: being, thought, and the force of an argument](../../presocratics/Parmenides.lingua#r_7HVRAJY7AF3178NEH1N8BF9NPV) read the same fragments as philosophy; the Classical Chinese trail's [entrance](../../../../languages/classical-chinese/Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8) faces a similar problem with sayings transmitted in later compilations.
+
+**Continue:** [Read Aristotle's function argument in the Nicomachean Ethics, with Bywater's apparatus](Aristotle-function-argument.lingua#r_QTKTGR7BAXNH9Q9F3Q9ZP3J3PS).
+
+**Return:** [Read Socrates's account of the oracle and the Crito's refusal to do wrong in Greek](Apology-and-Crito.lingua#r_N8QESAF38H00QR4VQMMQEQJPVB) · [Ancient Greek for reading the sources](../Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH).
+} r_3T2EBBR4WPX1HWPACD762V8RB5

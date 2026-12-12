@@ -1,0 +1,16 @@
+Import "../Data-algorithms-and-automated-decisions.lingua"
+
+Portuguese-language readings — Koerner on Zuboff, Sardinha on LGPD article 20, and the Brazilian editions of Zuboff and O'Neil (@dataeth-src-portuguese: 0, is #reference, #part-of @dataeth-sources) { r_2TG6PMVBQERGND41WFXCDYSAZG
+- Andrei Koerner, **"Capitalismo e vigilância digital na sociedade democrática"**, review of Shoshana Zuboff, *The Age of Surveillance Capitalism*, *Revista Brasileira de Ciências Sociais* 36, no. 105, 2021, e3610514, doi:10.1590/3610514/2020 — [SciELO](https://www.scielo.br/j/rbcsoc/a/3RSTj7mCYh6YcHRnM8QZcYD/). Portuguese.
+- Adriane Nascimento Celestino Sardinha, **"Direito à informação e à revisão de decisões informatizadas: uma análise da LGPD"**, *Res Severa Verum Gaudium* 6, no. 2, Porto Alegre, 2022 — [UFRGS journal page](https://seer.ufrgs.br/index.php/resseveraverumgaudium/article/view/121573). Portuguese.
+- Shoshana Zuboff, **A era do capitalismo de vigilância: a luta por um futuro humano na nova fronteira do poder**, translated by George Schlesinger, Rio de Janeiro: Intrínseca, 2020. Portuguese.
+- Cathy O'Neil, **Algoritmos de destruição em massa**, Santo André: Rua do Sabão, 2020, translation of *Weapons of Math Destruction*, Crown, 2016. Portuguese.
+
+**Licence:** SciELO articles are open under the journal's Creative Commons licence; *Res Severa Verum Gaudium* publishes under CC BY-NC 4.0; the two books are under copyright.
+
+**Inspected on 12 December 2026:** Koerner's review on SciELO, its metadata — author and affiliation at Unicamp, journal, volume, number, article number and DOI — and its opening paragraphs, which set the review in the first months of the pandemic and summarise Zuboff's account of surveillance capitalism as a mutation of information capitalism that turns human experience into behavioural data, and of the conditions of its emergence; the rest of the review was not read. Sardinha's article page, with its abstract on the rights to review and explanation and on the presidential veto that removed review by a natural person, the keywords, the citation and the licence; the PDF was not read. The two books were not opened: the Intrínseca edition's translator and year, and the Rua do Sabão edition's place, year and title, were confirmed from catalogue records and reviews found by a search, not from the publishers' own catalogues; the subtitle of the Zuboff translation follows the standard citation.
+
+**How to use it:** the lessons on [surveillance](../foundations/Surveillance-states-and-surveillance-capitalism.lingua#r_9A0E6Y359TCZEHN710KEK67KQ3), on [automated decisions in data-protection law](../foundations/Data-protection-law-and-automated-decisions.lingua#r_HNGM2WC8KN7AP9QATV509T0FGX) and on [fairness](../foundations/COMPAS-and-the-impossibility-of-fair-scores.lingua#r_XHC1CCPFDXYGNE6D08YHD91JF3).
+
+**Return:** [Data and algorithms sources](../Sources.lingua#r_2SB8CFMJWNJVD8J645AQVZXFJZ).
+} r_2TG6PMVBQERGND41WFXCDYSAZG

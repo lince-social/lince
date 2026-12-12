@@ -1,0 +1,43 @@
+Import "../Arabic.lingua"
+
+Follow relative clauses and conditionals through al-Ghazālī's Deliverance from Error (@arread-relatives-conditionals: 0, is #chapter, #part-of @arabic-for-sources, #source "../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z", #source "../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62", #source "../sources/Fasl-al-maqal-Arabic-Wikisource.lingua#r_FGW0HG3D0S1TWXEBAQA15M5T98", #source "../sources/Muqaddimah-Arabic-and-de-Slane.lingua#r_DBS735WRJX3NAPHPNR3GP9ME3W", #arabic-for-sources "../methods/Unvocalised-text-and-editions.lingua#r_FKJ3ERFQHGK2E5PG00TMWDX7QC") { r_QJGYD8B8HKY4JSE8YSRVGYJNHC
+**Read:** [Wright](../sources/Wright-Grammar-of-the-Arabic-Language.lingua#r_EV8S54RSSV7NE9CY2A49PBH20Z), volume I, "The Conjunctive (Relative) and Interrogative Pronouns", page 270; volume II, Part Third, II, B, "The Different Kinds of Sentences": "Relative Sentences", and "Conditional and Hypothetical Sentences", with fa- introducing the apodosis of a conditional sentence and la- introducing the apodosis of a hypothetical sentence; and in Part Third, I, the perfect and the jussive "in two correlative conditional clauses". Then al-Ghazālī's Deliverance from Error in the [Arabic Wikisource text](../sources/Kindi-and-Ghazali-Arabic-Wikisource.lingua#r_5CWAM2WV93F4HCAVFCPCATNP62), from فظهر لي أن العلم اليقيني to لم يحصل لي منه إلا التعجب, and the paragraph that begins حتى شفى الله تعالى من ذلك المرض; with Claud Field's English of 1909 in [The Confessions of al-Ghazali](../../../philosophy/medieval-philosophy/sources/Confessions-of-al-Ghazali-Field.lingua#r_37VB47SKD8MYFX2AKGY86ZVT64).
+
+**The source first.** *Relative clauses.* When the noun described is definite, the clause is introduced by a relative pronoun that agrees with it: alladhī, masculine, allatī, feminine, alladhīna, masculine plural, with dual forms. When the noun is indefinite, there is no pronoun at all; the clause simply follows, like an adjective. In both cases a pronoun inside the clause, the ʿāʾid or "returning" pronoun, points back to the noun whenever it is not the subject: al-kitābu lladhī qaraʾtuhu, "the book which I read it", and kitābun qaraʾtuhu, "a book I read". Mā "what, that which" and man "whoever, the one who" make clauses that stand alone as nouns.
+
+Re-read al-Ghazālī's definition from the sixth lesson: العلم اليقيني هو الذي ينكشف فيه المعلوم انكشافاً لا يبقى معه ريب. The first relative clause is introduced by alladhī, because its antecedent, "that", is definite, and fīhi, "in it", is the returning pronoun; the second clause, lā yabqā maʿahu raybun, "no doubt remains with it", follows the indefinite inkishāfan with no relative pronoun, and maʿahu points back to it.
+
+*Conditionals.* Arabic distinguishes possible conditions, introduced by in or idhā, from unreal ones, introduced by law. After in the verbs of both clauses may be perfect or jussive without any past meaning: in kataba kataba, "if he writes, he will write". Idhā, "when, if", takes the perfect. Law, "if it were the case that", takes the perfect, and its main clause usually begins with la-. When the main clause is not a verb that could stand directly after the condition — a nominal sentence, a command, a negation with lan or mā, a verb with qad — it begins with fa-. Man "whoever" also opens conditions.
+
+Now al-Ghazālī's test for certainty:
+
+> فإني إذا علمت أن العشرة أكثر من الثلاثة، فلو قال لي قائل: لا، بل الثلاثة أكثر من العشرة بدليل أني أقلب هذه العصا ثعباناً، وقلبها، وشاهدت ذلك منه، لم أشك بسببه في معرفتي
+
+fa-innī idhā ʿalimtu anna l-ʿasharata aktharu mina th-thalāthati, fa-law qāla lī qāʾilun: lā, bal ath-thalāthatu akthar ... bi-dalīli annī aqlibu hādhihi l-ʿaṣā thuʿbānan, wa-qalabahā, wa-shāhadtu dhālika minhu, lam ashukka bi-sababihi fī maʿrifatī. "For if I know that ten is more than three, then if someone said to me, No, three is more than ten, by the proof that I turn this staff into a serpent, and he turned it, and I witnessed it from him, I would not doubt my knowledge because of it." Two conditions are nested. The outer, idhā ʿalimtu, is real; the inner, law qāla, is unreal, and its main clause is lam ashukka, a negated past, without the la- that a positive main clause would take. The phrase in square brackets in the Wikisource text, من العشرة, is an editor's addition.
+
+A paragraph later, after two months of doubt, the cure:
+
+> فمن ظن أن الكشف موقوف على الأدلة المحررة فقد ضيق رحمة الله الواسعة
+
+fa-man ẓanna anna l-kashfa mawqūfun ʿalā l-adillati l-muḥarrarati fa-qad ḍayyaqa raḥmata llāhi l-wāsiʿata, "whoever thinks that disclosure depends on carefully formulated proofs has narrowed God's wide mercy". Man opens the condition; the main clause, with qad, needs fa-.
+
+Averroes uses the same machinery to sort cases in the Decisive Treatise: فإن كان موافقاً، فلا قول هنالك. وإن كان مخالفاً، طلب هنالك تأويله, "if it agrees, there is nothing to say; and if it differs, its interpretation is sought there". Ibn Khaldūn titles a chapter with a law in conditional form: في أنه إذا كانت الأمة وحشية كان ملكها أوسع, "that when a nation is savage its rule is wider".
+
+**Its conditions.** The Deliverance is written as a story of a mind, and al-Ghazālī tells it with the logician's tools he had learned and then turned on the philosophers in The Incoherence of the Philosophers, around 1095. The nested condition, the counter-example and the conditional definition are the habits of the madrasa disputation and of Avicenna's logic, which al-Ghazālī summarised in The Aims of the Philosophers before refuting them. His readers were scholars trained in law and theology, who knew these forms, and the book was copied widely; in the nineteenth century it was among the first works of Islamic thought printed and translated in Europe.
+
+**Interpretation.** How does al-Ghazālī end his doubt? The usual reading, encouraged by the book's later chapters on Sufism, says that he abandons reason for mystical illumination: the light "cast into the breast" replaces proof. The rival reading looks at what the light restores. The Arabic says that the necessary truths of reason, aḍ-ḍarūriyyāt al-ʿaqliyya, "returned, accepted and trusted", and that this happened "not by arranging a proof", bal bi-nūrin qadhafahu llāhu fī ṣ-ṣadri, "but by a light that God cast into the breast". Nūrin is indefinite, so qadhafahu llāhu is a relative clause without a pronoun: "a light God cast". On the rival reading the light gives back trust in first principles, which no proof can give, and reason resumes its work. The next sentence matters: wa-dhālika n-nūru huwa miftāḥu akthari l-maʿārifi, "and that light is the key to most kinds of knowledge". Field's English, "the light which illuminates the threshold of all knowledge", turns "most" into "all" and "key" into "threshold", and it renders the man-condition above as "To suppose that certitude can be only based upon formal arguments is to limit the boundless mercy of God", turning kashf, "disclosure", into "certitude". Decide whether Field's choices push the text toward the first reading.
+
+**Work.**
+
+1. Mark every relative clause in the two paragraphs, its antecedent, whether the antecedent is definite, and its returning pronoun.
+2. Mark every condition: particle, tenses, and whether the main clause has fa- or la-, and why.
+3. Write three sentences of your own with in, idhā and law, and translate them.
+4. Translate the paragraph that begins حتى شفى الله تعالى, and compare Field sentence by sentence; list each place where he adds, omits or changes a construal.
+5. In 250 words, argue for one of the two readings of the light, citing the Arabic of at least three clauses.
+
+**Shared foundations:** al-Ghazālī's sceptical crisis and its place in the dispute with the philosophers are read in [Al-Ghazali's challenge and Averroes's answer](../../../philosophy/medieval-philosophy/foundations/Al-Ghazali-and-Averroes.lingua#r_VA3WW0N3XQTAT0WTAK0XPQXMRB); conditionals in another case language in the [Latin trail](../../latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+
+**Continue:** [Read an unvocalised text and establish it — vowels, manuscripts, printed editions and their apparatus](../methods/Unvocalised-text-and-editions.lingua#r_FKJ3ERFQHGK2E5PG00TMWDX7QC).
+
+**Return:** [Arabic for reading the sources](../Arabic.lingua#r_YBGHHMA0BY8ZF2K3GMPCQZ5JYT).
+} r_QJGYD8B8HKY4JSE8YSRVGYJNHC

@@ -46,11 +46,13 @@ Keep measurements with the revision, build profile, hardware, workload, counters
 
 ## Coding pass
 
-The 75 stage headings cover 85 numbered stages. The shared numerical review groups eleven stages. **Coded** marks 56 headings where the implementation or measurement tools changed. **Verification** marks 19 where an existing path needs to be exercised. No builds, tests or reference measurements have been run for this pass. The paragraphs after each status describe what to verify. Keep failures and resulting fixes with the same stage.
+The 75 headings cover 85 numbered stages. The shared numerical review groups eleven stages. **Coded** marks 57 headings covering 67 stages with implementation or measurement changes. **Verification** marks 18 stages with an existing path to exercise. The follow-up covers the four partial implementations (051, 092, 095, 132), the four decisions that previously held up coding (040, 059, 060, 122) and the comparison limit for 175. All 62 stages previously independent of those decisions have an implementation in source. No builds, tests or reference measurements have run for either coding pass. Record failures and fixes under the stage that exposed them.
 
-Start the next pass with the main workspace and the `measure` feature. Check Stage shaders, native worker registration, journal reopen and store migration 0052 before interpreting any timings. Keep the existing native cases for the edit panel geometry, Protein filter selection and readable glyphs in the interface run. Review the stale Signal and wiring expectations in 075a and 116. Resolve and build the six optional packages in 059 separately. Preserve scratch profiles throughout. Report missing devices, grants, data or dependencies against their own stage.
+Start the next pass with the main workspace and the `measure` feature. Check Stage shaders, native worker registration, journal reopen and store migration 0052 before interpreting any timings. Keep the existing native cases for the edit panel geometry, Protein filter selection and readable glyphs in the interface run. Review the stale Signal and wiring expectations in 075a and 116. Resolve and build the six CAD adapters in 059 and the S3 worker in 122 separately. Keep all build outputs inside the repository’s `target/` directory. Preserve scratch profiles throughout. Report missing devices, grants, data or dependencies against their own stage.
 
-The owner's remaining decisions affect the atlas and rights in 040, the kernel and IFC scope after 059, and the target architecture in 122. The deposited comparison in 135 needs an independently sourced reference. The measurements in 110 require the operator to set the limits and record what happened.
+Use the approved fixtures and bounds below. The remaining kernel choice depends on measured results from 059. Keep the native bracket evaluator active until then. Record any unavailable operation, refusal or failed comparison before recommending a production dependency.
+
+Keep 005a, 026, 110 and 112 under the owner’s supervision on physical Park. Use temporary device grants for 094 and 099 and a five-second microphone grant for 187. For 012, 041, 057, 092, 093, 095 and 109, start with synthetic data and isolated identities. A live run needs an explicit session grant and a spending limit set with the provider. The app bounds requests. It cannot enforce the account bill or recall material already sent.
 
 ## Budgets
 
@@ -140,9 +142,9 @@ Edit two of three copies, save and reopen. Compare package IDs, scale, colour an
 
 ### 040 · Annotate a structure on an anatomical reference
 
-**Coded.** Annotated arm reference accepts a local `lince-anatomy 1` pack or converts up to 4 MiB of `lince-arm-segments 1` JSON. The owner still needs to choose a licensed atlas. Register its labeled surface samples in the Shoulder and Elbow rest frames before import. Preserve the source geometry separately. The converter fits one enclosing capsule per structure and keeps the source digest, attribution and controls. Check coverage, ambiguous overlaps and note anchors against the original data.
+**Coded.** In Annotated arm reference choose Pin BodyParts3D arm. The ten original left-arm meshes, FMA labels, hashes and [CC BY 4.0 attribution](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html) are in `institute/assets/bodyparts3d/`. The [BodyParts3D 4.0 archive](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html) supplies the reduced meshes. Registration uses bone ends to align the upper arm and forearm separately to Shoulder and Elbow. The fit is approximate.
 
-`crates/interface/src/driver/anatomy_reference.rs` has a temporary-file example with five generated capsules. Use `anatomy_reference/local.rs` for the persistent item. Obtain the owner's atlas and licence choice before packaging a single segmented upper arm and forearm region. Pin the source, attribution, detail revision and structure-to-control mapping in the existing `lince-anatomy 1` format.
+Compare the side and top mesh views with the fitted picking capsules. Inspect coverage, overlaps and private anchors at the elbow and at the ends of the selected structures. Reopen the pinned revision and check source digest, attribution and mapping. The five generated capsules in `crates/interface/src/driver/anatomy_reference.rs` remain a separate control. The local pack and segment importer in `anatomy_reference/local.rs` remain available.
 
 Check the journal retains the annotations across a fresh start. Find the same structure from the side and top, annotate it, hide detail, pose the arm and reopen. Recover the note at its anchor, keep private notes out of Fiote's view, return Missing on uncovered anatomy and Ambiguous between neighbours.
 
@@ -164,7 +166,7 @@ Check six indices per atom in submitted data and compare the disc radius to its 
 
 ### 051 · Open a protein as its own workspace
 
-**Coded.** The PDBx view reuses the packed atom draw and offers an opt-in generated million-site input. `Stage::submitted_atoms` reports positioned rows in the fitted view and aligned allocations, excluding shared targets. Measure occlusion separately, verify GPU bytes and time the orbit and reopen.
+**Coded.** The PDBx view offers a generated million-site input. Count visible atoms uses the submitted camera and packed rows to reconstruct the depth and winning atom ID at each pixel on CPU. It reports distinct visible sites, occluded sites, clipped sites, sites too small to hit a pixel centre and missing positions. Compare its frame serial and counts with the submitted World layer before interface composition. Check GPU edge rounding and depth ties separately. Measure performance with the optional count off.
 
 `protein_residue_and_alternate_identity_survive_source_reorder` in `crates/specimen/tests/exchange.rs` covers identity. Reuse 049 for large PDBx structures. Keep source text and selection keys off the GPU. Generate a million-atom mmCIF for the test and count actual GPU bytes including alignment and any per-atom auxiliary buffers. Require less than 16 bytes per atom. Orbit at 60 Hz on the reference machine, count visible atoms and missed frames, and check that residue selection still resolves to the source after reopen.
 
@@ -218,7 +220,7 @@ Map k to at most 400 lm, hold it, lose focus and save. Reopen with a fresh bindi
 
 ### 092 · Generate an editable scene candidate from a prompt
 
-**Coded.** Generate a scene sends a bounded job to the chosen Fiote conversation. Deterministic seeding is unconfirmed. Inspect the actual payload, repair count, landmark and refusals with a configured provider.
+**Coded.** Generate a scene checks the configured Fiote adapter before offering a sampling seed. Record the adapter, whether the request could carry the seed, observed operations and repairs. No adapter guarantees repeatability. Compare two opt-in requests with identical inputs, inspect the outgoing payload and record differences even when the endpoint accepts the seed. Exercise double submission, revocation and close during a pending call.
 
 `crates/interface/src/driver/scene_candidate.rs` exercises `ScriptedWorker`. Exercise the Fiote-backed worker in Generate a scene through the existing job and validation in `crates/journal/src/model/generation.rs`. Report the provider's actual operations and seed support. Send only the prompt, units, target box, permitted assets, retained landmarks, seed and prior failures allowed for the job.
 
@@ -254,17 +256,19 @@ Run `crates/worker/tests/b53.rs` with cgroup delegation, Landlock and seccomp av
 
 Use a permitted STEP file in millimetres, up to 32 MiB. Every worker checks the same dimensions, operation list and STEP digest. Keep an unsupported adapter operation separate from a kernel refusal. The truck family measures STEP repair by splitting closed edges and faces. Its mesh volume error comes from two levels of refinement. These three adapters lack cross-rebuild face correspondence, a dimensional constraint solver, fillets and hidden-line output. Only the brepkit adapter attempts the conflicting width through a constraint solver. Arris exposes cooperative cancellation. Inspect native face maps in 060 wherever available. Exercise cancellation and crash recovery from outside the worker. An unavailable result supplies no evidence about recovery or IFC support.
 
-The in-house bracket evaluator already covers the sketch and preview. Keep the existing overconstraint and tolerance refusals as controls. The open choice is a kernel with usable face history and IFC exchange. Obtain owner agreement before running a CAD worker. Compare OCCT, truck, monstertruck, SolidCraft with its truck patches, arris and brepkit against the same bracket and third-party STEP, using OCCT as the reference. Record unavailable operations explicitly.
+The in-house bracket evaluator already covers the sketch and preview. Keep the existing overconstraint and tolerance refusals as controls. The six confined comparisons are approved for the verification pass. Run them only through the explicit comparison action. Compare OCCT, truck, monstertruck, SolidCraft with its truck patches, arris and brepkit against the same bracket and third-party STEP, using OCCT as the reference. Record unavailable operations explicitly.
 
-For each candidate record support, failure and elapsed time for sketch constraints, extrusion, Boolean, fillet, shell, loft, STEP healing, section and hidden lines. Check the bracket volume (3200 − 25π) × 8 mm³ against the mass-property error estimate. Record absolute tolerance and refusal near that limit, generated, modified and deleted faces, cancellation and crash behavior. Document the choice and its IFC limitations before 060.
+For each candidate record support, failure and elapsed time for sketch constraints, extrusion, Boolean, fillet, shell, loft, STEP healing, section and hidden lines. Check the bracket volume (3200 − 25π) × 8 mm³ against the mass-property error estimate. Record absolute tolerance and refusal near that limit, generated, modified and deleted faces, cancellation and crash behavior. Save the comparison JSON. Prefer brepkit or arris for a Rust implementation only if the measurements support that choice. Keep the reference results and failures alongside the recommendation. Defer permanent integration until that review.
 
 ### 060 · Keep solid face references through a rebuild
 
-**Coded.** For the native bracket, generated patch ranges supply operation history to the face resolver. The ten-feature worker uses a bounded transactional cache. Exercise split repair, final-feature reuse and failure recovery. Recheck the same traces with the kernel chosen in 059.
+**Coded.** Native constraints, IDs and the ten-feature transactional cache remain independent of the candidate kernels. Review each adapter’s resize and split maps in Dimensioned solid. Accept proposed rim requires a unique resized bore and a rim among the split descendants. Save the STEP digest, versions, operation maps and explicit selections with the comparison. Replacing a comparison clears those selections. Cancelling it should leave the previous evidence intact.
 
 `crates/interface/src/driver/face_references.rs` provides the original class-based comparison. Check `lince_world::cad_history::trace` against native operation history and repeat with the operation maps from 059. Resize 80 to 100 mm and resolve the bore. A split top must remain ambiguous until repaired with the rim. An arbitrary matching face is a failure.
 
 Exercise content-addressed prefix reuse under the worker memory cap. Record checkpoint spacing and count one worker evaluation when only feature ten of ten changes. Cancel or crash the rebuild and verify no partial product enters the cache or replaces the accepted solid.
+
+Use the separate IFC4 controls on an accepted bracket. Export to a new file and reopen its discrete accessory, closed tessellation, material, designation, revision, dimensions in mm and volume in m³. Compare GlobalId with the placement and geometry with the confined native rebuild. Verify a mismatch leaves the accepted solid unchanged. The reader accepts the writer’s layout up to 1 MiB, 1,024 points and 2,048 triangles. Check the file with an independent IFC reader before claiming interoperability.
 
 ### 101 · Author a repeated material structure
 
@@ -338,7 +342,7 @@ On a real camera, show that three viewers reference one decoded surface, no raw 
 
 ### 095 · Let Fiote inspect a live frame
 
-**Coded.** The inspection panel can send one 64 × 48 grayscale PNG to an image-capable Fiote conversation per explicit grant. Use the three doorway frames and revoke-before-run control. Inspect outbound requests, observations and released leases.
+**Coded.** In Camera feeds select a current frame locally, inspect the provider name and preview, then confirm one 64 × 48 grayscale PNG and the fixed question within two seconds. The temporary viewer releases its surface before inference. Check receiver changes, expiry during credential lookup, duplicate clicks, closure and revocation. A revoked grant before dispatch must send nothing. A late reply must not replace a newer observation. Use the synthetic inspection panel for the doorway control below.
 
 The operator in `crates/av/src/feed/vision.rs` classifies luma locally. Exercise a learned operator or image-capable Fiote provider through the same grant and expiry checks. For external inference inspect the outgoing request and permit only the 64 × 48 thumbnail with an explicit pixel grant.
 
@@ -385,9 +389,11 @@ Disconnect the return to identify an Open on that net. Restore it, bridge the tw
 
 ### 122 · Run compiled firmware on a simulated device
 
-**Coded.** The supported image is RV32I with a simulated ADC, timer and PWM register page. Flash is pinned by digest and the snapshot includes RAM. Verify the debugger, reset modes and paired timestamps. The owner still needs to choose a target before any claim of vendor HAL or Xtensa S3 support.
+**Coded.** Keep the RV32I subset with its simulated ADC, timer, PWM register page and RAM snapshots. For Ailuros, build the separate `crates/laboratory/firmware-workers/esp32s3` package and place `lince-mcu-esp32s3` beside Lince. This worker uses the [pinned Xtensa LX7 emulator](https://github.com/mikroverk/esp32sim/tree/120c5ddae26da018b624fe1e2dc8afe2c1512974). Check confinement, one core, four tasks, 64 MiB and 30 s before interpreting a refusal.
 
-`isolated_devices_and_restart` in `crates/laboratory/src/firmware_mcu.rs` checks fresh RV32I runs with GPIO and UART. Decide with the owner whether to retain the ESP32-C3 subset or support the Xtensa ESP32-S3 used by Ailuros. State the supported image target explicitly. S3 compatibility requires running an S3 image.
+Use two distinct S3 sessions with an authorized local S3 ROM ELF and merged flash starting at offset zero, each at most 8 MiB. Keep secrets out of both files. Inspect GPIO1 ADC, GPIO3 input, edge cycles, dropped edges, both register sets and breakpoint stops. One scheduler step can advance both cores. Session checkpoints replay up to 32 slices and compare state digests. Change one image and check rejection. Exercise reboot and cancellation. Vendor HAL coverage, peripheral fidelity and physical timing need direct evidence with the intended firmware.
+
+Use `isolated_devices_and_restart` in `crates/laboratory/src/firmware_mcu.rs` for the RV32I control. Keep its mixed-signal clock and debugger evidence separate from S3 emulator cycles.
 
 - Check ADC, timers and PWM against the mixed-signal clock. Record the instruction retirement and circuit timestamps for each GPIO edge and check the receiving input's timing tolerance against the 25 ns quantum.
 - On two devices with different state, verify reset, power cycle and snapshot/resume. Compare retained flash, cleared or restored RAM and subsequent traces independently.
@@ -411,7 +417,7 @@ Save the actual receiver capture and read it through `Capture::read_vcd`. Compar
 
 ### 132 · Operate a complete programmable device
 
-**Coded.** The bench closes the loop with interval-average PWM, a 6 V winding and a rigid load. Exercise all three sensor representations and the offline JSON replay. Measure the loop budgets on the reference machine.
+**Coded.** The 6 V winding and rigid load use interval-average PWM. The bench checks authored, functional and wired sensor responses against fixed runs before allowing the selected route. The switched run keeps one RV32I controller, winding and load alive. Only the resistive sensor group changes at quarter boundaries. Check switches at steps 8, 16 and 24, the halfway voltage change, PC, register, retired count and uninterrupted motion. Break a jumper to force a refusal. Compare all ticks and switch records on offline replay.
 
 `open_signal_and_offline_reopen` in `crates/interface/src/driver/panel/device_ports.rs` proves a static DC link. Close one loop using 122's ADC, firmware and PWM, a driver and 129's motor with a rigid load. Exchange once per mechanical step. Change sensor voltage and trace firmware state, duty, current and load motion to named design ports at recorded ticks.
 
@@ -427,7 +433,7 @@ Compare the authored, functional and wired representations of that device in one
 
 ### 141 · Replace a detailed mechanism with an aggregate
 
-**Coded.** The planar pair runs at 120 Hz. A contact trial restores detailed response at the same tick. Verify the 0.5 s dwell, the joint rate, contact and reference drift. Review the additional 0.005 m/s discrete velocity tolerance.
+**Coded.** The planar pair and its detailed reference run at 120 Hz. A second detailed reference takes two 240 Hz steps over the same interval. Compare the maximum per-member rigid-fit errors at matched times before contact. The provisional limits of 0.005 m/s and 0.005 rad/s allow for discrete constraint stabilization. Check that refinement reduces the residuals and that the independent joint-rate limit still holds. Investigate any failure before changing a threshold. A contact trial restores detailed response at the same tick.
 
 `crates/dynamics/src/aggregate.rs` accepts a supplied joint speed and a contact point. Step the detailed assembly in `crates/dynamics/src/world.rs`. Use measured relative joint speed at or below 1e-6 rad/s for 0.5 s while locked, then thaw on a real contact event. Refuse unlocked, moving or changed-revision assemblies. If detailed state cannot be recovered, report refusal or explicit restart.
 
@@ -451,15 +457,15 @@ Use Refinement study to show both rows. Check free degrees of freedom, bytes and
 
 ### 135 · Check the standalone study against deposited observations
 
-**Coded.** The standalone study can import a local JSON reference for the exact deposited source digest and retain the attribution, matched counts, tolerance and verdict. No public file was fetched. A licensed input and independent reference are still needed for the comparison and offline repeat.
+**Coded.** The standalone study includes [1UBQ revision 1.3](https://www.rcsb.org/structure/1UBQ) from the [CC0 archive](https://www.wwpdb.org/about/usage-policies). Preserve the exact bytes of `crates/laboratory/data/1ubq-v1.3.cif`. Compare only deposited alpha-carbon B-factors in model 1, chain A. The existing synthetic hairpin control in `crates/laboratory/tests/b18.rs` remains separate.
 
-`crates/laboratory/tests/b18.rs` checks the synthetic hairpin control (r near 0.8535), cancellation and reopen. The remaining evidence is a comparison with independently deposited measurements. With owner permission to fetch, use one licensed, revision-pinned public mmCIF, record attribution and digest and identify which observations can be compared.
+During verification, run `crates/laboratory/examples/reference_1ubq.py` offline with NumPy and blake3. Save its JSON and load it with Compare deposited observations. The independent calculation uses the singular values and vectors of a contact extension matrix. Match the digest, contacts, six rigid modes, contributing modes, summarised modes and observed residue count before comparing r. The absolute tolerance of 1e-6 measures agreement between numerical methods. Report the actual fit to the observations separately. No expected value has been generated yet.
 
 For the existing 15 Å control, record the mode count, matched observations and measured Pearson correlation. Check the six rigid modes assumption for the chosen structure. Compare with an independent reference using a stated numerical tolerance and verify offline repeatability. A typical correlation range from other structures cannot serve as this file's expected value.
 
 ### 154–161 and 163–165 · Show where each method applies
 
-**Coded.** New results carry method-specific bounds, reference comparisons and the worker ceilings from the request. Prior receipts retain their original text. Review the numerical targets below against actual runs, including the 1 % full-settlement target in 157 and the 1 µK root and 1 % energy targets in 163. The energy target has a 1 nJ floor. These targets are provisional.
+**Coded.** New results carry method-specific bounds, reference comparisons and worker ceilings. Prior receipts retain their original text. For 157, use 1 % of final settlement so the denominator stays meaningful early in consolidation. For 163, use 1 µK absolute error against the quadratic root near zero rise. Allow 1 % of supplied energy for time integration with a 1 nJ floor at low input. Record residuals under refinement before accepting these numerical targets. Keep material uncertainty separate.
 
 The solvers already report results. A reader also needs the supported inputs, reference, error tolerance and worker limit beside that result. Use `crates/laboratory/src/scalar_study.rs` and the two report paths in `crates/interface/src/driver/specialist_study.rs` and `crates/interface/src/driver/science_study.rs`. Derive limits from the admitted request. Each run allows one core, four tasks and 30 s. Memory is 256 MiB for 154–161 and 128 MiB for 163–165. Scalar studies accept 4–128 subdivisions.
 
@@ -487,11 +493,11 @@ For each row check a reference result, the displayed limits and one input outsid
 
 ### 175 · Locate a body at a specified epoch
 
-**Verification.** The reader and residual calculation exist. The authored segment, kernel comparison and worker refusal still need coverage.
+**Coded.** The reader now judges each three-dimensional residual against 0.001 km before display rounding. This engineering limit uses the scale of agreement published in [JPL’s comparison of the DE440 and DE441 solutions](https://ssd.jpl.nasa.gov/planets/eph_export.html). It applies only to the three TDB comparisons below.
 
 `crates/laboratory/src/planet_position.rs` computes three Horizons residuals when supplied the expected kernel. Test the SPK type-2 Chebyshev reader on a small authored segment with known coefficients and endpoint values. Check unsupported scales, epochs outside the reviewed interval and exhausted worker allowance.
 
-Separately, with the optional 32,726,016-byte DE440s kernel matching the source SHA-256, measure Earth–Moon barycentre relative to solar-system barycentre in ICRF km at JD 2451545, 2451546 and 2451547 TDB. Set justified bounds for the DE440s versus DE441 comparison before running. Record each residual separately from physical uncertainty and TAI conversion error.
+Keep the optional [DE440s kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp) outside the installation. Select the local 32,726,016-byte file matching the source SHA-256 and measure Earth–Moon barycentre relative to solar-system barycentre in ICRF km at JD 2451545, 2451546 and 2451547 TDB. Record each residual separately from physical uncertainty and TAI conversion error.
 ## Instrument and device checks
 
 These checks exercise existing tools through the controls in `crates/interface/src/driver/panel`. Check each numerical result before rounding, then compare the operator's display to it. Exercise cancellation during work and check that no partial output replaces a completed result. Keep these tests in the owning modules and panels.
@@ -574,7 +580,7 @@ Run seed 27 with the same inputs and equivalent obstacles here and in 027's Cast
 
 **Coded.** Open Workspace measurements in the store. Set the workflow number, scale, profile, owner, input revisions, contract and limits before starting Cold. Stop each phase before typing observations and failures. After reopening, restore settings by workflow and scale. Warm and Mixed must match the recorded inputs. Export the JSON for comparison. The digests cover the supplied text. Deadlines span all outputs and Linux memory high water covers the process lifetime. The operator still performs each workflow and checks its assertions.
 
-The ten workflows below come from the former core acceptance contracts. Run them together in a reference Park session to find interference between features. Use one profile, a named owner per row and the same input revisions for isolated and mixed measurements. Record input and contract digests, the actual observations, cold, warm and mixed times, peak memory and each failed assertion. Define a memory limit and maximum mixed/warm slowdown for each workflow before measuring.
+The ten workflows below come from the former core acceptance contracts. Run them together in a reference Park session to find interference between features. Use one profile, a named owner per row and the same input revisions for isolated and mixed measurements. Record input and contract digests, the actual observations, cold, warm and mixed times, peak memory and each failed assertion. Use the 8,192 MiB session ceiling and 1.25× mixed/warm ceiling at each scale. Preserve any declared override across all three phases. Record the measured refresh rate, Stage CPU median, press-to-flip p95 and continuous rest sources from matching traces. Require 99 % on time at 60 Hz, at most 1 ms median Stage CPU, at most 33 ms p95 input and zero continuous rest sources. Unknown deadlines or missing readings leave evidence incomplete.
 
 | Workflow | What to check while other work continues |
 | --- | --- |
@@ -647,7 +653,7 @@ Run `cargo test --locked --release -p lince-ecad --test b43 b43_frame_budget -- 
 
 ### 086 · Verify interrupted region downloads with a provider
 
-**Verification.** The local server covers the download logic. A permitted provider and the request log from a resumable real transfer are still needed.
+**Verification.** Use an offline fixture or a self-hosted endpoint with permission for bulk acquisition. Keep public tile services out of the run. The local server exercises the logic. Only the permitted endpoint and a request log can establish behavior over an actual resumable transfer.
 
 `crates/interface/src/driver/city_region.rs` serves tiles locally. With a permitted provider, use the same Florianópolis box (−48.5600 to −48.5300 longitude, −27.6000 to −27.5800 latitude), zoom 0–14. Interrupt, damage one scratch checkpoint and resume. Compare requested tile IDs against missing and damaged tiles. Open offline with no requests, distinguish missing detail and record tile count, bytes and B/km² by level.
 

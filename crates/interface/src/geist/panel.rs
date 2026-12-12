@@ -336,7 +336,7 @@ fn browse(w: &mut World, p: NodeIdx, e: Editor, uid: Option<&str>) {
     e.command(w, row, "Read", move |w| {
         Ok(json!({"do":"read","call":parse(w,call)?}))
     });
-    let options = w.memo(move |w| selections(&w.get(e.reply)));
+    let options = w.memo(move |w| selections(w.get(e.reply).as_ref()));
     let selected = w.signal(None::<usize>);
     w.effect(move |w| {
         let _ = w.get(e.reply);

@@ -107,7 +107,7 @@ pub(super) fn build(w: &mut World, page: NodeIdx) -> Signal<Option<Arc<Timeline>
                 },
             );
             if last > 0 {
-                let definition = SliderDef::new(0., last as f64, 1., 0., "");
+                let definition = SliderDef::new(0., last as f64, 1., 0, "");
                 let _ = slider::slider(w, body, "Geist timeline", definition, position);
             }
             let controls = look::wrap_row(w, body);

@@ -1,0 +1,16 @@
+[package]
+name = "lince-cad-truck"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+lince-laboratory = { path = "../.." }
+lince-worker = { path = "../../../worker" }
+rayon = "1.11"
+model = { package = "truck-modeling", version = "=0.6.0" }
+mesh = { package = "truck-meshalgo", version = "=0.4.0", default-features = false, features = ["analyzers", "tessellation"] }
+ops = { package = "truck-shapeops", version = "=0.4.0", default-features = false }
+exchange = { package = "truck-stepio", version = "=0.3.0" }

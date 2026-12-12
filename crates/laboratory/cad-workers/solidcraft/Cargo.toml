@@ -1,0 +1,25 @@
+[package]
+name = "lince-cad-solidcraft"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+lince-laboratory = { path = "../.." }
+lince-worker = { path = "../../../worker" }
+rayon = "1.11"
+model = { package = "truck-modeling", version = "=0.6.0" }
+mesh = { package = "truck-meshalgo", version = "=0.4.0", default-features = false, features = ["analyzers", "tessellation"] }
+ops = { package = "truck-shapeops", version = "=0.4.0", default-features = false }
+exchange = { package = "truck-stepio", version = "=0.3.0" }
+
+# SolidCraft v0.18.2, the last architecture used for this comparison.
+# These geometry patches mirror its workspace, with no dependency on the UI.
+[patch.crates-io]
+truck-shapeops = { git = "https://github.com/tangency-labs/solidcraft", rev = "4927214976ff20758fde35af03bd6b2d6cf73e18" }
+truck-stepio = { git = "https://github.com/tangency-labs/solidcraft", rev = "4927214976ff20758fde35af03bd6b2d6cf73e18" }
+truck-geometry = { git = "https://github.com/tangency-labs/solidcraft", rev = "4927214976ff20758fde35af03bd6b2d6cf73e18" }
+truck-meshalgo = { git = "https://github.com/tangency-labs/solidcraft", rev = "4927214976ff20758fde35af03bd6b2d6cf73e18" }
+matext4cgmath = { git = "https://github.com/tangency-labs/solidcraft", rev = "4927214976ff20758fde35af03bd6b2d6cf73e18" }

@@ -18,7 +18,7 @@ struct Services {
     streams: Sessions,
 }
 
-pub(super) fn attach(runtime: &CellRuntime) -> Result<tokio::task::JoinHandle<()>, String> {
+pub(crate) fn attach(runtime: &CellRuntime) -> Result<tokio::task::JoinHandle<()>, String> {
     let service = Arc::new(Services {
         runtime: runtime.clone(),
         streams: Default::default(),

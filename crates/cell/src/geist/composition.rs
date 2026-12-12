@@ -129,7 +129,7 @@ pub(super) async fn apply(
     if chain.parents.len() > 8
         || chain
             .remaining
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
             .is_err()
     {
         return Err("Behavior chain budget exhausted".into());

@@ -19,7 +19,9 @@ const FIXTURE_SHA256: &str = "a84d01a02dbaeb0bd0d0a989b78cfd0d178a36c916c0c074b0
 
 fn fixture() -> Value {
     assert!(FIXTURE.len() < 16_384);
-    assert_eq!(format!("{:x}", Sha256::digest(FIXTURE)), FIXTURE_SHA256);
+    let expected: [u8; 32] =
+        std::array::from_fn(|n| u8::from_str_radix(&FIXTURE_SHA256[2 * n..2 * n + 2], 16).unwrap());
+    assert_eq!(<[u8; 32]>::from(Sha256::digest(FIXTURE)), expected);
     let v: Value = serde_json::from_slice(FIXTURE).unwrap();
     assert_eq!(v["version"], 1);
     assert_eq!(v["encoder"], "geist-json-1");
@@ -132,7 +134,8 @@ fn visit_from_a_real_child_is_repeatable_after_reopen_and_relaunch() {
     let scratch = tempfile::tempdir().unwrap();
     let store = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        std::env::var_os("LINCE_GEIST_TEST_WORKER").unwrap_or_else(||env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );
@@ -354,7 +357,8 @@ fn integrated_studies_one_worker_binary() {
     let scratch = tempfile::tempdir().unwrap();
     let store = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        std::env::var_os("LINCE_GEIST_TEST_WORKER").unwrap_or_else(||env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );

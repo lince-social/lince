@@ -2,7 +2,6 @@
 //! reopening a binding does not load its entire observation history.
 use super::*;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{Read, Write},
@@ -16,7 +15,7 @@ pub(super) fn digest(data: &impl Serialize) -> Result<String, String> {
 }
 
 fn file_key(s: &str) -> String {
-    format!("{:x}", Sha256::digest(s.as_bytes()))
+    nucleus::fact::sha256_hex(s.as_bytes())
 }
 
 pub(super) fn private(dir: &Path) -> Result<(), String> {

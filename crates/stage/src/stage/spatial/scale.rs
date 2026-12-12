@@ -2,6 +2,7 @@
 //! views in order, with a separate colour/depth target and origin per camera.
 
 use super::{Stage, WorldBuffers, WorldLayerGpu, memory};
+use crate::gpu::world::OpaquePass;
 use crate::gpu::{CopyRegion, FrameEncoder, GpuResult};
 use crate::host::Host;
 use crate::scene::table::Table;
@@ -805,6 +806,14 @@ pub(crate) fn record(
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
+        // fs_scale_opaque relies on the single plain lit material, light 0,
+        // disabled ground and shadows above. Keep impostor depth and all mixed
+        // layers on the general pipeline.
+        let pass = if view.atoms.is_none() && b.opaque as usize == b.commands.len() {
+            OpaquePass::Scale
+        } else {
+            OpaquePass::World
+        };
         enc.world_pass_with_overlay(
             wb,
             layer,
@@ -814,6 +823,7 @@ pub(crate) fn record(
             b.opaque,
             !b.short.is_empty(),
             [w, h],
+            pass,
         )?;
         // A deferred upload or rejected mesh leaves the target uninitialised.
         // Publish only once the pass transitions it to shader-read layout.

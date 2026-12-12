@@ -330,6 +330,16 @@ fn fs_main(in: WorldOut) -> Surface {
     return Surface(vec4<f32>(shade(in.rel, in.normal, base.rgb, m, o.lights, receive) * alpha, alpha), in.clip.z);
 }
 
+// Scale's opaque meshes and packed tiles share a single lit material with no
+// texture, pattern or cutout. Tile colour and normals already come from vs_main.
+// No atom impostors here, so keep raster depth and allow early depth rejection.
+@fragment
+fn fs_scale_opaque(in: WorldOut) -> @location(0) vec4<f32> {
+    let m = materials[0];
+    let base = m.base * in.colour;
+    return vec4<f32>(shade(in.rel, in.normal, base.rgb, m, 0xffffff00u, false), 1.0);
+}
+
 // ── the ground: the canvas plane z = 0, drawn after opaque geometry, depth-tested ───────────
 
 struct GroundOut {

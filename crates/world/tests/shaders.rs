@@ -89,7 +89,7 @@ fn pass_bindings_are_the_ones_used() {
         let declared: BTreeSet<u32> = pass.bindings.iter().map(|b| b.binding).collect();
         assert_eq!(used, declared, "{}", pass.name);
     }
-    for pass in [shaders::OPAQUE, shaders::GROUND] {
+    for pass in [shaders::OPAQUE, shaders::SCALE_OPAQUE, shaders::GROUND] {
         for b in pass.bindings {
             assert!(shaders::WORLD_SET.contains(b), "{}: {b:?}", pass.name);
         }

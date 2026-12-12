@@ -237,6 +237,22 @@ pub const OPAQUE: PassDesc = PassDesc {
     bindings: OPAQUE_BINDINGS,
 };
 
+/// The same geometry, clipping and reversed depth test for fully opaque scale layers.
+pub const SCALE_OPAQUE: PassDesc = PassDesc {
+    name: "scale-opaque",
+    fragment: Some("fs_scale_opaque"),
+    bindings: &[
+        W_VIEW,
+        W_OBJECTS,
+        W_MATERIALS,
+        W_VERTICES,
+        W_SHADOWS,
+        W_SHADOW_SAMPLER,
+        W_INSTANCES,
+    ],
+    ..OPAQUE
+};
+
 /// The ground, after the opaque draws in the same render pass: `vkCmdDraw(6, 1, 0, 0)`.
 /// It loses ties: a constant and slope bias pushes it away (reversed Z: negative), so a floor or a
 /// slab whose face lies in the canvas plane wins over it everywhere (W-66).
@@ -356,4 +372,4 @@ pub const FLAT_SPLATS: PassDesc = PassDesc {
 };
 
 /// Every pass, for the Stage's Prep thread.
-pub const PASSES: [PassDesc; 5] = [OPAQUE, GROUND, SHADOW, SPLATS, FLAT_SPLATS];
+pub const PASSES: [PassDesc; 6] = [OPAQUE, SCALE_OPAQUE, GROUND, SHADOW, SPLATS, FLAT_SPLATS];

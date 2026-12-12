@@ -147,6 +147,77 @@ fn specimen_cameras_submit_the_same_occurrences_at_nanometre_scale() {
 }
 
 #[test]
+fn opaque_scale_pixels_match_the_general_world_pass() {
+    let Some((mut stage, mut content)) = layers(1) else {
+        return;
+    };
+    let cube = lince_world::mesh::unit_box();
+    let mesh = Arc::new(ScaleMesh {
+        vertices: cube.vertices.into(),
+        indices: cube.indices.into(),
+    });
+    let block = |index, x, y, tint| {
+        let mut pose = lince_world::world::Pose::IDENTITY;
+        pose.pos = DVec3::new(x, y, 0.);
+        let (model, cell) = pose.model();
+        ScaleInstance {
+            frame: 1,
+            index,
+            cell,
+            model,
+            tint,
+            mesh: mesh.clone(),
+        }
+    };
+    let camera = Camera::from_yaw_pitch(DVec3::new(0., 4., 0.), 0., 0., 1., 0.02, 2.);
+    let (cell, off) = camera.split();
+    // The near red box must win against the green box drawn after it.
+    // The third box straddles the right edge of the viewport.
+    let mut instances = vec![
+        block(0, 0., 1., 0xff0000ff),
+        block(1, 0.45, 0., 0xff00ff00),
+        block(2, 4., 0., 0xffff0000),
+    ];
+    let mut view = ScaleView {
+        root: 1,
+        metres_per_unit: 1.,
+        cell,
+        off,
+        projection: camera.rel_to_clip(),
+        near: camera.near,
+        size: [440, 220],
+        atoms: None,
+        tiles: Default::default(),
+        instances: instances.clone().into(),
+    };
+    submit(&mut content, 0, Arc::new(view.clone()));
+    let serial = submitted(&mut stage, 1).views[0].1;
+    let opaque = settled(&mut stage, "scale-opaque");
+
+    // A translucent box completely behind the red one forces the general
+    // mixed pass without changing any visible pixels.
+    instances.push(block(3, 0., -2., 0x80ffffff));
+    view.instances = instances.into();
+    submit(&mut content, 0, Arc::new(view));
+    submitted_after(&mut stage, 1, serial);
+    let general = settled(&mut stage, "scale-general");
+    let [r, g, b] = px(&general, W / 2, H / 2);
+    assert!(r > g && r > b, "near box at centre: {r} {g} {b}");
+    for y in (H - 220) / 2..(H + 220) / 2 {
+        for x in (W - 440) / 2..(W + 440) / 2 {
+            // Allow a single UNORM rounding step, never a change in alpha.
+            let alpha = ((y * W + x) * 4 + 3) as usize;
+            assert_eq!(opaque[alpha], general[alpha], "alpha at {x}, {y}");
+            assert!(
+                near(px(&opaque, x, y), px(&general, x, y), 1),
+                "RGB at {x}, {y}"
+            );
+        }
+    }
+    stop(stage);
+}
+
+#[test]
 fn ten_thousand_occurrences_share_one_geometry_allocation_across_eight_views() {
     let Some((mut stage, mut content)) = layers(8) else {
         return;

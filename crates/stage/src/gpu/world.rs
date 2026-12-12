@@ -88,6 +88,7 @@ fn world_buffer(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags) -> GpuResult<
 pub struct WorldShaders {
     pub opaque_vs: Vec<u32>,
     pub opaque_fs: Vec<u32>,
+    pub scale_opaque_fs: Vec<u32>,
     pub ground_vs: Vec<u32>,
     pub ground_fs: Vec<u32>,
     pub splat_vs: Vec<u32>,
@@ -114,6 +115,13 @@ pub fn translate_world() -> GpuResult<WorldShaders> {
             &world,
             naga::ShaderStage::Fragment,
             o.fragment.unwrap_or("fs_main"),
+        )?,
+        scale_opaque_fs: to_spirv(
+            &world,
+            naga::ShaderStage::Fragment,
+            lince_world::shaders::SCALE_OPAQUE
+                .fragment
+                .unwrap_or("fs_scale_opaque"),
         )?,
         ground_vs: to_spirv(&world, naga::ShaderStage::Vertex, g.vertex)?,
         ground_fs: to_spirv(
@@ -147,6 +155,12 @@ pub fn translate_world() -> GpuResult<WorldShaders> {
     })
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OpaquePass {
+    World,
+    Scale,
+}
+
 /// The world pipelines and the layouts of their descriptor sets: `WORLD_SET` for the opaque pass
 /// and the ground, the splat pass's and the shadow pass's own.
 pub struct WorldPipelines {
@@ -154,6 +168,7 @@ pub struct WorldPipelines {
     pub(crate) set_layout: vk::DescriptorSetLayout,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) opaque: vk::Pipeline,
+    pub(crate) scale_opaque: vk::Pipeline,
     pub(crate) translucent: vk::Pipeline,
     pub(crate) ground: vk::Pipeline,
     pub(crate) splat_set_layout: vk::DescriptorSetLayout,
@@ -246,6 +261,7 @@ impl WorldPipelines {
             set_layout,
             layout,
             opaque: vk::Pipeline::null(),
+            scale_opaque: vk::Pipeline::null(),
             translucent: vk::Pipeline::null(),
             ground: vk::Pipeline::null(),
             splat_set_layout: vk::DescriptorSetLayout::null(),
@@ -266,6 +282,15 @@ impl WorldPipelines {
             &lince_world::shaders::OPAQUE,
             &shaders.opaque_vs,
             Some(&shaders.opaque_fs),
+            layer,
+        )?;
+        this.scale_opaque = create_pass(
+            dev,
+            cache,
+            layout,
+            &lince_world::shaders::SCALE_OPAQUE,
+            &shaders.opaque_vs,
+            Some(&shaders.scale_opaque_fs),
             layer,
         )?;
         this.translucent = create_pass(
@@ -339,6 +364,7 @@ impl Drop for WorldPipelines {
             let dev = &self.shared.device;
             for p in [
                 self.opaque,
+                self.scale_opaque,
                 self.translucent,
                 self.ground,
                 self.splats,

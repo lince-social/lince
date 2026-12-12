@@ -2198,7 +2198,17 @@ impl<'a> FrameEncoder<'a> {
         count: u32,
         extent: [u32; 2],
     ) -> GpuResult<()> {
-        self.world_pass_with_overlay(wb, layer, view_off, cmds_off, count, count, false, extent)
+        self.world_pass_with_overlay(
+            wb,
+            layer,
+            view_off,
+            cmds_off,
+            count,
+            count,
+            false,
+            extent,
+            super::world::OpaquePass::World,
+        )
     }
 
     /// Draw the translucent suffix after the opaque geometry and ground.
@@ -2213,7 +2223,9 @@ impl<'a> FrameEncoder<'a> {
         opaque_count: u32,
         short_indices: bool,
         extent: [u32; 2],
+        pass: super::world::OpaquePass,
     ) -> GpuResult<()> {
+        use super::world::OpaquePass;
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world pass inside a pass"));
         }
@@ -2353,7 +2365,11 @@ impl<'a> FrameEncoder<'a> {
             dev.cmd_begin_rendering(self.cb, &info);
             dev.cmd_set_viewport(self.cb, 0, &vp);
             dev.cmd_set_scissor(self.cb, 0, &[area]);
-            dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.opaque);
+            let opaque = match pass {
+                OpaquePass::World => world.opaque,
+                OpaquePass::Scale => world.scale_opaque,
+            };
+            dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, opaque);
             dev.cmd_bind_descriptor_sets(
                 self.cb,
                 vk::PipelineBindPoint::GRAPHICS,
@@ -2386,8 +2402,10 @@ impl<'a> FrameEncoder<'a> {
                 );
                 done += n;
             }
-            dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
-            dev.cmd_draw(self.cb, 6, 1, 0, 0);
+            if matches!(pass, OpaquePass::World) {
+                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
+                dev.cmd_draw(self.cb, 6, 1, 0, 0);
+            }
             if done < count {
                 dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.translucent);
                 while done < count {
@@ -2418,7 +2436,10 @@ impl<'a> FrameEncoder<'a> {
             1,
             L::DEPTH_ATTACHMENT_OPTIMAL,
             L::SHADER_READ_ONLY_OPTIMAL,
-            (S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE),
+            (
+                S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS,
+                A::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            ),
             (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
         );
         layer.ready = true;

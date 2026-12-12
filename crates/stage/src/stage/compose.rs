@@ -34,13 +34,13 @@ use crate::host::{Host, PresentInfo};
 use crate::measure::{FrameCounts, FrameRec, MissReason};
 use crate::present::clock::{ClockState, FrameClass};
 use crate::present::sampling::{
-    Blend, PoseSnapshot, TICK_NS, blend_for, render_delay, sample_pose,
+    Blend, PoseSampler, PoseSnapshot, TICK_NS, blend_for, render_delay,
 };
 use crate::scene::damage::{MAX_DAMAGE_RECTS, Region};
 use crate::scene::drawlist::owner_world_rect;
 use crate::scene::streams::{encode_edges, encode_proxies};
 use crate::scene::table::Table;
-use crate::scene::types::{DrawCmd, StyleId, ViewGpu, root_flags, view_flags};
+use crate::scene::types::{DrawCmd, RootGpu, StyleId, ViewGpu, root_flags, view_flags};
 use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row};
 use crate::shell::view::{FlatCamera, Lod, View, thresholds};
 use crate::shell::{DynState, Shell, Stream};
@@ -201,16 +201,16 @@ pub(super) fn damage_edges_in(
     }
 }
 
-#[inline]
+#[inline(always)]
 fn sampled_pose(
     previous: Option<&PoseSnapshot>,
     next: &PoseSnapshot,
     k: usize,
-    blend: Blend,
+    sampler: &PoseSampler,
 ) -> Pose {
     let b = &next.poses[k];
-    if !matches!(blend, Blend::Hermite { .. }) {
-        return sample_pose(None, b, blend);
+    if !matches!(sampler.blend, Blend::Hermite { .. }) {
+        return sampler.sample(None, b);
     }
     let a = previous.and_then(|s| {
         s.poses.get(k).filter(|a| a.0 == b.0).or_else(|| {
@@ -220,7 +220,56 @@ fn sampled_pose(
                 .map(|i| &s.poses[i])
         })
     });
-    sample_pose(a, b, blend)
+    sampler.sample(a, b)
+}
+
+/// Once the output is fully damaged, a contiguous run in its workspace needs
+/// only sampling and root writes. Stop before a new glide or any other workspace
+/// so the normal loop handles their side effects in the original order.
+/// Return the consumed prefix length and the number of changed poses.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the pose snapshots and destination of one workspace"
+)]
+#[inline(never)]
+fn resolve_full_run(
+    pl: &mut Placements,
+    roots: &mut Table<RootGpu>,
+    previous: Option<&PoseSnapshot>,
+    next: &PoseSnapshot,
+    sampler: &PoseSampler,
+    workspace: u8,
+    glide: bool,
+    now: Ns,
+) -> (usize, u32) {
+    let Some(&(first, _, _)) = next.poses.first() else {
+        return (0, 0);
+    };
+    use std::ops::ControlFlow::{Break, Continue};
+    let limit = (pl.len().saturating_sub(first) as usize).min(next.poses.len());
+    roots.update_run(first, limit, |row, old| {
+        let k = (row - first) as usize;
+        let i = row as usize;
+        if next.poses[k].0 != row || pl.workspace[i] != workspace {
+            return Break(());
+        }
+        let authority = pl.authority[i];
+        if glide
+            && matches!(authority, Authority::Physics | Authority::Spring)
+            && pl.motion_flags[i] & root_flags::GLIDE == 0
+        {
+            return Break(());
+        }
+        if authority == Authority::Held {
+            return Continue(None);
+        }
+        let pose = sampled_pose(previous, next, k, sampler);
+        if pose == pl.resolved[i] {
+            return Continue(None);
+        }
+        pl.last_move_ns[i] = now;
+        Continue(Some(pl.resolve_motion_near(row, pose, Some(old.cell))))
+    })
 }
 
 /// In a moving workspace the first thousands of rows can be offscreen.
@@ -241,6 +290,7 @@ fn old_boxes_fill_output(
     if next.poses.len() < LIMIT || view.visible.len() <= MAX_DAMAGE_RECTS {
         return false;
     }
+    let sampler = PoseSampler::new(blend);
     let mut damage = Region::empty();
     let stride = view.visible.len().div_ceil(LIMIT);
     for v in view.visible.iter().step_by(stride) {
@@ -262,7 +312,7 @@ fn old_boxes_fill_output(
         } else {
             continue;
         };
-        if sampled_pose(previous, next, k, blend) != pl.resolved[i]
+        if sampled_pose(previous, next, k, &sampler) != pl.resolved[i]
             && damage.add(rect, pl.z_rank[i], output)
         {
             return true;
@@ -2148,11 +2198,30 @@ impl<H: Host> Stage<H> {
         let glide = self.config().glide == GlidePolicy::Glide;
         let edge_width = self.edge_width;
         let rows = self.shell.placements.len();
-        let mut moved = 0u32;
-        let mut moved_ws: u64 = 0;
+        let sampler = PoseSampler::new(blend);
+        let (prefix, mut moved) =
+            if self.outputs[o].damage.current.is_full() && self.outputs[o].views.len() == 1 {
+                resolve_full_run(
+                    &mut self.shell.placements,
+                    &mut self.tables.roots,
+                    s0.as_deref(),
+                    &s1,
+                    &sampler,
+                    shown[0].0,
+                    glide,
+                    now,
+                )
+            } else {
+                (0, 0)
+            };
+        let mut moved_ws = if moved == 0 {
+            0
+        } else {
+            1u64 << (shown[0].0 & 63)
+        };
         let mut started_gliding = std::mem::take(&mut self.rows_scratch);
         started_gliding.clear();
-        for (k, b) in s1.poses.iter().enumerate() {
+        for (k, b) in s1.poses.iter().enumerate().skip(prefix) {
             let row = b.0;
             if row >= rows {
                 continue;
@@ -2175,7 +2244,7 @@ impl<H: Host> Stage<H> {
                 }
                 continue;
             };
-            let pose = sampled_pose(s0.as_deref(), &s1, k, blend);
+            let pose = sampled_pose(s0.as_deref(), &s1, k, &sampler);
             let pl = &mut self.shell.placements;
             if pose == pl.resolved[i] {
                 continue;
@@ -3543,6 +3612,7 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::present::sampling::sample_pose;
 
     fn r(x0: i32, y0: i32, x1: i32, y1: i32) -> IRect {
         IRect { x0, y0, x1, y1 }
@@ -3562,12 +3632,140 @@ mod tests {
             .push((9, Pose::flat(24., 7.), Default::default()));
         next.poses[1].2.lin = [3., -2., 1.];
         let blend = Blend::Hermite { u: 0.5, dt: 0.125 };
-        assert_eq!(sampled_pose(Some(&old), &next, 0, blend), next.poses[0].1);
-        assert_eq!(sampled_pose(None, &next, 1, blend), next.poses[1].1);
+        assert_eq!(
+            sampled_pose(Some(&old), &next, 0, &PoseSampler::new(blend)),
+            next.poses[0].1
+        );
+        assert_eq!(
+            sampled_pose(None, &next, 1, &PoseSampler::new(blend)),
+            next.poses[1].1
+        );
         for mode in [blend, Blend::Hold, Blend::Extrapolate { secs: 0.005 }] {
             assert_eq!(
-                sampled_pose(Some(&old), &next, 1, mode),
+                sampled_pose(Some(&old), &next, 1, &PoseSampler::new(mode)),
                 sample_pose(Some(&old.poses[0]), &next.poses[1], mode),
+            );
+        }
+    }
+
+    #[test]
+    fn full_motion_keeps_offscreen_rows_and_stops_before_new_glides_or_other_workspaces() {
+        use crate::gpu::bindings::TableId;
+        for blend in [
+            Blend::Hold,
+            Blend::Hermite { u: 0.39, dt: 0.01 },
+            Blend::Extrapolate { secs: 0.003 },
+        ] {
+            let mut pl = Placements::default();
+            let mut roots = Table::new(TableId::Roots, RootGpu::default(), 0, 0);
+            let mut old = PoseSnapshot::default();
+            let mut next = PoseSnapshot::default();
+            for k in 0..8 {
+                let authority = if k == 2 {
+                    Authority::Held
+                } else {
+                    Authority::Physics
+                };
+                let row = pl
+                    .push(
+                        u8::from(k == 7),
+                        Pose::flat(0., 0.),
+                        [1.5, 3., 0.],
+                        0,
+                        authority,
+                    )
+                    .unwrap();
+                pl.motion_flags[k] = root_flags::GLIDE;
+                if k == 0 {
+                    continue;
+                }
+                let mut pose = Pose::flat(10_000_000.0 + k as f64, -65.0);
+                if k == 3 {
+                    pose.rot = [0., 0., 1., 0.];
+                    pose.scale = 1.2;
+                }
+                if k == 4 {
+                    pose = Pose::flat(0., 0.);
+                }
+                next.poses.push((row, pose, Default::default()));
+                if k != 1 {
+                    old.poses.push((row, pose, Default::default()));
+                }
+            }
+            next.poses[2].2.lin = [-7.0, 3.0, 0.0];
+            old.poses[1].1.pos[0] -= 1.0;
+            pl.motion_flags[5] = 0;
+            pl.clip[1] = 17;
+            let prepared = PoseSampler::new(blend);
+            // A new table is left for the ordinary loop. After it has grown,
+            // stale shadow cells are hints only, even after large jumps.
+            assert_eq!(
+                resolve_full_run(
+                    &mut pl,
+                    &mut roots,
+                    Some(&old),
+                    &next,
+                    &prepared,
+                    0,
+                    true,
+                    19
+                ),
+                (0, 0)
+            );
+            for row in 0..pl.len() {
+                roots.write(row, pl.root(row));
+            }
+            let initial = resolve_full_run(
+                &mut pl,
+                &mut roots,
+                Some(&old),
+                &next,
+                &prepared,
+                0,
+                true,
+                19,
+            );
+            assert_eq!(initial, (4, 2));
+            for k in [1, 3] {
+                let b = &next.poses[k - 1];
+                let expected = sample_pose(old.poses.iter().find(|a| a.0 == b.0), b, blend);
+                assert_eq!(pl.resolved[k], expected);
+                assert_eq!(
+                    pl.bounds(k as Row),
+                    crate::shell::placements::bounds_of(&expected, pl.half_ext[k])
+                );
+                assert_eq!(roots.get(k as Row), pl.root(k as Row));
+            }
+            assert_eq!(pl.last_move_ns, [0, 19, 0, 19, 0, 0, 0, 0]);
+            assert_eq!(pl.resolved[2], Pose::flat(0., 0.));
+            // Repeated samples skip unchanged rows. With glide disabled rows
+            // five and six now update, leaving the next workspace untouched.
+            let continued = resolve_full_run(
+                &mut pl,
+                &mut roots,
+                Some(&old),
+                &next,
+                &prepared,
+                0,
+                false,
+                31,
+            );
+            assert_eq!(continued, (6, 2));
+            assert_eq!(pl.last_move_ns, [0, 19, 0, 19, 0, 31, 31, 0]);
+            assert_eq!(pl.resolved[7], Pose::flat(0., 0.));
+            next.poses.remove(1);
+            assert_eq!(
+                resolve_full_run(
+                    &mut pl,
+                    &mut roots,
+                    Some(&old),
+                    &next,
+                    &prepared,
+                    0,
+                    false,
+                    40
+                ),
+                (1, 0)
             );
         }
     }

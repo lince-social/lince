@@ -221,11 +221,20 @@ impl Placements {
     /// Resolve a sampled pose and form its root together, after updating motion flags.
     /// For a flat translation the fresh bounds give the exact origin. Never accumulate
     /// deltas into old bounds or reuse a previous root's axes, clip or visibility.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn resolve_motion(&mut self, row: Row, pose: Pose) -> RootGpu {
+        self.resolve_motion_near(row, pose, None)
+    }
+
+    #[inline(always)]
+    pub(crate) fn resolve_motion_near(
+        &mut self,
+        row: Row,
+        pose: Pose,
+        hint: Option<[i32; 3]>,
+    ) -> RootGpu {
         let i = row as usize;
         self.resolved[i] = pose;
-        self.refresh_bounds(row);
         let h = self.half_ext[i];
         // With other scales the bounds round h * scale in f32 and the root uses f64.
         if pose.scale != 1.0
@@ -234,10 +243,18 @@ impl Placements {
             || !h[0].is_finite()
             || !h[1].is_finite()
         {
-            return self.root(row);
+            return self.resolve_transformed_root(row);
         }
-        let (cx, fx) = split_cell(self.bx0[i]);
-        let (cy, fy) = split_cell(self.by0[i]);
+        let (hx, hy) = (f64::from(h[0]), f64::from(h[1]));
+        let x = pose.pos[0] - hx;
+        let y = pose.pos[1] - hy;
+        self.bx0[i] = x;
+        self.by0[i] = y;
+        self.bx1[i] = pose.pos[0] + hx;
+        self.by1[i] = pose.pos[1] + hy;
+        self.sphere_r[i] = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
+        let (cx, fx) = motion_cell(x, hint.map(|c| c[0]));
+        let (cy, fy) = motion_cell(y, hint.map(|c| c[1]));
         RootGpu {
             cell: [cx, cy, 0],
             flags: self.base_root_flags(i),
@@ -247,6 +264,13 @@ impl Placements {
             m1: [0.0, 1.0, 0.0, 1.0],
             m2: [0.0, 0.0, 1.0, 0.0],
         }
+    }
+
+    // Keep quaternion and general scale work out of the flat pose loop.
+    #[inline(never)]
+    fn resolve_transformed_root(&mut self, row: Row) -> RootGpu {
+        self.refresh_bounds(row);
+        self.root(row)
     }
 
     /// The root record of a row: where its box's top-left corner is and how item-local units
@@ -288,6 +312,38 @@ impl Placements {
             m2: [m2[0] * s, m2[1] * s, m2[2] * s, 0.0],
         }
     }
+}
+
+/// For small steps the old integer cell often still contains the new origin.
+/// Its base is exactly representable. Use the very same f64 subtraction as
+/// split_cell, never adding a delta to a rounded GPU offset. Even a stale
+/// hint is safe: a point outside the cell cannot round into its open interior.
+/// Defer endpoints (including signed zeros) to the ordinary splitter.
+#[inline(always)]
+fn motion_cell(p: f64, hint: Option<i32>) -> (i32, f32) {
+    use crate::geom::CELL;
+    if let Some(cell) = hint {
+        let offset = p - f64::from(cell) * CELL;
+        if offset > 0.0 && offset < CELL {
+            return (cell, offset as f32);
+        }
+    }
+    translation_cell(p)
+}
+
+/// A bounded coordinate can use integer truncation and one correction instead
+/// of a floor call. Compute the residual in f64, including at negative cell edges.
+/// The general split also handles zero (including -0), infinities and large jumps.
+#[inline(always)]
+fn translation_cell(p: f64) -> (i32, f32) {
+    use crate::geom::CELL;
+    let q = p / CELL;
+    if q.abs() < 2_147_483_648.0 && p != 0.0 {
+        let truncated = q as i32;
+        let cell = truncated - i32::from(q < f64::from(truncated));
+        return (cell, (p - f64::from(cell) * CELL) as f32);
+    }
+    split_cell(p)
 }
 
 /// The flat world bounds of a box of half extents `h` at pose `p` (the axis-aligned box of the
@@ -416,6 +472,73 @@ mod tests {
             }
         );
         assert_ne!(b, c);
+    }
+
+    #[test]
+    fn translation_cells_match_floor_to_the_bit_at_edges_and_outside_the_fast_range() {
+        for cell in [
+            i32::MIN,
+            i32::MIN + 1,
+            -99,
+            -1,
+            0,
+            1,
+            73,
+            i32::MAX - 1,
+            i32::MAX,
+        ] {
+            let edge = f64::from(cell) * CELL;
+            for p in [
+                edge.next_down(),
+                edge,
+                edge.next_up(),
+                edge + 0.25,
+                edge + CELL,
+                edge * 2.0,
+                -0.0,
+                f64::MIN_POSITIVE,
+                -f64::MIN_POSITIVE,
+            ] {
+                let actual = translation_cell(p);
+                let expected = split_cell(p);
+                assert_eq!(
+                    (actual.0, actual.1.to_bits()),
+                    (expected.0, expected.1.to_bits()),
+                    "{p:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn motion_cell_hints_accept_only_exact_splits_including_after_jumps() {
+        for hint in [i32::MIN, -123, -1, 0, 1, 123, i32::MAX] {
+            let base = f64::from(hint) * CELL;
+            let end = base + CELL;
+            for p in [
+                base.next_down(),
+                base,
+                base.next_up(),
+                base + 0.125,
+                end.next_down(),
+                end,
+                end.next_up(),
+                base * -2.,
+                -0.,
+                0.,
+                f64::from_bits(1),
+                -f64::from_bits(1),
+                0.25,
+            ] {
+                let (cell, off) = motion_cell(p, Some(hint));
+                let expected = split_cell(p);
+                assert_eq!(
+                    (cell, off.to_bits()),
+                    (expected.0, expected.1.to_bits()),
+                    "{p:?}, hint {hint}"
+                );
+            }
+        }
     }
 
     #[test]

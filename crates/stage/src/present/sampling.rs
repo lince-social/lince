@@ -63,6 +63,11 @@ pub fn blend_for(t_r: Ns, t0: Option<Ns>, t1: Ns, s1_settled: bool) -> Blend {
 /// (per second) over an interval of `dt` seconds, at parameter `u`.
 #[inline]
 pub fn hermite(p0: f64, v0: f32, p1: f64, v1: f32, u: f32, dt: f32) -> f64 {
+    interpolate(weights(u, dt), p0, v0, p1, v1)
+}
+
+#[inline]
+fn weights(u: f32, dt: f32) -> [f64; 4] {
     let u = u as f64;
     let (u2, u3) = (u * u, u * u * u);
     let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
@@ -70,34 +75,63 @@ pub fn hermite(p0: f64, v0: f32, p1: f64, v1: f32, u: f32, dt: f32) -> f64 {
     let h01 = -2.0 * u3 + 3.0 * u2;
     let h11 = u3 - u2;
     let dt = dt as f64;
-    h00 * p0 + h10 * dt * v0 as f64 + h01 * p1 + h11 * dt * v1 as f64
+    [h00, h10 * dt, h01, h11 * dt]
+}
+
+#[inline]
+fn interpolate([a, b, c, d]: [f64; 4], p0: f64, v0: f32, p1: f64, v1: f32) -> f64 {
+    a * p0 + b * v0 as f64 + c * p1 + d * v1 as f64
 }
 
 /// Pose of one body at the chosen blend. `a` is its entry in `s0` (if present there), `b` its
 /// entry in `s1`.
 #[inline]
 pub fn sample_pose(a: Option<&(Row, Pose, Vel)>, b: &(Row, Pose, Vel), blend: Blend) -> Pose {
-    let (_, pb, vb) = b;
-    match (blend, a) {
-        (Blend::Hermite { u, dt }, Some((_, pa, va))) => {
-            let mut p = *pb;
-            for k in 0..3 {
-                p.pos[k] = hermite(pa.pos[k], va.lin[k], pb.pos[k], vb.lin[k], u, dt);
+    PoseSampler::new(blend).sample(a, b)
+}
+
+/// Shared by all rows of a frame. The time basis and velocity factors are
+/// constant across positions, with the same f64 evaluation order as hermite.
+pub(crate) struct PoseSampler {
+    pub(crate) blend: Blend,
+    weights: [f64; 4],
+}
+
+impl PoseSampler {
+    #[inline]
+    pub(crate) fn new(blend: Blend) -> Self {
+        let weights = match blend {
+            Blend::Hermite { u, dt } => weights(u, dt),
+            _ => [0.; 4],
+        };
+        Self { blend, weights }
+    }
+
+    #[inline(always)]
+    pub(crate) fn sample(&self, a: Option<&(Row, Pose, Vel)>, b: &(Row, Pose, Vel)) -> Pose {
+        let (_, pb, vb) = b;
+        match (self.blend, a) {
+            (Blend::Hermite { u, .. }, Some((_, pa, va))) => {
+                let mut p = *pb;
+                for k in 0..3 {
+                    p.pos[k] =
+                        interpolate(self.weights, pa.pos[k], va.lin[k], pb.pos[k], vb.lin[k]);
+                }
+                if pa.rot != pb.rot {
+                    p.rot = nlerp(pa.rot, pb.rot, u);
+                }
+                p.scale = pa.scale + (pb.scale - pa.scale) * u;
+                p
             }
-            if pa.rot != pb.rot {
-                p.rot = nlerp(pa.rot, pb.rot, u);
+            (Blend::Extrapolate { secs }, _) => {
+                let mut p = *pb;
+                for k in 0..3 {
+                    p.pos[k] += (vb.lin[k] * secs) as f64;
+                }
+                p
             }
-            p.scale = pa.scale + (pb.scale - pa.scale) * u;
-            p
+            _ => *pb,
         }
-        (Blend::Extrapolate { secs }, _) => {
-            let mut p = *pb;
-            for k in 0..3 {
-                p.pos[k] += (vb.lin[k] * secs) as f64;
-            }
-            p
-        }
-        _ => *pb,
     }
 }
 
@@ -171,6 +205,42 @@ mod tests {
         let x = |t: f64| 0.5 * a * t * t;
         let got = hermite(x(0.0), 0.0, x(dt as f64), (a * dt as f64) as f32, 0.3, dt);
         assert!((got - x(0.3 * dt as f64)).abs() < 1e-6, "{got}");
+    }
+
+    #[test]
+    fn shared_hermite_weights_match_the_scalar_expression_exactly() {
+        for u in [0.0_f32, 0.03, 0.5, 0.9, 1.0] {
+            let dt = 1.0_f32 / 120.0;
+            let basis = PoseSampler::new(Blend::Hermite { u, dt });
+            let (x, d) = (u as f64, dt as f64);
+            let (x2, x3) = (x * x, x * x * x);
+            for p in [-34_359_738_368.5, -0.0, 0.0, 63.99999, 128.1] {
+                let a = (
+                    4,
+                    Pose::flat(p, 0.),
+                    Vel {
+                        lin: [-5.3, 0., 0.],
+                        ..Vel::default()
+                    },
+                );
+                let b = (
+                    4,
+                    Pose::flat(p + 0.3, 0.),
+                    Vel {
+                        lin: [15.2, 0., 0.],
+                        ..Vel::default()
+                    },
+                );
+                let expected = (2. * x3 - 3. * x2 + 1.) * p
+                    + (x3 - 2. * x2 + x) * d * f64::from(a.2.lin[0])
+                    + (-2. * x3 + 3. * x2) * (p + 0.3)
+                    + (x3 - x2) * d * f64::from(b.2.lin[0]);
+                assert_eq!(
+                    basis.sample(Some(&a), &b).pos[0].to_bits(),
+                    expected.to_bits()
+                );
+            }
+        }
     }
 
     #[test]

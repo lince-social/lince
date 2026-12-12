@@ -181,7 +181,10 @@
           version ? builtins.substring 0 12 (pkgs.lib.trim (builtins.readFile "${src}/revision")),
         }:
         let
-          libraries = linuxRuntimeLibraries pkgs;
+          # The published Ubuntu 24.04 camera adapter loads FFmpeg 6 by SONAME.
+          # Source builds and the command-line tools use the native FFmpeg.
+          libraries = linuxRuntimeLibraries pkgs
+            ++ pkgs.lib.optional (pkgs ? ffmpeg_6) (pkgs.lib.getLib pkgs.ffmpeg_6);
         in
         pkgs.stdenvNoCC.mkDerivation {
           pname = "lince";

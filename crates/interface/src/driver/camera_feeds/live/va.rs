@@ -95,13 +95,16 @@ pub(super) fn open() -> Result<Box<dyn Decoder>, String> {
     let mut name = [0u8; 256];
     // SAFETY: the driver description is bounded by the writable array.
     let camera = unsafe { lince_va_open(name.as_mut_ptr().cast(), name.len()) };
-    let camera =
-        NonNull::new(camera).ok_or("VA-API JPEG decoder or video processor unavailable")?;
     let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
-    Ok(Box::new(Va {
-        camera,
-        name: String::from_utf8_lossy(&name[..end]).into_owned(),
-    }))
+    let name = String::from_utf8_lossy(&name[..end]).into_owned();
+    let Some(camera) = NonNull::new(camera) else {
+        return Err(if name.is_empty() {
+            "VA-API JPEG decoder or video processor unavailable".into()
+        } else {
+            name
+        });
+    };
+    Ok(Box::new(Va { camera, name }))
 }
 impl Decoder for Va {
     fn name(&self) -> &str {

@@ -22,6 +22,8 @@ runs:
           libglib2.0-dev \
           libpulse-dev \
           libspeechd-dev \
+          libavcodec-dev \
+          libavutil-dev \
           libva-dev \
           libssl-dev \
           libsqlite3-dev \
@@ -36,6 +38,7 @@ runs:
           libgl1-mesa-dev \
           libvulkan-dev \
           libegl1-mesa-dev libgbm-dev libdrm-dev libudev-dev libinput-dev libseat-dev
+        pkg-config --print-errors --exists libavcodec libavutil libva
         curl --fail --location --retry 3 --output /tmp/libdisplay-info-0.4.0.tar.xz \
           https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/0.4.0/downloads/libdisplay-info-0.4.0.tar.xz
         printf '%s\n' '43b180baa143e2035654759d84e2b2f5ee77d5fe817c423838c7fe59c0d68459  /tmp/libdisplay-info-0.4.0.tar.xz' | sha256sum --check

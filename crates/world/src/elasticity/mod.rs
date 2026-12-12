@@ -87,6 +87,18 @@ pub struct Solved {
     pub cell_stress_pa: Vec<[f64; 6]>,
 }
 impl Solved {
+    /// Timoshenko estimate for the rectangular cantilever with an end force.
+    /// The original bending-only reference remains the acceptance check.
+    pub fn shear_inclusive_tip_m(&self) -> Option<f64> {
+        if self.setup.case != Case::Cantilever {
+            return None;
+        }
+        let [length, width, height] = SIZE;
+        let shear_modulus = self.setup.young_pa / (2. * (1. + self.setup.poisson));
+        let effective_area = (5. / 6.) * width * height;
+        Some(self.reference_m + self.setup.load_n * length / (shear_modulus * effective_area))
+    }
+
     pub fn passed(&self) -> bool {
         self.error <= 0.01
             && self.stress_error <= 0.01
@@ -268,7 +280,6 @@ mod tests {
     }
     #[test]
     fn cantilever_refinement_and_support_refusal() {
-        let mut errors = Vec::new();
         for tier in [Tier::Bricks, Tier::Reference] {
             let [coarse, fine] = [false, true].map(|fine| {
                 let r = solve(Setup {
@@ -295,22 +306,23 @@ mod tests {
                 let stress = -0.1 * arm * z / inertia;
                 assert!((r.reference_m / tip - 1.).abs() < 1e-12);
                 assert!((r.stress_reference_pa / stress - 1.).abs() < 1e-12);
+                // For ν = 0 the rectangular section has G = 35 GPa.
+                let shear = 0.1 * 0.160 * 1.2 / (35e9 * 0.010_f64.powi(2));
+                assert!((r.shear_inclusive_tip_m().unwrap() / (tip + shear) - 1.).abs() < 1e-12);
+                assert!(r.passed());
+                // Linear bending stress at both centroids is already reproduced
+                // within the iterative solve tolerance, even on the coarse mesh.
+                assert!(r.stress_error < 1e-9, "{tier:?}: {}", r.stress_error);
                 r
             });
             assert!(fine.workspace_bytes > coarse.workspace_bytes);
-            assert!(fine.passed());
-            errors.push((
-                tier,
-                coarse.error,
-                fine.error,
-                coarse.stress_error,
-                fine.stress_error,
-            ));
-        }
-        for (tier, tip0, tip1, stress0, stress1) in errors {
+            // Both 3D solutions include shear. A discretization error can
+            // cancel part of that displacement on the coarser grid.
+            let target = fine.shear_inclusive_tip_m().unwrap();
+            let [tip0, tip1] = [&coarse, &fine].map(|r| (r.tip_m / target - 1.).abs());
             assert!(
-                tip1 < tip0 && stress1 < stress0,
-                "{tier:?}: tip error {tip0} → {tip1}, stress error {stress0} → {stress1}"
+                tip1 < tip0,
+                "{tier:?}: shear-inclusive tip error {tip0} → {tip1}"
             );
         }
         assert!(

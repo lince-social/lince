@@ -386,7 +386,7 @@ pub enum Value {
     Absent,
     Edits(Vec<SourceEdit>),
     /// A named selection's record and the support it is on.
-    Named(SlotId, NamedSelection),
+    Named(SlotId, Arc<NamedSelection>),
     Source(Arc<Source>),
     Resolution(Resolution),
 }
@@ -431,7 +431,7 @@ impl Content for Value {
             }
             Value::Named(slot, selection) => {
                 hasher.u8(2).u128(slot.0.0);
-                blob(hasher, &encode(selection));
+                blob(hasher, &encode(selection.as_ref()));
             }
             Value::Source(source) => {
                 hasher.u8(3);
@@ -520,8 +520,10 @@ impl Selections {
             let mut now = Vec::new();
             for selection in support.map(|s| s.named.as_slice()).unwrap_or_default() {
                 let id = self.intern(slot, &selection.name);
-                self.engine
-                    .set(Input::Named(id), Value::Named(slot, selection.clone()));
+                self.engine.set(
+                    Input::Named(id),
+                    Value::Named(slot, Arc::new(selection.clone())),
+                );
                 now.push(id);
             }
             let before = if support.is_none() && now.is_empty() {

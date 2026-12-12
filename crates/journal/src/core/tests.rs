@@ -371,6 +371,71 @@ fn an_unreadable_snapshot_falls_back_to_the_previous_one() {
     );
 }
 
+/// A failed rotation must not leave the journal waiting on a sync it never
+/// handed to the helper, whether explicitly requested or due with autosave.
+#[test]
+fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
+    use crate::storage::DirStorage;
+
+    for autosave in [false, true] {
+        let dir = tempfile::tempdir().expect("scratch directory");
+        let storage = DirStorage::open(dir.path()).expect("storage");
+        let (mut core, _) = JournalCore::open(storage, config(), 0).expect("open");
+        let mut live = Scene::new();
+        core.push(0, 0, &first_batch(&mut live)).1.expect("append");
+        // Explicit rotation may run while an earlier task is genuinely in flight.
+        let previous = if autosave {
+            None
+        } else {
+            let task = core.begin_sync().expect("sync").expect("first append");
+            core.push(MS, 1, &first_batch(&mut live)).1.expect("append");
+            Some(task)
+        };
+        let blocked = dir
+            .path()
+            .join(format!("journal-{:020}.log", core.next_seq()));
+        std::fs::create_dir(&blocked).expect("block creation of the next segment");
+        let at = if autosave { 2_000 * MS } else { 2 * MS };
+        if autosave {
+            assert!(core.tick(at, 0).is_err());
+        } else {
+            assert!(core.start_snapshot(at, 0).is_err());
+        }
+        assert!(!core.snapshot_pending());
+        assert_eq!(
+            core.last_sync_in_flight(),
+            previous.as_ref().map(|task| task.id)
+        );
+        if let Some(task) = previous {
+            core.finish_sync(task.id, task.run.run(), Duration::from_millis(2), at)
+                .expect("previous sync");
+        }
+        assert!(!core.is_synced());
+        let retry = at + ns(RETRY);
+        assert_eq!(core.due(), Some(retry));
+        assert!(core.begin_due_sync(retry - 1).expect("backoff").is_none());
+        // The sync helper must still be able to flush the old segment even
+        // while the next segment cannot be opened.
+        let task = core
+            .begin_due_sync(retry)
+            .expect("retry")
+            .expect("old segment");
+        core.finish_sync(task.id, task.run.run(), Duration::ZERO, retry)
+            .expect("old segment durable");
+        assert!(core.is_synced());
+        std::fs::remove_dir(&blocked).expect("unblock rotation");
+        let (sync, job) = core.start_snapshot(retry, 0).expect("retry rotation");
+        assert!(sync.is_none());
+        assert!(job.is_some());
+        assert_eq!(
+            recover(core.storage())
+                .expect("recover original segment")
+                .scene,
+            live
+        );
+    }
+}
+
 /// A snapshot whose write fails costs nothing: the journal keeps everything and tries again.
 #[test]
 fn a_failed_snapshot_is_retried_and_loses_nothing() {

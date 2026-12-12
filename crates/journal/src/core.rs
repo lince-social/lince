@@ -497,9 +497,8 @@ impl<S: Storage> JournalCore<S> {
             return Ok(out);
         }
         self.write_out()?;
-        if let Some(task) = self.begin_due_sync(now)? {
-            out.syncs.push(task);
-        }
+        // Rotation already covers the old segment. Do it first so a rotation
+        // error cannot drop a due task that only this tick would have returned.
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
             && now >= d + ns(self.config.autosave)
@@ -507,19 +506,45 @@ impl<S: Storage> JournalCore<S> {
             let (sync, job) = self.start_snapshot(now, wall_ms)?;
             out.syncs.extend(sync);
             out.snapshot = job;
+        } else if let Some(task) = self.begin_due_sync(now)? {
+            out.syncs.push(task);
         }
         Ok(out)
     }
 
     /// A sync task covering everything appended so far; `None` when nothing new needs one.
     pub fn begin_sync(&mut self) -> io::Result<Option<SyncTask>> {
+        self.begin_sync_with_rotation(None)
+    }
+
+    fn begin_sync_with_rotation(
+        &mut self,
+        next_segment: Option<u64>,
+    ) -> io::Result<Option<SyncTask>> {
         self.write_out()?;
-        let Some(since) = self.unsynced_since else {
-            return Ok(None);
+        // Capture the old segment before switching files. Only register the
+        // task after the last fallible step, when we can return it to the caller.
+        let prepared = if let Some(since) = self.unsynced_since {
+            match self.storage.sync_job() {
+                Ok(run) => Some((since, run)),
+                Err(e) => return Err(self.disk_error(e)),
+            }
+        } else {
+            None
         };
-        let run = match self.storage.sync_job() {
-            Ok(run) => run,
-            Err(e) => return Err(self.disk_error(e)),
+        if let Some(base) = next_segment {
+            if let Err(e) = self
+                .storage
+                .begin_segment(base, &frame::segment_header(base))
+            {
+                return Err(self.disk_error(e));
+            }
+            if !self.segments.contains(&base) {
+                self.segments.push(base);
+            }
+        }
+        let Some((since, run)) = prepared else {
+            return Ok(None);
         };
         let id = self.next_sync;
         self.next_sync += 1;
@@ -627,17 +652,7 @@ impl<S: Storage> JournalCore<S> {
             self.dirty_since = None;
             return Ok((None, None));
         }
-        let sync = self.begin_sync()?;
-        let base = self.next_seq;
-        if let Err(e) = self
-            .storage
-            .begin_segment(base, &frame::segment_header(base))
-        {
-            return Err(self.disk_error(e));
-        }
-        if !self.segments.contains(&base) {
-            self.segments.push(base);
-        }
+        let sync = self.begin_sync_with_rotation(Some(self.next_seq))?;
         self.pending = Some(Pending {
             seq,
             started: now,

@@ -422,6 +422,12 @@ impl WaylandTap {
         self.conn.clone()
     }
 
+    /// `dispatch_pending` drains buffered events even after an inner dispatch failed.
+    /// The backend remembers a fatal error on the shared connection, but not WouldBlock.
+    pub(crate) fn disconnected(&self) -> bool {
+        self.conn.backend().last_error().is_some()
+    }
+
     /// Dispatches what was read for this queue (by the Stage's read, or any other reader of the
     /// connection) into `out`, in order. Never reads the socket. Returns how many events.
     pub fn dispatch(&mut self, out: &mut Vec<WlEvent>) -> usize {
@@ -510,6 +516,26 @@ impl SurfaceTap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_queue_after_parent_eof_is_not_an_idle_connection() {
+        let (socket, parent) = std::os::unix::net::UnixStream::pair().unwrap();
+        let conn = Connection::from_socket(socket).unwrap();
+        let mut tap = WaylandTap {
+            queue: conn.new_event_queue(),
+            conn,
+            state: WlState::default(),
+        };
+        let mut events = Vec::new();
+        assert_eq!(tap.dispatch(&mut events), 0);
+        assert!(!tap.disconnected());
+        let guard = tap.prepare_read().unwrap();
+        drop(parent);
+        assert!(guard.read().is_err());
+        assert!(tap.disconnected());
+        assert_eq!(tap.dispatch(&mut events), 0);
+        assert!(tap.disconnected());
+    }
 
     #[test]
     fn presentation_feedback_requires_a_supported_clock() {

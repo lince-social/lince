@@ -438,6 +438,7 @@ fn measure_time_to_durable() {
         std::thread::sleep(Duration::from_micros(rng.below(15_000)));
     }
     let elapsed = t0.elapsed();
+    let shared = Arc::clone(&journal.shared);
     let stats = journal.close();
     let mean_sync = stats.sync_ns_total as f64 / stats.syncs.max(1) as f64 / 1e6;
     println!(
@@ -462,6 +463,7 @@ fn measure_time_to_durable() {
     );
     // The bucket starting at 50 ms includes waits exactly on the deadline.
     // Check every sync against the budget using the unrounded maximum.
+    assert!(!shared.failed.load(Ordering::Acquire), "journal I/O failed");
     assert!(stats.syncs > 0, "no durable writes were observed");
     let longest = Duration::from_nanos(stats.durable_ns_max);
     assert!(

@@ -1,6 +1,8 @@
 use super::*;
 use model::workspace::{Panel as JourneyPanel, Workflow, Workspace};
 
+const PAGE: usize = 20;
+
 pub(super) fn mount(
     panel: &Rc<Panel>,
     w: &mut W,
@@ -35,6 +37,12 @@ pub(super) fn mount(
         }
         let all = rows(&data, "transfers");
         let available = state.rows(all, &who);
+        let last = available.len().saturating_sub(1) / PAGE;
+        if state.page > last {
+            state.page = last;
+            w.set(saved, json!(state));
+            return;
+        }
         let current = available.iter().find(|v| v["uid"] == state.selected);
         title(w, root, "Transport workspace");
         for (label, tab) in [
@@ -87,20 +95,22 @@ pub(super) fn mount(
                     },
                     move |w| w.set(saved, history.clone()),
                 );
+                if available.is_empty() {
+                    note(w, root, "No journeys in this view");
+                } else if last > 0 {
+                    note(w, root, &format!("Page {} of {}", state.page + 1, last + 1));
+                }
                 for (name, delta) in [("Previous journeys", -1), ("More journeys", 1)] {
+                    let page = state.page.saturating_add_signed(delta);
+                    if page == state.page || page > last {
+                        continue;
+                    }
                     let mut next = state.clone();
-                    next.page = next
-                        .page
-                        .saturating_add_signed(delta)
-                        .min(available.len().saturating_sub(1) / 20);
+                    next.page = page;
                     let value = json!(next);
                     button(w, root, name, move |w| w.set(saved, value.clone()));
                 }
-                for row in available
-                    .iter()
-                    .skip(state.page.saturating_mul(20))
-                    .take(20)
-                {
+                for row in available.iter().skip(state.page * PAGE).take(PAGE) {
                     let uid = string(row, "uid").to_owned();
                     let mut next = state.clone();
                     next.select(&uid);

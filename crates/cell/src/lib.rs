@@ -138,7 +138,7 @@ impl Cell {
         Self::open_with_services(options, true).await
     }
 
-    pub async fn open_mobile(options: CellOptions) -> Result<Cell, IoError> {
+    pub async fn open_without_services(options: CellOptions) -> Result<Cell, IoError> {
         Self::open_with_services(options, false).await
     }
 
@@ -441,12 +441,12 @@ async fn seed_cell(
 }
 
 fn startup_identity() -> Result<String, IoError> {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
             .map(|identity| identity.trim().to_owned())
     }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    #[cfg(not(target_os = "linux"))]
     {
         Ok(nucleus::new_uid("startup"))
     }

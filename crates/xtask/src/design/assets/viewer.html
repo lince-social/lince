@@ -28,7 +28,7 @@ iframe { border: var(--ControlBorder) solid var(--Ink); background: var(--Surfac
 <p>Mock data · review one dimension · saves refresh automatically</p>
 <div class="controls">
 <label>Alternative <select id="alternative"><option value="all">Compare all</option></select></label>
-<label>Viewport <select id="viewport"><option value="desktop">Desktop panel</option><option value="mobile">Mobile width</option><option value="sand">Small Sand</option><option value="custom">Custom</option></select></label>
+<label>Viewport <select id="viewport"><option value="desktop">Desktop panel</option><option value="sand">Small Sand</option><option value="custom">Custom</option></select></label>
 <label>Theme <select id="scheme"></select></label>
 </div>
 <details id="preview-settings"><summary>Preview settings</summary><div class="controls">
@@ -88,10 +88,10 @@ iframe { border: var(--ControlBorder) solid var(--Ink); background: var(--Surfac
       });
       for (const [id, control] of Object.entries(controls)) saved[id] = control.value;
       try { sessionStorage.setItem(storageKey, JSON.stringify(saved)); } catch {}
-      state.textContent = `${width} × ${height} logical pixels.${controls.viewport.value === 'mobile' ? ' Mobile width checks layout; validate native touch behavior separately.' : ''}`;
+      state.textContent = `${width} × ${height} logical pixels.`;
     };
     controls.viewport.addEventListener('change', () => {
-      const sizes = {desktop: [960, 720], mobile: [390, 844], sand: [376, 540]};
+      const sizes = {desktop: [960, 720], sand: [376, 540]};
       if (sizes[controls.viewport.value]) [controls.width.value, controls.height.value] = sizes[controls.viewport.value];
       if (controls.viewport.value === 'custom') document.getElementById('preview-settings').open = true;
     });

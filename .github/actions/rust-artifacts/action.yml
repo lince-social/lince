@@ -92,8 +92,7 @@ runs:
         files = [
             ".cargo/config.toml", "rust-toolchain.toml",
             ".github/actions/rust-artifacts/action.yml",
-            ("crates/mobile/android/app/build.gradle" if scope.startswith("android-")
-             else ".github/actions/linux-build/action.yml"),
+            ".github/actions/linux-build/action.yml",
         ]
         configuration = {
             "compiler": subprocess.check_output(["rustc", "-vV"]).decode(),

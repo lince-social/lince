@@ -408,7 +408,7 @@ async fn main() -> Result<(), io::Error> {
         _ => return Err(io::Error::other(USAGE)),
     };
     let _instance = utils::instance::claim_headless(std::path::Path::new(directory))?;
-    let cell = cell::Cell::open_mobile(cell::CellOptions {
+    let cell = cell::Cell::open_without_services(cell::CellOptions {
         data_dir: Some(PathBuf::from(directory)),
         ..Default::default()
     })

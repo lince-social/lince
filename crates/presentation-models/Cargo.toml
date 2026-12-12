@@ -12,12 +12,9 @@ description = "Renderer-independent presentation models and draft validation for
 default = ["models"]
 models = ["dep:chrono", "dep:nucleus", "dep:protein-authority", "dep:pulldown-cmark", "dep:qrcode", "dep:serde_json"]
 tokens = ["dep:serde_json"]
-tokens-ui = ["tokens", "dep:bevy_color", "dep:bevy_ecs"]
 tokens-checks = ["tokens"]
 
 [dependencies]
-bevy_color = { version = "=0.20.1", default-features = false, features = ["std"], optional = true }
-bevy_ecs = { version = "=0.20.1", default-features = false, optional = true }
 chrono = { workspace = true, optional = true }
 nucleus = { workspace = true, optional = true }
 protein-authority = { workspace = true, optional = true }

@@ -106,7 +106,9 @@ pub fn headless(args: &[String]) -> io::Result<()> {
             .enable_all()
             .thread_stack_size(32 * 1024 * 1024)
             .build()?;
-        let cell = runtime.block_on(cell::Cell::open_mobile(cell::CellOptions::default()))?;
+        let cell = runtime.block_on(cell::Cell::open_without_services(
+            cell::CellOptions::default(),
+        ))?;
         let result = (|| -> io::Result<Report> {
             let engine = cell.runtime().engine.clone();
             let host = std::sync::Arc::new(

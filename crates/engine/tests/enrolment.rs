@@ -39,20 +39,21 @@ async fn sibling_delivery_checkpoints_survive_restart_and_report_revocation() {
     members[0].operational_key = operational.public_key_b64();
     owner.publish_roster(&root, members).await.unwrap();
     let (phone, _) = cell("http://phone.test").await;
-    let mobile = Wire::bind_with_discovery(phone.clone(), secret(126), Reach::Local, None, false)
-        .await
-        .unwrap();
+    let peer_wire =
+        Wire::bind_with_discovery(phone.clone(), secret(126), Reach::Local, None, false)
+            .await
+            .unwrap();
     host.set_local_discovery(false).unwrap();
     let host_port = host.endpoint().bound_sockets()[0].port();
     let invite = invite_from(&owner, &organ, &root, &host).await;
     let server = host.clone();
     let serving = tokio::spawn(async move { server.serve().await });
-    mobile.enrol(&invite).await.unwrap();
+    peer_wire.enrol(&invite).await.unwrap();
     phone
         .set_signer(phone.operational_key_for(&organ).await.unwrap())
         .await
         .unwrap();
-    mobile.sync_once().await.unwrap();
+    peer_wire.sync_once().await.unwrap();
     let first = phone.cell_delivery_status().await.unwrap();
     assert!(first["cells"][0]["delivery"]["error"].is_null(), "{first}");
     assert_eq!(first["cells"][0]["delivery"]["pending"], 0);
@@ -67,8 +68,8 @@ async fn sibling_delivery_checkpoints_survive_restart_and_report_revocation() {
         .unwrap()
         .unwrap()
         .uid;
-    mobile.shutdown().await;
-    drop(mobile);
+    peer_wire.shutdown().await;
+    drop(peer_wire);
     host.shutdown().await;
     serving.abort();
     let _ = serving.await;
@@ -85,9 +86,10 @@ async fn sibling_delivery_checkpoints_survive_restart_and_report_revocation() {
     .unwrap();
     let server = host.clone();
     let serving = tokio::spawn(async move { server.serve().await });
-    let mobile = Wire::bind_with_discovery(phone.clone(), secret(126), Reach::Local, None, false)
-        .await
-        .unwrap();
+    let peer_wire =
+        Wire::bind_with_discovery(phone.clone(), secret(126), Reach::Local, None, false)
+            .await
+            .unwrap();
     let record = owner
         .act(
             engine::actions::Action::CreateRecordDraft {
@@ -124,7 +126,7 @@ async fn sibling_delivery_checkpoints_survive_restart_and_report_revocation() {
             .unwrap()
             .is_none()
     );
-    mobile.sync_once().await.unwrap();
+    peer_wire.sync_once().await.unwrap();
     assert_eq!(
         store::records::get(&phone.store.pool, &record)
             .await
@@ -153,13 +155,13 @@ async fn sibling_delivery_checkpoints_survive_restart_and_report_revocation() {
                 .unwrap()
     );
     owner.revoke_cell(&root, &phone_cell).await.unwrap();
-    mobile.sync_once().await.unwrap();
+    peer_wire.sync_once().await.unwrap();
     let rejected = phone.cell_delivery_status().await.unwrap();
     assert!(
         !rejected["cells"][0]["delivery"]["error"].is_null() || !rejected["recovery"].is_null(),
         "{rejected}"
     );
-    mobile.shutdown().await;
+    peer_wire.shutdown().await;
     host.shutdown().await;
     serving.abort();
 }

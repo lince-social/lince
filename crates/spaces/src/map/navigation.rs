@@ -34,6 +34,31 @@ pub enum Command {
         name: String,
     },
 }
+#[derive(Clone, Copy)]
+enum Endpoint {
+    Geocoder,
+    Router,
+}
+
+impl Endpoint {
+    fn save(self, revision: u64, saved: &Settings, url: String) -> Command {
+        let (geocoder, router) = match self {
+            Self::Geocoder => (url, saved.router.clone()),
+            Self::Router => (saved.geocoder.clone(), url),
+        };
+        Command::Save {
+            revision,
+            geocoder,
+            router,
+            credits: saved.credits.clone(),
+            online: saved.online,
+            interval: saved.minimum_interval_ms,
+            index: None,
+            clear_index: false,
+        }
+    }
+}
+
 pub enum Answer {
     Settings { revision: u64, settings: Settings },
     Places(Vec<Place>),
@@ -90,6 +115,7 @@ impl Navigation {
     pub fn clear_route(&self, w: &mut World) {
         self.cancel(w);
         self.endpoints.set([None; 2]);
+        w.set(self.status, "".into());
         w.set(self.route, Arc::new(vec![]));
         w.set(self.results, Arc::new(vec![]));
     }
@@ -127,10 +153,10 @@ impl Castle {
                                 w.set_field_text(field, &values[i]);
                             }
                         }
+                        n.index.take();
+                        n.clear.set(false);
                     }
                     n.snapshot.replace(Some((*revision, settings.clone())));
-                    n.index.take();
-                    n.clear.set(false);
                     format!(
                         "Provider settings · local index {}",
                         if settings.places.as_os_str().is_empty() {
@@ -300,6 +326,23 @@ impl Castle {
             ]
             .map(|label| field(w, parent, label, ""));
             let row = crate::parts::row(w, parent);
+            for (label, endpoint, field) in [
+                ("Save geocoding URL", Endpoint::Geocoder, fields[0]),
+                ("Save routing URL", Endpoint::Router, fields[1]),
+            ] {
+                let panel = p.clone();
+                crate::parts::button(w, row, label, false, move |w| {
+                    let n = &panel.navigation;
+                    let Some((revision, saved)) = n.snapshot.borrow().clone() else {
+                        w.set(n.status, "Load provider settings before saving".into());
+                        return;
+                    };
+                    // Leave other edits, including a pending index selection, in the form.
+                    let command = endpoint.save(revision, &saved, look::field_text(w, field));
+                    panel.nav_job(w, command, None);
+                });
+            }
+            let row = crate::parts::row(w, parent);
             let p2 = p.clone();
             crate::parts::button(w, row, "Choose local place index", false, move |w| {
                 p2.navigation.picker.set(Some(Pick::Index));
@@ -318,6 +361,7 @@ impl Castle {
             crate::parts::button(w, row, "Save providers", false, move |w| {
                 let n = &p2.navigation;
                 let Some(revision) = n.snapshot.borrow().as_ref().map(|s| s.0) else {
+                    w.set(n.status, "Load provider settings before saving".into());
                     return;
                 };
                 let [geocoder, router, credits, online, interval] =
@@ -425,6 +469,7 @@ impl Castle {
                 p2.navigation.cancel(w);
                 p2.navigation.picker.take();
             });
+            p.navigation.snapshot.take();
             w.untrack(|w| p.nav_job(w, Command::Load, Some(fields)));
         });
         let p = self.clone();
@@ -462,5 +507,47 @@ impl Castle {
     fn map_point(&self, w: &mut World) -> Coordinate {
         w.get(self.picked)
             .unwrap_or_else(|| w.get(self.camera).center)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saving_one_url_preserves_the_other_provider_and_shared_settings() {
+        let saved = Settings {
+            geocoder: "https://places.example".into(),
+            router: "https://routes.example".into(),
+            credits: "Test data".into(),
+            minimum_interval_ms: 2500,
+            ..Default::default()
+        };
+        let new = "https://new.example";
+        for (endpoint, places, routes) in [
+            (Endpoint::Geocoder, new, saved.router.as_str()),
+            (Endpoint::Router, saved.geocoder.as_str(), new),
+        ] {
+            let Command::Save {
+                revision,
+                geocoder,
+                router,
+                credits,
+                online,
+                interval,
+                index,
+                clear_index,
+            } = endpoint.save(7, &saved, new.into())
+            else {
+                panic!("expected a save")
+            };
+            assert_eq!(revision, 7);
+            assert_eq!(geocoder, places);
+            assert_eq!(router, routes);
+            assert_eq!(credits, saved.credits);
+            assert!(!online);
+            assert_eq!(interval, 2500);
+            assert!(index.is_none() && !clear_index);
+        }
     }
 }

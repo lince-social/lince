@@ -2139,7 +2139,7 @@ requirement needs it).
   - Tests (never compiled or run): `terminal::tests`.
 
 - **P-93 — Symbol fallback faces are in the font database, named as fallbacks by family** (round
-  15; chunk 5c, `crates/mobile-presentation/src/theme.rs`). `window.rs` (`font_db`, faces 5 and 6),
+  15; chunk 5c). `window.rs` (`font_db`, faces 5 and 6),
   `crates/content/src/text/mod.rs` (`FALLBACK_FAMILIES`), `licences.rs`.
   - Noto Sans Symbols 2 and DejaVu Sans are faces of the database, so the raster worker has
     them like any face a run may come back with (`TextSys::face_of_run` finds a fallback run's

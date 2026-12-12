@@ -812,8 +812,7 @@ pub fn accepts_system_name(name: &str) -> bool {
     name.len() <= 512
         && (name.starts_with("bevy_")
             || name.starts_with("avian3d::")
-            || name.starts_with("lince_mobile::")
-            || name.starts_with("lince_mobile_presentation::"))
+            || name.starts_with("lince_host::"))
 }
 
 pub fn record_system(name: &str, wall: Duration, cpu: Duration, exclusive_cpu: Duration) {

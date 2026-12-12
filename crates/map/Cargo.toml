@@ -29,9 +29,6 @@ sha2.workspace = true
 tokio = { workspace = true, features = ["fs", "net"] }
 wgpu = { optional = true, version = "=30.0.2", default-features = false, features = ["counters"] }
 
-[target.'cfg(target_os = "android")'.dependencies]
-galileo = { optional = true, git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6", default-features = false, features = ["fontconfig-dlopen"] }
-
 [dev-dependencies]
 pmtiles = { version = "=0.24.1", default-features = false, features = ["write"] }
 tempfile = "=3.27.0"

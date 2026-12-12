@@ -8,9 +8,6 @@ use std::{
 };
 
 mod ailuros;
-mod android;
-mod android_clean;
-mod android_smoke;
 mod content;
 #[cfg(any(feature = "authoring", test))]
 mod design;
@@ -18,8 +15,6 @@ mod hand_models;
 mod maintenance;
 mod park;
 mod ship;
-mod ui_process;
-mod ui_test;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -159,10 +154,6 @@ fn dispatch() -> Result<()> {
         #[cfg(any(feature = "authoring", test))]
         Some("design") => design::dispatch(&root, &extra),
         Some("park") => park::dispatch(&extra),
-        Some("android") => android::dispatch(&root, &extra),
-        Some("android-clean") => android_clean::run(&root, &extra),
-        Some("android-smoke") => android_smoke::run(&root, &extra),
-        Some("ui-test") => ui_test::run(&caller_directory, &extra),
         Some(task @ ("plugin-example" | "plugin-files" | "plugin-activitypub" | "plugin-irc")) => {
             let [directory] = extra.as_slice() else {
                 return Err(format!("usage: cargo xtask {task} <Lince-data-directory>"));
@@ -188,31 +179,6 @@ fn dispatch() -> Result<()> {
                     .arg("-p")
                     .arg(format!("lince-{plugin}"))
                     .args(["--", "--install"])
-                    .arg(directory),
-            )
-        }
-        Some("mobile-preview") => {
-            if extra.len() > 1 {
-                return Err("usage: cargo xtask mobile-preview [data-directory]".into());
-            }
-            let directory = extra
-                .first()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| root.join("target/mobile-preview-data"));
-            println!("Mobile preview data: {}", directory.display());
-            checked(
-                cargo_command()
-                    .args([
-                        "run",
-                        "--locked",
-                        "-p",
-                        "lince-mobile",
-                        "--features",
-                        "preview",
-                        "--bin",
-                        "lince-mobile-preview",
-                        "--",
-                    ])
                     .arg(directory),
             )
         }
@@ -313,14 +279,7 @@ fn dispatch() -> Result<()> {
         Some("help") | None | Some("--help") | Some("-h") => {
             no_extra(&extra)?;
             println!(
-                "cargo xtask <ailuros|lingua|design|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|android|android-clean|android-smoke|ui-test|mobile-preview|plugin-example|plugin-files|plugin-activitypub|plugin-irc|hand-models>"
-            );
-            println!(
-                "android opens an Android emulator; android help lists setup and APK options."
-            );
-            println!("mobile-preview [data-directory] runs the mobile UI in a desktop window.");
-            println!(
-                "android-clean previews retired Android cache files; --apply removes them; --builds also clears compiled artifacts."
+                "cargo xtask <ailuros|lingua|design|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|plugin-example|plugin-files|plugin-activitypub|plugin-irc|hand-models>"
             );
             println!("dev passes additional arguments to Lince.");
             println!("hand-models downloads the ONNX models for Hand Camera Castle.");
@@ -404,15 +363,7 @@ fn check_instinct() -> Result<()> {
             "--test",
             "instinct",
         ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-mobile-presentation",
-            "--no-default-features",
-            "--test",
-            "practice",
-        ],
+        &["test", "--locked", "--package", "lince-practice", "--tests"],
         &[
             "test",
             "--locked",

@@ -656,7 +656,7 @@ fn too_large(limit: u64) -> EngineError {
 fn open_existing(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
@@ -795,11 +795,11 @@ fn create_exclusive(target: &Target, bytes: &[u8]) -> SaveOutcome {
 }
 
 fn is_link_loop(error: &io::Error) -> bool {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())
     }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = error;
         false

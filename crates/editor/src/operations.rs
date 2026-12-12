@@ -199,12 +199,7 @@ fn rename_new(
     to: &Dir,
     target: impl AsRef<Path>,
 ) -> Result<()> {
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "ios"
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         rustix::fs::renameat_with(
             from,
@@ -216,12 +211,7 @@ fn rename_new(
         .map_err(|e| format!("Move failed without overwriting another item: {e}"))?;
         Ok(())
     }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "ios"
-    )))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = (from, source, to, target);
         Err("Atomic moves without replacing files are unavailable on this platform".into())

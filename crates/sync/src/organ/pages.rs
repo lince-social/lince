@@ -1003,7 +1003,7 @@ fn roster_part(p: &Rc<Panel>, w: &mut W, parent: Node, roster: &Value) {
         line(
             w,
             parent,
-            "First create your Organ on this device to generate its root key, then issue an enrolment QR for your phone. To join an existing Organ instead, use its enrolment code below.",
+            "First create your Organ on this device to generate its root key, then issue an enrolment QR for your other device. To join an existing Organ instead, use its enrolment code below.",
         );
         form(
             p,

@@ -13,16 +13,16 @@ Starting from zero knowledge, one needs to play with ideas and the real world le
 
 ## Basic
 - [/] Master the Eletronics Trail.
-- [ ] Ailuros.md: Use a projector and camera setup to have in the real world a workspace that can be interacted with movements captured by a camera.
-  - [ ] Refactor the Software for integration of the workspaces with such Proto-Ailuros.
-- [ ] Wireless connection with devices around it.
-- [ ] Camera.
+- [/] Use a projector and camera setup to have in the real world a workspace that can be interacted with movements captured by a camera.
+  - [/] Integrate workspaces with Proto-Ailuros, including hand tracking on calibrated surfaces.
+- [/] Wireless connection with devices around it. ESP32-S3 Wi-Fi works. Network changes still need testing.
+- [/] Camera. The ESP32-S3 streamed 170 frames but missed the 4.5 FPS minimum with one viewer.
 - [ ] Heat sensor.
 - [ ] Wind sensor.
 - [ ] Balance sensor.
-- [ ] Projector.
-- [ ] Compute.
-- [ ] Persistence.
+- [/] Projector. Calibrated output windows are implemented.
+- [/] Compute. ESP32-S3 firmware runs on the device.
+- [/] Persistence. Device identities and Wi-Fi settings survive restarts.
 - [ ] Geist: World Model (Geist.md). Being able to generate instantly a representation of something you want in any part of the Space, using Fiote (JEPA model?).  A world model learns how an environment changes. A joint embedding predictive architecture, or JEPA, predicts a representation of an observation rather than reconstructing every detail of that observation. A representation is a vector of learned numbers, also called a latent or embedding.
 
 ## Ultimate
@@ -69,7 +69,7 @@ These Assertions are done by you, and they mean something to you. Other people m
 
 When something changes, we save a Fact, saying the change to a Record was to gain +1, made by this part of Lince or this person. We have work metadata like assignees, dates, work log for hours, etc.
 
-A Lince is called a Cell. Each Cell can be part of many groups, that may represent such group called an Organ. The Organ can be the group of your devices like your phone and computer that represent you. Or it can be a group for your work, education, friends, family, hobbies, communities. Your devices/Cells will be part of many Organs, making a very connected network. Each Cell can have a lot of users inside, that log in to change the data there or sync with their Cells. Each Lince can also sync data with the files on computer in many formats, having a constant file backup of your data in Lince, being able to use it in different apps.
+A Lince is called a Cell. Each Cell can be part of many groups, that may represent such group called an Organ. The Organ can be the group of your devices like your laptop and desktop that represent you. Or it can be a group for your work, education, friends, family, hobbies, communities. Your devices/Cells will be part of many Organs, making a very connected network. Each Cell can have a lot of users inside, that log in to change the data there or sync with their Cells. Each Lince can also sync data with the files on computer in many formats, having a constant file backup of your data in Lince, being able to use it in different apps.
 
 You can make Transfers with other people/nodes, by agreeing to levels of resources both parties will get in return, or not, for donations. They are all promises, and they unlock all types of economic activites and several types of organization. You can use for donations, organize buying lists for parties saying people will bring certain items. One person may receive a raw material and promise to give to next person a final product, modeling transparently for all the network a public supply chain, or make it private. Or you can buy products and services like delivery apps and ride sharing, or use as a big purchase platform.
 
@@ -512,121 +512,15 @@ Transfer (@transfer: 0, is #chapter, #instinct, #done, #part-of @tool) { r_00ECA
 A Transfer is a well structured process for Contributing to other's Needs and having yours met. It might be a way of exchanging physical resources, buying services, exchanging information, proposing the assignment of tasks... It has a few steps: a proposal, an agreement and an action. It is designed to work best with Record's quantities between different Lince Cells.
 } r_00ECACY50NWQQ3S0YH37V8KMK6
 
-Transfers: remaining implementation and validation (@transfer-development: 0, #part-of @transfer) {
-# Transfers: remaining implementation and validation
+Transfers: desktop validation (@transfer-development: 0, #part-of @transfer) {
+Keep the desktop Transfer and map checks in the Linux suite. Use temporary Cells and local map fixtures.
 
-Work on the current branch. Play Store publication and Play bundles are outside this work. Use debug APKs only (`signed_release=false`, `play_bundle=false`), preserve the installed release/smoketest apps and their data, and use at most the four disposable participants already prepared.
-
-Completed implementation items remain checked in this file. Completed location, audience, background, notification Stop and natural-expiry checks are recorded in `transfer-validation/2026-11-01-acceptance.json`. The complete Android run for `d76535bd` passed; later map/modal changes still need their own final validation.
-
-The current pass is sequential implementation only: do not build or run tests. Finish section 1 in order, mark its items checked and retain them. The validation and cleanup groups below are outside this pass.
-
-## 1. Known implementation work
-
-### Testing infrastructure
-
-- [x] Validate and commit the map storage/navigation contract step in `.github/workflows/transfers.yml`. This was completed before the code-only pass in `1d9f492d`.
-- [ ] Give `reveal` failures accurate outcomes: distinguish an unchanged viewport, scroll limit or deadline from an actually uncertain ADB input acknowledgement. Current diagnostics conflate these cases.
-- [ ] Guard scroll/reveal input against an open IME covering the intended gesture region. Provide an explicit, bounded keyboard-dismiss recovery rather than sending app-scroll gestures into the keyboard.
-
-### Product correctness
-
-- [ ] Display the Back-guard status in the full-view Transport composer. On the phone, Back with the IME hidden preserved the draft but showed no guard feedback; the editor render branch currently returns before mounting a Status label.
-
-Safe insets, audience scroll extent, Android Back opt-in, viewport clipping, native header contrast and full-map modal scoping are implemented; their remaining verification belongs below. Add another product-fix checkbox only after proving its cause.
-
-## 2. Diagnosis before another product change
-
-The composer scroll failure was resolved by hiding the IME before scrolling inside the app viewport; explicit Cancel then passed. No product scrolling defect was established. Keep this distinction when interpreting future failures.
-
-## 3. Validate the final build
-
-- [ ] Observe the Actions run for the final map/modal revision through completion; repair and repeat only affected failed checks. Run `41330591091` was started for `8783593c`; use the newer revision if product code changes again.
-- [ ] Download the final `transfer-regressions`, `android-smoke-evidence` and ARM64 debug APK artifacts, and record their source revision, APK SHA-256, signing certificate and 16 KB alignment.
-- [ ] Install the final verified APK on Moto g05 `ZF52555GB7` using `cargo xtask android run --device ZF52555GB7 --apk PATH`. If the debug certificate changes, verify a closed-profile backup before replacing this disposable app and restore its profiles afterward.
-
-The full source check must cover native/mobile checks, migration guard, Transfer/location/map/visibility/editor regressions, backend journeys, both selected Laboratory cases, and Android lint/build/signing/alignment/16 KB smoke. Existing green evidence can satisfy unchanged paths; a host-driver correction can use the standalone smoke workflow with an existing verified APK.
-
-## 4. Finish Transfer/Transport workflow coverage
-
-Use the existing passing native/mobile/backend evidence first. Run an additional case only where it leaves a real gap. Record whether coverage is automated, scripted phone input or physical interaction.
-
-### Composer and persistence
-
-- [ ] Verify the application Back guard on an unsaved form after the IME is dismissed; require the guard feedback and preserved draft values.
-- [ ] Verify editing an existing Transfer and restoring its saved values after reopening.
-- [ ] Identify the passing evidence for preserving a draft's request identity during editing and guarded navigation; add a focused check only if absent.
-
-### Lists, panels and lifecycle
-
-- [ ] Verify that my active transports precede other results.
-- [ ] Verify paging in the current Transport list.
-- [ ] Verify paging in Transport history.
-- [ ] Verify the expanded bottom panel on the phone without losing the retained map.
-- [ ] Verify unused unsigned-draft disposal through the appropriate workflow.
-- [ ] Verify signed cancellation requires the agreed cancellation workflow rather than unsigned-draft disposal.
-- [ ] Identify the passing evidence for camera and list-scroll preservation across panel changes; check any missing path.
-
-### Scope changes
-
-- [ ] Identify the passing evidence for rejecting pending replies after a Person change; check any missing frontend path.
-- [ ] Identify the passing evidence for rejecting pending replies after an Organ change; check any missing frontend path.
-
-General Transfers → Transport → Back, real location Stop, and native compact/options captures have already been exercised. Keep their evidence rather than repeating them without cause.
-
-## 5. Finish map validation
-
-Keep this work in a small public area unrelated to the phone's position. Do not use Locate me or publish device coordinates. Map downloads follow the already completed resource measurements.
-
-### Providers and public detail
-
-- [ ] From Transport options, reach the last map/provider action using the final UI; verify that the active controls are accessible and underlying page controls are excluded.
-- [ ] Review and save geocoding configuration independently from routing configuration. Verify the correct native editor title before entering values; the earlier old-APK Save attempt opened a folder picker and does not prove provider settings were saved.
-- [ ] Center the map on a public test area, such as Reykjavik, without saving that point on an ordinary Record.
-- [ ] Verify automatic street-detail loading in an uncached viewport and observe real progress/byte feedback.
-
-### Touch and offline behavior
-
-- [ ] Verify touch panning in the public test viewport.
-- [ ] Verify a real or correctly injected two-pointer pinch; button zoom alone is insufficient evidence.
-- [ ] Verify cached viewing with external downloads disabled.
-- [ ] Verify the honest offline state in a different uncached viewport.
-- [ ] Reopen the map and verify persistence of its saved sources and cached data.
-- [ ] Save a drawn area for offline use.
-- [ ] Cancel an area download without losing previously complete data.
-- [ ] Record cancellation/late-result coverage for navigation from the passing backend tests, adding a UI check only if a gap remains.
-- [ ] Verify folder-picker cancellation leaves the previous local-pack source unchanged. A real picker was already opened and cancelled; attach unchanged-source evidence or repeat only this small case if needed.
-
-Local-pack priority, competing cache/HTTP precedence, persistent-cache reopening, atomic pack replacement, cancellation and stale navigation results already have passing map tests. Preserve those results instead of recreating the same backend cases on the phone.
-
-## 6. Accessibility and presentation checks
-
-- [ ] Check large text through the Transfer, map and linked audience/location controls, retaining readable controls and access to final actions.
-- [ ] Check a long label/query and cancel editing without changing saved data.
-- [ ] Check the workflow with Android RTL layout enabled and record any concrete limitation.
-- [ ] Verify Android Back on the final map path and its active modal.
-- [ ] Verify keyboard editing and focus restoration on the final native-editor path.
-- [ ] Change one map theme and verify its controls remain readable.
-- [ ] Observe about 30 seconds of settled map idle and record the result.
-- [ ] Attach the existing native desktop/430 px compact/options captures and a redacted final phone capture to the durable evidence. Capture again only where a later relevant change invalidates them.
-
-Do not report ADB timings as physical touch latency. Keep coordinates, private addresses, credentials and invitation material out of published evidence.
-
-## 7. Close validation
-
-- [ ] Stop all task-owned sharing, search, download, observer, input-daemon and native-session work.
-- [ ] Restore the original global location-enabled state.
-- [ ] Verify provider and mock-location state matches the baseline.
-- [ ] Restore the disposable debug app's location permissions.
-- [ ] Restore the disposable debug app's notification permission.
-- [ ] Restore the original text-size setting.
-- [ ] Restore the original RTL setting.
-- [ ] Restore original brightness and brightness mode.
-- [ ] Restore the original screen timeout.
-- [ ] Verify charging stay-awake remains at its already restored original value of 15.
-- [ ] Restore the intended profile selection and preserve existing apps/data; retain protected debug-profile backups until restoration is verified.
-- [ ] Reconcile the redacted report with final source/APK identities, test results, phone outcomes, resource timelines, screenshots and any precise remaining failures.
-- [ ] Remove completed checkboxes; if no deliverables remain, delete this plan.
+- [x] Reopening an unchanged draft keeps its request ID. Editing the payload changes it. Discarding a draft and cancelling an agreement have separate checks.
+- [x] Active journeys and history page correctly when switching views or when rows disappear.
+- [x] Geocoding and routing URLs can be saved separately without changing shared settings.
+- [ ] Verify reopening a draft in the desktop interface and rejecting late replies after Person or Organ changes.
+- [ ] Check panning, street detail, offline coverage, saved regions, cancellation and reopening in the desktop map without changing Record locations.
+- [ ] Check large text, long queries, keyboard focus, map themes and idle activity on desktop.
 }
 
 Sync (@sync: 0, #instinct, #part-of @ontology) { r_YNNGQD039CX8CZETQ83YHSKG7Z
@@ -654,14 +548,15 @@ Scripts support `if` / `else if` / `else` and `for item in array` with brace blo
 }
 
 Blood (@blood: 0, #instinct, #part-of @ontology) {
-If your Lince is a Cell, we call Blood the capability of interacting with other systems. Several protocols exist that allow for really useful apps, we should try to integrate with that: Nostr, irc, Matrix, ActivityPub... And not only protocols but simple file formats, the act of saving something to a simple markdown already allows for so much. Putting the mapped Karma into .ics may be a very simple way of scheduling changes to Records.
+If your Lince is a Cell, we call Blood the capability of interacting with other systems. Simple file formats such as Markdown also let systems exchange information. Putting the mapped Karma into .ics may be a very simple way of scheduling changes to Records.
 
 This is a good step in interoperability of systems, less isolation and complex APIs and more common formats easy to deal with, allowing for extraction of data in a simple, readable and continuous way.
 
-The plugin foundation already supports startup discovery, native configuration controls, Sync providers, Actions, and Record schemas. Nostr public notes and .ics/Markdown exports are implemented. Calendar exports use Schedule Proteins and the same simulation and allocation as Time Castle, without needing an open clock. They replace the selected file after a complete successful export; edits made in a calendar app do not flow back into Lince.
+The plugin foundation already supports startup discovery, native configuration controls, Sync providers, Actions, and Record schemas. IRC channel messages, ActivityPub public notes via Mastodon, Nostr public notes and .ics/Markdown exports are implemented. Calendar exports use Schedule Proteins and the same simulation and allocation as Time Castle, without needing an open clock. They replace the selected file after a complete successful export; edits made in a calendar app do not flow back into Lince.
 
-Deffered for now:
+Deferred for now:
 
+- [ ] Add Matrix through a plugin.
 - [ ] Lince as an Internet Service Provider tool too, with DNS resolution and all the good stuff.
   - [ ] Give long-range low-bandwidth radio (LoRa) its own transport adapter from the start. LoRa remains a deferred implementation task. It needs its own transport adapter designed around radio’s limited bandwidth, small messages, and intermittent connections. This would provide another way for Cells to communicate where ordinary internet access is unavailable.
 }
@@ -677,7 +572,7 @@ Copy protection depends on the board and its firmware. Use a protected signing k
 
 # Steps to configure an ESP to change an authenticated Signal:
 
-1. Choose the exact ESP board and prepare firmware supporting P-256 signing and HTTPS certificate verification. Check its protected key storage and recovery options. This Lince implementation does not flash or harden an ESP.
+1. Choose the exact ESP board and prepare firmware supporting P-256 signing and HTTPS certificate verification. Check its protected key storage and recovery options. `cargo xtask ailuros flash` supports ESP32-S3 installation. Hardening is separate.
 
 2. Use a trusted cable connection for the first installation. Create a unique private key on the device or its secure element, provision Wi-Fi and the public Lince HTTPS address, and obtain only the public key for enrollment. Do not upload the private key to Lince.
 
@@ -685,7 +580,7 @@ Copy protection depends on the board and its firmware. Use a protected signing k
 
 4. Publish Facade through an HTTPS reverse proxy. The ESP must verify the server certificate. The local unencrypted Facade listener is for the reverse proxy, not an internet device endpoint.
 
-5. Implement the documented signed request format in firmware. Persist a pending reading and sequence before sending. Retry that same request after a lost response; advance only after a confirmed receipt. Synchronize the device clock and create a new request if a pending reading has expired.
+5. Use the supplied scalar firmware or implement the documented signed request format. Persist a pending reading and sequence before sending. Retry that same request after a lost response; advance only after a confirmed receipt. Synchronize the device clock and create a new request if a pending reading has expired.
 
 6. Send a harmless test measurement. Inspect the Signal and receipt. Test a duplicate, another Signal, a value outside the range, and a request during cooldown. Only the first permitted reading should change the Signal.
 

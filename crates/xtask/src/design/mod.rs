@@ -101,7 +101,7 @@ pub(super) fn dispatch(root: &Path, args: &[OsString]) -> Result<()> {
                 study.features.len()
             );
             println!(
-                "Declared coverage checked. Review actual interactions and desktop/mobile layouts in the browser."
+                "Declared coverage checked. Review actual interactions and desktop layouts in the browser."
             );
             Ok(())
         }
@@ -267,7 +267,7 @@ fn create(directory: &Path, slug: &str, focus: &str) -> Result<()> {
         ],
     };
     write_json(&directory.join("study.json"), &study)?;
-    fs::write(directory.join("brief.md"), format!("# {slug}\n\nFocus: {focus}\n\nThis is illustrative scaffolding. Inspect the real workflow and replace example capabilities, fixtures, and alternatives before review.\n\n## Question and audience\n\nPending.\n\n## Primary tasks and current behavior\n\nPending code inspection and intent conversation.\n\n## Fixed dimensions\n\nKeep dimensions outside {focus} unchanged. Reference the existing UI or preceding decision here.\n\n## Contexts and acceptance\n\nDesktop panel, narrow mobile, and constrained Sand where applicable. Record observable acceptance tasks here.\n")).map_err(|error| error.to_string())?;
+    fs::write(directory.join("brief.md"), format!("# {slug}\n\nFocus: {focus}\n\nThis is illustrative scaffolding. Inspect the real workflow and replace example capabilities, fixtures, and alternatives before review.\n\n## Question and audience\n\nPending.\n\n## Primary tasks and current behavior\n\nPending code inspection and intent conversation.\n\n## Fixed dimensions\n\nKeep dimensions outside {focus} unchanged. Reference the existing UI or preceding decision here.\n\n## Contexts and acceptance\n\nDesktop panel and constrained Sand where applicable. Record observable acceptance tasks here.\n")).map_err(|error| error.to_string())?;
     fs::write(
         directory.join("decision.md"),
         "# Decision\n\nPending human review. No alternative has been selected.\n",

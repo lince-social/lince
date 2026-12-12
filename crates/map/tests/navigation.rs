@@ -130,3 +130,24 @@ async fn routing_is_opt_in_bounded_and_old_geometry_cannot_replace_a_new_request
     selection.invalidate();
     assert!(selection.route.is_none());
 }
+
+#[test]
+fn offline_provider_edits_survive_reopening_and_invalid_changes_leave_the_file_intact() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("navigation.json");
+    let mut settings = Settings {
+        geocoder: "https://places.example".into(),
+        router: "https://routes.example".into(),
+        places: directory.path().join("places.json"),
+        ..Default::default()
+    };
+    settings.save_atomic(&path).unwrap();
+    settings.geocoder.clear();
+    settings.save_atomic(&path).unwrap();
+    let reopened = Settings::load(&path).unwrap();
+    assert_eq!(reopened, settings);
+    assert!(!reopened.online);
+    settings.router = "http://insecure.example".into();
+    assert!(settings.save_atomic(&path).is_err());
+    assert_eq!(Settings::load(&path).unwrap(), reopened);
+}

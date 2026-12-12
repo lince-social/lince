@@ -15,7 +15,6 @@ members = [
     "crates/sensei",
     "crates/geist",
     "crates/practice",
-    "crates/mobile-presentation",
     "crates/host",
     "crates/instrumentation",
     "crates/wgsl",
@@ -23,7 +22,6 @@ members = [
     "crates/presentation-models",
     "crates/i18n",
     "crates/ithkuil",
-    "crates/mobile",
     "crates/document",
     "crates/resources",
     "crates/editor",
@@ -80,10 +78,6 @@ members = [
     "crates/laboratory",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
-    "crates/vendor/bevy-ui",
-    "crates/vendor/bevy-ui-render",
-    "crates/vendor/bevy-render",
-    "crates/vendor/bevy-core-pipeline",
 ]
 
 # `cargo build` / `cargo run` operate on `default-members` (the lince binary),
@@ -91,7 +85,7 @@ members = [
 # behind the default `ui` feature. The interface links Wayland/Vulkan system libs,
 # so a UI build wants `nix develop .#interface`; `cargo build -p lince
 # --no-default-features` is the headless server binary. Core crates are checked
-# with `-p`. `crates/mobile-presentation` is the mobile app's presentation.
+# with `-p`.
 default-members = ["crates/lince"]
 
 [workspace.package]
@@ -108,14 +102,11 @@ tnil = "=0.1.3"
 utils = { version = "=0.8.0", path = "crates/utils", package = "lince-utils" }
 cell = { version = "=0.8.0", path = "crates/cell", package = "lince-cell" }
 simulation = { version = "=0.8.0", path = "crates/simulation", package = "lince-simulation" }
-lince-mobile-presentation = { version = "=0.8.0", path = "crates/mobile-presentation", default-features = false }
-lince-host = { version = "=0.8.0", path = "crates/host" }
 lince-instrumentation = { version = "=0.8.0", path = "crates/instrumentation" }
 lince-wgsl = { version = "=0.8.0", path = "crates/wgsl", default-features = false }
 lince-karma = { version = "=0.8.0", path = "crates/karma" }
 lince-presentation-models = { version = "=0.8.0", path = "crates/presentation-models", default-features = false }
 lince-practice = { version = "=0.8.0", path = "crates/practice" }
-lince-map = { version = "=0.8.0", path = "crates/map" }
 lince-media = { version = "=0.8.0", path = "crates/media" }
 lince-resources = { version = "=0.8.0", path = "crates/resources" }
 lince-facade = { version = "=0.8.0", path = "crates/facade" }
@@ -190,10 +181,6 @@ zeroize = "1.9.0"
 zip = { version = "9.7.0", default-features = false, features = ["deflate"] }
 
 [patch.crates-io]
-bevy_core_pipeline = { path = "crates/vendor/bevy-core-pipeline" }
-bevy_render = { path = "crates/vendor/bevy-render" }
-bevy_ui = { path = "crates/vendor/bevy-ui" }
-bevy_ui_render = { path = "crates/vendor/bevy-ui-render" }
 gemm-common = { path = "crates/vendor/gemm-common" }
 parley = { path = "crates/vendor/parley" }
 smithay = { path = "crates/vendor/smithay" }

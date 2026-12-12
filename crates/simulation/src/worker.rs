@@ -54,7 +54,7 @@ pub fn run(directory: &Path) -> crate::Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let cell = cell::Cell::open_mobile(cell::CellOptions {
+        let cell = cell::Cell::open_without_services(cell::CellOptions {
             data_dir: Some(directory.to_path_buf()),
             peer_port: Some(0),
             ..Default::default()

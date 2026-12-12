@@ -171,6 +171,33 @@ mod tests {
         assert!(d.click_at([x + w * 0.5, y + h * 0.5]));
     }
 
+    const LEFT: u32 = 0xff51;
+    const RIGHT: u32 = 0xff53;
+    const DOWN: u32 = 0xff54;
+
+    fn route() -> impl Iterator<Item = u32> {
+        [
+            (RIGHT, 4),
+            (DOWN, 2),
+            (RIGHT, 2),
+            (DOWN, 2),
+            (LEFT, 6),
+            (DOWN, 2),
+            (RIGHT, 6),
+        ]
+        .into_iter()
+        .flat_map(|(key, count)| std::iter::repeat_n(key, count))
+    }
+
+    fn idle(d: &mut StageDouble) {
+        assert!(d.frame_requests.is_empty());
+        assert_eq!(d.stats.frames_answered, 0);
+        assert_eq!(d.w().next_timer(), None);
+        assert_eq!(d.w().jobs.in_flight(), 0);
+        assert!(!d.c.has_work());
+        assert_eq!(d.pump(), 0);
+    }
+
     #[test]
     fn two_seed_27_castles_move_restart_finish_and_release_focus_independently() {
         let (content, block) =
@@ -197,30 +224,19 @@ mod tests {
         let replay = |d: &StageDouble, item| value(d, item, "Kamalie replay");
         let start = replay(&d, 1);
         assert_eq!(start, replay(&d, 2));
-        assert_eq!(d.pump(), 0);
+        idle(&mut d);
         click(&mut d, 1, "Play Kamalie");
         assert_eq!(d.c.w.focus, Some((1, node(&d, 1, "Play Kamalie"))));
-        let (left, right, down) = (0xff51, 0xff53, 0xff54);
-        d.press(left);
+        d.press(LEFT);
         assert_eq!(replay(&d, 1), start);
-        d.press(right);
+        d.press(RIGHT);
         let moved = replay(&d, 1);
         assert!(moved.starts_with("1 moves"));
         assert_eq!(replay(&d, 2), start);
         d.press('r' as u32);
         assert_eq!(replay(&d, 1), start);
-        for (direction, count) in [
-            (right, 4),
-            (down, 2),
-            (right, 2),
-            (down, 2),
-            (left, 6),
-            (down, 2),
-            (right, 6),
-        ] {
-            for _ in 0..count {
-                d.press(direction);
-            }
+        for key in route() {
+            d.press(key);
         }
         let finished = replay(&d, 1);
         assert!(finished.starts_with("24 moves"));
@@ -228,20 +244,195 @@ mod tests {
             value(&d, 1, "Kamalie status"),
             "Room finished. Press R to restart."
         );
-        d.press(left);
+        d.press(LEFT);
         assert_eq!(replay(&d, 1), finished);
         d.press('r' as u32);
         d.press(0xff1b);
         assert!(d.c.w.focus.is_none());
-        d.press(right);
+        d.press(RIGHT);
         assert_eq!(replay(&d, 1), start);
+        idle(&mut d);
         click(&mut d, 2, "Play Kamalie");
-        d.press(right);
+        d.press(RIGHT);
         assert_eq!(replay(&d, 2), moved);
         assert_eq!(replay(&d, 1), start);
         click(&mut d, 2, "Close Kamalie");
         assert!(!d.c.w.items.contains_key(&2));
-        assert_eq!(d.pump(), 0);
+        idle(&mut d);
         assert_eq!(replay(&d, 1), start);
+        click(&mut d, 1, "Close Kamalie");
+        assert!(!d.c.w.items.contains_key(&1));
+        idle(&mut d);
+    }
+
+    #[test]
+    fn area_and_castle_replay_seed_27_without_moving_or_redirecting_the_desktop() {
+        use lince_wire::{Lod, ShellRequest, UiEvent};
+        use lince_workspace::{
+            areas::{Areas, Outline, Spec, page},
+            kamalie_room::{forget_call_panels, register_call_panel},
+        };
+        use std::sync::Arc;
+
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(content, block, [1500., 1600.]);
+        assert!(declare(d.w(), 1, KIND, "Kamalie", &[], Pid::generate(), 0));
+        let areas = Areas::of(d.w());
+        areas.insert(d.w(), 5, 0, Spec::new(Outline::Square));
+        d.w().set(areas.chosen, Some(5));
+        d.w().add_item(
+            2,
+            "Areas",
+            Rc::new(|w, _, root| {
+                let col = look::column(w, root, 4.);
+                page::page(w, col, 0);
+            }),
+        );
+        let audio = d.w().signal(Arc::<str>::from("Connected"));
+        d.w().add_item(
+            3,
+            "Call",
+            Rc::new(move |w, _, root| {
+                let col = look::column(w, root, 4.);
+                look::status(w, col, "Call state", move |w| w.get(audio));
+                look::button(w, col, "Toggle microphone", move |w| {
+                    let muted = w.get(audio).as_ref() == "Muted";
+                    w.set(audio, Arc::from(if muted { "Connected" } else { "Muted" }));
+                });
+            }),
+        );
+        register_call_panel(d.w(), 0, 3);
+        d.w().add_item(
+            4,
+            "Outside",
+            Rc::new(|w, _, root| {
+                look::button(w, root, "Outside control", |_| {});
+            }),
+        );
+        d.w().add_item(5, "Area", Rc::new(|_, _, _| {}));
+        for (id, pos, size) in [
+            (1, [0., 0.], [400., 470.]),
+            (2, [440., 0.], [640., 1550.]),
+            (3, [1130., 0.], [300., 180.]),
+            (4, [1130., 220.], [300., 160.]),
+            (5, [0., 520.], [360., 360.]),
+        ] {
+            d.place(id, pos, size, Lod::Live);
+        }
+        for (window, workspace) in [(7, 1), (9, 0)] {
+            d.send(UiEvent::MountedWindow {
+                window,
+                workspace: Some(workspace),
+            });
+        }
+        d.pump();
+        click(&mut d, 2, "Kamalie trial");
+        let placements = |d: &StageDouble| {
+            [1, 2, 3, 4, 5].map(|id| {
+                let item = &d.items[&id];
+                (item.pos, item.size, item.level)
+            })
+        };
+        let before = placements(&d);
+        let mounted = d.c.w.mounted_windows.clone();
+        let castle = |d: &StageDouble| value(d, 1, "Kamalie replay");
+        let area = |d: &StageDouble| value(d, 2, "Area run");
+        click(&mut d, 1, "Play Kamalie");
+        let start = castle(&d);
+        d.press('o' as u32);
+        for key in [LEFT, RIGHT] {
+            d.press(key);
+            assert_eq!(castle(&d), start);
+        }
+
+        // The mounted application occupies the same cell as the Castle's O
+        // obstacle. Only the Area's local collision text may name the proxy.
+        for (end, status) in [("Exit run", "Muted"), ("Discard Area run", "Connected")] {
+            click(&mut d, 4, "Outside control");
+            let focus = d.c.w.focus;
+            assert_eq!(focus, Some((4, node(&d, 4, "Outside control"))));
+            d.keep_txns = true;
+            d.txns.clear();
+            d.shell.clear();
+            click(&mut d, 2, "Enter Area run");
+            click(&mut d, 2, "Bind next mounted application");
+            for key in [LEFT, RIGHT] {
+                d.press(key);
+                assert_eq!(area(&d).lines().next(), Some(start.as_str()));
+            }
+            assert!(area(&d).contains("Bumped mounted application #9."));
+            click(&mut d, 2, "Pin live call panel");
+            assert!(area(&d).contains("HUD · Call"));
+            assert!(matches!(
+                d.shell.last(),
+                Some(ShellRequest::TrialHud {
+                    owner: 5,
+                    panel: Some(3)
+                })
+            ));
+            click(&mut d, 3, "Toggle microphone");
+            assert_eq!(value(&d, 3, "Call state"), status);
+            if end == "Discard Area run" {
+                forget_call_panels(d.w(), &[3]);
+                click(&mut d, 2, "Focus Area run");
+                d.press(LEFT);
+                assert!(!area(&d).contains("HUD · Call"));
+                assert!(matches!(
+                    d.shell.last(),
+                    Some(ShellRequest::TrialHud {
+                        owner: 5,
+                        panel: None
+                    })
+                ));
+            }
+            click(&mut d, 2, end);
+            assert_eq!(area(&d), "Enter the Area trial to play.");
+            assert!(matches!(
+                d.shell.last(),
+                Some(ShellRequest::TrialHud {
+                    owner: 5,
+                    panel: None
+                })
+            ));
+            assert!(
+                d.shell
+                    .iter()
+                    .all(|r| matches!(r, ShellRequest::TrialHud { owner: 5, .. }))
+            );
+            assert!(
+                d.txns
+                    .iter()
+                    .all(|t| t.focus_change.is_none() && t.tab_out.is_none())
+            );
+            d.keep_txns = false;
+            assert_eq!(d.c.w.focus, focus);
+            assert_eq!(d.focus, Some(4));
+            assert_eq!(d.c.w.mounted_windows, mounted);
+            assert_eq!(placements(&d), before);
+        }
+
+        // Both adapters now have no obstacle. Compare the room entities and
+        // accepted route after every key, ignoring Area-only messages.
+        click(&mut d, 1, "Play Kamalie");
+        d.press('o' as u32);
+        let expected: Vec<_> = route()
+            .map(|key| {
+                d.press(key);
+                castle(&d)
+            })
+            .collect();
+        click(&mut d, 2, "Enter Area run");
+        for (key, replay) in route().zip(&expected) {
+            d.press(key);
+            assert_eq!(area(&d).lines().next(), Some(replay.as_str()));
+        }
+        assert!(area(&d).contains("Room finished."));
+        d.press('r' as u32);
+        assert_eq!(area(&d), start);
+        d.press(0xff1b);
+        assert_eq!(area(&d), "Enter the Area trial to play.");
+        assert_eq!(d.c.w.focus, Some((1, node(&d, 1, "Play Kamalie"))));
+        assert_eq!(placements(&d), before);
     }
 }

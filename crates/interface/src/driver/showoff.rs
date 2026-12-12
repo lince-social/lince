@@ -624,6 +624,92 @@ mod tests {
     }
 
     #[test]
+    fn releasing_the_gravity_note_settles_only_its_slab_on_the_canvas() {
+        use lince_dynamics::{
+            BodyKind, BodySpec, Outbox, Pose, StaticShape, WorldCmd, WorldSettings,
+        };
+
+        let all = items(&uids(), "r_mesh");
+        let row = all
+            .iter()
+            .position(|n| &*n.placement.summary.title == "Gravity")
+            .unwrap() as u32;
+        let note = &all[row as usize].placement;
+        let start = crate::world3d::pose(note);
+        let half = f64::from(crate::world3d::half_ext(note)[2]);
+        assert_eq!((start.pos[2], half), (80., 5.));
+        let mut world = lince_dynamics::World::new(
+            1,
+            WorldSettings {
+                spatial: true,
+                slab: half * 2.,
+                gravity: [0., 0., -981.],
+                ..Default::default()
+            },
+        );
+        let mut out = Outbox::default();
+        // Elevations refer to slab centres. The canvas is the stationary slab
+        // centred at zero, so its upper face and the note's lower face meet at 5.
+        world.apply(
+            WorldCmd::SetStatic {
+                id: 1,
+                shape: Some(Arc::new(StaticShape::Box {
+                    centre: [0.; 3],
+                    rot: Pose::IDENTITY_ROT,
+                    half: [2_000., 2_000., half],
+                })),
+            },
+            &mut out,
+        );
+        for (index, item) in all.iter().enumerate() {
+            let id = index as u32;
+            let [width, height] = item.placement.natural.map(f64::from);
+            let spec = BodySpec {
+                pose: crate::world3d::pose(&item.placement),
+                kind: if id == row {
+                    BodyKind::Dynamic
+                } else {
+                    BodyKind::Pinned
+                },
+                ..BodySpec::card(0., 0., width, height)
+            };
+            world.apply(WorldCmd::AddBody { row: id, spec }, &mut out);
+        }
+        world.apply(WorldCmd::Hold { row, target: start }, &mut out);
+        world.step(&mut out);
+        assert_eq!(world.pose(row).unwrap(), start);
+        world.apply(
+            WorldCmd::Release {
+                row,
+                vel: Some([0.; 3]),
+                cancel: false,
+            },
+            &mut out,
+        );
+        let mut fell = false;
+        for _ in 0..600 {
+            world.step(&mut out);
+            let height = world.pose(row).unwrap().pos[2];
+            fell |= (20.0..70.0).contains(&height);
+            if world.at_rest() {
+                break;
+            }
+        }
+        assert!(fell && world.at_rest());
+        assert_eq!(world.is_sleeping(row), Some(true));
+        let z = world.pose(row).unwrap().pos[2];
+        assert!((z - 10.).abs() < 0.5, "settled elevation {z}");
+        for (index, item) in all.iter().enumerate() {
+            if index as u32 != row {
+                assert_eq!(
+                    world.pose(index as u32).unwrap(),
+                    crate::world3d::pose(&item.placement)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn the_showoff_places_the_old_items_where_the_old_did() {
         let all = items(&uids(), "r_mesh");
         assert_eq!(all.len(), 12);

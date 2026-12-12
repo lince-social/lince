@@ -10,6 +10,7 @@ mod handoff;
 mod intake;
 mod live_voice;
 mod working_directory;
+mod workspace_inference;
 
 #[tokio::test]
 async fn physical_workspace_requests_use_existing_fiote_conversations_and_exact_replies() {

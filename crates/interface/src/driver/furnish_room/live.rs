@@ -60,26 +60,30 @@ impl Session {
     ) -> Result<Self> {
         let model = host.workspace_model(&thread).await?;
         host.workspace_delegator(&person, &model).await?;
+        Self::granted(root, &person, &model.agent, thread, furnish)
+    }
+
+    fn granted(
+        root: &Path,
+        person: &str,
+        agent: &str,
+        thread: String,
+        furnish: bool,
+    ) -> Result<Self> {
         let path = root.join(nucleus::new_uid("desk"));
         let mut desk = Desk::default();
         let (store, grant) = if furnish {
             let (document, ids) = room::furnished_room();
             let store = ModelStore::create_dir(&path, document).map_err(err)?;
             let grant = desk
-                .furnish(
-                    &store,
-                    &person,
-                    &model.agent,
-                    room::grant(&ids),
-                    super::BUDGET,
-                )
+                .furnish(&store, person, agent, room::grant(&ids), super::BUDGET)
                 .map_err(err)?;
             (store, grant)
         } else {
             let (document, ids) = doc::bracket_assembly();
             let store = ModelStore::create_dir(&path, document).map_err(err)?;
             let grant = desk
-                .delegate(&store, &person, &model.agent, vec![ids.first], 3)
+                .delegate(&store, person, agent, vec![ids.first], 3)
                 .map_err(err)?;
             (store, grant)
         };
@@ -332,7 +336,11 @@ async fn answer(host: Arc<Host>, thread: String, ask: Ask, prompt: String) -> Re
         return Err("Conversation identity changed".into());
     }
     host.workspace_delegator(&ask.delegator, &model).await?;
-    let text = host.workspace_reply(&model, &prompt, &[]).await?;
+    let text = host
+        .workspace_reply_checked(&model, &prompt, &[], None, || {
+            host.workspace_delegator(&ask.delegator, &model)
+        })
+        .await?;
     host.workspace_delegator(&ask.delegator, &model).await?;
     operation(&ask, &text)
 }
@@ -661,4 +669,110 @@ pub(crate) fn controls(w: &mut World, page: NodeIdx) {
         "Desk history",
         move |w| w.get(summary),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn choice(ask: &Ask, name: &str, at: [f64; 3]) -> Operation {
+        let option = ask
+            .offer
+            .available
+            .iter()
+            .position(|op| match op {
+                Available::Move { .. } => name == "move",
+                Available::Place { asset, .. } => ask
+                    .offer
+                    .assets
+                    .iter()
+                    .any(|a| a.key == *asset && a.name.as_ref() == name),
+                _ => false,
+            })
+            .unwrap();
+        operation(ask, &json!({"option":option,"at":at}).to_string()).unwrap()
+    }
+
+    #[test]
+    fn scoped_move_receipts_survive_undo_and_late_answers_cannot_replace_manual_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::granted(root.path(), "Ana", "Fiote", "offline".into(), false).unwrap();
+        assert_eq!(s.desk.delegation(&s.id).unwrap().left(), 3);
+        let first = s.ask("move the first bracket").unwrap();
+        assert_eq!(first.offer.targets.len(), 1);
+        assert!(operation(&first, r#"{"option":999,"at":[0,0,0]}"#).is_err());
+        assert!(operation(&first, r#"{"option":0,"at":[0,0,0],"target":"second"}"#).is_err());
+        let op = choice(&first, "move", [0.25, 0., 0.]);
+        let receipt = s
+            .desk
+            .answer(&mut s.store, &first.request, &op)
+            .unwrap()
+            .receipt;
+        assert_eq!(s.desk.delegation(&s.id).unwrap().left(), 2);
+        s.native(Action::Undo).unwrap();
+        for reason in ["cancel", "stale", "revoke"] {
+            let pending = s.ask("move the first bracket").unwrap();
+            let late = choice(&pending, "move", [0.5, 0., 0.]);
+            match reason {
+                "cancel" => s.desk.cancel(&pending.request).unwrap(),
+                "revoke" => s.desk.revoke(&s.id).unwrap(),
+                _ => s.native(Action::Move).unwrap(),
+            }
+            let before = (s.store.revision(), s.store.seen());
+            assert!(
+                s.desk
+                    .answer(&mut s.store, &pending.request, &late)
+                    .is_err()
+            );
+            assert_eq!((s.store.revision(), s.store.seen()), before);
+        }
+        s.native(Action::Move).unwrap();
+        let expected = s.store.revision();
+        drop(s);
+        let mut reopened = Session::open(root.path(), String::new()).unwrap();
+        assert_eq!(expected, reopened.store.revision());
+        assert!(reopened.ask("move after revocation").is_err());
+        let (report, _) = reopened.render().unwrap();
+        assert!(
+            report.contains(&format!(
+                "#{} · Fiote for Ana · {}",
+                receipt.seq, receipt.request
+            )),
+            "{report}"
+        );
+        assert!(report.contains("manual") && report.contains("revoked"));
+    }
+
+    #[test]
+    fn queued_lamp_cannot_change_the_reopened_room_after_a_manual_drag() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::granted(root.path(), "Ana", "Fiote", "offline".into(), true).unwrap();
+        let sofa = s.ask("sofa").unwrap();
+        let table = s.ask("table").unwrap();
+        let lamp = s.ask("lamp").unwrap();
+        let prompt = prompt(&lamp, s.desk.room_of(&s.id));
+        assert!(!prompt.contains("Piano") && !prompt.contains("Hall"));
+        for (ask, name, at) in [
+            (&sofa, "Sofa", [1., 0., 4.]),
+            (&table, "Table", [2., 0., 2.]),
+        ] {
+            let op = choice(ask, name, at);
+            s.desk.answer(&mut s.store, &ask.request, &op).unwrap();
+        }
+        s.desk.cancel(&lamp.request).unwrap();
+        s.native(Action::Drag([0.75, 0.5])).unwrap();
+        let expected = (s.store.revision(), s.store.seen());
+        let late = choice(&lamp, "Lamp", [1., 0., 1.]);
+        assert!(s.desk.answer(&mut s.store, &lamp.request, &late).is_err());
+        assert_eq!((s.store.revision(), s.store.seen()), expected);
+        drop(s);
+        let reopened = Session::open(root.path(), String::new()).unwrap();
+        assert_eq!(reopened.store.revision(), expected.0);
+        let (report, labels) = reopened.render().unwrap();
+        assert!(labels.contains(&("Sofa".into(), [0.25, 0.8])));
+        assert!(labels.contains(&("Table".into(), [0.75, 0.5])));
+        assert!(!labels.iter().any(|(name, _)| name == "Lamp"));
+        assert_eq!(report.matches(" · Fiote for Ana · ").count(), 2);
+        assert_eq!(report.matches(" · manual · ").count(), 1);
+    }
 }

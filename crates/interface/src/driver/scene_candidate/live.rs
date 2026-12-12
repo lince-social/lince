@@ -30,6 +30,7 @@ use serde_json::json;
 use std::{
     collections::BTreeMap,
     fs,
+    io::Write,
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
 };
@@ -223,11 +224,23 @@ fn path(root: &Path, key: &str) -> Result<PathBuf, String> {
 }
 
 impl Square {
+    fn ensure_open(&self) -> Result<(), String> {
+        if *self.closed.borrow() {
+            Err("Scene generation grant ended".into())
+        } else {
+            Ok(())
+        }
+    }
+
     fn publish(&self, head: &str) -> Result<(), String> {
+        self.ensure_open()?;
         path(&self.root, head)?;
-        let temporary = self.root.join(nucleus::new_uid("pending"));
-        fs::write(&temporary, head).map_err(err)?;
-        fs::rename(temporary, self.root.join("current")).map_err(err)
+        let mut temporary = tempfile::NamedTempFile::new_in(&self.root).map_err(err)?;
+        temporary.write_all(head.as_bytes()).map_err(err)?;
+        // Do not switch the accepted head if the review was closed during I/O.
+        self.ensure_open()?;
+        temporary.persist(self.root.join("current")).map_err(err)?;
+        Ok(())
     }
     fn head(&self) -> Result<String, String> {
         let file = self.root.join("current");
@@ -262,6 +275,7 @@ impl Square {
     }
 
     fn apply(&mut self, action: Action) -> Result<String, String> {
+        self.ensure_open()?;
         if let Action::Capabilities(thread) = &action {
             let (handle, host) = self.backend.provider()?;
             let model = handle.block_on(host.workspace_model(thread))?;
@@ -334,6 +348,7 @@ impl Square {
                     gen_scene::generate(&store, Some(&mut worker), &request).map_err(|e| {
                         format!("{} · {e}\n{}", worker.model.provider, describe(support))
                     })?;
+                self.ensure_open()?;
                 let preview = candidate
                     .preview(&store)
                     .map_err(|e| format!("Invalid preview {e:?}"))?;
@@ -653,4 +668,36 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         "Scene review",
         move |w| w.get(status),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn closing_the_review_rejects_queued_actions_and_publication_of_another_head() {
+        let root = tempfile::tempdir().unwrap();
+        let (stop, closed) = tokio::sync::watch::channel(false);
+        let mut square = Square {
+            root: root.path().into(),
+            closed,
+            preview: None,
+            backend: Backend::default(),
+        };
+        let original = square.head().unwrap();
+        let report = square.apply(Action::Open).unwrap();
+        assert!(report.contains("Fountain at"));
+        stop.send_replace(true);
+        assert!(square.publish(&nucleus::new_uid("square")).is_err());
+        for action in [
+            Action::Adopt("generated".into()),
+            Action::Move("bench".into(), 1.),
+            Action::Undo,
+        ] {
+            assert_eq!(
+                square.apply(action).unwrap_err(),
+                "Scene generation grant ended"
+            );
+        }
+        assert_eq!(square.head().unwrap(), original);
+    }
 }

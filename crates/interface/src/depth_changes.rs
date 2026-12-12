@@ -37,6 +37,7 @@ pub(crate) const METHOD: lince_worker::Method = lince_worker::Method {
     name: KIND,
     run: geometry,
 };
+use lince_av::camera::{Frame, Frames};
 use lince_worker::Cancel;
 use lince_world::{
     field::{BrickKey, KeyMap},
@@ -91,7 +92,7 @@ enum Capture {
     Stereo {
         left: String,
         right: String,
-        at: u64,
+        at: [u64; 2],
     },
 }
 #[derive(Serialize, Deserialize)]
@@ -133,39 +134,70 @@ fn check_current(path: &Path, candidate: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
-fn capture(devices: [u32; 2], size: [usize; 2], cancel: &Cancel) -> Result<Capture, String> {
+const MAX_SKEW_NS: u64 = 20_000_000;
+
+trait CameraTap {
+    fn take(&self) -> Option<Frame>;
+    fn give_back(&self, frame: Frame);
+}
+impl CameraTap for Frames {
+    fn take(&self) -> Option<Frame> {
+        Frames::take(self)
+    }
+    fn give_back(&self, frame: Frame) {
+        Frames::give_back(self, frame);
+    }
+}
+
+fn capture<T: CameraTap>(
+    devices: [u32; 2],
+    size: [usize; 2],
+    cancel: &Cancel,
+    mut open: impl FnMut(u32, [u32; 2]) -> Result<T, String>,
+) -> Result<Capture, String> {
     use std::time::{Duration, Instant};
     if devices[0] == devices[1] {
         return Err("A rectified stereo rig needs two distinct cameras".into());
     }
-    let leases = devices.map(|id| {
-        crate::media::devices::cameras()
-            .camera(id)
-            .and_then(|c| c.frames(size.map(|v| v as u32), None))
-            .map_err(|e| e.to_string())
-    });
-    let [a, b] = leases;
-    let (a, b) = (a?, b?);
+    let active = || {
+        if cancel.is_cancelled() {
+            Err("Stereo capture cancelled")
+        } else {
+            Ok(())
+        }
+    };
+    let size = size.map(|v| v as u32);
+    active()?;
+    let a = open(devices[0], size)?;
+    active()?;
+    let b = open(devices[1], size)?;
     let until = Instant::now() + Duration::from_secs(3);
     let mut left = None;
     let mut right = None;
+    let mut pair =
+        Err("No calibrated stereo pair within 20 ms before timeout; leases released".into());
     while Instant::now() < until && !cancel.is_cancelled() {
         if left.is_none() {
             left = a.take()
         }
-        if right.is_none() {
+        if right.is_none() && !cancel.is_cancelled() {
             right = b.take()
         }
+        if cancel.is_cancelled() {
+            break;
+        }
         if let (Some(l), Some(r)) = (&left, &right) {
-            if l.at.abs_diff(r.at) <= 20_000_000 {
-                let out = Capture::Stereo {
+            if l.size != size || r.size != size {
+                pair = Err("Camera resolution differs from the stereo calibration".into());
+                break;
+            }
+            if l.at.abs_diff(r.at) <= MAX_SKEW_NS {
+                pair = Ok(Capture::Stereo {
                     left: STANDARD.encode(&l.rgb),
                     right: STANDARD.encode(&r.rgb),
-                    at: l.at.max(r.at),
-                };
-                a.give_back(left.take().unwrap());
-                b.give_back(right.take().unwrap());
-                return Ok(out);
+                    at: [l.at, r.at],
+                });
+                break;
             }
             if l.at < r.at {
                 a.give_back(left.take().unwrap())
@@ -181,7 +213,8 @@ fn capture(devices: [u32; 2], size: [usize; 2], cancel: &Cancel) -> Result<Captu
     if let Some(f) = right {
         b.give_back(f)
     }
-    Err("Stopped or no calibrated stereo pair within 20 ms before timeout; leases released".into())
+    active()?;
+    pair
 }
 fn pack(path: &Path, cancel: &Cancel) -> Result<Vec<u8>, String> {
     let (p, profile_hash, bytes) = read_profile(path)?;
@@ -197,7 +230,13 @@ fn pack(path: &Path, cancel: &Cancel) -> Result<Vec<u8>, String> {
             if !baseline_metres.is_finite() || *baseline_metres <= 0. {
                 return Err("A measured, positive stereo baseline is required".into());
             }
-            capture(*devices, p.size, cancel)?
+            Camera::new(&p)?;
+            capture(*devices, p.size, cancel, |id, size| {
+                crate::media::devices::cameras()
+                    .camera(id)
+                    .and_then(|c| c.frames(size, None))
+                    .map_err(|e| e.to_string())
+            })?
         }
     };
     serde_json::to_vec(&Input {
@@ -503,9 +542,15 @@ fn geometry(input: &[u8], _: &[u8]) -> Result<Vec<u8>, String> {
         return Err("Window or physical tolerance exceeds the method bounds".into());
     }
     let cam = Camera::new(p)?;
-    let window = match input.window {
-        Capture::Window(d) => d,
-        Capture::Stereo { left, right, at } => stereo(p, &left, &right, at)?,
+    let (window, stereo_times) = match input.window {
+        Capture::Window(d) if matches!(p.source, Source::DepthWindow { .. }) => (d, None),
+        Capture::Window(_) => return Err("Window profile mismatch".into()),
+        Capture::Stereo { left, right, at } => {
+            if at[0].abs_diff(at[1]) > MAX_SKEW_NS {
+                return Err("Stereo timestamps differ by more than 20 ms".into());
+            }
+            (stereo(p, &left, &right, at[0].max(at[1]))?, Some(at))
+        }
     };
     if window.calibration != p.calibration
         || window.epoch != p.epoch
@@ -612,9 +657,33 @@ fn geometry(input: &[u8], _: &[u8]) -> Result<Vec<u8>, String> {
     let mut brick_ids: Vec<_> = field.keys().map(|k| k.0).collect();
     brick_ids.sort();
     let changed_count = changed.iter().filter(|v| **v).count();
+    let mut report = json!({
+        "newBricks": field.len(),
+        "changedPixels": changed_count,
+        "unseenPixels": depths.iter().filter(|v| **v == 0.).count(),
+        "registeredStaticResidualMetres": residual,
+        "depthScale": gain,
+        "depthShiftMetres": offset,
+        "withheldErrorsMetres": controls,
+        "triangles": out.faces.len(),
+    });
+    if let Some([left, right]) = stereo_times {
+        report["stereoCaptureNs"] = json!([left, right]);
+        report["stereoSkewNs"] = json!(left.abs_diff(right));
+    }
     let bytes = encode(
         &out,
-        json!({"method":"registered-depth-change-v1","baseHash":input.base_hash,"profileHash":input.profile_hash,"revision":p.revision,"calibration":p.calibration,"epoch":p.epoch,"capturedNs":window.time_ns,"changedBrickKeys":brick_ids,"report":{"newBricks":field.len(),"changedPixels":changed_count,"unseenPixels":depths.iter().filter(|v|**v==0.).count(),"registeredStaticResidualMetres":residual,"depthScale":gain,"depthShiftMetres":offset,"withheldErrorsMetres":controls,"triangles":out.faces.len()}}),
+        json!({
+            "method": "registered-depth-change-v1",
+            "baseHash": input.base_hash,
+            "profileHash": input.profile_hash,
+            "revision": p.revision,
+            "calibration": p.calibration,
+            "epoch": p.epoch,
+            "capturedNs": window.time_ns,
+            "changedBrickKeys": brick_ids,
+            "report": report,
+        }),
     )?;
     if bytes.len() > lince_worker::child::MAX_ANSWER {
         return Err(
@@ -626,7 +695,7 @@ fn geometry(input: &[u8], _: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fixture(i: usize) -> (Input, std::path::PathBuf) {
+    pub(super) fn fixture(i: usize) -> (Input, std::path::PathBuf) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("src/depth_fixture/capture-{i}.json"));
         let bytes = pack(&path, &Cancel::new().unwrap()).unwrap();
@@ -654,3 +723,6 @@ mod tests {
         assert!(geometry(&serde_json::to_vec(&v).unwrap(), &[]).is_err());
     }
 }
+
+#[cfg(test)]
+mod stereo_tests;

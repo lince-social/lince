@@ -32,15 +32,17 @@ impl Recording {
         {
             return Err("Unexpected crossing archive geometry or missing chunks".into());
         }
-        let eight = archive
+        let baseline = archive
             .sequential(9 * TICK_NS, Crossing::new)
-            .map_err(|e| e.to_string())?
-            .replay;
+            .map_err(|e| e.to_string())?;
+        if baseline.steps != 8 {
+            return Err("Expected eight replay steps after the initial checkpoint".into());
+        }
         Ok(Self {
             bytes: archive.stored_bytes().map_err(|e| e.to_string())?,
             rate: archive.bytes_per_body_second().map_err(|e| e.to_string())?,
             archive,
-            eight,
+            eight: baseline.replay,
         })
     }
     fn seek(&self, k: usize) -> Option<(Sample, usize)> {

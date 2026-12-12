@@ -1,0 +1,2 @@
+# Keep the archive bytes and their digest, including the mmCIF line padding.
+1ubq-v1.3.cif -text whitespace=-blank-at-eol

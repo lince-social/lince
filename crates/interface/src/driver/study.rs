@@ -438,6 +438,8 @@ fn open(w: &mut World, study: &Rc<Study>) {
         move || -> Result<Opened, String> {
             let (name, bytes): (String, Arc<[u8]>) = if path.is_empty() {
                 (FIXTURE_NAME.to_string(), Arc::from(FIXTURE.as_bytes()))
+            } else if path == deposit::SOURCE {
+                ("1ubq-v1.3.cif".into(), Arc::from(deposit::BYTES))
             } else {
                 let len = std::fs::metadata(&path)
                     .map_err(|e| format!("{path}: {e}"))?
@@ -465,6 +467,10 @@ fn open(w: &mut World, study: &Rc<Study>) {
             match opened {
                 Ok(opened) => {
                     let mut line = opened.specimen.line();
+                    if opened.specimen.source == specimen::identity(deposit::BYTES) {
+                        line.push_str(" · ");
+                        line.push_str(deposit::CREDIT);
+                    }
                     if opened.specimen.alternates_left + opened.specimen.missing > 0 {
                         line.push_str(&format!(
                             " · {} alternate sites left, {} missing",
@@ -737,8 +743,19 @@ fn show(
         (None, None) => {}
     }
     *study.latest.borrow_mut() = Some(pixels);
-    let report=study.reference.borrow().as_ref().map(|r|r.compare(&results).unwrap_or_else(|e|e))
-        .unwrap_or_else(||format!("Input BLAKE3 {} · {} modes · {} matched observations · independent reference pending",results.specimen.source,results.control.modes.len(),results.specimen.residues.iter().filter(|r|r.b_factor.is_some()).count()));
+    let report = study.reference.borrow().as_ref()
+        .filter(|r| r.applies_to(&results.specimen.source))
+        .map(|r|r.compare(&results).unwrap_or_else(|e|e))
+        .unwrap_or_else(|| {
+            let name = if results.specimen.source == specimen::identity(deposit::BYTES) {
+                deposit::CREDIT
+            } else {
+                &results.specimen.name
+            };
+            format!("{name} · BLAKE3 {} · {} summarised modes · {} zero modes · {} matched observations · independent reference pending",
+                results.specimen.source, results.control.modes.len(), results.control.zero_modes,
+                results.specimen.residues.iter().filter(|r|r.b_factor.is_some()).count())
+        });
     w.set(study.evidence, report.into());
     *study.shown.borrow_mut() = Some(results);
 }
@@ -912,12 +929,19 @@ fn builder(study: Rc<Study>) -> Builder {
         look::on_submit(w, field, move |w| open(w, &s));
         let s = study.clone();
         look::button(w, line, "Open specimen", move |w| open(w, &s));
+        let s = study.clone();
+        look::button(w, frame, "Open deposited 1UBQ v1.3 offline", move |w| {
+            if !s.inert {
+                w.set_field_text(field, deposit::SOURCE);
+                open(w, &s);
+            }
+        });
         look::paragraph(
             w,
             frame,
             look::SMALL,
             look::MUTED,
-            "Empty: the bundled hairpin, an authored fixture whose B-factors follow a stated rule, not a measurement. Give the path of a deposited PDBx/mmCIF entry for a real comparison.",
+            "Leave the field empty for the synthetic hairpin. Choose 1UBQ or enter a PDBx/mmCIF path to compare deposited alpha-carbon B-factors.",
         );
 
         // The conditions.

@@ -4,6 +4,13 @@ use super::*;
 use std::io::Read;
 
 pub(super) const KEY: &str = "study.deposited-comparison.v1";
+pub(super) const SOURCE: &str = "pdb:1UBQ@1.3";
+pub(super) const BYTES: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../laboratory/data/1ubq-v1.3.cif"
+));
+pub(super) const CREDIT: &str =
+    "PDB 1UBQ v1.3 · Vijay-Kumar, Bugg and Cook · doi.org/10.2210/pdb1ubq/pdb · CC0 1.0";
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -16,12 +23,22 @@ pub(super) struct Reference {
     independent_reference: String,
     cutoff_angstrom: f64,
     modes: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contributing_modes: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zero_modes: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contacts: Option<usize>,
     matched: usize,
     pearson_r: f64,
     tolerance: f64,
 }
 
 impl Reference {
+    pub(super) fn applies_to(&self, source: &str) -> bool {
+        self.source_blake3 == source
+    }
+
     fn read(path: &str) -> Result<Self, String> {
         let mut bytes = Vec::new();
         std::fs::File::open(crate::place_form::path(path))
@@ -60,6 +77,16 @@ impl Reference {
             ));
         }
         let control = &results.control;
+        let contributing = (3 * input.residues.len()).saturating_sub(control.zero_modes);
+        if self.zero_modes.is_some_and(|n| n != control.zero_modes)
+            || self.contributing_modes.is_some_and(|n| n != contributing)
+            || self.contacts.is_some_and(|n| n != control.contacts)
+        {
+            return Err(format!(
+                "Network mismatch · {} contacts · {} zero modes · {contributing} contributing modes",
+                control.contacts, control.zero_modes
+            ));
+        }
         let matched = input
             .residues
             .iter()
@@ -96,7 +123,7 @@ impl Reference {
             "Outside tolerance"
         };
         Ok(format!(
-            "{verdict} · {} revision {} · {} · {} · BLAKE3 {} · 15 Å · {} modes · {} zero modes · {matched} matched alpha-carbon B-factors · r {actual:.8} · {} r {:.8} · absolute error {error:.3e} · tolerance {:.3e}",
+            "{verdict} · {} revision {} · {} · {} · BLAKE3 {} · 15 Å · {} summarised modes · {contributing} contributing modes · {} zero modes · {matched} matched alpha-carbon B-factors · r {actual:.8} · {} r {:.8} · absolute error {error:.3e} · tolerance {:.3e}",
             self.accession,
             self.revision,
             self.attribution,
@@ -112,6 +139,13 @@ impl Reference {
 }
 
 pub(super) fn controls(w: &mut World, frame: NodeIdx, study: &Rc<Study>) {
+    look::paragraph(
+        w,
+        frame,
+        look::SMALL,
+        look::MUTED,
+        "For the bundled 1UBQ deposition, load the offline JSON from crates/laboratory/examples/reference_1ubq.py with the same number of summarised modes. All non-rigid modes contribute to the prediction.",
+    );
     look::paragraph(
         w,
         frame,

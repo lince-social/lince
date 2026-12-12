@@ -9,7 +9,7 @@ Because the number decaying is proportional to the number present, the populatio
 
 Activity is not dose. A source of a given activity can deliver very different doses depending on what it emits, how energetic the emissions are, where the source is and how long one is near it. Activity also says nothing about mass: a short-lived nuclide has high activity per atom, so a large activity can correspond to an extremely small amount of material.
 
-**Worked example.** A vial holds 740 MBq of technetium-99m at 08:00. Taking t½ = 6.0 h (a rounded value), at 11:00 the remaining fraction is 2^(−3/6) = 0.707 and the activity is 523 MBq; at 08:00 next day, after four half-lives, it is 740/16 = 46 MBq. The decay constant is λ = ln 2 / (6.0 × 3600 s) = 3.21 × 10⁻⁵ s⁻¹, so 740 MBq corresponds to N = A/λ ≈ 2.3 × 10¹³ nuclei — far less than a nanogram of technetium. (Checked with python3.)
+**Worked example.** A vial holds 740 MBq of technetium-99m at 08:00. Taking t½ = 6.0 h (a rounded value), at 11:00 the remaining fraction is 2^(−3/6) = 0.707 and the activity is 523 MBq; at 08:00 next day, after four half-lives, it is 740/16 = 46 MBq. The decay constant is λ = ln 2 / (6.0 × 3600 s) = 3.21 × 10⁻⁵ s⁻¹, so 740 MBq corresponds to N = A/λ ≈ 2.3 × 10¹³ nuclei — only about 4 nanograms of technetium. (Checked with python3.)
 
 **Work:** derive t½ = ln 2 / λ from N(t) = N₀ e^(−λt). Plot ln A against t for the vial above and show that it is a straight line whose slope gives λ. Then explain, in your own words, why counting decays from a real sample for a short time gives scattered numbers around the exponential law, and how the scatter would shrink with longer counting (the counting lesson later in this route returns to this).
 

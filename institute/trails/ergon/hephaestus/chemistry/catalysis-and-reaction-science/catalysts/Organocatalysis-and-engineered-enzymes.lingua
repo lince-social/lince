@@ -9,7 +9,7 @@ Enzymes are nature's selective catalysts, and the comparison lesson of round 1 s
 
 The choice among metal, organic and enzyme catalysts for a given transformation weighs selectivity, rate, cost, robustness, removal from the product and the waste of the whole process, not just a single yield. The Dias review compares the four families from the point of view of synthesis.
 
-**Worked example.** A directed-evolution campaign improves an enzyme's catalytic efficiency k_cat/K_M by a factor of 1.5 in each of ten rounds, a total of 1.5¹⁰ = 57.7-fold. At 298.15 K that corresponds to lowering the effective activation free energy by RT ln 57.7 = 10.1 kJ mol⁻¹, comparable to the energy that separates 90 % from 99.5 % selectivity in the previous lesson. All values checked with `python3 -I`.
+**Worked example.** A directed-evolution campaign improves an enzyme's catalytic efficiency k_cat/K_M by a factor of 1.5 in each of ten rounds, a total of 1.5¹⁰ = 57.7-fold. At 298.15 K that corresponds to lowering the effective activation free energy by RT ln 57.7 = 10.1 kJ mol⁻¹, between the 7.3 and 13.1 kJ mol⁻¹ that give 90 % and 99 % ee in the previous lesson. All values checked with `python3 -I`.
 
 **Work:** draw the enamine and iminium activation cycles for a secondary-amine catalyst with generic substrates, marking where the catalyst is regenerated. Compute how many rounds at a 1.3-fold gain per round would reach a 100-fold improvement. For the reduction of a prochiral ketone, compare an asymmetric hydrogenation catalyst, an organocatalytic transfer hydrogenation and a ketoreductase enzyme on five criteria of your choosing, using the Dias review and the industrial lesson linked below.
 

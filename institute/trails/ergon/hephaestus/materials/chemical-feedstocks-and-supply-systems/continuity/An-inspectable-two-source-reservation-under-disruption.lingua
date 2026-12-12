@@ -5,7 +5,7 @@ Optimise a small supply reservation with explicit joint disruption states (@cs-d
 
 This original finite model reserves integer quantities from two qualified sources before learning which are available. A reserved unit costs its stated amount even when its source fails; unused supply has no salvage value. Available reserved quantities can jointly satisfy one known demand, and unmet units carry an explicit penalty. All material is assumed interchangeable, accepted and deliverable in time; those assumptions need actual evidence before use.
 
-The default joint states are the table in the previous Record. Demand and each capacity are ten, unit reservation costs are 1 and 1.5, and shortage penalty is 30. Reserving ten from each costs 25 and leaves expected unmet demand 0.5, for expected cost 40 and service probability 0.95. The program checks every bounded integer reservation; it reports the lexicographically first allocation among exact-cost ties.
+The default joint states are the table in the lesson on two suppliers sharing the same failure. Demand and each capacity are ten, unit reservation costs are 1 and 1.5, and shortage penalty is 30. Reserving ten from each costs 25 and leaves expected unmet demand 0.5, for expected cost 40 and service probability 0.95. The program checks every bounded integer reservation; it reports the lexicographically first allocation among exact-cost ties.
 
 ```python file=two_source_reservation.py
 from fractions import Fraction as F

@@ -11,7 +11,7 @@ An **energy diagram** plots Gibbs energy against reaction progress. The differen
 
 **Worked example.** At 298.15 K, RT = 2.479 kJ/mol. A reaction with ΔG° = −10 kJ/mol has K = exp(10/2.479) = 56.5. Each factor of ten in K or in a rate needs RT ln 10 = 5.71 kJ/mol. So if two competing pathways from the same starting material differ in barrier height by 5.71 kJ/mol, the lower one is ten times faster; a difference of 20 kJ/mol makes it about 3200 times faster. Small energy differences produce large selectivities, which is why the next lessons spend so much effort on carbocation stability and steric hindrance. Checked with a short Python calculation on 2026-12-10, R = 8.314462618 J/(mol K).
 
-**Work:** write the curved-arrow mechanism for the acid–base reactions of the previous lesson and for the addition of HBr to ethylene from McMurry section 6.4, labelling each nucleophile and electrophile. Sketch an energy diagram for a two-step reaction with an intermediate and mark ΔG°, both barriers and the rate-determining step. Then explain why knowing ΔG° alone cannot tell you whether a reaction will be observed in an hour.
+**Work:** write the curved-arrow mechanism for the acid–base reactions of the lesson on polar bonds, resonance and pKa and for the addition of HBr to ethylene from McMurry section 6.4, labelling each nucleophile and electrophile. Sketch an energy diagram for a two-step reaction with an intermediate and mark ΔG°, both barriers and the rate-determining step. Then explain why knowing ΔG° alone cannot tell you whether a reaction will be observed in an hour.
 
 **Continue:** [Compare substitution and elimination at a saturated carbon](Compare-substitution-and-elimination.lingua#r_5SPJKYNPASX62TTJYDS1N6PYA0).
 

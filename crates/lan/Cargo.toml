@@ -1,0 +1,9 @@
+[package]
+name = "lince-lan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Provision a private Lince IPv4 network with Hickory DNS and Dora DHCP"
+
+[lints]
+workspace = true

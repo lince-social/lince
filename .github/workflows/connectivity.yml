@@ -1,0 +1,42 @@
+name: Local network and radio
+on:
+  push:
+    paths:
+      - 'crates/lan/**'
+      - 'crates/radio/**'
+      - 'crates/lince/src/radio.rs'
+      - '.github/workflows/connectivity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [lince-lan, lince-radio]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: version
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.version.outputs.version }}
+      - name: Build and test the command in a clean home
+        env:
+          PACKAGE: ${{ matrix.package }}
+          RUSTFLAGS: -D warnings
+        run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export HOME="$RUNNER_TEMP/test-home"
+          export XDG_CONFIG_HOME="$HOME/config" XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache"
+          mkdir -p "$HOME"
+          cargo build --locked -p "$PACKAGE"
+          cargo test --locked -p "$PACKAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package }}
+          path: target/debug/${{ matrix.package }}
+          retention-days: 7

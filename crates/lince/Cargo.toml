@@ -29,6 +29,8 @@ facade = ["dep:lince-facade"]
 lince-interface = { path = "../interface", optional = true }
 
 [dependencies]
+lince-lan = { path = "../lan" }
+lince-radio = { path = "../radio" }
 lingua = { workspace = true }
 nucleus = { workspace = true }
 protein = { workspace = true }

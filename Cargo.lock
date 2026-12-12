@@ -6986,6 +6986,8 @@ dependencies = [
  "lince-facade",
  "lince-i18n",
  "lince-interface",
+ "lince-lan",
+ "lince-radio",
  "lince-simulation",
  "lince-utils",
  "lingua",
@@ -7614,6 +7616,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-lan"
+version = "0.8.0"
+
+[[package]]
 name = "lince-laya"
 version = "0.8.0"
 dependencies = [
@@ -7757,6 +7763,25 @@ dependencies = [
  "qrcode",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lince-radio"
+version = "0.8.0"
+dependencies = [
+ "base64 0.23.1",
+ "chacha20poly1305 0.11.0",
+ "ed25519-dalek 3.0.0",
+ "getrandom 0.4.3",
+ "hkdf 0.13.0",
+ "prost 0.14.4",
+ "serde",
+ "serde_json",
+ "serialport",
+ "sha2 0.11.1",
+ "tempfile",
+ "x25519-dalek 3.0.0",
+ "zeroize",
 ]
 
 [[package]]

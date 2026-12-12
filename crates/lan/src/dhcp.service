@@ -1,0 +1,20 @@
+[Unit]
+Description=Lince LAN DHCP (Dora)
+After=network-online.target lince-dns.service
+Wants=network-online.target lince-dns.service
+
+[Service]
+DynamicUser=yes
+StateDirectory=lince-dhcp
+ExecStart=/usr/local/libexec/lince-lan/dora -c /etc/lince-lan/dora.yaml -d /var/lib/lince-dhcp/leases.db --external-api 127.0.0.1:9928
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

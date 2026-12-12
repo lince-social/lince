@@ -154,7 +154,10 @@ fn dispatch() -> Result<()> {
         #[cfg(any(feature = "authoring", test))]
         Some("design") => design::dispatch(&root, &extra),
         Some("park") => park::dispatch(&extra),
-        Some(task @ ("plugin-example" | "plugin-files" | "plugin-activitypub" | "plugin-irc")) => {
+        Some(
+            task @ ("plugin-example" | "plugin-files" | "plugin-activitypub" | "plugin-irc"
+            | "plugin-matrix"),
+        ) => {
             let [directory] = extra.as_slice() else {
                 return Err(format!("usage: cargo xtask {task} <Lince-data-directory>"));
             };
@@ -279,7 +282,7 @@ fn dispatch() -> Result<()> {
         Some("help") | None | Some("--help") | Some("-h") => {
             no_extra(&extra)?;
             println!(
-                "cargo xtask <ailuros|lingua|design|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|plugin-example|plugin-files|plugin-activitypub|plugin-irc|hand-models>"
+                "cargo xtask <ailuros|lingua|design|park|ship|dev|check|check-instinct|test|test-interface|test-store-transactions|test-all|release|server|facade|version|plugin-example|plugin-files|plugin-activitypub|plugin-irc|plugin-matrix|hand-models>"
             );
             println!("dev passes additional arguments to Lince.");
             println!("hand-models downloads the ONNX models for Hand Camera Castle.");

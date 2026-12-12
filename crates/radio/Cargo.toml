@@ -1,0 +1,24 @@
+[package]
+name = "lince-radio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Store-and-forward Cell notes over a local Meshtastic serial radio"
+
+[dependencies]
+base64.workspace = true
+chacha20poly1305.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+hkdf.workspace = true
+prost = "=0.14.4"
+serde.workspace = true
+serde_json.workspace = true
+serialport = { version = "=4.10.1", default-features = false }
+sha2.workspace = true
+tempfile = "=3.27.0"
+x25519-dalek.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true

@@ -7,6 +7,7 @@ mod admin;
 mod build_info;
 mod fiote_laboratory;
 mod lingua;
+mod radio;
 
 use std::{env, io::Error, net::SocketAddr, path::PathBuf};
 
@@ -52,6 +53,11 @@ fn bounded_worker() -> Result<(), Error> {
 fn main() -> Result<(), Error> {
     utils::build_info::set_revision(option_env!("LINCE_REVISION").unwrap_or("unknown"));
     let mut args = env::args().collect::<Vec<String>>();
+    match args.get(1).map(String::as_str) {
+        Some("lan") => return lince_lan::run(&args[2..]),
+        Some("radio") => return radio::run(&args[2..]),
+        _ => {}
+    }
     if args.get(1).is_some_and(|argument| argument == "drive") {
         return drive(args.split_off(2));
     }
@@ -477,6 +483,8 @@ fn print_help() {
     println!("closing the window keeps the Cell running (recover it from the tray).");
     println!();
     println!("Options:");
+    println!("  lan --help            Prepare an independent LAN with local DNS and DHCP");
+    println!("  radio --help          Exchange small private notes over Meshtastic");
     println!("  -h, --help            Show this help message");
     println!("  lingua FILE          Run a Lingua script; check, fmt, and eval are also available");
     println!("      --directory <path> Override the Lince data directory");

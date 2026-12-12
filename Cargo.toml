@@ -4,6 +4,8 @@ exclude = ["crates/vendor/parley", "crates/vendor/smithay", "crates/vendor/gemm-
 members = [
     "crates/firmware-build",
     "crates/lince",
+    "crates/lan",
+    "crates/radio",
     "crates/utils",
     "crates/nucleus",
     "crates/store",

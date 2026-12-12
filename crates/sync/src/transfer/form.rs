@@ -436,6 +436,11 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
             _ => {}
         }
     }
+    if f.step.is_some() {
+        w.set(c.editors, inputs.borrow().clone());
+        let editors = c.editors;
+        w.on_cleanup(move |w| w.set(editors, Vec::new()));
+    }
     let action = model::display(&f.data["action"]);
     let lesson = match (f.data["action"].as_str(), f.data["level"].as_u64()) {
         (Some("set-transfer-agreement-level"), Some(1)) => {

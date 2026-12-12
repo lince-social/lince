@@ -131,7 +131,8 @@ fn declare(
             || serde_json::from_value::<lince_presentation_models::transfers::Form>(
                 initial.form.clone(),
             )
-            .is_ok_and(|f| !f.valid())
+            .ok()
+            .is_none_or(|f| !f.valid())
         {
             initial.form = serde_json::Value::Null;
         }

@@ -19,6 +19,7 @@ mod journeys;
 #[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Kept {
+    pub organ: String,
     pub selected: String,
     pub person: String,
     pub search: String,
@@ -120,6 +121,7 @@ pub(crate) struct Ctx {
     snap: Signal<Value>,
     selected: Signal<String>,
     form: Signal<Value>,
+    editors: Signal<Vec<(usize, Node)>>,
     person: Signal<String>,
     /// The detail's sections opened or closed against their default (the old `expanded`).
     expanded: Signal<Vec<String>>,
@@ -263,12 +265,14 @@ fn build(
     snap: Signal<Value>,
     generation: Signal<u32>,
 ) -> Ctx {
-    let initial = w.get(p.transfer);
+    let initial = w.peek(p.transfer).unwrap_or_default();
+    let scope = w.signal((initial.organ, initial.person.clone()));
     let ctx = Ctx {
         panel: p.clone(),
         snap,
         selected: w.signal(initial.selected),
         form: w.signal(initial.form),
+        editors: w.signal(Vec::new()),
         person: w.signal(initial.person),
         expanded: w.signal(Vec::new()),
         viewer: w.signal(None),
@@ -380,23 +384,77 @@ fn build(
             ..Default::default()
         },
     );
-    let person = ctx.person;
+    let c = ctx.clone();
     w.effect(move |w| {
-        let data = w.get(snap);
-        let c = &data["context"];
-        if w.peek(person).is_none_or(|s| s.is_empty()) {
-            if let Some(s) = c["viewer"]["person"]
-                .as_str()
-                .or_else(|| rows(c, "people").first().and_then(|r| r["uid"].as_str()))
-            {
-                w.set(person, s.into());
+        let selected = w.get(c.person);
+        let Some((organ, who)) = w.with(snap, |data| {
+            let context = data.get("context")?;
+            let viewer = &context["viewer"];
+            let local = viewer["local"] == true;
+            let people = rows(context, "people");
+            let who = if local && people.iter().any(|p| p["uid"] == selected) {
+                selected.as_str()
+            } else {
+                context["acting_person"]
+                    .as_str()
+                    .filter(|_| local)
+                    .or_else(|| viewer["person"].as_str())
+                    .or_else(|| {
+                        people
+                            .first()
+                            .filter(|_| local)
+                            .and_then(|p| p["uid"].as_str())
+                    })
+                    .unwrap_or_default()
+            };
+            Some((string(context, "organ").to_owned(), who.to_owned()))
+        }) else {
+            return;
+        };
+        let (prior_organ, prior_person) = w.peek(scope).unwrap_or_default();
+        if (!prior_organ.is_empty() && prior_organ != organ)
+            || (!prior_person.is_empty() && prior_person != who)
+        {
+            // Forget the run by id before its reply can update a different viewer.
+            if let Some(id) = c.panel.pending.take() {
+                w.forget_run(id);
             }
+            w.set(c.panel.status, "Transfer viewer changed".into());
+            w.set(c.panel.discussion, None);
+            w.set(c.form, Value::Null);
+            w.set(c.viewer, None);
+            w.set(c.selected, String::new());
+            w.set(c.offered, Vec::new());
+            w.set(c.bulk, Vec::new());
+            w.set(c.review, Value::Null);
+            w.set(c.preview, Value::Null);
+            w.set(c.picks, (usize::MAX, Vec::new()));
+            w.set(c.outcome, Value::Null);
+            w.set(c.result, "".into());
+            w.set(c.page, 0);
+            w.set(workflow, Value::Null);
         }
+        if selected != who {
+            w.set(c.person, who.clone());
+        }
+        w.set(scope, (organ, who));
     });
     let (kept, c) = (p.transfer, ctx.clone());
     w.effect(move |w| {
-        let f = w.get(c.form);
+        let mut f = w.get(c.form);
+        // Save the editor text, including partially typed numbers, without committing
+        // fields, rotating the request id, or replacing a focused editor as it changes.
+        if f["step"].is_number() {
+            for (idx, editor) in w.get(c.editors) {
+                if let Some((text, _)) = w.field_value(editor)
+                    && let Some(field) = f["fields"].get_mut(idx)
+                {
+                    field["value"] = Value::String(text.to_string());
+                }
+            }
+        }
         let state = Kept {
+            organ: w.get(scope).0,
             selected: w.get(c.selected),
             person: w.get(c.person),
             search: w.get(c.query),
@@ -633,7 +691,7 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
             w.set(tree, !on);
         },
     );
-    let (snap, person) = (ctx.snap, ctx.person);
+    let (snap, person, form, status) = (ctx.snap, ctx.person, ctx.form, ctx.panel.status);
     let local = w.memo(move |w| w.with(snap, |d| d["context"]["viewer"]["local"] == true));
     let people = w.memo(move |w| {
         w.with(snap, |d| {
@@ -684,6 +742,13 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
                 },
                 move |w, i| {
                     if let Some((uid, _)) = w.untrack(|w| w.read(people)).get(i).cloned() {
+                        if w.peek(form).is_some_and(|f| !f.is_null()) {
+                            w.set(
+                                status,
+                                "Finish or cancel the open form before changing Person".into(),
+                            );
+                            return;
+                        }
                         w.set(person, uid);
                     }
                 },
@@ -913,6 +978,65 @@ mod tests {
                 "parties":[{"uid":"r_p","actor":"r_ana","actor_head":"Ana","level":1,"level_label":"Checked","capabilities":{"commit":true}}],
                 "promises":[{"uid":"r_pr","head":"Spade","delta":-1.0,"unit_name":"unit","state":"open","capabilities":{"activate":true}}],
                 "occurrences":[]}]})
+    }
+
+    #[test]
+    fn typed_draft_survives_reopening_and_scope_change_forgets_the_pending_run() {
+        let mut data = snapshot();
+        data["context"]["organ"] = json!("r_home");
+        data["context"]["viewer"]["person"] = Value::Null;
+        data["context"]["acting_person"] = json!("r_ana");
+        data["context"]["people"] = json!([]);
+        let kept = Rc::new(RefCell::new(None));
+        let (k, initial) = (kept.clone(), data.clone());
+        let mut d = double(move |w, item, root| {
+            let p = Panel::new(w, item, Page::Transfers);
+            let (snap, generation) = (w.signal(initial.clone()), w.signal(0u32));
+            *k.borrow_mut() = Some(build(&p, w, root, snap, generation));
+        });
+        let ctx = kept.borrow().clone().unwrap();
+        assert_eq!(d.w().get(ctx.person), "r_ana");
+        d.click(Role::Button, "+ New transfer").unwrap();
+        d.pump();
+        let id = d.w().get(ctx.form)["request_id"].clone();
+        let title = d.find(Role::TextInput, "Title").unwrap();
+        d.w().set_field_text(title, "Seed exchange");
+        d.pump();
+        assert_eq!(d.find(Role::TextInput, "Title"), Some(title));
+        let saved = d.w().get(ctx.panel.transfer);
+        assert_eq!(saved.form["request_id"], id);
+        assert_eq!(saved.form["data"]["head"], "");
+        let saved: Kept = serde_json::from_value(json!(saved)).unwrap();
+        drop(d);
+        let k = kept.clone();
+        let initial = data.clone();
+        let mut d = double(move |w, item, root| {
+            let p = Panel::new(w, item, Page::Transfers);
+            w.set(p.transfer, saved.clone());
+            let (snap, generation) = (w.signal(initial.clone()), w.signal(0u32));
+            *k.borrow_mut() = Some(build(&p, w, root, snap, generation));
+        });
+        let ctx = kept.borrow().clone().unwrap();
+        let title = d.find(Role::TextInput, "Title").unwrap();
+        assert_eq!(d.w().field_text(title), Some("Seed exchange"));
+        assert_eq!(d.w().get(ctx.form)["request_id"], id);
+        for change in ["person", "organ"] {
+            let pending = d.w().run(Some(ctx.panel.item), None, "awaiting response");
+            ctx.panel.pending.set(Some(pending));
+            if change == "person" {
+                data["context"]["acting_person"] = json!("r_beto");
+            } else {
+                data["context"]["organ"] = json!("r_other");
+            }
+            d.w().set(ctx.snap, data.clone());
+            d.pump();
+            assert!(ctx.panel.pending.get().is_none());
+            assert!(
+                d.w().run_state(pending).is_none(),
+                "late replies are dropped by id"
+            );
+            assert!(d.w().get(ctx.panel.transfer).form.is_null());
+        }
     }
 
     #[test]

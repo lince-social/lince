@@ -646,7 +646,8 @@ fn pressure_refuses_before_dispatch_but_cannot_block_cancellation_or_inspection(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let scratch = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );

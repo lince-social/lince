@@ -215,7 +215,7 @@ impl Scene {
             match op {
                 DocOp::Move { slot, to, .. } => {
                     if self.document.placements[slot].relations.is_empty() {
-                        changes.push(Change::Move(*slot, *to));
+                        changes.push(Change::Move(*slot, Box::new(*to)));
                     }
                 }
                 DocOp::Relate { slot, from, to } => {

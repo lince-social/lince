@@ -303,7 +303,10 @@ impl Runtime {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Pass disjoint slices of the preallocated solver buffers without copying them"
+    )]
     pub(super) fn step(
         &mut self,
         p: &Plant,

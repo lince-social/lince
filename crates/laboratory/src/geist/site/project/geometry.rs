@@ -250,6 +250,7 @@ impl SceneCapture {
 impl World {
     pub(super) fn validate_parts(&self) -> Result<(), String> {
         let mut installed = BTreeSet::new();
+        let mut observed = BTreeSet::new();
         for (&id, part) in &self.parts {
             if !label(&part.name)
                 || part.id != id
@@ -290,13 +291,14 @@ impl World {
                 self.measured_volume(lot, part.extent_m.iter().product())?;
             }
             if let Origin::Observation { camera, subject } = &part.origin
-                && self
-                    .observations
-                    .get(camera)
-                    .and_then(|l| l.tracks.get(subject))
-                    .is_none_or(|t| !t.promoted)
+                && (!observed.insert((camera, subject))
+                    || self
+                        .observations
+                        .get(camera)
+                        .and_then(|l| l.tracks.get(subject))
+                        .is_none_or(|t| !t.promoted))
             {
-                return Err("part refers to an unavailable source".into());
+                return Err("part refers to a duplicate or unavailable source".into());
             }
         }
         Ok(())
@@ -315,6 +317,7 @@ impl World {
         }
         let mut touched = BTreeSet::new();
         let mut previous = BTreeMap::new();
+        self.release_affected(|p| edit.remove.contains_key(&p.id))?;
         for (&id, &revision) in &edit.remove {
             let part = self
                 .parts
@@ -334,6 +337,14 @@ impl World {
                 || self.retired.contains(&key)
             {
                 return Err("invalid or stale part replacement".into());
+            }
+            // Only promotion can claim a source membership. A geometry
+            // edit cannot recreate a harvested tree under a fresh part ID.
+            if old.is_none_or(|p| p.origin != part.origin)
+                && (matches!(&part.origin, Origin::Observation { .. })
+                    || old.is_some_and(|p| matches!(&p.origin, Origin::Observation { .. })))
+            {
+                return Err("Promote the current observation before editing it".into());
             }
             if let Some(reference) = part.stock
                 && old.and_then(|p| p.stock) != Some(reference)

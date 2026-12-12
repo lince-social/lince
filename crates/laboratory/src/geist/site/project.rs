@@ -218,6 +218,16 @@ impl World {
         }
         let mut geometry = BTreeMap::new();
         let mut evidence = BTreeMap::new();
+        // A cut, move or reassembly can outlive the original proxy. Bind
+        // every contributing weighing, including those behind loose stock.
+        let mut measurements = BTreeMap::new();
+        if !self.measured.is_empty() {
+            for lot in stock.origins_of(inputs.iter().copied()) {
+                if let Some(weighing) = self.measured.get(&lot) {
+                    measurements.insert(lot, weighing);
+                }
+            }
+        }
         for p in self
             .parts
             .values()
@@ -230,12 +240,12 @@ impl World {
                     break;
                 }
                 if let Origin::Observation { camera, subject } = &part.origin {
-                    let track = self
+                    let layer = self
                         .observations
                         .get(camera)
-                        .and_then(|o| o.tracks.get(subject))
-                        .ok_or("missing source evidence")?;
-                    evidence.insert(id, track);
+                        .ok_or("missing source camera")?;
+                    let track = layer.tracks.get(subject).ok_or("missing source evidence")?;
+                    evidence.insert(id, (&layer.pin, track));
                 }
                 at = part.parent;
             }
@@ -249,9 +259,47 @@ impl World {
             change,
             geometry,
             evidence,
+            measurements,
             places,
             materials,
         ))
+    }
+
+    /// A changed source or support invalidates the private holds that read
+    /// it. Traverse installed geometry once, independently of lease count.
+    fn release_affected(&mut self, affected: impl Fn(&Part) -> bool) -> Result<(), String> {
+        if self.reservations.is_empty() {
+            return Ok(());
+        }
+        let lots: BTreeSet<_> = self
+            .parts
+            .values()
+            .filter_map(|part| {
+                let lot = part.stock?.lot;
+                let mut next = Some(part);
+                while let Some(p) = next {
+                    if affected(p) {
+                        return Some(lot);
+                    }
+                    next = p.parent.and_then(|id| self.parts.get(&id));
+                }
+                None
+            })
+            .collect();
+        if lots.is_empty() {
+            return Ok(());
+        }
+        let stale: Vec<_> = self
+            .stock()?
+            .pending()
+            .filter(|change| change.inputs.iter().any(|input| lots.contains(&input.lot)))
+            .map(|change| (change.transaction, change.holder))
+            .collect();
+        for (transaction, holder) in stale {
+            self.stock()?.abandon(transaction, holder)?;
+            self.reservations.remove(&transaction);
+        }
+        Ok(())
     }
 
     pub fn fork(&self, owner: impl Into<String>, branch: u64) -> Result<Self, String> {

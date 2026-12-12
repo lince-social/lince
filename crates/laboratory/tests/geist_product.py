@@ -11,6 +11,8 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -47,7 +49,7 @@ def prepare(programs, bundle, relocate):
 def scratch(directory):
     env = os.environ.copy()
     for name in list(env):
-        if name.startswith(("LINCE_", "XDG_", "SSH_", "GITHUB_", "ACTIONS_")):
+        if name.startswith(("LINCE_", "XDG_", "SSH_", "GITHUB_", "ACTIONS_", "GH_")):
             del env[name]
     for name in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
                  "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "TMPDIR"):
@@ -107,6 +109,24 @@ def journey(lince, env, directory, output):
                 require(started["epoch"] == 1, started)
                 end = train({"Wait": task})
                 require(end["status"] == "Completed", end)
+                def external(path):
+                    send("provider", name="teacher", socket=str(path))
+                    description = send("train", provider="teacher", operation="DescribeProvider")
+                    job = send("train", provider="teacher", operation={"Create": dict(
+                        project=project, method={"Provider": description}, lifetime="Persistent")})
+                    job_id = {"id": job["id"]}
+                    send("train", provider="teacher", operation={"Start": job_id})
+                    trained = train({"Wait": job_id})
+                    require(trained["status"] == "Completed", trained)
+                    require(send("model", task={"job": job["id"]})["artifact"], "No external artifact")
+                    candidate = dict(name="live provider", reads={}, budget_ms=5000,
+                                     runtime={"service": dict(provider="teacher",
+                                              inputs=[{"read":"/event/x"}], outputs=["y"])},
+                                     result={"read":"/model/y"})
+                    value = send("preview", draft=candidate, event={"x":0.5})
+                    require(value["decision"]["result"] == -0.25, value)
+                    send("provider", name="teacher", socket=None)
+                runpy.run_path(str(Path(__file__).with_name("geist_provider.py")))["serve"](external, env)
                 artifact = send("model", task={"job": created["id"]})["artifact"]
                 require(artifact and len(artifact) == 64, artifact)
                 draft = dict(name="independent observation", reads={}, budget_ms=60000,
@@ -160,7 +180,9 @@ def main():
         started = time.monotonic_ns()
         status = {"case":name, "started_ns":time.time_ns()}
         try:
-            with tempfile.TemporaryDirectory(prefix="geist-", dir=output) as raw:
+            # Unix socket names include the entire path. Keep temporary Cell
+            # profiles short even when the evidence directory is deeply nested.
+            with tempfile.TemporaryDirectory(prefix="geist-", dir="/tmp") as raw:
                 root = Path(raw)
                 env = scratch(root)
                 env["LINCE_GEIST_TEST_WORKER"] = str(bundle / "lince-laboratory-worker")
@@ -168,6 +190,18 @@ def main():
                     with (output / (name + ".log")).open("w") as log:
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
                                                 timeout=7200 if args.full else 1800)
+                    status["exit_code"] = result.returncode
+                    if name.startswith("test-"):
+                        counts = re.search(
+                            r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; "
+                            r"(\d+) ignored; (\d+) measured; (\d+) filtered out",
+                            (output / (name + ".log")).read_text(errors="replace"),
+                        )
+                        if counts:
+                            status["tests"] = dict(zip(
+                                ("passed", "failed", "ignored", "measured", "filtered"),
+                                map(int, counts.groups()),
+                            ))
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
                 else:
                     journey(bundle / "lince", env, root, output)
@@ -184,13 +218,23 @@ def main():
                      "--report",output / (name + ".json"),"--limit","600"])
     # Keep the owner's mandatory case first even before a non-interface study.
     drive("protein", "protein")
+    for program in ("lingua", "particle"):
+        if program not in build["programs"]:
+            continue
+        if program == "lingua":
+            for operation in ("check", "fmt"):
+                for plan in ("Geist.lingua", "geist"):
+                    stage(f"lingua-{operation}-{plan}", [bundle / "lingua", operation,
+                                                       Path("institute/trails") / plan])
+        else:
+            stage(program, [bundle / program])
     for name, meta in sorted(build["programs"].items()):
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
         if meta["kind"] != "test":
             filters = {
-                "geist": [], "dynamics": ["areas", "articulation", "jointed"],
+                "geist": [], "plan": [], "dynamics": ["areas", "articulation", "jointed"],
                 "journal": ["delegation", "query"], "kernel": ["master", "activity"],
                 "karma": ["occurrence", "geist"], "store": ["karma"],
                 "content": ["behavior"], "workspace": ["scene", "behavior", "areas"],
@@ -199,6 +243,8 @@ def main():
         if args.full and name.startswith("test-laboratory-"):
             flags += ["--include-ignored"]
         stage(name, [bundle / name, *flags])
+    stage("upgrade", [sys.executable, "-IB", Path("crates/store/tests/geist_upgrade.py")])
+    stage("provider", [sys.executable, "-IB", Path(__file__).with_name("geist_provider.py")])
     stage("headless")
     drive("geist", "geist")
     if args.full:

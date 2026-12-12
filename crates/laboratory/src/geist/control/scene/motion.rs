@@ -1,7 +1,7 @@
 //! A private physical projection of the actual selected occurrences.
 //! The solver never opens a document. Its final generalized coordinates
 //! return through the owner's ordinary relation, pose and guarded edit path.
-use super::super::{Binding, project::Project, store::Snapshot, trial::World};
+use super::super::{Binding, Feature, project::Project, store::Snapshot, trial::World};
 use super::{Channel, Command, Property, Scene, Schema, doc, fields};
 use crate::geist::{Digest, fingerprint};
 use serde::{Deserialize, Serialize};

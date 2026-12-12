@@ -453,6 +453,12 @@ fn choose_cut_schedule_and_publish_stock_with_native_model() {
 
 #[test]
 fn retained_site_beam_is_editable_and_references_the_measured_tree() {
+    use lince_journal::model::{
+        Edit,
+        query::{Fields, Grant, Server, Source},
+    };
+    use lince_scene::doc::{DocOp, Occurrence, Pose};
+
     let request = Request::homestead("selected grove", Study::default()).unwrap();
     let preview = execute_ok(&request);
     let Outcome::Construction(report) = &preview.receipts[0].outcome else {
@@ -472,8 +478,129 @@ fn retained_site_beam_is_editable_and_references_the_measured_tree() {
         .find(|p| p.name == "Ridge")
         .unwrap();
     let lot = ridge.stock.unwrap().lot;
-    assert_eq!(result.world.ledger.as_ref().unwrap().origins(lot), vec![4]);
-    assert!(result.prepare(&adopt).is_ok());
+    let ledger = result.world.ledger.as_ref().unwrap();
+    assert_eq!(ledger.origins(lot), vec![4]);
+    let camera = adopt.world.observations.keys().next().unwrap();
+    let pin = &adopt.world.observations[camera].pin;
+    let mask = result.world.mask(camera).unwrap();
+    assert!(mask.pinned_to(pin));
+    assert!(!mask.follows_capture(4));
+    assert!(mask.follows_capture(1));
+    // T04 has become timber. Unmasking just the source would duplicate it.
+    let restore_tree = Operation::Revert {
+        camera: camera.clone(),
+        subject: 4,
+    };
+    assert!(execute(result.next(vec![restore_tree]), || false).is_err());
+    let mut withdrawn = adopt.clone();
+    let Operation::Build { study, .. } = &mut withdrawn.steps[0].operation else {
+        unreachable!()
+    };
+    study.trees[3].length_mm = None;
+    assert!(execute(withdrawn, || false).is_err());
+
+    for conflict in [true, false] {
+        let scene = tempfile::tempdir().unwrap();
+        let site = tempfile::tempdir().unwrap();
+        let doc = Document::new();
+        let mut store = ModelStore::create_dir(scene.path(), doc.clone()).unwrap();
+        let mut branch = Branch::open_model(site.path(), &store).unwrap();
+        let owner = [6; 32];
+        let review = result
+            .review_model(&adopt, &branch, &store, None, owner, [7; 32])
+            .unwrap();
+        assert!(
+            review
+                .keep(&mut branch, &mut store, |_, _| Err("role revoked".into()))
+                .is_err()
+        );
+        assert_eq!(branch.head().unwrap(), None);
+        assert_eq!(store.document(), &doc);
+        let head = review.keep(&mut branch, &mut store, |_, _| Ok(())).unwrap();
+        let seen = store.seen();
+        drop(branch);
+        drop(store);
+        let mut store = ModelStore::open_dir(scene.path()).unwrap().0;
+        let mut branch = Branch::open_model(site.path(), &store).unwrap();
+        assert_eq!(
+            review
+                .keep(&mut branch, &mut store, |_, _| panic!("duplicate approval"))
+                .unwrap(),
+            head
+        );
+        assert_eq!(store.seen(), seen);
+        let reopened = Reply::load(&branch, head).unwrap();
+        assert_eq!(digest(&reopened).unwrap(), digest(&result).unwrap());
+        let inventory = reopened.world.ledger.as_ref().unwrap();
+        assert_eq!(inventory, ledger);
+        assert!(inventory.pending().next().is_none());
+        assert!(inventory.destinations(4).contains(&lot));
+        assert!(!reopened.world.mask(camera).unwrap().follows_capture(4));
+        assert_eq!(
+            store.document().placements.len(),
+            reopened.world.parts.len()
+        );
+
+        // The restricted projection never receives the owner's source bundle.
+        let mut server = Server::new(1.);
+        server.grant(
+            store.document(),
+            "owner",
+            Grant::new([Source::Local], Fields::ALL),
+        );
+        server.grant(
+            store.document(),
+            "visitor",
+            Grant::new([Source::Local], Fields::POSE),
+        );
+        let mut installed = None;
+        for (&slot, placement) in &store.document().placements {
+            let key = Occurrence::top(slot);
+            let full = server.item("owner", &key).unwrap().unwrap();
+            let public = server.item("visitor", &key).unwrap().unwrap();
+            assert_eq!(full.placed, public.placed);
+            assert!(
+                public.name.is_none() && public.definition.is_none() && public.source.is_none()
+            );
+            if full.name.as_deref() == Some("Ridge") {
+                installed = Some((slot, placement.pose));
+            }
+        }
+        let (slot, from) = installed.unwrap();
+        server.revoke("visitor");
+        assert!(server.item("visitor", &Occurrence::top(slot)).is_err());
+        let undo = NativeReview::undo(&branch, &store, head, owner, [8; 32]).unwrap();
+        if conflict {
+            store
+                .accept(&Edit {
+                    actor: None,
+                    request: "move-ridge".into(),
+                    ops: vec![DocOp::Move {
+                        slot,
+                        from,
+                        to: Pose::IDENTITY,
+                    }],
+                })
+                .unwrap();
+            assert!(
+                undo.keep(&mut branch, &mut store, |_, _| panic!("stale undo"))
+                    .is_err()
+            );
+            assert!(NativeReview::undo(&branch, &store, head, owner, [9; 32]).is_err());
+            assert_eq!(branch.head().unwrap(), Some(head));
+            assert_eq!(store.document().placements[&slot].pose, Pose::IDENTITY);
+        } else {
+            let restored = undo.keep(&mut branch, &mut store, |_, _| Ok(())).unwrap();
+            assert!(
+                branch
+                    .manifest(restored)
+                    .unwrap()
+                    .products
+                    .contains_key(&Product::Empty)
+            );
+            assert_eq!(store.document(), &doc);
+        }
+    }
 }
 
 #[test]
@@ -682,4 +809,90 @@ fn promoted_stock_requires_an_independent_weighing() {
     let world = execute_ok(&observed.next(vec![promotion, inventory([8; 32])])).world;
     assert_eq!(world.trace_mass(23).unwrap()[0].subject, subject);
     assert!(world.parts[&7].inertia(&world).unwrap().is_some());
+    survey_cut_and_remeasurement(world);
+}
+
+fn survey_cut_and_remeasurement(world: World) {
+    use crate::geist::site::stock::{Boundary, Portion, Product as Output};
+    let cut = |transaction, lot| Change {
+        transaction,
+        holder: 1,
+        geometry: 2,
+        until_s: 50,
+        inputs: vec![Portion {
+            lot,
+            component: Component::Stone,
+            grams: 1000,
+        }],
+        outputs: vec![Output::split(
+            lot,
+            Lot::single(lot + 1, "loose stone", 1, Component::Stone, 1000),
+        )],
+        boundary: Boundary::Internal,
+    };
+    let reserve = Operation::Reserve {
+        expected: 0,
+        at_s: 1,
+        change: cut(1, 23),
+    };
+    let bench = Operation::Edit(Geometry::place(Part::proxy(
+        9,
+        "workbench",
+        [3.; 3],
+        [1.; 3],
+    )));
+    let held = execute_ok(&Request::new(world, vec![reserve, bench]));
+    assert!(held.world.reservations.contains_key(&1));
+    let detach = Geometry::revise(&held.world.parts[&7], |p| p.origin = Origin::Authored).unwrap();
+    assert!(execute(held.next(vec![Operation::Edit(detach)]), || false).is_err());
+    let post = Operation::Post {
+        expected: None,
+        at_s: 2,
+        change: cut(1, 23),
+        edit: Geometry {
+            remove: BTreeMap::from([(7, 2)]),
+            put: vec![],
+        },
+    };
+
+    // Identical point data but a new calibration must retire its pending
+    // cut. Unrelated geometry survives and the private stock is available.
+    let mut recapture = observation(20, &[[1., 1., 1.], [1.05, 1., 1.]]);
+    let Operation::Observe(image) = &mut recapture else {
+        unreachable!()
+    };
+    image.pin.calibration += 1;
+    let refreshed = execute_ok(&held.next(vec![recapture]));
+    assert!(refreshed.world.reservations.is_empty());
+    assert_eq!(refreshed.world.parts[&9].name, "workbench");
+    let ledger = refreshed.world.ledger.as_ref().unwrap();
+    assert_eq!(ledger.available(23, Component::Stone), 1000);
+    assert!(execute(refreshed.next(vec![post.clone()]), || false).is_err());
+
+    let loose = execute_ok(&held.next(vec![post]));
+    let mut duplicate = held.world.parts[&7].clone();
+    duplicate.id = 10;
+    duplicate.revision = 1;
+    duplicate.stock = None;
+    let forged = Operation::Edit(Geometry::place(duplicate));
+    assert!(execute(loose.next(vec![forged]), || false).is_err());
+    let ledger = loose.world.ledger.as_ref().unwrap();
+    assert_eq!(ledger.origins(24), [23]);
+    let next = execute_ok(&loose.next(vec![Operation::Reserve {
+        expected: ledger.revision(),
+        at_s: 3,
+        change: cut(2, 24),
+    }]));
+    let issue = Operation::Post {
+        expected: None,
+        at_s: 4,
+        change: cut(2, 24),
+        edit: Geometry::default(),
+    };
+    let mut stale = next.next(vec![issue.clone()]);
+    stale.world.measured.get_mut(&23).unwrap().item.evidence = [9; 32];
+    assert!(execute(stale, || false).is_err());
+    let kept = execute_ok(&next.next(vec![issue, Operation::Audit]));
+    assert_eq!(kept.world.trace_mass(25).unwrap()[0].item.evidence, [8; 32]);
+    assert_eq!(kept.world.ledger.as_ref().unwrap().destinations(23), [25]);
 }

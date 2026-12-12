@@ -473,7 +473,7 @@ fn bracket_move(f: &Fixture, request: &str, at: Boundary) -> design::Prepared {
         .unwrap()
         .prepare(
             &f.store,
-            &[Change::Move(first, from.moved_to(coordinates))],
+            &[Change::Move(first, Box::new(from.moved_to(coordinates)))],
             &[],
         )
         .unwrap()
@@ -631,7 +631,7 @@ fn a_prepared_design_retains_its_base_and_earliest_explicit_reads() {
     ];
     let to = prepared.preview().placements[&first].pose;
     assert!(matches!(
-        native.prepare(&f.store, &[Change::Move(first, to)], &reads),
+        native.prepare(&f.store, &[Change::Move(first, Box::new(to))], &reads),
         Err(Refused::Store(Refusal::Conflict { changed }))
             if changed.len() == 1 && changed[0].field == support
                 && changed[0].seen == ask.offer.seen && changed[0].by == other.receipt.seq
@@ -672,7 +672,7 @@ fn a_scoped_shoulder_drive_keeps_the_solved_pose_and_relation_as_one_edit() {
         Err(Refused::OutOfScope(s)) if s == ids.arm
     ));
     assert!(matches!(
-        preview(&[Change::Move(ids.base, Pose::IDENTITY)]),
+        preview(&[Change::Move(ids.base, Box::new(Pose::IDENTITY))]),
         Err(Refused::OutOfScope(s)) if s == ids.base
     ));
     assert!(matches!(
@@ -774,7 +774,10 @@ fn a_joint_replacement_requires_both_endpoints_and_author_attribution() {
     assert!(matches!(
         preview(
             both.clone(),
-            &[remove(), Change::AddJoint(ids.arm, replacement.clone())]
+            &[
+                remove(),
+                Change::AddJoint(ids.arm, Box::new(replacement.clone()))
+            ]
         ),
         Err(Refused::Unavailable)
     ));
@@ -782,7 +785,10 @@ fn a_joint_replacement_requires_both_endpoints_and_author_attribution() {
     replacement.writer = relation::Writer::Author;
     let prepared = preview(
         both,
-        &[remove(), Change::AddJoint(ids.arm, replacement.clone())],
+        &[
+            remove(),
+            Change::AddJoint(ids.arm, Box::new(replacement.clone())),
+        ],
     )
     .unwrap();
     let done = desk.keep_design(&mut store, &prepared, AT).unwrap();

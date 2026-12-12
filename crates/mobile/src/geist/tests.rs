@@ -157,6 +157,14 @@ fn secret_and_underlying_controls_are_hidden_and_release_honors_edits() {
         "seed"
     );
     call.args = json!({"value":"proposal"});
+    // EditableText::new queues a cursor-position edit. The normal text
+    // system consumes it before the mobile mailbox runs each frame.
+    assert!(ask(&mut world, Request::Check(call.clone())).is_err());
+    world
+        .get_mut::<EditableText>(field)
+        .unwrap()
+        .pending_edits
+        .clear();
     let request = action(&mut world, call.clone(), "edit");
     ask(&mut world, request).unwrap();
     assert_eq!(

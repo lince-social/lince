@@ -13,6 +13,16 @@ pub(super) fn model(w: &World) -> Result<Rc<lince_workspace::model::Model>, Stri
 }
 
 pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, String> {
+    // The Cell knows the source declaration slots, but not the values of
+    // desktop-only constants. Resolve those from the native store separately
+    // from the routes below, preserving declaration order.
+    let native = member.is_none().then(|| {
+        let catalogue = crate::store::catalogue();
+        json!({
+            "items":catalogue.iter().map(|k| k.kind.as_ref()).collect::<Vec<&str>>(),
+            "builders":crate::store::COMPONENTS.iter().map(|k| k.seeded).collect::<Vec<_>>()
+        })
+    });
     let commands: Vec<_> = commands::table()
         .into_iter()
         .filter(|c| member.is_none_or(|m| m == format!("command/{}", c.id)))
@@ -39,7 +49,7 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
             "parts":{"schema":"controls","resolved_by":"discover","subject":"placement UID"}}))
         .collect();
     Ok(
-        json!({"version":1,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
+        json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
         "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","bench","component","document","window"],
         "document":schemars::schema_for!(lince_workspace::scene::Command),
         "component":schemars::schema_for!(lince_workspace::component::Command),

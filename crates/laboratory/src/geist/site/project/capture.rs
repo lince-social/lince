@@ -584,6 +584,9 @@ impl World {
             .filter_map(|(&id, t)| (!t.visible).then_some(id))
             .collect();
         review.accepted = true;
+        self.release_affected(|part| {
+            matches!(&part.origin, Origin::Observation { camera, .. } if camera == &pin.camera)
+        })?;
         self.observations
             .insert(pin.camera.clone(), Layer { pin, tracks });
         self.validate_layers()?;
@@ -602,12 +605,15 @@ impl World {
             .filter(|t| t.visible && !t.promoted)
             .ok_or("unknown or already replaced subject")?;
         track.promoted = true;
-        let mut part = Part::proxy(p.part, track.name.clone(), track.at_m, track.extent_m);
-        part.origin = Origin::Observation {
+        let part = Part::proxy(p.part, track.name.clone(), track.at_m, track.extent_m);
+        self.edit(Geometry::place(part), None)?;
+        self.parts
+            .get_mut(&p.part)
+            .ok_or("missing promoted part")?
+            .origin = Origin::Observation {
             camera: p.camera,
             subject: p.subject,
         };
-        self.edit(Geometry::place(part), None)?;
         Ok(p.part)
     }
 
@@ -618,7 +624,6 @@ impl World {
             .and_then(|l| l.tracks.get_mut(&subject))
             .filter(|t| t.promoted)
             .ok_or("missing promoted object")?;
-        track.promoted = false;
         let remove: BTreeMap<_, _> = self
             .parts
             .iter()
@@ -630,15 +635,17 @@ impl World {
                 _ => None,
             })
             .collect();
-        if !remove.is_empty() {
-            self.edit(
-                Geometry {
-                    remove,
-                    put: vec![],
-                },
-                None,
-            )?;
+        if remove.is_empty() {
+            return Err("Restore the material transaction before restoring its source".into());
         }
+        track.promoted = false;
+        self.edit(
+            Geometry {
+                remove,
+                put: vec![],
+            },
+            None,
+        )?;
         Ok(())
     }
 }

@@ -137,7 +137,7 @@ impl Owner for NewFeature {
         }
         let current = json!(self.epoch.load(Ordering::Acquire));
         match request {
-            Intent::Describe(_) => Ok(json!({"members":["sample","write"]})),
+            Intent::Describe(_) => Ok(json!({"version":1,"members":["sample","write"]})),
             Intent::Discover(_) => Ok(json!({"subjects":["part-a"]})),
             Intent::Read(_) => Ok(current),
             Intent::Check(_) => Ok(json!({"guard":current,"review":true})),
@@ -166,6 +166,12 @@ async fn unrelated_extension_rechecks_target_and_handles_lost_acknowledgement() 
         .behaviors
         .attach("extension".into(), feature.clone())
         .unwrap();
+    let before = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    assert_eq!(before["extensions"]["extension"]["status"], "described");
+    assert_eq!(
+        before["extensions"]["extension"]["members"],
+        json!(["sample", "write"])
+    );
     let draft = json!({"name":"Delegated","runtime":"rule","budget_ms":10000,
         "reads":{},"actions":[{"call":{"owner":"extension","member":"write","version":1,"subject":"part-a",
         "args":{"level":0}},"slots":{"/level":{"value":{"read":"/event"},"domain":{"integer":{"min":0,"max":20}}}}}]});
@@ -198,6 +204,9 @@ async fn unrelated_extension_rechecks_target_and_handles_lost_acknowledgement() 
     }
     assert_eq!(feature.releases.load(Ordering::Acquire), 2);
     drop(lease);
+    let after = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    assert!(after["extensions"].get("extension").is_none());
+    assert_eq!(before["declared"], after["declared"]);
     assert!(
         call(
             &engine,
@@ -224,6 +233,39 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         assert!(row["declared"].as_array().is_some_and(|v| !v.is_empty()));
     }
     assert_eq!(result["families"]["workspace"]["status"], "unavailable");
+    for (family, key) in [
+        ("jobs", "Wait"),
+        ("model", "infer_artifact"),
+        ("model", "study_output"),
+    ] {
+        let row = &result["families"][family];
+        assert!(row["declared"].as_array().unwrap().iter().any(|s| s == key));
+        #[cfg(target_os = "linux")]
+        assert_eq!(row["status"], "described", "{family} {row}");
+    }
+    assert!(result["handlers"]["shared"]["cell/src/geist/decisions.rs"].is_array());
+    for family in ["bench", "design", "mobile/geist"] {
+        assert_eq!(result["families"][family]["status"], "unavailable");
+        assert!(
+            !result["families"][family]["declared"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+    }
+    assert_eq!(
+        result["by_owner"]["desktop"]["declared"],
+        result["by_owner"]["desktop"]["unavailable"]
+    );
+    for key in ["declared", "described", "missing", "unavailable"] {
+        let total: u64 = result["by_owner"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|row| row[key].as_u64().unwrap())
+            .sum();
+        assert_eq!(result[key], total);
+    }
     assert_eq!(result["execution"], "unmeasured");
     assert!(
         call(
@@ -233,6 +275,76 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         .await
         .is_ok()
     );
+}
+
+// Exercise the public reconciliation path with a client that reports the
+// right number of entries, but shadows a real route with an unrelated one.
+struct Catalogue(Value);
+
+#[async_trait::async_trait]
+impl Owner for Catalogue {
+    async fn handle(&self, _: Option<&str>, request: Intent) -> Result<Value, String> {
+        match request {
+            Intent::Describe(None) => Ok(self.0.clone()),
+            _ => panic!("Coverage must never attempt a control or inspect an instance"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn source_slots_reject_substitutions_duplicates_and_incompatible_clients() {
+    let (engine, _root) = host().await;
+    let source = call(
+        &engine,
+        json!({"do":"describe","owner":"native","member":"items"}),
+    )
+    .await
+    .unwrap();
+    let count = source["fields"].as_object().unwrap().len();
+    assert!(count > 2);
+    let kinds = (0..count)
+        .map(|i| format!("unfamiliar-{i}"))
+        .collect::<Vec<_>>();
+    let item = |kind: &str| json!({"kind":kind,"create":{"owner":"desktop","member":"workspace/add-item","version":1,"args":{"kind":kind}}});
+    let rows = kinds.iter().rev().map(|k| item(k)).collect::<Vec<_>>();
+    let mut catalog = json!({"version":1,"native":{"items":kinds},"items":rows});
+    let attach = |name: &str, v: &Value| {
+        engine
+            .behaviors
+            .attach(name.into(), Arc::new(Catalogue(v.clone())))
+            .unwrap()
+    };
+    let lease = attach("desktop", &catalog);
+    let clean = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    assert_eq!(clean["families"]["items"]["status"], "described");
+    drop(lease);
+    catalog["items"][0] = item("unrelated");
+    catalog["items"][1]["create"]["args"]["kind"] = json!("another-target");
+    let lease = attach("desktop", &catalog);
+    let wrong = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    let row = &wrong["families"]["items"];
+    assert_eq!(row["status"], "invalid");
+    assert_eq!(row["additional"], json!(["unrelated"]));
+    assert_eq!(row["invalid"], json!([kinds[count - 2]]));
+    assert_eq!(row["unmatched_count"], 2);
+    drop(lease);
+    catalog["items"][0] = item(&kinds[0]);
+    let lease = attach("desktop", &catalog);
+    let _bad = attach("bad-extension", &json!({"version":2,"members":["x","x"]}));
+    let duplicate = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    assert_eq!(duplicate["status"], "inconsistent");
+    assert_eq!(
+        duplicate["families"]["items"]["duplicate"],
+        json!([kinds[0]])
+    );
+    assert_eq!(duplicate["unclassified"], json!(["bad-extension"]));
+    drop(lease);
+    catalog["version"] = json!(3);
+    let _stale = attach("desktop", &catalog);
+    let stale = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    assert_eq!(stale["families"]["items"]["status"], "stale");
+    assert_eq!(stale["families"]["items"]["unmatched_count"], count);
+    assert_eq!(stale["declared"], clean["declared"]);
 }
 
 #[cfg(unix)]

@@ -45,13 +45,17 @@ jobs:
           mkdir -p target
           : > target/messages.jsonl
           assemble() {
-            cargo "$@" --locked --keep-going --message-format=json-render-diagnostics | tee -a target/messages.jsonl | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
+            local progress=--keep-going
+            if [[ "$1" == test ]]; then progress=--no-fail-fast; fi
+            cargo "$@" --locked "$progress" --message-format=json-render-diagnostics | tee -a target/messages.jsonl | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
           }
           failed=0
           assemble build -p lince -p lince-laboratory --features lince/facade,lince/park --bin lince --bin lince-laboratory-worker || failed=1
           assemble test --no-run --lib -p lince-cell -p engine -p lince-laboratory -p nucleus -p lince-mobile -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics -p lince-kernel -p lince-journal -p lince-workspace -p lince-content -p lince-karma -p store --test geist --test geist_project --test geist_control --test geist_learning --test karma_geist --test geist_karma || failed=1
           assemble check -p lince --no-default-features || failed=1
           assemble check -p lince-mobile --features preview --bin lince-mobile-preview || failed=1
+          assemble build -p geist --example particle || failed=1
+          assemble build -p geist -p lince-journal -p lince-scene -p lince-kernel -p lince-karma -p lingua || failed=1
           exit "$failed"
       - name: Preserve compatible inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}

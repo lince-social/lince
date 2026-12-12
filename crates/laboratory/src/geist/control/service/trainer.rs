@@ -162,6 +162,7 @@ impl Endpoint {
         let Incoming::Training(result) = transport::exchange(&mut stream, request, &timer)? else {
             return Err("Expected a resumable training result".into());
         };
+        let result = *result;
         let cp = Continuation {
             task: result.task,
             epoch: result.epoch,

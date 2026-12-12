@@ -7,12 +7,12 @@ use lince_scene::doc::relation::{self, Relation};
 
 #[derive(Clone, Debug)]
 pub enum Change {
-    Move(SlotId, Pose),
+    Move(SlotId, Box<Pose>),
     Drive(SlotId, Text, f64),
     /// Native adoption of the coordinate of a locally simulated branch.
     /// A delegate cannot claim to be the document's dynamics owner.
     KeepPose(SlotId, Text, f64),
-    AddJoint(SlotId, Relation),
+    AddJoint(SlotId, Box<Relation>),
     RemoveJoint(SlotId, Text),
 }
 
@@ -261,7 +261,7 @@ impl DesignOffer {
                     vec![DocOp::Move {
                         slot: target,
                         from: existing.pose,
-                        to: *to,
+                        to: **to,
                     }]
                 }
                 Change::Drive(_, name, value) if value.is_finite() => {
@@ -284,7 +284,7 @@ impl DesignOffer {
                     if !self.targets.contains(&joint.with) {
                         return Err(Refused::OutOfScope(joint.with));
                     }
-                    relation::add(&preview, target, joint.clone())
+                    relation::add(&preview, target, joint.as_ref().clone())
                         .map_err(|_| Refused::Unavailable)?
                 }
                 Change::RemoveJoint(_, name) => {

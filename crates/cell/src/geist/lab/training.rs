@@ -6,7 +6,7 @@ use serde::Deserialize;
 pub(super) fn commands() -> Value {
     json!({"jobs":["Wait","Prepare","DescribeProvider","Create","CreateForecast","Forecast","TrainInForecast","Estimate","Enqueue","Start","Step","Pause","Resume","Cancel","Close","Fork","Inspect","List","Evaluate","Compare","Export","Offer","Delete"],
         "methods":["Demonstrations","FineTune","Rule","Sequence","Reward","Ppo","Latent","External","Provider"],
-        "config":Config::default(),"model":["Import","Verify","Infer","Profile","ComparePair","Measure","Preferences","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule"]})
+        "config":Config::default(),"model":["Import","Verify","Infer","Profile","ComparePair","Measure","Preferences","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule","study","study_output","infer_artifact"]})
 }
 
 #[derive(Deserialize)]

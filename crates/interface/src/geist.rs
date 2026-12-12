@@ -156,3 +156,89 @@ fn route(w: &mut World, call: Call, session: bool, apply: bool) -> Result<Value,
         control::invoke(w, &call, apply)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Action,
+        vocab::Lod,
+    };
+    use lince_controls::look;
+    use std::cell::Cell;
+
+    #[test]
+    fn unfamiliar_control_uses_its_native_handlers_and_rejects_a_reused_row() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1024., 768.]);
+        install(stage.w());
+        let count = Rc::new(Cell::new(0u32));
+        let held = count.clone();
+        let registered = stage
+            .w()
+            .register_action(Rc::new(move |_, _, args| held.set(held.get() + args[0])));
+        let active = count.clone();
+        stage.w().add_item(
+            1,
+            "Unregistered test instrument",
+            Rc::new(move |w, _, root| {
+                let active = active.clone();
+                let direct =
+                    look::button(w, root, "Increase", move |_| active.set(active.get() + 1));
+                w.part_key(direct, "fine");
+                let group = look::button(w, root, "Increase by five", |_| {});
+                w.on_click(group, Action::Id(registered, [5, 0]));
+                w.part_key(group, "coarse");
+                let approve = look::button(w, root, "Approval", |_| {
+                    panic!("approval must not be delegated")
+                });
+                w.part_key(approve, "geist-authority");
+            }),
+        );
+        stage.place(1, [0., 0.], [450., 340.], Lod::Live);
+        stage.attach();
+        let w = stage.w();
+        let uid = subject(w, 1).unwrap();
+        let rows = control::list(w, 1).unwrap();
+        assert!(!rows.to_string().contains("Approval"));
+        let command = |name: &str| -> Call {
+            let row = rows
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["name"] == name)
+                .unwrap();
+            serde_json::from_value(json!({"owner":"desktop","member":"activate","version":1,
+                "subject":uid,"part":row["part"]}))
+            .unwrap()
+        };
+        let apply = |call, guard| Intent::Apply {
+            call,
+            guard,
+            binding: nucleus::geist::Revision {
+                uid: "local".into(),
+                revision: 1,
+            },
+            ticket: "t".into(),
+            expires_at_ms: i64::MAX,
+        };
+        for (name, expected) in [("Increase", 1), ("Increase by five", 6)] {
+            let call = command(name);
+            let check = handle(w, Intent::Check(call.clone()), false).unwrap();
+            assert_eq!(check["review"], true);
+            handle(w, apply(call, check["guard"].clone()), false).unwrap();
+            assert_eq!(count.get(), expected);
+        }
+        let call = command("Increase");
+        let check = handle(w, Intent::Check(call.clone()), false).unwrap();
+        w.release_item(1);
+        w.build_item(1);
+        assert!(handle(w, apply(call.clone(), check["guard"].clone()), false).is_err());
+        let part = control::resolve(w, &call).unwrap();
+        w.rows.semantics.get_mut(&part.node).unwrap().disabled = true;
+        assert!(handle(w, Intent::Check(call), false).is_err());
+        assert_eq!(count.get(), 6);
+    }
+}

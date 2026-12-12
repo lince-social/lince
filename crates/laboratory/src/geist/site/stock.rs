@@ -888,16 +888,16 @@ impl Ledger {
         Ok(receipt)
     }
 
-    fn walk(&self, id: u64, backward: bool) -> Vec<u64> {
-        if !self.book.lots.contains_key(&id) {
-            return Vec::new();
-        }
+    fn walk(&self, seeds: impl IntoIterator<Item = u64>, backward: bool) -> Vec<u64> {
         let map = if backward {
             &self.book.parents
         } else {
             &self.book.children
         };
-        let mut stack = vec![id];
+        let mut stack: Vec<_> = seeds
+            .into_iter()
+            .filter(|id| self.book.lots.contains_key(id))
+            .collect();
         let mut visited = BTreeSet::new();
         let mut leaves = Vec::new();
         while let Some(id) = stack.pop() {
@@ -916,11 +916,16 @@ impl Ledger {
     }
 
     pub fn origins(&self, lot: u64) -> Vec<u64> {
-        self.walk(lot, true)
+        self.origins_of([lot])
+    }
+
+    /// Shared ancestors of a multi-lot posting are visited just once.
+    pub(super) fn origins_of(&self, lots: impl IntoIterator<Item = u64>) -> Vec<u64> {
+        self.walk(lots, true)
     }
 
     pub fn destinations(&self, lot: u64) -> Vec<u64> {
-        self.walk(lot, false)
+        self.walk([lot], false)
     }
 
     /// Charge opening stock once as it first enters work and charge all imports.

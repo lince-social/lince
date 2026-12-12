@@ -655,3 +655,6 @@ fn draw_only_at_actual_observations_and_reject_a_tampered_fork() {
     r.checkpoint[16] ^= 1;
     assert!(capture.replay().is_err());
 }
+
+#[path = "geist/occupied_visit.rs"]
+mod occupied_visit;

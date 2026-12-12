@@ -126,6 +126,7 @@ jobs:
           resolved = {node["id"]: node["features"] for node in meta["resolve"]["nodes"]}
 
           def features(name):
+              if name == "lince-stage": return ["lince-stage/measure"]
               if name not in members or name in OWN_FEATURES:
                   return []
               return [f"{name}/{f}" for f in sorted(resolved.get(members[name]["id"], [])) if f != "default"]

@@ -2,7 +2,6 @@
 
 Remove each item after verifying it with GitHub Actions builds and downloaded binaries.
 
-- [ ] Select one Health module independently while keeping the full Medicine import.
 - [ ] Store private, dated observations with anatomy, units and source. Verify export and reopening.
 - [ ] Open a Shoulder lesson on the corresponding anatomy model and keep example data separate from private notes.
 - [ ] Verify the desktop cleanup and Linux binary build, including the bundled interface suite and parallel Rust tests.

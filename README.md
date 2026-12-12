@@ -23,6 +23,8 @@ nix develop .#interface -c cargo run
 
 `lince` opens Lince's interface in a window; `lince --park` runs the same interface as the desktop session (see [Park](institute/packaging/linux/park.md)). The interface links Wayland and Vulkan system libraries, which the `interface` development shell provides. `cargo run -p lince --no-default-features -- --server` builds and runs the headless server without it.
 
+For offline communication, see [local DNS and DHCP](institute/packaging/lan/README.md) and [short radio messages between Cells](crates/radio/README.md).
+
 # Disclaimer
 
 Lince is a non-profit project that builds the Lince tool, it tries to facilitate the connection between people and resources, by transforming needs and contributions into data. The gains and losses related to the interaction, such as transportation, production and services themselves, remain the responsibility and risk of the parties involved.

@@ -554,11 +554,11 @@ This is a good step in interoperability of systems, less isolation and complex A
 
 The plugin foundation already supports startup discovery, native configuration controls, Sync providers, Actions, and Record schemas. IRC channel messages, ActivityPub public notes via Mastodon, Nostr public notes and .ics/Markdown exports are implemented. Calendar exports use Schedule Proteins and the same simulation and allocation as Time Castle, without needing an open clock. They replace the selected file after a complete successful export; edits made in a calendar app do not flow back into Lince.
 
-Deferred for now:
+Independent communication:
 
-- [ ] Add Matrix through a plugin.
-- [ ] Lince as an Internet Service Provider tool too, with DNS resolution and all the good stuff.
-  - [ ] Give long-range low-bandwidth radio (LoRa) its own transport adapter from the start. LoRa remains a deferred implementation task. It needs its own transport adapter designed around radio’s limited bandwidth, small messages, and intermittent connections. This would provide another way for Cells to communicate where ordinary internet access is unavailable.
+- [x] The Matrix plugin syncs plain text in unencrypted rooms.
+- [x] `lince lan create` prepares a local IPv4 network with Dora for DHCP and Hickory for DNS. Local names work offline. Internet access requires an uplink.
+- [x] `lince radio` exchanges short, sealed notes between paired Cells through Meshtastic radios, with retries and receipts.
 }
 
 Command (@command: 1, #part-of @tool) {
@@ -650,7 +650,7 @@ Here are the subjects wanted to create Trails for, from fields of knowledge to s
   - [x] Reservations and ticket buying in certain places.
   - [x] Circular tool sharing.
 
-- [/] Health, can be a big bundle made of optional smaller bundle of Trails, to ingest just one part you want:
+- [x] Health can import individual Medicine modules or the complete bundle of Trails.
   - [/] Phisio: A 3D representation of your body that can be overlapped with a textbook representation as to how it should function. Useful for tracking together with health professionals the state of your health. From skin evolution to blood test measurement over your age and conditions, to glucose levels, expected range of motion, normal pain points, allergies, ancestors medical history, all imported and managed with correct interface.
     - [/] The character one controls in the 3D can be altered, the character modeling task on a stage of the Workspace refactor is already thought of. It will have an anatomically realistic model of the human body, in edit mode it can be analyzed in many layers of the body.
     - [ ] Make a trail that connects to such body, using the character model to show the examples.

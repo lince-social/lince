@@ -97,11 +97,7 @@ jobs:
           compression-level: 1
       - name: Run the desktop suite with the application
         if: matrix.mode == 'desktop'
-        env:
-          WGPU_BACKEND: vulkan
-        run: |
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
-          bash .github/test-linux.sh target/debug/lince
+        run: bash .github/test-desktop.sh target/debug/lince
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4
@@ -209,11 +205,7 @@ jobs:
         shell: bash
 
       - name: Test the release executable before packaging
-        env:
-          WGPU_BACKEND: vulkan
-        run: |
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
-          bash .github/test-linux.sh "target/$BUILD_TARGET/release/lince"
+        run: bash .github/test-desktop.sh "target/$BUILD_TARGET/release/lince"
 
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}

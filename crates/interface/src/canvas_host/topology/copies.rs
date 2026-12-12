@@ -381,8 +381,12 @@ impl Drop for Detached {
 }
 
 pub(super) fn collect(host: &mut Host) -> Result<(), String> {
+    collect_unused(&host.assets, &mut host.writer)
+}
+
+fn collect_unused(assets: &Path, writer: &mut Sender) -> Result<(), String> {
     let mut files = BTreeMap::<Text, _>::new();
-    let list = fs::read_dir(&host.assets).map_err(|e| e.to_string())?;
+    let list = fs::read_dir(assets).map_err(|e| e.to_string())?;
     for entry in list {
         let entry = entry.map_err(|e| e.to_string())?;
         let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
@@ -397,34 +401,32 @@ pub(super) fn collect(host: &mut Host) -> Result<(), String> {
     if files.is_empty() {
         return Ok(());
     }
-    host.writer
+    writer
         .flush_blocking(std::time::Duration::from_secs(5))
         .map_err(|_| "Save the scene before collecting models.")?;
     let ids: Vec<_> = files.keys().cloned().collect();
     for chunk in ids.chunks(16) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let root = host.assets.clone();
-        host.writer
-            .retire_models(chunk.iter().cloned().collect(), move |unused| {
-                let moved = unused.map(|ids| {
-                    ids.into_iter()
-                        .map(|id| {
-                            let original = root.join(id.as_ref());
-                            let dir = root.join(format!(".retired-{}", Pid::generate()));
-                            move_new(&original, &dir)?;
-                            Ok(Detached {
-                                id,
-                                original,
-                                dir,
-                                restore: true,
-                            })
+        let root = assets.to_owned();
+        writer.retire_models(chunk.iter().cloned().collect(), move |unused| {
+            let moved = unused.map(|ids| {
+                ids.into_iter()
+                    .map(|id| {
+                        let original = root.join(id.as_ref());
+                        let dir = root.join(format!(".retired-{}", Pid::generate()));
+                        move_new(&original, &dir)?;
+                        Ok(Detached {
+                            id,
+                            original,
+                            dir,
+                            restore: true,
                         })
-                        .collect::<Result<Vec<_>, String>>()
-                });
-                let _ = tx.send(moved);
+                    })
+                    .collect::<Result<Vec<_>, String>>()
             });
-        let batch = host
-            .await_reply(rx)?
+            let _ = tx.send(moved);
+        });
+        let batch = Host::wait_for_writer(writer, rx)?
             .ok_or("The scene changed. Save before collecting models again.")??;
         for mut moved in batch {
             let expected = &files[&moved.id];
@@ -442,14 +444,4 @@ pub(super) fn collect(host: &mut Host) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn scaled_roots_preserve_original_nodes_and_distinct_scenes() {
-        let data=br#"{"asset":{"version":"2.0"},"nodes":[{"mesh":0},{"mesh":1}],"scenes":[{"nodes":[0]},{"nodes":[1]}]}"#;
-        let g: Json = serde_json::from_slice(&scaled(data, false, 1500).unwrap()).unwrap();
-        assert_eq!(g["nodes"][2]["children"], json!([0]));
-        assert_eq!(g["scenes"][1]["nodes"], json!([3]));
-        assert_eq!(g["nodes"][3]["scale"], json!([1.5, 1.5, 1.5]));
-    }
-}
+mod tests;

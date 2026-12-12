@@ -234,3 +234,74 @@ pub(in super::super) fn show(
     }
     Ok(total)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_world::skin::fixture;
+
+    #[test]
+    fn reopened_atlas_preserves_ten_surfaces_joint_mapping_capsules_and_credit() {
+        let saved: Saved =
+            serde_json::from_slice(&serde_json::to_vec(&pin().unwrap()).unwrap()).unwrap();
+        let (arm, digest) = registered().unwrap();
+        assert_eq!(saved.source_blake3, digest);
+        assert_eq!(saved.attribution, CREDIT);
+        let mut reference = anatomy::Reference::open(&saved.pack).unwrap();
+        assert_eq!(reference.header.rights, RIGHTS);
+        assert_eq!(reference.header.names, CREDIT);
+        assert!(
+            reference
+                .header
+                .limits
+                .contains(&format!("Source BLAKE3 {digest}"))
+        );
+        assert_eq!(reference.header.structures.len(), 10);
+        reference.show().unwrap();
+        let rig = fixture::rig();
+        let mut pose = Pose::rest(rig.len());
+        pose.set_bend(usize::from(fixture::ELBOW), fixture::BEND_AXIS, 45.);
+        let mut scene = Scene::default();
+        let indices = show(&saved, &rig, &pose, None, &mut scene).unwrap();
+        let mesh = scene.view([600, 290], [0., 0., 1.], [0.25, 0., 0.], 0.7);
+        assert_eq!(mesh.instances.len(), FILES.len());
+        assert_eq!(
+            indices,
+            mesh.instances
+                .iter()
+                .map(|p| p.mesh.indices.len())
+                .sum::<usize>()
+        );
+        let frames = rig.world(&pose);
+        let capsules = reference.posed(&rig, &pose).unwrap();
+        for (i, part) in arm.structures.iter().enumerate() {
+            let shape = reference.find(&part.id).unwrap();
+            assert_eq!(shape.controls, part.controls);
+            let joint = rig.find(&part.controls[0]).unwrap();
+            let frame = frames[usize::from(joint)];
+            let submitted = mesh.instances.iter().find(|p| p.index == i as u32).unwrap();
+            assert_eq!(submitted.mesh.vertices.len(), part.points.len());
+            let (id, a, b, radius) = &capsules[i];
+            assert_eq!(id, &part.id);
+            let axis = *b - *a;
+            for (v, xyz) in submitted.mesh.vertices.iter().zip(&part.points) {
+                assert_eq!(v.pos, *xyz);
+                let point = frame.apply(Vec3::from_array(*xyz));
+                let t = ((point - *a).dot(axis) / axis.length_squared()).clamp(0., 1.);
+                assert!((point - (*a + axis * t)).length() <= *radius + 1e-6);
+            }
+            for view in [anatomy::View::Side, anatomy::View::Top] {
+                let located = reference.locate(&rig, &pose, view, id).unwrap();
+                let hit = reference
+                    .pick(&rig, &pose, view, located.middle)
+                    .unwrap()
+                    .unwrap();
+                assert!(hit.front == *id || hit.behind.contains(id));
+                assert_eq!(located.behind.as_ref().unwrap_or(id), &hit.front);
+            }
+        }
+        let mut changed = saved;
+        changed.source_blake3.clear();
+        assert!(show(&changed, &rig, &pose, None, &mut Scene::default()).is_err());
+    }
+}

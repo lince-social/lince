@@ -8,6 +8,9 @@
 //! Needs a Vulkan device; without one each test reports that and passes. Lavapipe with validation
 //! and GPU-assisted validation first, then the GPU, one test at a time.
 
+#[path = "gated_gpu/scale.rs"]
+mod scale;
+
 use lince_scene::{Lighting, Pid};
 use lince_stage::host::headless::{HeadlessHost, HeadlessOutput};
 use lince_stage::proof::device::{DeviceStage, spawn_headless};

@@ -18,6 +18,17 @@ pub use lince_wire::{
     ItemUpdate, PropPatch, ShellRequest, Txn, UiEvent, WindowId,
 };
 
+/// A single observation between frames. ScaleView clones share their geometry.
+#[derive(Debug)]
+pub struct ScaleProbe {
+    /// Slot, submission serial, frame count, submitted camera and geometry.
+    pub views: Vec<(u32, u64, u64, lince_wire::scale::ScaleView)>,
+    /// Slot, positioned atoms, indexed references and allocated buffer bytes.
+    pub atoms: Vec<(u32, u32, u64, u64)>,
+    /// Allocation count, shared World bytes, camera count and target bytes.
+    pub memory: (u64, u64, usize, u64),
+}
+
 /// What a view draws, as the Stage holds it: for tests on any host (DECISIONS.md D-60).
 #[derive(Clone, Debug, Default)]
 pub struct ViewProbe {
@@ -365,6 +376,9 @@ pub enum StageCtl {
     /// idle: tests and image dumps only.
     Snapshot {
         output: u8,
+    },
+    ProbeScale {
+        reply: mpsc::Sender<ScaleProbe>,
     },
     /// Answer with what a view draws.
     Probe {

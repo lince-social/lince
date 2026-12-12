@@ -183,10 +183,11 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
         assert_eq!(reopened.recover(&rig, a), Recovery::Recovered);
     }
     let withheld = reopened.context(false);
+    assert!(withheld.iter().any(|l| l == "private note withheld"));
     assert!(
-        withheld
+        !withheld
             .iter()
-            .any(|l| l == "annotation 1 on S02 · private note withheld")
+            .any(|line| line.starts_with("annotation 1 ") || line.contains("tender after lifting"))
     );
     assert!(
         withheld

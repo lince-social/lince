@@ -202,7 +202,7 @@ async fn offline_wallet_reconnect_and_retry() {
             .is_err()
     );
     let queue = offline::pending(&cell.pool, "co-op", 10).await.unwrap();
-    assert_eq!(queue, [request.clone()]);
+    assert_eq!(queue.as_slice(), std::slice::from_ref(&request));
     for replay in [false, true] {
         assert_eq!(
             inventory::accept(&host.pool, "co-op", "field", &queue[0], 3)

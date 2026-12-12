@@ -2647,6 +2647,11 @@ impl<H: Host> Stage<H> {
     /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
+        // Take over the prepared pipelines before retrying parked memory
+        // jobs. Landing the last job damages the previously blank image.
+        if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
+            let _ = self.gfx.late_pipelines_ready();
+        }
         let landed = self.on_memory_results();
         let effects = self.on_effect_results() | self.on_motion_results();
         self.spatial_turn();

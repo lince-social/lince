@@ -1487,7 +1487,16 @@ impl<H: Host> Stage<H> {
                 tv_sec: 0,
                 tv_nsec: 0,
             };
-            let until = self.input_deadline().map(|d| {
+            // A scale image can be the only World consumer on a flat canvas.
+            // Late pipeline preparation has no wake of its own. Poll at most
+            // one frame apart while it is outstanding, even if the canvas
+            // has already drawn once and there is no further user input.
+            let mut next = self.input_deadline();
+            if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
+                let poll = now_ns().saturating_add(NS_PER_SEC / 60);
+                next = Some(next.map_or(poll, |due| due.min(poll)));
+            }
+            let until = next.map(|d| {
                 let left = d.saturating_sub(now_ns());
                 Timespec {
                     tv_sec: (left / NS_PER_SEC) as i64,

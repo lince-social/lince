@@ -177,6 +177,9 @@ pub enum Step {
     /// released. Points are logical px from the control's top-left corner. `right-drag`: with the
     /// right button (which moves an item wherever it is pressed, in both modes).
     Drag(Target, Option<[f32; 2]>, Vec<[f32; 2]>, bool),
+    /// Append `over SECONDS` to either drag to give each segment equal time,
+    /// without pauses at waypoints. Records counters during motion.
+    TimedDrag(Target, Option<[f32; 2]>, Vec<[f32; 2]>, bool, f64),
     /// `wheel T [at X Y] STEPS`: the pointer over the control (its centre, or X Y logical px from
     /// its top-left corner), then the wheel turned STEPS notches (positive: down the page).
     Wheel(Target, Option<[f32; 2]>, f32),
@@ -201,6 +204,10 @@ pub enum Step {
     Settle(f64),
     /// `sleep SECONDS`.
     Sleep(f64),
+    /// `sample SECONDS`: observe without forcing frames or querying Content.
+    Sample(f64),
+    /// `sample frames COUNT`: request full redraws and time their submissions.
+    SampleFrames(usize),
     /// `place "Name"`: a kind of the store, by its name or its kind, at the centre of the view.
     Place(String),
     /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
@@ -368,6 +375,14 @@ impl Reader {
         let w = self.bare(what)?;
         w.parse()
             .map_err(|_| format!("{what}: {w} is not a number"))
+    }
+
+    fn sample_seconds(&mut self) -> Result<f64, String> {
+        let seconds = self.number::<f64>("seconds")?;
+        if !(0.001..=600.).contains(&seconds) {
+            return Err("a sample must last between 0.001 and 600 seconds".into());
+        }
+        Ok(seconds)
     }
 
     /// Takes the next word when it is this bare word.
@@ -693,7 +708,20 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 if path.is_empty() {
                     return Err(at("drag: give at least one point, to X Y".into()));
                 }
-                Some(Step::Drag(target, from, path, right))
+                if r.word("over") {
+                    let seconds = r.sample_seconds().map_err(at)?;
+                    if !from
+                        .iter()
+                        .chain(&path)
+                        .flatten()
+                        .all(|v: &f32| v.is_finite())
+                    {
+                        return Err(at("drag: use finite coordinates".into()));
+                    }
+                    Some(Step::TimedDrag(target, from, path, right, seconds))
+                } else {
+                    Some(Step::Drag(target, from, path, right))
+                }
             }
             "wheel" => {
                 let target = r.target().map_err(at)?;
@@ -743,6 +771,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "sleep" => Some(Step::Sleep(
                 r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0),
             )),
+            "sample" if r.word("frames") => {
+                let count = r.number::<usize>("a frame count").map_err(at)?;
+                if !(1..=10_000).contains(&count) {
+                    return Err(at("sample frames: use 1 to 10000 frames".into()));
+                }
+                Some(Step::SampleFrames(count))
+            }
+            "sample" => Some(Step::Sample(r.sample_seconds().map_err(at)?)),
             "settle" => Some(Step::Settle(if r.words.is_empty() {
                 3.0
             } else {
@@ -1004,6 +1040,30 @@ mod tests {
             right.steps[0].step,
             Step::Drag(group("Physics 2"), None, vec![[10.0, -20.0]], true)
         );
+        let measured = parse("d.case",
+            "sample 60\nright-drag group \"Card\" from 4 5 to 90 5 to 15 5 over 10\nsample frames 120\n",
+        ).unwrap();
+        assert_eq!(measured.steps[0].step, Step::Sample(60.));
+        assert_eq!(
+            measured.steps[1].step,
+            Step::TimedDrag(
+                group("Card"),
+                Some([4., 5.]),
+                vec![[90., 5.], [15., 5.]],
+                true,
+                10.
+            )
+        );
+        assert_eq!(measured.steps[2].step, Step::SampleFrames(120));
+        for invalid in [
+            "sample frames 0",
+            "sample NaN",
+            "sample 601",
+            "drag group \"Card\" to 2 3 over 0",
+            "drag group \"Card\" to 1 inf over 2",
+        ] {
+            assert!(parse("d.case", invalid).is_err(), "{invalid}");
+        }
         assert!(
             parse("d.case", "drag group \"Drawing surface\"\n").is_err(),
             "a drag goes somewhere"

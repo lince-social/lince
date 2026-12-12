@@ -173,6 +173,7 @@ pub mod trace_resistance;
 pub mod trail_effect;
 pub mod water_photons;
 pub mod workers;
+pub mod workflow_record;
 
 /// What a driven window run is given (`WindowOptions::drive`).
 #[derive(Clone, Debug, PartialEq)]

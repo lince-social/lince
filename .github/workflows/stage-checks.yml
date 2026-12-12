@@ -229,6 +229,11 @@ jobs:
           PACKAGE: ${{ inputs.packages }}
         run: |
           set -euo pipefail
+          # The application and its interface test harness link the full desktop.
+          # Match build.yml's release setting on hosted runners.
+          if [[ "$PACKAGE" == lince || "$PACKAGE" == lince-interface ]]; then
+            export CARGO_PROFILE_RELEASE_LTO=thin
+          fi
           case "$PACKAGE" in
             lince)
               cargo build --locked --release -p lince --features measure,instinct,park --bin lince

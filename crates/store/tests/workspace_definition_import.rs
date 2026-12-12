@@ -7,9 +7,9 @@ use nucleus::{
     karma::DecimalValue,
 };
 use serde::Deserialize;
+use std::sync::Arc;
 #[cfg(feature = "measure")]
-use std::fs;
-use std::{path::Path, sync::Arc};
+use std::{fs, path::Path};
 use store::workspace_scene::{
     self as storage,
     library::{Catalog, Status},

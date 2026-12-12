@@ -12,6 +12,8 @@ name: Stage checks
 #
 # The full Ergon publication and relocation suite took 158 minutes at 6,863 documents
 # (run 48818797931). Dispatch long_tests with lince-resources alone to run it.
+# Dispatch long_tests with store alone for the isolated million-posting run,
+# or lince-stage alone to build the probes for testing on a physical GPU.
 on:
   push:
     branches:
@@ -23,7 +25,7 @@ on:
         type: string
         default: ''
       long_tests:
-        description: Include the full Ergon publication and relocation suite. Dispatch with lince-resources alone.
+        description: Select one package for an extended run. Use lince-resources for Ergon, store for inventory, or lince-stage for the GPU probes.
         type: boolean
         default: false
 
@@ -44,8 +46,7 @@ jobs:
   stage:
     name: Stage crates (compile, clippy, tests)
     runs-on: ubuntu-24.04
-    # The full Ergon export and relocation exercise the complete research publication.
-    timeout-minutes: ${{ inputs.long_tests && inputs.packages == 'lince-resources' && 360 || 120 }}
+    timeout-minutes: ${{ inputs.long_tests && (inputs.packages == 'lince-resources' || inputs.packages == 'store') && 360 || 120 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,7 +95,7 @@ jobs:
       # resolve gives it (its dependents' and dev-dependents' requests included).
       - name: Plan the test runs
         id: plan
-        if: steps.crates.outputs.packages != ''
+        if: ${{ steps.crates.outputs.packages != '' && !(inputs.long_tests && (inputs.packages == 'store' || inputs.packages == 'lince-stage')) }}
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
           LONG_TESTS: ${{ inputs.long_tests || false }}
@@ -162,7 +163,7 @@ jobs:
       # are printed but do not fail the run. The empty RUSTFLAGS drops the job's `-D warnings`
       # (which would deny clippy's lints too) for this step only; Tests compiles with it.
       - name: Clippy (advisory)
-        if: steps.crates.outputs.packages != ''
+        if: steps.plan.outputs.runs != ''
         continue-on-error: true
         env:
           PACKAGES: ${{ steps.crates.outputs.packages }}
@@ -214,6 +215,30 @@ jobs:
             fi
           done
           [ "$failures" -eq 0 ]
+      # No other tests or builds run on this runner while SQLite is being measured.
+      # Hosted timings describe this runner only. The reference laptop is measured separately.
+      - name: Measure a million inventory postings
+        if: ${{ inputs.long_tests && inputs.packages == 'store' }}
+        run: |
+          cargo test --locked --release -p store --test inventory -- --include-ignored --nocapture --test-threads=1
+      - name: Build the release probes for a GPU host
+        if: ${{ inputs.long_tests && inputs.packages == 'lince-stage' }}
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p lince-stage --features measure --test gated_gpu --no-run --message-format=json-render-diagnostics \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "gated_gpu" and .executable != null) | .executable' > "$RUNNER_TEMP/probe-path"
+          cargo build --locked --release -p lince-stage --features measure --bin stage-proof
+          install -m755 "$(cat "$RUNNER_TEMP/probe-path")" target/release/gated_gpu
+          cd target/release
+          tar -czf stage-probes.tar.gz stage-proof gated_gpu
+          sha256sum stage-probes.tar.gz > stage-probes.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.long_tests && inputs.packages == 'lince-stage' }}
+        with:
+          name: stage-probes
+          path: target/release/stage-probes.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         uses: actions/cache/save@v4

@@ -456,6 +456,65 @@ fn appends_go_on_while_a_sync_runs() {
     );
 }
 
+/// The slowest sync and the longest durability wait can be different jobs.
+#[test]
+fn a_batch_waiting_for_a_slow_sync_is_handed_off_as_soon_as_it_ends() {
+    let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
+    let mut live = Scene::new();
+    sim.core
+        .push(0, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
+    assert!(sim.core.begin_due_sync(19 * MS).expect("early").is_none());
+    let first = sim
+        .core
+        .begin_due_sync(20 * MS)
+        .expect("due")
+        .expect("first");
+    sim.core
+        .push(25 * MS, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
+    assert!(sim.core.begin_due_sync(50 * MS).expect("busy").is_none());
+    sim.core
+        .finish_sync(
+            first.id,
+            first.run.run(),
+            Duration::from_millis(140),
+            160 * MS,
+        )
+        .expect("ends");
+    let second = sim
+        .core
+        .begin_due_sync(160 * MS)
+        .expect("due")
+        .expect("second");
+    #[cfg(feature = "measure")]
+    sim.core.note_sync_sent(second.id, 161 * MS);
+    sim.core
+        .finish_sync(
+            second.id,
+            second.run.run(),
+            Duration::from_millis(45),
+            210 * MS,
+        )
+        .expect("ends");
+    assert!(sim.core.is_synced());
+    assert!(sim.core.begin_due_sync(211 * MS).expect("clean").is_none());
+    #[cfg(feature = "measure")]
+    {
+        let stats = sim.core.stats();
+        assert_eq!(stats.sync_ns_max, 140 * MS);
+        assert_eq!(stats.durable_ns_max, 185 * MS);
+        let worst = &stats.worst_durability;
+        assert_eq!(worst.id, second.id);
+        assert_eq!(worst.before_send, 136 * MS);
+        assert_eq!(worst.queued, 4 * MS);
+        assert_eq!(worst.sync, 45 * MS);
+        assert_eq!(worst.previous_overlap, 135 * MS);
+    }
+}
+
 /// Entries of a kind this version does not know are skipped with a notice; the rest applies.
 #[test]
 fn an_unknown_op_is_skipped_with_a_notice() {

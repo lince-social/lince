@@ -180,6 +180,83 @@ impl Stillness {
 /// What a step says about itself in the record.
 type Told = Result<Option<serde_json::Value>, String>;
 
+/// Read both boundaries without posting a request to Content or waking Stage.
+/// Image landings count textures committed to a frame. Presentation callbacks
+/// count whole frames and can arrive later than their submissions.
+struct Sample {
+    started: Instant,
+    deadlines: lince_stage::stage::presentation_meter::Deadlines,
+    counters: [u64; 8],
+    #[cfg(feature = "measure")]
+    process: crate::window::measure::ProcSample,
+}
+
+impl Sample {
+    fn counters(s: &StageStatus) -> [u64; 8] {
+        [
+            &s.frames[0],
+            &s.shown[0],
+            &s.skipped,
+            &s.spin_writes,
+            &s.txns,
+            &s.images_prepared,
+            &s.images_landed,
+            &s.images_landing_ns_total,
+        ]
+        .map(|v| v.load(Ordering::Relaxed))
+    }
+
+    fn start(s: &StageStatus) -> Self {
+        Self {
+            #[cfg(feature = "measure")]
+            process: crate::window::measure::ProcSample::take(),
+            counters: Self::counters(s),
+            deadlines: lince_stage::stage::presentation_meter::Deadlines::now(),
+            started: Instant::now(),
+        }
+    }
+
+    fn finish(self, s: &StageStatus) -> serde_json::Value {
+        let seconds = self.started.elapsed().as_secs_f64();
+        let d = self.deadlines.elapsed();
+        let after = Self::counters(s);
+        let [
+            submitted,
+            shown,
+            skipped,
+            spins,
+            transactions,
+            prepared,
+            landed,
+            landing_ns,
+        ] = std::array::from_fn(|i| after[i].wrapping_sub(self.counters[i]));
+        #[allow(unused_mut)]
+        let mut result = json!({
+            "seconds": seconds,
+            "submitted": submitted, "shown": shown, "skipped": skipped,
+            "spin_writes": spins, "content_transactions": transactions,
+            "images_prepared": prepared, "images_landed": landed,
+            "mean_image_landing_ms": (landed > 0).then(|| landing_ns as f64 / landed as f64 / 1e6),
+            "stage_presentations": {"on_time":d.on_time, "late":d.late, "unknown":d.unknown},
+        });
+        #[cfg(feature = "measure")]
+        {
+            result["process"] = crate::window::measure::ProcSample::take().since(&self.process);
+        }
+        result
+    }
+}
+
+/// Equal time for each segment, including the exact last point.
+fn along(points: &[[f64; 2]], fraction: f64) -> [f64; 2] {
+    let step = fraction * (points.len() - 1) as f64;
+    let i = step as usize;
+    let Some(next) = points.get(i + 1) else {
+        return points[i];
+    };
+    std::array::from_fn(|k| points[i][k] + (next[k] - points[i][k]) * (step - i as f64))
+}
+
 struct Run<'a> {
     r: Reach<'a>,
     timeout: Duration,
@@ -617,7 +694,14 @@ impl Run<'_> {
     /// `drag`: the left button pressed at `from` (the control's centre by default), the pointer
     /// moved through `path` about every 8 device px, a frame's time apart, then released at the
     /// last point. Points are logical px from the control's top-left corner.
-    fn drag(&mut self, t: &Target, from: Option<[f32; 2]>, path: &[[f32; 2]], right: bool) -> Told {
+    fn drag(
+        &mut self,
+        t: &Target,
+        from: Option<[f32; 2]>,
+        path: &[[f32; 2]],
+        right: bool,
+        seconds: Option<f64>,
+    ) -> Told {
         let (seen, centre) = self.point_at(t)?;
         if seen.found.disabled {
             return Err(format!("{t} is disabled"));
@@ -637,10 +721,44 @@ impl Run<'_> {
             lince_wire::button::LEFT
         };
         let frame = Duration::from_millis(16);
+        if let Some(seconds) = seconds {
+            self.check_duration(Duration::from_secs_f64(seconds) + frame * 3)?;
+        }
         self.pointer(start, PointerCtl::Motion);
         thread::sleep(frame);
         self.pointer(start, PointerCtl::Press { button });
         thread::sleep(frame);
+        if let Some(seconds) = seconds {
+            let points: Vec<_> = std::iter::once(start)
+                .chain(path.iter().copied().map(at))
+                .collect();
+            let duration = Duration::from_secs_f64(seconds);
+            let sample = Sample::start(self.r.status);
+            // Deliver at 120 Hz on absolute deadlines. Skip missed samples
+            // instead of replaying a burst of stale positions after a delay.
+            let ticks = (seconds * 120.).ceil() as u32;
+            let (mut tick, mut sent) = (0, 0);
+            while tick < ticks {
+                let due = duration.mul_f64(f64::from(tick + 1) / f64::from(ticks));
+                thread::sleep(due.saturating_sub(sample.started.elapsed()));
+                let elapsed = sample.started.elapsed().min(duration).as_secs_f64();
+                tick = (tick + 1)
+                    .max((elapsed / seconds * f64::from(ticks)) as u32)
+                    .min(ticks);
+                let point = along(&points, f64::from(tick) / f64::from(ticks));
+                self.pointer(point, PointerCtl::Motion);
+                sent += 1;
+            }
+            let mut detail = sample.finish(self.r.status);
+            let last = *points.last().unwrap();
+            thread::sleep(frame);
+            self.pointer(last, PointerCtl::Release { button });
+            detail["from"] = json!(start);
+            detail["to"] = json!(last);
+            detail["motions"] = json!(sent);
+            detail["skipped_motions"] = json!(ticks - sent);
+            return Ok(Some(detail));
+        }
         let mut last = start;
         for p in path {
             let end = at(*p);
@@ -1170,6 +1288,16 @@ impl Run<'_> {
         Ok(None)
     }
 
+    fn check_duration(&self, duration: Duration) -> Result<(), String> {
+        if self
+            .case_deadline
+            .is_some_and(|d| d.saturating_duration_since(Instant::now()) < duration)
+        {
+            return Err("the sample would exceed the case time limit".into());
+        }
+        Ok(())
+    }
+
     /// The time a whole redraw of the first output takes, over `samples` forced frames: the mean
     /// and the longest, ms.
     fn frame_ms(&mut self, samples: usize) -> Result<(f64, f64), String> {
@@ -1280,7 +1408,10 @@ impl Run<'_> {
             Step::Hover(t) => self
                 .point_at(t)
                 .map(|(_, p)| Some(json!({ "at": [p[0], p[1]] }))),
-            Step::Drag(t, from, path, right) => self.drag(t, *from, path, *right),
+            Step::Drag(t, from, path, right) => self.drag(t, *from, path, *right, None),
+            Step::TimedDrag(t, from, path, right, seconds) => {
+                self.drag(t, *from, path, *right, Some(*seconds))
+            }
             Step::Wheel(t, point, steps) => {
                 let (seen, centre) = self.point_at(t)?;
                 let b = seen.at.unwrap_or([0.0; 4]);
@@ -1325,6 +1456,22 @@ impl Run<'_> {
             Step::Gone(t) => self.expect(t, &State::Absent),
             Step::Rest => self.rest(),
             Step::Settle(seconds) => self.settle(*seconds),
+            Step::Sample(seconds) => {
+                let duration = Duration::from_secs_f64(*seconds);
+                self.check_duration(duration)?;
+                let sample = Sample::start(self.r.status);
+                thread::sleep(duration);
+                Ok(Some(sample.finish(self.r.status)))
+            }
+            Step::SampleFrames(count) => {
+                let sample = Sample::start(self.r.status);
+                let (mean, worst) = self.frame_ms(*count)?;
+                let mut detail = sample.finish(self.r.status);
+                detail["requested_redraws"] = json!(count);
+                detail["mean_redraw_ms"] = json!(mean);
+                detail["worst_redraw_ms"] = json!(worst);
+                Ok(Some(detail))
+            }
             Step::Sleep(seconds) => {
                 #[cfg(feature = "measure")]
                 let before = (*seconds >= 1.0).then(crate::window::measure::ProcSample::take);
@@ -1665,6 +1812,40 @@ fn home_typed(text: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timed_drag_interpolates_each_leg_and_ends_at_the_last_waypoint() {
+        let points = [[10., 11.], [14., 9.], [-6., 5.]];
+        for (fraction, expected) in [
+            (0., points[0]),
+            (0.25, [12., 10.]),
+            (0.5, points[1]),
+            (0.75, [4., 7.]),
+            (1., points[2]),
+        ] {
+            assert_eq!(along(&points, fraction), expected);
+        }
+    }
+
+    #[test]
+    fn sample_subtracts_existing_frames_and_separates_landings_from_presentations() {
+        let s = StageStatus::default();
+        s.frames[0].store(17, Ordering::Relaxed);
+        s.images_landing_ns_total
+            .store(20_000_000, Ordering::Relaxed);
+        let before = Sample::start(&s);
+        s.frames[0].store(20, Ordering::Relaxed);
+        s.shown[0].store(1, Ordering::Relaxed);
+        s.images_landed.store(2, Ordering::Relaxed);
+        s.images_landing_ns_total
+            .store(25_000_000, Ordering::Relaxed);
+        let report = before.finish(&s);
+        assert_eq!(report["submitted"], 3);
+        assert_eq!(report["shown"], 1);
+        assert_eq!(report["images_landed"], 2);
+        assert_eq!(report["mean_image_landing_ms"], 2.5);
+        assert!(Sample::start(&s).finish(&s)["mean_image_landing_ms"].is_null());
+    }
 
     /// A press handled and not yet answered: its handler set a signal whose effect rebuilds the
     /// page, and the rebuilt item waits for its layout. Until the Content thread's turn has run

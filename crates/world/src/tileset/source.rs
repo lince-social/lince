@@ -4,7 +4,7 @@
 //!
 //! - **Revisions.** A layer starts at revision 1; each patch makes the next revision and the
 //!   sources' generation moves on. A tile's own revision is the latest patch that reaches its box
-//!   ([`Layer::tile_revision`]), so a product made earlier stays current for every tile a patch
+//!   or normal samples ([`Layer::tile_revision`]), so an earlier product stays current for each tile a patch
 //!   misses — a local edit invalidates its tiles, not the layer.
 //! - **Preservation.** The supplied heights and triangles are never rewritten: a layer's height is
 //!   its grid plus its patches, evaluated where a product samples it.
@@ -128,6 +128,57 @@ impl Patch {
             ),
         )
     }
+
+    // A child samples no farther outside its parent than the parent's own
+    // grid spacing. Prune by that distance, even if this level misses the bump.
+    fn near(&self, b: &Aabb) -> bool {
+        let step = b.size() / (HEIGHT_GRID - 1) as f64;
+        let margin = DVec3::new(step.x, step.y, 0.);
+        self.reach()
+            .intersects(&Aabb::new(b.min - margin, b.max + margin))
+    }
+
+    // build::height_product and height_textures take centred differences.
+    // Only the outer row/column can sample outside the tile, at a full step
+    // from a vertex or half a step from the edge for a texel centre.
+    fn affects(&self, b: &Aabb) -> bool {
+        if self.reach().intersects(b) {
+            return true;
+        }
+        if !self.near(b) {
+            return false;
+        }
+        let edge = |side: usize, offset: f64| {
+            let dx = (b.max.x - b.min.x) / side as f64;
+            let dy = (b.max.y - b.min.y) / side as f64;
+            let x = |i: usize| b.min.x + dx * (i as f64 + offset);
+            let y = |i: usize| b.min.y + dy * (i as f64 + offset);
+            let last = if offset == 0. { side } else { side - 1 };
+            (0..=last).any(|i| {
+                self.at(x(0) - dx, y(i)) != 0.
+                    || self.at(x(last) + dx, y(i)) != 0.
+                    || self.at(x(i), y(0) - dy) != 0.
+                    || self.at(x(i), y(last) + dy) != 0.
+            })
+        };
+        edge(HEIGHT_GRID - 1, 0.) || edge(super::build::TEXTURE_SIDE as usize, 0.5)
+    }
+
+    fn affected_tiles(&self, tileset: &Tileset) -> Vec<TileId> {
+        let mut out = Vec::new();
+        let mut stack = vec![tileset.root()];
+        while let Some(tile) = stack.pop() {
+            let b = tileset.bounds_of(tile);
+            if self.near(&b) {
+                if self.affects(&b) {
+                    out.push(tile);
+                }
+                stack.extend(tileset.available_children(tile));
+            }
+        }
+        out.sort_by_key(|t| (t.level(), t.morton()));
+        out
+    }
 }
 
 /// A supplied triangle mesh, in the layer's frame.
@@ -239,22 +290,24 @@ pub struct Layer {
 }
 
 impl Layer {
+    fn displacement(&self, x: f64, y: f64) -> f64 {
+        self.patches.iter().map(|p| p.at(x, y)).sum()
+    }
+
     /// A height layer's height at `(x, y)`: its grid plus its patches.
     pub fn height(&self, x: f64, y: f64) -> f64 {
         match &*self.data {
-            Data::Height(g) => {
-                g.sample(x, y) + self.patches.iter().map(|p| p.at(x, y)).sum::<f64>()
-            }
+            Data::Height(g) => g.sample(x, y) + self.displacement(x, y),
             Data::Mesh(_) => 0.0,
         }
     }
 
-    /// The revision that last changed `tile`: the latest patch reaching its box, else 1.
+    /// The last patch reaching the tile's box or its normal samples, else 1.
     pub fn tile_revision(&self, tile: TileId) -> u64 {
         let b = self.tileset.bounds_of(tile);
         self.patches
             .iter()
-            .filter(|p| p.reach().intersects(&b))
+            .filter(|p| p.affects(&b))
             .map(|p| p.revision)
             .max()
             .unwrap_or(1)
@@ -342,8 +395,8 @@ impl Sources {
         Ok(id)
     }
 
-    /// Adds a patch to a height layer: its next revision. The tiles whose boxes it reaches are
-    /// returned (coarsest first) and their geometric errors measured again.
+    /// Adds a patch and returns affected tiles coarsest first. Only a patch
+    /// reaching a tile's box can change its geometric error.
     pub fn patch(
         &mut self,
         id: LayerId,
@@ -379,7 +432,7 @@ impl Sources {
         patches.push(patch);
         layer.patches = Arc::from(patches);
         layer.revision = revision;
-        let touched = layer.tileset.touching(&patch.reach());
+        let touched = patch.affected_tiles(&layer.tileset);
         // Widen the vertical range first (R0487), then measure the touched tiles again.
         let mut tileset = (*layer.tileset).clone();
         let (lo, hi) = (tileset.bounds.min.z, tileset.bounds.max.z);
@@ -388,10 +441,11 @@ impl Sources {
             DVec3::new(tileset.bounds.min.x, tileset.bounds.min.y, lo),
             DVec3::new(tileset.bounds.max.x, tileset.bounds.max.y, hi),
         );
-        let snapshot = layer.clone();
         for &t in &touched {
             let b = tileset.bounds_of(t);
-            tileset.set_error(t, height_error(&snapshot, &b));
+            if patch.reach().intersects(&b) {
+                tileset.set_error(t, height_error(layer, &b));
+            }
         }
         tileset.geometric_error = tileset.geometric_error(tileset.root());
         layer.tileset = Arc::new(tileset);
@@ -438,30 +492,37 @@ pub fn height_error(layer: &Layer, b: &Aabb) -> f32 {
     if w <= 0.0 || h <= 0.0 {
         return 0.0;
     }
-    let shown = |x: f64, y: f64| {
-        let fx = ((x - b.min.x) / w * (n - 1) as f64).clamp(0.0, (n - 1) as f64);
-        let fy = ((y - b.min.y) / h * (n - 1) as f64).clamp(0.0, (n - 1) as f64);
-        let (i, j) = (
-            (fx.floor() as usize).min(n - 2),
-            (fy.floor() as usize).min(n - 2),
-        );
-        let (tx, ty) = (fx - i as f64, fy - j as f64);
-        let at = |a: usize, c: usize| grid[c * n + a];
-        let top = at(i, j) * (1.0 - tx) + at(i + 1, j) * tx;
-        let bottom = at(i, j + 1) * (1.0 - tx) + at(i + 1, j + 1) * tx;
-        top * (1.0 - ty) + bottom * ty
-    };
     let s = g.spacing;
     let i0 = (b.min.x / s).ceil().max(0.0) as usize;
     let i1 = ((b.max.x / s).floor().max(0.0) as usize).min(g.size[0] - 1);
     let j0 = (b.min.y / s).ceil().max(0.0) as usize;
     let j1 = ((b.max.y / s).floor().max(0.0) as usize).min(g.size[1] - 1);
+    // The same product-grid interpolation weights recur down each column
+    // and across each row. Keep the original operation order for both axes.
+    let axis = |k: usize, min: f64, span: f64| {
+        let p = k as f64 * s;
+        let f = ((p - min) / span * (n - 1) as f64).clamp(0., (n - 1) as f64);
+        let cell = (f.floor() as usize).min(n - 2);
+        (p, cell, f - cell as f64, p / s == k as f64)
+    };
+    let columns: Vec<_> = (i0..=i1).map(|i| axis(i, b.min.x, w)).collect();
     let mut worst = 0.0f64;
     for j in j0..=j1 {
-        let y = j as f64 * s;
-        for i in i0..=i1 {
-            let x = i as f64 * s;
-            worst = worst.max((layer.height(x, y) - shown(x, y)).abs());
+        let (y, row, ty, exact_y) = axis(j, b.min.y, h);
+        let top = &grid[row * n..][..n];
+        let bottom = &grid[(row + 1) * n..][..n];
+        for (i, &(x, col, tx, exact_x)) in (i0..=i1).zip(&columns) {
+            // At an exact source node bilinear sampling returns the original
+            // height. Non-binary spacings can round just off that node.
+            let source = if exact_x && exact_y {
+                g.at(i, j) as f64
+            } else {
+                g.sample(x, y)
+            };
+            let a = top[col] * (1. - tx) + top[col + 1] * tx;
+            let b = bottom[col] * (1. - tx) + bottom[col + 1] * tx;
+            let shown = a * (1. - ty) + b * ty;
+            worst = worst.max((source + layer.displacement(x, y) - shown).abs());
         }
     }
     worst as f32
@@ -549,6 +610,7 @@ fn mesh_tileset(m: &MeshSource) -> Tileset {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tileset::{build::build, scenario};
 
     fn ramp(n: usize) -> HeightGrid {
         let heights = (0..n * n)
@@ -558,6 +620,120 @@ mod tests {
             })
             .collect();
         HeightGrid::new(2.0, [n, n], heights).unwrap()
+    }
+
+    // Scalar reference: evaluate both bilinear surfaces anew at every source node.
+    fn reference_error(layer: &Layer, b: &Aabb) -> f32 {
+        let Data::Height(g) = &*layer.data else {
+            unreachable!()
+        };
+        let grid = height_samples(layer, b);
+        let n = HEIGHT_GRID;
+        let s = g.spacing;
+        let mut worst = 0.0_f64;
+        for j in (b.min.y / s).ceil() as usize..=((b.max.y / s).floor() as usize).min(g.size[1] - 1)
+        {
+            let y = j as f64 * s;
+            for i in
+                (b.min.x / s).ceil() as usize..=((b.max.x / s).floor() as usize).min(g.size[0] - 1)
+            {
+                let x = i as f64 * s;
+                let fx = ((x - b.min.x) / (b.max.x - b.min.x) * (n - 1) as f64)
+                    .clamp(0., (n - 1) as f64);
+                let fy = ((y - b.min.y) / (b.max.y - b.min.y) * (n - 1) as f64)
+                    .clamp(0., (n - 1) as f64);
+                let (cx, cy) = (
+                    (fx.floor() as usize).min(n - 2),
+                    (fy.floor() as usize).min(n - 2),
+                );
+                let (tx, ty) = (fx - cx as f64, fy - cy as f64);
+                let p = cy * n + cx;
+                let top = grid[p] * (1. - tx) + grid[p + 1] * tx;
+                let bottom = grid[p + n] * (1. - tx) + grid[p + n + 1] * tx;
+                let shown = top * (1. - ty) + bottom * ty;
+                worst = worst.max((layer.height(x, y) - shown).abs());
+            }
+        }
+        worst as f32
+    }
+
+    #[test]
+    fn edited_errors_match_full_resampling_on_exact_and_fractional_grids() {
+        let mut fractional = ramp(66);
+        fractional.spacing = 0.1;
+        for grid in [scenario::ground(), fractional] {
+            let mut sources = Sources::new();
+            let extent = grid.extent()[2];
+            let id = sources
+                .publish("ground", DVec3::ZERO, Data::Height(grid.clone()))
+                .unwrap();
+            let original = sources.layer(id).unwrap().tileset.bounds;
+            let centre = [extent * 0.585; 2];
+            let radius = extent * 40. / 512.;
+            let touched = sources.patch(id, centre, radius, 12.).unwrap();
+            let layer = sources.layer(id).unwrap();
+            if grid.size == [257, 257] {
+                assert_eq!(layer.tileset.touching(&layer.patches[0].reach()).len(), 7);
+                assert_eq!(touched.len(), 11);
+            }
+            assert_eq!(layer.tileset.bounds.max.z, original.max.z + 12.);
+            sources.patch(id, centre, radius * 0.5, -7.).unwrap();
+            let layer = sources.layer(id).unwrap();
+            let t = &layer.tileset;
+            assert_eq!(t.bounds.min.z, original.min.z - 7.);
+            assert_eq!(t.bounds.max.z, original.max.z + 12.);
+            assert_eq!(
+                layer.height(centre[0], centre[1]),
+                grid.sample(centre[0], centre[1]) + 5.
+            );
+            for tile in t.touching(&t.bounds) {
+                let b = t.bounds_of(tile);
+                assert_eq!(
+                    t.geometric_error(tile),
+                    f64::from(reference_error(layer, &b)),
+                    "{tile:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_patch_outside_a_tile_invalidates_only_its_sampled_edge_normals() {
+        let grid = HeightGrid::new(1., [65, 65], vec![0.; 65 * 65]).unwrap();
+        let mut sources = Sources::new();
+        let id = sources
+            .publish("flat", DVec3::ZERO, Data::Height(grid))
+            .unwrap();
+        let root = sources.layer(id).unwrap().tileset.root();
+        let left = root.child(0).unwrap();
+        let right = root.child(1).unwrap();
+        let old = build(sources.layer(id).unwrap(), left).unwrap();
+        // The rightmost vertex at x=32 takes its derivative at x=31 and 33.
+        let touched = sources.patch(id, [33., 16.], 0.25, 8.).unwrap();
+        assert_eq!(touched, [root, left, right]);
+        let layer = sources.layer(id).unwrap();
+        assert!(!layer.current(left, old.revision));
+        let updated = build(layer, left).unwrap();
+        assert_eq!(old.bounds, updated.bounds);
+        assert_eq!(old.error, updated.error);
+        let edge = 16 * HEIGHT_GRID + 32;
+        for (i, (a, b)) in old.vertices.iter().zip(&updated.vertices).enumerate() {
+            assert_eq!(a.pos, b.pos);
+            assert_eq!(a.normal != b.normal, i == edge);
+        }
+        assert_eq!(old.textures[1], updated.textures[1]);
+        // The last texel centre samples x=32.5, between vertex samples.
+        let touched = sources.patch(id, [32.5, 16.5], 0.25, 8.).unwrap();
+        assert_eq!(touched, [root, left, right]);
+        let layer = sources.layer(id).unwrap();
+        let textured = build(layer, left).unwrap();
+        assert_eq!(updated.vertices, textured.vertices);
+        assert_ne!(updated.textures[1], textured.textures[1]);
+        assert_eq!(layer.tile_revision(left), 3);
+        // Inside the neighbour's margin, but between all its normal samples.
+        let touched = sources.patch(id, [32.25, 16.25], 0.1, 8.).unwrap();
+        assert_eq!(touched, [root, right]);
+        assert!(sources.layer(id).unwrap().current(left, textured.revision));
     }
 
     #[test]

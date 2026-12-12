@@ -275,7 +275,17 @@ fn preview(asset: ModelAsset) -> Result<Arc<ScaleView>, String> {
 }
 
 fn run(action: &str, v: &[String], gate: &AtomicU8) -> Result<Product, String> {
-    let cancelled = || gate.load(Ordering::Acquire) == CANCELLED;
+    run_checked(action, v, gate, || {
+        gate.load(Ordering::Acquire) == CANCELLED
+    })
+}
+
+fn run_checked(
+    action: &str,
+    v: &[String],
+    gate: &AtomicU8,
+    cancelled: impl Fn() -> bool,
+) -> Result<Product, String> {
     if cancelled() {
         return Err("Drape cancelled".into());
     }
@@ -310,7 +320,7 @@ fn run(action: &str, v: &[String], gate: &AtomicU8) -> Result<Product, String> {
     reader.limits(limits);
     let img = reader.decode().map_err(|e| e.to_string())?.to_rgba8();
     let (m, residual) = transform(v)?;
-    let (mut file, n) = candidate(&img, &g, m, cancelled)?;
+    let (mut file, n) = candidate(&img, &g, m, &cancelled)?;
     file["extras"]["withheld_m"] = json!(&residual);
     let pixels: Vec<[f64; 2]> = serde_json::from_str(&v[6]).map_err(|e| e.to_string())?;
     let held = controls(&v[4])?;
@@ -320,11 +330,19 @@ fn run(action: &str, v: &[String], gate: &AtomicU8) -> Result<Product, String> {
     let photos: Vec<_> = pixels
         .iter()
         .zip(&held)
-        .map(|([x, y], c)| {
-            (m[0] * x + m[1] * y + m[2] - c.target_m.x)
-                .hypot(m[3] * x + m[4] * y + m[5] - c.target_m.y)
+        .map(|(&[x, y], c)| {
+            let east = m[0] * x + m[1] * y + m[2];
+            let north = m[3] * x + m[4] * y + m[5];
+            if !(0.0..=f64::from(img.width() - 1)).contains(&x)
+                || !(0.0..=f64::from(img.height() - 1)).contains(&y)
+                || img.get_pixel(x.round() as u32, y.round() as u32)[3] == 0
+                || g.sample(east, north).is_none()
+            {
+                return Err("Choose photographic landmarks on visible, terrain-covered pixels.");
+            }
+            Ok((east - c.target_m.x).hypot(north - c.target_m.y))
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     file["extras"]["photo_withheld_m"] = json!(&photos);
     if cancelled() {
         return Err("Drape cancelled".into());
@@ -342,10 +360,10 @@ fn run(action: &str, v: &[String], gate: &AtomicU8) -> Result<Product, String> {
             .unwrap_or(Path::new("."));
         let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
         for block in bytes.chunks(65536) {
+            temp.write_all(block).map_err(|e| e.to_string())?;
             if cancelled() {
                 return Err("Drape cancelled".into());
             }
-            temp.write_all(block).map_err(|e| e.to_string())?;
         }
         temp.flush()
             .and_then(|_| temp.as_file().sync_all())
@@ -361,6 +379,15 @@ fn run(action: &str, v: &[String], gate: &AtomicU8) -> Result<Product, String> {
             g.origin
         ),
     })
+}
+
+/// A cancelled worker may return after its replacement has already started.
+fn take_current(current: &mut Option<Arc<AtomicU8>>, gate: &Arc<AtomicU8>) -> bool {
+    if !current.as_ref().is_some_and(|g| Arc::ptr_eq(g, gate)) {
+        return false;
+    }
+    current.take();
+    gate.load(Ordering::Acquire) != CANCELLED
 }
 
 fn bind(
@@ -423,15 +450,9 @@ fn bind(
                     (values, result)
                 },
                 move |w, (values, result)| {
-                    if !current
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|g| Arc::ptr_eq(g, &gate))
-                        || w.peek(status).is_none()
-                    {
+                    if !take_current(&mut current.borrow_mut(), &gate) || w.peek(status).is_none() {
                         return;
                     }
-                    current.borrow_mut().take();
                     match result {
                         Ok(done) => {
                             w.set(picture, Some(done.picture));
@@ -462,6 +483,88 @@ fn bind(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    fn fixture(path: &Path) -> Vec<String> {
+        let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
+        v[0] = concat!(env!("CARGO_MANIFEST_DIR"), "/src/terrain_fixture/ortho.png").into();
+        v[1] = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/terrain_fixture/terrain.json"
+        )
+        .into();
+        v[2] = "[0.5,0,0,0,0.5,0]".into();
+        v[4] = "[[4,4,2,2,0.05],[30,20,15,10.5,0.05]]".into();
+        v[5] = path.to_string_lossy().into_owned();
+        v[6] = "[[4.5,4],[30,21]]".into();
+        v
+    }
+
+    #[test]
+    fn photo_checks_on_the_saved_mesh_exclude_holes_and_uncovered_ground() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = fixture(&dir.path().join("drape.gltf"));
+        run("Preview drape", &v, &AtomicU8::new(RUNNING)).unwrap();
+        assert!(!Path::new(&v[5]).exists());
+        run("Save candidate", &v, &AtomicU8::new(RUNNING)).unwrap();
+        let bytes = fs::read(&v[5]).unwrap();
+        let file: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(file["extras"]["withheld_m"], json!([0., 0.5]));
+        let photo: Vec<f64> =
+            serde_json::from_value(file["extras"]["photo_withheld_m"].clone()).unwrap();
+        assert_eq!(photo, [0.25, 0.]);
+        assert!(photo.iter().all(|&r| r <= 0.5));
+        assert_eq!(
+            lince_world::model::import_file(Path::new(&v[5]))
+                .unwrap()
+                .triangles,
+            1824
+        );
+        assert!(run("Save candidate", &v, &AtomicU8::new(RUNNING)).is_err());
+        assert_eq!(fs::read(&v[5]).unwrap(), bytes);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        // Transparent image block, missing height, outside the DEM and outside the image.
+        for xy in [[21, 11], [10, 10], [39, 12], [-1, 2]] {
+            v[6] = json!([xy, [30, 21]]).to_string();
+            assert!(matches!(run("Preview drape", &v, &AtomicU8::new(RUNNING)),
+                Err(e) if e.contains("terrain-covered pixels")));
+        }
+    }
+
+    #[test]
+    fn cancel_during_preview_and_after_a_partial_save_rejects_late_overlays() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = fixture(&dir.path().join("cancel.gltf"));
+        let preview = Arc::new(AtomicU8::new(RUNNING));
+        let rows = std::cell::Cell::new(0);
+        let result = run_checked("Preview drape", &v, &preview, || {
+            rows.set(rows.get() + 1);
+            if rows.get() == 5 {
+                preview.store(CANCELLED, Ordering::Release);
+            }
+            preview.load(Ordering::Acquire) == CANCELLED
+        });
+        assert!(matches!(result, Err(e) if e == "Drape cancelled"));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+        let save = Arc::new(AtomicU8::new(RUNNING));
+        let mut current = Some(save.clone());
+        assert!(!take_current(&mut current, &preview));
+        assert!(Arc::ptr_eq(current.as_ref().unwrap(), &save));
+        let result = run_checked("Save candidate", &v, &save, || {
+            if fs::read_dir(dir.path())
+                .unwrap()
+                .any(|entry| entry.unwrap().metadata().unwrap().len() > 0)
+            {
+                save.store(CANCELLED, Ordering::Release);
+            }
+            save.load(Ordering::Acquire) == CANCELLED
+        });
+        assert!(matches!(result, Err(e) if e == "Drape cancelled"));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert!(!take_current(&mut current, &save));
+        assert!(current.is_none());
+    }
+
     #[test]
     fn holes_and_cancel_then_reopen() {
         let mut image = RgbaImage::from_pixel(3, 2, image::Rgba([100, 20, 10, 255]));

@@ -62,7 +62,21 @@ fn apply(
     cache: &mut Cache,
     gate: &AtomicU8,
 ) -> Result<(Vec<String>, String), String> {
+    apply_with_writer(action, v, cache, gate, std::fs::File::write_all)
+}
+
+fn apply_with_writer(
+    action: &str,
+    v: &[String],
+    cache: &mut Cache,
+    gate: &AtomicU8,
+    write: impl Fn(&mut std::fs::File, &[u8]) -> std::io::Result<()>,
+) -> Result<(Vec<String>, String), String> {
     let cancelled = || gate.load(Ordering::Acquire) == 1;
+    if cancelled() {
+        return Err("Cancelled".into());
+    }
+    let publish = |path: &Path, bytes: &[u8]| publish(path, bytes, gate, &write);
     let path = &crate::place_form::path(&v[0]);
     if action == "Build new city index" {
         let rows = if v[1] == "fixture" {
@@ -96,7 +110,7 @@ fn apply(
         };
         let n = rows.len();
         let bytes = encode(rows, cancelled)?;
-        publish(path, &bytes, gate)?;
+        publish(path, &bytes)?;
         return Ok((
             v.to_vec(),
             format!("Indexed {n} features in {} bytes.", bytes.len()),
@@ -127,7 +141,7 @@ fn apply(
             return Err("Add two bookmarks for a route.".into());
         }
         let bytes = serde_json::to_vec(&(&saved, &routes)).map_err(|e| e.to_string())?;
-        publish(&crate::place_form::path(&v[7]), &bytes, gate)?;
+        publish(&crate::place_form::path(&v[7]), &bytes)?;
         return Ok((
             next,
             format!(
@@ -148,7 +162,7 @@ fn apply(
         row.xy = [x, y];
         let bytes = encode(features, cancelled)?;
         let path = crate::place_form::path(&v[12]);
-        publish(&path, &bytes, gate)?;
+        publish(&path, &bytes)?;
         let edited = City::open(&path)?;
         let hit = edited.by_id(id)?.ok_or("Missing map row after edit")?;
         next[0] = v[12].clone();
@@ -255,7 +269,9 @@ fn apply(
         let names: [String; 2] = serde_json::from_str(&next[6]).map_err(|e| e.to_string())?;
         coverage = "Fine and coarse tiles are both absent offline".into();
         for (i, t) in names.iter().enumerate() {
-            if let Some(size) = cache.read(&crate::place_form::path(&v[5]), t, cap, &v[10], gate)? {
+            if let Some(size) =
+                cache.read(&crate::place_form::path(&v[5]), t, cap, &v[10], publish)?
+            {
                 coverage = format!(
                     "{} tile {t}, {} verified bytes",
                     if i == 0 { "Fine" } else { "Fallback" },
@@ -285,7 +301,12 @@ crate::place_form::declare_form!(
     Some(bind)
 );
 
-fn publish(path: &Path, bytes: &[u8], gate: &AtomicU8) -> Result<(), String> {
+fn publish(
+    path: &Path,
+    bytes: &[u8],
+    gate: &AtomicU8,
+    write: impl Fn(&mut std::fs::File, &[u8]) -> std::io::Result<()>,
+) -> Result<(), String> {
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -295,7 +316,7 @@ fn publish(path: &Path, bytes: &[u8], gate: &AtomicU8) -> Result<(), String> {
         if gate.load(Ordering::Acquire) == 1 {
             return Err("Cancelled".into());
         }
-        f.write_all(chunk).map_err(|e| e.to_string())?;
+        write(f.as_file_mut(), chunk).map_err(|e| e.to_string())?;
     }
     f.as_file().sync_all().map_err(|e| e.to_string())?;
     gate.compare_exchange(0, 2, Ordering::AcqRel, Ordering::Acquire)
@@ -326,7 +347,7 @@ impl Cache {
         tile: &str,
         cap: usize,
         disk: &str,
-        gate: &AtomicU8,
+        publish: impl FnOnce(&Path, &[u8]) -> Result<(), String>,
     ) -> Result<Option<usize>, String> {
         let m = lince_map::pack::manifest(root)?;
         if m.format != lince_map::pack::Format::Directory {
@@ -354,7 +375,7 @@ impl Cache {
         if let Some(dir) = cache.filter(|_| !cached) {
             let path = dir.join(&info.sha256);
             if !path.exists() {
-                publish(&path, &bytes, gate)?;
+                publish(&path, &bytes)?;
             }
         }
         self.used += n;
@@ -374,7 +395,9 @@ fn bind(
     let cache = Rc::new(RefCell::new(Some(Cache::default())));
     let current = Rc::new(RefCell::new(None::<Arc<AtomicU8>>));
     let job = current.clone();
+    let resident = cache.clone();
     w.on_cleanup(move |_| {
+        resident.borrow_mut().take();
         if let Some(g) = job.borrow_mut().take() {
             let _ = g.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
         }
@@ -450,5 +473,101 @@ fn bind(
                 },
             );
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn inputs(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
+        v[0] = dir.join("city.index").to_string_lossy().into_owned();
+        v[5] = concat!(env!("CARGO_MANIFEST_DIR"), "/src/city_fixture/pack").into();
+        v[7] = dir.join("route").to_string_lossy().into_owned();
+        v[9] = "1".into();
+        v[12] = dir.join("edited.index").to_string_lossy().into_owned();
+        v
+    }
+
+    #[test]
+    fn offline_route_reverses_without_growing_residency_and_edits_both_indexes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = inputs(dir.path());
+        let mut cache = Cache::default();
+        let mut step = |action: &str, v: &mut Vec<String>| {
+            let (next, report) = apply(action, v, &mut cache, &AtomicU8::new(0)).unwrap();
+            *v = next;
+            report
+        };
+        step("Build new city index", &mut v);
+        assert!(fs::metadata(&v[0]).unwrap().len() <= 3_200_000);
+        for prefix in ["Lane 00000", "Lane 00010", "Lane 00020"] {
+            v[2] = prefix.into();
+            step("Bookmark first result", &mut v);
+        }
+        step("Save offline route", &mut v);
+        v[4] = "[]".into();
+        v[13] = "{}".into();
+        step("Open offline route", &mut v);
+        for leg in 0..=30 {
+            v[8] = (60 * leg).to_string();
+            let report = step("Follow at time", &mut v);
+            let expected = [0, 10, 20, 10][leg % 4];
+            assert!(
+                report.contains(&format!("stop {expected}, position [{}.", expected * 10)),
+                "{report}"
+            );
+            assert!(report.contains("Fallback tile 8/128/128.pbf"), "{report}");
+            assert!(
+                report.contains("Tiles 14 B, peak 14 B, cap 1048576 B"),
+                "{report}"
+            );
+        }
+        v[6] = r#"["12/2048/2048.pbf","9/256/256.pbf"]"#.into();
+        assert!(step("Find by name", &mut v).contains("both absent offline"));
+        v[11] = r#"[10,"Revised lane",125,375]"#.into();
+        step("Approve local edit", &mut v);
+        assert!(step("Find by name", &mut v).contains("[10,[125,375]]"));
+        v[3] = "[[125,375],[125,375]]".into();
+        assert!(step("Find in box", &mut v).contains("[10,[125,375]]"));
+        assert!(step("Revisit bookmarks", &mut v).contains("[10,[125,375]]"));
+        let edited = City::open(Path::new(&v[0])).unwrap();
+        assert!(edited.prefix("Lane 00010", 1).unwrap().is_empty());
+        assert_eq!(edited.by_id(10).unwrap().unwrap().xy, [125, 375]);
+        assert_eq!(cache.tiles.len(), 1);
+    }
+
+    #[test]
+    fn disk_full_and_cancel_remove_partial_index_and_cache_publications() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = inputs(dir.path());
+        let mut cache = Cache::default();
+        v[1] = dir.path().join("rows").to_string_lossy().into_owned();
+        fs::write(&v[1], r#"[10,"Original",100,25]"#).unwrap();
+        apply("Build new city index", &v, &mut cache, &AtomicU8::new(0)).unwrap();
+        v[10] = dir.path().to_string_lossy().into_owned();
+        v[11] = r#"[10,"New",120,25]"#.into();
+        for action in ["Approve local edit", "Find by name"] {
+            let gate = AtomicU8::new(0);
+            let result = apply_with_writer(action, &v, &mut cache, &gate, |file, chunk| {
+                file.write_all(&chunk[..chunk.len() / 2])?;
+                Err(std::io::ErrorKind::StorageFull.into())
+            });
+            let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+            assert_eq!(result.unwrap_err(), full.to_string());
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+            let cancelled = apply_with_writer(action, &v, &mut cache, &gate, |file, chunk| {
+                file.write_all(chunk)?;
+                gate.store(1, Ordering::Release);
+                Ok(())
+            });
+            assert_eq!(cancelled.unwrap_err(), "Cancelled");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+            assert!(cache.tiles.is_empty());
+            let prior = City::open(Path::new(&v[0])).unwrap();
+            assert_eq!(prior.prefix("Original", 1).unwrap()[0].xy, [100, 25]);
+        }
     }
 }

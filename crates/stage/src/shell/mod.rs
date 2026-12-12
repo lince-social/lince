@@ -135,6 +135,9 @@ pub struct Workspace {
     /// `Edge` prim needs no CPU work when an end moves, but the arrow's old and new extent
     /// must still be damaged; this index finds the arrows of a row. Rebuilt with the edge set.
     pub incident: Vec<(Row, Row)>,
+    /// Offsets in `incident` starting at its lowest row, plus a sentinel.
+    /// Sparse workspaces keep only the sorted pairs.
+    incident_offsets: Vec<usize>,
     pub proxies: Stream,
     pub edge_stream: Stream,
     pub marks: Stream,
@@ -170,11 +173,38 @@ impl Workspace {
             self.incident.push((e.b, e.a));
         }
         self.incident.sort_unstable();
+        self.incident_offsets.clear();
+        if let (Some(&(first, _)), Some(&(last, _))) = (self.incident.first(), self.incident.last())
+        {
+            let span = (last - first) as usize;
+            // Bound the auxiliary index by the number of endpoints. One
+            // arrow across a large gap must not allocate for the whole gap.
+            if span < self.incident.len() {
+                self.incident_offsets.resize(span + 2, 0);
+                for &(r, _) in &self.incident {
+                    self.incident_offsets[(r - first) as usize + 1] += 1;
+                }
+                let mut start = 0;
+                for count in &mut self.incident_offsets {
+                    start += *count;
+                    *count = start;
+                }
+            }
+        }
         self.edge_stream.dirty = true;
     }
 
-    /// The rows at the other end of every edge of `row`. O(log E + degree).
+    /// Moving a row asks twice, for old and new damage. Dense graphs have
+    /// a direct slice. Sparse graphs use the sorted incidence list.
+    #[inline]
     pub fn incident_of(&self, row: Row) -> &[(Row, Row)] {
+        if !self.incident_offsets.is_empty() {
+            let i = row.wrapping_sub(self.incident[0].0) as usize;
+            if i >= self.incident_offsets.len() - 1 {
+                return &[];
+            }
+            return &self.incident[self.incident_offsets[i]..self.incident_offsets[i + 1]];
+        }
         let start = self.incident.partition_point(|&(a, _)| a < row);
         let end = start + self.incident[start..].partition_point(|&(a, _)| a == row);
         &self.incident[start..end]
@@ -541,5 +571,37 @@ mod tests {
         assert_eq!(others(1), vec![rows[0], rows[2]]);
         assert_eq!(others(3), vec![rows[0]]);
         assert!(others(4).is_empty());
+    }
+
+    #[test]
+    fn dense_incidence_matches_sorted_pairs_across_replacements_and_removals() {
+        let (mut s, r) = shell_with(64);
+        let edge = |a: usize, b: usize| EdgeRec {
+            a: r[a],
+            b: r[b],
+            style: StyleId(1),
+            colour: 0,
+            flags: 0,
+        };
+        let check = |ws: &Workspace, dense: bool| {
+            assert_eq!(!ws.incident_offsets.is_empty(), dense);
+            for &row in &r {
+                let expected: Vec<_> = ws
+                    .incident
+                    .iter()
+                    .copied()
+                    .filter(|&(a, _)| a == row)
+                    .collect();
+                assert_eq!(ws.incident_of(row), expected.as_slice());
+            }
+        };
+        s.set_edges(0, vec![edge(5, 7), edge(7, 5), edge(8, 8)]);
+        check(&s.workspaces[0], true);
+        s.set_edge_set(0, Some(9), vec![edge(6, 63)]);
+        check(&s.workspaces[0], false);
+        assert!(s.forget_edges_of(r[63]));
+        check(&s.workspaces[0], true);
+        s.set_edges(0, vec![]);
+        check(&s.workspaces[0], false);
     }
 }

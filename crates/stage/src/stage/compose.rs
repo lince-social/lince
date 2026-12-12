@@ -191,8 +191,9 @@ pub(super) fn damage_edges_in(
                 x1: a[0].max(b[0]),
                 y1: a[1].max(b[1]),
             };
-            out.damage
-                .add(view.device_rect(&world, pad).intersect(&view.target), 0);
+            if let Some(rect) = view.damage_rect(&world, pad) {
+                out.damage.add(rect, 0);
+            }
         }
         out.dirty = true;
     }
@@ -2042,14 +2043,21 @@ impl<H: Host> Stage<H> {
             Blend::Hermite { .. } => false,
         };
 
-        let mut shown: [(u8, u32); MAX_VIEWS_PER_OUTPUT] = [(u8::MAX, 0); MAX_VIEWS_PER_OUTPUT];
+        let mut shown = [(u8::MAX, 0u32, 0i32); MAX_VIEWS_PER_OUTPUT];
         for (k, &vi) in self.outputs[o]
             .views
             .iter()
             .take(MAX_VIEWS_PER_OUTPUT)
             .enumerate()
         {
-            shown[k] = (self.shell.views[vi as usize].workspace, vi);
+            let view = &self.shell.views[vi as usize];
+            let extent = self
+                .shell
+                .workspaces
+                .get(view.workspace as usize)
+                .map_or(0.0, |w| w.overlay.shadow_extent);
+            let pad = 2 + crate::scene::overlay::shadow_pad_px(extent, view.px_per_unit());
+            shown[k] = (view.workspace, vi, pad);
         }
         let glide = self.config().glide == GlidePolicy::Glide;
         let edge_width = self.edge_width;
@@ -2068,7 +2076,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let wsi = self.shell.placements.workspace[i];
-            let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
+            let Some(&(_, vi, box_pad)) = shown.iter().find(|s| s.0 == wsi) else {
                 if self
                     .shell
                     .workspaces
@@ -2099,19 +2107,10 @@ impl<H: Host> Stage<H> {
             let out = &mut self.outputs[o];
             let view = &self.shell.views[vi as usize];
             let rank = pl.z_rank[i];
-            let box_pad = 2 + crate::scene::overlay::shadow_pad_px(
-                self.shell
-                    .workspaces
-                    .get(wsi as usize)
-                    .map_or(0.0, |w| w.overlay.shadow_extent),
-                view.px_per_unit(),
-            );
             if !out.damage.current.is_full() {
-                out.damage.add(
-                    view.device_rect(&pl.bounds(row), box_pad)
-                        .intersect(&view.target),
-                    rank,
-                );
+                if let Some(rect) = view.damage_rect(&pl.bounds(row), box_pad) {
+                    out.damage.add(rect, rank);
+                }
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             let pl = &mut self.shell.placements;
@@ -2130,11 +2129,9 @@ impl<H: Host> Stage<H> {
             let out = &mut self.outputs[o];
             if !out.damage.current.is_full() {
                 let view = &self.shell.views[vi as usize];
-                out.damage.add(
-                    view.device_rect(&self.shell.placements.bounds(row), box_pad)
-                        .intersect(&view.target),
-                    rank,
-                );
+                if let Some(rect) = view.damage_rect(&self.shell.placements.bounds(row), box_pad) {
+                    out.damage.add(rect, rank);
+                }
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             moved += 1;

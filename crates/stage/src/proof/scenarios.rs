@@ -492,15 +492,45 @@ fn periods_after(r: &FrameRec, period: u64) -> u64 {
     (r.t_presented.saturating_sub(r.target_vblank) + period / 2) / period
 }
 
-/// Statistics of the frames of one output latched in `[t0, t1)`.
+/// D-34 measures opportunities by target vblank. A latch can precede the
+/// window while its target is inside, or vice versa. Repeated attempts at one
+/// target can earn only one credit. Count the observed targets and infer gaps
+/// from their entire span, so nested clock jitter is not rounded at every flip.
+fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64, u64, u64) {
+    let mut targets = std::collections::BTreeMap::<Ns, bool>::new();
+    for r in frames
+        .iter()
+        .filter(|r| (t0..t1).contains(&r.target_vblank))
+    {
+        *targets.entry(r.target_vblank).or_default() |= r.t_presented != 0 && !r.late;
+    }
+    let periods = |ns: Ns| ns / period + u64::from(ns % period >= period.div_ceil(2));
+    let (Some((&first, _)), Some((&last, _))) =
+        (targets.first_key_value(), targets.last_key_value())
+    else {
+        // No observed phase. Keep the nominal duration estimate.
+        return (0, periods(t1 - t0), 0);
+    };
+    let targeted = targets.len() as u64;
+    // Both endpoints count. Preserve every distinct observed opportunity
+    // even when the host runs a little faster than the nominal period.
+    let span = (1 + periods(last - first)).max(targeted);
+    // Only complete missing periods fit before the first or after the last
+    // target. The right boundary itself belongs to the next window.
+    let due = (first - t0) / period + span + (t1 - 1 - last) / period;
+    let on_time = targets.values().filter(|&&met| met).count() as u64;
+    (targeted, due, on_time)
+}
+
+/// Composition, cost and presentation diagnostics use frames latched in
+/// `[t0, t1)`. The on-time share uses targets in that same half-open window.
 pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
     let f: Vec<&FrameRec> = frames
         .iter()
         .filter(|r| r.t_latch >= t0 && r.t_latch < t1)
         .collect();
-    let due = ((t1 - t0) as f64 / period as f64).round() as u64;
+    let (targeted, due, on_time) = deadline_counts(frames, t0, t1, period);
     let presented = f.iter().filter(|r| r.t_presented != 0).count() as u64;
-    let on_time = f.iter().filter(|r| r.t_presented != 0 && !r.late).count() as u64;
     let late: Vec<&&FrameRec> = f.iter().filter(|r| r.late).collect();
     let mut run = 0u32;
     let mut max_run = 0u32;
@@ -551,6 +581,9 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     };
     json!({
         "frames_composed": f.len(),
+        "target_window_ns": [t0, t1],
+        "period_ns": period,
+        "distinct_targets_in_window": targeted,
         "frames_due": due,
         "frames_shown": presented,
         "frames_on_time": on_time,
@@ -2342,4 +2375,65 @@ fn cpu_by_thread(a: &[TaskStat], b: &[TaskStat], secs: f64) -> Value {
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+
+    fn frame(target: Ns) -> FrameRec {
+        FrameRec {
+            target_vblank: target,
+            t_latch: target - 25,
+            t_presented: target,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn both_ends_of_a_nested_flight_can_have_a_target() {
+        // The first and last targets span just under 1,200 periods, in a
+        // window whose duration rounds to 1,200. Both endpoints count.
+        let frames: Vec<_> = (0..=1200)
+            .map(|i| frame(10_000 + i * 1000 - i / 50))
+            .collect();
+        assert_eq!(
+            deadline_counts(&frames, 10_000, 1_210_360, 1000),
+            (1201, 1201, 1201)
+        );
+    }
+
+    #[test]
+    fn targets_and_credits_use_the_same_half_open_window() {
+        let mut frames = [
+            frame(999),
+            frame(1000),
+            frame(1100),
+            frame(1200),
+            frame(1300),
+        ];
+        // First included latch predates the window. The last latch in the
+        // window targets the next one. Neither shifts the scoring boundary.
+        frames[1].late = true;
+        frames[1].t_presented = 1100;
+        assert_eq!(deadline_counts(&frames, 1000, 1300, 100), (3, 3, 2));
+        assert_eq!(deadline_counts(&frames, 1001, 1299, 100), (2, 2, 2));
+    }
+
+    #[test]
+    fn duplicate_targets_cannot_replace_a_gap_or_an_unshown_frame() {
+        let mut frames = [frame(1100), frame(1100), frame(1300), frame(1400)];
+        frames[2].late = true;
+        frames[2].t_presented = 1400;
+        frames[3].t_presented = 0;
+        // Missing head, middle and tail slots. One successful target.
+        assert_eq!(deadline_counts(&frames, 1000, 1600, 100), (3, 6, 1));
+        assert_eq!(deadline_counts(&[], 1000, 1600, 100), (0, 6, 0));
+    }
+
+    #[test]
+    fn a_nested_phase_shift_is_not_rounded_into_a_miss_at_each_gap() {
+        let frames = [1000, 1151, 1200, 1351, 1400].map(frame);
+        assert_eq!(deadline_counts(&frames, 1000, 1500, 100), (5, 5, 5));
+    }
 }

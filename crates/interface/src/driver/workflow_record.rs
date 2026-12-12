@@ -5,6 +5,7 @@ use lince_content::{
     reactive::RtExt,
     rows::NodeKind,
     style::{LayoutStyle, Sizing, Visual},
+    world::World,
 };
 use lince_controls::look;
 use lince_scene::{Text, Value};
@@ -135,6 +136,20 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     w.set_field_text(contract, &s.contract);
                     w.set(status, "Restored the original inputs and limits.".into());
                 });
+                look::paragraph(w, body, look::SMALL, look::INK, "60 Hz · ≥99% on time · median Stage CPU ≤1 ms · press to flip p95 ≤33 ms · no continuous wake source at rest");
+                let line = look::wrap_row(w, body);
+                let metrics = ["Refresh Hz", "Stage CPU p50 ms", "Input p95 ms", "Continuous rest sources"]
+                    .map(|name| look::field(w, line, name, "", 16));
+                let observations =
+                    look::field(w, body, "Observed values and concurrent activity", "", 2048);
+                let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
+                // Readings belong to a single attempt. The fields are editable even
+                // while idle, so a successful start also drops any unassigned input.
+                let clear_observations = move |w: &mut World| {
+                    for field in metrics.into_iter().chain([observations, failed]) {
+                        w.set_field_text(field, "");
+                    }
+                };
                 for phase in ["Cold", "Warm", "Mixed"] {
                     let (active, rows) = (active.clone(), rows.clone());
                     look::button(w, bar, phase, move |w| {
@@ -148,6 +163,7 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                         .map(|f| look::field_text(w, f));
                         match Scope::parse(spec, &rows.borrow(), phase) {
                             Ok(scope) => {
+                                clear_observations(w);
                                 let interval = Interval::start(scope, phase);
                                 w.set(status, interval.description());
                                 *active.borrow_mut() = Some(interval);
@@ -168,15 +184,9 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                 let cancel = active.clone();
                 look::button(w, bar, "Discard interval", move |w| {
                     cancel.borrow_mut().take();
+                    clear_observations(w);
                     w.set(status, "Interval discarded.".into());
                 });
-                look::paragraph(w, body, look::SMALL, look::INK, "60 Hz · ≥99% on time · median Stage CPU ≤1 ms · press to flip p95 ≤33 ms · no continuous wake source at rest");
-                let line = look::wrap_row(w, body);
-                let metrics = ["Refresh Hz", "Stage CPU p50 ms", "Input p95 ms", "Continuous rest sources"]
-                    .map(|name| look::field(w, line, name, "", 16));
-                let observations =
-                    look::field(w, body, "Observed values and concurrent activity", "", 2048);
-                let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
                 let clock = active.clone();
                 let record = rows.clone();
                 look::button(w, body, "Record observations", move |w| {
@@ -218,9 +228,7 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     drop(rows);
                     w.set(saved, Some(data.into()));
                     w.set(status, message.into());
-                    for field in metrics { w.set_field_text(field,""); }
-                    w.set_field_text(observations, "");
-                    w.set_field_text(failed, "");
+                    clear_observations(w);
                 });
                 let output = look::field(w, body, "New report file", "", 4096);
                 look::button(w, body, "Export measurements", move |w| {
@@ -548,4 +556,152 @@ fn summary(rows: &[Row]) -> String {
         last.late,
         last.unknown
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+    use lince_scene::Pid;
+
+    const INPUTS: &str = "Input revision list, posting and occurrence counts";
+    const EVIDENCE: [&str; 6] = [
+        "Refresh Hz",
+        "Stage CPU p50 ms",
+        "Input p95 ms",
+        "Continuous rest sources",
+        "Observed values and concurrent activity",
+        "Failed assertions, or none",
+    ];
+
+    fn recorder(settings: &[(Text, Value)]) -> StageDouble {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1400., 1600.]);
+        assert!((COMPONENTS.declare)(
+            stage.w(),
+            1,
+            ENTRY.kind,
+            ENTRY.name,
+            settings,
+            Pid::generate(),
+            0
+        ));
+        stage.place(1, [0., 0.], [1300., 1500.], Lod::Live);
+        stage.attach();
+        stage
+    }
+
+    fn set(stage: &mut StageDouble, name: &str, value: &str) {
+        let field = stage.find(Role::TextInput, name).expect(name);
+        stage.w().set_field_text(field, value);
+    }
+
+    fn fill(stage: &mut StageDouble, readings: [&str; 6]) {
+        for (name, value) in EVIDENCE.into_iter().zip(readings) {
+            set(stage, name, value);
+        }
+    }
+
+    fn assert_empty(stage: &StageDouble) {
+        for name in EVIDENCE {
+            let field = stage.find(Role::TextInput, name).expect(name);
+            assert_eq!(stage.c.w.field_text(field), Some(""), "{name}");
+        }
+    }
+
+    fn click(stage: &mut StageDouble, button: &str) {
+        stage.pump();
+        stage.click(Role::Button, button).unwrap();
+    }
+
+    fn status(stage: &StageDouble) -> &str {
+        let label = stage.find(Role::Label, "Workflow status").unwrap();
+        &stage.c.w.rows.text[&label].text
+    }
+
+    fn export(stage: &mut StageDouble) -> Vec<u8> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("measurements.json");
+        set(stage, "New report file", path.to_str().unwrap());
+        click(stage, "Export measurements");
+        assert_eq!(status(stage), "Exported measurements.");
+        std::fs::read(path).unwrap()
+    }
+
+    #[test]
+    fn discarded_readings_cannot_follow_a_warm_retry_into_the_mixed_comparison() {
+        let mut stage = recorder(&[]);
+        set(
+            &mut stage,
+            "Park profile, hardware, build and revision",
+            "fixture",
+        );
+        set(&mut stage, "Workflow owner", "Ada");
+        set(&mut stage, INPUTS, "revision A");
+        set(
+            &mut stage,
+            "Contract and expected observations",
+            "same selection",
+        );
+        click(&mut stage, "Cold");
+        click(&mut stage, "Stop interval");
+        fill(&mut stage, ["60", "1", "20", "0", "initial", "none"]);
+        click(&mut stage, "Record observations");
+        let saved = export(&mut stage);
+        drop(stage);
+
+        // Recreate the Castle from its saved bytes, including its scope and phase order.
+        let mut stage = recorder(&[(KEY.into(), Value::Bytes(saved.into()))]);
+        click(&mut stage, "Restore workflow settings");
+        click(&mut stage, "Warm");
+        click(&mut stage, "Stop interval");
+        fill(&mut stage, ["60", "3", "50", "2", "abandoned", "failed"]);
+        click(&mut stage, "Discard interval");
+        assert_empty(&stage);
+
+        set(&mut stage, INPUTS, "revision B");
+        fill(&mut stage, ["75", "4", "80", "1", "idle", "none"]);
+        click(&mut stage, "Warm");
+        assert!(status(&stage).contains("inputs, contract or limits changed"));
+        click(&mut stage, "Restore workflow settings");
+        click(&mut stage, "Warm");
+        click(&mut stage, "Stop interval");
+        assert_empty(&stage);
+        click(&mut stage, "Record observations");
+        assert_eq!(status(&stage), "Record the observations and any failures.");
+
+        fill(&mut stage, ["60", "0.5", "21", "0", "retry", "none"]);
+        click(&mut stage, "Record observations");
+        assert_empty(&stage);
+        click(&mut stage, "Mixed");
+        click(&mut stage, "Stop interval");
+        fill(&mut stage, ["60", "0.7", "23", "0", "concurrent", "none"]);
+        click(&mut stage, "Record observations");
+        let message = status(&stage).to_owned();
+        let rows: Vec<Row> = serde_json::from_slice(&export(&mut stage)).unwrap();
+        let [cold, warm, mixed] = rows.as_slice() else {
+            panic!("expected three recorded phases, found {}", rows.len());
+        };
+        assert_eq!(cold.phase, "Cold");
+        assert_eq!(warm.phase, "Warm");
+        assert_eq!(mixed.phase, "Mixed");
+        assert!(cold.scope == warm.scope && warm.scope == mixed.scope);
+        assert_eq!(warm.scope.inputs, "revision A");
+        assert_eq!(warm.observations, "retry");
+        assert_eq!(warm.failures, "none");
+        assert_eq!(warm.observed_limits.input_p95_ms, Some(21.));
+        assert_eq!(mixed.observations, "concurrent");
+        assert!(warm.ms > 0.);
+        let ratio = mixed.ms / warm.ms;
+        assert!(
+            message.contains(&format!("mixed / warm {ratio:.3}×")),
+            "{message}"
+        );
+        assert_eq!(message.contains("Slowdown limit exceeded"), ratio > 1.25);
+    }
 }

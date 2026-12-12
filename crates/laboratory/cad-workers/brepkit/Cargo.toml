@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "lince-cad-brepkit"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+lince-laboratory = { path = "../.." }
+lince-worker = { path = "../../../worker" }
+brepkit-math = "=4.12.9"
+brepkit-topology = "=4.12.9"
+brepkit-operations = "=4.12.9"
+brepkit-io = "=4.12.9"
+brepkit-algo = "=4.12.9"

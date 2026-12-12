@@ -183,6 +183,10 @@ pub fn import(input: &[u8], limits: GuestLimits) -> Result<Geometry, String> {
     {
         return Err("expected GLB 2.0 with one embedded buffer and plain mesh accessors".into());
     }
+    let end = bin as usize + dir.buffers[0].byte_length as usize;
+    if input[end..].iter().any(|&byte| byte != 0) {
+        return Err("expected zero padding in GLB binary chunk".into());
+    }
     let data = PAGE as u32 + bin;
     let mut primitives = vec![];
     let mut total = 0u64;

@@ -4,6 +4,21 @@ use lince_content::{reactive::Signal, rows::NodeIdx};
 use lince_laboratory::bracket::kernels::{Comparison, DRIVERS, Repair};
 use std::collections::BTreeMap;
 
+// The worker may have finished before the user clicked Cancel. The reply
+// still has to pass this check on the Content thread before publication.
+pub(super) fn publish(
+    token: &lince_worker::Cancel,
+    report: Result<String, String>,
+    install: impl FnOnce(),
+) -> Result<String, String> {
+    if token.is_cancelled() {
+        return Err("CAD study cancelled".into());
+    }
+    let text = report?;
+    install();
+    Ok(text)
+}
+
 #[derive(Default)]
 struct Run {
     evidence: Option<Arc<Comparison>>,
@@ -147,4 +162,60 @@ pub(super) fn controls(w: &mut World, body: NodeIdx) -> Study {
     });
     look::status(w, body, "Export", move |w| w.get(output));
     Study { run, message }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_worker::Cancel;
+
+    #[test]
+    fn a_late_cancel_preserves_explicit_repairs_until_a_new_comparison_lands() {
+        let (mut content, _block) = lince_content::harness::headless_content(
+            lince_stage::text::font::ui_font_db().unwrap(),
+        )
+        .unwrap();
+        let w = &mut content.w;
+        let comparison = |name: &str| Comparison {
+            lines: vec![name.into()],
+            records: BTreeMap::new(),
+        };
+        let study = Study {
+            message: w.signal(Arc::<str>::from("reviewed")),
+            run: Rc::new(RefCell::new(Run {
+                evidence: Some(Arc::new(comparison("first"))),
+                selected: Some("occt"),
+                repairs: BTreeMap::from([("occt", Repair { bore: 12, rim: 22 })]),
+            })),
+        };
+        let cancelled = Cancel::new().unwrap();
+        let completed = comparison("superseded");
+        cancelled.cancel();
+        assert!(
+            publish(&cancelled, Ok("done".into()), || study
+                .install(w, completed))
+            .is_err()
+        );
+        let next = Cancel::new().unwrap();
+        assert!(
+            publish(&next, Err("worker failed".into()), || panic!(
+                "published failure"
+            ))
+            .is_err()
+        );
+        {
+            let run = study.run.borrow();
+            assert_eq!(run.evidence.as_ref().unwrap().lines[0], "first");
+            assert_eq!(run.selected, Some("occt"));
+            assert_eq!(run.repairs["occt"].rim, 22);
+        }
+        publish(&next, Ok("done".into()), || {
+            study.install(w, comparison("second"))
+        })
+        .unwrap();
+        let run = study.run.borrow();
+        assert_eq!(run.evidence.as_ref().unwrap().lines[0], "second");
+        assert!(run.selected.is_none());
+        assert!(run.repairs.is_empty());
+    }
 }

@@ -254,6 +254,7 @@ pub fn method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
 
 /// Cache only complete feature products. A failed dispatch, corrupt response,
 /// cancelled solve or crashed process cannot replace the accepted geometry.
+#[derive(Clone)]
 pub struct Rebuild {
     cache: Cache<Build>,
     base: Arc<Product<Build>>,
@@ -285,6 +286,16 @@ impl Rebuild {
         launcher: &Launcher,
         cancel: &Cancel,
     ) -> Result<usize, String> {
+        self.rebuild_with(ops, cancel, |input, op| {
+            super::kernels::dispatch(launcher, METHOD, input, op, cancel)
+        })
+    }
+    fn rebuild_with(
+        &mut self,
+        ops: &[Vec<u8>],
+        cancel: &Cancel,
+        mut dispatch: impl FnMut(&[u8], &[u8]) -> Result<Vec<u8>, String>,
+    ) -> Result<usize, String> {
         let source = source_key(self.base.shape.solid.sketch);
         let (product, count) = self
             .cache
@@ -295,7 +306,7 @@ impl Rebuild {
                 || cancel.is_cancelled(),
                 |before, op| {
                     let input = serde_json::to_vec(before).map_err(|e| e.to_string())?;
-                    let answer = super::kernels::dispatch(launcher, METHOD, &input, op, cancel)?;
+                    let answer = dispatch(&input, op)?;
                     let after: Build =
                         serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
                     after.check()?;
@@ -325,5 +336,85 @@ impl Rebuild {
             })?;
         self.accepted = product;
         Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_world::cad_history::{Match, trace};
+
+    #[test]
+    fn resize_preserves_the_bore_and_pocket_splits_the_top() {
+        let first = Build::first(BRACKET).unwrap();
+        let wide = first.apply(b"width=100").unwrap();
+        assert_eq!(wide.solid.sketch.width, 100.);
+        let bore = trace(
+            first.id(Patch::Bore),
+            std::slice::from_ref(&wide.history.map),
+        );
+        assert_eq!(bore, Match::Exact(wide.id(Patch::Bore)));
+        let pocket = wide.apply(b"shell=2").unwrap();
+        let top = trace(
+            first.id(Patch::Top),
+            &[wide.history.map, pocket.history.map.clone()],
+        );
+        let rim = pocket.id(Patch::Top);
+        assert_eq!(top, Match::Split([rim, pocket.id(Patch::Ledge)].into()));
+        assert_eq!(top.repair(pocket.id(Patch::Wall)), None);
+        assert_eq!(top.repair(rim), Some(rim));
+        assert_eq!(
+            pocket.history.generated,
+            BTreeSet::from([pocket.id(Patch::Wall)])
+        );
+        let plain = pocket.apply(b"shell=0").unwrap();
+        for patch in [Patch::Wall, Patch::Ledge] {
+            assert!(plain.history.deleted.contains(&pocket.id(patch)));
+        }
+    }
+
+    #[test]
+    fn interrupted_feature_chain_never_publishes_pending_checkpoints() {
+        let mut original = Rebuild::new(BRACKET).unwrap();
+        let mut ops = features();
+        let run = |r: &mut Rebuild, features: &[Vec<u8>]| {
+            r.rebuild_with(features, &Cancel::new().unwrap(), method)
+                .unwrap()
+        };
+        assert_eq!(run(&mut original, &ops), 10);
+        let stats = original.stats();
+        assert_eq!((stats.0, stats.1), (3, 4));
+        let accepted = serde_json::to_vec(original.accepted()).unwrap();
+        // A new prefix would publish checkpoints at 3 and 6 if the
+        // seventh operation failed after publishing its predecessors.
+        ops[0] = b"width=92".to_vec();
+        for failure in ["cancel", "crash", "corrupt"] {
+            let mut r = original.clone();
+            let cancel = Cancel::new().unwrap();
+            let mut calls = 0;
+            let error = r
+                .rebuild_with(&ops, &cancel, |input, op| {
+                    calls += 1;
+                    if calls == 7 {
+                        match failure {
+                            "cancel" => cancel.cancel(),
+                            "crash" => return Err("worker exited without answering".into()),
+                            _ => return Ok(b"truncated answer".to_vec()),
+                        }
+                    }
+                    method(input, op)
+                })
+                .unwrap_err();
+            assert_eq!(calls, 7, "{error}");
+            assert_eq!(r.stats(), stats);
+            assert_eq!(serde_json::to_vec(r.accepted()).unwrap(), accepted);
+            assert_eq!(run(&mut r, &ops), 10, "partial cache hit after {failure}");
+        }
+        assert_eq!(original.stats(), stats);
+        ops[0] = b"width=90".to_vec();
+        ops[9] = b"bore=16".to_vec();
+        assert_eq!(run(&mut original, &ops), 1);
+        assert_eq!(original.stats().1, 5);
+        assert_eq!(original.accepted().solid.sketch.bore, 16.);
     }
 }
